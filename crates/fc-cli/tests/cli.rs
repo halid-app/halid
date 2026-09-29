@@ -1,0 +1,153 @@
+//! End-to-end tests of the `fc-cli` binary on synthetic DNG rolls.
+
+use std::path::Path;
+use std::process::Command;
+
+use fc_cli::synthroll::{self, SynthSpec};
+use fc_core::color::OutputSpace;
+
+fn fc_cli() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_fc-cli"))
+}
+
+fn run(cmd: &mut Command) -> (bool, String) {
+    let out = cmd.output().expect("run fc-cli");
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    (out.status.success(), text)
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    v.sort();
+    v
+}
+
+/// The M0 exit criterion, on a synthetic roll:
+/// `fc-cli convert <roll> --film c41 --flat flat.dng --steps f012:d=2,m=-1 --out <dir>`
+#[test]
+fn exit_criterion_command_produces_tiffs() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(12, 600, 400)).unwrap();
+    let out = d.path().join("out");
+    let (ok, log) = run(fc_cli()
+        .arg("convert")
+        .arg(&roll.roll_dir)
+        .args(["--film", "c41", "--flat"])
+        .arg(&roll.flat)
+        .args(["--steps", "f012:d=2,m=-1", "--out"])
+        .arg(&out)
+        .arg("--save-roll"));
+    assert!(ok, "{log}");
+    let files = names(&out);
+    assert_eq!(files.len(), 12, "{files:?}");
+    assert!(files.iter().all(|f| f.ends_with(".tif")));
+    assert!(log.contains("f012 DSC_0012.dng [D+2 C0 M-1 Y0 K0]"), "{log}");
+    assert!(!log.contains("no flat-field"), "{log}");
+
+    // 16-bit RGB with an embedded sRGB profile.
+    let t = fc_io::read_tiff16(&out.join("DSC_0012.tif")).unwrap();
+    assert_eq!((t.width, t.height), (600, 396));
+    let icc = t.icc.expect("ICC profile embedded");
+    assert_eq!(icc, fc_io::icc::icc_bytes(OutputSpace::Srgb).unwrap());
+
+    // roll.json records the steps, the base and the roll levels.
+    let (saved, path) = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap();
+    assert_eq!(path, roll.roll_dir.join(".filmconv/roll.json"));
+    let f12 = &saved.frames[11];
+    assert_eq!((f12.id.as_str(), f12.lab.d, f12.lab.m), ("f012", 2, -1));
+    assert_eq!(f12.state, fc_core::FrameState::Corrected);
+    assert!(saved.base.rgb.is_some() && saved.levels.roll.is_some());
+
+    // Exports never overwrite silently (FR-EXP-04)…
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--flat"]).arg(&roll.flat).arg("--out").arg(&out));
+    assert!(!ok && log.contains("already exists"), "{log}");
+    // …and a re-run from roll.json reproduces the same pixels.
+    let out2 = d.path().join("out2");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));
+    assert!(ok, "{log}");
+    assert_eq!(fc_io::read_tiff16(&out2.join("DSC_0012.tif")).unwrap().rgb, t.rgb);
+}
+
+#[test]
+fn works_without_flat_and_writes_jpeg_in_other_spaces() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(3, 480, 318) }).unwrap();
+    let out = d.path().join("jpeg");
+    let (ok, log) = run(fc_cli()
+        .arg("convert")
+        .arg(&roll.roll_dir)
+        .args(["--film", "c41", "--format", "jpeg", "--space", "adobergb", "--levels", "frame", "--out"])
+        .arg(&out));
+    assert!(ok, "{log}");
+    assert!(log.contains("notice: no flat-field frame"), "FR-IMP-06 notice: {log}");
+    assert_eq!(names(&out), ["DSC_0001.jpg", "DSC_0002.jpg", "DSC_0003.jpg"]);
+    let bytes = std::fs::read(out.join("DSC_0001.jpg")).unwrap();
+    assert!(bytes.windows(12).any(|w| w == b"ICC_PROFILE\0"));
+
+    let out = d.path().join("prophoto");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--space", "prophoto", "--size", "proxy", "--out"]).arg(&out));
+    assert!(ok, "{log}");
+    let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
+    assert_eq!((t.width, t.height), (240, 159));
+    assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::ProPhoto).unwrap());
+}
+
+#[test]
+fn bw_roll_ignores_color_steps_with_a_warning() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec { film: fc_core::FilmType::Bw, ..SynthSpec::c41(2, 360, 240) }).unwrap();
+    let out = d.path().join("out");
+    let (ok, log) = run(fc_cli()
+        .arg("convert")
+        .arg(&roll.roll_dir)
+        .args(["--film", "bw", "--flat"])
+        .arg(&roll.flat)
+        .args(["--steps", "f001:d=1,c=5", "--out"])
+        .arg(&out));
+    assert!(ok, "{log}");
+    assert!(log.contains("C/M/Y steps do nothing on B&W"), "{log}");
+    assert!(log.contains("f001 DSC_0001.dng [D+1 K0]"), "{log}");
+    let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
+    assert!(t.rgb.as_chunks::<3>().0.iter().all(|p| p[0] == p[1] && p[1] == p[2]), "grey output");
+}
+
+#[test]
+fn bad_arguments_fail_cleanly() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 240, 160)).unwrap();
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--steps", "f099:d=1", "--out"]).arg(d.path().join("o")));
+    assert!(!ok && log.contains("no frame 'f099'"), "{log}");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--steps", "f001:q=1", "--out"]).arg(d.path().join("o")));
+    assert!(!ok && log.contains("unknown control"), "{log}");
+    let (ok, log) = run(fc_cli().arg("convert").arg(d.path().join("missing")).arg("--out").arg(d.path().join("o")));
+    assert!(!ok && log.contains("reading roll folder"), "{log}");
+}
+
+/// The golden harness on synthetic negatives (§12 golden tests; no stored
+/// reference images).
+#[test]
+fn golden_synthetic_cases_pass() {
+    let d = tempfile::tempdir().unwrap();
+    let (ok, log) = run(fc_cli().args(["golden", "check", "--synthetic", "--width", "720", "--height", "480", "--work"]).arg(d.path()));
+    assert!(ok, "{log}");
+    assert!(log.contains("20 passed, 0 failed"), "{log}");
+}
+
+#[test]
+fn golden_manifest_in_repo_is_valid() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden/manifest.toml");
+    let m = fc_cli::golden::load_manifest(&manifest).unwrap();
+    // No real reference negatives are committed yet.
+    assert!(m.cases.is_empty(), "update this test when real golden cases land");
+    assert_eq!((m.defaults.mean_de_max, m.defaults.max_de_max), (1.0, 3.0));
+}
+
+#[test]
+fn probe_reports_synthetic_dng() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(1, 240, 160)).unwrap();
+    let (ok, log) = run(fc_cli().arg("probe").arg(&roll.files[0]).arg(d.path().join("nope.NEF")));
+    assert!(!ok);
+    assert!(log.contains("OK") && log.contains("Bayer RGGB  240x156") && log.contains("matrix D65"), "{log}");
+    assert!(log.contains("FAIL"), "{log}");
+}

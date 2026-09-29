@@ -1,0 +1,23 @@
+[package]
+name = "fc-cli"
+description = "Headless film negative conversion and golden-image harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "fc-cli"
+path = "src/main.rs"
+
+[dependencies]
+fc-core.workspace = true
+fc-raw.workspace = true
+fc-io.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+rayon.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+toml.workspace = true
