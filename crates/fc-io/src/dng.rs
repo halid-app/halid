@@ -1,0 +1,209 @@
+//! A minimal DNG writer for **synthetic** CFA fixtures (golden tests,
+//! decoder tests and benchmarks). It writes one uncompressed 16-bit CFA
+//! image with just the tags a DNG reader needs. It is not an export format.
+
+use std::io;
+use std::path::Path;
+
+use crate::atomic::{write_atomic, Overwrite};
+
+/// A synthetic CFA raw.
+#[derive(Clone, Debug)]
+pub struct CfaDng<'a> {
+    pub width: u32,
+    pub height: u32,
+    /// CFA pattern colours (0 = R, 1 = G, 2 = B), row-major,
+    /// `pattern_dim = (rows, cols)`.
+    pub pattern: &'a [u8],
+    pub pattern_dim: (u16, u16),
+    /// Mosaic samples, row-major, `width × height`.
+    pub data: &'a [u16],
+    pub black_level: u16,
+    pub white_level: u16,
+    pub make: &'a str,
+    pub model: &'a str,
+    /// XYZ→camera, D65 (DNG `ColorMatrix1` with `CalibrationIlluminant1` =
+    /// D65).
+    pub color_matrix: [[f64; 3]; 3],
+}
+
+pub const BAYER_RGGB: [u8; 4] = [0, 1, 1, 2];
+/// The common X-Trans layout.
+pub const XTRANS: [u8; 36] = [
+    1, 1, 0, 1, 1, 2, //
+    1, 1, 2, 1, 1, 0, //
+    2, 0, 1, 0, 2, 1, //
+    1, 1, 2, 1, 1, 0, //
+    1, 1, 0, 1, 1, 2, //
+    0, 2, 1, 2, 0, 1,
+];
+
+enum Val {
+    Byte(Vec<u8>),
+    Ascii(String),
+    Short(Vec<u16>),
+    Long(Vec<u32>),
+    Rational(Vec<(u32, u32)>),
+    SRational(Vec<(i32, i32)>),
+}
+
+impl Val {
+    fn type_and_count(&self) -> (u16, u32) {
+        match self {
+            Val::Byte(v) => (1, v.len() as u32),
+            Val::Ascii(s) => (2, s.len() as u32 + 1),
+            Val::Short(v) => (3, v.len() as u32),
+            Val::Long(v) => (4, v.len() as u32),
+            Val::Rational(v) => (5, v.len() as u32),
+            Val::SRational(v) => (10, v.len() as u32),
+        }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self {
+            Val::Byte(v) => out.extend_from_slice(v),
+            Val::Ascii(s) => {
+                out.extend_from_slice(s.as_bytes());
+                out.push(0);
+            }
+            Val::Short(v) => v.iter().for_each(|x| out.extend_from_slice(&x.to_le_bytes())),
+            Val::Long(v) => v.iter().for_each(|x| out.extend_from_slice(&x.to_le_bytes())),
+            Val::Rational(v) => v.iter().for_each(|(n, d)| {
+                out.extend_from_slice(&n.to_le_bytes());
+                out.extend_from_slice(&d.to_le_bytes());
+            }),
+            Val::SRational(v) => v.iter().for_each(|(n, d)| {
+                out.extend_from_slice(&n.to_le_bytes());
+                out.extend_from_slice(&d.to_le_bytes());
+            }),
+        }
+        out
+    }
+}
+
+/// Encode the DNG into bytes.
+pub fn encode(d: &CfaDng) -> Vec<u8> {
+    assert_eq!(d.data.len(), d.width as usize * d.height as usize);
+    assert_eq!(d.pattern.len(), d.pattern_dim.0 as usize * d.pattern_dim.1 as usize);
+    let strip_bytes = (d.data.len() * 2) as u32;
+    let srational = |v: f64| ((v * 1_000_000.0).round() as i32, 1_000_000);
+    let cm: Vec<(i32, i32)> = d.color_matrix.iter().flatten().map(|&v| srational(v)).collect();
+    // The strip offset is patched once the IFD size is known.
+    let mut entries: Vec<(u16, Val)> = vec![
+        (254, Val::Long(vec![0])),
+        (256, Val::Long(vec![d.width])),
+        (257, Val::Long(vec![d.height])),
+        (258, Val::Short(vec![16])),
+        (259, Val::Short(vec![1])),
+        (262, Val::Short(vec![32803])),
+        (271, Val::Ascii(d.make.to_string())),
+        (272, Val::Ascii(d.model.to_string())),
+        (273, Val::Long(vec![0])),
+        (274, Val::Short(vec![1])),
+        (277, Val::Short(vec![1])),
+        (278, Val::Long(vec![d.height])),
+        (279, Val::Long(vec![strip_bytes])),
+        (284, Val::Short(vec![1])),
+        (305, Val::Ascii("film-converter synthetic fixture".into())),
+        (33421, Val::Short(vec![d.pattern_dim.0, d.pattern_dim.1])),
+        (33422, Val::Byte(d.pattern.to_vec())),
+        (50706, Val::Byte(vec![1, 4, 0, 0])),
+        (50707, Val::Byte(vec![1, 1, 0, 0])),
+        (50708, Val::Ascii(format!("{} {}", d.make, d.model))),
+        (50710, Val::Byte(vec![0, 1, 2])),
+        (50711, Val::Short(vec![1])),
+        (50714, Val::Short(vec![d.black_level])),
+        (50717, Val::Short(vec![d.white_level])),
+        (50721, Val::SRational(cm)),
+        (50728, Val::Rational(vec![(1, 1), (1, 1), (1, 1)])),
+        (50778, Val::Short(vec![21])),
+    ];
+    entries.sort_by_key(|(t, _)| *t);
+
+    let ifd_offset = 8u32;
+    let ifd_size = 2 + entries.len() as u32 * 12 + 4;
+    let mut extra: Vec<u8> = Vec::new();
+    let extra_start = ifd_offset + ifd_size;
+    // Lay out out-of-line values first so we know where the strip goes.
+    let mut inline: Vec<[u8; 4]> = Vec::new();
+    let mut offsets: Vec<Option<u32>> = Vec::new();
+    for (_, v) in &entries {
+        let b = v.bytes();
+        if b.len() <= 4 {
+            let mut a = [0u8; 4];
+            a[..b.len()].copy_from_slice(&b);
+            inline.push(a);
+            offsets.push(None);
+        } else {
+            if extra.len() % 2 == 1 {
+                extra.push(0);
+            }
+            offsets.push(Some(extra_start + extra.len() as u32));
+            inline.push([0; 4]);
+            extra.extend_from_slice(&b);
+        }
+    }
+    if extra.len() % 2 == 1 {
+        extra.push(0);
+    }
+    let strip_offset = extra_start + extra.len() as u32;
+
+    let mut out = Vec::with_capacity(strip_offset as usize + strip_bytes as usize);
+    out.extend_from_slice(b"II");
+    out.extend_from_slice(&42u16.to_le_bytes());
+    out.extend_from_slice(&ifd_offset.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    for (i, (tag, v)) in entries.iter().enumerate() {
+        let (ty, count) = v.type_and_count();
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&ty.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        if *tag == 273 {
+            out.extend_from_slice(&strip_offset.to_le_bytes());
+        } else if let Some(off) = offsets[i] {
+            out.extend_from_slice(&off.to_le_bytes());
+        } else {
+            out.extend_from_slice(&inline[i]);
+        }
+    }
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&extra);
+    for v in d.data {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+/// Write a synthetic DNG atomically.
+pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
+    let bytes = encode(d);
+    write_atomic(path, overwrite, |w| w.write_all(&bytes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_and_entry_count() {
+        let data = vec![1000u16; 8 * 6];
+        let d = CfaDng {
+            width: 8,
+            height: 6,
+            pattern: &BAYER_RGGB,
+            pattern_dim: (2, 2),
+            data: &data,
+            black_level: 0,
+            white_level: 4095,
+            make: "Synthetic",
+            model: "Bayer",
+            color_matrix: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        };
+        let b = encode(&d);
+        assert_eq!(&b[..4], b"II*\0");
+        assert_eq!(b.len() % 2, 0);
+        // The strip is at the end.
+        assert_eq!(&b[b.len() - 2..], &1000u16.to_le_bytes());
+    }
+}
