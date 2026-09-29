@@ -38,9 +38,13 @@ impl Default for ClipFractions {
 pub const MIN_LEVEL_RANGE: f32 = 0.05;
 
 /// Histogram domain in density. Values outside are counted in the end bins.
-pub const HIST_D_MIN: f32 = -1.0;
-pub const HIST_D_MAX: f32 = 5.0;
-pub const HIST_BINS: usize = 12_288;
+/// The upper end is the ε floor (D = 6). The lower end leaves room for a
+/// base picked from dense film by mistake, which makes the whole frame read
+/// as "thinner than base" (negative D) and must not clip the percentiles.
+pub const HIST_D_MIN: f32 = -4.0;
+pub const HIST_D_MAX: f32 = 6.0;
+/// 0.0006 density per bin, far below one colour step (0.025).
+pub const HIST_BINS: usize = 16_384;
 
 /// How statistics select pixels (FR-LVL-05).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -306,6 +310,17 @@ mod tests {
         let s = FrameStats::from_density(&flat, &Mask::none(50, 50), &StatsOptions::new(true));
         let lv = levels_from_stats([&s], ClipFractions::default()).unwrap();
         assert!(lv.hi[0] - lv.lo[0] >= MIN_LEVEL_RANGE - 1e-6);
+    }
+
+    #[test]
+    fn negative_densities_are_not_clipped() {
+        // A frame normalised by a base that is much denser than the film
+        // base: every density is shifted down by 1.5.
+        let frame = ramp_frame(1000, 500, -1.5 + 0.2, -1.5 + 1.2);
+        let stats = FrameStats::from_density(&frame, &Mask::none(1000, 500), &StatsOptions::new(true));
+        let lv = levels_from_stats([&stats], ClipFractions { clip_low: 0.01, clip_high: 0.05 }).unwrap();
+        assert!((lv.lo[0] - (-1.5 + 0.21)).abs() < 0.003, "{lv:?}");
+        assert!((lv.hi[0] - (-1.5 + 1.15)).abs() < 0.003, "{lv:?}");
     }
 
     #[test]
