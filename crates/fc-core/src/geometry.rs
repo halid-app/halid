@@ -49,8 +49,11 @@ pub struct Geometry {
     /// SPEC: §9.6 does not say which coordinate frame `quad` is in. We use
     /// full-resolution source pixels (before rotation), which is what frame
     /// detection naturally produces. Until perspective correction lands
-    /// (FR-LENS-04), the crop is the largest axis-aligned rectangle inside
-    /// the quad after fine rotation about the quad's centre.
+    /// (FR-LENS-04), the crop is an axis-aligned rectangle inside the quad
+    /// after fine rotation about the quad's centre: x between the inner
+    /// left/right corners, y between the inner top/bottom corners. That is
+    /// not the largest possible rectangle; for a rotated full frame it loses
+    /// about 0.1% of the area at 1° and about 12% at 10°.
     pub quad: Option<[[f32; 2]; 4]>,
 }
 
@@ -131,7 +134,11 @@ impl Geometry {
         let scale = scale as f64;
         let quad = self.quad_scaled(src_w, src_h, scale);
         let centre = [quad.iter().map(|p| p[0]).sum::<f64>() / 4.0, quad.iter().map(|p| p[1]).sum::<f64>() / 4.0];
-        let theta = (self.fine_rotate as f64).to_radians();
+        // The flip is applied to the resampled image, and mirroring reverses
+        // the direction of a rotation. Resampling with −θ when flipped makes
+        // "flip, then rotate clockwise by θ" hold as documented.
+        let angle = if self.flip { -self.fine_rotate } else { self.fine_rotate };
+        let theta = (angle as f64).to_radians();
         let (sin, cos) = theta.sin_cos();
         // Rotate the quad corners clockwise by θ about the centre (image
         // coordinates, y down), then take the inscribed axis-aligned box.
@@ -350,34 +357,52 @@ mod tests {
         assert_eq!(flip_h(&img).data, vec![3, 2, 1, 6, 5, 4]);
     }
 
-    #[test]
-    fn fine_rotation_stays_inside_and_recovers_a_tilted_edge() {
-        // A frame whose content is tilted counter-clockwise by 2°; rotating
-        // clockwise by 2° straightens it.
+    /// A 400×300 frame with a horizontal band tilted counter-clockwise by 2°
+    /// (it rises to the right).
+    fn ccw_tilted_band() -> RgbImage {
         let (w, h) = (400, 300);
         let theta = 2f64.to_radians();
         let (cx, cy) = (200.0, 150.0);
         let data = (0..w * h)
             .map(|i| {
                 let (x, y) = ((i % w) as f64 + 0.5 - cx, (i / w) as f64 + 0.5 - cy);
-                // Horizontal band y' in [−20, 20] in the straightened frame.
-                // The band rises to the right: a counter-clockwise tilt.
                 let yr = x * theta.sin() + y * theta.cos();
                 let v = if yr.abs() < 20.0 { 1.0 } else { 0.0 };
                 [v, v, v]
             })
             .collect();
-        let img = RgbImage::from_vec(w, h, data);
-        let g = Geometry { fine_rotate: 2.0, ..Default::default() };
-        let (out, mask) = apply(&g, &img, &Mask::none(w, h), 1.0);
-        assert!(out.width < w && out.height < h);
-        assert_eq!(mask.count(), 0, "the inscribed crop never samples outside the source");
-        // After straightening, the band is horizontal: the same rows are lit
-        // at the left and the right of the output.
+        RgbImage::from_vec(w, h, data)
+    }
+
+    /// The band is horizontal: the same rows are lit at the left and right.
+    fn assert_band_is_level(out: &RgbImage) {
         let lit = |x: usize| (0..out.height).filter(|&y| out.get(x, y)[0] > 0.5).collect::<Vec<_>>();
         let (l, r) = (lit(10), lit(out.width - 10));
         assert!((l.len() as i64 - r.len() as i64).abs() <= 1);
         assert!((l[0] as i64 - r[0] as i64).abs() <= 1, "{:?} vs {:?}", l.first(), r.first());
+    }
+
+    #[test]
+    fn fine_rotation_stays_inside_and_recovers_a_tilted_edge() {
+        // Rotating clockwise by 2° straightens a 2° counter-clockwise tilt.
+        let img = ccw_tilted_band();
+        let (w, h) = (img.width, img.height);
+        let g = Geometry { fine_rotate: 2.0, ..Default::default() };
+        let (out, mask) = apply(&g, &img, &Mask::none(w, h), 1.0);
+        assert!(out.width < w && out.height < h);
+        assert_eq!(mask.count(), 0, "the inscribed crop never samples outside the source");
+        assert_band_is_level(&out);
+    }
+
+    #[test]
+    fn fine_rotation_keeps_its_direction_when_flipped() {
+        // Scanned mirrored: after the flip, the band shows the same 2°
+        // counter-clockwise tilt, so the same +2° (clockwise, as seen)
+        // straightens it.
+        let img = flip_h(&ccw_tilted_band());
+        let g = Geometry { flip: true, fine_rotate: 2.0, ..Default::default() };
+        let (out, _) = apply(&g, &img, &Mask::none(img.width, img.height), 1.0);
+        assert_band_is_level(&out);
     }
 
     #[test]
