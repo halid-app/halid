@@ -66,9 +66,21 @@ pub fn profile(space: OutputSpace) -> Result<Profile, IccError> {
     build(space.primaries(), &trc(space)?, description(space))
 }
 
-/// Serialised ICC profile to embed in TIFF/JPEG output.
+/// Creation date written into every profile header (ICC.1 §7.2.1):
+/// 2026-09-29 00:00:00. Little CMS stamps the current time otherwise, which
+/// would make identical exports differ byte for byte.
+const HEADER_DATE: [u16; 6] = [2026, 9, 29, 0, 0, 0];
+
+/// Serialised ICC profile to embed in TIFF/JPEG output. Deterministic.
 pub fn icc_bytes(space: OutputSpace) -> Result<Vec<u8>, IccError> {
-    Ok(profile(space)?.icc()?)
+    let mut bytes = profile(space)?.icc()?;
+    for (i, v) in HEADER_DATE.iter().enumerate() {
+        bytes[24 + 2 * i..26 + 2 * i].copy_from_slice(&v.to_be_bytes());
+    }
+    // The profile ID (bytes 84..100) is an MD5 that would cover the date; it
+    // is reserved in v2 and optional in v4, so leave it unset.
+    bytes[84..100].fill(0);
+    Ok(bytes)
 }
 
 /// Linear Rec.2020 (the working space), for cross-checks.
@@ -88,6 +100,8 @@ mod tests {
             let bytes = icc_bytes(space).unwrap();
             assert!(bytes.len() > 300);
             assert_eq!(&bytes[36..40], b"acsp", "ICC signature");
+            assert_eq!(bytes, icc_bytes(space).unwrap(), "deterministic");
+            assert_eq!(&bytes[24..28], &[0x07, 0xEA, 0x00, 0x09]);
             let parsed = Profile::new_icc(&bytes).unwrap();
             assert!(parsed.is_matrix_shaper());
             assert!((parsed.version() - ICC_VERSION).abs() < 0.05, "version {}", parsed.version());
