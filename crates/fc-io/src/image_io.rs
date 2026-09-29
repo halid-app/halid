@@ -116,6 +116,11 @@ pub fn encode_tiff16_with<W: Write + Seek>(
     dir.write_tag(Tag::RowsPerStrip, rows_per_strip as u32).map_err(to_io)?;
     dir.write_tag(Tag::StripByteCounts, &counts[..]).map_err(to_io)?;
     dir.write_tag(Tag::PlanarConfiguration, PlanarConfiguration::Chunky.to_u16()).map_err(to_io)?;
+    // Required for baseline RGB by TIFF 6.0. Scans have no meaningful print
+    // size; 300 dpi is the usual placeholder.
+    dir.write_tag(Tag::XResolution, tiff::encoder::Rational { n: 300, d: 1 }).map_err(to_io)?;
+    dir.write_tag(Tag::YResolution, tiff::encoder::Rational { n: 300, d: 1 }).map_err(to_io)?;
+    dir.write_tag(Tag::ResolutionUnit, tiff::tags::ResolutionUnit::Inch.to_u16()).map_err(to_io)?;
     if compression == TiffCompression::Deflate {
         dir.write_tag(Tag::Predictor, Predictor::Horizontal.to_u16()).map_err(to_io)?;
     }
@@ -208,6 +213,9 @@ mod tests {
             assert_eq!((back.width, back.height), (w, h));
             assert_eq!(back.rgb, rgb);
             assert_eq!(back.icc.as_deref(), Some(&icc[..]));
+            let mut dec = tiff::decoder::Decoder::new(std::fs::File::open(&p).unwrap()).unwrap();
+            assert_eq!(dec.get_tag_u32(Tag::ResolutionUnit).unwrap(), 2);
+            assert!(dec.find_tag(Tag::XResolution).unwrap().is_some() && dec.find_tag(Tag::YResolution).unwrap().is_some());
             // Refuses to overwrite.
             assert!(write_tiff16(&p, w, h, &rgb, None, compression, Overwrite::Refuse).is_err());
         }

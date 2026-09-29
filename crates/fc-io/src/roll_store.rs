@@ -117,21 +117,34 @@ pub fn to_json(roll: &Roll) -> Vec<u8> {
     v
 }
 
-/// Load the state for `roll_dir`: the in-roll file first, then the fallback
-/// location. `Ok(None)` when neither exists.
+/// Load the state for `roll_dir` from the in-roll file or the fallback
+/// location. When both exist the most recently written one wins: a roll
+/// folder that became read-only after its first save keeps a stale in-roll
+/// file while newer saves go to the fallback. `Ok(None)` when neither
+/// exists.
 pub fn load(roll_dir: &Path, data_dir: Option<&Path>) -> Result<Option<(Roll, PathBuf)>, RollStoreError> {
     let mut candidates = vec![roll_json_path(roll_dir)];
     if let Some(d) = data_dir {
         candidates.push(fallback_roll_json_path(d, roll_dir));
     }
+    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
     for path in candidates {
-        match std::fs::read(&path) {
-            Ok(bytes) => return parse(&bytes, &path).map(|r| Some((r, path))),
+        match std::fs::metadata(&path) {
+            Ok(meta) => {
+                let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+                // `>=`: on a tie the fallback (listed second) wins, since it is
+                // only ever written when the in-roll save failed.
+                if newest.as_ref().is_none_or(|(t, _)| modified >= *t) {
+                    newest = Some((modified, path));
+                }
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             Err(source) => return Err(RollStoreError::Io { path, source }),
         }
     }
-    Ok(None)
+    let Some((_, path)) = newest else { return Ok(None) };
+    let bytes = std::fs::read(&path).map_err(|source| RollStoreError::Io { path: path.clone(), source })?;
+    parse(&bytes, &path).map(|r| Some((r, path)))
 }
 
 fn is_read_only(e: &io::Error) -> bool {
@@ -148,7 +161,14 @@ pub fn save(roll_dir: &Path, data_dir: Option<&Path>, roll: &Roll) -> Result<Pat
         write_atomic(path, Overwrite::Replace, |w| w.write_all(&bytes))
     };
     match attempt(&primary) {
-        Ok(()) => Ok(primary),
+        Ok(()) => {
+            // A fallback copy from a time the folder was read-only is now
+            // stale; remove it so it can't shadow this save.
+            if let Some(d) = data_dir {
+                let _ = std::fs::remove_file(fallback_roll_json_path(d, roll_dir));
+            }
+            Ok(primary)
+        }
         Err(e) if is_read_only(&e) && data_dir.is_some() => {
             let fallback = fallback_roll_json_path(data_dir.unwrap(), roll_dir);
             attempt(&fallback).map_err(|source| RollStoreError::Io { path: fallback.clone(), source })?;
@@ -209,6 +229,37 @@ mod tests {
         assert_eq!(back, roll);
         assert_eq!(from, path);
         std::fs::set_permissions(roll_dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The folder was writable for the first save and read-only later: the
+    /// newer fallback save must win over the stale in-roll file.
+    #[cfg(unix)]
+    #[test]
+    fn newer_fallback_wins_over_stale_in_roll_state() {
+        use std::os::unix::fs::PermissionsExt;
+        let roll_dir = tempfile::tempdir().unwrap();
+        let data_dir = tempfile::tempdir().unwrap();
+        let mut roll = sample_roll();
+        save(roll_dir.path(), Some(data_dir.path()), &roll).unwrap();
+        let state_dir = roll_dir.path().join(STATE_DIR);
+        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        if std::fs::write(state_dir.join("probe"), b"x").is_ok() {
+            return; // running as root; permissions are not enforced
+        }
+        roll.frames[0].set_lab(LabCorrection { d: 5, ..Default::default() });
+        let path = save(roll_dir.path(), Some(data_dir.path()), &roll).unwrap();
+        assert!(path.starts_with(data_dir.path()));
+        let (back, from) = load(roll_dir.path(), Some(data_dir.path())).unwrap().unwrap();
+        assert_eq!(from, path);
+        assert_eq!(back.frames[0].lab.d, 5);
+
+        // Writable again: the next save goes in-roll and retires the fallback.
+        std::fs::set_permissions(&state_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        roll.frames[0].set_lab(LabCorrection { d: 6, ..Default::default() });
+        let path = save(roll_dir.path(), Some(data_dir.path()), &roll).unwrap();
+        assert_eq!(path, roll_json_path(roll_dir.path()));
+        assert!(!fallback_roll_json_path(data_dir.path(), roll_dir.path()).exists());
+        assert_eq!(load(roll_dir.path(), Some(data_dir.path())).unwrap().unwrap().0.frames[0].lab.d, 6);
     }
 
     #[test]
