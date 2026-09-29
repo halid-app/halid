@@ -19,7 +19,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use fc_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
 use fc_cli::{golden, steps, synthroll};
 use fc_core::model::LevelsMode;
-use fc_core::{ClipFractions, FilmType, LabConfig, OutputSpace};
+use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace};
 use fc_io::TiffCompression;
 
 #[derive(Parser)]
@@ -59,6 +59,14 @@ impl From<Space> for OutputSpace {
             Space::Prophoto => OutputSpace::ProPhoto,
         }
     }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum BwChannel {
+    Luminance,
+    R,
+    G,
+    B,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -104,6 +112,13 @@ enum Command {
         /// Manual film base as linear camera RGB `r,g,b` (after flat-field).
         #[arg(long, value_name = "R,G,B")]
         base: Option<String>,
+        /// Base eyedropper: sample the film base from a region of one frame,
+        /// `FRAME:x,y,w,h` in full-resolution pixels (e.g. the rebate).
+        #[arg(long, value_name = "FRAME:X,Y,W,H")]
+        base_region: Option<convert::BaseRegion>,
+        /// B&W source channel.
+        #[arg(long, value_enum, default_value = "luminance")]
+        bw_source: BwChannel,
         /// Low clip fraction for auto levels (default 0.001 = 0.1%).
         #[arg(long)]
         clip_low: Option<f32>,
@@ -217,6 +232,8 @@ fn run() -> Result<bool> {
             compression,
             size,
             base,
+            base_region,
+            bw_source,
             clip_low,
             clip_high,
             step_density,
@@ -258,6 +275,13 @@ fn run() -> Result<bool> {
                 Size::Proxy => OutputSize::Proxy,
             };
             opts.base = base.as_deref().map(parse_base).transpose()?;
+            opts.base_region = base_region;
+            opts.bw_source = match bw_source {
+                BwChannel::Luminance => BwSource::Luminance,
+                BwChannel::R => BwSource::R,
+                BwChannel::G => BwSource::G,
+                BwChannel::B => BwSource::B,
+            };
             let d = LabConfig::default();
             opts.lab_config = LabConfig {
                 step_density: step_density.unwrap_or(d.step_density),

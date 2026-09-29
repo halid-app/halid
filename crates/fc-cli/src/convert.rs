@@ -48,6 +48,26 @@ pub enum OutputSize {
     Proxy,
 }
 
+/// A base eyedropper region: frame key (as in `--steps`) and a rectangle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BaseRegion {
+    pub frame: String,
+    pub rect: fc_core::PixelRect,
+}
+
+impl std::str::FromStr for BaseRegion {
+    type Err = String;
+    /// `FRAME:x,y,w,h`, e.g. `f001:0,0,6000,150`.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let (frame, rect) = s.split_once(':').ok_or("expected FRAME:x,y,w,h")?;
+        let v: Vec<usize> = rect.split(',').map(|t| t.trim().parse::<usize>()).collect::<Result<_, _>>().map_err(|_| "x,y,w,h must be integers")?;
+        if v.len() != 4 || v[2] == 0 || v[3] == 0 {
+            return Err("expected FRAME:x,y,w,h with w, h > 0".into());
+        }
+        Ok(BaseRegion { frame: frame.trim().to_string(), rect: fc_core::PixelRect::new(v[0], v[1], v[2], v[3]) })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ConvertOptions {
     pub roll_dir: PathBuf,
@@ -65,6 +85,11 @@ pub struct ConvertOptions {
     pub size: OutputSize,
     /// Manual roll base (linear camera RGB, after flat-field).
     pub base: Option<[f32; 3]>,
+    /// Eyedropper (FR-CONV-03): sample the base from a region of one frame,
+    /// in full-resolution source pixels (uncropped, before rotation).
+    pub base_region: Option<BaseRegion>,
+    /// B&W source channel (FR-CONV-05).
+    pub bw_source: BwSource,
     pub lab_config: LabConfig,
     pub save_roll: bool,
     pub overwrite: bool,
@@ -88,6 +113,8 @@ impl ConvertOptions {
             compression: TiffCompression::Deflate,
             size: OutputSize::Full,
             base: None,
+            base_region: None,
+            bw_source: BwSource::Luminance,
             lab_config: LabConfig::default(),
             save_roll: false,
             overwrite: false,
@@ -123,6 +150,8 @@ struct Analysis {
     /// ~1024 px, flat-fielded, uncropped.
     small: LinearFrame,
     base_sample: Option<[f32; 3]>,
+    /// Eyedropper sample, for the `--base-region` frame only.
+    region_sample: Option<[f32; 3]>,
 }
 
 fn decode(path: &Path, size: Resolution) -> Result<fc_raw::Decoded> {
@@ -235,6 +264,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     // Analysis pass on proxies.
     let skipped: Vec<bool> = roll.frames.iter().map(|f| f.is_skipped()).collect();
     let geometries: Vec<_> = roll.frames.iter().map(|f| f.geometry.clone()).collect();
+    let region_frame = match &opts.base_region {
+        Some(r) => Some(roll.find_frame(&r.frame).with_context(|| format!("--base-region: no frame '{}' in this roll", r.frame))?),
+        None => None,
+    };
     let analyses: Vec<Result<Analysis>> = files
         .par_iter()
         .enumerate()
@@ -244,8 +277,17 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
                 d.frame.apply_flat(ff);
             }
             let base_sample = if skipped[i] { None } else { d.frame.sample_base(&geometries[i], AutoBaseOptions::default()) };
+            let region_sample = match (&opts.base_region, region_frame) {
+                (Some(r), Some(f)) if f == i => {
+                    let s = d.frame.scale;
+                    let scaled = |v: usize| (v as f32 * s).round() as usize;
+                    let rect = fc_core::PixelRect::new(scaled(r.rect.x), scaled(r.rect.y), scaled(r.rect.w).max(1), scaled(r.rect.h).max(1));
+                    Some(fc_core::base::sample_region(&d.frame.image, Some(&d.frame.clipped), rect).context("--base-region: no unclipped pixels in the region")?)
+                }
+                _ => None,
+            };
             let small = d.frame.downsample(ANALYSIS_LONG_EDGE);
-            Ok(Analysis { info: d.info, small, base_sample })
+            Ok(Analysis { info: d.info, small, base_sample, region_sample })
         })
         .collect();
     let analyses: Vec<Analysis> = analyses.into_iter().collect::<Result<_>>()?;
@@ -267,8 +309,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         }
     }
 
-    // Roll base (FR-CONV-02) unless set manually.
-    if roll.base.mode == BaseMode::Auto || roll.base.rgb.is_none() {
+    // Roll base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
+    if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {
+        roll.base = fc_core::model::BaseSettings { mode: BaseMode::Manual, rgb: Some(sample) };
+    } else if roll.base.mode == BaseMode::Auto || roll.base.rgb.is_none() {
         let samples: Vec<[f32; 3]> = analyses.iter().filter_map(|a| a.base_sample).collect();
         let base = fc_core::base::roll_base(&samples).context("could not sample a film base from any frame")?;
         roll.base = fc_core::model::BaseSettings { mode: BaseMode::Auto, rgb: Some(base) };
@@ -286,7 +330,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
                 geometry: &f.geometry,
                 base,
                 film,
-                bw_source: BwSource::Luminance,
+                bw_source: opts.bw_source,
                 luma: a.info.luma_weights(),
             });
             Some(p.stats(has_flat))
@@ -321,9 +365,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             continue;
         }
         let auto_frame = stats[i].as_ref().and_then(|s| frame_levels(s, roll.levels.clip()));
-        let settings = roll
+        let mut settings = roll
             .conversion_settings(i, auto_frame, opts.lab_config)
             .with_context(|| format!("{}: no levels could be computed", frame.id))?;
+        settings.bw_source = opts.bw_source;
         report.levels = Some(settings.levels);
 
         let res = match opts.size {
