@@ -59,6 +59,41 @@ impl LinearFrame {
         Self { image, clipped, scale }
     }
 
+    /// Box-downsample by the smallest integer factor that brings the long
+    /// edge to at most `max_long_edge` (e.g. the ~1024 px tile proxy, §9.4,
+    /// used for roll statistics). A reduced pixel is excluded if any of its
+    /// source pixels is.
+    pub fn downsample(&self, max_long_edge: usize) -> LinearFrame {
+        let (w, h) = (self.image.width, self.image.height);
+        let k = w.max(h).div_ceil(max_long_edge.max(1)).max(1);
+        if k == 1 {
+            return self.clone();
+        }
+        let (ow, oh) = (w / k, h / k);
+        let mut data = Vec::with_capacity(ow * oh);
+        let mut mask = Vec::with_capacity(ow * oh);
+        let inv = 1.0 / (k * k) as f32;
+        for by in 0..oh {
+            for bx in 0..ow {
+                let mut acc = [0f32; 3];
+                let mut m = false;
+                for y in by * k..(by + 1) * k {
+                    for x in bx * k..(bx + 1) * k {
+                        let i = y * w + x;
+                        let p = self.image.data[i];
+                        acc[0] += p[0];
+                        acc[1] += p[1];
+                        acc[2] += p[2];
+                        m |= self.clipped.data[i];
+                    }
+                }
+                data.push(acc.map(|v| v * inv));
+                mask.push(m);
+            }
+        }
+        LinearFrame { image: RgbImage::from_vec(ow, oh, data), clipped: Mask::from_vec(ow, oh, mask), scale: self.scale / k as f32 }
+    }
+
     /// Stage 2.
     pub fn apply_flat(&mut self, flat: &FlatField) {
         flat.apply(&mut self.image);
@@ -486,6 +521,23 @@ mod tests {
         });
         let shift = max_shift(&without, &with_outlier);
         assert!(shift < 0.03, "roll levels moved {:.2}% of the range", shift * 100.0);
+    }
+
+    #[test]
+    fn downsample_keeps_means_masks_and_scale() {
+        let img = RgbImage::from_vec(9, 6, (0..54).map(|i| [i as f32, 1.0, 2.0]).collect());
+        let mut clipped = Mask::none(9, 6);
+        *clipped.get_mut(8, 5) = true;
+        let f = LinearFrame::new(img, Some(clipped), 0.5);
+        let d = f.downsample(4);
+        // k = ceil(9 / 4) = 3 → 3 × 2 output.
+        assert_eq!((d.image.width, d.image.height), (3, 2));
+        assert!((d.scale - 0.5 / 3.0).abs() < 1e-7);
+        // Top-left block: rows 0..3, cols 0..3 → mean of 0,1,2,9,10,11,18,19,20.
+        assert!((d.image.get(0, 0)[0] - 10.0).abs() < 1e-5);
+        assert_eq!(d.clipped.count(), 1);
+        assert!(*d.clipped.get(2, 1));
+        assert_eq!(f.downsample(100), f);
     }
 
     #[test]
