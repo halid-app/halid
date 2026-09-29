@@ -1,0 +1,106 @@
+//! Pipeline benchmarks (SPEC §12 "Performance and CI").
+//!
+//! * `tile_1024`: the keypress path on a ~1024 px grid tile (NFR-PERF-01,
+//!   < 50 ms p95): bake the stages 6–8 LUT and run stages 6–10 to 8-bit.
+//! * `detail_2560`: the same on the detail-view proxy (NFR-PERF-02,
+//!   < 100 ms).
+//! * `full_24mp`: stages 6–10 at 6000×4000 to 16-bit.
+//! * `prepare`: stages 3–5 (cached per frame, not on the keypress path).
+
+use std::hint::black_box;
+
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
+use fc_core::color::{self, OutputSpace};
+use fc_core::lut::{self, LutParams};
+use fc_core::pipeline::{frame_levels, LinearFrame, PrepareParams};
+use fc_core::render::{self, ColorParams, OutputTransform};
+use fc_core::synth::{textured_scene, SyntheticFilm};
+use fc_core::{BwSource, ClipFractions, FilmType, Geometry, LabConfig, LabCorrection, PrintCurve};
+
+fn cam() -> color::Mat3 {
+    let cm = [[0.9376, -0.3276, -0.0386], [-0.4407, 1.2227, 0.2455], [-0.0654, 0.1343, 0.6548]];
+    color::camera_to_rec2020(&cm).unwrap()
+}
+
+fn linear(w: usize, h: usize) -> LinearFrame {
+    let film = SyntheticFilm::c41();
+    // Build the scene small and tile it: scene generation is not what we
+    // measure.
+    let (sw, sh) = (w.min(1024), h.min(683));
+    let small = textured_scene(sw, sh, 1, 0.5, 0.5);
+    let scene: Vec<[f32; 3]> = (0..w * h).map(|i| small[(i / w % sh) * sw + (i % w % sw)]).collect();
+    LinearFrame::new(film.expose(&scene, w, h, 0.9, 0.3), None, 1.0)
+}
+
+fn params(film: FilmType) -> PrepareParams<'static> {
+    static GEOMETRY: std::sync::OnceLock<Geometry> = std::sync::OnceLock::new();
+    PrepareParams {
+        geometry: GEOMETRY.get_or_init(Geometry::default),
+        base: SyntheticFilm::c41().base,
+        film,
+        bw_source: BwSource::Luminance,
+        luma: color::camera_luma_weights(&cam()),
+    }
+}
+
+fn keypress(c: &mut Criterion) {
+    let cfg = LabConfig::default();
+    let print = PrintCurve::default();
+    let xf = OutputTransform::color(&ColorParams { cam_to_2020: cam(), ..Default::default() }, OutputSpace::Srgb);
+    let lab = LabCorrection { d: 2, c: 1, m: -1, y: 0, k: 1 };
+    for (name, w, h) in [("tile_1024", 1024, 683), ("detail_2560", 2560, 1707)] {
+        let prepared = linear(w, h).prepare(&params(FilmType::C41));
+        let levels = frame_levels(&prepared.stats(true), ClipFractions::default()).unwrap();
+        let p = LutParams { levels: &levels, lab: &lab, lab_config: &cfg, print: &print, film: FilmType::C41 };
+        let mut g = c.benchmark_group(name);
+        g.bench_function("lut_bake", |b| b.iter(|| black_box(lut::bake(black_box(&p)))));
+        g.bench_function("stages_6_10_u8", |b| {
+            b.iter(|| {
+                let lut = lut::bake(&p);
+                black_box(render::render_u8(&prepared.density, &lut, &xf, 0))
+            })
+        });
+        g.bench_function("stages_6_10_u16", |b| {
+            b.iter(|| {
+                let lut = lut::bake(&p);
+                black_box(render::render_u16(&prepared.density, &lut, &xf))
+            })
+        });
+        g.finish();
+    }
+}
+
+fn stages_3_5(c: &mut Criterion) {
+    let mut g = c.benchmark_group("prepare");
+    g.sample_size(20);
+    for (w, h) in [(1024usize, 683usize), (6000, 4000)] {
+        let lin = linear(w, h);
+        g.bench_with_input(BenchmarkId::new("stages_3_5", format!("{w}x{h}")), &lin, |b, lin| {
+            b.iter(|| black_box(lin.prepare(&params(FilmType::C41))))
+        });
+    }
+    g.finish();
+}
+
+fn full_res(c: &mut Criterion) {
+    let (w, h) = (6000, 4000);
+    let prepared = linear(w, h).prepare(&params(FilmType::C41));
+    let levels = frame_levels(&prepared.stats(true), ClipFractions::default()).unwrap();
+    let cfg = LabConfig::default();
+    let print = PrintCurve::default();
+    let lab = LabCorrection::default();
+    let p = LutParams { levels: &levels, lab: &lab, lab_config: &cfg, print: &print, film: FilmType::C41 };
+    let xf = OutputTransform::color(&ColorParams { cam_to_2020: cam(), ..Default::default() }, OutputSpace::Srgb);
+    let mut g = c.benchmark_group("full_24mp");
+    g.sample_size(10);
+    g.bench_function("stages_6_10_u16", |b| {
+        b.iter(|| {
+            let lut = lut::bake(&p);
+            black_box(render::render_u16(&prepared.density, &lut, &xf))
+        })
+    });
+    g.finish();
+}
+
+criterion_group!(benches, keypress, stages_3_5, full_res);
+criterion_main!(benches);
