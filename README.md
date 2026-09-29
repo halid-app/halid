@@ -2,7 +2,72 @@
 
 Cross-platform film negative converter.
 
-See [SPEC.md](SPEC.md) for the product and technical spec.
+See [SPEC.md](SPEC.md) for the product and technical spec. Milestone M0 (the
+conversion pipeline, headless) lives in this Cargo workspace; the Tauri app
+arrives in M1.
+
+## Workspace
+
+| Crate | What it does |
+|---|---|
+| `crates/fc-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
+| `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution. |
+| `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS), `roll.json` persistence with schema migrations. |
+| `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
+
+## Building
+
+Requires Rust 1.89 or newer and a C compiler. `lcms2` links a system
+Little CMS through `pkg-config` when available, and otherwise builds its
+vendored copy.
+
+```sh
+cargo build --release
+```
+
+## Converting a roll
+
+A roll is a folder of RAW files, one frame per file (CR2, CR3, NEF, ARW, RAF,
+ORF, RW2, PEF, DNG; see [docs/raw-coverage.md](docs/raw-coverage.md)).
+
+```sh
+fc-cli convert <roll-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
+```
+
+- `--film c41|bw`: film type.
+- `--flat FILE`: flat-field frame. Recommended but optional; without it
+  the tool prints a notice and masks edge falloff in the level statistics.
+- `--steps FRAME:k=v,...`: Lab steps. Keys are `d`, `c`, `m`, `y` and `k`,
+  and the values are absolute step counts. Frames are named `f012`, `12`,
+  a file name, or `*` for all. Repeat the flag or separate frames with `;`.
+  Signs follow print density: `+d` darker, `+c` more cyan.
+- `--levels roll|frame`: roll-wide (default) or per-frame auto levels.
+- `--space srgb|adobergb|prophoto`, `--format tiff|jpeg`, `--size full|proxy`.
+- `--base r,g,b` or `--base-region FRAME:x,y,w,h`: manual film base, typed
+  in or sampled from a region.
+- `--invert-density`, `--invert-color`, `--step-density`, `--step-color`:
+  Lab conventions and step sizes.
+- `--save-roll`: write `<roll>/.filmconv/roll.json`. Later runs read it back.
+
+`fc-cli probe <files>` shows what the decoder sees in RAW files.
+
+To try it without negatives:
+
+```sh
+fc-cli golden synth --out /tmp/synth       # 12-frame C-41 roll, X-Trans and B&W rolls, flats
+fc-cli convert /tmp/synth/c41-bayer/roll --film c41 --flat /tmp/synth/c41-bayer/flat.dng \
+  --steps f012:d=2,m=-1 --out /tmp/synth/out
+```
+
+## Tests and benchmarks
+
+```sh
+cargo test --workspace                           # unit, synthetic, CLI and golden tests
+cargo run --release -p fc-cli -- golden check    # golden cases (see tests/golden/README.md)
+FC_RAW_SAMPLES=<dir> cargo test --release -p fc-raw --test decode real_samples -- --nocapture
+cargo bench -p fc-core --bench pipeline          # tile/detail/24 MP stages 6-10
+FC_BENCH_RAW=<24MP raw> cargo bench -p fc-cli --bench export
+```
 
 ## License
 
@@ -16,3 +81,6 @@ at your option.
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.
+
+The RAW decoder dependency `rawler` is LGPL-2.1; see
+[docs/raw-coverage.md](docs/raw-coverage.md#notes-for-the-pipeline).
