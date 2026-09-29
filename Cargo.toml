@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/DraxNoid/film-converter"
+rust-version = "1.89"
+
+[workspace.dependencies]
+fc-core = { path = "crates/fc-core" }
+fc-raw = { path = "crates/fc-raw" }
+fc-io = { path = "crates/fc-io" }
+rayon = "1.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+rawler = "0.8.0"
+lcms2 = "6.2"
+tiff = "0.11"
+jpeg-encoder = "0.7"
+clap = { version = "4.6", features = ["derive"] }
+toml = "1.1"
+tempfile = "3"
+criterion = "0.8"
+
+[profile.release]
+debug = 1
+
+# Tests exercise the pipeline on multi-megapixel synthetic frames; keep them fast.
+[profile.test]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 2

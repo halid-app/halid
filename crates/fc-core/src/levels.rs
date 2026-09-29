@@ -1,0 +1,315 @@
+//! Stage 7 statistics: auto levels from masked, pooled density percentiles
+//! (FR-LVL-01..06).
+//!
+//! Levels are always computed from the **uncorrected** stage-5 density
+//! (FR-LVL-06). Nothing in this module knows about Lab steps, so the
+//! operator's corrections can never feed back into the black and white
+//! points.
+
+use serde::{Deserialize, Serialize};
+
+use crate::density::DensityImage;
+use crate::image::Mask;
+
+/// Per-channel black (`lo`) and white (`hi`) points in negative density.
+/// B&W rolls store the single channel's value in all three slots.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Levels {
+    pub lo: [f32; 3],
+    pub hi: [f32; 3],
+}
+
+/// Clip percentages as fractions (FR-LVL-04: 0.1% each by default).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipFractions {
+    pub clip_low: f32,
+    pub clip_high: f32,
+}
+
+impl Default for ClipFractions {
+    fn default() -> Self {
+        Self { clip_low: 0.001, clip_high: 0.001 }
+    }
+}
+
+/// Minimum `hi − lo`, so a blank or fogged frame cannot blow up `N`.
+/// SPEC: the spec does not say what to do with a degenerate range.
+pub const MIN_LEVEL_RANGE: f32 = 0.05;
+
+/// Histogram domain in density. Values outside are counted in the end bins.
+pub const HIST_D_MIN: f32 = -1.0;
+pub const HIST_D_MAX: f32 = 5.0;
+pub const HIST_BINS: usize = 12_288;
+
+/// How statistics select pixels (FR-LVL-05).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatsOptions {
+    /// Approximate number of samples taken per frame (regular subsampling).
+    pub target_samples: usize,
+    /// When there is no flat-field, keep only pixels inside this normalised
+    /// elliptical radius (1.0 touches the edge midpoints) so corner and edge
+    /// falloff don't bias the levels. `None` disables the falloff mask.
+    pub falloff_radius: Option<f32>,
+}
+
+impl StatsOptions {
+    /// SPEC: FR-LVL-05 asks to mask "any edge falloff left when there is no
+    /// flat-field" without saying how much. We keep an ellipse of radius 0.9,
+    /// which drops the corners and a 10% band at the edge midpoints.
+    pub const NO_FLAT_FALLOFF_RADIUS: f32 = 0.9;
+
+    pub fn new(has_flat: bool) -> Self {
+        Self { target_samples: 250_000, falloff_radius: if has_flat { None } else { Some(Self::NO_FLAT_FALLOFF_RADIUS) } }
+    }
+}
+
+/// Density histogram of one channel, normalised so a frame always
+/// contributes a total weight of 1 to a pooled roll histogram.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Histogram {
+    pub bins: Vec<f64>,
+}
+
+impl Default for Histogram {
+    fn default() -> Self {
+        Self { bins: vec![0.0; HIST_BINS] }
+    }
+}
+
+impl Histogram {
+    #[inline]
+    fn bin_of(d: f32) -> usize {
+        let t = (d - HIST_D_MIN) / (HIST_D_MAX - HIST_D_MIN) * HIST_BINS as f32;
+        (t.max(0.0) as usize).min(HIST_BINS - 1)
+    }
+
+    fn bin_width() -> f32 {
+        (HIST_D_MAX - HIST_D_MIN) / HIST_BINS as f32
+    }
+
+    pub fn total(&self) -> f64 {
+        self.bins.iter().sum()
+    }
+
+    fn add_scaled(&mut self, other: &Histogram, scale: f64) {
+        for (a, b) in self.bins.iter_mut().zip(&other.bins) {
+            *a += b * scale;
+        }
+    }
+
+    /// Density at cumulative fraction `q` in [0, 1], interpolated inside the
+    /// bin.
+    pub fn quantile(&self, q: f64) -> Option<f32> {
+        let total = self.total();
+        if total <= 0.0 {
+            return None;
+        }
+        let target = q.clamp(0.0, 1.0) * total;
+        let mut acc = 0.0;
+        for (i, &w) in self.bins.iter().enumerate() {
+            if w > 0.0 && acc + w >= target {
+                let frac = ((target - acc) / w).clamp(0.0, 1.0) as f32;
+                return Some(HIST_D_MIN + (i as f32 + frac) * Self::bin_width());
+            }
+            acc += w;
+        }
+        Some(HIST_D_MAX)
+    }
+}
+
+/// Cached statistics of one frame: one histogram per density channel (3 for
+/// C-41, 1 for B&W), each normalised to total weight 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameStats {
+    pub channels: Vec<Histogram>,
+    /// Number of pixels that contributed.
+    pub samples: usize,
+}
+
+impl FrameStats {
+    /// Build statistics from a stage-5 density frame. `excluded` flags pixels
+    /// to leave out (clipped in the RAW, outside the source after geometry).
+    pub fn from_density(density: &DensityImage, excluded: &Mask, opts: &StatsOptions) -> FrameStats {
+        let (w, h) = density.dims();
+        assert_eq!((excluded.width, excluded.height), (w, h));
+        let n_ch = density.channels();
+        let mut channels = vec![Histogram::default(); n_ch];
+        let stride = ((w * h) as f64 / opts.target_samples.max(1) as f64).sqrt().floor().max(1.0) as usize;
+        let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+        let mut samples = 0usize;
+        // Offset the grid by half a stride so the samples are centred.
+        let start = stride / 2;
+        for y in (start..h).step_by(stride) {
+            for x in (start..w).step_by(stride) {
+                let i = y * w + x;
+                if excluded.data[i] {
+                    continue;
+                }
+                if let Some(r) = opts.falloff_radius {
+                    let dx = (x as f32 + 0.5 - cx) / cx;
+                    let dy = (y as f32 + 0.5 - cy) / cy;
+                    if dx * dx + dy * dy > r * r {
+                        continue;
+                    }
+                }
+                match density {
+                    DensityImage::Rgb(img) => {
+                        let p = img.data[i];
+                        if p.iter().all(|v| v.is_finite()) {
+                            for c in 0..3 {
+                                channels[c].bins[Histogram::bin_of(p[c])] += 1.0;
+                            }
+                            samples += 1;
+                        }
+                    }
+                    DensityImage::Gray(img) => {
+                        let v = img.data[i];
+                        if v.is_finite() {
+                            channels[0].bins[Histogram::bin_of(v)] += 1.0;
+                            samples += 1;
+                        }
+                    }
+                }
+            }
+        }
+        if samples > 0 {
+            let inv = 1.0 / samples as f64;
+            for hist in &mut channels {
+                hist.bins.iter_mut().for_each(|b| *b *= inv);
+            }
+        }
+        FrameStats { channels, samples }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.samples == 0
+    }
+}
+
+/// Pool frame statistics (each non-empty frame weighted equally) and take the
+/// clip percentiles (FR-LVL-01). Per-frame levels (FR-LVL-02) are the same
+/// call with a single frame.
+pub fn levels_from_stats<'a>(frames: impl IntoIterator<Item = &'a FrameStats>, clip: ClipFractions) -> Option<Levels> {
+    let mut pooled: Option<Vec<Histogram>> = None;
+    for stats in frames.into_iter().filter(|s| !s.is_empty()) {
+        let acc = pooled.get_or_insert_with(|| vec![Histogram::default(); stats.channels.len()]);
+        if acc.len() != stats.channels.len() {
+            // Mixed B&W and colour statistics cannot be pooled.
+            return None;
+        }
+        for (a, h) in acc.iter_mut().zip(&stats.channels) {
+            a.add_scaled(h, 1.0);
+        }
+    }
+    let pooled = pooled?;
+    let mut lo = [0.0f32; 3];
+    let mut hi = [0.0f32; 3];
+    for c in 0..3 {
+        let hist = &pooled[c.min(pooled.len() - 1)];
+        let l = hist.quantile(clip.clip_low as f64)?;
+        let h = hist.quantile(1.0 - clip.clip_high as f64)?;
+        lo[c] = l;
+        hi[c] = h.max(l + MIN_LEVEL_RANGE);
+    }
+    Some(Levels { lo, hi })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::image::{GrayImage, RgbImage};
+
+    fn ramp_frame(w: usize, h: usize, lo: f32, hi: f32) -> DensityImage {
+        let data = (0..w * h)
+            .map(|i| {
+                let t = i as f32 / (w * h - 1) as f32;
+                let d = lo + t * (hi - lo);
+                [d, d + 0.1, d + 0.2]
+            })
+            .collect();
+        DensityImage::Rgb(RgbImage::from_vec(w, h, data))
+    }
+
+    #[test]
+    fn percentiles_of_uniform_ramp() {
+        let frame = ramp_frame(1000, 500, 0.2, 1.2);
+        let stats = FrameStats::from_density(&frame, &Mask::none(1000, 500), &StatsOptions::new(true));
+        let lv = levels_from_stats([&stats], ClipFractions { clip_low: 0.01, clip_high: 0.05 }).unwrap();
+        // A uniform ramp over [0.2, 1.2]: the q-quantile is 0.2 + q.
+        assert!((lv.lo[0] - 0.21).abs() < 0.003, "{:?}", lv);
+        assert!((lv.hi[0] - 1.15).abs() < 0.003, "{:?}", lv);
+        assert!((lv.lo[2] - 0.41).abs() < 0.003);
+    }
+
+    #[test]
+    fn excluded_pixels_do_not_count() {
+        let w = 400;
+        let h = 400;
+        let mut data = vec![[0.5f32; 3]; w * h];
+        let mut mask = Mask::none(w, h);
+        // 5% of pixels are extreme but excluded (clipped sprocket holes).
+        for (d, m) in data.iter_mut().zip(mask.data.iter_mut()).take(w * h / 20) {
+            *d = [-0.8; 3];
+            *m = true;
+        }
+        let frame = DensityImage::Rgb(RgbImage::from_vec(w, h, data));
+        let stats = FrameStats::from_density(&frame, &mask, &StatsOptions::new(true));
+        let lv = levels_from_stats([&stats], ClipFractions::default()).unwrap();
+        assert!((lv.lo[0] - 0.5).abs() < 0.001, "{lv:?}");
+    }
+
+    #[test]
+    fn falloff_mask_ignores_corners_without_flat() {
+        let (w, h) = (600, 400);
+        let data = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f32 + 0.5, (i / w) as f32 + 0.5);
+                let dx = (x - 300.0) / 300.0;
+                let dy = (y - 200.0) / 200.0;
+                // Corners read as thin film (falloff) → very low density.
+                if dx * dx + dy * dy > 1.0 {
+                    0.0
+                } else {
+                    0.6
+                }
+            })
+            .collect();
+        let frame = DensityImage::Gray(GrayImage::from_vec(w, h, data));
+        let with_mask = FrameStats::from_density(&frame, &Mask::none(w, h), &StatsOptions::new(false));
+        let without = FrameStats::from_density(&frame, &Mask::none(w, h), &StatsOptions::new(true));
+        let a = levels_from_stats([&with_mask], ClipFractions::default()).unwrap();
+        let b = levels_from_stats([&without], ClipFractions::default()).unwrap();
+        assert!((a.lo[0] - 0.6).abs() < 0.001, "masked: {a:?}");
+        assert!(b.lo[0] < 0.01, "unmasked sees the corners: {b:?}");
+        // B&W levels fill all three slots.
+        assert_eq!(a.lo[0], a.lo[2]);
+    }
+
+    #[test]
+    fn frames_are_weighted_equally_when_pooling() {
+        // A small frame and a large frame, each a constant density.
+        let small = DensityImage::Gray(GrayImage::from_vec(100, 100, vec![0.2; 10_000]));
+        let large = DensityImage::Gray(GrayImage::from_vec(1000, 1000, vec![1.0; 1_000_000]));
+        let opts = StatsOptions::new(true);
+        let a = FrameStats::from_density(&small, &Mask::none(100, 100), &opts);
+        let b = FrameStats::from_density(&large, &Mask::none(1000, 1000), &opts);
+        let lv = levels_from_stats([&a, &b], ClipFractions { clip_low: 0.49, clip_high: 0.49 }).unwrap();
+        // With equal weights the 49% quantile is still inside the small frame.
+        assert!((lv.lo[0] - 0.2).abs() < 0.01, "{lv:?}");
+        assert!((lv.hi[0] - 1.0).abs() < 0.01, "{lv:?}");
+    }
+
+    #[test]
+    fn degenerate_range_is_widened() {
+        let flat = DensityImage::Gray(GrayImage::from_vec(50, 50, vec![0.7; 2500]));
+        let s = FrameStats::from_density(&flat, &Mask::none(50, 50), &StatsOptions::new(true));
+        let lv = levels_from_stats([&s], ClipFractions::default()).unwrap();
+        assert!(lv.hi[0] - lv.lo[0] >= MIN_LEVEL_RANGE - 1e-6);
+    }
+
+    #[test]
+    fn empty_input_gives_none() {
+        assert!(levels_from_stats(std::iter::empty(), ClipFractions::default()).is_none());
+    }
+}

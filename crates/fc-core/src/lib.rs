@@ -1,0 +1,46 @@
+//! `fc-core`: the film-converter conversion pipeline (SPEC §8) and data
+//! model (§9.6).
+//!
+//! Pure computation: no file I/O and no UI. RAW decoding (stage 1) lives in
+//! `fc-raw`; writers, ICC profiles and `roll.json` persistence in `fc-io`.
+//!
+//! | Stage | Module |
+//! |---|---|
+//! | 2 flat-field | [`flatfield`] |
+//! | 3 geometry | [`geometry`] |
+//! | film base | [`base`] |
+//! | 4–5 base normalisation, density | [`density`] |
+//! | 6 Lab steps | [`lab`] |
+//! | 7 levels | [`levels`] |
+//! | 8 print curve | [`print`] |
+//! | 6–8 baked | [`lut`] |
+//! | 9–10 colour, output transform | [`render`], [`color`] |
+//! | orchestration | [`pipeline`] |
+
+pub mod base;
+pub mod color;
+pub mod density;
+pub mod flatfield;
+pub mod geometry;
+pub mod image;
+pub mod lab;
+pub mod levels;
+pub mod lut;
+pub mod model;
+pub mod pipeline;
+pub mod print;
+pub mod render;
+pub mod synth;
+
+pub use color::OutputSpace;
+pub use density::{BwSource, DensityImage};
+pub use flatfield::{FlatField, FlatFieldParams, FlatWarning, SourceInfo};
+pub use geometry::Geometry;
+pub use image::{GrayImage, Image, Mask, PixelRect, RgbImage};
+pub use lab::{LabConfig, LabControl, LabCorrection};
+pub use levels::{ClipFractions, FrameStats, Levels};
+pub use lut::Lut;
+pub use model::{ConversionSettings, FilmType, Frame, FrameState, Roll, RollFile, ScanSetup};
+pub use pipeline::{LinearFrame, PrepareParams, PreparedFrame};
+pub use print::PrintCurve;
+pub use render::{ColorParams, OutputTransform};

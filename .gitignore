@@ -9,3 +9,6 @@ venv/
 dist/
 build/
 .next/
+
+# Rust
+/target/
