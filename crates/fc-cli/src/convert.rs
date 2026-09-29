@@ -182,6 +182,36 @@ fn decode(path: &Path, size: Resolution) -> Result<fc_raw::Decoded> {
     fc_raw::decode_file(path, &opts).with_context(|| format!("decoding {}", path.display()))
 }
 
+/// Output file stems, one per frame: the RAW's stem, unless two frames share
+/// it (`DSC_0001.NEF` and `DSC_0001.DNG`), in which case each of those gets
+/// its original extension (`DSC_0001_NEF`), and as a last resort the frame
+/// id. Compared case-insensitively, as on macOS and Windows file systems.
+pub fn output_stems(file_names: &[String], ids: &[String]) -> Vec<String> {
+    use std::collections::HashMap;
+    let stem = |f: &String| Path::new(f).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| f.clone());
+    let count = |names: &[String]| {
+        let mut m: HashMap<String, usize> = HashMap::new();
+        names.iter().for_each(|n| *m.entry(n.to_lowercase()).or_default() += 1);
+        m
+    };
+    let mut stems: Vec<String> = file_names.iter().map(stem).collect();
+    let counts = count(&stems);
+    for (s, f) in stems.iter_mut().zip(file_names) {
+        if counts[&s.to_lowercase()] > 1 {
+            if let Some(ext) = Path::new(f).extension() {
+                *s = format!("{s}_{}", ext.to_string_lossy());
+            }
+        }
+    }
+    let counts = count(&stems);
+    for (s, id) in stems.iter_mut().zip(ids) {
+        if counts[&s.to_lowercase()] > 1 {
+            *s = format!("{s}_{id}");
+        }
+    }
+    stems
+}
+
 /// Build the roll model: roll.json if present (reconciled against the files
 /// on disk), else a fresh roll.
 fn load_roll(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String>) -> Result<Roll> {
@@ -382,6 +412,9 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     let icc = fc_io::icc::icc_bytes(opts.space)?;
     let overwrite = if opts.overwrite { Overwrite::Replace } else { Overwrite::Refuse };
     let mut reports = Vec::with_capacity(files.len());
+    let names: Vec<String> = roll.frames.iter().map(|f| f.file.clone()).collect();
+    let ids: Vec<String> = roll.frames.iter().map(|f| f.id.clone()).collect();
+    let stems = output_stems(&names, &ids);
     for (i, path) in files.iter().enumerate() {
         let tf = Instant::now();
         let frame = &roll.frames[i];
@@ -419,7 +452,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         let lut = settings.lut();
         let xf = settings.output_transform(&d.info.cam_to_rec2020(), opts.space);
         let (w, h) = prepared.density.dims();
-        let stem = Path::new(&frame.file).file_stem().unwrap().to_string_lossy().into_owned();
+        let stem = &stems[i];
         let out = match opts.format {
             OutputFormat::Tiff => {
                 let out = opts.out_dir.join(format!("{stem}.tif"));
@@ -453,4 +486,26 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         None
     };
     Ok(ConvertReport { roll, roll_levels: levels_roll, warnings, frames: reports, roll_json, seconds: t0.elapsed().as_secs_f64() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stems(files: &[&str]) -> Vec<String> {
+        let names: Vec<String> = files.iter().map(|s| s.to_string()).collect();
+        let ids: Vec<String> = (1..=files.len()).map(|i| fc_core::model::frame_id(i as u32)).collect();
+        output_stems(&names, &ids)
+    }
+
+    #[test]
+    fn output_names_never_collide() {
+        assert_eq!(stems(&["DSC_0001.NEF", "DSC_0002.NEF"]), ["DSC_0001", "DSC_0002"]);
+        assert_eq!(stems(&["DSC_0001.DNG", "DSC_0001.NEF", "DSC_0002.NEF"]), ["DSC_0001_DNG", "DSC_0001_NEF", "DSC_0002"]);
+        // Case-insensitive, and a name that still collides gets the frame id.
+        assert_eq!(stems(&["a.nef", "A.NEF.dng", "A_NEF.cr2", "a.dng"]), ["a_nef_f001", "A.NEF", "A_NEF_f003", "a_dng"]);
+        let s = stems(&["x.nef", "X.nef", "x_nef.dng"]);
+        let lower: std::collections::HashSet<String> = s.iter().map(|n| n.to_lowercase()).collect();
+        assert_eq!(lower.len(), 3, "{s:?}");
+    }
 }
