@@ -141,6 +141,48 @@ fn base_eyedropper_region() {
     assert!(de.mean < 0.05 && de.max < 0.5, "{de:?}");
 }
 
+/// Outlier-frame rejection end to end: an overexposed snow frame added to a
+/// roll must not change how the other frames render. With plain pooling
+/// (`--no-outlier-rejection`) it drags the white point and darkens them.
+#[test]
+fn snow_outlier_does_not_shift_the_roll() {
+    let d = tempfile::tempdir().unwrap();
+    let spec = SynthSpec::c41(8, 600, 400);
+    let roll = synthroll::write_roll(d.path(), &spec).unwrap();
+    let convert = |out: &str, extra: &[&str]| {
+        let out = d.path().join(out);
+        let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
+        assert!(ok, "{log}");
+        (fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap(), log)
+    };
+    let (reference, log) = convert("reference", &[]);
+    assert!(!log.contains("ignores outlier"), "{log}");
+
+    // Frame 9: snow, 5% of it denser than any highlight on the roll.
+    let (w, h) = (600, 396);
+    let mut rng = fc_core::synth::SplitMix64(5);
+    let scene: Vec<[f32; 3]> = (0..w * h)
+        .map(|_| {
+            let r = rng.next_f32();
+            let n = if r < 0.05 { 1.05 + 0.1 * rng.next_f32() } else if r < 0.9 { 0.75 + 0.2 * rng.next_f32() } else { 0.4 + 0.3 * rng.next_f32() };
+            [n; 3]
+        })
+        .collect();
+    let img = roll.synthetic_film.expose(&scene, w, h, spec.exposure, spec.vignetting);
+    synthroll::write_dng(&roll.roll_dir.join("DSC_0009.dng"), &img, synthroll::Cfa::Bayer, "snow").unwrap();
+
+    let (robust, log) = convert("robust", &[]);
+    assert!(log.contains("white point ignores outlier frame(s) f009"), "{log}");
+    let (plain, log) = convert("plain", &["--no-outlier-rejection"]);
+    assert!(!log.contains("ignores outlier"), "{log}");
+
+    let de = |a: &fc_io::Tiff16, b: &fc_io::Tiff16| fc_cli::golden::compare_u16(&a.rgb, &b.rgb, a.width as usize, OutputSpace::Srgb, None);
+    let robust_de = de(&reference, &robust);
+    let plain_de = de(&reference, &plain);
+    assert!(robust_de.max < 0.5, "with rejection, f001 renders as before: {robust_de:?}");
+    assert!(plain_de.mean > 1.0, "plain pooling visibly shifts f001: {plain_de:?}");
+}
+
 #[test]
 fn bad_arguments_fail_cleanly() {
     let d = tempfile::tempdir().unwrap();

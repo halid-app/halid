@@ -137,6 +137,10 @@ enum Command {
         /// Flip the sign of C/M/Y steps (FR-LAB-05).
         #[arg(long)]
         invert_color: bool,
+        /// Pool every frame into the roll levels, including outlier frames
+        /// (plain FR-LVL-01; by default outliers are left out).
+        #[arg(long)]
+        no_outlier_rejection: bool,
         /// Save the resulting state to <roll>/.filmconv/roll.json.
         #[arg(long)]
         save_roll: bool,
@@ -240,6 +244,7 @@ fn run() -> Result<bool> {
             step_color,
             invert_density,
             invert_color,
+            no_outlier_rejection,
             save_roll,
             overwrite,
         } => {
@@ -291,6 +296,7 @@ fn run() -> Result<bool> {
                 ..d
             };
             opts.save_roll = save_roll;
+            opts.outlier_rejection = !no_outlier_rejection;
             opts.overwrite = overwrite;
             let report = convert::convert(&opts, &log)?;
             let exported = report.frames.iter().filter(|f| f.output.is_some()).count();

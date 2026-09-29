@@ -19,7 +19,7 @@ use crate::density::{self, BwSource, DensityImage};
 use crate::flatfield::FlatField;
 use crate::geometry::{self, Geometry};
 use crate::image::{Mask, PixelRect, RgbImage};
-use crate::levels::{levels_from_stats, ClipFractions, FrameStats, Levels, StatsOptions};
+use crate::levels::{levels_from_stats, roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
 use crate::model::{FilmType, Roll};
 
 /// Stage-1 output: linear camera-native RGB with unity white balance, plus
@@ -147,12 +147,21 @@ impl PreparedFrame {
 }
 
 /// Roll-wide levels (FR-LVL-01) from cached per-frame statistics, one entry
-/// per `roll.frames` (None = not analysed). Skipped frames are left out
-/// (FR-LAB-08). The Lab steps are deliberately not an input (FR-LVL-06).
+/// per `roll.frames` (None = not analysed), with the default outlier-frame
+/// rejection. See [`roll_levels_detailed`].
 pub fn roll_levels(roll: &Roll, stats: &[Option<FrameStats>]) -> Option<Levels> {
+    roll_levels_detailed(roll, stats, Some(OutlierRejection::default())).map(|r| r.levels)
+}
+
+/// Roll-wide levels and the frames left out of each tail, as indices into
+/// `roll.frames`. Skipped frames are left out entirely (FR-LAB-08). The Lab
+/// steps are deliberately not an input (FR-LVL-06). `rejection: None` gives
+/// plain FR-LVL-01 pooling.
+pub fn roll_levels_detailed(roll: &Roll, stats: &[Option<FrameStats>], rejection: Option<OutlierRejection>) -> Option<RollLevels> {
     assert_eq!(roll.frames.len(), stats.len());
-    let used = roll.frames.iter().zip(stats).filter(|(f, _)| !f.is_skipped()).filter_map(|(_, s)| s.as_ref());
-    levels_from_stats(used, roll.levels.clip())
+    let used: Vec<Option<&FrameStats>> =
+        roll.frames.iter().zip(stats).map(|(f, s)| if f.is_skipped() { None } else { s.as_ref() }).collect();
+    roll_levels_robust(&used, roll.levels.clip(), rejection)
 }
 
 /// Per-frame auto levels (FR-LVL-02).
@@ -437,40 +446,50 @@ mod tests {
         assert!(max_de < 0.25, "max ΔE2000 {max_de}");
     }
 
-    /// Roll-wide levels of twelve ordinary frames, then with `outlier`
-    /// added, plus the outlier's own per-frame levels. Also checks that
-    /// skipping the outlier restores the roll levels exactly.
-    fn outlier_levels(outlier: impl Fn(&mut crate::synth::SplitMix64) -> [f32; 3]) -> (Levels, Levels, Levels) {
+    /// Statistics of twelve ordinary frames of varying content. Their deepest
+    /// shadows reach base + fog and their highlights the top of the range,
+    /// like real photographs with a shadow and a specular.
+    fn ordinary_roll_stats() -> Vec<Option<FrameStats>> {
+        (0..12).map(|i| Some(prep_synthetic(textured_scene(300, 200, 100 + i, 0.5 + 0.03 * (i as f32 - 6.0) / 6.0, 0.48)).stats(true))).collect()
+    }
+
+    fn prep_synthetic(scene: Vec<[f32; 3]>) -> PreparedFrame {
         let film = SyntheticFilm::c41();
-        let (w, h) = (300, 200);
-        let prep = |scene: Vec<[f32; 3]>| {
-            LinearFrame::new(film.expose(&scene, w, h, 0.9, 0.0), None, 1.0).prepare(&PrepareParams {
-                geometry: &Geometry::default(),
-                base: film.base,
-                film: FilmType::C41,
-                bw_source: BwSource::Luminance,
-                luma: [0.3, 0.6, 0.1],
-            })
-        };
-        // Twelve ordinary frames of varying content. Their deepest shadows
-        // reach base + fog and their highlights the top of the range, like
-        // real photographs with a shadow and a specular.
-        let mut stats: Vec<Option<FrameStats>> = (0..12)
-            .map(|i| Some(prep(textured_scene(w, h, 100 + i, 0.5 + 0.03 * (i as f32 - 6.0) / 6.0, 0.48)).stats(true)))
-            .collect();
+        LinearFrame::new(film.expose(&scene, 300, 200, 0.9, 0.0), None, 1.0).prepare(&PrepareParams {
+            geometry: &Geometry::default(),
+            base: film.base,
+            film: FilmType::C41,
+            bw_source: BwSource::Luminance,
+            luma: [0.3, 0.6, 0.1],
+        })
+    }
+
+    struct OutlierCase {
+        /// Roll levels of the twelve ordinary frames alone.
+        without: Levels,
+        /// With the outlier added: plain pooling (FR-LVL-01 as written).
+        plain: Levels,
+        /// With the outlier added: outlier-frame rejection.
+        robust: RollLevels,
+        /// The outlier's own per-frame levels.
+        own: Levels,
+    }
+
+    fn outlier_case(outlier: impl Fn(&mut crate::synth::SplitMix64) -> [f32; 3]) -> OutlierCase {
+        let mut stats = ordinary_roll_stats();
         let files: Vec<String> = (0..13).map(|i| format!("{i}.dng")).collect();
         let without = roll_levels(&Roll::new("r", FilmType::C41, &files[..12]), &stats).unwrap();
-
         let mut rng = crate::synth::SplitMix64(7);
-        let scene: Vec<[f32; 3]> = (0..w * h).map(|_| outlier(&mut rng)).collect();
-        let outlier_stats = prep(scene).stats(true);
+        let outlier_stats = prep_synthetic((0..300 * 200).map(|_| outlier(&mut rng)).collect()).stats(true);
         let own = frame_levels(&outlier_stats, ClipFractions::default()).unwrap();
         stats.push(Some(outlier_stats));
         let mut roll = Roll::new("r", FilmType::C41, &files);
-        let with_outlier = roll_levels(&roll, &stats).unwrap();
+        let plain = roll_levels_detailed(&roll, &stats, None).unwrap().levels;
+        let robust = roll_levels_detailed(&roll, &stats, Some(OutlierRejection::default())).unwrap();
+        assert_eq!(roll_levels(&roll, &stats).unwrap(), robust.levels, "rejection is the default");
         roll.frames[12].state = crate::model::FrameState::Skipped;
         assert_eq!(roll_levels(&roll, &stats).unwrap(), without, "skipping the outlier restores the levels exactly");
-        (without, with_outlier, own)
+        OutlierCase { without, plain, robust, own }
     }
 
     /// Largest level movement as a fraction of the level range.
@@ -483,55 +502,70 @@ mod tests {
             .fold(0.0, f32::max)
     }
 
+    /// A night shot: mostly fog-level shadows plus 0.6% overexposed lamps.
+    fn night(rng: &mut crate::synth::SplitMix64) -> [f32; 3] {
+        if rng.next_f32() < 0.006 {
+            [1.1 + 0.1 * rng.next_f32(); 3]
+        } else {
+            [0.12 * rng.next_f32() * rng.next_f32(); 3]
+        }
+    }
+
+    /// An overexposed snow scene: 5% of pixels above every other highlight.
+    fn snow(rng: &mut crate::synth::SplitMix64) -> [f32; 3] {
+        let r = rng.next_f32();
+        if r < 0.05 {
+            [1.05 + 0.1 * rng.next_f32(); 3]
+        } else if r < 0.9 {
+            [0.75 + 0.2 * rng.next_f32(); 3]
+        } else {
+            [0.4 + 0.3 * rng.next_f32(); 3]
+        }
+    }
+
+    /// Outlier rejection must not change the levels of an ordinary roll.
+    #[test]
+    fn rejection_is_a_no_op_on_an_ordinary_roll() {
+        let stats = ordinary_roll_stats();
+        let roll = Roll::new("r", FilmType::C41, &(0..12).map(|i| format!("{i}.dng")).collect::<Vec<_>>());
+        let robust = roll_levels_detailed(&roll, &stats, Some(OutlierRejection::default())).unwrap();
+        assert!(robust.excluded_low.is_empty() && robust.excluded_high.is_empty(), "{robust:?}");
+        assert_eq!(robust.levels, roll_levels_detailed(&roll, &stats, None).unwrap().levels);
+    }
+
     /// §12 synthetic test: roll-wide levels barely move when an extreme
-    /// outlier (a night shot) is added, and are restored exactly when it is
-    /// skipped.
+    /// outlier is added, and are restored exactly when it is skipped.
     ///
     /// SPEC: §12 says "less than a set threshold" without a value. We use 3%
     /// of the level range (≈ 0.035 density here, under one D step).
     #[test]
     fn roll_levels_are_stable_against_a_night_shot() {
-        // Mostly fog-level shadows plus 0.6% overexposed street lamps.
-        let (without, with_outlier, own) = outlier_levels(|rng| {
-            if rng.next_f32() < 0.006 {
-                [1.1 + 0.1 * rng.next_f32(); 3]
-            } else {
-                [0.12 * rng.next_f32() * rng.next_f32(); 3]
-            }
-        });
-        let shift = max_shift(&without, &with_outlier);
-        assert!(shift < 0.03, "roll levels moved {:.2}% of the range", shift * 100.0);
-        // The same frame's own auto levels differ far more, which is why
-        // roll-wide levels are the default (§6.5).
-        assert!(max_shift(&without, &own) > 5.0 * shift.max(0.01));
+        let case = outlier_case(night);
+        let plain = max_shift(&case.without, &case.plain);
+        let robust = max_shift(&case.without, &case.robust.levels);
+        eprintln!("night shot: plain pooling moved {:.2}%, with rejection {:.2}% of the range", plain * 100.0, robust * 100.0);
+        assert!(plain < 0.03 && robust < 0.03);
+        // The lamps put its white point outward; its shadows are fog, like
+        // every other frame's, so it stays in the black-point pool.
+        assert_eq!(case.robust.excluded_high, vec![12]);
+        assert!(case.robust.excluded_low.is_empty());
+        // The frame's own auto levels differ far more, which is why roll-wide
+        // levels are the default (§6.5).
+        assert!(max_shift(&case.without, &case.own) > 5.0 * plain.max(0.01));
     }
 
-    /// Known limitation, kept as a failing test on purpose.
-    ///
-    /// SPEC: FR-LVL-01 defines roll levels as percentiles of one pooled
-    /// histogram. A frame carries 1/N of the pool, so an outlier moves a
-    /// 0.1% tail as soon as more than 0.1%·N of its own pixels lie beyond
-    /// the rest of the roll. An overexposed snow scene (5% of pixels above
-    /// every other highlight) moves the pooled Hi by ≈ 12% of the range
-    /// (≈ 2.7 D steps), which violates §12's stability requirement. Fixing
-    /// this needs a decision the spec doesn't make (for example rejecting
-    /// frames whose own levels are outliers before pooling); M0 implements
-    /// FR-LVL-01 as written.
+    /// The case plain pooling (FR-LVL-01 as written) fails: an overexposed
+    /// snow scene moves the pooled Hi by ≈ 12% of the range (≈ 2.7 D steps).
+    /// Outlier-frame rejection keeps it under the §12 threshold.
     #[test]
-    #[ignore = "known FR-LVL-01 vs §12 conflict: pooled percentiles are not robust to a snow-scene outlier"]
     fn roll_levels_are_stable_against_a_snow_scene() {
-        let (without, with_outlier, _) = outlier_levels(|rng| {
-            let r = rng.next_f32();
-            if r < 0.05 {
-                [1.05 + 0.1 * rng.next_f32(); 3]
-            } else if r < 0.9 {
-                [0.75 + 0.2 * rng.next_f32(); 3]
-            } else {
-                [0.4 + 0.3 * rng.next_f32(); 3]
-            }
-        });
-        let shift = max_shift(&without, &with_outlier);
-        assert!(shift < 0.03, "roll levels moved {:.2}% of the range", shift * 100.0);
+        let case = outlier_case(snow);
+        let plain = max_shift(&case.without, &case.plain);
+        let robust = max_shift(&case.without, &case.robust.levels);
+        eprintln!("snow scene: plain pooling moved {:.2}%, with rejection {:.2}% of the range", plain * 100.0, robust * 100.0);
+        assert!(plain > 0.10, "the plain-pooling failure this guards against: {plain}");
+        assert!(robust < 0.03, "roll levels moved {:.2}% of the range", robust * 100.0);
+        assert_eq!(case.robust.excluded_high, vec![12]);
     }
 
     #[test]

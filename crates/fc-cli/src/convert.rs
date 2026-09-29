@@ -21,7 +21,8 @@ use std::time::Instant;
 use anyhow::{bail, Context, Result};
 use fc_core::base::AutoBaseOptions;
 use fc_core::model::{BaseMode, LevelsMode};
-use fc_core::pipeline::{frame_levels, roll_levels};
+use fc_core::levels::OutlierRejection;
+use fc_core::pipeline::{frame_levels, roll_levels_detailed};
 use fc_core::{
     render, BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, LabConfig, Levels, LinearFrame, OutputSpace,
     PrepareParams, Roll,
@@ -107,6 +108,9 @@ pub struct ConvertOptions {
     pub bw_source: BwSource,
     pub lab_config: LabConfig,
     pub save_roll: bool,
+    /// Leave outlier frames out of the roll-level statistics (prototype;
+    /// see [`OutlierRejection`]). `false` gives plain FR-LVL-01 pooling.
+    pub outlier_rejection: bool,
     pub overwrite: bool,
     /// Fallback location for roll.json when the roll folder is read-only.
     pub data_dir: Option<PathBuf>,
@@ -132,6 +136,7 @@ impl ConvertOptions {
             bw_source: BwSource::Luminance,
             lab_config: LabConfig::default(),
             save_roll: false,
+            outlier_rejection: true,
             overwrite: false,
             data_dir: fc_io::roll_store::default_data_dir(),
         }
@@ -356,10 +361,20 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             Some(p.stats(has_flat))
         })
         .collect();
-    let levels_roll = roll_levels(&roll, &stats);
+    let rejection = opts.outlier_rejection.then(OutlierRejection::default);
+    let detailed = roll_levels_detailed(&roll, &stats, rejection);
+    let levels_roll = detailed.as_ref().map(|d| d.levels);
     roll.levels.roll = levels_roll;
-    if let Some(lv) = levels_roll {
+    if let Some(d) = &detailed {
+        let lv = d.levels;
         log(&format!("roll levels: lo [{:.3}, {:.3}, {:.3}] hi [{:.3}, {:.3}, {:.3}]", lv.lo[0], lv.lo[1], lv.lo[2], lv.hi[0], lv.hi[1], lv.hi[2]));
+        let ids = |idx: &[usize]| idx.iter().map(|&i| roll.frames[i].id.as_str()).collect::<Vec<_>>().join(", ");
+        if !d.excluded_low.is_empty() {
+            log(&format!("roll levels: black point ignores outlier frame(s) {} (still rendered with the roll levels)", ids(&d.excluded_low)));
+        }
+        if !d.excluded_high.is_empty() {
+            log(&format!("roll levels: white point ignores outlier frame(s) {} (still rendered with the roll levels)", ids(&d.excluded_high)));
+        }
     }
 
     // Export.
