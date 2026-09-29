@@ -111,6 +111,36 @@ fn bw_roll_ignores_color_steps_with_a_warning() {
     assert!(t.rgb.as_chunks::<3>().0.iter().all(|p| p[0] == p[1] && p[1] == p[2]), "grey output");
 }
 
+/// FR-CONV-03: the eyedropper region sets a manual roll base. With auto
+/// levels the output barely depends on the base (a base error is a constant
+/// density offset that Lo/Hi absorb), so the result matches the auto base.
+#[test]
+fn base_eyedropper_region() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 600, 400)).unwrap();
+    let auto = d.path().join("auto");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&auto));
+    assert!(ok, "{log}");
+    // The big N = 1 patch: dense, far from the true base.
+    let picked = d.path().join("picked");
+    let (ok, log) = run(fc_cli()
+        .arg("convert")
+        .arg(&roll.roll_dir)
+        .arg("--flat")
+        .arg(&roll.flat)
+        .args(["--base-region", "f001:450,40,120,120", "--out"])
+        .arg(&picked)
+        .arg("--save-roll"));
+    assert!(ok, "{log}");
+    assert!(log.contains("film base (Manual)"), "{log}");
+    let (saved, _) = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap();
+    assert_eq!(saved.base.mode, fc_core::model::BaseMode::Manual);
+    let a = fc_io::read_tiff16(&auto.join("DSC_0002.tif")).unwrap();
+    let b = fc_io::read_tiff16(&picked.join("DSC_0002.tif")).unwrap();
+    let de = fc_cli::golden::compare_u16(&a.rgb, &b.rgb, a.width as usize, OutputSpace::Srgb, None);
+    assert!(de.mean < 0.05 && de.max < 0.5, "{de:?}");
+}
+
 #[test]
 fn bad_arguments_fail_cleanly() {
     let d = tempfile::tempdir().unwrap();
