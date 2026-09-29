@@ -9,6 +9,10 @@
 //! followed by clipping and the export OETF. On B&W only exposure applies,
 //! and the result is written as equal R, G and B (white-preserving export
 //! matrices map grey to grey).
+//!
+//! SPEC: §8 allows B&W output "as grayscale or RGB". M0 always writes RGB
+//! with the same colour profiles; single-channel grey output with a grey
+//! ICC profile is left for the export milestone (M3).
 
 use rayon::prelude::*;
 

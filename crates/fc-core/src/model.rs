@@ -167,6 +167,12 @@ pub struct Frame {
     pub lab: LabCorrection,
     /// `None`: follows the roll levels. `Some`: locked per-frame levels
     /// (FR-LVL-03).
+    ///
+    /// SPEC: FR-LVL-02 lets per-frame auto levels be chosen "per roll or per
+    /// frame", but §9.6 only has `null` or stored `lo`/`hi`. Per-roll frame
+    /// mode is `levels.mode = "frame"`; choosing unlocked per-frame auto
+    /// levels for a single frame has no representation yet, so M0 supports
+    /// only the roll-wide switch and locked per-frame levels.
     #[serde(default)]
     pub levels: Option<Levels>,
     #[serde(default)]

@@ -12,7 +12,9 @@ use crate::density::DensityImage;
 use crate::image::Mask;
 
 /// Per-channel black (`lo`) and white (`hi`) points in negative density.
-/// B&W rolls store the single channel's value in all three slots.
+///
+/// SPEC: §9.6 shows three-element `lo`/`hi` only; B&W rolls store their
+/// single channel's value in all three slots, keeping one schema.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Levels {
     pub lo: [f32; 3],

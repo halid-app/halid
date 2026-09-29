@@ -9,6 +9,11 @@
 //! 6. export each non-skipped frame: decode (full or proxy) → stages 2–10
 //! 7. optionally save roll.json (atomic)
 //! ```
+//!
+//! SPEC: FR-EXP-03 makes *accepted* frames the default export scope. Frames
+//! can't be accepted headlessly, so `fc-cli convert` exports every frame that
+//! isn't skipped. Output files are named `<RAW stem>.tif|.jpg`; filename
+//! templates (FR-EXP-04) come with the export milestone (M3).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
