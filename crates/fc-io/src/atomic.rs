@@ -14,8 +14,9 @@ pub enum Overwrite {
     Refuse,
 }
 
-/// Write `path` atomically with the bytes produced by `write`.
-pub fn write_atomic(path: &Path, overwrite: Overwrite, write: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> io::Result<()> {
+/// Write `path` atomically with the bytes produced by `write`. The writer is
+/// buffered and seekable (TIFF encoding seeks back to patch offsets).
+pub fn write_atomic(path: &Path, overwrite: Overwrite, write: impl FnOnce(&mut io::BufWriter<&std::fs::File>) -> io::Result<()>) -> io::Result<()> {
     let dir = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -24,9 +25,9 @@ pub fn write_atomic(path: &Path, overwrite: Overwrite, write: impl FnOnce(&mut d
         return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already exists", path.display())));
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut tmp = tempfile::Builder::new().prefix(&format!(".{name}.")).suffix(".tmp").tempfile_in(dir)?;
+    let tmp = tempfile::Builder::new().prefix(&format!(".{name}.")).suffix(".tmp").tempfile_in(dir)?;
     {
-        let mut buf = io::BufWriter::with_capacity(1 << 20, tmp.as_file_mut());
+        let mut buf = io::BufWriter::with_capacity(1 << 20, tmp.as_file());
         write(&mut buf)?;
         buf.flush()?;
     }

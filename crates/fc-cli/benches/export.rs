@@ -7,7 +7,8 @@
 //! * `decode`: rawler decode + black/white scaling + PPG demosaic (stage 1)
 //! * `stages_2_10`: flat-field, geometry, base, density, LUT, colour, 16-bit
 //! * `tiff_deflate`: 16-bit TIFF encode with Deflate + ICC (in memory)
-//! * `end_to_end`: all of the above in sequence
+//! * `end_to_end`: decode, stages 2–5, then stages 6–10 fused with the
+//!   strip-parallel TIFF encoder, as `fc-cli convert` does
 
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -89,10 +90,17 @@ fn export(c: &mut Criterion) {
     });
     g.bench_function("end_to_end", |b| {
         b.iter(|| {
-            let d = fc_raw::decode_file(&fx.raw, &DecodeOptions::full()).unwrap();
-            let (rgb, w, h) = stage_2_10(d);
+            let mut d = fc_raw::decode_file(&fx.raw, &DecodeOptions::full()).unwrap();
+            d.frame.apply_flat(&fx.flat);
+            let xf = settings.output_transform(&d.info.cam_to_rec2020(), OutputSpace::Srgb);
+            let prepared = d.frame.into_prepared(&params);
+            let lut = settings.lut();
+            let (w, h) = prepared.density.dims();
             let mut buf = std::io::Cursor::new(Vec::new());
-            fc_io::image_io::encode_tiff16(&mut buf, w, h, &rgb, Some(&icc), TiffCompression::Deflate).unwrap();
+            fc_io::image_io::encode_tiff16_with(&mut buf, w as u32, h as u32, Some(&icc), TiffCompression::Deflate, |row0, strip| {
+                render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
+            })
+            .unwrap();
             black_box(buf)
         })
     });

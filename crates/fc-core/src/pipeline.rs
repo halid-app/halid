@@ -120,6 +120,17 @@ impl LinearFrame {
     /// Stages 3–5.
     pub fn prepare(&self, p: &PrepareParams) -> PreparedFrame {
         let (img, excluded) = geometry::apply(p.geometry, &self.image, &self.clipped, self.scale);
+        Self::to_density(img, excluded, p)
+    }
+
+    /// Stages 3–5, consuming the frame: with identity geometry the linear
+    /// buffer becomes the density buffer in place (full-resolution exports).
+    pub fn into_prepared(self, p: &PrepareParams) -> PreparedFrame {
+        let (img, excluded) = geometry::apply_owned(p.geometry, self.image, self.clipped, self.scale);
+        Self::to_density(img, excluded, p)
+    }
+
+    fn to_density(img: RgbImage, excluded: Mask, p: &PrepareParams) -> PreparedFrame {
         let density = match p.film {
             FilmType::C41 => DensityImage::Rgb(density::rgb_to_density(img, p.base)),
             FilmType::Bw => DensityImage::Gray(density::rgb_to_density_bw(&img, p.base, p.bw_source, p.luma)),

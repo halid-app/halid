@@ -118,6 +118,22 @@ pub fn render_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> Ve
     out
 }
 
+/// Stages 6–10 for rows `row0..` into `out` (interleaved 16-bit RGB, a whole
+/// number of rows). Lets an encoder render strip by strip without a
+/// full-frame output buffer.
+pub fn render_rows_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform, row0: usize, out: &mut [u16]) {
+    let (w, _) = density.dims();
+    for (dy, row) in out.chunks_exact_mut(w * 3).enumerate() {
+        let base = (row0 + dy) * w;
+        for x in 0..w {
+            let p = pixel(density, lut, xf, base + x);
+            for c in 0..3 {
+                row[x * 3 + c] = quantize_u16(p[c]);
+            }
+        }
+    }
+}
+
 /// Stages 6–10 to interleaved 8-bit RGB with TPDF dither (NFR-QUAL-01).
 /// The dither is a deterministic function of position and `seed`.
 pub fn render_u8(density: &DensityImage, lut: &Lut, xf: &OutputTransform, seed: u32) -> Vec<u8> {
@@ -195,6 +211,25 @@ mod tests {
         assert!((out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4);
         let y: f32 = color::rec2020_luma().iter().zip(p).map(|(a, b)| a * b).sum();
         assert!((OutputSpace::Srgb.decode(out[0]) - y).abs() < 1e-4);
+    }
+
+    #[test]
+    fn row_render_matches_full_render() {
+        let d = DensityImage::Rgb(RgbImage::from_vec(7, 5, (0..35).map(|i| [i as f32 * 0.03, 0.5, 1.0 - i as f32 * 0.02]).collect()));
+        let lv = crate::levels::Levels { lo: [0.0; 3], hi: [1.0; 3] };
+        let lab = crate::lab::LabCorrection::default();
+        let lut = crate::lut::bake(&crate::lut::LutParams {
+            levels: &lv,
+            lab: &lab,
+            lab_config: &crate::lab::LabConfig::default(),
+            print: &crate::print::PrintCurve::default(),
+            film: crate::model::FilmType::C41,
+        });
+        let xf = OutputTransform::color(&ColorParams::default(), OutputSpace::Srgb);
+        let full = render_u16(&d, &lut, &xf);
+        let mut rows = vec![0u16; 2 * 7 * 3];
+        render_rows_u16(&d, &lut, &xf, 2, &mut rows);
+        assert_eq!(&rows[..], &full[2 * 21..4 * 21]);
     }
 
     #[test]

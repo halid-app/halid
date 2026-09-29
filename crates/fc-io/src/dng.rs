@@ -2,7 +2,7 @@
 //! decoder tests and benchmarks). It writes one uncompressed 16-bit CFA
 //! image with just the tags a DNG reader needs. It is not an export format.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 use crate::atomic::{write_atomic, Overwrite};

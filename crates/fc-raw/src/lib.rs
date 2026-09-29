@@ -144,7 +144,7 @@ pub struct Decoded {
 /// Decode a RAW file (stage 1).
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded> {
     let raw = load(path)?;
-    decode_raw_image(&raw, opts).map_err(|e| match e {
+    decode_raw_image(raw, opts).map_err(|e| match e {
         RawError::Unsupported { what, .. } => RawError::Unsupported { path: path.display().to_string(), what },
         other => other,
     })
@@ -311,196 +311,179 @@ fn pick_matrix(raw: &RawImage) -> Option<(Mat3, String)> {
     Some((mat, format!("{ill:?}")))
 }
 
-/// Normalised mosaic `(raw − black)/(white − black)` for the whole sensor,
-/// plus the per-sample clip flag. Values are not clamped at 0: averaging
-/// keeps noise in the dense (dark) parts of a negative unbiased.
-struct Mosaic {
-    data: Vec<f32>,
-    clipped: Vec<bool>,
+/// Black/white scaling `(raw − black)/(white − black)` and the clip flag,
+/// evaluated per sample straight from the RAW buffer, so proxies never need
+/// a full-size normalised copy of the mosaic. Values are not clamped at 0:
+/// averaging keeps noise in the dense (dark) parts of a negative unbiased.
+struct Scaler<'a> {
+    data: &'a RawImageData,
     width: usize,
-    height: usize,
     cpp: usize,
+    black: Vec<f32>,
+    black_dim: (usize, usize, usize),
+    white: Vec<f32>,
+    /// Per-CFA-position white levels, when the file gives them.
+    white_cfa: Option<(usize, usize)>,
+    clip_threshold: f32,
 }
 
-fn normalise(raw: &RawImage, clip_threshold: f32) -> Mosaic {
-    let (w, h, cpp) = (raw.width, raw.height, raw.cpp);
-    let bl = &raw.blacklevel;
-    let black = bl.as_vec();
-    let white = raw.whitelevel.as_vec();
-    let (bw, bh, bcpp) = (bl.width.max(1), bl.height.max(1), bl.cpp.max(1));
-    let cfa = match &raw.photometric {
-        RawPhotometricInterpretation::Cfa(c) => Some(c.cfa.clone()),
-        _ => None,
-    };
-    let black_at = |row: usize, col: usize, s: usize| -> f32 {
-        let idx = ((row % bh) * bw + (col % bw)) * bcpp + s.min(bcpp - 1);
-        black.get(idx).copied().unwrap_or(black[0])
-    };
-    let white_at = |row: usize, col: usize, s: usize| -> f32 {
-        if cpp == 1 {
-            if let Some(cfa) = &cfa {
-                if white.len() == cfa.width * cfa.height && white.len() > 1 {
-                    return white[(row % cfa.height) * cfa.width + (col % cfa.width)];
-                }
+impl<'a> Scaler<'a> {
+    fn new(raw: &'a RawImage, clip_threshold: f32) -> Self {
+        let bl = &raw.blacklevel;
+        let white = raw.whitelevel.as_vec();
+        let white_cfa = match &raw.photometric {
+            RawPhotometricInterpretation::Cfa(c) if raw.cpp == 1 && white.len() > 1 && white.len() == c.cfa.width * c.cfa.height => {
+                Some((c.cfa.width, c.cfa.height))
             }
-            white[0]
-        } else {
-            white.get(s).copied().unwrap_or(white[0])
+            _ => None,
+        };
+        Scaler {
+            data: &raw.data,
+            width: raw.width,
+            cpp: raw.cpp,
+            black: bl.as_vec(),
+            black_dim: (bl.width.max(1), bl.height.max(1), bl.cpp.max(1)),
+            white,
+            white_cfa,
+            clip_threshold,
         }
-    };
-    let src: Vec<f32> = match &raw.data {
-        RawImageData::Integer(d) => d.iter().map(|&v| v as f32).collect(),
-        RawImageData::Float(d) => d.clone(),
-    };
-    let mut data = vec![0f32; w * h * cpp];
-    let mut clipped = vec![false; w * h * cpp];
+    }
+
+    /// Normalised value and clip flag of sample `s` at (`row`, `col`).
+    #[inline]
+    fn get(&self, row: usize, col: usize, s: usize) -> (f32, bool) {
+        let i = (row * self.width + col) * self.cpp + s;
+        let v = match self.data {
+            RawImageData::Integer(d) => d[i] as f32,
+            RawImageData::Float(d) => d[i],
+        };
+        let (bw, bh, bcpp) = self.black_dim;
+        let b = self.black.get(((row % bh) * bw + (col % bw)) * bcpp + s.min(bcpp - 1)).copied().unwrap_or(self.black[0]);
+        let white = match self.white_cfa {
+            Some((cw, ch)) => self.white[(row % ch) * cw + (col % cw)],
+            None if self.cpp > 1 => self.white.get(s).copied().unwrap_or(self.white[0]),
+            None => self.white[0],
+        };
+        let n = (v - b) / (white - b).max(1e-6);
+        (n, n >= self.clip_threshold)
+    }
+}
+
+/// Decode an already loaded [`RawImage`]. Takes ownership so the RAW
+/// buffer can be freed before the demosaic allocates its output.
+pub fn decode_raw_image(mut raw: RawImage, opts: &DecodeOptions) -> Result<Decoded> {
     use rayon::prelude::*;
-    data.par_chunks_mut(w * cpp).zip(clipped.par_chunks_mut(w * cpp)).enumerate().for_each(|(row, (out, clip))| {
-        let line = &src[row * w * cpp..(row + 1) * w * cpp];
-        for col in 0..w {
-            for s in 0..cpp {
-                let i = col * cpp + s;
-                let b = black_at(row, col, s);
-                let range = (white_at(row, col, s) - b).max(1e-6);
-                let v = (line[i] - b) / range;
-                out[i] = v;
-                clip[i] = v >= clip_threshold;
-            }
-        }
-    });
-    Mosaic { data, clipped, width: w, height: h, cpp }
-}
-
-/// Decode an already loaded [`RawImage`].
-pub fn decode_raw_image(raw: &RawImage, opts: &DecodeOptions) -> Result<Decoded> {
-    let layout = Layout::of(raw).map_err(|what| RawError::Unsupported { path: String::new(), what })?;
-    let info = info(raw, &layout);
-    let mosaic = normalise(raw, opts.clip_threshold);
+    let layout = Layout::of(&raw).map_err(|what| RawError::Unsupported { path: String::new(), what })?;
+    let info = info(&raw, &layout);
+    let sc = Scaler::new(&raw, opts.clip_threshold);
     let n = layout.sensor.block();
     let frame = match (layout.sensor, opts.resolution) {
         (Sensor::LinearRgb, Resolution::Proxy) => {
-            let (img, mask) = box_reduce_rgb(&mosaic, layout.crop, n);
+            let (img, mask) = box_reduce_rgb(&sc, layout.crop, n);
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
         (Sensor::LinearRgb, Resolution::Full) => {
-            let (img, mask) = crop_rgb(&mosaic, layout.crop);
+            let (img, mask) = box_reduce_rgb(&sc, layout.crop, 1);
             LinearFrame::new(img, Some(mask), 1.0)
         }
         (_, Resolution::Proxy) => {
             let cfa = layout.cfa.as_ref().expect("CFA sensor");
-            let (img, mask) = superpixel(&mosaic, cfa, layout.crop, n);
+            let (img, mask) = superpixel(|row, col| sc.get(row, col, 0), cfa, layout.crop, n);
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
         (sensor, Resolution::Full) => {
             let config = match &raw.photometric {
-                RawPhotometricInterpretation::Cfa(c) => c,
+                RawPhotometricInterpretation::Cfa(c) => c.clone(),
                 _ => unreachable!("CFA sensor"),
             };
-            let pixels = PixF32::new_with(mosaic.data.clone(), mosaic.width, mosaic.height);
-            let rgb = match sensor {
-                Sensor::Bayer => PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, layout.crop),
-                Sensor::XTrans => {
-                    XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, &config.cfa, &config.colors, layout.crop)
+            // The demosaic needs the whole normalised sensor; the clip mask
+            // only the crop.
+            let (w, h) = (raw.width, raw.height);
+            let mut data = vec![0f32; w * h];
+            data.par_chunks_mut(w).enumerate().for_each(|(row, out)| {
+                for (col, v) in out.iter_mut().enumerate() {
+                    *v = sc.get(row, col, 0).0;
                 }
+            });
+            let crop = layout.crop;
+            let mut mask = Mask::none(crop.d.w, crop.d.h);
+            mask.data.par_chunks_mut(crop.d.w).enumerate().for_each(|(y, out)| {
+                for (x, m) in out.iter_mut().enumerate() {
+                    *m = sc.get(crop.p.y + y, crop.p.x + x, 0).1;
+                }
+            });
+            drop(sc);
+            raw.data = RawImageData::Integer(Vec::new());
+            let pixels = PixF32::new_with(data, w, h);
+            let rgb = match sensor {
+                Sensor::Bayer => PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, crop),
+                Sensor::XTrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, &config.cfa, &config.colors, crop),
                 Sensor::LinearRgb => unreachable!(),
             };
-            let radius = if sensor == Sensor::XTrans { 2 } else { 1 };
-            let mask = crop_mask_dilated(&mosaic, layout.crop, radius);
-            let img = RgbImage::from_vec(rgb.width, rgb.height, rgb.data);
-            LinearFrame::new(img, Some(mask), 1.0)
+            drop(pixels);
+            // Demosaiced pixels next to a clipped sample are flagged too.
+            let mask = fc_core::base::dilate(&mask, if sensor == Sensor::XTrans { 2 } else { 1 });
+            LinearFrame::new(RgbImage::from_vec(rgb.width, rgb.height, rgb.data), Some(mask), 1.0)
         }
     };
     Ok(Decoded { frame, info })
 }
 
-/// n×n superpixel reduction of a CFA mosaic over `crop`.
-fn superpixel(m: &Mosaic, cfa: &CFA, crop: Rect, n: usize) -> (RgbImage, Mask) {
+/// n×n superpixel reduction of a CFA mosaic over `crop`. `get(row, col)`
+/// returns the normalised sample and its clip flag.
+fn superpixel(get: impl Fn(usize, usize) -> (f32, bool) + Sync, cfa: &CFA, crop: Rect, n: usize) -> (RgbImage, Mask) {
     use rayon::prelude::*;
     let (ow, oh) = (crop.d.w / n, crop.d.h / n);
-    // Per-position colour and weight for one block, which repeats because
-    // the crop origin is aligned to the pattern.
-    let rows: Vec<(Vec<[f32; 3]>, Vec<bool>)> = (0..oh)
-        .into_par_iter()
-        .map(|by| {
-            let mut px = Vec::with_capacity(ow);
-            let mut mk = Vec::with_capacity(ow);
-            for bx in 0..ow {
-                let mut sum = [0f32; 3];
-                let mut cnt = [0u32; 3];
-                let mut clip = false;
-                for dy in 0..n {
-                    let row = crop.p.y + by * n + dy;
-                    for dx in 0..n {
-                        let col = crop.p.x + bx * n + dx;
-                        let i = row * m.width + col;
-                        let c = cfa.color_at(row, col);
-                        sum[c] += m.data[i];
-                        cnt[c] += 1;
-                        clip |= m.clipped[i];
-                    }
+    let mut img = RgbImage::new_filled(ow, oh, [0.0; 3]);
+    let mut mask = Mask::none(ow, oh);
+    img.data.par_chunks_mut(ow).zip(mask.data.par_chunks_mut(ow)).enumerate().for_each(|(by, (px, mk))| {
+        for bx in 0..ow {
+            let mut sum = [0f32; 3];
+            let mut cnt = [0u32; 3];
+            let mut clip = false;
+            for dy in 0..n {
+                let row = crop.p.y + by * n + dy;
+                for dx in 0..n {
+                    let col = crop.p.x + bx * n + dx;
+                    let (v, c_flag) = get(row, col);
+                    let c = cfa.color_at(row, col);
+                    sum[c] += v;
+                    cnt[c] += 1;
+                    clip |= c_flag;
                 }
-                px.push([0, 1, 2].map(|c| if cnt[c] > 0 { sum[c] / cnt[c] as f32 } else { 0.0 }));
-                mk.push(clip);
             }
-            (px, mk)
-        })
-        .collect();
-    let mut data = Vec::with_capacity(ow * oh);
-    let mut mask = Vec::with_capacity(ow * oh);
-    for (p, k) in rows {
-        data.extend(p);
-        mask.extend(k);
-    }
-    (RgbImage::from_vec(ow, oh, data), Mask::from_vec(ow, oh, mask))
+            px[bx] = [0, 1, 2].map(|c| if cnt[c] > 0 { sum[c] / cnt[c] as f32 } else { 0.0 });
+            mk[bx] = clip;
+        }
+    });
+    (img, mask)
 }
 
-/// n×n box average of already-RGB data (linear DNG proxies).
-fn box_reduce_rgb(m: &Mosaic, crop: Rect, n: usize) -> (RgbImage, Mask) {
+/// n×n box average of already-RGB data (linear DNG, sRAW); n = 1 crops.
+fn box_reduce_rgb(sc: &Scaler, crop: Rect, n: usize) -> (RgbImage, Mask) {
+    use rayon::prelude::*;
     let (ow, oh) = (crop.d.w / n, crop.d.h / n);
-    let mut data = Vec::with_capacity(ow * oh);
-    let mut mask = Vec::with_capacity(ow * oh);
-    for by in 0..oh {
+    let mut img = RgbImage::new_filled(ow, oh, [0.0; 3]);
+    let mut mask = Mask::none(ow, oh);
+    let inv = 1.0 / (n * n) as f32;
+    img.data.par_chunks_mut(ow).zip(mask.data.par_chunks_mut(ow)).enumerate().for_each(|(by, (px, mk))| {
         for bx in 0..ow {
             let mut sum = [0f32; 3];
             let mut clip = false;
             for dy in 0..n {
                 for dx in 0..n {
-                    let i = ((crop.p.y + by * n + dy) * m.width + crop.p.x + bx * n + dx) * m.cpp;
                     for (c, s) in sum.iter_mut().enumerate() {
-                        *s += m.data[i + c];
-                        clip |= m.clipped[i + c];
+                        let (v, f) = sc.get(crop.p.y + by * n + dy, crop.p.x + bx * n + dx, c);
+                        *s += v;
+                        clip |= f;
                     }
                 }
             }
-            data.push(sum.map(|s| s / (n * n) as f32));
-            mask.push(clip);
+            px[bx] = sum.map(|s| s * inv);
+            mk[bx] = clip;
         }
-    }
-    (RgbImage::from_vec(ow, oh, data), Mask::from_vec(ow, oh, mask))
-}
-
-fn crop_rgb(m: &Mosaic, crop: Rect) -> (RgbImage, Mask) {
-    let mut data = Vec::with_capacity(crop.d.w * crop.d.h);
-    let mut mask = Vec::with_capacity(crop.d.w * crop.d.h);
-    for y in 0..crop.d.h {
-        for x in 0..crop.d.w {
-            let i = ((crop.p.y + y) * m.width + crop.p.x + x) * m.cpp;
-            data.push([m.data[i], m.data[i + 1], m.data[i + 2]]);
-            mask.push(m.clipped[i] || m.clipped[i + 1] || m.clipped[i + 2]);
-        }
-    }
-    (RgbImage::from_vec(crop.d.w, crop.d.h, data), Mask::from_vec(crop.d.w, crop.d.h, mask))
-}
-
-/// Clip mask over `crop`, dilated by `r` so demosaiced pixels next to a
-/// clipped sample are flagged too.
-fn crop_mask_dilated(m: &Mosaic, crop: Rect, r: usize) -> Mask {
-    let mut mask = Mask::none(crop.d.w, crop.d.h);
-    for y in 0..crop.d.h {
-        let row = (crop.p.y + y) * m.width + crop.p.x;
-        mask.data[y * crop.d.w..(y + 1) * crop.d.w].copy_from_slice(&m.clipped[row..row + crop.d.w]);
-    }
-    fc_core::base::dilate(&mask, r)
+    });
+    (img, mask)
 }
 
 #[cfg(test)]
@@ -529,10 +512,13 @@ mod tests {
         assert!(xtrans_phase(&cfa.shift(1, 2)).is_some());
     }
 
-    fn mosaic_from(rgb: &[[f32; 3]], w: usize, h: usize, cfa: &CFA) -> Mosaic {
-        let data: Vec<f32> = (0..w * h).map(|i| rgb[i][cfa.color_at(i / w, i % w)]).collect();
-        let clipped = data.iter().map(|&v| v >= 0.98).collect();
-        Mosaic { data, clipped, width: w, height: h, cpp: 1 }
+    /// A mosaic of `rgb` on `cfa`, as a `get(row, col)` accessor.
+    fn mosaic_from<'a>(rgb: &'a [[f32; 3]], w: usize, cfa: &CFA) -> impl Fn(usize, usize) -> (f32, bool) + Sync + 'a {
+        let cfa = cfa.clone();
+        move |row, col| {
+            let v = rgb[row * w + col][cfa.color_at(row, col)];
+            (v, v >= 0.98)
+        }
     }
 
     #[test]
@@ -541,8 +527,8 @@ mod tests {
             let cfa = CFA::new(pattern);
             let (w, h) = (36, 24);
             let colour = [0.4, 0.2, 0.1];
-            let m = mosaic_from(&vec![colour; w * h], w, h, &cfa);
-            let (img, mask) = superpixel(&m, &cfa, Rect::new(Point::new(0, 0), Dim2::new(w, h)), n);
+            let rgb = vec![colour; w * h];
+            let (img, mask) = superpixel(mosaic_from(&rgb, w, &cfa), &cfa, Rect::new(Point::new(0, 0), Dim2::new(w, h)), n);
             assert_eq!((img.width, img.height), (w / n, h / n));
             assert_eq!(mask.count(), 0);
             for p in &img.data {
@@ -559,8 +545,7 @@ mod tests {
         let (w, h) = (8, 8);
         let mut rgb = vec![[0.5, 0.5, 0.5]; w * h];
         rgb[3 * w + 5] = [1.0, 1.0, 1.0];
-        let m = mosaic_from(&rgb, w, h, &cfa);
-        let (_, mask) = superpixel(&m, &cfa, Rect::new(Point::new(0, 0), Dim2::new(w, h)), 2);
+        let (_, mask) = superpixel(mosaic_from(&rgb, w, &cfa), &cfa, Rect::new(Point::new(0, 0), Dim2::new(w, h)), 2);
         assert_eq!(mask.count(), 1);
         assert!(*mask.get(2, 1));
     }

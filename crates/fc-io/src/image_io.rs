@@ -28,23 +28,45 @@ fn to_io(e: tiff::TiffError) -> io::Error {
 const STRIP_BYTES: usize = 1 << 20;
 
 /// Encode interleaved 16-bit RGB as TIFF into `w`.
+pub fn encode_tiff16<W: Write + Seek>(w: W, width: u32, height: u32, rgb: &[u16], icc: Option<&[u8]>, compression: TiffCompression) -> io::Result<()> {
+    assert_eq!(rgb.len(), width as usize * height as usize * 3);
+    let row_samples = width as usize * 3;
+    encode_tiff16_with(w, width, height, icc, compression, |row0, out| {
+        out.copy_from_slice(&rgb[row0 * row_samples..row0 * row_samples + out.len()]);
+    })
+}
+
+/// Encode a 16-bit RGB TIFF whose pixels are produced strip by strip:
+/// `fill(row0, out)` writes interleaved RGB for rows `row0..` into `out`
+/// (a whole number of rows). No full-frame 16-bit buffer is ever held.
 ///
-/// Strips are Deflate-compressed in parallel (with the horizontal
-/// differencing predictor) and then laid out by the `tiff` crate's directory
+/// Strips are filled and Deflate-compressed in parallel (with the horizontal
+/// differencing predictor), then laid out by the `tiff` crate's directory
 /// writer. The `tiff` crate's own image encoder compresses strip by strip on
 /// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
 /// NFR-PERF-05 (< 2 s per export).
-pub fn encode_tiff16<W: Write + Seek>(w: W, width: u32, height: u32, rgb: &[u16], icc: Option<&[u8]>, compression: TiffCompression) -> io::Result<()> {
+pub fn encode_tiff16_with<W: Write + Seek>(
+    w: W,
+    width: u32,
+    height: u32,
+    icc: Option<&[u8]>,
+    compression: TiffCompression,
+    fill: impl Fn(usize, &mut [u16]) + Sync,
+) -> io::Result<()> {
     use rayon::prelude::*;
     use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration};
 
     let (wu, hu) = (width as usize, height as usize);
-    assert_eq!(rgb.len(), wu * hu * 3);
     let row_samples = wu * 3;
     let rows_per_strip = (STRIP_BYTES / (row_samples * 2)).clamp(1, hu.max(1));
-    let strips: Vec<Vec<u8>> = rgb
-        .par_chunks(rows_per_strip * row_samples)
-        .map(|chunk| {
+    let strips: Vec<Vec<u8>> = (0..hu.div_ceil(rows_per_strip))
+        .into_par_iter()
+        .map(|strip| {
+            let row0 = strip * rows_per_strip;
+            let rows = rows_per_strip.min(hu - row0);
+            let mut chunk = vec![0u16; rows * row_samples];
+            fill(row0, &mut chunk);
+            let chunk = &chunk[..];
             // Little-endian samples, as the encoder writes an "II" file.
             let mut bytes = Vec::with_capacity(chunk.len() * 2);
             match compression {
@@ -108,10 +130,21 @@ pub fn encode_tiff16<W: Write + Seek>(w: W, width: u32, height: u32, rgb: &[u16]
 
 /// Write a 16-bit RGB TIFF atomically.
 pub fn write_tiff16(path: &Path, width: u32, height: u32, rgb: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
-    // The TIFF encoder needs `Seek`, so encode into memory first.
-    let mut buf = io::Cursor::new(Vec::with_capacity(rgb.len() * 2 + 4096));
-    encode_tiff16(&mut buf, width, height, rgb, icc, compression)?;
-    write_atomic(path, overwrite, |w| w.write_all(buf.get_ref()))
+    write_atomic(path, overwrite, |w| encode_tiff16(w, width, height, rgb, icc, compression))
+}
+
+/// Write a 16-bit RGB TIFF atomically, rendering strip by strip (see
+/// [`encode_tiff16_with`]).
+pub fn write_tiff16_with(
+    path: &Path,
+    width: u32,
+    height: u32,
+    icc: Option<&[u8]>,
+    compression: TiffCompression,
+    overwrite: Overwrite,
+    fill: impl Fn(usize, &mut [u16]) + Sync,
+) -> io::Result<()> {
+    write_atomic(path, overwrite, |w| encode_tiff16_with(w, width, height, icc, compression, fill))
 }
 
 /// Write an 8-bit RGB JPEG atomically.
