@@ -147,7 +147,9 @@ fn mosaic(img: &fc_core::RgbImage, cfa: Cfa) -> (Vec<u16>, &'static [u8], (u16, 
     (data, pattern, dim)
 }
 
-fn write_dng(path: &Path, img: &fc_core::RgbImage, cfa: Cfa, model: &str) -> Result<()> {
+/// Mosaic a linear stage-1 image onto `cfa` and write it as a 14-bit DNG
+/// whose camera primaries are Rec.2020.
+pub fn write_dng(path: &Path, img: &fc_core::RgbImage, cfa: Cfa, model: &str) -> Result<()> {
     let (data, pattern, dim) = mosaic(img, cfa);
     dng::write(
         path,

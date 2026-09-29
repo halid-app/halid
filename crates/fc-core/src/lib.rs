@@ -12,7 +12,7 @@
 //! | 4–5 base normalisation, density | [`density`] |
 //! | 6 Lab steps | [`lab`] |
 //! | 7 levels | [`levels`] |
-//! | 8 print curve | [`print`] |
+//! | 8 print curve | [`print`](mod@print) |
 //! | 6–8 baked | [`lut`] |
 //! | 9–10 colour, output transform | [`render`], [`color`] |
 //! | orchestration | [`pipeline`] |
