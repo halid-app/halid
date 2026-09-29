@@ -1,0 +1,26 @@
+# Golden cases for real negatives (SPEC §12).
+#
+# Fixtures (RAW rolls and flats) live under fixtures/ and reviewed 16-bit
+# TIFF references under reference/, both in Git LFS (see /.gitattributes).
+# No real reference negatives exist yet, so there are no cases. Synthetic
+# golden cases always run: `fc-cli golden check --synthetic`.
+#
+# Run:   fc-cli golden check --manifest tests/golden/manifest.toml
+# Bless: fc-cli golden bless --manifest tests/golden/manifest.toml --case NAME
+#        (only after reviewing the converted output by eye)
+
+[defaults]
+mean_de_max = 1.0   # CIEDE2000, mean over all pixels
+max_de_max = 3.0    # CIEDE2000, worst pixel
+
+# Example (uncomment when the fixture is committed):
+#
+# [[case]]
+# name = "portra400-d850"
+# roll = "fixtures/portra400-d850"            # folder of RAW frames
+# flat = "fixtures/portra400-d850-flat.NEF"    # optional
+# film = "c41"                                 # c41 | bw
+# steps = ["f003:d=1,c=-1"]                    # same syntax as --steps
+# levels = "roll"                              # roll | frame
+# space = "srgb"                               # srgb | adobergb | prophoto
+# reference = "reference/portra400-d850"       # <frame stem>.tif per frame
