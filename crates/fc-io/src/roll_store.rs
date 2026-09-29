@@ -7,7 +7,7 @@
 //! * Older schema versions are migrated forward on load; newer ones are
 //!   refused rather than silently truncated.
 
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use fc_core::model::{Roll, RollFile, SCHEMA_VERSION};

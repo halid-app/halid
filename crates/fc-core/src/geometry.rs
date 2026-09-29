@@ -208,6 +208,22 @@ pub fn apply(geometry: &Geometry, img: &RgbImage, excluded: &Mask, scale: f32) -
     (rotate90(&flipped.0, geometry.rotate90), rotate90(&flipped.1, geometry.rotate90))
 }
 
+/// Like [`apply`], but takes ownership, so an identity geometry (the common
+/// case until frame detection lands) costs no copy of a full-resolution
+/// frame.
+pub fn apply_owned(geometry: &Geometry, img: RgbImage, excluded: Mask, scale: f32) -> (RgbImage, Mask) {
+    let map = geometry.inverse_map(img.width, img.height, scale);
+    let identity = map.exact == Some((0, 0))
+        && (map.out_w, map.out_h) == (img.width, img.height)
+        && !geometry.flip
+        && geometry.rotate90.rem_euclid(4) == 0;
+    if identity {
+        (img, excluded)
+    } else {
+        apply(geometry, &img, &excluded, scale)
+    }
+}
+
 /// Bilinear sample at continuous source position (pixel centres at +0.5).
 #[inline]
 fn sample_bilinear(img: &RgbImage, excluded: &Mask, sx: f64, sy: f64) -> ([f32; 3], bool) {
@@ -289,6 +305,17 @@ mod tests {
         let (out, m) = apply(&Geometry::default(), &img, &Mask::none(40, 30), 1.0);
         assert_eq!(out, img);
         assert_eq!(m.count(), 0);
+    }
+
+    #[test]
+    fn owned_identity_is_a_move_and_matches_apply() {
+        let img = gradient(40, 30);
+        let ptr = img.data.as_ptr();
+        let (out, _) = apply_owned(&Geometry::default(), img, Mask::none(40, 30), 1.0);
+        assert_eq!(out.data.as_ptr(), ptr, "no copy");
+        let g = Geometry { rotate90: 1, quad: Some([[5.0, 4.0], [25.0, 4.0], [25.0, 20.0], [5.0, 20.0]]), ..Default::default() };
+        let img = gradient(40, 30);
+        assert_eq!(apply_owned(&g, img.clone(), Mask::none(40, 30), 1.0), apply(&g, &img, &Mask::none(40, 30), 1.0));
     }
 
     #[test]

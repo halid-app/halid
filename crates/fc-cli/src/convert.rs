@@ -32,6 +32,16 @@ use crate::steps::StepSpec;
 /// proxy size, §9.4).
 pub const ANALYSIS_LONG_EDGE: usize = 1024;
 
+/// Memory budget for concurrent proxy decodes in the analysis pass. A proxy
+/// decode peaks at roughly 9 bytes per sensor pixel (RAW buffer, proxy,
+/// masks); each decode still uses every core. Keeps a 60 MP roll well
+/// inside NFR-MEM-01 (< 3 GB).
+pub const ANALYSIS_BUDGET_BYTES: usize = 1 << 30;
+
+fn analysis_concurrency(sensor_pixels: usize) -> usize {
+    (ANALYSIS_BUDGET_BYTES / (sensor_pixels.max(1) * 9)).clamp(1, 4)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputFormat {
     /// 16-bit TIFF.
@@ -268,10 +278,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         Some(r) => Some(roll.find_frame(&r.frame).with_context(|| format!("--base-region: no frame '{}' in this roll", r.frame))?),
         None => None,
     };
-    let analyses: Vec<Result<Analysis>> = files
-        .par_iter()
-        .enumerate()
-        .map(|(i, path)| {
+    let analyse = |(i, path): (usize, &PathBuf)| -> Result<Analysis> {
             let mut d = decode(path, Resolution::Proxy)?;
             if let Some((ff, _)) = &flat {
                 d.frame.apply_flat(ff);
@@ -288,9 +295,17 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             };
             let small = d.frame.downsample(ANALYSIS_LONG_EDGE);
             Ok(Analysis { info: d.info, small, base_sample, region_sample })
-        })
-        .collect();
-    let analyses: Vec<Analysis> = analyses.into_iter().collect::<Result<_>>()?;
+    };
+    let indexed: Vec<(usize, &PathBuf)> = files.iter().enumerate().collect();
+    // The first frame alone tells us the sensor size.
+    let mut analyses: Vec<Analysis> = vec![analyse(indexed[0])?];
+    let concurrency = analysis_concurrency(analyses[0].info.width * analyses[0].info.height);
+    for chunk in indexed[1..].chunks(concurrency) {
+        let done: Vec<Result<Analysis>> = chunk.par_iter().map(|&x| analyse(x)).collect();
+        for a in done {
+            analyses.push(a?);
+        }
+    }
 
     if let Some((ff, flat_info)) = &flat {
         for w in fc_core::flatfield::validate_flat(ff, &flat_info.source_info(), &analyses[0].info.source_info()) {
@@ -379,14 +394,8 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         if let Some((ff, _)) = &flat {
             d.frame.apply_flat(ff);
         }
-        let prepared = d.frame.prepare(&PrepareParams {
-            geometry: &settings.geometry,
-            base: settings.base,
-            film,
-            bw_source: settings.bw_source,
-            luma: d.info.luma_weights(),
-        });
-        drop(d.frame);
+        let luma = d.info.luma_weights();
+        let prepared = d.frame.into_prepared(&PrepareParams { geometry: &settings.geometry, base: settings.base, film, bw_source: settings.bw_source, luma });
         let lut = settings.lut();
         let xf = settings.output_transform(&d.info.cam_to_rec2020(), opts.space);
         let (w, h) = prepared.density.dims();
@@ -394,14 +403,17 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         let out = match opts.format {
             OutputFormat::Tiff => {
                 let out = opts.out_dir.join(format!("{stem}.tif"));
-                let rgb = render::render_u16(&prepared.density, &lut, &xf);
-                fc_io::write_tiff16(&out, w as u32, h as u32, &rgb, Some(&icc), opts.compression, overwrite)
-                    .with_context(|| format!("writing {}", out.display()))?;
+                // Stages 6–10 run strip by strip inside the encoder.
+                fc_io::image_io::write_tiff16_with(&out, w as u32, h as u32, Some(&icc), opts.compression, overwrite, |row0, strip| {
+                    render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
+                })
+                .with_context(|| format!("writing {}", out.display()))?;
                 out
             }
             OutputFormat::Jpeg => {
                 let out = opts.out_dir.join(format!("{stem}.jpg"));
                 let rgb = render::render_u8(&prepared.density, &lut, &xf, frame.index);
+                drop(prepared);
                 fc_io::write_jpeg(&out, w as u32, h as u32, &rgb, opts.jpeg_quality, Some(&icc), overwrite)
                     .with_context(|| format!("writing {}", out.display()))?;
                 out
