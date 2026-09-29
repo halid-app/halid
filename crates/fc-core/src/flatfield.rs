@@ -278,6 +278,18 @@ pub const FLAT_MIN_PEAK: f32 = 0.25;
 /// above 0.1% of pixels, which tolerates a few hot pixels.
 pub const FLAT_MAX_CLIPPED: f32 = 0.001;
 
+/// FR-LENS-03 checks: clipping, underexposure, camera, and image size or
+/// orientation.
+///
+/// SPEC: the orientation check compares image dimensions only, so it
+/// catches a flat and a roll whose frames are rotated relative to each
+/// other (e.g. different crop modes or bodies), but **not** the same camera
+/// turned 90° on the stand between the flat and the roll: the sensor
+/// dimensions are identical then. The RAW orientation tag can't close that
+/// gap reliably: rawler reports it only for DNG, and on a copy stand
+/// pointing down the camera's orientation sensor is arbitrary. Detecting it
+/// would need content (the falloff pattern of the roll itself), which is
+/// left for the scan-setup work in M2.
 pub fn validate_flat(flat: &FlatField, flat_info: &SourceInfo, roll_info: &SourceInfo) -> Vec<FlatWarning> {
     let mut out = Vec::new();
     if flat.stats.clipped_fraction > FLAT_MAX_CLIPPED {
