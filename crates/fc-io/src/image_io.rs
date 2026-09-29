@@ -4,7 +4,7 @@
 use std::io::{self, Seek, Write};
 use std::path::Path;
 
-use tiff::encoder::{colortype, compression::DeflateLevel, Compression, TiffEncoder};
+use tiff::encoder::TiffEncoder;
 use tiff::tags::{Predictor, Tag, Type};
 
 use crate::atomic::{write_atomic, Overwrite};
@@ -23,25 +23,87 @@ fn to_io(e: tiff::TiffError) -> io::Error {
     }
 }
 
+/// Target uncompressed strip size. Strips are compressed independently and
+/// in parallel, so this also sets the parallelism (≈ 140 strips for 24 MP).
+const STRIP_BYTES: usize = 1 << 20;
+
 /// Encode interleaved 16-bit RGB as TIFF into `w`.
+///
+/// Strips are Deflate-compressed in parallel (with the horizontal
+/// differencing predictor) and then laid out by the `tiff` crate's directory
+/// writer. The `tiff` crate's own image encoder compresses strip by strip on
+/// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
+/// NFR-PERF-05 (< 2 s per export).
 pub fn encode_tiff16<W: Write + Seek>(w: W, width: u32, height: u32, rgb: &[u16], icc: Option<&[u8]>, compression: TiffCompression) -> io::Result<()> {
-    assert_eq!(rgb.len(), width as usize * height as usize * 3);
-    let enc = TiffEncoder::new(w).map_err(to_io)?;
-    let mut enc = match compression {
-        TiffCompression::None => enc,
-        TiffCompression::Deflate => enc.with_compression(Compression::Deflate(DeflateLevel::Balanced)).with_predictor(Predictor::Horizontal),
-    };
-    let mut image = enc.new_image::<colortype::RGB16>(width, height).map_err(to_io)?;
-    {
-        let dir = image.encoder();
-        dir.write_tag(Tag::Software, concat!("film-converter ", env!("CARGO_PKG_VERSION"))).map_err(to_io)?;
-        if let Some(icc) = icc {
-            // ICC profiles are type UNDEFINED (TIFF/EP, ICC.1 Annex B).
-            let entry = dir.write_entry_bytes(Type::UNDEFINED, icc).map_err(to_io)?;
-            dir.extend_from(&[(Tag::IccProfile, entry)].into_iter().collect());
-        }
+    use rayon::prelude::*;
+    use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration};
+
+    let (wu, hu) = (width as usize, height as usize);
+    assert_eq!(rgb.len(), wu * hu * 3);
+    let row_samples = wu * 3;
+    let rows_per_strip = (STRIP_BYTES / (row_samples * 2)).clamp(1, hu.max(1));
+    let strips: Vec<Vec<u8>> = rgb
+        .par_chunks(rows_per_strip * row_samples)
+        .map(|chunk| {
+            // Little-endian samples, as the encoder writes an "II" file.
+            let mut bytes = Vec::with_capacity(chunk.len() * 2);
+            match compression {
+                TiffCompression::None => chunk.iter().for_each(|v| bytes.extend_from_slice(&v.to_le_bytes())),
+                TiffCompression::Deflate => {
+                    for row in chunk.chunks_exact(row_samples) {
+                        // Predictor 2: each sample minus the same channel of
+                        // the previous pixel, modulo 2^16.
+                        for (i, v) in row.iter().enumerate() {
+                            let d = if i >= 3 { v.wrapping_sub(row[i - 3]) } else { *v };
+                            bytes.extend_from_slice(&d.to_le_bytes());
+                        }
+                    }
+                }
+            }
+            match compression {
+                TiffCompression::None => Ok(bytes),
+                TiffCompression::Deflate => {
+                    let mut z = flate2::write::ZlibEncoder::new(Vec::with_capacity(bytes.len() / 2), flate2::Compression::new(6));
+                    z.write_all(&bytes)?;
+                    z.finish()
+                }
+            }
+        })
+        .collect::<io::Result<_>>()?;
+
+    let mut enc = TiffEncoder::new(w).map_err(to_io)?;
+    let mut dir = enc.image_directory().map_err(to_io)?;
+    let mut offsets = Vec::with_capacity(strips.len());
+    let mut counts = Vec::with_capacity(strips.len());
+    for strip in &strips {
+        let offset = dir.write_data(&strip[..]).map_err(to_io)?;
+        offsets.push(u32::try_from(offset).map_err(|_| io::Error::other("TIFF larger than 4 GiB"))?);
+        counts.push(strip.len() as u32);
     }
-    image.write_data(rgb).map_err(to_io)
+    dir.write_tag(Tag::ImageWidth, width).map_err(to_io)?;
+    dir.write_tag(Tag::ImageLength, height).map_err(to_io)?;
+    dir.write_tag(Tag::BitsPerSample, &[16u16, 16, 16][..]).map_err(to_io)?;
+    let method = match compression {
+        TiffCompression::None => CompressionMethod::None,
+        TiffCompression::Deflate => CompressionMethod::Deflate,
+    };
+    dir.write_tag(Tag::Compression, method.to_u16()).map_err(to_io)?;
+    dir.write_tag(Tag::PhotometricInterpretation, PhotometricInterpretation::RGB.to_u16()).map_err(to_io)?;
+    dir.write_tag(Tag::StripOffsets, &offsets[..]).map_err(to_io)?;
+    dir.write_tag(Tag::SamplesPerPixel, 3u16).map_err(to_io)?;
+    dir.write_tag(Tag::RowsPerStrip, rows_per_strip as u32).map_err(to_io)?;
+    dir.write_tag(Tag::StripByteCounts, &counts[..]).map_err(to_io)?;
+    dir.write_tag(Tag::PlanarConfiguration, PlanarConfiguration::Chunky.to_u16()).map_err(to_io)?;
+    if compression == TiffCompression::Deflate {
+        dir.write_tag(Tag::Predictor, Predictor::Horizontal.to_u16()).map_err(to_io)?;
+    }
+    dir.write_tag(Tag::Software, concat!("film-converter ", env!("CARGO_PKG_VERSION"))).map_err(to_io)?;
+    if let Some(icc) = icc {
+        // ICC profiles are type UNDEFINED (TIFF/EP, ICC.1 Annex B).
+        let entry = dir.write_entry_bytes(Type::UNDEFINED, icc).map_err(to_io)?;
+        dir.extend_from(&[(Tag::IccProfile, entry)].into_iter().collect());
+    }
+    dir.finish().map_err(to_io)
 }
 
 /// Write a 16-bit RGB TIFF atomically.
@@ -102,8 +164,9 @@ mod tests {
     #[test]
     fn tiff_round_trip_with_icc() {
         let dir = tempfile::tempdir().unwrap();
-        let (w, h) = (37u32, 21u32);
-        let rgb: Vec<u16> = (0..w * h * 3).map(|i| (i * 977 % 65536) as u16).collect();
+        // Tall enough for several strips, with a partial last strip.
+        let (w, h) = (1501u32, 523u32);
+        let rgb: Vec<u16> = (0..w * h * 3).map(|i| (i.wrapping_mul(2_654_435_761) >> 16) as u16).collect();
         let icc = crate::icc::icc_bytes(OutputSpace::ProPhoto).unwrap();
         for compression in [TiffCompression::None, TiffCompression::Deflate] {
             let p = dir.path().join(format!("{compression:?}.tif"));
