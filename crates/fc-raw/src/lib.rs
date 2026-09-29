@@ -18,6 +18,11 @@
 //! geometry in full-resolution pixels maps onto a proxy by `scale = 1/n`.
 //! Pixels whose RAW value reaches [`DecodeOptions::clip_threshold`] of the
 //! white level are flagged in the clip mask.
+//!
+//! SPEC: the spec does not mention the RAW orientation tag. It is ignored
+//! (rawler does not apply it either): frames stay in sensor orientation, and
+//! turning them is the operator's `rotate90` / `flip` (FR-GEO-03). This also
+//! keeps a flat-field in the same orientation as the roll.
 
 use std::path::Path;
 
@@ -113,6 +118,10 @@ pub enum Resolution {
 pub struct DecodeOptions {
     pub resolution: Resolution,
     /// Normalised RAW value at or above which a sample counts as clipped.
+    ///
+    /// SPEC: §8 note 1 asks to flag pixels that clip in the RAW but gives no
+    /// threshold. 0.98 of the white level allows for sensors that saturate
+    /// slightly below their nominal white level.
     pub clip_threshold: f32,
     /// Markesteijn passes for X-Trans (1 or 3).
     pub xtrans_passes: usize,
