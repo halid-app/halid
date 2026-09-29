@@ -1,0 +1,232 @@
+//! Stages 9 and 10: working-space colour and the output transform.
+//!
+//! ```text
+//!  9  RGB = M_cam→2020 · P → neutral/WB → exposure → saturation   (linear Rec.2020)
+//! 10  out = OETF(M_2020→export · RGB)
+//! ```
+//!
+//! Every step of stage 9 is linear, so stages 9–10 fold into one 3×3 matrix
+//! followed by clipping and the export OETF. On B&W only exposure applies,
+//! and the result is written as equal R, G and B (white-preserving export
+//! matrices map grey to grey).
+
+use rayon::prelude::*;
+
+use crate::color::{self, mat_diag, mat_mul, Mat3, OutputSpace};
+use crate::density::DensityImage;
+use crate::image::RgbImage;
+use crate::lut::Lut;
+
+/// Stage 9 parameters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColorParams {
+    /// `M_cam→2020`, white-preserving (see [`color::camera_to_rec2020`]).
+    pub cam_to_2020: Mat3,
+    /// Neutral / white-balance gains in the working space.
+    pub wb_gains: [f32; 3],
+    /// Exposure in EV (FR-ADJ-01), applied to the positive.
+    pub exposure_ev: f32,
+    /// Saturation factor; 1 leaves colours unchanged, 0 is greyscale.
+    pub saturation: f32,
+}
+
+impl Default for ColorParams {
+    fn default() -> Self {
+        Self { cam_to_2020: color::IDENTITY, wb_gains: [1.0; 3], exposure_ev: 0.0, saturation: 1.0 }
+    }
+}
+
+/// Stages 9–10 resolved to a matrix and an OETF.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OutputTransform {
+    pub matrix: [[f32; 3]; 3],
+    pub space: OutputSpace,
+    /// B&W: skip stage 9 except exposure.
+    pub mono_gain: Option<f32>,
+}
+
+impl OutputTransform {
+    pub fn color(params: &ColorParams, space: OutputSpace) -> Self {
+        let luma = color::rec2020_luma().map(|v| v as f64);
+        let f = params.saturation as f64;
+        let mut sat = [[0.0; 3]; 3];
+        for (i, row) in sat.iter_mut().enumerate() {
+            for (j, v) in row.iter_mut().enumerate() {
+                *v = (1.0 - f) * luma[j] + if i == j { f } else { 0.0 };
+            }
+        }
+        let exposure = 2f64.powf(params.exposure_ev as f64);
+        let wb = mat_diag(params.wb_gains.map(|g| g as f64 * exposure));
+        let working = mat_mul(&sat, &mat_mul(&wb, &params.cam_to_2020));
+        let m = mat_mul(&space.from_rec2020(), &working);
+        Self { matrix: color::mat_to_f32(&m), space, mono_gain: None }
+    }
+
+    pub fn mono(exposure_ev: f32, space: OutputSpace) -> Self {
+        Self { matrix: color::mat_to_f32(&color::IDENTITY), space, mono_gain: Some(2f32.powf(exposure_ev)) }
+    }
+
+    /// Linear positive → encoded export RGB in [0, 1].
+    #[inline]
+    pub fn apply_rgb(&self, p: [f32; 3]) -> [f32; 3] {
+        let v = color::apply_mat_f32(&self.matrix, p);
+        v.map(|c| self.space.encode(c))
+    }
+
+    #[inline]
+    pub fn apply_mono(&self, p: f32) -> f32 {
+        self.space.encode(p * self.mono_gain.unwrap_or(1.0))
+    }
+}
+
+/// Run stages 6–10 on one pixel of a density frame.
+#[inline]
+fn pixel(density: &DensityImage, lut: &Lut, xf: &OutputTransform, i: usize) -> [f32; 3] {
+    match density {
+        DensityImage::Rgb(img) => {
+            let d = img.data[i];
+            let p = [lut.channels[0].eval(d[0]), lut.channels[1].eval(d[1]), lut.channels[2].eval(d[2])];
+            xf.apply_rgb(p)
+        }
+        DensityImage::Gray(img) => {
+            let v = xf.apply_mono(lut.channels[0].eval(img.data[i]));
+            [v; 3]
+        }
+    }
+}
+
+/// Stages 6–10, output as encoded `f32` RGB in [0, 1].
+pub fn render_encoded(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> RgbImage {
+    let (w, h) = density.dims();
+    let data = (0..w * h).into_par_iter().map(|i| pixel(density, lut, xf, i)).collect();
+    RgbImage::from_vec(w, h, data)
+}
+
+/// Stages 6–10 straight to interleaved 16-bit RGB (no f32 intermediate
+/// image, which keeps full-resolution export memory down).
+pub fn render_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> Vec<u16> {
+    let (w, h) = density.dims();
+    let mut out = vec![0u16; w * h * 3];
+    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
+        for x in 0..w {
+            let p = pixel(density, lut, xf, y * w + x);
+            for c in 0..3 {
+                row[x * 3 + c] = quantize_u16(p[c]);
+            }
+        }
+    });
+    out
+}
+
+/// Stages 6–10 to interleaved 8-bit RGB with TPDF dither (NFR-QUAL-01).
+/// The dither is a deterministic function of position and `seed`.
+pub fn render_u8(density: &DensityImage, lut: &Lut, xf: &OutputTransform, seed: u32) -> Vec<u8> {
+    let (w, h) = density.dims();
+    let mut out = vec![0u8; w * h * 3];
+    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
+        for x in 0..w {
+            let p = pixel(density, lut, xf, y * w + x);
+            for c in 0..3 {
+                row[x * 3 + c] = quantize_u8_dither(p[c], x as u32, y as u32, c as u32, seed);
+            }
+        }
+    });
+    out
+}
+
+#[inline]
+pub fn quantize_u16(v: f32) -> u16 {
+    (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
+}
+
+#[inline]
+fn hash32(mut x: u32) -> u32 {
+    // "lowbias32" integer hash (C. Wellons).
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^= x >> 16;
+    x
+}
+
+/// Triangular-PDF dither noise in (−1, 1) LSB.
+#[inline]
+pub fn tpdf_noise(x: u32, y: u32, c: u32, seed: u32) -> f32 {
+    let k = hash32(x.wrapping_mul(0x9e37_79b9) ^ hash32(y.wrapping_add(seed.wrapping_mul(0x85eb_ca6b))) ^ c.wrapping_mul(0xc2b2_ae35));
+    let a = (k & 0xffff) as f32 / 65536.0;
+    let b = (k >> 16) as f32 / 65536.0;
+    a + b - 1.0
+}
+
+#[inline]
+pub fn quantize_u8_dither(v: f32, x: u32, y: u32, c: u32, seed: u32) -> u8 {
+    let n = tpdf_noise(x, y, c, seed);
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5 + n).floor().clamp(0.0, 255.0) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neutral_stays_neutral_through_stage_9_and_10() {
+        let xf = OutputTransform::color(&ColorParams::default(), OutputSpace::ProPhoto);
+        let out = xf.apply_rgb([0.18, 0.18, 0.18]);
+        assert!((out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4, "{out:?}");
+        assert!((out[0] - OutputSpace::ProPhoto.encode(0.18)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn exposure_doubles_linear_light() {
+        let a = OutputTransform::color(&ColorParams::default(), OutputSpace::Srgb);
+        let b = OutputTransform::color(&ColorParams { exposure_ev: 1.0, ..Default::default() }, OutputSpace::Srgb);
+        let lin = |xf: &OutputTransform| OutputSpace::Srgb.decode(xf.apply_rgb([0.1, 0.1, 0.1])[1]);
+        assert!((lin(&b) / lin(&a) - 2.0).abs() < 1e-3);
+        let m = OutputTransform::mono(1.0, OutputSpace::Srgb);
+        assert!((OutputSpace::Srgb.decode(m.apply_mono(0.1)) - 0.2).abs() < 1e-5);
+    }
+
+    #[test]
+    fn zero_saturation_is_grey_and_keeps_luminance() {
+        let xf = OutputTransform::color(&ColorParams { saturation: 0.0, ..Default::default() }, OutputSpace::Srgb);
+        let p = [0.4, 0.1, 0.05];
+        let out = xf.apply_rgb(p);
+        assert!((out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4);
+        let y: f32 = color::rec2020_luma().iter().zip(p).map(|(a, b)| a * b).sum();
+        assert!((OutputSpace::Srgb.decode(out[0]) - y).abs() < 1e-4);
+    }
+
+    #[test]
+    fn quantisation() {
+        assert_eq!(quantize_u16(0.0), 0);
+        assert_eq!(quantize_u16(1.0), 65535);
+        assert_eq!(quantize_u16(2.0), 65535);
+        assert_eq!(quantize_u16(-1.0), 0);
+        assert_eq!(quantize_u16(0.5), 32768);
+    }
+
+    #[test]
+    fn dither_is_unbiased_and_breaks_up_banding() {
+        // A flat value exactly between two 8-bit codes averages back to it.
+        let v = 100.5 / 255.0;
+        let mut sum = 0u64;
+        let mut distinct = std::collections::BTreeSet::new();
+        let n = 256 * 256;
+        for i in 0..n {
+            let q = quantize_u8_dither(v, i % 256, i / 256, 0, 7);
+            sum += q as u64;
+            distinct.insert(q);
+        }
+        let mean = sum as f64 / n as f64;
+        assert!((mean - 100.5).abs() < 0.02, "mean {mean}");
+        assert!(distinct.len() >= 2 && distinct.len() <= 3);
+        // Noise stays within ±1 LSB.
+        for i in 0..10_000u32 {
+            let t = tpdf_noise(i, i * 7, 1, 3);
+            assert!(t > -1.0 && t < 1.0);
+        }
+        // Deterministic.
+        assert_eq!(quantize_u8_dither(0.3, 5, 9, 2, 1), quantize_u8_dither(0.3, 5, 9, 2, 1));
+    }
+}
