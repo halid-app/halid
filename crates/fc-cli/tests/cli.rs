@@ -119,8 +119,10 @@ fn base_eyedropper_region() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 600, 400)).unwrap();
     let auto = d.path().join("auto");
-    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&auto));
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&auto).arg("--save-roll"));
     assert!(ok, "{log}");
+    // The auto base lands on the chart's clearest patch, N = 0.
+    let auto_base = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap().0.base.rgb.unwrap();
     // The big N = 1 patch: dense, far from the true base.
     let picked = d.path().join("picked");
     let (ok, log) = run(fc_cli()
@@ -135,6 +137,16 @@ fn base_eyedropper_region() {
     assert!(log.contains("film base (Manual)"), "{log}");
     let (saved, _) = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap();
     assert_eq!(saved.base.mode, fc_core::model::BaseMode::Manual);
+    // The region sits on the N = 1 patch, so relative to the N = 0 patch its
+    // transmittance is 10^−(hi − lo) per channel. A misplaced or mis-scaled
+    // region would sample another patch.
+    let picked_base = saved.base.rgb.unwrap();
+    let film = roll.synthetic_film;
+    for c in 0..3 {
+        let expected = 10f32.powf(-(film.hi[c] - film.lo[c]));
+        let ratio = picked_base[c] / auto_base[c];
+        assert!((ratio / expected - 1.0).abs() < 0.01, "channel {c}: ratio {ratio}, expected {expected}");
+    }
     let a = fc_io::read_tiff16(&auto.join("DSC_0002.tif")).unwrap();
     let b = fc_io::read_tiff16(&picked.join("DSC_0002.tif")).unwrap();
     let de = fc_cli::golden::compare_u16(&a.rgb, &b.rgb, a.width as usize, OutputSpace::Srgb, None);
@@ -181,6 +193,22 @@ fn snow_outlier_does_not_shift_the_roll() {
     let plain_de = de(&reference, &plain);
     assert!(robust_de.max < 0.5, "with rejection, f001 renders as before: {robust_de:?}");
     assert!(plain_de.mean > 1.0, "plain pooling visibly shifts f001: {plain_de:?}");
+}
+
+/// FR-LVL-06 end to end: the roll levels written to roll.json are identical
+/// with and without Lab steps on every frame.
+#[test]
+fn saved_levels_ignore_steps() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(5, 480, 318)).unwrap();
+    let levels = |out: &str, steps: &[&str]| {
+        let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(steps).arg("--out").arg(d.path().join(out)).arg("--save-roll"));
+        assert!(ok, "{log}");
+        fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap().0.levels.roll.unwrap()
+    };
+    let plain = levels("a", &[]);
+    let stepped = levels("b", &["--steps", "*:d=7,c=-3,m=2,y=4,k=3", "--invert-color"]);
+    assert_eq!(plain, stepped);
 }
 
 #[test]
