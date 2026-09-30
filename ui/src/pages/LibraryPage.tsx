@@ -6,6 +6,8 @@ import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { shotText } from '../domain/dates';
 import { fmt } from '../domain/formats';
 import { libraryRowInfo, pickFrames } from '../domain/rolls';
+import { resolveHints, show, type HintSpec } from '../keys/hints';
+import { screenScopes } from '../keys/scopes';
 import { useApp } from '../store/app';
 import { useLibList } from '../store/hooks';
 
@@ -44,17 +46,17 @@ export function LibraryPage() {
   );
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
   const isEmpty = rolls.length === 0;
-  const hints = [
-    { k: 'j k', t: 'roll' },
-    { k: 'h l', t: libView === 'sleeve' ? 'page' : 'scroll' },
-    { k: 'gg G', t: 'top / end' },
-    { k: '↵', t: 'roll page' },
-    { k: 'o', t: 'scan' },
-    { k: 'Space', t: 'sleeve' },
-    { k: 'V', t: libView === 'sleeve' ? 'strips' : 'sleeves' },
-    { k: '/', t: 'search' },
-    { k: ':', t: 'commands' },
-    { k: '?', t: 'keys' },
+  const hints: HintSpec[] = [
+    { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
+    { keys: ['library.left', 'library.right'], family: 'letter', label: libView === 'sleeve' ? 'page' : 'scroll' },
+    { keys: ['library.first', 'library.last'], label: 'top / end' },
+    show('library.openRoll', 'roll page'),
+    show('library.openScan', 'scan'),
+    show('library.openSleeve', 'sleeve'),
+    show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
+    { keys: ['library.search'], family: 'named', label: 'search' },
+    { keys: ['palette.open'], family: 'named', label: 'commands' },
+    show('shortcuts.toggle', 'keys'),
   ];
 
   return (
@@ -66,7 +68,7 @@ export function LibraryPage() {
           <FilterBar />
         </>
       }
-      footer={<KeyHintLine hints={hints} />}
+      footer={<KeyHintLine hints={resolveHints(hints, screenScopes('library'))} />}
     >
       {isEmpty ? (
         <EmptyLibrary />

@@ -1,12 +1,37 @@
+import { runCommand } from '../commands';
 import { Badge, Button, SectionLabel } from '../components/atoms';
-import { KeyHintLine, type KeyHint } from '../components/molecules';
+import { KeyHintLine } from '../components/molecules';
 import { FilmStrip, OfflineBanner, PageHeader, RollMetadataForm, ScanList } from '../components/organisms';
 import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { fmt } from '../domain/formats';
 import { pickFrames, variantAt } from '../domain/rolls';
+import { keyLabel } from '../keys/describe';
+import { act, resolveHints, show, type HintSpec } from '../keys/hints';
+import { screenScopes, type Scope } from '../keys/scopes';
 import { useApp } from '../store/app';
-import { focusById, IDS } from '../store/dom';
 import { useCurRoll } from '../store/hooks';
+
+/** While a field has focus: the form's keys. */
+const FORM: HintSpec[] = [
+  show('focus.next', 'next field'),
+  show('focus.previous', 'previous field'),
+  { keys: ['stock.previous', 'stock.next'], label: 'stock list' },
+  show('stock.pick', 'choose stock'),
+  show('focus.blur', 'done'),
+];
+const FORM_SCOPES: Scope[] = ['stockPicker', 'textInput', 'roll', 'global'];
+
+const SCANS: HintSpec[] = [
+  { keys: ['roll.down', 'roll.up'], family: 'letter', label: 'scan / variant' },
+  act('roll.openVariant', 'open'),
+  act('roll.setPick', 'set as pick'),
+  act('roll.editFields', 'edit roll'),
+  act('roll.newVariant', 'new variant'),
+  act('roll.deleteVariant', 'delete variant'),
+  act('roll.newScan', 'new scan'),
+  act('export.open', 'export'),
+  act('nav.back', 'back'),
+];
 
 export function RollPage() {
   const roll = useCurRoll();
@@ -19,25 +44,7 @@ export function RollPage() {
   const F = fmt(roll);
   const th = F.sp ? 96 : 120;
   const tw = Math.round(th * F.ar);
-  const hints: KeyHint[] = formFocus
-    ? [
-        { k: 'Tab', t: 'next field' },
-        { k: '⇧ Tab', t: 'previous field' },
-        { k: '↑ ↓', t: 'stock list' },
-        { k: '↵', t: 'choose stock' },
-        { k: 'Esc', t: 'done' },
-      ]
-    : [
-        { k: 'j k', t: 'scan / variant' },
-        { k: '↵', t: 'open', onClick: a.openSelVariant },
-        { k: 'P', t: 'set as pick', onClick: a.setPick },
-        { k: 'i', t: 'edit roll', onClick: () => focusById(IDS.rollName) },
-        { k: 'Ctrl D', t: 'new variant', onClick: a.newVariant },
-        { k: '⌫', t: 'delete variant', onClick: a.askDelVar },
-        { k: 'Ctrl I', t: 'new scan', onClick: () => a.goImport('existing', roll.id) },
-        { k: 'Ctrl E', t: 'export', onClick: a.openExport },
-        { k: 'Esc', t: 'back', onClick: () => a.goPrev() },
-      ];
+  const hints = formFocus ? resolveHints(FORM, FORM_SCOPES) : resolveHints(SCANS, screenScopes('roll'));
 
   return (
     <ScreenLayout
@@ -45,8 +52,8 @@ export function RollPage() {
       header={
         <PageHeader
           backLabel="Library"
-          backKey="Ctrl ["
-          onBack={a.back}
+          backKey={keyLabel('nav.up')}
+          onBack={() => runCommand('nav.up')}
           title={
             <>
               <span className="text-heading font-semibold">{roll.name}</span>
@@ -54,9 +61,9 @@ export function RollPage() {
             </>
           }
         >
-          <Button onClick={a.openExport}>Export…</Button>
-          <Button variant="primary" className="px-3.5" onClick={a.openSelVariant}>
-            Open {sel.scan.name} · {sel.variant.name} ↵
+          <Button onClick={() => runCommand('export.open')}>Export…</Button>
+          <Button variant="primary" className="px-3.5" onClick={() => runCommand('roll.openVariant')}>
+            Open {sel.scan.name} · {sel.variant.name} {keyLabel('roll.openVariant')}
           </Button>
         </PageHeader>
       }

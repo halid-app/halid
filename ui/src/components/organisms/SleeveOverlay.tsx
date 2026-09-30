@@ -3,11 +3,21 @@ import { fmt } from '../../domain/formats';
 import { shotText } from '../../domain/dates';
 import { libraryRowInfo, pickFrames } from '../../domain/rolls';
 import { useWindowSize } from '../../hooks/useWindowSize';
+import { keyLabel } from '../../keys/describe';
+import { resolveHints, show, type HintSpec } from '../../keys/hints';
+import { runCommand } from '../../commands';
 import { look, photoUrl } from '../../mock/preview';
 import { useApp } from '../../store/app';
 import { useLibList } from '../../store/hooks';
 import { Button, ButtonKey, Frame } from '../atoms';
 import { sleeveRows } from './SleevePage';
+
+const HINTS: HintSpec[] = [
+  { keys: ['sleeve.previous', 'sleeve.next'], label: 'page' },
+  show('sleeve.openScan', 'scanning'),
+  show('sleeve.openRoll', 'edit roll'),
+  show('sleeve.close', 'close'),
+];
 
 /** The full-size sleeve page (Space or click), sized from the window height so it always fits. */
 export function SleeveOverlay() {
@@ -16,7 +26,7 @@ export function SleeveOverlay() {
   const roll = useApp((s) => s.rolls.find((r) => r.id === s.sleeveOpen));
   const list = useLibList();
   const { w: W, h: H } = useWindowSize();
-  const { closeSleeve, openRoll, openScan } = useApp.getState();
+  const { closeSleeve, openScan } = useApp.getState();
   const info = useMemo(() => {
     if (!roll) return null;
     const i = list.findIndex((r) => r.id === roll.id);
@@ -49,11 +59,11 @@ export function SleeveOverlay() {
             className="text-small"
             onClick={(e) => {
               e.stopPropagation();
-              openRoll(roll.id);
+              runCommand('sleeve.openRoll');
             }}
           >
             Edit roll
-            <ButtonKey className="text-fg-tertiary opacity-100">E</ButtonKey>
+            <ButtonKey className="text-fg-tertiary opacity-100">{keyLabel('sleeve.openRoll')}</ButtonKey>
           </Button>
           <Button
             variant="primary"
@@ -61,11 +71,11 @@ export function SleeveOverlay() {
             className="text-small"
             onClick={(e) => {
               e.stopPropagation();
-              openScan(roll.id);
+              runCommand('sleeve.openScan');
             }}
           >
             Open scanning
-            <ButtonKey>↵</ButtonKey>
+            <ButtonKey>{keyLabel('sleeve.openScan')}</ButtonKey>
           </Button>
         </div>
       </div>
@@ -109,10 +119,11 @@ export function SleeveOverlay() {
         ))}
       </div>
       <div className="flex gap-4 font-mono text-[10.5px] text-fg-faint">
-        <span>← → h l page</span>
-        <span>↵ scanning</span>
-        <span>E edit roll</span>
-        <span>Esc close</span>
+        {resolveHints(HINTS, ['sleeve']).map((h) => (
+          <span key={h.t}>
+            {h.k} {h.t}
+          </span>
+        ))}
       </div>
     </div>
   );

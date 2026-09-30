@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
+import { runCommand } from '../../commands';
 import { fmt } from '../../domain/formats';
 import { countAccepted, isRollDone, stateCounts } from '../../domain/frames';
 import { cn } from '../../lib/cn';
 import { assess } from '../../domain/exposure';
+import { keyLabel } from '../../keys/describe';
 import { histogram } from '../../mock/preview';
 import { useApp } from '../../store/app';
 import { useCurFrames, useCurRoll } from '../../store/hooks';
@@ -27,7 +29,7 @@ export function ReviewBar() {
   );
   const before = useApp((s) => s.before);
   const reviewMode = useApp((s) => s.reviewMode);
-  const { go, openExport } = useApp.getState();
+  const { go } = useApp.getState();
   const frame = frames[active];
   const per = fmt(roll).per;
   const hist = useMemo(() => histogram(roll, frame, before), [roll, frame, before]);
@@ -58,10 +60,10 @@ export function ReviewBar() {
           variant={done ? 'primary' : 'outline'}
           size="lg"
           className={cn('text-small', done && 'border border-transparent')}
-          onClick={openExport}
+          onClick={() => runCommand('export.open')}
         >
           {done ? `Export ${countAccepted(frames)}` : 'Export…'}
-          <ButtonKey>Ctrl E</ButtonKey>
+          <ButtonKey>{keyLabel('export.open')}</ButtonKey>
         </Button>
       </div>
       <KeyHintLine buttons hints={scanHints(false, reviewMode)} className="gap-1.5 px-[18px]" />

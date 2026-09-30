@@ -1,12 +1,6 @@
+import type { KeyHint } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { KeyCap } from '../atoms';
-
-export interface KeyHint {
-  k: string;
-  t: string;
-  /** Clickable hints double as the toolbar (no separate Skip/Accept buttons). */
-  onClick?: () => void;
-}
 
 interface KeyHintLineProps {
   hints: KeyHint[];

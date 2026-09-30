@@ -1,5 +1,6 @@
 import { Dialog as RD } from 'radix-ui';
 import type { ReactNode } from 'react';
+import type { Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 
 interface DialogShellProps {
@@ -10,6 +11,8 @@ interface DialogShellProps {
   /** Element to focus on open: the main button (handoff: dialogs). */
   focusId: string;
   component?: 'Dialog' | 'ShortcutSheet' | 'CommandPalette';
+  /** Key bindings that apply while focus is inside (the palette's own keys). */
+  keyScope?: Scope;
   screenLabel?: string;
   backdrop?: string;
   /** Centred (dialogs) or 14vh from the top (palette). */
@@ -19,9 +22,9 @@ interface DialogShellProps {
 }
 
 /**
- * Modal shell on Radix Dialog: focus trap, portal and aria. Esc is left to
- * the global key dispatcher (src/keys), which closes overlays first and
- * otherwise goes back, so Radix's own Esc handling is switched off.
+ * Modal shell on Radix Dialog: focus trap, portal and aria. Esc belongs to
+ * the key map (src/keys), where the dialog scope closes it, so Radix's own
+ * Esc handling is switched off.
  */
 export function DialogShell({
   open,
@@ -29,6 +32,7 @@ export function DialogShell({
   title,
   focusId,
   component = 'Dialog',
+  keyScope,
   screenLabel,
   backdrop = 'bg-black/78',
   placement = 'center',
@@ -50,6 +54,7 @@ export function DialogShell({
           <RD.Content
             data-dlg="1"
             data-component={component}
+            data-key-scope={keyScope}
             aria-describedby={undefined}
             onEscapeKeyDown={(e) => e.preventDefault()}
             onOpenAutoFocus={(e) => {

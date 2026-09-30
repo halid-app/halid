@@ -1,4 +1,6 @@
+import { runCommand } from '../../commands';
 import { exportSummary } from '../../domain/exportSummary';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { useCurFrames, useCurRoll, useCurVariant } from '../../store/hooks';
@@ -15,13 +17,13 @@ export function ExportDialog() {
   const frames = useCurFrames();
   const { scan, variant } = useCurVariant();
   const ctl = useApp((s) => s.ctl);
-  const { setOverlay, doExport } = useApp.getState();
+  const close = () => runCommand('dialog.close');
   const sum = exportSummary(frames);
   const warn = sum.notAccepted > 0;
   return (
     <DialogShell
       open={open}
-      onClose={() => setOverlay(null)}
+      onClose={close}
       title={`Export ${roll.name}`}
       focusId={IDS.dialogPrimary.export}
       screenLabel="Export dialog"
@@ -63,11 +65,11 @@ export function ExportDialog() {
         <div className="font-mono text-small text-fg-muted">→ {roll.path}/export</div>
       </div>
       <DialogActions className="border-t border-well-line px-6 pt-3.5 pb-5">
-        <Button variant="ghost" size="lg" className="px-3" onClick={() => setOverlay(null)}>
+        <Button variant="ghost" size="lg" className="px-3" onClick={close}>
           Cancel
         </Button>
         {warn && (
-          <Button size="lg" className="px-3" onClick={() => doExport(true)}>
+          <Button size="lg" className="px-3" onClick={() => runCommand('export.all')}>
             Export all {sum.exportable}
           </Button>
         )}
@@ -76,7 +78,7 @@ export function ExportDialog() {
           variant="primary"
           size="lg"
           className="focus:outline focus:outline-offset-2 focus:outline-accent"
-          onClick={() => doExport(false)}
+          onClick={() => runCommand('export.accepted')}
         >
           {warn ? `Export ${sum.accepted} accepted` : `Export ${sum.accepted}`}
         </Button>
@@ -90,7 +92,7 @@ export function DeleteVariantDialog() {
   const open = useApp((s) => s.overlay === 'delVar');
   const roll = useCurRoll();
   const sel = useApp((s) => s.rowSel);
-  const { setOverlay, delVar } = useApp.getState();
+  const close = () => runCommand('dialog.close');
   const scan = roll.scans[sel.s] ?? roll.scans[0];
   const variant = scan.variants[sel.v] ?? scan.variants[0];
   const isPick = roll.pick.s === sel.s && roll.pick.v === sel.v;
@@ -98,7 +100,7 @@ export function DeleteVariantDialog() {
   return (
     <DialogShell
       open={open}
-      onClose={() => setOverlay(null)}
+      onClose={close}
       title={`Delete variant ${variant.name}`}
       focusId={IDS.dialogPrimary.delVar}
       className={`w-[460px] ${confirmPanel}`}
@@ -112,17 +114,17 @@ export function DeleteVariantDialog() {
         <span className="text-[12.5px] text-fg">It's the roll's pick — “{next.name}” becomes the pick.</span>
       )}
       <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={() => setOverlay(null)}>
-          Cancel Esc
+        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={close}>
+          Cancel {keyLabel('dialog.close')}
         </Button>
         <Button
           id={IDS.dialogPrimary.delVar}
           variant="confirm"
           size="lg"
           className="text-[13.33px] focus:outline focus:outline-offset-2 focus:outline-accent"
-          onClick={delVar}
+          onClick={() => runCommand('variant.deleteConfirm')}
         >
-          Delete variant ↵
+          Delete variant {keyLabel('variant.deleteConfirm')}
         </Button>
       </DialogActions>
     </DialogShell>
@@ -133,11 +135,11 @@ export function DeleteVariantDialog() {
 export function RemoveDialog() {
   const open = useApp((s) => s.overlay === 'remove');
   const roll = useCurRoll();
-  const { setOverlay, removeCur } = useApp.getState();
+  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
       open={open}
-      onClose={() => setOverlay(null)}
+      onClose={close}
       title={`Remove ${roll.name}`}
       focusId={IDS.dialogPrimary.remove}
       className={`w-[480px] ${confirmPanel}`}
@@ -149,7 +151,7 @@ export function RemoveDialog() {
       </span>
       <span className="font-mono text-small text-fg-muted">{roll.path}</span>
       <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={() => setOverlay(null)}>
+        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={close}>
           Cancel
         </Button>
         <Button
@@ -157,7 +159,7 @@ export function RemoveDialog() {
           variant="confirm"
           size="lg"
           className="text-[13.33px] focus:outline focus:outline-offset-2 focus:outline-accent"
-          onClick={removeCur}
+          onClick={() => runCommand('remove.confirm')}
         >
           Remove from library
         </Button>

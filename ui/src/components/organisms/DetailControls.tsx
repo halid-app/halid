@@ -1,5 +1,6 @@
 import { readout, signed } from '../../domain/steps';
 import type { DetailTab, Frame, Roll } from '../../domain/types';
+import { keyLabel, keysText } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import type { ExtraLook } from '../../mock/preview';
 import { useApp } from '../../store/app';
@@ -30,7 +31,13 @@ export function controlDefs(tab: DetailTab, roll: Roll, frame: Frame): Control[]
       return [
         { id: 'bp', type: 'slider', label: 'Black point', min: -20, max: 20, def: 0 },
         { id: 'wp', type: 'slider', label: 'White point', min: -20, max: 20, def: 0 },
-        { id: 'clip', type: 'seg', label: 'Clipping warnings  J', opts: ['Off', 'On'], def: 'Off' },
+        {
+          id: 'clip',
+          type: 'seg',
+          label: `Clipping warnings  ${keyLabel('edit.toggleClipping')}`,
+          opts: ['Off', 'On'],
+          def: 'Off',
+        },
       ];
     case 'Tone':
       return [
@@ -62,8 +69,14 @@ export function controlDefs(tab: DetailTab, roll: Roll, frame: Frame): Control[]
     case 'Crop':
       return [
         { id: 'asp', type: 'seg', label: 'Aspect', opts: ['Original', '3:2', '1:1', '4:5'], def: 'Original' },
-        { id: 'rot', type: 'seg', label: 'Rotate  [ ]', opts: ['0°', '90°', '180°', '270°'], def: '0°' },
-        { id: 'flip', type: 'seg', label: 'Flip  H', opts: ['Off', 'Horizontal'], def: 'Off' },
+        {
+          id: 'rot',
+          type: 'seg',
+          label: `Rotate  ${keysText(['edit.rotateLeft', 'edit.rotateRight'])}`,
+          opts: ['0°', '90°', '180°', '270°'],
+          def: '0°',
+        },
+        { id: 'flip', type: 'seg', label: `Flip  ${keyLabel('edit.flip')}`, opts: ['Off', 'Horizontal'], def: 'Off' },
       ];
     case 'Export':
       return [

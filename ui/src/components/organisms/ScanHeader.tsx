@@ -1,5 +1,7 @@
+import { commandTitle, runCommand } from '../../commands';
 import { countAccepted } from '../../domain/frames';
 import type { ReviewMode, Surround } from '../../domain/types';
+import { keyLabel } from '../../keys/describe';
 import { surroundOf, useApp } from '../../store/app';
 import { useCurFrames, useCurRoll, useCurVariant } from '../../store/hooks';
 import { Badge, Pipe, Segmented } from '../atoms';
@@ -27,7 +29,7 @@ export function ScanHeader() {
   const screen = useApp((s) => s.screen);
   const reviewMode = useApp((s) => s.reviewMode);
   const surround = useApp(surroundOf);
-  const { back, setScreen, setReviewMode, setSurround, setOverlay } = useApp.getState();
+  const { setScreen, setReviewMode, setSurround } = useApp.getState();
   const detail = screen === 'detail';
   return (
     <div
@@ -36,8 +38,8 @@ export function ScanHeader() {
     >
       <button
         type="button"
-        title="Back (Ctrl [)"
-        onClick={back}
+        title={`Back (${keyLabel('nav.up')})`}
+        onClick={() => runCommand('nav.up')}
         className="size-7 text-[15px] text-fg-secondary hover:text-fg"
       >
         ‹
@@ -76,10 +78,11 @@ export function ScanHeader() {
       </span>
       <button
         type="button"
-        onClick={() => setOverlay('keys')}
+        title={commandTitle('shortcuts.toggle')}
+        onClick={() => runCommand('shortcuts.toggle')}
         className="size-6 rounded-control border border-line-strong font-mono text-small text-fg-secondary hover:text-fg"
       >
-        ?
+        {keyLabel('shortcuts.toggle')}
       </button>
     </div>
   );

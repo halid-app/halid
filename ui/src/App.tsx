@@ -8,7 +8,7 @@ import {
   ShortcutSheet,
   SleeveOverlay,
 } from './components/organisms';
-import { handleKeyDown, handleKeyUp } from './keys/handleKey';
+import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
@@ -19,14 +19,7 @@ export function App() {
   const screen = useApp((s) => s.screen);
   // Removing every roll leaves nothing for the roll dialogs to show.
   const hasRolls = useApp((s) => s.rolls.length > 0);
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
+  useEffect(() => listenForKeys(), []);
 
   return (
     <>

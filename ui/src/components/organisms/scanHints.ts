@@ -1,40 +1,51 @@
 import type { ReviewMode } from '../../domain/types';
-import { useApp } from '../../store/app';
-import type { KeyHint } from '../molecules';
+import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
+import { COARSE } from '../../keys/keymap';
+import { screenScopes } from '../../keys/scopes';
+
+const CORRECTIONS = [
+  'lab.density.increase',
+  'lab.density.decrease',
+  'lab.cyan.increase',
+  'lab.cyan.decrease',
+  'lab.magenta.increase',
+  'lab.magenta.decrease',
+  'lab.yellow.increase',
+  'lab.yellow.decrease',
+  'lab.contrast.increase',
+  'lab.contrast.decrease',
+] as const;
+
+const EDIT: HintSpec[] = [
+  { keys: CORRECTIONS, range: true, label: 'D C M Y K ±' },
+  { modifier: COARSE, label: '×4' },
+  act('frame.acceptNext', 'accept & next'),
+  act('frame.toggleAccept', 'toggle accept'),
+  act('frame.copyPrevious', 'prev'),
+  act('frame.skip', 'skip'),
+  act('frame.reset', 'auto'),
+  { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
+  { keys: ['edit.tab'], range: true, label: 'tabs' },
+  act('view.toggleEdit', 'review'),
+  act('view.cycleSurround', 'surround'),
+  act('shortcuts.toggle', 'keys'),
+];
+
+const review = (mode: ReviewMode): HintSpec[] => [
+  { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
+  { keys: ['strip.previous', 'strip.next'], label: mode === 'grid' ? 'strip' : 'page', run: 'strip.next' },
+  act('frame.acceptNext', 'accept & next'),
+  act('frame.toggleAccept', 'toggle accept'),
+  act('strip.accept', 'accept strip'),
+  act('frame.skip', 'skip'),
+  act('frame.copyPrevious', 'copy prev'),
+  act('frame.reset', 'auto'),
+  act('view.toggleEdit', 'edit'),
+  act('review.cycleLayout', 'layout'),
+  act('view.cycleSurround', 'surround'),
+  act('shortcuts.toggle', 'keys'),
+];
 
 /** The clickable key-hint line under Review and Edit: it doubles as the toolbar. */
-export function scanHints(detail: boolean, reviewMode: ReviewMode): KeyHint[] {
-  const a = useApp.getState();
-  const s = () => useApp.getState();
-  const next = () => s().go(s().active + 1);
-  const keys = () => a.setOverlay('keys');
-  if (detail)
-    return [
-      { k: 'Q–G', t: 'D C M Y K ±' },
-      { k: '⇧', t: '×4' },
-      { k: '↵', t: 'accept & next', onClick: a.accept },
-      { k: 'Space', t: 'toggle accept', onClick: a.toggleAccept },
-      { k: '=', t: 'prev', onClick: a.copyPrev },
-      { k: 'X', t: 'skip', onClick: a.skip },
-      { k: '⌫', t: 'auto', onClick: a.reset },
-      { k: '← →', t: 'frame', onClick: next },
-      { k: '1–9', t: 'tabs' },
-      { k: 'Z', t: 'review', onClick: a.toggleEdit },
-      { k: 'B', t: 'surround', onClick: a.cycleSurround },
-      { k: '?', t: 'keys', onClick: keys },
-    ];
-  return [
-    { k: '← → h l', t: 'frame', onClick: next },
-    { k: '↑ ↓ j k', t: reviewMode === 'grid' ? 'strip' : 'page', onClick: () => a.strip(1) },
-    { k: '↵', t: 'accept & next', onClick: a.accept },
-    { k: 'Space', t: 'toggle accept', onClick: a.toggleAccept },
-    { k: '⇧↵', t: 'accept strip', onClick: a.acceptStrip },
-    { k: 'X', t: 'skip', onClick: a.skip },
-    { k: '=', t: 'copy prev', onClick: a.copyPrev },
-    { k: '⌫', t: 'auto', onClick: a.reset },
-    { k: 'Z', t: 'edit', onClick: a.toggleEdit },
-    { k: 'V', t: 'layout', onClick: a.cycleReviewMode },
-    { k: 'B', t: 'surround', onClick: a.cycleSurround },
-    { k: '?', t: 'keys', onClick: keys },
-  ];
-}
+export const scanHints = (detail: boolean, reviewMode: ReviewMode): KeyHint[] =>
+  detail ? resolveHints(EDIT, screenScopes('detail')) : resolveHints(review(reviewMode), screenScopes('scan'));
