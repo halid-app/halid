@@ -302,11 +302,11 @@ mod tests {
         let film = SyntheticFilm::c41();
         let cfg = LabConfig::default();
         let zero = LabCorrection::default();
-        // N = 1 → paper white; N = 0 → D_p = 2.1.
+        // N = 1 → paper white; N = 0 → D_p = Dp_range.
         let white = expected_encoded([1.0; 3], &film, FilmType::C41, &zero, &cfg, OutputSpace::Srgb);
         assert!(white.iter().all(|v| (v - 1.0).abs() < 1e-5), "{white:?}");
         let black = expected_encoded([0.0; 3], &film, FilmType::C41, &zero, &cfg, OutputSpace::Srgb);
         let lin = OutputSpace::Srgb.decode(black[1]);
-        assert!((lin - 10f32.powf(-2.1)).abs() < 1e-5);
+        assert!((lin - 10f32.powf(-PrintCurve::default().dp_range)).abs() < 1e-5);
     }
 }
