@@ -43,7 +43,8 @@ jobs:
         run: cargo test --workspace --locked
 
   desktop:
-    name: ${{ matrix.name }} (tests)
+    # No custom job name: GitHub shows a skipped job's name template
+    # unexpanded, while the default name reads "desktop (macOS arm64, …)".
     # Not on pull requests: macOS minutes count 10x on a private repository.
     if: github.event_name != 'pull_request'
     strategy:
