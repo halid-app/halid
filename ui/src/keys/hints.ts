@@ -1,4 +1,4 @@
-// Key-hint lines ("↵ accept & next · X skip …") as data. A hint names
+// Key-hint lines ("↵ accept · X skip …") as data. A hint names
 // commands, never keys, so its caps follow the key map; clicking a hint runs
 // its command, which is how the hint line doubles as a toolbar.
 import { runRef, type CommandRef } from '../commands';

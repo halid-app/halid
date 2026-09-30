@@ -45,7 +45,7 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'ACCEPT & MOVE',
       rows: [
-        row(['frame.acceptNext'], 'Accept and go to next frame'),
+        row(['frame.accept'], 'Accept frame'),
         row(['frame.toggleAccept'], 'Toggle accepted · unskips a skipped frame'),
         row(['strip.accept'], 'Accept strip, go to next strip'),
         row(['frame.applyToRemaining'], 'Apply steps to remaining frames'),

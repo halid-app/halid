@@ -116,7 +116,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
                                                                         │
                                   ┌──── Correction strip (Lab mode) ────┘
                                   │  adjust D/C/M/Y/K ─► Enter accept
-                                  │  ─► next frame ─► next strip
+                                  │  ─► → next frame ─► ↓ next strip
                                   └──► Export ─► back to the library
 ```
 
@@ -126,7 +126,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
 4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
 5. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole scan. You can override it with the eyedropper.
 6. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
-7. **Correction strip.** Tap the D/C/M/Y/K keys to adjust the active frame, press `Enter` to accept it and move to the next, and keep going strip by strip (§5.1).
+7. **Correction strip.** Tap the D/C/M/Y/K keys to adjust the active frame, press `Enter` to accept it and `→` to go to the next, and keep going strip by strip (§5.1).
 8. **Export** the accepted frames (`Ctrl+E`).
 
 Press `Z` at any point to open the **detail view** for one frame. It has sliders, crop, lens corrections, a histogram and the before/after view.
@@ -189,15 +189,16 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 - **Sign convention (lab / print density, decided in §14.1):** `+D` makes the frame **darker** and `−D` makes it **lighter**. `+C` makes it **more cyan**. `+M` and `+Y` work the same way for magenta and yellow. Lab conventions differ, so a setting flips the convention for density and color independently.
 - The steps are density offsets applied inside the pipeline (§8, step 6). They behave the same on every frame, whatever it contains.
 
-### 5.3 Accept, advance, carry over
+### 5.3 Accept, skip, carry over
 
-- `Enter` or `Space` **accepts** the active frame and moves to the next frame that isn't skipped. After the last frame on a strip, it moves to the next strip.
+- `Enter` **accepts** the active frame, whatever its state. Accepting a skipped frame unskips it. `Space` toggles the frame between accepted and open.
+- Accepting and skipping act on the active frame **in place**. Moving always has its own keys: `←`/`→` for frames and `↑`/`↓` for strips. The frame on screen is always the one you just decided on.
 - Changing an accepted frame puts it back to *Corrected* until it is accepted again. Accepted always means "an operator signed off on exactly this".
 - **Carry-over** handles runs of the same scene or light:
   - `=` applies the **previous** frame's steps to the active frame.
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
 - `Backspace` resets the active frame's steps to auto.
-- `X` marks a frame as **skipped**, for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
+- `X` marks the active frame as **skipped**, and pressing it again unskips it. Use it for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
 - When you export, the app lists any frames that aren't accepted and offers: *Export accepted only*, *Export all*, or *Cancel*.
 
 ### 5.4 Lab-mode requirements
@@ -209,7 +210,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-03 | D, C, M, Y and K step corrections apply to the active frame as integer offsets from the auto result. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives ×4 steps, and step sizes are configurable in settings. | P0 |
 | FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. | P0 |
-| FR-LAB-06 | Accept and advance (`Enter`/`Space`) moves past skipped frames and wraps onto the next strip. | P0 |
+| FR-LAB-06 | Accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection. Moving is always explicit (`←`/`→`, `↑`/`↓`). Accept works from any state, including skipped. | P0 |
 | FR-LAB-07 | Editing an accepted frame puts it back to *Corrected*. | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
@@ -427,7 +428,8 @@ Contexts: **Scanning** (the correction strip, §5.1), **Detail** (`Z`), **Librar
 | D / C / M / Y / K ± | See §7.2 (`Shift` = ×4) | Scanning, Detail |
 | Reset frame steps to auto | `Backspace` | Scanning, Detail |
 | Reset all frame adjustments (not geometry) | `Ctrl+Backspace` | Scanning, Detail |
-| Accept and next | `Enter` or `Space` | Scanning, Detail |
+| Accept frame | `Enter` | Scanning, Detail |
+| Toggle accepted | `Space` | Scanning, Detail |
 | Accept strip and next strip | `Shift+Enter` | Scanning |
 | Skip / unskip frame | `X` | Scanning, Detail |
 | Apply previous frame's steps | `=` | Scanning, Detail |

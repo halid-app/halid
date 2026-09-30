@@ -1,6 +1,7 @@
 // The key map is the single source of every key label: these tests pin the
-// derived hint lines and the shortcut sheet to the handoff's copy, and
-// check the map itself for conflicts.
+// derived hint lines and the shortcut sheet to the handoff's copy (except
+// that ↵ accepts in place rather than moving on), and check the map itself
+// for conflicts.
 import { describe, expect, it } from 'vitest';
 import { formatKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
@@ -76,7 +77,7 @@ describe('hint lines match the handoff', () => {
   });
 
   it('clicking a hint runs its command', () => {
-    const accept = scanHints(false, 'grid').find((h) => h.t === 'accept & next');
+    const accept = scanHints(false, 'grid').find((h) => h.t === 'accept');
     const tabs = scanHints(true, 'grid').find((h) => h.t === 'tabs');
     expect(accept?.onClick).toBeTypeOf('function');
     expect(tabs?.onClick).toBeUndefined();
@@ -123,7 +124,7 @@ const HANDOFF_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'ACCEPT & MOVE',
     rows: [
-      [['↵'], 'Accept and go to next frame'],
+      [['↵'], 'Accept frame'],
       [['Space'], 'Toggle accepted · unskips a skipped frame'],
       [['⇧', '↵'], 'Accept strip, go to next strip'],
       [['Ctrl', '⇧', '↵'], 'Apply steps to remaining frames'],

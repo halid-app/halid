@@ -19,7 +19,7 @@ const CORRECTIONS = [
 const EDIT: HintSpec[] = [
   { keys: CORRECTIONS, range: true, label: 'D C M Y K ±' },
   { modifier: COARSE, label: '×4' },
-  act('frame.acceptNext', 'accept & next'),
+  act('frame.accept', 'accept'),
   act('frame.toggleAccept', 'toggle accept'),
   act('frame.copyPrevious', 'prev'),
   act('frame.skip', 'skip'),
@@ -34,7 +34,7 @@ const EDIT: HintSpec[] = [
 const review = (mode: ReviewMode): HintSpec[] => [
   { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
   { keys: ['strip.previous', 'strip.next'], label: mode === 'grid' ? 'strip' : 'page', run: 'strip.next' },
-  act('frame.acceptNext', 'accept & next'),
+  act('frame.accept', 'accept'),
   act('frame.toggleAccept', 'toggle accept'),
   act('strip.accept', 'accept strip'),
   act('frame.skip', 'skip'),

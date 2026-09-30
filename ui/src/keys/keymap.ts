@@ -152,7 +152,7 @@ export const LETTERS: readonly Binding[] = [
   bind('scan', 'Right', 'frame.next'),
   bind('scan', 'Home', 'frame.first'),
   bind('scan', 'End', 'frame.last'),
-  bind('scan', 'Enter', 'frame.acceptNext'),
+  bind('scan', 'Enter', 'frame.accept'),
   bind('scan', 'Space', 'frame.toggleAccept'),
   bind('scan', 'Ctrl+Shift+Enter', 'frame.applyToRemaining'),
   bind('scan', 'X', 'frame.skip'),
@@ -175,7 +175,7 @@ export const LETTERS: readonly Binding[] = [
   ...correctionsInReview(),
 
   ...corrections(),
-  quiet(bind('edit', 'Shift+Enter', 'frame.acceptNext')),
+  quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
   bind('edit', 'J', 'edit.toggleClipping'),
   bind('edit', '[', 'edit.rotateLeft'),

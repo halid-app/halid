@@ -49,8 +49,12 @@ describe('accepting', () => {
     expect(F.nextOpen(fr, 4)).toBe(4);
   });
 
-  it('never accepts a skipped frame', () => {
-    const fr = roll(['SKIPPED']);
+  it('accepts a skipped frame too, which unskips it', () => {
+    expect(F.accept(roll(['SKIPPED']), 0)[0].state).toBe('ACCEPTED');
+  });
+
+  it('leaves an accepted frame untouched', () => {
+    const fr = roll(['ACCEPTED']);
     expect(F.accept(fr, 0)).toBe(fr);
   });
 
@@ -86,11 +90,8 @@ describe('copy, skip and reset', () => {
 
   it('X skips, and unskips back to its open state', () => {
     const skipped = F.toggleSkip([frame(1, 'CORRECTED', 1)], 0);
-    expect(skipped.skipped).toBe(true);
-    expect(skipped.frames[0].state).toBe('SKIPPED');
-    const back = F.toggleSkip(skipped.frames, 0);
-    expect(back.skipped).toBe(false);
-    expect(back.frames[0].state).toBe('CORRECTED');
+    expect(skipped[0].state).toBe('SKIPPED');
+    expect(F.toggleSkip(skipped, 0)[0].state).toBe('CORRECTED');
   });
 
   it('⌫ resets to AUTO with zero steps', () => {
