@@ -21,9 +21,10 @@ export function nextOpen(frames: Frame[], from: number): number {
   return n;
 }
 
+/** Enter: accept the frame, from any state; a skipped frame is unskipped. */
 export function accept(frames: Frame[], i: number): Frame[] {
   const f = frames[i];
-  return f.state === 'SKIPPED' || f.state === 'ACCEPTED' ? frames : replace(frames, i, { ...f, state: 'ACCEPTED' });
+  return f.state === 'ACCEPTED' ? frames : replace(frames, i, { ...f, state: 'ACCEPTED' });
 }
 
 /** Space: accepted ↔ open in place; a skipped frame unskips to AUTO or CORRECTED. */
@@ -65,10 +66,9 @@ export function copyPrevious(frames: Frame[], i: number): Frame[] {
 }
 
 /** X: skip, or unskip back to AUTO/CORRECTED. */
-export function toggleSkip(frames: Frame[], i: number): { frames: Frame[]; skipped: boolean } {
+export function toggleSkip(frames: Frame[], i: number): Frame[] {
   const f = frames[i];
-  const skipped = f.state !== 'SKIPPED';
-  return { frames: replace(frames, i, { ...f, state: skipped ? 'SKIPPED' : openState(f.steps) }), skipped };
+  return replace(frames, i, { ...f, state: f.state === 'SKIPPED' ? openState(f.steps) : 'SKIPPED' });
 }
 
 /** ⌫: back to auto. */

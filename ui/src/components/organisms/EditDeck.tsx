@@ -87,13 +87,8 @@ export function EditDeck() {
           <ExposureReadout ev={hist.ev} verdict={assess(hist)} />
           <RollNavigator frames={frames} per={per} active={active} onGo={go} height={26} />
           <div className="mt-auto grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
-            <Button
-              variant="primary"
-              size="lg"
-              className="px-0 text-small"
-              onClick={() => runCommand('frame.acceptNext')}
-            >
-              Accept {keyLabel('frame.acceptNext')}
+            <Button variant="primary" size="lg" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
+              Accept {keyLabel('frame.accept')}
             </Button>
             <Button size="lg" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.copyPrevious')}>
               Prev {keyLabel('frame.copyPrevious')}

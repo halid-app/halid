@@ -38,7 +38,7 @@ export const frameCommands = defineCommands({
     // Review never edits: the correction keys point to Edit instead.
     run: () => s().toast(`Review — press Z to edit frame ${s().active + 1}`),
   },
-  'frame.acceptNext': { title: 'Accept and go to next frame', run: () => s().accept() },
+  'frame.accept': { title: 'Accept frame', run: () => s().accept() },
   'frame.toggleAccept': { title: 'Toggle accepted', run: () => s().toggleAccept() },
   'strip.accept': { title: 'Accept strip, go to next strip', run: () => s().acceptStrip() },
   'frame.applyToRemaining': { title: 'Apply steps to remaining frames', run: () => s().applyRemaining() },

@@ -1,4 +1,4 @@
-// A command is one user action with a stable id, e.g. `frame.acceptNext`.
+// A command is one user action with a stable id, e.g. `frame.accept`.
 // Keys, the command palette, key-hint clicks and the buttons that show a key
 // all run commands, so a key and its button can't drift apart. SPEC §7, §9.3.
 

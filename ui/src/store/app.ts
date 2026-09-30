@@ -448,14 +448,11 @@ export const useApp = create<Store>()((set, get) => {
       const a = get().active;
       editFrames((fr) => F.applyStep(fr, a, k, amount));
     },
+    // Accept and skip act on the active frame in place; moving is always its own key.
     accept() {
       if (!canEdit()) return;
       const a = get().active;
       editFrames((fr) => F.accept(fr, a));
-      const frames = curFrames(get());
-      const n = F.nextOpen(frames, a + 1);
-      if (n < frames.length) set({ active: n });
-      else get().toast('Last frame — roll done');
     },
     toggleAccept() {
       if (!canEdit()) return;
@@ -495,13 +492,7 @@ export const useApp = create<Store>()((set, get) => {
     skip() {
       if (!canEdit()) return;
       const a = get().active;
-      let skipped = false;
-      editFrames((fr) => {
-        const res = F.toggleSkip(fr, a);
-        skipped = res.skipped;
-        return res.frames;
-      });
-      if (skipped && a < curFrames(get()).length - 1) set({ active: a + 1 });
+      editFrames((fr) => F.toggleSkip(fr, a));
     },
     reset() {
       if (!canEdit()) return;

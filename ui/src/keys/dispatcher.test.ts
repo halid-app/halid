@@ -55,12 +55,11 @@ describe('Review', () => {
     expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
   });
 
-  it("Enter accepts and moves to the next frame that isn't skipped", () => {
-    s().openScan('cs', 1); // frame 2; frame 3 is skipped
-    useApp.setState({ screen: 'scan' });
+  it('Enter accepts the frame in place', () => {
+    openCineStill();
     press('Enter');
-    expect(curFrames(s())[1].state).toBe('ACCEPTED');
-    expect(s().active).toBe(3);
+    expect(frame().state).toBe('ACCEPTED');
+    expect(s().active).toBe(15);
   });
 
   it('Space toggles accepted in place', () => {
@@ -72,14 +71,20 @@ describe('Review', () => {
     expect(frame().state).toBe('CORRECTED');
   });
 
-  it('X skips and moves on; X again unskips', () => {
+  it('X skips in place; X again unskips', () => {
     openCineStill();
     press('KeyX');
     expect(frame(15).state).toBe('SKIPPED');
-    expect(s().active).toBe(16);
-    s().go(15);
+    expect(s().active).toBe(15);
     press('KeyX');
     expect(frame(15).state).toBe('CORRECTED');
+  });
+
+  it('Enter accepts a skipped frame', () => {
+    openCineStill();
+    press('KeyX');
+    press('Enter');
+    expect(frame(15).state).toBe('ACCEPTED');
   });
 
   it('⇧↵ accepts the strip and jumps to the next one', () => {
