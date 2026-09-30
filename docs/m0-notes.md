@@ -77,8 +77,21 @@ stated requirement; they fill gaps with the smallest reasonable choice.
 ## Pending (not done in M0)
 
 - **Print-curve tuning.** The defaults γ = 4, N₀ = 0.5, Dp_range = 2.1 are
-  implemented unchanged. The exit criterion calls them "tuned", which needs
-  real negatives.
+  still in place. First real roll (7 C-41 frames, Panasonic GX9 camera scan,
+  no flat, manual crop; not in the repo):
+  - Defaults render dark: median L* 12–27 on the daylight frames, and
+    5–30% of pixels below L* 10.
+  - A softer curve (γ 3, N₀ 0.3, Dp_range 2.0) cuts the blocked shadows to
+    under 2% and lifts the median by 5–10 L*.
+  - The rest of the darkness is structural. Step 0 is roll levels only,
+    with no per-frame automatic density, as a lab scanner would apply.
+    Whether to add one is a product decision (it touches §6.5).
+  - Still needed: a reference conversion to tune against, and more rolls.
+- **Scan exposure feedback for the §4 guide.** On that roll the film base
+  sat at only about 15% of full scale (roughly 2.7 stops under clipping),
+  which costs signal in dense highlights. The guide should say to expose
+  the *roll* too so the rebate's brightest channel sits just below
+  clipping, not only the flat.
 - **Real golden fixtures.** The harness, manifest, LFS paths and the ΔE2000
   comparison are ready (`tests/golden/`); no negatives or references are
   committed. The ColorChecker neutrality check needs auto-neutral
