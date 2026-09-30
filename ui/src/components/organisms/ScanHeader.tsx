@@ -1,0 +1,86 @@
+import { countAccepted } from '../../domain/frames';
+import type { ReviewMode, Surround } from '../../domain/types';
+import { surroundOf, useApp } from '../../store/app';
+import { useCurFrames, useCurRoll, useCurVariant } from '../../store/hooks';
+import { Badge, Pipe, Segmented } from '../atoms';
+
+const VIEW = [
+  { value: 'scan', label: 'Review' },
+  { value: 'detail', label: 'Edit' },
+] as const;
+const LAYOUT: { value: ReviewMode; label: string }[] = [
+  { value: 'grid', label: 'Overview' },
+  { value: 'strip', label: 'Strip' },
+  { value: 'single', label: 'Single' },
+];
+const SURROUND: { value: Surround; label: string }[] = [
+  { value: 'black', label: 'Black' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'mid', label: 'Mid' },
+];
+
+/** Review/Edit header (44px). The detail text is the first to shorten. */
+export function ScanHeader() {
+  const roll = useCurRoll();
+  const { scan, variant } = useCurVariant();
+  const frames = useCurFrames();
+  const screen = useApp((s) => s.screen);
+  const reviewMode = useApp((s) => s.reviewMode);
+  const surround = useApp(surroundOf);
+  const { back, setScreen, setReviewMode, setSurround, setOverlay } = useApp.getState();
+  const detail = screen === 'detail';
+  return (
+    <div
+      data-component="ScanHeader"
+      className="flex h-header flex-none items-center gap-2.5 overflow-hidden border-b border-line-subtle pr-4 pl-2 text-[12.5px] whitespace-nowrap text-fg-secondary"
+    >
+      <button
+        type="button"
+        title="Back (Ctrl [)"
+        onClick={back}
+        className="size-7 text-[15px] text-fg-secondary hover:text-fg"
+      >
+        ‹
+      </button>
+      <span className="flex-none font-semibold text-fg">{roll.name}</span>
+      <span className="min-w-0 flex-[0_1_auto] truncate">
+        <Pipe /> {roll.stock} <Pipe /> {scan.name} · {variant.name} <Pipe />{' '}
+        <span className="font-mono text-[11.5px]">{roll.process}</span> <Pipe /> Levels: {roll.levels}
+      </span>
+      {!scan.flat && <Badge size="md">NO FLAT-FIELD</Badge>}
+      {roll.offline && <Badge size="md">OFFLINE</Badge>}
+      <div className="flex-1" />
+      <Segmented
+        size="xs"
+        options={VIEW}
+        value={detail ? 'detail' : 'scan'}
+        onChange={setScreen}
+        aria-label="Review or edit"
+      />
+      {!detail && (
+        <Segmented size="xs" options={LAYOUT} value={reviewMode} onChange={setReviewMode} aria-label="Review layout" />
+      )}
+      <Pipe />
+      <span className="text-[11.5px] text-fg-muted">Surround</span>
+      <Segmented
+        size="xs"
+        options={SURROUND}
+        value={surround}
+        onChange={(v) => setSurround(detail ? 'edit' : 'review', v)}
+        optionClassName="px-2"
+        aria-label="Surround"
+      />
+      <Pipe />
+      <span className="font-mono text-[12.5px] font-medium text-fg tabular-nums">
+        {countAccepted(frames)}/{frames.length} accepted
+      </span>
+      <button
+        type="button"
+        onClick={() => setOverlay('keys')}
+        className="size-6 rounded-control border border-line-strong font-mono text-small text-fg-secondary hover:text-fg"
+      >
+        ?
+      </button>
+    </div>
+  );
+}

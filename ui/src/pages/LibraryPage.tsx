@@ -1,0 +1,97 @@
+import { useEffect, useMemo } from 'react';
+import { Button } from '../components/atoms';
+import { KeyHintLine } from '../components/molecules';
+import { EmptyLibrary, FilterBar, LibraryRollRow, SleevePage, TopBar } from '../components/organisms';
+import { ScreenLayout } from '../components/templates/ScreenLayout';
+import { shotText } from '../domain/dates';
+import { fmt } from '../domain/formats';
+import { libraryRowInfo, pickFrames } from '../domain/rolls';
+import { useApp } from '../store/app';
+import { useLibList } from '../store/hooks';
+
+/** Scroll the selected roll into view inside the library scroller. */
+function useScrollSelection(sel: number, view: string) {
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-roll-row="${sel}"]`);
+      const sc = document.querySelector<HTMLElement>('[data-scroller="lib"]');
+      if (!el || !sc) return;
+      const top = el.offsetTop - sc.offsetTop;
+      if (top < sc.scrollTop || top + el.offsetHeight > sc.scrollTop + sc.clientHeight) sc.scrollTop = top - 8;
+    });
+    return () => cancelAnimationFrame(id);
+  }, [sel, view]);
+}
+
+export function LibraryPage() {
+  const list = useLibList();
+  const rolls = useApp((s) => s.rolls);
+  const libView = useApp((s) => s.libView);
+  const libSel = useApp((s) => s.libSel);
+  const sort = useApp((s) => s.sort);
+  const clearFilters = useApp.getState().clearFilters;
+  const sel = Math.min(libSel, Math.max(0, list.length - 1));
+  useScrollSelection(sel, libView);
+
+  const rows = useMemo(
+    () =>
+      list.map((r, i) => ({
+        roll: r,
+        frames: pickFrames(r),
+        info: libraryRowInfo(list, r, i, sort, fmt(r).label, shotText(r)),
+      })),
+    [list, sort],
+  );
+  const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
+  const isEmpty = rolls.length === 0;
+  const hints = [
+    { k: 'j k', t: 'roll' },
+    { k: 'h l', t: libView === 'sleeve' ? 'page' : 'scroll' },
+    { k: 'gg G', t: 'top / end' },
+    { k: '↵', t: 'roll page' },
+    { k: 'o', t: 'scan' },
+    { k: 'Space', t: 'sleeve' },
+    { k: 'V', t: libView === 'sleeve' ? 'strips' : 'sleeves' },
+    { k: '/', t: 'search' },
+    { k: ':', t: 'commands' },
+    { k: '?', t: 'keys' },
+  ];
+
+  return (
+    <ScreenLayout
+      label="Library"
+      header={
+        <>
+          <TopBar count={`${list.length} rolls · ${totalFrames} frames`} />
+          <FilterBar />
+        </>
+      }
+      footer={<KeyHintLine hints={hints} />}
+    >
+      {isEmpty ? (
+        <EmptyLibrary />
+      ) : list.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5">
+          <div className="text-heading font-medium">No rolls match</div>
+          <Button onClick={clearFilters}>Clear filters and search</Button>
+        </div>
+      ) : libView === 'strips' ? (
+        <div data-scroller="lib" className="flex-1 overflow-auto pt-2 pb-10">
+          {rows.map(({ roll, frames, info }, i) => (
+            <LibraryRollRow key={roll.id} roll={roll} frames={frames} idx={i} selected={i === sel} info={info} />
+          ))}
+        </div>
+      ) : (
+        <div
+          data-screen-label="Library sleeves"
+          data-scroller="lib"
+          className="grid flex-1 grid-cols-[repeat(auto-fill,minmax(340px,1fr))] content-start gap-x-7 gap-y-8 overflow-auto px-6 pt-7 pb-12"
+        >
+          {rows.map(({ roll, frames, info }, i) => (
+            <SleevePage key={roll.id} roll={roll} frames={frames} idx={i} selected={i === sel} seqText={info.seqText} />
+          ))}
+        </div>
+      )}
+    </ScreenLayout>
+  );
+}

@@ -1,0 +1,74 @@
+// Drive the prototype and the app through the same interactions and
+// screenshot the result, for states the 13 review states don't cover.
+//   node scripts/scenarios.mjs proto|app [--only name,name]
+// Then: node scripts/diff.mjs --dir scenarios
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { openJump, settle } from './jumps.mjs';
+
+const args = process.argv.slice(2);
+const target = args[0] || 'app';
+const onlyArg = args.indexOf('--only');
+const only = onlyArg >= 0 ? args[onlyArg + 1].split(',') : null;
+const out = `.shots/scenarios-${target}`;
+mkdirSync(out, { recursive: true });
+
+// Each scenario starts from a design-review state (scripts/jumps.mjs), then runs steps.
+const SCENARIOS = [
+  { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
+  { name: 'review-single', jump: '06', steps: [{ key: 'KeyV' }, { key: 'KeyV' }] },
+  { name: 'review-surround-dark', jump: '06', steps: [{ key: 'KeyB' }] },
+  { name: 'review-next-strip', jump: '06', steps: [{ key: 'KeyJ' }, { key: 'KeyL' }] },
+  { name: 'review-accept', jump: '06', steps: [{ key: 'Enter' }, { key: 'KeyX' }] },
+  { name: 'edit-corrections', jump: '07', steps: [{ key: 'KeyQ' }, { key: 'KeyQ' }, { key: 'KeyW' }, { key: 'KeyG' }] },
+  { name: 'edit-crop-tab', jump: '07', steps: [{ key: 'Digit8' }] },
+  { name: 'edit-surround-mid', jump: '07', steps: [{ key: 'KeyB' }, { key: 'KeyB' }] },
+  { name: 'bw-edit', jump: '13', steps: [{ key: 'KeyZ' }] },
+  { name: 'library-filter', jump: '01', steps: [{ click: '[data-component="FilterBar"] button', text: 'C-41' }] },
+  { name: 'library-select', jump: '01', steps: [{ key: 'KeyJ' }, { key: 'KeyJ' }] },
+  { name: 'sleeves-select', jump: '02', steps: [{ key: 'KeyL' }, { key: 'KeyL' }] },
+  { name: 'palette', jump: '01', steps: [{ key: 'Shift+Semicolon' }] },
+  { name: 'palette-query', jump: '01', steps: [{ key: 'Shift+Semicolon' }, { type: 'portra' }] },
+  { name: 'roll-date-picker', jump: '04', steps: [{ click: '#roll-from' }] },
+  { name: 'roll-stock-picker', jump: '04', steps: [{ click: 'input[placeholder="Search film stocks…"]' }] },
+  { name: 'roll-delete-variant', jump: '04', steps: [{ key: 'KeyJ' }, { key: 'Backspace' }] },
+  { name: 'roll-remove', jump: '04', steps: [{ click: 'button', text: 'Remove from library…' }] },
+  { name: 'import-folder', jump: '05', steps: [{ key: 'Enter' }] },
+  { name: 'import-roll', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'KeyJ' }] },
+  { name: 'import-metadata', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  {
+    name: 'import-setup-none',
+    jump: '05',
+    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyK' }],
+  },
+  {
+    name: 'import-progress',
+    jump: '05',
+    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { wait: 5000 }],
+  },
+];
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 200)));
+
+for (const sc of SCENARIOS) {
+  if (only && !only.includes(sc.name)) continue;
+  // A fresh page per scenario so earlier steps never leak into the next.
+  await openJump(page, target, sc.jump);
+  for (const st of sc.steps) {
+    if (st.key) await page.keyboard.press(st.key);
+    if (st.click)
+      await page
+        .locator(st.click, st.text ? { hasText: st.text } : {})
+        .first()
+        .click();
+    if (st.type) await page.keyboard.type(st.type, { delay: 20 });
+    await page.waitForTimeout(st.wait ?? 250);
+  }
+  await page.mouse.move(1439, 600);
+  await settle(page);
+  await page.screenshot({ path: `${out}/${sc.name}.png` });
+  console.log(`${out}/${sc.name}.png`);
+}
+await browser.close();
