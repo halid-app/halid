@@ -47,6 +47,11 @@ fc-cli convert <roll-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
   in or sampled from a region.
 - `--invert-density`, `--invert-color`, `--step-density`, `--step-color`:
   Lab conventions and step sizes.
+- `--crop x0,y0,x1,y1` (full-resolution pixels, every frame without a crop
+  yet) and `--rotate FRAME:turns` (quarter turns clockwise): manual geometry
+  until frame detection lands.
+- `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
+  tuning.
 - `--save-roll`: write `<roll>/.filmconv/roll.json`. Later runs read it back.
 
 `fc-cli probe <files>` shows what the decoder sees in RAW files.

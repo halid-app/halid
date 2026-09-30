@@ -111,6 +111,14 @@ pub struct ConvertOptions {
     /// Leave outlier frames out of the roll-level statistics (prototype;
     /// see [`OutlierRejection`]). `false` gives plain FR-LVL-01 pooling.
     pub outlier_rejection: bool,
+    /// Crop rectangle `[x0, y0, x1, y1]` in full-resolution source pixels,
+    /// set as the quad of every frame that has none (manual crop,
+    /// FR-GEO-02, until frame detection lands).
+    pub crop: Option<[f32; 4]>,
+    /// Quarter turns clockwise per frame key (FR-GEO-03).
+    pub rotate: Vec<(String, i32)>,
+    /// Print-curve override for tuning experiments; `None` = the look's.
+    pub print: Option<fc_core::PrintCurve>,
     pub overwrite: bool,
     /// Fallback location for roll.json when the roll folder is read-only.
     pub data_dir: Option<PathBuf>,
@@ -137,6 +145,9 @@ impl ConvertOptions {
             lab_config: LabConfig::default(),
             save_roll: false,
             outlier_rejection: true,
+            crop: None,
+            rotate: Vec::new(),
+            print: None,
             overwrite: false,
             data_dir: fc_io::roll_store::default_data_dir(),
         }
@@ -254,6 +265,15 @@ fn load_roll(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String
     if let Some(b) = opts.base {
         roll.base.mode = BaseMode::Manual;
         roll.base.rgb = Some(b);
+    }
+    if let Some([x0, y0, x1, y1]) = opts.crop {
+        for f in roll.frames.iter_mut().filter(|f| f.geometry.quad.is_none()) {
+            f.geometry.quad = Some([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+        }
+    }
+    for (key, turns) in &opts.rotate {
+        let i = roll.find_frame(key).with_context(|| format!("--rotate: no frame '{key}' in this roll"))?;
+        roll.frames[i].geometry.rotate90 = *turns;
     }
     let film = roll.info.film_type;
     for spec in &opts.steps {
@@ -437,6 +457,9 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             .conversion_settings(i, auto_frame, opts.lab_config)
             .with_context(|| format!("{}: no levels could be computed", frame.id))?;
         settings.bw_source = opts.bw_source;
+        if let Some(print) = opts.print {
+            settings.print = print;
+        }
         report.levels = Some(settings.levels);
 
         let res = match opts.size {
