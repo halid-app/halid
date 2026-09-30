@@ -90,6 +90,14 @@ stated requirement; they fill gaps with the smallest reasonable choice.
   rawler's database (see `raw-coverage.md`).
 - **Stage 3 beyond crop/rotate.** Perspective (FR-LENS-04), k1 (FR-LENS-05)
   and auto frame detection (FR-GEO-01) have hooks, not implementations.
+- **FR-LENS-03 orientation.** The check compares image dimensions, so it
+  can't catch the same camera turned 90° on the stand between the flat and
+  the roll. The RAW orientation tag is no help: rawler reports it only for
+  DNG, and it's arbitrary with the camera pointing down. This needs a
+  content-based check (M2, scan setups).
+- **Crop box.** The M0 crop inside a fine-rotated quad is not the largest
+  possible one: it loses about 0.1% of the area at 1° and 12% at 10°.
+  Frame detection and perspective (M2) replace it.
 - **Memory.** A 12-frame 60 MP roll peaks at a 2.65 GB footprint (limit
   3 GB), and the peak grows slowly with frame count (allocator retention).
   Re-measure with real 60 MP files in M3.

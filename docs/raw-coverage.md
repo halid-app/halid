@@ -58,10 +58,19 @@ matrix for every file. The 5 failures returned errors; none panicked.
   default develop path uses only bilinear for X-Trans.
 * **Bayer** full resolution uses rawler's PPG, the only full-quality Bayer
   demosaic rawler has (no AHD/RCD/AMaZE).
-* **rawler bug.** Markesteijn relies on wrapping `usize` arithmetic in
-  `CFA::color_at` (`cfa.rs:168`) and panics in builds with overflow checks.
-  The workspace disables overflow checks for the `rawler` package in dev
-  and test builds.
+* **rawler bugs** (worth reporting upstream):
+  * Markesteijn relies on wrapping `usize` arithmetic in `CFA::color_at`
+    (`cfa.rs:168`) and panics in builds with overflow checks. The workspace
+    disables overflow checks for the `rawler` package in dev and test
+    builds.
+  * For a DNG with an ActiveArea, `get_cfa` in `decoders/dng.rs` converts
+    the active-area-relative `CFAPattern` with the wrong shift direction.
+    Bayer is unaffected (±1 is the same mod 2). X-Trans DNGs whose
+    ActiveArea offset isn't a multiple of 6 would decode with red and blue
+    swapped. `fc-raw` re-shifts the pattern (`sensor_cfa`). rawler also
+    leaves the DNG black-level pattern anchored at the sensor origin
+    instead of the ActiveArea; `fc-raw` anchors it correctly. Both are
+    covered by synthetic DNG tests.
 * **Orientation** from the RAW is not applied by rawler, and not by `fc-raw`
   either: the geometry (`rotate90`, `flip`) is the operator's.
 * **Panics.** rawler catches decoder panics and returns an error, and
