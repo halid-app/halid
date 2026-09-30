@@ -1,0 +1,428 @@
+//! `fc-cli`: headless film negative conversion (SPEC M0) and the golden
+//! harness.
+//!
+//! ```text
+//! fc-cli convert <roll-dir> --film c41|bw [--flat flat.NEF] [--steps f012:d=2,m=-1]
+//!                --out <dir> [--levels roll|frame] [--space srgb|adobergb|prophoto]
+//!                [--format tiff|jpeg]
+//! fc-cli probe <raw files...>
+//! fc-cli golden synth --out <dir>
+//! fc-cli golden check [--synthetic] [--manifest tests/golden/manifest.toml]
+//! fc-cli golden bless --manifest tests/golden/manifest.toml [--case NAME]
+//! ```
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand, ValueEnum};
+use fc_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
+use fc_cli::{golden, steps, synthroll};
+use fc_core::model::LevelsMode;
+use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace};
+use fc_io::TiffCompression;
+
+#[derive(Parser)]
+#[command(name = "fc-cli", version, about = "Convert camera-scanned film negatives into positives")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Film {
+    C41,
+    Bw,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Levels {
+    /// Roll-wide auto levels (default, FR-LVL-01).
+    Roll,
+    /// Per-frame auto levels (FR-LVL-02).
+    Frame,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Space {
+    Srgb,
+    /// Adobe RGB (1998)-compatible.
+    Adobergb,
+    Prophoto,
+}
+
+impl From<Space> for OutputSpace {
+    fn from(s: Space) -> Self {
+        match s {
+            Space::Srgb => OutputSpace::Srgb,
+            Space::Adobergb => OutputSpace::AdobeRgb,
+            Space::Prophoto => OutputSpace::ProPhoto,
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum BwChannel {
+    Luminance,
+    R,
+    G,
+    B,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Compression {
+    Deflate,
+    None,
+}
+
+// Parsed once per run; the size of the Convert variant doesn't matter.
+#[allow(clippy::large_enum_variant)]
+#[derive(Subcommand)]
+enum Command {
+    /// Convert a roll folder of RAW negatives.
+    Convert {
+        /// Folder of RAW files, one frame per file.
+        roll_dir: PathBuf,
+        /// Film type. Default: from roll.json, else c41.
+        #[arg(long, value_enum)]
+        film: Option<Film>,
+        /// Flat-field RAW (recommended, not required).
+        #[arg(long)]
+        flat: Option<PathBuf>,
+        /// Lab steps, e.g. `f012:d=2,m=-1`. Repeat the flag or separate
+        /// frames with `;`. `*:k=1` applies to every frame.
+        #[arg(long = "steps", value_name = "FRAME:K=V,...")]
+        steps: Vec<String>,
+        /// Output folder.
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, value_enum)]
+        levels: Option<Levels>,
+        #[arg(long, value_enum, default_value = "srgb")]
+        space: Space,
+        #[arg(long, value_enum, default_value = "tiff")]
+        format: Format,
+        /// JPEG quality (1–100).
+        #[arg(long, default_value_t = 92)]
+        quality: u8,
+        /// TIFF compression.
+        #[arg(long, value_enum, default_value = "deflate")]
+        compression: Compression,
+        /// Output size.
+        #[arg(long, value_enum, default_value = "full")]
+        size: Size,
+        /// Manual film base as linear camera RGB `r,g,b` (after flat-field).
+        #[arg(long, value_name = "R,G,B")]
+        base: Option<String>,
+        /// Base eyedropper: sample the film base from a region of one frame,
+        /// `FRAME:x,y,w,h` in full-resolution pixels (e.g. the rebate).
+        #[arg(long, value_name = "FRAME:X,Y,W,H")]
+        base_region: Option<convert::BaseRegion>,
+        /// B&W source channel.
+        #[arg(long, value_enum, default_value = "luminance")]
+        bw_source: BwChannel,
+        /// Low clip fraction for auto levels (default 0.001 = 0.1%).
+        #[arg(long)]
+        clip_low: Option<f32>,
+        /// High clip fraction for auto levels (default 0.001 = 0.1%).
+        #[arg(long)]
+        clip_high: Option<f32>,
+        /// Density per D step (default 0.05).
+        #[arg(long)]
+        step_density: Option<f32>,
+        /// Density per C/M/Y step (default 0.025).
+        #[arg(long)]
+        step_color: Option<f32>,
+        /// Flip the sign of D steps (FR-LAB-05).
+        #[arg(long)]
+        invert_density: bool,
+        /// Flip the sign of C/M/Y steps (FR-LAB-05).
+        #[arg(long)]
+        invert_color: bool,
+        /// Pool every frame into the roll levels, including outlier frames
+        /// (plain FR-LVL-01; by default outliers are left out).
+        #[arg(long)]
+        no_outlier_rejection: bool,
+        /// Crop every frame to `x0,y0,x1,y1` (full-resolution pixels), for
+        /// frames that have no crop in roll.json yet.
+        #[arg(long, value_name = "X0,Y0,X1,Y1")]
+        crop: Option<String>,
+        /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
+        #[arg(long, value_name = "FRAME:TURNS")]
+        rotate: Vec<String>,
+        /// Print-curve slope γ (default 4), for tuning.
+        #[arg(long)]
+        print_gamma: Option<f32>,
+        /// Print-curve midpoint N₀ (default 0.5), for tuning.
+        #[arg(long)]
+        print_n0: Option<f32>,
+        /// Print density range Dp_range (default 2.1), for tuning.
+        #[arg(long)]
+        print_range: Option<f32>,
+        /// Save the resulting state to <roll>/.filmconv/roll.json.
+        #[arg(long)]
+        save_roll: bool,
+        /// Replace existing output files.
+        #[arg(long)]
+        overwrite: bool,
+    },
+    /// Decode RAW files and print what the decoder sees (format coverage).
+    Probe {
+        files: Vec<PathBuf>,
+    },
+    /// Golden-image regression harness.
+    Golden {
+        #[command(subcommand)]
+        command: GoldenCommand,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Format {
+    Tiff,
+    Jpeg,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Size {
+    Full,
+    Proxy,
+}
+
+#[derive(Subcommand)]
+enum GoldenCommand {
+    /// Write synthetic negative rolls (DNG) with flats, for demos and manual
+    /// runs: c41-bayer (12 frames), c41-xtrans (4), bw-bayer (4).
+    Synth {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 3000)]
+        width: usize,
+        #[arg(long, default_value_t = 2000)]
+        height: usize,
+    },
+    /// Run golden comparisons. Exits non-zero on any failure.
+    Check {
+        /// Run the synthetic cases (known expected positive).
+        #[arg(long)]
+        synthetic: bool,
+        /// Manifest of real-negative cases.
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// Work folder (default: a temporary folder).
+        #[arg(long)]
+        work: Option<PathBuf>,
+        #[arg(long, default_value_t = 1200)]
+        width: usize,
+        #[arg(long, default_value_t = 800)]
+        height: usize,
+        #[arg(long, value_enum, default_value = "srgb")]
+        space: Space,
+    },
+    /// Write current outputs as references. Review them first.
+    Bless {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        case: Option<String>,
+    },
+}
+
+fn parse_base(s: &str) -> Result<[f32; 3]> {
+    let v: Vec<f32> = s.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--base: expected r,g,b")?;
+    anyhow::ensure!(v.len() == 3 && v.iter().all(|x| *x > 0.0), "--base: expected three positive numbers");
+    Ok([v[0], v[1], v[2]])
+}
+
+fn log(line: &str) {
+    eprintln!("{line}");
+}
+
+fn run() -> Result<bool> {
+    let cli = Cli::parse();
+    match cli.command {
+        Command::Convert {
+            roll_dir,
+            film,
+            flat,
+            steps: step_args,
+            out,
+            levels,
+            space,
+            format,
+            quality,
+            compression,
+            size,
+            base,
+            base_region,
+            bw_source,
+            clip_low,
+            clip_high,
+            step_density,
+            step_color,
+            invert_density,
+            invert_color,
+            no_outlier_rejection,
+            crop,
+            rotate,
+            print_gamma,
+            print_n0,
+            print_range,
+            save_roll,
+            overwrite,
+        } => {
+            let mut opts = ConvertOptions::new(roll_dir, out);
+            opts.film = film.map(|f| match f {
+                Film::C41 => FilmType::C41,
+                Film::Bw => FilmType::Bw,
+            });
+            opts.flat = flat;
+            for s in &step_args {
+                opts.steps.extend(steps::parse(s).map_err(anyhow::Error::msg).context("--steps")?);
+            }
+            opts.levels = levels.map(|l| match l {
+                Levels::Roll => LevelsMode::Roll,
+                Levels::Frame => LevelsMode::Frame,
+            });
+            if clip_low.is_some() || clip_high.is_some() {
+                let d = ClipFractions::default();
+                opts.clip = Some(ClipFractions { clip_low: clip_low.unwrap_or(d.clip_low), clip_high: clip_high.unwrap_or(d.clip_high) });
+            }
+            opts.space = space.into();
+            opts.format = match format {
+                Format::Tiff => OutputFormat::Tiff,
+                Format::Jpeg => OutputFormat::Jpeg,
+            };
+            opts.jpeg_quality = quality;
+            opts.compression = match compression {
+                Compression::Deflate => TiffCompression::Deflate,
+                Compression::None => TiffCompression::None,
+            };
+            opts.size = match size {
+                Size::Full => OutputSize::Full,
+                Size::Proxy => OutputSize::Proxy,
+            };
+            opts.base = base.as_deref().map(parse_base).transpose()?;
+            opts.base_region = base_region;
+            opts.bw_source = match bw_source {
+                BwChannel::Luminance => BwSource::Luminance,
+                BwChannel::R => BwSource::R,
+                BwChannel::G => BwSource::G,
+                BwChannel::B => BwSource::B,
+            };
+            let d = LabConfig::default();
+            opts.lab_config = LabConfig {
+                step_density: step_density.unwrap_or(d.step_density),
+                step_color: step_color.unwrap_or(d.step_color),
+                invert_density,
+                invert_color,
+                ..d
+            };
+            opts.save_roll = save_roll;
+            opts.outlier_rejection = !no_outlier_rejection;
+            if let Some(c) = crop {
+                let v: Vec<f32> = c.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--crop: expected x0,y0,x1,y1")?;
+                anyhow::ensure!(v.len() == 4 && v[2] > v[0] && v[3] > v[1], "--crop: expected x0,y0,x1,y1 with x1 > x0 and y1 > y0");
+                opts.crop = Some([v[0], v[1], v[2], v[3]]);
+            }
+            for r in &rotate {
+                let (frame, turns) = r.split_once(':').context("--rotate: expected FRAME:TURNS")?;
+                opts.rotate.push((frame.to_string(), turns.trim().parse().context("--rotate: TURNS must be an integer")?));
+            }
+            if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {
+                let d = fc_core::PrintCurve::default();
+                opts.print = Some(fc_core::PrintCurve {
+                    gamma: print_gamma.unwrap_or(d.gamma),
+                    n0: print_n0.unwrap_or(d.n0),
+                    dp_range: print_range.unwrap_or(d.dp_range),
+                });
+            }
+            opts.overwrite = overwrite;
+            let report = convert::convert(&opts, &log)?;
+            let exported = report.frames.iter().filter(|f| f.output.is_some()).count();
+            eprintln!("done: {exported} of {} frames exported in {:.1}s", report.frames.len(), report.seconds);
+            if !report.warnings.is_empty() {
+                eprintln!("{} warning(s):", report.warnings.len());
+                for w in &report.warnings {
+                    eprintln!("  - {w}");
+                }
+            }
+            Ok(true)
+        }
+        Command::Probe { files } => {
+            let mut all_ok = true;
+            for f in files {
+                match fc_raw::probe_file(&f) {
+                    Ok(i) => println!(
+                        "OK   {}  {} {}  {:?} {}  {}x{}  black {:?} white {:?}  matrix {}{}",
+                        f.display(),
+                        i.make,
+                        i.model,
+                        i.sensor,
+                        if i.cfa.len() > 8 { "6x6" } else { &i.cfa },
+                        i.width,
+                        i.height,
+                        i.black_levels.iter().map(|v| v.round() as i64).collect::<Vec<_>>(),
+                        i.white_levels.iter().map(|v| v.round() as i64).collect::<Vec<_>>(),
+                        i.matrix_illuminant.as_deref().unwrap_or("none"),
+                        if i.notes.is_empty() { String::new() } else { format!("  ({})", i.notes.join("; ")) },
+                    ),
+                    Err(e) => {
+                        all_ok = false;
+                        println!("FAIL {}  {e}", f.display());
+                    }
+                }
+            }
+            Ok(all_ok)
+        }
+        Command::Golden { command } => match command {
+            GoldenCommand::Synth { out, width, height } => {
+                let rolls = synthroll::write_fixture_set(&out, width, height)?;
+                for (name, r) in rolls {
+                    println!("{name}: {} frames in {}, flat {}", r.files.len(), r.roll_dir.display(), r.flat.display());
+                }
+                Ok(true)
+            }
+            GoldenCommand::Check { synthetic, manifest, work, width, height, space } => {
+                let tmp;
+                let work = match work {
+                    Some(w) => w,
+                    None => {
+                        tmp = tempfile::tempdir()?;
+                        tmp.path().to_path_buf()
+                    }
+                };
+                let mut results = Vec::new();
+                if synthetic || manifest.is_none() {
+                    results.extend(golden::check_synthetic(&work.join("synthetic"), width, height, space.into(), &|_| {})?);
+                }
+                if let Some(m) = manifest {
+                    results.extend(golden::check_manifest(&m, &work.join("manifest"), &log)?);
+                }
+                for r in &results {
+                    println!("{r}");
+                }
+                let failed = results.iter().filter(|r| !r.passed).count();
+                println!("{} passed, {failed} failed (limits: mean ΔE2000 ≤ {}, max ≤ {})", results.len() - failed, golden::MEAN_LIMIT, golden::MAX_LIMIT);
+                Ok(failed == 0)
+            }
+            GoldenCommand::Bless { manifest, case } => {
+                for p in golden::bless(&manifest, case.as_deref(), &log)? {
+                    println!("wrote {}", p.display());
+                }
+                Ok(true)
+            }
+        },
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
