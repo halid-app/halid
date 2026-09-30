@@ -75,6 +75,8 @@ enum Compression {
     None,
 }
 
+// Parsed once per run; the size of the Convert variant doesn't matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// Convert a roll folder of RAW negatives.
@@ -141,6 +143,22 @@ enum Command {
         /// (plain FR-LVL-01; by default outliers are left out).
         #[arg(long)]
         no_outlier_rejection: bool,
+        /// Crop every frame to `x0,y0,x1,y1` (full-resolution pixels), for
+        /// frames that have no crop in roll.json yet.
+        #[arg(long, value_name = "X0,Y0,X1,Y1")]
+        crop: Option<String>,
+        /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
+        #[arg(long, value_name = "FRAME:TURNS")]
+        rotate: Vec<String>,
+        /// Print-curve slope γ (default 4), for tuning.
+        #[arg(long)]
+        print_gamma: Option<f32>,
+        /// Print-curve midpoint N₀ (default 0.5), for tuning.
+        #[arg(long)]
+        print_n0: Option<f32>,
+        /// Print density range Dp_range (default 2.1), for tuning.
+        #[arg(long)]
+        print_range: Option<f32>,
         /// Save the resulting state to <roll>/.filmconv/roll.json.
         #[arg(long)]
         save_roll: bool,
@@ -245,6 +263,11 @@ fn run() -> Result<bool> {
             invert_density,
             invert_color,
             no_outlier_rejection,
+            crop,
+            rotate,
+            print_gamma,
+            print_n0,
+            print_range,
             save_roll,
             overwrite,
         } => {
@@ -297,6 +320,23 @@ fn run() -> Result<bool> {
             };
             opts.save_roll = save_roll;
             opts.outlier_rejection = !no_outlier_rejection;
+            if let Some(c) = crop {
+                let v: Vec<f32> = c.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--crop: expected x0,y0,x1,y1")?;
+                anyhow::ensure!(v.len() == 4 && v[2] > v[0] && v[3] > v[1], "--crop: expected x0,y0,x1,y1 with x1 > x0 and y1 > y0");
+                opts.crop = Some([v[0], v[1], v[2], v[3]]);
+            }
+            for r in &rotate {
+                let (frame, turns) = r.split_once(':').context("--rotate: expected FRAME:TURNS")?;
+                opts.rotate.push((frame.to_string(), turns.trim().parse().context("--rotate: TURNS must be an integer")?));
+            }
+            if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {
+                let d = fc_core::PrintCurve::default();
+                opts.print = Some(fc_core::PrintCurve {
+                    gamma: print_gamma.unwrap_or(d.gamma),
+                    n0: print_n0.unwrap_or(d.n0),
+                    dp_range: print_range.unwrap_or(d.dp_range),
+                });
+            }
             opts.overwrite = overwrite;
             let report = convert::convert(&opts, &log)?;
             let exported = report.frames.iter().filter(|f| f.output.is_some()).count();

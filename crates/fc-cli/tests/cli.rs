@@ -211,6 +211,27 @@ fn saved_levels_ignore_steps() {
     assert_eq!(plain, stepped);
 }
 
+/// Manual crop, per-frame rotation and print-curve overrides from the CLI.
+#[test]
+fn crop_rotate_and_print_overrides() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 600, 400)).unwrap();
+    let base = |out: &str, extra: &[&str]| {
+        let out = d.path().join(out);
+        let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
+        assert!(ok, "{log}");
+        (fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap(), fc_io::read_tiff16(&out.join("DSC_0002.tif")).unwrap())
+    };
+    let (a1, a2) = base("crop", &["--crop", "100,50,500,350", "--rotate", "f002:1"]);
+    assert_eq!((a1.width, a1.height), (400, 300));
+    assert_eq!((a2.width, a2.height), (300, 400), "f002 turned a quarter clockwise");
+    let (plain, _) = base("plain", &[]);
+    let (soft, _) = base("soft", &["--print-gamma", "3", "--print-n0", "0.3"]);
+    assert_ne!(plain.rgb, soft.rgb);
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--crop", "5,5,1", "--out"]).arg(d.path().join("bad")));
+    assert!(!ok && log.contains("--crop"), "{log}");
+}
+
 #[test]
 fn bad_arguments_fail_cleanly() {
     let d = tempfile::tempdir().unwrap();
