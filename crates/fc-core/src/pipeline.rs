@@ -255,10 +255,11 @@ mod tests {
     /// SPEC: a D step is `s_D` of *negative* density, i.e. ≈ ⅙ stop of print
     /// exposure. What the viewer sees is that exposure change times the
     /// print curve's local slope, `dD_p/dD = Dp_range·S'(N)/(Hi − Lo)`. With
-    /// the defaults and `Hi − Lo ≈ 1.1` that slope is ≈ 2.5, so one D step
-    /// changes mid-grey by ≈ 0.12 print density (≈ 0.4 stop), not ⅙ stop. We
-    /// test the relationship "one step = s_D of print exposure", which is
-    /// what the spec's table describes.
+    /// the tuned defaults and `Hi − Lo ≈ 1.1` that slope is ≈ 2.7 at N = 0.5,
+    /// so one D step changes mid-grey by ≈ 0.13 print density (≈ 0.45 stop),
+    /// not ⅙ stop. We test the relationship "one step = s_D of print
+    /// exposure", which is what the spec's table describes, taking the slope
+    /// at the middle of the step so the curve's bend doesn't matter.
     #[test]
     fn one_d_step_is_one_step_of_print_exposure_at_mid_grey() {
         let lv = Levels { lo: [0.1; 3], hi: [1.2; 3] };
@@ -274,7 +275,10 @@ mod tests {
         let measured = (p0 / p1).log10(); // print density added by one step
         let curve = print.eval_prepared(1.0);
         let h = 1e-4;
-        let slope = (curve.print_density(0.5 - h) - curve.print_density(0.5 + h)) / (2.0 * h) / (1.2 - 0.1);
+        // One step moves N from 0.5 down by s_D / (Hi − Lo); slope at the
+        // middle of that interval.
+        let n = 0.5 - 0.5 * cfg.step_density as f64 / (1.2 - 0.1);
+        let slope = (curve.print_density(n - h) - curve.print_density(n + h)) / (2.0 * h) / (1.2 - 0.1);
         let expected = slope * cfg.step_density as f64;
         assert!((measured / expected - 1.0).abs() < 0.02, "measured {measured}, expected {expected}");
     }

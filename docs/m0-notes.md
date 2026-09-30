@@ -76,17 +76,33 @@ stated requirement; they fill gaps with the smallest reasonable choice.
 
 ## Pending (not done in M0)
 
-- **Print-curve tuning.** The defaults γ = 4, N₀ = 0.5, Dp_range = 2.1 are
-  still in place. First real roll (7 C-41 frames, Panasonic GX9 camera scan,
-  no flat, manual crop; not in the repo):
-  - Defaults render dark: median L* 12–27 on the daylight frames, and
-    5–30% of pixels below L* 10.
-  - A softer curve (γ 3, N₀ 0.3, Dp_range 2.0) cuts the blocked shadows to
-    under 2% and lifts the median by 5–10 L*.
-  - The rest of the darkness is structural. Step 0 is roll levels only,
-    with no per-frame automatic density, as a lab scanner would apply.
-    Whether to add one is a product decision (it touches §6.5).
-  - Still needed: a reference conversion to tune against, and more rolls.
+- **Print curve: tuned provisionally.** The defaults are now γ = 4.5,
+  N₀ = 0.1, Dp_range = 3.0 (§8 started at 4 / 0.5 / 2.1), chosen by the owner
+  after a comparison with film-negative-converter. This rests on one roll:
+  7 frames of CineStill 400D (C-41, daylight), Panasonic GX9 camera scan,
+  no flat, manual crop; not in the repo.
+  - **Fit.** Grid search over the logistic family, minimising mean |ΔL*|
+    against film-negative-converter's outputs on the 6 well-exposed frames,
+    with roll-wide levels.
+  - **Result.** Mean |ΔL*| 11.3 → 7.6 and mean ΔE2000 11.9 → 9.5; the L*
+    offset is now within about ±5 across the tonal range (it was up to −22).
+  - **Colour was not fitted.** Ours is still cooler than theirs. Theirs
+    applies camera white balance and the camera matrix to the negative
+    before the log, and takes the log of gamma-encoded values, so its tones
+    also depend on scan exposure.
+  - **The logistic can't express their curve exactly.** The optimum runs to
+    a curve with almost no toe (N₀ → 0). Their exact curve dropped into our
+    pipeline fits *worse*, because the difference sits upstream, in the
+    density computation.
+  - **K changes character.** K scales γ, the slope at N₀. With N₀ = 0.1, K
+    now mostly opens or compresses the upper tones (K ± 2: mean L* ± 2–4,
+    highlights ± 4) and barely moves deep shadows. Consider defining K as
+    contrast about a mid-grey pivot (a spec change).
+  - **D steps are about 25% coarser in the mid-shadows** (≈ 9 L* per step
+    around L* 30–50, versus 7). An underexposed frame needs about 6 steps
+    of −D instead of 8+.
+  - **Still needed:** more rolls and stocks, and a ColorChecker or grey card
+    on film (§12) to tune colour. SPEC.md §8 still lists the initial values.
 - **Scan exposure feedback for the §4 guide.** On that roll the film base
   sat at only about 15% of full scale (roughly 2.7 stops under clipping),
   which costs signal in dense highlights. The guide should say to expose
