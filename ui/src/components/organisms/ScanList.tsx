@@ -1,5 +1,7 @@
+import { runCommand } from '../../commands';
 import { countAccepted } from '../../domain/frames';
 import type { Roll } from '../../domain/types';
+import { keyLabel, keysText } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, Button, ProgressBar, SectionLabel, SelectionMarker } from '../atoms';
@@ -7,12 +9,16 @@ import { Badge, Button, ProgressBar, SectionLabel, SelectionMarker } from '../at
 /** The roll's scans and their variants (FR-VER-01…03), with the pick marked. */
 export function ScanList({ roll }: { roll: Roll }) {
   const rowSel = useApp((s) => s.rowSel);
-  const { setRowSel, openSelVariant, goImport, newVariant, setPick, askDelVar } = useApp.getState();
+  const { setRowSel } = useApp.getState();
+  const open = () => runCommand('roll.openVariant');
   return (
     <div data-component="ScanList" className="flex flex-col gap-3.5">
       <div className="flex items-baseline gap-2.5">
         <SectionLabel>SCANS</SectionLabel>
-        <span className="font-mono text-[11px] text-fg-faint">↑↓ move · ↵ open · P set pick</span>
+        <span className="font-mono text-[11px] text-fg-faint">
+          {keysText(['roll.up', 'roll.down'], { family: 'named', separator: '' })} move · {keyLabel('roll.openVariant')}{' '}
+          open · {keyLabel('roll.setPick')} set pick
+        </span>
       </div>
       {roll.scans.map((sc, si) => {
         const n = sc.variants[0]?.frames.length ?? 0;
@@ -38,7 +44,7 @@ export function ScanList({ roll }: { roll: Roll }) {
                   onClick={() => setRowSel({ s: si, v: vi })}
                   onDoubleClick={() => {
                     setRowSel({ s: si, v: vi });
-                    setTimeout(openSelVariant, 0);
+                    setTimeout(open, 0);
                   }}
                   className={cn(
                     'grid cursor-pointer grid-cols-[14px_minmax(0,1fr)_52px_140px_110px] items-center gap-2.5 px-3.5 py-2 hover:bg-row-hover',
@@ -65,12 +71,12 @@ export function ScanList({ roll }: { roll: Roll }) {
         );
       })}
       <div className="flex flex-wrap gap-2">
-        <Button onClick={openSelVariant}>Open</Button>
-        <Button onClick={() => goImport('existing', roll.id)}>New scan…</Button>
-        <Button onClick={newVariant}>New variant</Button>
-        <Button onClick={setPick}>Set as pick P</Button>
-        <Button variant="quiet" onClick={askDelVar}>
-          Delete variant… ⌫
+        <Button onClick={open}>Open</Button>
+        <Button onClick={() => runCommand('roll.newScan')}>New scan…</Button>
+        <Button onClick={() => runCommand('roll.newVariant')}>New variant</Button>
+        <Button onClick={() => runCommand('roll.setPick')}>Set as pick {keyLabel('roll.setPick')}</Button>
+        <Button variant="quiet" onClick={() => runCommand('roll.deleteVariant')}>
+          Delete variant… {keyLabel('roll.deleteVariant')}
         </Button>
       </div>
     </div>

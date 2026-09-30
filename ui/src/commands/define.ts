@@ -1,0 +1,24 @@
+// A command is one user action with a stable id, e.g. `frame.acceptNext`.
+// Keys, the command palette, key-hint clicks and the buttons that show a key
+// all run commands, so a key and its button can't drift apart. SPEC §7, §9.3.
+
+/** Handed to every command, so commands can run other commands without importing the registry. */
+export interface CommandContext {
+  run(id: string, args?: unknown): boolean;
+}
+
+export interface CommandSpec<A = void> {
+  title: string;
+  /**
+   * Whether the command applies right now. A disabled command lets the key
+   * fall through to outer scopes, as if it weren't bound.
+   */
+  enabled?: (args: A) => boolean;
+  /** Return 'pass' to let the browser handle the key as well (Tab, focused buttons). */
+  run: (args: A, ctx: CommandContext) => void | 'pass';
+  /** For hold keys: called when the key is released. */
+  release?: () => void;
+}
+
+/** Declare a group of commands; keeps each command's argument type. */
+export const defineCommands = <M extends Record<string, CommandSpec<never>>>(commands: M): M => commands;

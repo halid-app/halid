@@ -3,7 +3,7 @@ export { DatePicker } from './DatePicker';
 export { DayHeading } from './DayHeading';
 export { EdgePrint, type EdgeLabel } from './EdgePrint';
 export { Histogram, MiniHistogram } from './Histogram';
-export { KeyHintLine, type KeyHint } from './KeyHintLine';
+export { KeyHintLine } from './KeyHintLine';
 export { Notice } from './Notice';
 export { RadioCard } from './RadioCard';
 export { RollNavigator } from './RollNavigator';

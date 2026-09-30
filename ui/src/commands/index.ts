@@ -1,0 +1,62 @@
+// The command registry: every user action in one table.
+import { appCommands } from './app';
+import type { CommandContext, CommandSpec } from './define';
+import { frameCommands } from './frame';
+import { libraryCommands } from './library';
+import { paletteCommands } from './palette';
+import { pickerCommands } from './pickers';
+import { rollCommands } from './roll';
+import { viewCommands } from './view';
+
+export const COMMANDS = {
+  ...appCommands,
+  ...frameCommands,
+  ...viewCommands,
+  ...libraryCommands,
+  ...rollCommands,
+  ...pickerCommands,
+  ...paletteCommands,
+};
+
+export type CommandId = keyof typeof COMMANDS;
+
+/** A command's argument type (`undefined` for commands without arguments). */
+export type ArgsOf<C extends CommandId> = Parameters<(typeof COMMANDS)[C]['run']>[0];
+
+/** Argument list for a typed call: nothing, optional or required, per command. */
+export type ArgsTuple<C extends CommandId> = undefined extends ArgsOf<C> ? [args?: ArgsOf<C>] : [args: ArgsOf<C>];
+
+/** A command, or one invocation of it with arguments (e.g. one Edit tab). */
+export type CommandRef = CommandId | { command: CommandId; args?: unknown };
+
+/** A typed invocation: `invocation('edit.tab', { tab: 'Tone' })`. */
+export const invocation = <C extends CommandId>(command: C, ...args: ArgsTuple<C>): CommandRef => ({
+  command,
+  args: args[0],
+});
+
+const spec = (id: CommandId) => COMMANDS[id] as CommandSpec<unknown>;
+
+const context: CommandContext = { run: (id, args) => execute(id as CommandId, args) };
+
+export const isEnabled = (id: CommandId, args?: unknown) => spec(id).enabled?.(args) ?? true;
+
+/**
+ * Run a command. Returns false when it is disabled, or when it asked to let
+ * the browser handle the key too ('pass').
+ */
+function execute(id: CommandId, args: unknown): boolean {
+  const cmd = spec(id);
+  if (cmd.enabled && !cmd.enabled(args)) return false;
+  return cmd.run(args, context) !== 'pass';
+}
+
+export const runCommand = <C extends CommandId>(id: C, ...args: ArgsTuple<C>) => execute(id, args[0]);
+
+export const runRef = (ref: CommandRef) =>
+  typeof ref === 'string' ? execute(ref, undefined) : execute(ref.command, ref.args);
+
+export const commandTitle = (id: CommandId) => spec(id).title;
+export const releaseOf = (id: CommandId) => spec(id).release;
+
+export type { CommandContext, CommandSpec };

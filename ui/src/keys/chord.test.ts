@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { chordFromEvent, formatKeys, keyCaps, parseKeys, sameChord } from './chord';
+
+const one = (text: string) => parseKeys(text)[0];
+
+describe('parseKeys', () => {
+  it('reads letters, digits, named keys and modifiers as physical keys', () => {
+    expect(one('Q')).toEqual({ code: 'KeyQ', ctrl: false, shift: false, alt: false });
+    expect(one('5')).toMatchObject({ code: 'Digit5' });
+    expect(one('Ctrl+Shift+Enter')).toEqual({ code: 'Enter', ctrl: true, shift: true, alt: false });
+    expect(one('Ctrl+[')).toMatchObject({ code: 'BracketLeft', ctrl: true });
+  });
+
+  it('writes shifted symbols as the symbol', () => {
+    expect(one(':')).toEqual({ code: 'Semicolon', ctrl: false, shift: true, alt: false });
+    expect(one('?')).toMatchObject({ code: 'Slash', shift: true });
+  });
+
+  it('matches letters in either case', () => {
+    expect(sameChord(one('j'), one('J'))).toBe(true);
+  });
+
+  it('reads sequences', () => {
+    expect(parseKeys('g g').map((c) => c.code)).toEqual(['KeyG', 'KeyG']);
+  });
+
+  it('rejects what it does not know', () => {
+    expect(() => parseKeys('Hyper+Q')).toThrow(/modifier/);
+    expect(() => parseKeys('Ctrl+§')).toThrow(/key/);
+  });
+});
+
+describe('chordFromEvent', () => {
+  it('matches by code, Cmd counts as Ctrl, bare modifiers are no chord', () => {
+    const e = new KeyboardEvent('keydown', { key: 'a', code: 'KeyQ', metaKey: true });
+    expect(sameChord(chordFromEvent(e)!, one('Ctrl+Q'))).toBe(true);
+    expect(chordFromEvent(new KeyboardEvent('keydown', { key: 'Shift', code: 'ShiftLeft', shiftKey: true }))).toBe(
+      null,
+    );
+  });
+});
+
+describe('display', () => {
+  it.each([
+    ['Enter', '↵'],
+    ['Shift+Enter', '⇧↵'],
+    ['Shift+Tab', '⇧ Tab'],
+    ['Ctrl+I', 'Ctrl I'],
+    ['Ctrl+[', 'Ctrl ['],
+    ['?', '?'],
+    [':', ':'],
+    ['h', 'h'],
+    ['H', 'H'],
+    ['Shift+g', 'G'],
+    ['Ctrl+k', 'Ctrl K'],
+    ['g g', 'gg'],
+    ['Backspace', '⌫'],
+    ['Space', 'Space'],
+  ])('%s prints as %s', (keys, text) => expect(formatKeys(parseKeys(keys))).toBe(text));
+
+  it('splits caps per key', () => {
+    expect(keyCaps(parseKeys('Ctrl+Shift+Enter'))).toEqual(['Ctrl', '⇧', '↵']);
+    expect(keyCaps(parseKeys('g g'))).toEqual(['g', 'g']);
+  });
+});

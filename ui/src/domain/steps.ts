@@ -6,13 +6,13 @@ export const ZERO_STEPS: Steps = { d: 0, c: 0, m: 0, y: 0, k: 0 };
 /** ±40 for D/C/M/Y, ±10 for K (SPEC §5.2). */
 export const stepLimit = (k: StepKey) => (k === 'k' ? 10 : 40);
 
-export const STEP_NAMES: Record<StepKey, string> = {
+export const STEP_NAMES = {
   d: 'Density',
   c: 'Cyan',
   m: 'Magenta',
   y: 'Yellow',
   k: 'Contrast',
-};
+} as const satisfies Record<StepKey, string>;
 
 /** Signed step text with a real minus sign: "+2", "−1", "0". */
 export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');

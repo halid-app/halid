@@ -1,4 +1,3 @@
-import type { KeyboardEvent } from 'react';
 import { searchStocks } from '../../domain/stocks';
 import type { Process } from '../../domain/types';
 import { cn } from '../../lib/cn';
@@ -16,33 +15,17 @@ interface StockPickerProps {
 /** Type-ahead film-stock catalogue plus custom stocks (FR-LIB-03). */
 export function StockPicker({ target, stock, process, iso, maxHeight = 320 }: StockPickerProps) {
   const picker = useApp((s) => s.stock);
-  const { stockFocus, stockQuery, stockMove, stockClose, stockPick, stockCustom } = useApp.getState();
+  const { stockFocus, stockQuery, stockClose, stockPick, stockCustom } = useApp.getState();
   const open = picker.open && picker.target === target;
   const list = open ? searchStocks(picker.q) : [];
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const all = searchStocks(useApp.getState().stock.q);
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      stockMove(e.key === 'ArrowDown' ? 1 : -1, all.length);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const st = all[useApp.getState().stock.hi];
-      if (st) stockPick(st);
-    } else if (e.key === 'Escape') {
-      stockClose();
-      e.currentTarget.blur();
-    }
-  };
-
   return (
-    <div data-component="StockPicker" className="relative">
+    <div data-component="StockPicker" data-key-scope="stockPicker" className="relative">
       <TextField
         value={open ? picker.q : `${stock} · ${process} · ISO ${iso}`}
         onFocus={() => stockFocus(target)}
         onChange={(e) => stockQuery(e.target.value)}
         onBlur={() => setTimeout(stockClose, 120)}
-        onKeyDown={onKeyDown}
         placeholder="Search film stocks…"
         role="combobox"
         aria-expanded={open}

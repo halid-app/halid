@@ -1,8 +1,8 @@
 // Keyboard behaviour, as specified in the handoff README ("Interactions and
-// behaviour"), driven through the real dispatcher and store.
+// behaviour"), driven through the real key map, dispatcher and store.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { curFrames, curRoll, useApp } from '../store/app';
-import { handleKeyDown, handleKeyUp } from './handleKey';
+import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
 const KEYS: Record<string, string> = {
   Enter: 'Enter',
@@ -28,10 +28,10 @@ function press(combo: string) {
   const digit = /^Digit(\d)$/.exec(code)?.[1];
   const key = letter ? (shift ? letter : letter.toLowerCase()) : (digit ?? KEYS[code] ?? code);
   const init = { key, code, shiftKey: shift, ctrlKey: ctrl, bubbles: true, cancelable: true };
-  handleKeyDown(new KeyboardEvent('keydown', init));
-  handleKeyUp(new KeyboardEvent('keyup', init));
+  onKeyDown(new KeyboardEvent('keydown', init));
+  onKeyUp(new KeyboardEvent('keyup', init));
 }
-const pressKey = (key: string, code: string) => handleKeyDown(new KeyboardEvent('keydown', { key, code }));
+const pressKey = (key: string, code: string) => onKeyDown(new KeyboardEvent('keydown', { key, code }));
 
 const s = () => useApp.getState();
 const frame = (i = s().active) => curFrames(s())[i];
@@ -42,7 +42,10 @@ function openCineStill(screen: 'scan' | 'detail' = 'scan') {
   useApp.setState({ screen });
 }
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  onBlur(); // no held keys or half-typed sequences carry over
+});
 
 describe('Review', () => {
   it('correction keys never edit in Review: they point to Edit', () => {
@@ -150,9 +153,9 @@ describe('Review', () => {
 
   it('holding \\ shows the before image until the key is released', () => {
     openCineStill();
-    handleKeyDown(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash' }));
+    onKeyDown(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash' }));
     expect(s().before).toBe(true);
-    handleKeyUp(new KeyboardEvent('keyup', { key: '\\', code: 'Backslash' }));
+    onKeyUp(new KeyboardEvent('keyup', { key: '\\', code: 'Backslash' }));
     expect(s().before).toBe(false);
   });
 });
@@ -243,7 +246,7 @@ describe('Esc and history', () => {
     press('Enter'); // library → roll page
     press('Enter'); // roll page → scanning
     expect(s().screen).toBe('scan');
-    handleKeyDown(new KeyboardEvent('keydown', { key: '?', code: 'Slash', shiftKey: true }));
+    onKeyDown(new KeyboardEvent('keydown', { key: '?', code: 'Slash', shiftKey: true }));
     expect(s().overlay).toBe('keys');
     press('Escape');
     expect([s().overlay, s().screen]).toEqual([null, 'scan']);
@@ -357,5 +360,85 @@ describe('Export dialog', () => {
     press('Ctrl+KeyE');
     expect(s().overlay).toBe(null);
     expect(s().toastMsg).toBe('Roll is offline — locate the drive to export');
+  });
+});
+
+describe('dispatcher', () => {
+  /** Dispatch on a real element so focus scopes apply; returns whether the key was taken. */
+  function pressOn(target: HTMLElement, key: string, code: string, init: KeyboardEventInit = {}) {
+    const e = new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, ...init });
+    target.addEventListener('keydown', onKeyDown, { once: true });
+    target.dispatchEvent(e);
+    return e.defaultPrevented;
+  }
+
+  it('a sequence waits for its next key, and gives up after 500 ms', () => {
+    vi.useFakeTimers();
+    s().setLibSel(3);
+    pressKey('g', 'KeyG');
+    vi.advanceTimersByTime(600);
+    pressKey('g', 'KeyG');
+    expect(s().libSel).toBe(3);
+    pressKey('g', 'KeyG');
+    expect(s().libSel).toBe(0);
+  });
+
+  it('a broken sequence starts over from the new key', () => {
+    s().setLibSel(3);
+    pressKey('g', 'KeyG');
+    pressKey('j', 'KeyJ');
+    expect(s().libSel).toBe(4);
+  });
+
+  it('text fields keep their keys; Esc leaves the field', () => {
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    expect(pressOn(input, 'j', 'KeyJ')).toBe(false);
+    expect(s().libSel).toBe(0);
+    expect(pressOn(input, 'Escape', 'Escape')).toBe(true);
+    expect(document.activeElement).not.toBe(input);
+    input.remove();
+  });
+
+  it('a focused region adds its scope: ↓ in the palette moves the highlight, not the library', () => {
+    s().openPalette();
+    const region = document.body.appendChild(document.createElement('div'));
+    region.dataset.keyScope = 'palette';
+    const input = region.appendChild(document.createElement('input'));
+    expect(pressOn(input, 'ArrowDown', 'ArrowDown')).toBe(true);
+    expect(s().palette.hi).toBe(1);
+    expect(s().libSel).toBe(0);
+    expect(pressOn(input, 'Escape', 'Escape')).toBe(true);
+    expect(s().palette.open).toBe(false);
+    region.remove();
+  });
+
+  it('an inner scope shadows an outer one: Esc closes the dialog before going back', () => {
+    s().openRoll('pt');
+    s().setOverlay('keys');
+    press('Escape');
+    expect([s().overlay, s().screen]).toEqual([null, 'roll']);
+  });
+
+  it('a disabled command lets the key through untouched', () => {
+    s().goImport();
+    expect(s().imp.step).toBe(0);
+    const e = new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', cancelable: true });
+    onKeyDown(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('keys a command passes on keep their default: Tab moves focus', () => {
+    const e = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', cancelable: true });
+    onKeyDown(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+
+  it('losing window focus releases held keys', () => {
+    openCineStill();
+    onKeyDown(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash' }));
+    expect(s().before).toBe(true);
+    onBlur();
+    expect(s().before).toBe(false);
   });
 });

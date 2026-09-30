@@ -1,3 +1,4 @@
+import { runCommand } from '../commands';
 import { Button } from '../components/atoms';
 import {
   FolderStep,
@@ -9,6 +10,7 @@ import {
   Stepper,
 } from '../components/organisms';
 import { ScreenLayout } from '../components/templates/ScreenLayout';
+import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
 import { MOCK_FOLDER } from '../mock/seed';
 import { useApp } from '../store/app';
@@ -19,23 +21,24 @@ export function ImportPage() {
   const imp = useApp((s) => s.imp);
   const from = useApp((s) => s.from);
   const target = useApp((s) => s.rolls.find((r) => r.id === s.imp.target));
-  const { back, impSet, impNext, impPrev } = useApp.getState();
+  const { back, impSet } = useApp.getState();
+  const next = keyLabel('import.next');
   const total = MOCK_FOLDER.frameCount;
   const importing = imp.step === 4 && imp.progress < total;
   const nextLabel =
     imp.step === 0
       ? imp.folder
-        ? 'Continue  ↵'
+        ? `Continue  ${next}`
         : 'Choose folder…'
       : imp.step === 3
-        ? 'Start import  ↵'
+        ? `Start import  ${next}`
         : imp.step === 4
           ? imp.progress >= total
             ? imp.mode === 'new'
-              ? 'Open roll  ↵'
-              : 'Go to roll page  ↵'
+              ? `Open roll  ${next}`
+              : `Go to roll page  ${next}`
             : 'Importing…'
-          : 'Continue  ↵';
+          : `Continue  ${next}`;
   const title = imp.mode === 'existing' && imp.step > 1 ? `New scan of ${target?.name ?? ''}` : 'Import';
 
   return (
@@ -60,7 +63,7 @@ export function ImportPage() {
             {imp.step === 4 && <ProgressStep imp={imp} />}
             <div className="flex gap-2.5 border-t border-line-subtle pt-3">
               {imp.step > 0 && imp.step < 4 && (
-                <Button size="xl" className="px-3.5" onClick={impPrev}>
+                <Button size="xl" className="px-3.5" onClick={() => runCommand('import.back')}>
                   Back
                 </Button>
               )}
@@ -69,7 +72,7 @@ export function ImportPage() {
                 variant="primary"
                 size="xl"
                 className={cn(importing && 'bg-press text-fg-muted')}
-                onClick={impNext}
+                onClick={() => runCommand('import.next')}
               >
                 {nextLabel}
               </Button>

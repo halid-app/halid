@@ -1,0 +1,192 @@
+// The key map is the single source of every key label: these tests pin the
+// derived hint lines and the shortcut sheet to the handoff's copy, and
+// check the map itself for conflicts.
+import { describe, expect, it } from 'vitest';
+import { formatKeys, sameChord } from './chord';
+import { keyLabel } from './describe';
+import { resolveHints } from './hints';
+import { KEYMAP } from './keymap';
+import { screenScopes } from './scopes';
+import { shortcutSheet } from './sheet';
+import { scanHints } from '../components/organisms/scanHints';
+
+const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
+
+describe('key map', () => {
+  it('binds each key at most once per scope', () => {
+    const seen = new Map<string, string>();
+    for (const b of KEYMAP) {
+      const id = `${b.scope} ${formatKeys(b.keys)} ${JSON.stringify(b.keys)}`;
+      expect(seen.get(id), `${formatKeys(b.keys)} in ${b.scope}`).toBeUndefined();
+      seen.set(id, b.command);
+    }
+  });
+
+  it('never binds a key that also starts a sequence in the same scope', () => {
+    for (const seq of KEYMAP.filter((b) => b.keys.length > 1))
+      for (const b of KEYMAP.filter((x) => x.scope === seq.scope && x.keys.length < seq.keys.length))
+        expect(
+          b.keys.every((c, i) => sameChord(c, seq.keys[i])),
+          `${formatKeys(b.keys)} vs ${formatKeys(seq.keys)} in ${seq.scope}`,
+        ).toBe(false);
+  });
+
+  it('gives the date picker the keys its footer names (arrows day · PgUp/Dn month · ↵)', () => {
+    const date = KEYMAP.filter((b) => b.scope === 'dateField');
+    const moves = (arg: string) => date.filter((b) => b.command === 'date.move' && arg in (b.args as object));
+    expect(moves('days').map((b) => formatKeys(b.keys))).toEqual(['←', '→', '↑', '↓']);
+    expect(moves('months').map((b) => formatKeys(b.keys))).toEqual(['PgUp', 'PgDn']);
+    expect(keyLabel('date.pick')).toBe('↵');
+  });
+});
+
+describe('hint lines match the handoff', () => {
+  it('Review', () => {
+    expect(keysOf(scanHints(false, 'grid'))).toEqual([
+      '← → h l',
+      '↑ ↓ j k',
+      '↵',
+      'Space',
+      '⇧↵',
+      'X',
+      '=',
+      '⌫',
+      'Z',
+      'V',
+      'B',
+      '?',
+    ]);
+  });
+
+  it('Edit', () => {
+    expect(keysOf(scanHints(true, 'grid'))).toEqual([
+      'Q–G',
+      '⇧',
+      '↵',
+      'Space',
+      '=',
+      'X',
+      '⌫',
+      '← →',
+      '1–9',
+      'Z',
+      'B',
+      '?',
+    ]);
+  });
+
+  it('clicking a hint runs its command', () => {
+    const accept = scanHints(false, 'grid').find((h) => h.t === 'accept & next');
+    const tabs = scanHints(true, 'grid').find((h) => h.t === 'tabs');
+    expect(accept?.onClick).toBeTypeOf('function');
+    expect(tabs?.onClick).toBeUndefined();
+  });
+
+  it("scope decides: the library's letters, the sleeve's arrows", () => {
+    const lib = resolveHints(
+      [{ keys: ['library.down', 'library.up'], family: 'letter', label: '' }],
+      screenScopes('library'),
+    );
+    const sleeve = resolveHints([{ keys: ['sleeve.previous', 'sleeve.next'], label: '' }], ['sleeve']);
+    expect(keysOf(lib)).toEqual(['j k']);
+    expect(keysOf(sleeve)).toEqual(['← → h l']);
+  });
+
+  it("buttons print their command's primary key", () => {
+    expect(
+      ['import.open', 'export.open', 'nav.up', 'roll.deleteVariant', 'dialog.close'].map((c) => keyLabel(c as never)),
+    ).toEqual(['Ctrl I', 'Ctrl E', 'Ctrl [', '⌫', 'Esc']);
+  });
+});
+
+describe('shortcut sheet', () => {
+  it('matches the handoff, row for row', () => {
+    const sheet = shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.map((r) => [r.caps, r.label]) }));
+    expect(sheet).toEqual(HANDOFF_SHEET);
+  });
+});
+
+const HANDOFF_SHEET: { t: string; rows: [string[], string][] }[] = [
+  {
+    t: 'CORRECTIONS · EDIT',
+    rows: [
+      [['Q', 'A'], 'Density + / −  (darker / lighter)'],
+      [['W', 'S'], 'Cyan + / −'],
+      [['E', 'D'], 'Magenta + / −'],
+      [['R', 'F'], 'Yellow + / −'],
+      [['T', 'G'], 'Contrast + / −'],
+      [['⇧'], 'Hold with any of the above: ×4 steps'],
+      [['⌫'], 'Reset frame to auto'],
+      [['='], "Copy previous frame's steps"],
+    ],
+  },
+  {
+    t: 'ACCEPT & MOVE',
+    rows: [
+      [['↵'], 'Accept and go to next frame'],
+      [['Space'], 'Toggle accepted · unskips a skipped frame'],
+      [['⇧', '↵'], 'Accept strip, go to next strip'],
+      [['Ctrl', '⇧', '↵'], 'Apply steps to remaining frames'],
+      [['X'], 'Skip / unskip frame'],
+      [['←', '→'], 'Previous / next frame'],
+      [['↑', '↓'], 'Previous / next strip  ·  roll in library'],
+      [['Home', 'End'], 'First / last frame'],
+    ],
+  },
+  {
+    t: 'VIEW',
+    rows: [
+      [['V'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)'],
+      [['Z'], 'Review ↔ edit frame'],
+      [['\\'], 'Hold: show before image'],
+      [['?'], 'This sheet'],
+      [['Esc'], 'Close overlay, otherwise previous page'],
+    ],
+  },
+  {
+    t: 'GO',
+    rows: [
+      [['Ctrl', '['], 'Back one level'],
+      [['Ctrl', 'L'], 'Library'],
+      [['Ctrl', 'E'], 'Export'],
+      [['Ctrl', 'I'], 'Import'],
+      [['Ctrl', 'Z'], 'Undo'],
+      [['Ctrl', 'F'], 'Search library'],
+      [['P'], 'Set as pick (roll page)'],
+    ],
+  },
+  {
+    t: 'SLEEVE PAGE',
+    rows: [
+      [['↵'], 'Open scanning'],
+      [['E'], 'Edit roll page'],
+      [['←', '→'], 'Previous / next page'],
+      [['Esc'], 'Close'],
+    ],
+  },
+  {
+    t: 'EVERYWHERE',
+    rows: [
+      [[':'], 'Command palette (also Ctrl K)'],
+      [['Ctrl', 'J'], 'Next item in palette (also Ctrl N, ↓)'],
+      [['Ctrl', 'K'], 'Previous item (in palette; also Ctrl P, ↑)'],
+      [['Tab'], 'Focus next control · Esc returns'],
+      [['B'], 'Cycle surround (scanning, detail)'],
+      [['1', '…', '9'], 'Edit tabs Lab … Export'],
+    ],
+  },
+  {
+    t: 'LIBRARY · ROLL · IMPORT · REVIEW',
+    rows: [
+      [['j', 'k'], 'Down / up (same as ↓ ↑)'],
+      [['h', 'l'], 'Left / right (same as ← →)'],
+      [['g', 'g'], 'First roll'],
+      [['G'], 'Last roll'],
+      [['/'], 'Search'],
+      [['o'], 'Open scanning'],
+      [['Space'], 'Sleeve page (library)'],
+      [['i'], 'Edit roll fields (roll page)'],
+      [['⌫'], 'Previous step (import)'],
+    ],
+  },
+];

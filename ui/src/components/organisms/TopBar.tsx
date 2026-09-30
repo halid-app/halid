@@ -1,4 +1,6 @@
+import { runCommand } from '../../commands';
 import type { SortKey } from '../../domain/types';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, Segmented, Select } from '../atoms';
@@ -13,7 +15,7 @@ export function TopBar({ count }: { count: string }) {
   const libView = useApp((s) => s.libView);
   const sort = useApp((s) => s.sort);
   const search = useApp((s) => s.search);
-  const { setLibView, setSort, setSearch, goImport } = useApp.getState();
+  const { setLibView, setSort, setSearch } = useApp.getState();
   return (
     <div
       data-component="TopBar"
@@ -34,20 +36,15 @@ export function TopBar({ count }: { count: string }) {
         id={IDS.librarySearch}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === 'Escape' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            e.currentTarget.blur();
-          }
-        }}
-        placeholder="Search rolls, stocks, cameras   /"
+        data-key-scope="librarySearch"
+        placeholder={`Search rolls, stocks, cameras   ${keyLabel('library.search')}`}
         className="h-7 w-[280px] rounded-control border border-line bg-field px-2.5 text-[12.5px] text-fg outline-none focus:border-accent"
       />
       <div className="flex-1" />
       <span className="font-mono text-small text-fg-muted tabular-nums">{count}</span>
-      <Button variant="primary" className="px-3.5" onClick={() => goImport()}>
+      <Button variant="primary" className="px-3.5" onClick={() => runCommand('import.open')}>
         Import
-        <ButtonKey>Ctrl I</ButtonKey>
+        <ButtonKey>{keyLabel('import.open')}</ButtonKey>
       </Button>
     </div>
   );

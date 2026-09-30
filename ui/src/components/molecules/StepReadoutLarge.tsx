@@ -1,24 +1,26 @@
 import { isInactive, signed, STEP_KEYS, STEP_NAMES } from '../../domain/steps';
 import type { Roll, StepKey, Steps } from '../../domain/types';
 import { cn } from '../../lib/cn';
-import { CORRECTION_CAPS } from '../../keys/keymap';
 import { keyCap } from '../atoms/KeyCap';
 
 interface StepReadoutLargeProps {
   roll: Pick<Roll, 'bw'>;
   steps: Steps;
-  onStep: (k: StepKey, amount: number) => void;
+  /** The key that steps `k` up or down, printed on its cap. */
+  keyOf: (k: StepKey, direction: 1 | -1) => string;
+  onStep: (k: StepKey, direction: 1 | -1) => void;
 }
 
 /** Edit deck, Lab tab: the large D/C/M/Y/K readout with its key caps. */
-export function StepReadoutLarge({ roll, steps, onStep }: StepReadoutLargeProps) {
+export function StepReadoutLarge({ roll, steps, keyOf, onStep }: StepReadoutLargeProps) {
   return (
     <div data-component="StepReadoutLarge" className="flex min-w-0 gap-[clamp(8px,1.4vw,26px)] overflow-hidden">
       {STEP_KEYS.map((k) => {
         const v = steps[k];
         const off = isInactive(roll, k);
         const name = STEP_NAMES[k];
-        const [up, down] = CORRECTION_CAPS[k];
+        const up = keyOf(k, 1);
+        const down = keyOf(k, -1);
         const cap = cn(keyCap({ size: 'deck' }), off ? 'text-cap-inactive' : 'text-cap');
         return (
           <div key={k} className="flex min-w-0 flex-[0_1_64px] flex-col gap-1">
