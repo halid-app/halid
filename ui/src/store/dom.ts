@@ -1,0 +1,23 @@
+// The few imperative DOM effects the app needs (focus moves after a pick,
+// dropping focus when a popover closes). Kept in one place so the store and
+// key handler stay testable: in tests these are no-ops on a bare document.
+
+export const focusById = (id: string, delay = 0) =>
+  setTimeout(() => {
+    const el = document.getElementById(id);
+    el?.focus();
+  }, delay);
+
+export const blurActive = () => {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement) el.blur();
+};
+
+/** The element ids that other parts of the app focus by name. */
+export const IDS = {
+  librarySearch: 'lib-search',
+  rollName: 'roll-name',
+  paletteInput: 'palette-input',
+  dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
+  dialogPrimary: { delVar: 'dlg-delvar', remove: 'dlg-remove', export: 'dlg-export', keys: 'dlg-keys' },
+} as const;
