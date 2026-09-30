@@ -1,4 +1,4 @@
-# RAW format coverage of rawler 0.8.0 (SPEC §14.2 #2)
+# RAW format coverage of rawler 0.8.0 (SPEC §14.1, "RAW coverage")
 
 **Question.** Does `rawler` cover every FR-IMP-02 format, CR3 and X-Trans RAF
 included, at the quality needed?
@@ -79,5 +79,5 @@ matrix for every file. The 5 failures returned errors; none panicked.
 * **License.** rawler is **LGPL-2.1**. `fc-raw` itself stays
   MIT OR Apache-2.0, but a distributed binary statically links rawler, so
   the LGPL relinking terms apply to it. For an open-source app, publishing
-  the source satisfies that; §14.1 covers LGPL only for LibRaw and lensfun,
-  so the licence note should list rawler too.
+  the source satisfies that. SPEC v0.4 now lists rawler in the §14.1
+  licence row.
