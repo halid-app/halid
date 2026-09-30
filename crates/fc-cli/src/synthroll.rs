@@ -230,9 +230,18 @@ fn print_positive(n: f64, print: &PrintCurve, gamma_scale: f64) -> f64 {
 /// neutral adjustments).
 pub fn expected_encoded(n: [f32; 3], film: &SyntheticFilm, film_type: FilmType, lab: &LabCorrection, cfg: &LabConfig, space: OutputSpace) -> [f32; 3] {
     let print = PrintCurve::default();
-    let delta = lab.density_offsets(cfg, film_type);
+    // Stage 6 written out from §8 rather than taken from fc-core, so a sign
+    // error there can't cancel out here: Δ_c = s_D·d + s_col·k_c with
+    // k_R = c, k_G = m, k_B = y; the FR-LAB-05 toggles flip d and c/m/y;
+    // B&W uses d only. D' = D − Δ.
+    let sd = if cfg.invert_density { -1.0 } else { 1.0 } * cfg.step_density as f64 * lab.d as f64;
+    let sc = if cfg.invert_color { -1.0 } else { 1.0 } * cfg.step_color as f64;
+    let delta: [f64; 3] = match film_type {
+        FilmType::C41 => [sd + sc * lab.c as f64, sd + sc * lab.m as f64, sd + sc * lab.y as f64],
+        FilmType::Bw => [sd; 3],
+    };
     let gamma_scale = (cfg.step_contrast as f64).powi(lab.k);
-    let n_prime = |c: usize| n[c] as f64 - delta[c] as f64 / (film.hi[c] - film.lo[c]) as f64;
+    let n_prime = |c: usize| n[c] as f64 - delta[c] / (film.hi[c] - film.lo[c]) as f64;
     match film_type {
         FilmType::C41 => {
             let p = [0, 1, 2].map(|c| print_positive(n_prime(c), &print, gamma_scale));
