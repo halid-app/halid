@@ -186,6 +186,32 @@ fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
     }
 }
 
+/// Top-left corner of a DNG's ActiveArea, where DNG anchors both the
+/// `CFAPattern` and the `BlackLevel` repeat pattern. `None` for other
+/// formats, whose rawler patterns are anchored at the sensor origin.
+fn dng_active_origin(raw: &RawImage) -> Option<(usize, usize)> {
+    (raw.camera.mode == "dng").then(|| raw.active_area.map(|a| (a.p.x, a.p.y))).flatten()
+}
+
+/// The CFA with its pattern anchored at the sensor origin.
+///
+/// Works around a rawler 0.8.0 bug: for a DNG with an ActiveArea, rawler
+/// converts the active-area-relative `CFAPattern` with
+/// `cfa.shift(left, top)`, i.e. P(r + top, c + left), where DNG needs
+/// P(r − top, c − left) (`decoders/dng.rs`, `get_cfa`). A 2×2 Bayer
+/// pattern can't tell the difference, but a 6×6 X-Trans pattern with an
+/// offset that isn't a multiple of 6 gets the wrong colours. Shifting
+/// rawler's result by −2 × offset gives P(r − top, c − left).
+fn sensor_cfa(raw: &RawImage, cfa: &CFA) -> CFA {
+    match dng_active_origin(raw) {
+        Some((left, top)) => {
+            let back = |off: usize, n: usize| (n - (2 * off) % n) % n;
+            cfa.shift(back(left, cfa.width), back(top, cfa.height))
+        }
+        None => cfa.clone(),
+    }
+}
+
 /// Resolved sensor layout and crop.
 struct Layout {
     sensor: Sensor,
@@ -209,7 +235,7 @@ impl Layout {
                     SensorType::Bayer => Sensor::Bayer,
                     SensorType::Xtrans => Sensor::XTrans,
                 };
-                (sensor, Some(config.cfa.clone()))
+                (sensor, Some(sensor_cfa(raw, &config.cfa)))
             }
             RawPhotometricInterpretation::LinearRaw if raw.cpp == 3 => (Sensor::LinearRgb, None),
             RawPhotometricInterpretation::LinearRaw => return Err(format!("linear RAW with {} samples per pixel", raw.cpp)),
@@ -330,6 +356,8 @@ struct Scaler<'a> {
     cpp: usize,
     black: Vec<f32>,
     black_dim: (usize, usize, usize),
+    /// Where the black-level repeat pattern starts (sensor pixels).
+    black_origin: (usize, usize),
     white: Vec<f32>,
     /// Per-CFA-position white levels, when the file gives them.
     white_cfa: Option<(usize, usize)>,
@@ -352,6 +380,7 @@ impl<'a> Scaler<'a> {
             cpp: raw.cpp,
             black: bl.as_vec(),
             black_dim: (bl.width.max(1), bl.height.max(1), bl.cpp.max(1)),
+            black_origin: dng_active_origin(raw).unwrap_or((0, 0)),
             white,
             white_cfa,
             clip_threshold,
@@ -367,7 +396,9 @@ impl<'a> Scaler<'a> {
             RawImageData::Float(d) => d[i],
         };
         let (bw, bh, bcpp) = self.black_dim;
-        let b = self.black.get(((row % bh) * bw + (col % bw)) * bcpp + s.min(bcpp - 1)).copied().unwrap_or(self.black[0]);
+        let (ox, oy) = self.black_origin;
+        let (by, bx) = ((row + bh - oy % bh) % bh, (col + bw - ox % bw) % bw);
+        let b = self.black.get((by * bw + bx) * bcpp + s.min(bcpp - 1)).copied().unwrap_or(self.black[0]);
         let white = match self.white_cfa {
             Some((cw, ch)) => self.white[(row % ch) * cw + (col % cw)],
             None if self.cpp > 1 => self.white.get(s).copied().unwrap_or(self.white[0]),
@@ -405,6 +436,7 @@ pub fn decode_raw_image(mut raw: RawImage, opts: &DecodeOptions) -> Result<Decod
                 RawPhotometricInterpretation::Cfa(c) => c.clone(),
                 _ => unreachable!("CFA sensor"),
             };
+            let cfa = layout.cfa.as_ref().expect("CFA sensor");
             // The demosaic needs the whole normalised sensor; the clip mask
             // only the crop.
             let (w, h) = (raw.width, raw.height);
@@ -425,8 +457,8 @@ pub fn decode_raw_image(mut raw: RawImage, opts: &DecodeOptions) -> Result<Decod
             raw.data = RawImageData::Integer(Vec::new());
             let pixels = PixF32::new_with(data, w, h);
             let rgb = match sensor {
-                Sensor::Bayer => PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, crop),
-                Sensor::XTrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, &config.cfa, &config.colors, crop),
+                Sensor::Bayer => PPGDemosaic::new().demosaic(&pixels, cfa, &config.colors, crop),
+                Sensor::XTrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, cfa, &config.colors, crop),
                 Sensor::LinearRgb => unreachable!(),
             };
             drop(pixels);

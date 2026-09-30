@@ -20,14 +20,33 @@ fn scene(x: usize, w: usize) -> [f32; 3] {
     }
 }
 
-fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u16), w: usize, h: usize) -> std::path::PathBuf {
+/// Layout of a synthetic DNG beyond its CFA.
+struct Layout<'a> {
+    /// DNG `ActiveArea` (top, left, bottom, right); `None` = whole image.
+    active: Option<[u32; 4]>,
+    /// Black-level repeat pattern (rows, cols) and values, anchored at the
+    /// active area's top-left corner as DNG specifies.
+    black: (&'a [u16], (u16, u16)),
+}
+
+const PLAIN: Layout<'static> = Layout { active: None, black: (&[BLACK], (1, 1)) };
+
+fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u16), w: usize, h: usize, layout: &Layout) -> std::path::PathBuf {
     let (pr, pc) = (dim.0 as usize, dim.1 as usize);
+    let [top, left, bottom, right] = layout.active.map(|a| a.map(|v| v as usize)).unwrap_or([0, 0, h, w]);
+    let (blacks, (br, bc)) = (layout.black.0, (layout.black.1 .0 as usize, layout.black.1 .1 as usize));
     let data: Vec<u16> = (0..w * h)
         .map(|i| {
             let (x, y) = (i % w, i / w);
-            let c = pattern[(y % pr) * pc + (x % pc)] as usize;
+            if x < left || x >= right || y < top || y >= bottom {
+                return BLACK; // masked border
+            }
+            // CFA and black pattern both start at the active area's corner.
+            let (ax, ay) = (x - left, y - top);
+            let c = pattern[(ay % pr) * pc + (ax % pc)] as usize;
+            let black = blacks[(ay % br) * bc + (ax % bc)] as f32;
             let v = scene(x, w)[c];
-            (BLACK as f32 + v * (WHITE - BLACK) as f32).round().clamp(0.0, WHITE as f32) as u16
+            (black + v * (WHITE as f32 - black)).round().clamp(0.0, WHITE as f32) as u16
         })
         .collect();
     // XYZ→camera = XYZ→Rec.2020, so the camera matrix comes out as identity.
@@ -41,8 +60,10 @@ fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u
             pattern,
             pattern_dim: dim,
             data: &data,
-            black_level: BLACK,
+            black_levels: blacks,
+            black_repeat: layout.black.1,
             white_level: WHITE,
+            active_area: layout.active,
             make: "Synthetic",
             model: name,
             color_matrix: cm,
@@ -72,7 +93,7 @@ fn check_bands(img: &fc_core::RgbImage, clipped: &fc_core::Mask, tol: f32) {
 #[test]
 fn bayer_dng_proxy_and_full() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write_fixture(dir.path(), "bayer.dng", &dng::BAYER_RGGB, (2, 2), 600, 400);
+    let path = write_fixture(dir.path(), "bayer.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &PLAIN);
     let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
     let full = decode_file(&path, &DecodeOptions::full()).unwrap();
     assert_eq!(proxy.info.sensor, Sensor::Bayer);
@@ -97,13 +118,47 @@ fn bayer_dng_proxy_and_full() {
 #[test]
 fn xtrans_dng_proxy_and_full() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write_fixture(dir.path(), "xtrans.dng", &dng::XTRANS, (6, 6), 600, 402);
+    let path = write_fixture(dir.path(), "xtrans.dng", &dng::XTRANS, (6, 6), 600, 402, &PLAIN);
     let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
     let full = decode_file(&path, &DecodeOptions::full()).unwrap();
     assert_eq!(proxy.info.sensor, Sensor::XTrans);
     assert_eq!((proxy.frame.image.width, proxy.frame.image.height), (200, 134));
     assert_eq!((full.frame.image.width, full.frame.image.height), (600, 402));
     assert!((proxy.frame.scale - 1.0 / 3.0).abs() < 1e-7);
+    check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
+    check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
+}
+
+/// An odd ActiveArea origin and a per-position black level. DNG anchors both
+/// the CFA pattern and the black-level pattern at the active area's corner;
+/// getting either origin wrong swaps colours or black offsets between
+/// channels.
+#[test]
+fn bayer_dng_with_active_area_and_black_pattern() {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout { active: Some([1, 3, 399, 597]), black: (&[500, 510, 520, 530], (2, 2)) };
+    let path = write_fixture(dir.path(), "bayer-aa.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &layout);
+    let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
+    let full = decode_file(&path, &DecodeOptions::full()).unwrap();
+    // The crop starts on the superpixel grid inside the active area: (4, 2).
+    assert_eq!((full.frame.image.width, full.frame.image.height), (592, 396));
+    assert_eq!((proxy.frame.image.width, proxy.frame.image.height), (296, 198));
+    check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
+    check_bands(&full.frame.image, &full.frame.clipped, 2e-4);
+}
+
+/// X-Trans with an active area offset from the sensor origin: the 3×3
+/// superpixel phase must be found on the shifted pattern.
+#[test]
+fn xtrans_dng_with_active_area() {
+    let dir = tempfile::tempdir().unwrap();
+    let layout = Layout { active: Some([2, 1, 400, 599]), black: (&[BLACK], (1, 1)) };
+    let path = write_fixture(dir.path(), "xtrans-aa.dng", &dng::XTRANS, (6, 6), 600, 402, &layout);
+    let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
+    let full = decode_file(&path, &DecodeOptions::full()).unwrap();
+    let (fw, fh) = (full.frame.image.width, full.frame.image.height);
+    assert_eq!((fw, fh), (proxy.frame.image.width * 3, proxy.frame.image.height * 3));
+    assert!((594..=598).contains(&fw) && (394..=398).contains(&fh), "{fw}x{fh}");
     check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
 }

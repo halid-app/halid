@@ -159,8 +159,10 @@ pub fn write_dng(path: &Path, img: &fc_core::RgbImage, cfa: Cfa, model: &str) ->
             pattern,
             pattern_dim: dim,
             data: &data,
-            black_level: BLACK,
+            black_levels: &[BLACK],
+            black_repeat: (1, 1),
             white_level: WHITE,
+            active_area: None,
             make: "film-converter",
             model,
             // Camera primaries = Rec.2020, so the stage-9 matrix is identity
