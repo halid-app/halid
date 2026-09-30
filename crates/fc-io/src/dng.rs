@@ -13,13 +13,19 @@ pub struct CfaDng<'a> {
     pub width: u32,
     pub height: u32,
     /// CFA pattern colours (0 = R, 1 = G, 2 = B), row-major,
-    /// `pattern_dim = (rows, cols)`.
+    /// `pattern_dim = (rows, cols)`. As in DNG, the pattern starts at the
+    /// active area's top-left corner.
     pub pattern: &'a [u8],
     pub pattern_dim: (u16, u16),
     /// Mosaic samples, row-major, `width × height`.
     pub data: &'a [u16],
-    pub black_level: u16,
+    /// Black level repeat pattern, `black_repeat = (rows, cols)`, anchored
+    /// at the active area's top-left corner (DNG `BlackLevelRepeatDim`).
+    pub black_levels: &'a [u16],
+    pub black_repeat: (u16, u16),
     pub white_level: u16,
+    /// DNG `ActiveArea` (top, left, bottom, right); `None` = whole image.
+    pub active_area: Option<[u32; 4]>,
     pub make: &'a str,
     pub model: &'a str,
     /// XYZ→camera, D65 (DNG `ColorMatrix1` with `CalibrationIlluminant1` =
@@ -86,6 +92,7 @@ impl Val {
 pub fn encode(d: &CfaDng) -> Vec<u8> {
     assert_eq!(d.data.len(), d.width as usize * d.height as usize);
     assert_eq!(d.pattern.len(), d.pattern_dim.0 as usize * d.pattern_dim.1 as usize);
+    assert_eq!(d.black_levels.len(), d.black_repeat.0 as usize * d.black_repeat.1 as usize);
     let strip_bytes = (d.data.len() * 2) as u32;
     let srational = |v: f64| ((v * 1_000_000.0).round() as i32, 1_000_000);
     let cm: Vec<(i32, i32)> = d.color_matrix.iter().flatten().map(|&v| srational(v)).collect();
@@ -113,12 +120,16 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
         (50708, Val::Ascii(format!("{} {}", d.make, d.model))),
         (50710, Val::Byte(vec![0, 1, 2])),
         (50711, Val::Short(vec![1])),
-        (50714, Val::Short(vec![d.black_level])),
+        (50713, Val::Short(vec![d.black_repeat.0, d.black_repeat.1])),
+        (50714, Val::Short(d.black_levels.to_vec())),
         (50717, Val::Short(vec![d.white_level])),
         (50721, Val::SRational(cm)),
         (50728, Val::Rational(vec![(1, 1), (1, 1), (1, 1)])),
         (50778, Val::Short(vec![21])),
     ];
+    if let Some(area) = d.active_area {
+        entries.push((50829, Val::Long(area.to_vec())));
+    }
     entries.sort_by_key(|(t, _)| *t);
 
     let ifd_offset = 8u32;
@@ -194,8 +205,10 @@ mod tests {
             pattern: &BAYER_RGGB,
             pattern_dim: (2, 2),
             data: &data,
-            black_level: 0,
+            black_levels: &[0],
+            black_repeat: (1, 1),
             white_level: 4095,
+            active_area: None,
             make: "Synthetic",
             model: "Bayer",
             color_matrix: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
