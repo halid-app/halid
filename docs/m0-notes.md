@@ -43,9 +43,9 @@ stated requirement; they fill gaps with the smallest reasonable choice.
    with the §8 defaults and Hi − Lo ≈ 1.1, about 0.12 print density, or 0.4
    stop at mid-grey. The §12 test checks the exposure relationship. Step
    calibration is already open (§14.2 #1).
-3. **rawler is LGPL-2.1.** §14.1 covers LGPL only for LibRaw and lensfun.
-   `fc-raw` stays MIT OR Apache-2.0, but distributed binaries link rawler
-   statically.
+3. **rawler is LGPL-2.1.** `fc-raw` stays MIT OR Apache-2.0, but
+   distributed binaries link rawler statically. Resolved in SPEC v0.4: the
+   §14.1 licence row now lists rawler.
 
 ## Gaps filled
 
@@ -102,7 +102,8 @@ stated requirement; they fill gaps with the smallest reasonable choice.
     around L* 30–50, versus 7). An underexposed frame needs about 6 steps
     of −D instead of 8+.
   - **Still needed:** more rolls and stocks, and a ColorChecker or grey card
-    on film (§12) to tune colour. SPEC.md §8 still lists the initial values.
+    on film (§12) to tune colour. SPEC.md §8 (v0.4) now lists these
+    provisional values.
 - **Scan exposure feedback for the §4 guide.** On that roll the film base
   sat at only about 15% of full scale (roughly 2.7 stops under clipping),
   which costs signal in dense highlights. The guide should say to expose

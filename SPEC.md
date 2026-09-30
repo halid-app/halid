@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Draft |
-| **Version** | 0.3 |
+| **Version** | 0.4 |
 | **Date** | 2026-09-29 |
 | **Owner** | DraxNoid |
 | **License** | Dual-licensed: MIT OR Apache-2.0 |
@@ -71,7 +71,8 @@ None of them works like a lab scanner. On a Fuji Frontier or Noritsu, the operat
   - Flat-field for vignetting and uneven light.
   - Distortion and perspective.
   - Straighten and crop.
-- Non-destructive editing, with project state saved per roll.
+- Non-destructive editing, with project state saved per scan.
+- A **roll library**: every roll with its film stock, format, shot dates and scan dates. It shows either as horizontal film strips or as binder sleeve pages. A roll can hold several **scans** (re-scans) and several edit **variants** per scan.
 - High-quality 16-bit TIFF and 8-bit JPEG export with embedded ICC profiles.
 - macOS, Windows and Linux.
 
@@ -82,7 +83,8 @@ None of them works like a lab scanner. On a Fuji Frontier or Noritsu, the operat
 - JPEG or phone-photo input.
 - Infrared dust and scratch removal. A camera scan has no IR channel.
 - Controlling scanners or cameras (tethering).
-- A catalog or asset manager, cloud sync, accounts, or collaboration.
+- A general photo catalog or DAM (keywords, ratings, people, maps). The library is limited to rolls, scans, variants and roll metadata.
+- Cloud sync, accounts, or collaboration.
 - Mobile apps.
 - Reproducing the color rendering of Frontier, Noritsu or any other commercial scanner. We copy the **workflow**, not proprietary color science.
 
@@ -95,33 +97,37 @@ None of them works like a lab scanner. On a Fuji Frontier or Noritsu, the operat
 
 **Key use cases**
 
-1. **Whole roll in Lab mode.** Import 36 frames, let the app auto-correct them, then go through the grid, nudging frames that are off and accepting the rest. Target: under 5 minutes (NFR-PERF-06).
+1. **Whole roll in Lab mode.** Import 36 frames, let the app auto-correct them, then go through the strips, nudging frames that are off and accepting the rest. Target: under 5 minutes (NFR-PERF-06).
 2. **Hero frame.** Open one frame in the detail view to fine-tune levels, crop and straightening before a large print.
 3. **Revisit a roll.** Reopen a roll months later with every correction and accept state intact, change the export settings, and export again.
+4. **Browse the archive.** Scroll through years of rolls as film strips or binder pages, and find one by stock, shot date or scan date.
+5. **Re-scan a roll.** Scan a roll again with a better setup (a new lens, light or flat-field), add it as a new scan of the same roll, and compare it with the original. Keep an alternative edit, such as a warm variant, alongside the neutral one.
 
 ## 4. User workflow
 
-The main flow is **Lab mode**:
+The app opens to the **library**. The main flow runs from there into **Lab mode**:
 
 ```
-Import roll ─► Detect frames ─► Choose film type ─► Sample film base ─► Auto-correct roll
-     │                                                                        │
-     └─ attach scan setup (flat-field frame)                                  ▼
-                                               ┌──── Correction grid (Lab mode) ────┐
-                                               │  adjust D/C/M/Y/K ─► Enter accept  │
-                                               │  ─► next frame ─► next page        │
-                                               └──────────────────┬─────────────────┘
-                                                                  ▼
-                                                             Export roll
+Library ─► Import (new roll, or a new scan of a roll) ─► Roll metadata ─► Scan setup (flat-field)
+                                                                                   │
+   ┌───────────────────────────────────────────────────────────────────────────────┘
+   ▼
+Detect frames ─► Film type (from the stock) ─► Sample film base ─► Auto-correct
+                                                                        │
+                                  ┌──── Correction strip (Lab mode) ────┘
+                                  │  adjust D/C/M/Y/K ─► Enter accept
+                                  │  ─► next frame ─► next strip
+                                  └──► Export ─► back to the library
 ```
 
-1. **Import a roll** (`Ctrl+I`, or drop a folder on the window). A roll is one folder of RAW files, one frame per file. Attaching a **scan setup**, which carries the flat-field frame, is recommended but not required (FR-IMP-06). The last-used setup is preselected.
-2. **Detect frames.** The app finds the image area inside the film rebate and holder. It sets the crop and applies auto-straighten (P1).
-3. **Choose the film type**: C-41 (the default) or B&W.
-4. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole roll. You can override it with the eyedropper.
-5. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
-6. **Correction grid.** Tap the D/C/M/Y/K keys to adjust the active frame, press `Enter` to accept it and move to the next, and keep going page by page.
-7. **Export** the accepted frames (`Ctrl+E`).
+1. **Import** (`Ctrl+I`, or drop a folder on the window). A scan is one folder of RAW files, one frame per file. It becomes either a **new roll** or a **new scan of an existing roll** (FR-VER-01). Attaching a **scan setup**, which carries the flat-field frame, is recommended but not required (FR-IMP-06). The last-used setup is preselected.
+2. **Roll metadata.** Pick the film stock from the catalog or type a custom one, and set the format and the shot dates. The scan date is filled in from the RAW files (FR-LIB-03…06).
+3. **Detect frames.** The app finds the image area inside the film rebate and holder. It sets the crop and applies auto-straighten (P1).
+4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
+5. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole scan. You can override it with the eyedropper.
+6. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
+7. **Correction strip.** Tap the D/C/M/Y/K keys to adjust the active frame, press `Enter` to accept it and move to the next, and keep going strip by strip (§5.1).
+8. **Export** the accepted frames (`Ctrl+E`).
 
 Press `Z` at any point to open the **detail view** for one frame. It has sliders, crop, lens corrections, a histogram and the before/after view.
 
@@ -132,6 +138,7 @@ A flat-field frame records the combined falloff of your lens and light source, s
 - Use the **same lens, aperture, focus distance and magnification** as the roll. Don't refocus or zoom between the flat and the roll.
 - Leave the holder empty (just the light source), or put **clear, unexposed leader** in it. Clear leader also normalizes the film base.
 - Expose so the brightest channel sits **just below clipping**. The app checks this (FR-LENS-03).
+- **Expose the roll the same way.** The brightest channel of the film's unexposed rebate should also sit just below clipping. An underexposed scan loses signal in the dense highlights: on the first test roll, the rebate sat about 2.7 stops under clipping.
 - Shoot RAW with the same camera and settings. A slightly defocused flat is fine, even useful, because the app blurs it anyway.
 - Take a new flat whenever you change the lens, aperture, magnification or light source.
 
@@ -139,15 +146,31 @@ A flat-field frame records the combined falloff of your lens and light source, s
 
 Lab mode is the core of the product. It is modeled on how operators work lab scanners such as the Fuji Frontier. In the app it is called **Lab mode**; "Frontier" is a Fujifilm trademark and does not appear in the UI.
 
-### 5.1 The correction grid
+### 5.1 The correction strip
 
-- The grid shows one **page** of frames: 1, 2, 4, **6 (the default)**, 8 or 12 per page. `V` cycles through the sizes.
-- The **active frame** is outlined. Every correction key acts on it.
-- Each tile shows:
-  - The **frame number**.
-  - The **step readout**, for example `D+2 C0 M-1 Y+1 K0`.
+The scanning view shows the scan as **film strips**, one strip at a time, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
+
+| Format | Frames per strip |
+|---|---|
+| 35mm | 6 |
+| 35mm half-frame | 12 |
+| 120, 6×4.5 | 4 |
+| 120, 6×6 and 6×7 | 3 |
+| 120, 6×9 | 2 |
+| Other | 6, adjustable |
+
+- `V` toggles between the strip and a **single frame**. `↑` / `↓` move to the previous or next strip.
+- The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every correction key acts on it.
+- Each frame shows:
+  - The **frame number**, as edge print.
+  - A small **step readout**, for example `D+2 C0 M-1 Y+1 K0`.
   - The **state**: *Auto*, *Corrected*, *Accepted* or *Skipped*.
-- The status bar shows roll progress ("14/36 accepted"), the film type, the levels mode and a strip of key hints.
+- A slim **header** shows the roll, stock, scan, variant, film type, levels mode, a *No flat-field* badge when there's no flat, and progress ("14/36 accepted").
+- A **bottom control deck** holds:
+  - **The active frame's readout, large:** D, C, M, Y and K, with non-zero values highlighted. On B&W rolls C/M/Y are greyed out.
+  - **An RGB histogram** of the active frame, with clipping indicators at both ends.
+  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and a bracket around the current strip.
+  - **A key-hint line.**
 
 ### 5.2 Step corrections
 
@@ -168,7 +191,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 ### 5.3 Accept, advance, carry over
 
-- `Enter` or `Space` **accepts** the active frame and moves to the next frame that isn't skipped. After the last frame on a page, it moves to the next page.
+- `Enter` or `Space` **accepts** the active frame and moves to the next frame that isn't skipped. After the last frame on a strip, it moves to the next strip.
 - Changing an accepted frame puts it back to *Corrected* until it is accepted again. Accepted always means "an operator signed off on exactly this".
 - **Carry-over** handles runs of the same scene or light:
   - `=` applies the **previous** frame's steps to the active frame.
@@ -181,12 +204,12 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | The correction grid shows a page of N frames (1/2/4/6/8/12, default 6) with the active frame outlined and roll progress in the status bar. | P0 |
-| FR-LAB-02 | Each tile shows the frame number (file order), the step readout and the state (Auto / Corrected / Accepted / Skipped). | P0 |
+| FR-LAB-01 | The correction strip shows one strip of the scan at a time, with its length set by format (§5.1), or a single frame (`V`). The active frame is marked on the film edge. The header shows roll progress, and the bottom deck holds the readout, histogram, roll navigator and key hints. | P0 |
+| FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
 | FR-LAB-03 | D, C, M, Y and K step corrections apply to the active frame as integer offsets from the auto result. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives ×4 steps, and step sizes are configurable in settings. | P0 |
 | FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. | P0 |
-| FR-LAB-06 | Accept and advance (`Enter`/`Space`) moves past skipped frames and wraps onto the next page. | P0 |
+| FR-LAB-06 | Accept and advance (`Enter`/`Space`) moves past skipped frames and wraps onto the next strip. | P0 |
 | FR-LAB-07 | Editing an accepted frame puts it back to *Corrected*. | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
@@ -194,8 +217,8 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-11 | Each frame has its own undo/redo history of every change. | P0 |
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C/M/Y keys do nothing, and their readouts are greyed out. | P0 |
-| FR-LAB-14 | Accept page (`Shift+Enter`) accepts every frame on the current page and moves to the next page. | P1 |
-| FR-LAB-15 | A reference frame can be pinned and shown next to the grid, for matching. | P1 |
+| FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
+| FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching. | P1 |
 | FR-LAB-16 | The frame number is read from the film's edge print (DX/frame numbers). | P2 |
 | FR-LAB-17 | Hardware controllers (MIDI, Stream Deck and similar) map to the same action IDs as the keyboard. | P2 |
 
@@ -205,13 +228,13 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-IMP-01 | Open a roll: one folder of RAW files, one frame per file, sorted by filename, with capture time as the fallback. Opened with `Ctrl+I`, a folder picker, or drag and drop. | P0 |
+| FR-IMP-01 | Import a scan: one folder of RAW files, one frame per file, sorted by filename, with capture time as the fallback. It is added as a new roll, or as a new scan of an existing roll (FR-VER-01). Imported with `Ctrl+I`, a folder picker, or drag and drop. | P0 |
 | FR-IMP-02 | Supported formats: CR2, CR3, NEF, ARW, RAF (Bayer and X-Trans), ORF, RW2, PEF, DNG. | P0 |
 | FR-IMP-03 | Thumbnails from the embedded previews appear at once. Each is replaced by its converted proxy as that proxy becomes ready. | P0 |
 | FR-IMP-04 | Proxy generation and roll analysis run in the background with progress shown. Frames can be used as soon as they are ready. | P0 |
-| FR-IMP-05 | The film type (C-41 by default, or B&W) is chosen at import and can be changed per roll. | P0 |
+| FR-IMP-05 | The film type (C-41 or B&W) is set at import from the chosen stock's process (FR-LIB-03), defaulting to C-41. It can be changed per variant, so a C-41 roll can also have a B&W variant. | P0 |
 | FR-IMP-06 | A scan setup (flat-field) can be attached at import, with the last-used setup preselected. It is **recommended, not required**. Without one, import still goes ahead: a non-blocking notice links to the flat-field guide, the roll shows a *No flat-field* badge, and the levels statistics mask the edge falloff (FR-LVL-05). | P0 |
-| FR-IMP-07 | Roll metadata: film stock, film camera, lens, shooting dates and notes. | P1 |
+| FR-IMP-07 | Roll metadata is entered at import: film stock, format, shot dates and scan date (FR-LIB-03…05). Camera, lens and notes are optional (FR-LIB-06). | P0 |
 | FR-IMP-08 | Several frames in one RAW, such as a whole 35mm strip or a 120 multi-frame shot, can be split into frames. | P2 |
 
 ### 6.2 Frame geometry
@@ -286,7 +309,7 @@ These live in the detail view (`Z`). Every control can be reached by keyboard (F
 |---|---|---|
 | FR-ROLL-01 | Copy and paste settings between frames (`Ctrl+C` / `Ctrl+V`). | P0 |
 | FR-ROLL-02 | Paste only chosen groups: Lab steps, levels, geometry, adjustments. | P1 |
-| FR-ROLL-03 | Select several frames in the grid (`Shift+Arrow`) and sync settings to the selection. | P1 |
+| FR-ROLL-03 | Select several frames in the strip (`Shift+Arrow`) and sync settings to the selection. | P1 |
 
 ### 6.8 Viewing
 
@@ -297,6 +320,7 @@ These live in the detail view (`Z`). Every control can be reached by keyboard (F
 | FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out. | P0 |
 | FR-VIEW-04 | Clipping warnings overlaid on the image (`J`). | P1 |
 | FR-VIEW-05 | **GPU-accelerated previews:** a *Preview rendering* setting of Auto (the default), GPU or CPU. Auto uses the GPU when a startup self-test passes and otherwise falls back to CPU. Export always uses the CPU path (§9.4). | P1 |
+| FR-VIEW-06 | **Surround** setting for color-critical work: the background behind photos is black (the default), dark grey or mid grey. A black surround makes photos look lighter and flatter than they will print (§10). | P1 |
 
 ### 6.9 Export
 
@@ -305,10 +329,10 @@ These live in the detail view (`Z`). Every control can be reached by keyboard (F
 | FR-EXP-01 | 16-bit TIFF (uncompressed or Deflate) and 8-bit JPEG with a quality setting. | P0 |
 | FR-EXP-02 | Color spaces sRGB, Adobe RGB (1998)-compatible, and ProPhoto RGB, with the ICC profile embedded. | P0 |
 | FR-EXP-03 | Scope: accepted frames (the default), all frames that aren't skipped, or the current selection. | P0 |
-| FR-EXP-04 | Filename templates with the tokens `{roll}`, `{frame}`, `{n:02}`, `{stock}`, `{date}` and `{original}`. Existing files are never overwritten silently. | P0 |
+| FR-EXP-04 | Filename templates with the tokens `{roll}`, `{scan}`, `{variant}`, `{frame}`, `{n:02}`, `{stock}`, `{shotDate}`, `{scanDate}` and `{original}`. Existing files are never overwritten silently. | P0 |
 | FR-EXP-05 | A background export queue with progress and cancel. The app stays usable while exporting. | P0 |
 | FR-EXP-06 | Output size: full resolution or long-edge resize. | P1 |
-| FR-EXP-07 | Metadata:<br>• **EXIF describes the scanning camera.** Make, Model, lens and the scan exposure are carried over from the source RAW. `DateTimeOriginal` is therefore the **scan** time.<br>• **Roll metadata (FR-IMP-07) goes in XMP:** film stock, film camera, film lens, shooting date and notes, in an app namespace (`fc:`). The film stock is also added to the keywords (`dc:subject`) so other apps can read it.<br>• The film camera is **never** written into the EXIF Make/Model fields. | P1 |
+| FR-EXP-07 | Metadata:<br>• **EXIF describes the scanning camera.** Make, Model, lens and the scan exposure are carried over from the source RAW. `DateTimeOriginal` is therefore the **scan** time.<br>• **Roll metadata (FR-IMP-07) goes in XMP:** film stock, format, shot dates, film camera, film lens and notes, in an app namespace (`fc:`). The film stock is also added to the keywords (`dc:subject`) so other apps can read it.<br>• The film camera is **never** written into the EXIF Make/Model fields. | P1 |
 | FR-EXP-08 | Export presets. | P1 |
 | FR-EXP-09 | Linear DNG positive output. | P2 |
 
@@ -317,11 +341,43 @@ These live in the detail view (`Z`). Every control can be reached by keyboard (F
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-DATA-01 | Editing is non-destructive. RAW files are never modified. | P0 |
-| FR-DATA-02 | Roll state is saved in `<roll>/.filmconv/roll.json` with a `schemaVersion` field. If the folder is read-only, the app falls back to its data directory, keyed by the roll's path. | P0 |
+| FR-DATA-02 | Each scan's state is saved in its folder: `<scan>/.filmconv/scan.json` and one `<scan>/.filmconv/variants/<id>.json` per variant, each with a `schemaVersion` field. If the folder is read-only, the app falls back to its data directory, keyed by the scan's path. The library index is `library.json` in the app's data directory (§9.6). | P0 |
 | FR-DATA-03 | Autosave: debounced to about 500 ms, and written atomically (write a temp file, then rename). | P0 |
-| FR-DATA-04 | Reopening a roll restores all state: steps, accept and skip states, levels, geometry, adjustments, and the grid position. | P0 |
+| FR-DATA-04 | Reopening a scan restores all state of each variant: steps, accept and skip states, levels, geometry, adjustments, and the strip position. | P0 |
 | FR-DATA-05 | Older schema versions are migrated forward automatically. | P0 |
 | FR-DATA-06 | Scan setups, presets, key maps and preferences are stored in the app's config directory. | P0 |
+
+### 6.11 Library
+
+The app opens to the library: every roll the user has imported, with its metadata. The library **points to folders where they already are**. RAW files are never moved, copied or deleted.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-LIB-01 | The app opens to the library. Each roll shows its pick (FR-VER-03) as thumbnails, with its name, stock, format, shot dates, number of scans and progress ("36/36 accepted"). Rolls not converted yet show the embedded previews. | P0 |
+| FR-LIB-02 | Rolls point to scan folders in place. The library index is `library.json` in the app's data directory, with `schemaVersion` and atomic writes. Removing a roll or a scan from the library never deletes files. | P0 |
+| FR-LIB-03 | **Film stock**, in either of two ways:<br>• Pick from a built-in catalog (manufacturer, name, ISO, process, formats), searchable as you type. The catalog ships as data with the app.<br>• Enter a custom stock, which is saved for reuse.<br>Choosing a stock sets the default film type from its process. E-6 stocks can be recorded but show "not supported yet" ([#2](https://github.com/DraxNoid/film-converter/issues/2)). ECN-2 stocks convert as C-41, with a notice ([#3](https://github.com/DraxNoid/film-converter/issues/3)). | P0 |
+| FR-LIB-04 | **Format:** 35mm, 35mm half-frame, 120 at 6×4.5, 6×6, 6×7 or 6×9, or other. It sets the frames per strip (§5.1), the sleeve layout (FR-LIB-08) and the default crop aspect ratio (FR-GEO-02). | P0 |
+| FR-LIB-05 | **Dates:**<br>• Shot dates on the roll: an optional start date and end date (a single day or a range).<br>• A scan date on **each scan**, filled in from the scanning camera's earliest EXIF `DateTimeOriginal` in the folder, and editable. | P0 |
+| FR-LIB-06 | Film camera, film lens and notes. The roll name defaults to the stock plus the shot date (for example "Portra 400 · Aug 2026") and can be edited. | P1 |
+| FR-LIB-07 | **Strips view:** every roll as a horizontal film strip of its frames that scrolls sideways. Rolls stack vertically, newest first. | P0 |
+| FR-LIB-08 | **Sleeve view:** every roll as an archival sleeve page from a binder, with its strips laid out in rows (§5.1 lengths). Pages flow in a grid. Opening a roll shows its page full size. `V` switches between strips and sleeves. | P0 |
+| FR-LIB-09 | Sort by shot date (the default), scan date, stock or name. | P0 |
+| FR-LIB-10 | Filter by stock, process and format, and search by name, stock and notes. | P1 |
+| FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. | P0 |
+| FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. | P0 |
+| FR-LIB-13 | **Roll page:** the roll's metadata form, its scans and their variants, and the actions from §6.12. | P0 |
+
+### 6.12 Scans and variants
+
+A **roll** is the physical film. A **scan** is one scanning session of it: a folder of RAW files. A **variant** is one set of corrections on a scan, like a virtual copy.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-VER-01 | A roll has one or more scans. Each scan has its own folder, scan date, scan setup and variants. "New scan" (`Ctrl+I` on a roll page) imports another folder as a scan of the same roll. | P0 |
+| FR-VER-02 | A scan has one or more variants. Each variant has its own film type, base, levels, Lab steps, accept and skip states, geometry and adjustments. A new variant is either a duplicate of the current one (`Ctrl+D`) or starts from auto. Variants can be renamed and deleted. | P0 |
+| FR-VER-03 | One scan and one of its variants is the roll's **pick** (`P` on a roll page). The library shows it, and it is the default for export. | P0 |
+| FR-VER-04 | Frames are matched across scans by frame number, so switching scans keeps you on the same frame. | P1 |
+| FR-VER-05 | Side-by-side comparison of the same frame in two scans or two variants. | P2 |
 
 ## 7. Keyboard shortcuts
 
@@ -364,39 +420,52 @@ This lets one hand do everything, like a dedicated correction keypad.
 
 ### 7.4 Full default map
 
+Contexts: **Scanning** (the correction strip, §5.1), **Detail** (`Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**.
+
 | Action | Keys | Context |
 |---|---|---|
-| D / C / M / Y / K ± | See §7.2 (`Shift` = ×4) | Grid, Detail |
-| Reset frame steps to auto | `Backspace` | Grid, Detail |
-| Reset all frame adjustments (not geometry) | `Ctrl+Backspace` | Grid, Detail |
-| Accept and next | `Enter` or `Space` | Grid, Detail |
-| Accept page and next page | `Shift+Enter` | Grid |
-| Skip / unskip frame | `X` | Grid, Detail |
-| Apply previous frame's steps | `=` | Grid, Detail |
-| Apply steps to remaining frames that aren't accepted | `Ctrl+Shift+Enter` | Grid |
-| Previous / next frame | `←` / `→` | Grid, Detail |
-| Up / down one grid row | `↑` / `↓` | Grid |
-| Extend selection | `Shift+←→↑↓` | Grid |
-| Previous / next page | `PageUp` / `PageDown` | Grid |
-| First / last frame | `Home` / `End` | Grid, Detail |
-| Toggle grid ↔ detail view | `Z` | Grid, Detail |
-| Cycle grid size | `V` | Grid |
-| Before/after (hold) | `\` | Grid, Detail |
-| Rotate 90° left / right | `[` / `]` | Grid, Detail |
-| Flip horizontal | `H` | Grid, Detail |
+| D / C / M / Y / K ± | See §7.2 (`Shift` = ×4) | Scanning, Detail |
+| Reset frame steps to auto | `Backspace` | Scanning, Detail |
+| Reset all frame adjustments (not geometry) | `Ctrl+Backspace` | Scanning, Detail |
+| Accept and next | `Enter` or `Space` | Scanning, Detail |
+| Accept strip and next strip | `Shift+Enter` | Scanning |
+| Skip / unskip frame | `X` | Scanning, Detail |
+| Apply previous frame's steps | `=` | Scanning, Detail |
+| Apply steps to remaining frames that aren't accepted | `Ctrl+Shift+Enter` | Scanning |
+| Previous / next frame | `←` / `→` | Scanning, Detail |
+| Previous / next strip | `↑` / `↓`, or `PageUp` / `PageDown` | Scanning |
+| Extend selection | `Shift+←→↑↓` | Scanning |
+| First / last frame | `Home` / `End` | Scanning, Detail |
+| Toggle scanning ↔ detail view | `Z` | Scanning, Detail |
+| Strip ↔ single frame | `V` | Scanning |
+| Before/after (hold) | `\` | Scanning, Detail |
+| Rotate 90° left / right | `[` / `]` | Scanning, Detail |
+| Flip horizontal | `H` | Scanning, Detail |
 | Crop mode (`Enter` to commit, `Esc` to cancel) | `C` | Detail |
 | Clipping warnings | `J` | Detail |
 | Zoom in / out | `Ctrl+=` / `Ctrl+−` | Detail |
 | Zoom to fit / 100% | `Ctrl+0` / `Ctrl+1` | Detail |
-| Next / previous control | `Tab` / `Shift+Tab` | Detail |
-| Return focus to image, close overlay, cancel mode | `Esc` | All |
+| Next / previous control | `Tab` / `Shift+Tab` | Detail, Roll page |
+| Previous / next roll | `↑` / `↓` | Library |
+| Scroll a roll's strip, or move between sleeve pages | `←` / `→` | Library |
+| Strips ↔ sleeve view | `V` | Library |
+| Search | `Ctrl+F` | Library |
+| Open the selected roll, scan or variant | `Enter` | Library, Roll page |
+| Move through scans and variants | `↑` / `↓` | Roll page |
+| Duplicate variant | `Ctrl+D` | Roll page, Scanning |
+| Set as the roll's pick | `P` | Roll page |
+| Import a new roll (library) or a new scan of this roll (roll page) | `Ctrl+I` | Library, Roll page |
+| Export (the open variant, or the selected roll's pick) | `Ctrl+E` | All |
+| Back one level (scanning → roll page → library) | `Ctrl+[` | All |
+| Go to the library | `Ctrl+L` | All |
+| Return focus to image or list, close overlay, cancel mode | `Esc` | All |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
-| Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Grid, Detail |
-| Import roll | `Ctrl+I` | All |
-| Export roll | `Ctrl+E` | All |
+| Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Scanning, Detail |
 | Shortcut overlay | `?` | All |
 
-In crop mode, `Enter` commits the crop instead of accepting the frame. No other key has two meanings within the same context.
+- In crop mode, `Enter` commits the crop instead of accepting the frame. No other key has two meanings within the same context.
+- `Esc` never navigates, so reaching for it can't take you out of a roll by accident. Moving between screens uses `Ctrl+[` and `Ctrl+L`.
+- While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
 
 ## 8. Conversion pipeline
 
@@ -452,7 +521,7 @@ flowchart LR
    P     = 10^(−D_p)                       linear positive (reflectance)
    ```
 
-   - The defaults are `γ = 4`, `N₀ = 0.5` and `Dp_range = 2.1`, which gives about 7 stops of print range. They are tuned during M0.
+   - The defaults are `γ = 4.5`, `N₀ = 0.1` and `Dp_range = 3.0`, which gives about 10 stops of print range. They are **provisional**. M0 tuned them on a single roll (CineStill 400D, no flat-field), starting from 4 / 0.5 / 2.1, and color was not fitted (`docs/m0-notes.md`). More rolls and a ColorChecker shot on film are still needed.
    - **K** steps scale γ by 1.05ᵏ.
    - The look profiles (FR-ADJ-05) are presets of `γ`, `N₀` and `Dp_range`.
 9. **Working-space color.** The camera matrix comes from the RAW metadata or the decoder's database. After it come the neutral picker and auto-neutral as white-balance gains, then exposure (FR-ADJ-01), then saturation.
@@ -470,7 +539,7 @@ flowchart LR
 - **Shell:** Tauri 2, using the system webview: WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux.
 - **Core:** Rust in a Cargo workspace. Processing is parallelized with `rayon`.
 - **Frontend:** React with TypeScript and Vite.
-  - Each grid tile is a memoized component keyed by frame ID and render revision.
+  - Each frame in the strip is a memoized component keyed by frame ID and render revision.
   - Each tile subscribes only to its own frame's state, not to one object for the whole roll.
   - Together these mean a keypress re-renders only one tile (NFR-PERF-01).
 
@@ -484,21 +553,33 @@ film-converter/
 │   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, roll.json persistence + migrations
 │   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
 ├── app/             # Tauri shell: commands, events, preview protocol, job queue
-└── ui/              # React + TypeScript + Vite frontend: grid, detail view, action dispatcher, key maps
+└── ui/              # React + TypeScript + Vite frontend: library, scanning strip, detail view, key maps
 ```
 
 ### 9.3 State and IPC
 
-- **The Rust side holds the source of truth.** It keeps the in-memory `RollState`, and the UI renders from snapshots and events.
-- **Commands:**
-  - `open_roll(path, setup_id)`
-  - `get_roll_state()`
+- **The Rust side holds the source of truth.** It keeps the in-memory library and the open scan's `ScanState`, and the UI renders from snapshots and events.
+- **Library commands:**
+  - `list_rolls(sort, filter)`
+  - `get_roll(roll_id)`
+  - `update_roll_meta(roll_id, patch)`
+  - `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`
+  - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
+  - `rename_variant`, `delete_variant`
+  - `set_pick(roll_id, scan_id, variant_id)`
+  - `relink_scan(scan_id, path)`
+  - `remove_from_library(roll_id | scan_id)`, which never deletes files
+- **Scan commands:**
+  - `open_scan(scan_id, variant_id)`
+  - `get_scan_state()`
   - `apply_action(frame_id, action_id)`
   - `set_settings(frame_ids, patch)`
   - `export(options)`
   - `cancel_job(job_id)`
 - **Events:**
   - `import_progress`
+  - `library_updated`
+  - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `frame_updated { frame_id, rev }`
   - `roll_stats_updated`
   - `export_progress`
@@ -507,14 +588,15 @@ film-converter/
 ### 9.4 Previews
 
 - **Proxies:**
-  - Grid tiles use a proxy about **1024 px** on the long edge.
+  - Frames in the correction strip ("tiles") use a proxy about **1024 px** on the long edge.
   - The detail view uses one about **2560 px** on the long edge.
-  - Both are generated at import and cached on disk in the OS cache directory, not in the roll folder.
-- **Density cache:** the stage 5 density buffer is kept in memory for the current page and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
+  - The library and the roll navigator use **thumbnails** of about 256 px, rendered per variant. They are kept for offline scans (FR-LIB-11).
+  - All of them are generated at import and cached on disk in the OS cache directory, not in the scan folder.
+- **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
 - **A keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on its tile only. Target: under 50 ms (NFR-PERF-01).
 - **Coalescing:** each frame has a render revision number. The render worker drops stale jobs, so holding a key never builds a backlog.
 - **Transport:** a Tauri custom URI scheme, `fc://preview/{frame}?size=tile|detail&rev=n`, which Windows serves as `http://fc.localhost/…`. Tiles are sent as quality-90 sRGB JPEGs. The `rev` parameter busts the webview cache.
-- **Prefetch:** when you accept frames or turn pages, the next page's tiles and density caches are warmed up in the background.
+- **Prefetch:** when you accept frames or move between strips, the next strip's tiles and density caches are warmed up in the background.
 
 #### GPU preview mode (FR-VIEW-05)
 
@@ -527,9 +609,9 @@ film-converter/
 - **Setting:** *Preview rendering* can be Auto (the default), GPU or CPU.
   - Auto uses the GPU when WebGL2 is available **and** a startup self-test passes. The self-test renders a known density patch and compares it with the CPU result.
   - Otherwise Auto falls back to CPU. That can happen on WebKitGTK with some drivers.
-  - A failed GPU context (context loss) falls back to CPU silently, and the status bar notes it.
+  - A failed GPU context (context loss) falls back to CPU silently, and the header notes it.
 - **Always computed in Rust on a subsample**, whatever the mode: the histogram and the clipping statistics.
-- **Memory:** density textures are kept for the current page and the next one, following the density cache's LRU. A 1024 px tile is about 8 MB.
+- **Memory:** density textures are kept for the current strip and the next one, following the density cache's LRU. A 1024 px tile is about 8 MB.
 
 ### 9.5 Export
 
@@ -539,19 +621,81 @@ film-converter/
 
 ### 9.6 Data model
 
-- **In memory, in Rust:** `Roll`, `Frame`, `ConversionSettings`, `LabCorrection` and `ScanSetup`.
+**Entities**
+
+- **Roll**, the physical film: ID, name, stock, format, shot dates, film camera, film lens, notes, and its pick (a scan and a variant).
+- **Scan**, one folder of RAW files: ID, roll ID, folder path, scan date, scan setup ID, and the frame list in file order.
+- **Variant**, one set of corrections on a scan: ID, name, film type, base, levels, strip position, and per-frame state. Per-frame state is the `LabCorrection`, the accept/skip state, per-frame levels, geometry and adjustments.
+- `ConversionSettings` and `ScanSetup` are as in M0.
 - **Undo:** each frame's undo history is kept in memory for the session and is not saved.
-- **On disk:** the roll file looks like this.
+
+**Where each lives**
+
+| File | Location | Holds |
+|---|---|---|
+| `library.json` | App data directory | The rolls, the scans of each roll with their last known folder paths, and each roll's pick. |
+| `scan.json` | `<scan>/.filmconv/` | The scan's record and frame list, its roll's ID, and a copy of the roll's metadata (FR-LIB-12). |
+| `variants/<id>.json` | `<scan>/.filmconv/` | One variant's full conversion state. |
+| Stock catalog | Bundled with the app | Manufacturer, name, ISO, process and formats. Custom stocks are stored in the app's config directory. |
+| Proxies and thumbnails | OS cache directory | Kept while a scan is offline (FR-LIB-11). |
+
+- **Stock copies.** A roll stores a copy of its stock's catalog entry (name, process, ISO), not just its ID, so a scan folder still describes itself in another library.
+- **Two copies of roll metadata.** The library index is the working copy. If roll metadata is edited while a scan is offline, the library's version wins and is written back to `scan.json` when the folder comes back.
+
+**Examples**
+
+`library.json`:
 
 ```json
 {
   "schemaVersion": 1,
-  "roll": {
-    "name": "2026-09 Portra 400",
-    "filmType": "c41",
-    "stock": "Kodak Portra 400",
-    "scanSetupId": "macro100-1to1-panel"
+  "rolls": [
+    {
+      "id": "r-81d0e4",
+      "name": "Portra 400 · Aug 2026",
+      "stock": { "id": "kodak-portra-400", "name": "Kodak Portra 400", "process": "c41", "iso": 400 },
+      "format": "35mm",
+      "shot": { "start": "2026-08-12", "end": "2026-08-19" },
+      "camera": "Nikon FM2",
+      "lens": "50mm f/1.8",
+      "notes": "",
+      "scans": [
+        { "id": "s-3f9c2a", "path": "/Volumes/Film/2026/portra-aug/scan-1" },
+        { "id": "s-a41b77", "path": "/Volumes/Film/2026/portra-aug/scan-2" }
+      ],
+      "pick": { "scan": "s-a41b77", "variant": "v-neutral" }
+    }
+  ]
+}
+```
+
+`<scan>/.filmconv/scan.json`:
+
+```json
+{
+  "schemaVersion": 2,
+  "scan": {
+    "id": "s-a41b77",
+    "scanDate": "2026-09-02",
+    "scanSetupId": "macro100-1to1-panel",
+    "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
   },
+  "roll": {
+    "id": "r-81d0e4",
+    "name": "Portra 400 · Aug 2026",
+    "stock": { "id": "kodak-portra-400", "name": "Kodak Portra 400", "process": "c41", "iso": 400 },
+    "format": "35mm",
+    "shot": { "start": "2026-08-12", "end": "2026-08-19" }
+  }
+}
+```
+
+`<scan>/.filmconv/variants/v-neutral.json`:
+
+```json
+{
+  "schemaVersion": 2,
+  "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41" },
   "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
   "levels": {
     "mode": "roll",
@@ -559,12 +703,9 @@ film-converter/
     "clipHigh": 0.001,
     "roll": { "lo": [0.02, 0.03, 0.05], "hi": [1.21, 1.38, 1.52] }
   },
-  "grid": { "pageSize": 6, "activeFrame": 14 },
-  "frames": [
-    {
-      "id": "f012",
-      "file": "DSC_0012.NEF",
-      "index": 12,
+  "strip": { "activeFrame": 14 },
+  "frames": {
+    "f012": {
       "state": "accepted",
       "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0 },
       "levels": null,
@@ -577,19 +718,40 @@ film-converter/
       },
       "adjust": { "exposure": 0.0, "temp": 0, "tint": 0, "saturation": 0, "look": "neutral" }
     }
-  ]
+  }
 }
 ```
 
 - `levels: null` means the frame follows the roll levels. A frame with locked per-frame levels (FR-LVL-03) stores its own `lo` and `hi`.
-- Scan setups live in the app's config directory. Rolls reference them by ID.
+- Scan setups live in the app's config directory. Scans reference them by ID.
+- Migrating an M0 folder (schema v1 to v2) works like this:
+  - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`.
+  - The v1 `stock` string is matched against the catalog by name, and becomes a custom stock if there's no match.
+  - `grid.activeFrame` becomes `strip.activeFrame`. `grid.pageSize` is dropped, because the strip length now comes from the format.
+  - Importing a migrated folder into the library creates its roll.
+
+**Changes to M0's code (done in M1)**
+
+The image pipeline doesn't change: stages 1–10, levels, the lookup tables, the writers and ICC handling all stay as they are. The layer around it does:
+
+- `crates/fc-core/src/model.rs`:
+  - Split `Roll`, `RollInfo` and `Frame` into roll metadata, `Scan` and `Variant`.
+  - `stock` changes from `Option<String>` to a stock record, and `format` and shot dates are added.
+  - `film_type` moves to the variant.
+  - `GridState { page_size, active_frame }` is replaced by strip state.
+- `crates/fc-io/src/roll_store.rs`:
+  - Raise `SCHEMA_VERSION` to 2 and add the v1→v2 migration to `MIGRATIONS`.
+  - Read and write `scan.json` and `variants/`.
+  - Add a store for `library.json` that reuses `atomic.rs`.
+- `crates/fc-raw`: expose the capture time (EXIF `DateTimeOriginal`), for the scan date (FR-LIB-05) and for the file-order fallback (FR-IMP-01).
+- `crates/fc-cli`: `convert` still takes a scan folder, and gains `--variant <id>`. The default is the pick if the scan is in a library, and otherwise `default`.
 
 ### 9.7 Key libraries (candidates)
 
 | Need | Candidate | Note |
 |---|---|---|
-| RAW decode | `rawler` | Pure Rust. Its coverage has to be checked against FR-IMP-02 (§14.2). |
-| RAW fallback | LibRaw (FFI) | Broadest camera coverage; LGPL/CDDL. |
+| RAW decode | `rawler` (0.8) | Pure Rust, LGPL-2.1. It decodes every FR-IMP-02 format, including CR3 and X-Trans RAF, except for three gaps: Nikon High Efficiency NEF (HE/HE★), Sony ARW compression 32766 (the A7 V's compressed modes), and cameras missing from its built-in database. See `docs/raw-coverage.md` (§14.1). |
+| RAW fallback | LibRaw (FFI), or conversion to DNG | Only for the rawler gaps above. LibRaw (LGPL/CDDL) has the broadest camera coverage, but it hasn't been tested on those gaps. |
 | Lens profiles (P2) | The lensfun database, read in Rust | The app parses lensfun's XML database and implements its distortion, vignetting and TCA models itself, so there is no C library to build on three platforms. The database is CC BY-SA 3.0: credit it in the About screen, and share any changes to it under the same license. Linking the LGPL-3.0 C library is still an acceptable fallback, if porting its lens-matching logic turns out to cost too much. |
 | UI | React, TypeScript, Vite | |
 | GPU previews | WebGL2 in the webview | Needs no library. Chosen over Rust-side wgpu (readback and IPC on every keypress) and WebGPU (not in every system webview) (§9.4). |
@@ -601,55 +763,128 @@ film-converter/
 
 ## 10. UI outline
 
-### 10.1 Lab-mode grid (the default view)
+These wireframes show structure only. The design itself is being done in Claude Design, from the brief in `docs/design/claude-design-prompt.md`. **Once approved, the Claude Design output in `docs/design/` supersedes these wireframes.**
+
+### Visual direction
+
+- **Black and monochrome.** Near-black backgrounds, with greys for text, lines and inactive controls. The only color on screen is the photos and one accent.
+- **One accent: orange,** used sparingly: keyboard focus, the active-frame marker, primary actions, and values that differ from their default (non-zero steps, for example).
+- **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
+  - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
+  - The active frame is marked on the film edge instead, or with a thin neutral line.
+- **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
+- **Film is the visual language.**
+  - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
+  - Edge print (frame numbers such as `12` and `12A`, and the stock name) is in a muted orange, like real edge markings.
+  - Restrained, not skeuomorphic.
+- **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
+- **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
+
+### 10.1 Scanning view (Lab mode)
+
+One strip of the scan, cut as it would be for a sleeve (§5.1). The active frame is marked on the edge (`^14`), and the bottom deck holds the readout, histogram, roll navigator and key hints.
 
 ```
-+-----------------------------------------------------------------------------------+
-| 2026-09 Portra 400 | C-41 | Levels: Roll | Setup: macro100 panel   14/36 accepted |
-+---------------------------+---------------------------+---------------------------+
-|                           |###########################|                           |
-|                           |#                         #|                           |
-|           13              |#           14            #|           15              |
-|                           |#                         #|                           |
-|                           |###########################|                           |
-| D+2 C0 M-1 Y+1 K0   [ACC] | D0 C+1 M0 Y0 K0     [COR] | D0 C0 M0 Y0 K0     [AUTO] |
-+---------------------------+---------------------------+---------------------------+
-|                           |                           |                           |
-|           16              |           17              |           18              |
-|                           |                           |                           |
-| D0 C0 M0 Y0 K0     [AUTO] | --                  [SKIP]| D0 C0 M0 Y0 K0     [AUTO] |
-+---------------------------+---------------------------+---------------------------+
-| Q/A D±  W/S C±  E/D M±  R/F Y±  T/G K±   Enter accept   = prev   X skip   ? keys  |
-+-----------------------------------------------------------------------------------+
++--------------------------------------------------------------------------------------------+
+| Portra 400 · Aug 2026 | Scan 2 · neutral | C-41 | Levels: Roll | NO FLAT   14/36 accepted  |
++--------------------------------------------------------------------------------------------+
+|  o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o |
+|   +----------+  +----------+  +----------+  +----------+  +----------+  +----------+       |
+|   |          |  |          |  |          |  |          |  |          |  |          |       |
+|   |    13    |  |    14    |  |    15    |  |    16    |  |    17    |  |    18    |       |
+|   |          |  |          |  |          |  |          |  |          |  |          |       |
+|   +----------+  +----------+  +----------+  +----------+  +----------+  +----------+       |
+|  o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o |
+|   13  ACC       ^14 COR       15  AUTO      16  AUTO      17  SKIP      18  AUTO           |
+|   D+2 M-1       C+1                                                                        |
++--------------------------------------------+-------------------------+---------------------+
+| D  0   C +1   M  0   Y  0   K  0           | RGB histogram           | Roll navigator      |
+| (large; non-zero values in orange)         |  .:|||||::..            | ######[#o....]......|
+| Frame 14 · CORRECTED                       | clip <          > clip  | strip 3 of 6        |
++--------------------------------------------------------------------------------------------+
+| Q/A D±  W/S C±  E/D M±  R/F Y±  T/G K±   Enter accept   = prev   X skip   ? keys           |
++--------------------------------------------------------------------------------------------+
 ```
 
-- The active frame (14) has a heavy outline. State badges are text labels, not just colors (NFR-ACC-01).
-- On B&W rolls the readout shows only `D` and `K`.
+- `V` switches to a single frame, shown as large as the window allows, with the same header and deck.
+- On B&W rolls the readouts show only `D` and `K`. The deck shows C/M/Y greyed out.
+- State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
 
 ### 10.2 Detail view (`Z`)
 
 ```
-+-----------------------------------------------------------------+---------------------+
-|                                                                 | Film     C-41  B&W  |
-|                                                                 | Base     [pick] auto|
-|                                                                 | Lab      D+2 C0 M-1 |
-|                         frame 14                                |          Y+1 K0     |
-|                    (fit / 100%, before/after)                   | Levels   Roll [lock]|
-|                                                                 | Tone     look, exp, |
-|                                                                 |          curve, sat |
-|                                                                 | Color    temp, tint |
-|                                                                 | Lens     flat, k1,  |
-|                                                                 |          perspective|
-|                                                                 | Crop     aspect, rot|
-|                                                                 | Export   preset     |
-|                                                                 | [ RGB histogram ]   |
-+-----------------------------------------------------------------+---------------------+
-| filmstrip:  [11] [12] [13] [>14<] [15] [16] [17] ...                      14/36 acc.  |
-+---------------------------------------------------------------------------------------+
++--------------------------------------------------------------------------------------------+
+| Portra 400 · Aug 2026 | Scan 2 · neutral | frame 14                         14/36 accepted |
++--------------------------------------------------------------------------------------------+
+|                                                                                            |
+|                          frame 14, as large as the window allows                           |
+|                                 (fit / 100%, before/after)                                 |
+|                                                                                            |
++------------------------------------------------------------------------+-------------------+
+| [Film] [Base] [Lab] [Levels] [Tone] [Color] [Lens] [Crop] [Export]     | histogram         |
+| Tone:  look [Neutral]   exposure ---|---   contrast ---|---            |  .:|||::.         |
++--------------------------------------------------------------------------------------------+
+| 11   12   13  [14]  15   16   17   18  ...            (thin filmstrip for navigation)      |
++--------------------------------------------------------------------------------------------+
 ```
 
-- The Lab keys (§7.2) work here too.
-- `Tab` moves focus into the panel. `Esc` sends it back to the image.
+- The controls are grouped along the bottom, consistent with the scanning view. The Lab keys (§7.2) work here too.
+- `Tab` moves focus into the controls, and `Esc` sends it back to the image.
+
+### 10.3 Library
+
+The **strips view** (FR-LIB-07): each roll's strip scrolls sideways, and rolls stack vertically.
+
+```
++--------------------------------------------------------------------------------------------+
+| LIBRARY   [Strips] Sleeves      Sort: shot date v      Search...             [Import]      |
++--------------------------------------------------------------------------------------------+
+| Portra 400 · Aug 2026   Kodak Portra 400 · 35mm · 12-19 Aug 2026 · 2 scans · 36/36         |
+| o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o   |
+| [ 1 ][ 2 ][ 3 ][ 4 ][ 5 ][ 6 ][ 7 ][ 8 ][ 9 ][10 ][11 ][12 ][13 ][14 ][15 ] ...  -->       |
+| o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o  o   |
+|                                                                                            |
+| HP5 · Jul 2026          Ilford HP5 Plus · 120 6x6 · 3 Jul 2026 · 1 scan · 12/12            |
+| [   1  ][   2  ][   3  ][   4  ][   5  ][   6  ][   7  ] ...  -->                          |
+|                                                                                            |
+| Tri-X · Jun 2026        Kodak Tri-X 400 · 35mm · OFFLINE (drive not connected)             |
+| [ 1 ][ 2 ][ 3 ][ 4 ][ 5 ][ 6 ][ 7 ][ 8 ] ...   (cached thumbnails)   [Locate...]           |
++--------------------------------------------------------------------------------------------+
+```
+
+The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per row for 35mm and 3 for 6×6.
+
+```
++--------------------------------------------------------------------------------------------+
+| LIBRARY   Strips [Sleeves]      Sort: shot date v      Search...             [Import]      |
++--------------------------------------------------------------------------------------------+
+|  +--------------------------+  +--------------------------+  +--------------------------+  |
+|  | [ 1][ 2][ 3][ 4][ 5][ 6] |  | [ 1 ][ 2 ][ 3 ]          |  | [ 1][ 2][ 3][ 4][ 5][ 6] |  |
+|  | [ 7][ 8][ 9][10][11][12] |  | [ 4 ][ 5 ][ 6 ]          |  | [ 7][ 8][ 9][10][11][12] |  |
+|  | ...                      |  | [ 7 ][ 8 ][ 9 ]          |  | ...                      |  |
+|  | [31][32][33][34][35][36] |  | [10 ][11 ][12 ]          |  |                          |  |
+|  +--------------------------+  +--------------------------+  +--------------------------+  |
+|   Portra 400 · Aug 2026         HP5 · Jul 2026                Tri-X · Jun 2026  OFFLINE    |
++--------------------------------------------------------------------------------------------+
+```
+
+### 10.4 Roll page (FR-LIB-13)
+
+```
++--------------------------------------------------------------------------------------------+
+| < Library    Portra 400 · Aug 2026                                                         |
++----------------------------------------------+---------------------------------------------+
+| Film stock  [Kodak Portra 400 · C-41 · 400]  | Scans                                       |
+| Format      [35mm]                           |  Scan 2 · 2 Sep 2026 · macro100 panel       |
+| Shot        [12 Aug 2026] - [19 Aug 2026]    |    * neutral (pick)    36/36 accepted       |
+| Camera      [Nikon FM2]                      |      warm              12/36 accepted       |
+| Lens        [50mm f/1.8]                     |  Scan 1 · 14 Aug 2026 · first setup         |
+| Notes       [..........................]     |      default           36/36 accepted       |
+|                                              |  [New scan]  [New variant]  [Set as pick]   |
++----------------------------------------------+---------------------------------------------+
+| The pick, as a strip or a sleeve page                                                      |
++--------------------------------------------------------------------------------------------+
+```
 
 ## 11. Non-functional requirements
 
@@ -658,13 +893,14 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | ID | Requirement | Priority |
 |---|---|---|
 | NFR-KEY-01 | **Keyboard-first:** every P0 action can be done without a mouse. | P0 |
-| NFR-PERF-01 | A keypress updates its grid tile in **< 50 ms** (p95). | P0 |
+| NFR-PERF-01 | A keypress updates its frame in the strip in **< 50 ms** (p95). | P0 |
 | NFR-PERF-02 | A change in the detail view updates the preview in **< 100 ms** (p95). | P0 |
-| NFR-PERF-03 | Moving to the next page shows converted tiles in **< 100 ms** (prefetched). | P0 |
+| NFR-PERF-03 | Moving to the next strip shows converted frames in **< 100 ms** (prefetched). | P0 |
 | NFR-PERF-04 | Embedded thumbnails for a 36-frame roll appear in **< 1 s**. Import and roll-wide auto correction finish in **< 10 s**. | P0 |
 | NFR-PERF-05 | A full-resolution 24 MP export takes **< 2 s** per frame. | P0 |
 | NFR-PERF-06 | An experienced user fully corrects and accepts a 36-frame roll in Lab mode in **< 5 min**. This is a usability target. | P1 |
-| NFR-PERF-07 | In GPU preview mode, a keypress updates its tile in **< 20 ms** (p95), about one display frame. | P1 |
+| NFR-PERF-07 | In GPU preview mode, a keypress updates its frame in the strip in **< 20 ms** (p95), about one display frame. | P1 |
+| NFR-PERF-08 | A library of 500 rolls opens in **< 1 s** and scrolls at 60 fps in both views, using virtualized lists and cached thumbnails. | P1 |
 | NFR-MEM-01 | Handles RAW files of 60 MP and more, with peak memory **< 3 GB** during export. Export concurrency is limited by memory. | P0 |
 | NFR-QUAL-01 | f32 throughout. 16-bit output shows no banding or posterization, and 8-bit output is dithered. | P0 |
 | NFR-PLAT-01 | Runs on macOS 13+ as a universal binary, Windows 10+ (WebView2), and Linux as AppImage and .deb (WebKitGTK). | P0 |
@@ -720,9 +956,9 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 | Milestone | Scope | Exit criteria |
 |---|---|---|
-| **M0: Pipeline** | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
-| **M1: Lab mode** | Tauri app: open a roll, correction grid, Letters and Numpad presets, accept, skip, carry-over, undo, autosave | The keyboard end-to-end test passes, and NFR-PERF-01/03/04 are met. |
-| **M2: Detail and lens** | Detail view, sliders, histogram, crop and rotate, scan-setup library, perspective and k1, roll tools, levels UI, GPU preview mode | Every P0 FR in §6.2–6.8 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. |
+| **M0: Pipeline** (done, [#4](https://github.com/DraxNoid/film-converter/pull/4)) | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
+| **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). The correction strip with its header and bottom deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard end-to-end test passes. NFR-PERF-01/03/04 are met. M0 folders migrate to schema v2 without losing state. |
+| **M2: Library, detail and lens** | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. The detail view, sliders, histogram, crop and rotate, the scan-setup library, perspective and k1, roll tools, the levels UI and GPU preview mode. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
 | **M3: Export and packaging** | Export queue, color spaces and ICC, filename templates, the export guard, signed builds for all three platforms | FR-EXP P0s are done. NFR-PLAT-01, NFR-DIST-01 and NFR-PERF-05 are met. |
 | **M4: Public beta** | Remapping, shortcut overlay polish, onboarding including the flat-field guide, docs, bug bash | All P0s are done and there are no open P0 bugs. The NFR-PERF-06 usability test has been run with at least 5 users. |
 
@@ -738,15 +974,24 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | Lensfun | **Acceptable.** The chosen route is to read the lensfun database directly in Rust instead of linking the LGPL C library, which avoids building a C dependency on three platforms. Linking the library stays as the fallback (FR-LENS-07, §9.7). |
 | Flat-field at import | **Recommended, not required** (FR-IMP-06). |
 | EXIF/XMP content | **EXIF describes the scanning camera.** Film camera, film lens, stock and shooting date go in XMP (FR-EXP-07). |
-| License | **Open source, dual-licensed MIT OR Apache-2.0**, the Rust ecosystem norm. It is compatible with the LGPL dependencies (LibRaw, lensfun) and with shipping the CC BY-SA lens database as a separate data file. |
+| License | **Open source, dual-licensed MIT OR Apache-2.0**, the Rust ecosystem norm. It is compatible with the LGPL dependencies, and with shipping the CC BY-SA lens database as a separate data file. The LGPL dependencies are rawler (LGPL-2.1, statically linked, so binaries fall under its relinking terms, which publishing the source satisfies), LibRaw if it's adopted, and lensfun. |
+| RAW coverage | **rawler is the primary decoder.** It covers every FR-IMP-02 format, CR3 and X-Trans RAF included, with three gaps: Nikon HE/HE★, Sony ARW compression 32766, and cameras missing from its database. Those get a fallback: LibRaw (untested on these gaps) or converting to DNG (`docs/raw-coverage.md`, §9.7). |
+| Library storage | **Files stay in place.** The library points to scan folders and never moves, copies or deletes RAW files (FR-LIB-02). |
+| Versions | **Re-scans and edit variants:** Roll → Scan → Variant, with one pick per roll (§6.12, §9.6). |
+| Visual direction | **Minimal black and monochrome with an orange accent,** and no orange touching the photos (§10). The design is done in Claude Design (`docs/design/claude-design-prompt.md`). |
 | Roadmap after v1 | Tracked as issues: TIFF/flatbed input [#1](https://github.com/DraxNoid/film-converter/issues/1), E-6 [#2](https://github.com/DraxNoid/film-converter/issues/2), ECN-2 [#3](https://github.com/DraxNoid/film-converter/issues/3). The order hasn't been decided. |
 
 ### 14.2 Still open
 
-1. **Step sizes.** Calibrate the defaults of 0.05 density for D and 0.025 for color against real lab scanner use.
-2. **RAW coverage.** Does `rawler` cover every FR-IMP-02 format, CR3 and X-Trans RAF included, at the quality needed? If not, adopt LibRaw now (FFI build complexity, LGPL/CDDL).
-3. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
-4. **Name.** "film-converter" is a working title.
+1. **Step sizes and the "≈ ⅙ stop" wording.** Calibrate the defaults of 0.05 density for D and 0.025 for color against real lab scanner use.
+   - M0 found that a D step is ⅙ stop of print *exposure*, but the visible change is about 0.4 stop at mid-grey, because the print curve's slope multiplies it.
+   - §5.2 should describe the step by what you see, once it's calibrated.
+2. **Outlier frames in roll-wide levels.** Plain pooling (FR-LVL-01) fails the §12 stability test: one overexposed snow frame moves the roll's levels by about 12%.
+   - M0 now leaves outlier frames out of the roll statistics by default, which brings the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1).
+   - Decide: adopt this into FR-LVL-01 (and make it a per-roll setting?), tune its constants on real rolls, or replace it.
+3. **What K means.** With the new N₀ = 0.1, K (which scales the curve's slope at N₀) mostly changes the upper tones. Should K be redefined as contrast around a mid-grey pivot?
+4. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
+5. **Name.** "film-converter" is a working title.
 
 ## 15. Glossary
 
@@ -767,3 +1012,11 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | **Keystone / perspective** | Trapezoid distortion when the camera sensor isn't parallel to the film. |
 | **Lab mode** | This app's keyboard-driven, fixed-step, accept-and-advance correction workflow, modeled on lab scanners. |
 | **Step** | One unit of a Lab-mode correction (D, C, M, Y or K). Step 0 is the auto result. |
+| **Roll** | One physical roll of film, with its metadata: stock, format, shot dates, camera, lens, notes. |
+| **Scan** | One scanning session of a roll: a folder of RAW files with a scan date. A roll can have several. |
+| **Variant** | One set of corrections on a scan, like a virtual copy. A scan can have several. |
+| **Pick** | The scan and variant that represent a roll in the library, and the default for export. |
+| **Strip** | A run of frames as the negatives are cut for a sleeve: 6 for 35mm, 3 for 6×6 (§5.1). |
+| **Sleeve** | An archival binder page that holds a roll's strips in rows. The library's sleeve view mimics it. |
+| **Edge print** | The numbers and text printed along the film's edge (frame numbers, the stock). The app echoes it in muted orange. |
+| **Surround** | The background behind the photos. It affects how light and contrasty they look (FR-VIEW-06). |
