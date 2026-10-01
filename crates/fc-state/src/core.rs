@@ -140,6 +140,23 @@ impl Core {
         self.scan_entry(scan).map(|(_, e)| vec![(scan.clone(), e.path.clone())]).unwrap_or_default()
     }
 
+    /// The number of the last batch: what a reply from the shell itself,
+    /// which changes nothing, has caught up with.
+    pub fn seq(&self) -> u64 {
+        self.seq
+    }
+
+    /// Where a scan's folder was last seen.
+    pub fn folder_of(&self, scan: &ScanId) -> Option<PathBuf> {
+        self.folder(scan)
+    }
+
+    /// Every scan in the library, with its folder: the shell checks them at
+    /// start-up (FR-LIB-11).
+    pub fn scans(&self) -> Vec<(ScanId, PathBuf)> {
+        self.rolls.iter().flat_map(|r| r.scans.iter().map(|s| (s.id.clone(), s.path.clone()))).collect()
+    }
+
     pub fn handle(&mut self, input: Input) -> Output {
         self.seq += 1;
         let mut tx = Tx::default();
@@ -703,24 +720,7 @@ impl Core {
         match fact {
             Fact::ScanLoaded { scan, file, variants } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                let mut variants = order_variants(variants, self.scan_entry(&scan).and_then(|(_, e)| e.summary.as_ref()));
-                if variants.is_empty() {
-                    let film = file.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
-                    variants.push(Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film }, &file.scan));
-                    tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: VariantId::first() });
-                }
-                for v in &mut variants {
-                    if v.conform(&file.scan) {
-                        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
-                    }
-                }
-                self.docs.insert(scan.clone(), ScanDocs { file, variants });
-                if self.offline.remove(&scan) {
-                    tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
-                    tx.view = true;
-                }
-                self.sync_roll_copy(&scan, tx);
-                self.refresh_summary(&scan, tx);
+                self.load(&scan, *file, variants, tx);
                 Ok(Reply::Done)
             }
             Fact::ScanUnavailable { scan } => {
@@ -731,7 +731,11 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
-            Fact::Import { path, files, target, scan_setup_id, scan_date } => self.import(path, files, target, scan_setup_id, scan_date, tx),
+            Fact::Import(f) => self.import(*f, tx),
+            Fact::SaveFailed { doc, error } => {
+                tx.events.push(Event::SaveFailed { doc, error });
+                Ok(Reply::Done)
+            }
             Fact::Rendered { scan, variant, frame, rev, stats } => {
                 let key = (scan.clone(), variant.clone(), frame.clone());
                 // A render of an older revision is superseded: a newer one is coming.
@@ -747,15 +751,11 @@ impl Core {
         }
     }
 
-    fn import(
-        &mut self,
-        path: PathBuf,
-        files: Vec<String>,
-        target: ImportTarget,
-        scan_setup_id: Option<String>,
-        scan_date: Option<fc_core::model::Date>,
-        tx: &mut Tx,
-    ) -> Result<Reply> {
+    fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
+        let FolderImport { path, files, target, scan_setup_id, scan_date, existing } = f;
+        if let Some(existing) = existing {
+            return self.adopt(path, existing, tx);
+        }
         if files.is_empty() {
             return Err(CommandError::EmptyFolder);
         }
@@ -799,6 +799,60 @@ impl Core {
         tx.roll(&roll);
         self.refresh_summary(&scan_id, tx);
         Ok(Reply::Imported { roll, scan: scan_id })
+    }
+
+    /// Import a folder that carries its own state (FR-LIB-12): the scan
+    /// keeps its ID, frames and variants, and joins its roll, which comes
+    /// back with the folder's copy of its metadata if the library doesn't
+    /// have it. The import's target doesn't apply: the folder knows its roll.
+    fn adopt(&mut self, path: PathBuf, existing: ExistingScan, tx: &mut Tx) -> Result<Reply> {
+        let ExistingScan { file, variants } = existing;
+        let scan = file.scan.id.clone();
+        if self.scan_entry(&scan).is_some() {
+            return Err(CommandError::AlreadyInLibrary { scan });
+        }
+        let roll = file.roll.id.clone();
+        let entry = ScanEntry { id: scan.clone(), path, summary: None };
+        match self.rolls.iter().position(|r| r.meta.id == roll) {
+            Some(i) => self.rolls[i].scans.push(entry),
+            None => {
+                if let Some(stock) = file.roll.stock.clone() {
+                    self.remember_stock(&stock, tx);
+                }
+                self.rolls.insert(0, RollEntry { meta: file.roll.clone(), scans: vec![entry], pick: None });
+            }
+        }
+        self.load(&scan, file, variants, tx);
+        let i = self.roll_index(&roll).expect("added above");
+        if self.rolls[i].pick.is_none() {
+            let first = self.docs[&scan].variants[0].meta.id.clone();
+            self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: first });
+        }
+        tx.roll(&roll);
+        Ok(Reply::Imported { roll, scan })
+    }
+
+    /// Take a scan's files as read from its folder: its variants in display
+    /// order, conformed to its frames, with a first one if it has none.
+    fn load(&mut self, scan: &ScanId, file: ScanFile, variants: Vec<Variant>, tx: &mut Tx) {
+        let mut variants = order_variants(variants, self.scan_entry(scan).and_then(|(_, e)| e.summary.as_ref()));
+        if variants.is_empty() {
+            let film = file.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
+            variants.push(Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film }, &file.scan));
+            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: VariantId::first() });
+        }
+        for v in &mut variants {
+            if v.conform(&file.scan) {
+                tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
+            }
+        }
+        self.docs.insert(scan.clone(), ScanDocs { file, variants });
+        if self.offline.remove(scan) {
+            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
+            tx.view = true;
+        }
+        self.sync_roll_copy(scan, tx);
+        self.refresh_summary(scan, tx);
     }
 
     // ---- finishing ------------------------------------------------------------

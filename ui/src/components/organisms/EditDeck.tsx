@@ -1,6 +1,5 @@
 import { invocation, runCommand } from '../../commands';
 import { correctionCommand } from '../../commands/frame';
-import { assess } from '../../domain/exposure';
 import { DETAIL_TABS } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
@@ -22,7 +21,7 @@ export function EditDeck() {
   const frame = useFrame(id);
   const states = useOpenStates();
   const tab = useApp((s) => s.detailTab);
-  const hist = useActiveHistogram();
+  const { hist, verdict, rendered } = useActiveHistogram();
   if (!open || !frame || !roll) return null;
   const film = open.variant.meta.filmType;
   const per = open.framesPerStrip;
@@ -81,7 +80,7 @@ export function EditDeck() {
               {stripInfo(states.length, per, active)}
             </span>
           </div>
-          <ExposureReadout ev={hist.ev} verdict={assess(hist)} />
+          <ExposureReadout ev={rendered ? hist.ev : null} verdict={verdict} />
           <RollNavigator states={states} per={per} active={active} onGo={go} height={26} />
           <div className="mt-auto grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
             <Button variant="primary" size="lg" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>

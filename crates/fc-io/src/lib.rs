@@ -10,6 +10,7 @@
 //! * [`library_store`]: `library.json`, custom stocks and scan setups.
 //! * [`versioned`]: `schemaVersion`, migrations and atomic writes for every
 //!   one of those files.
+//! * [`folder`]: a scan folder's RAW files, in frame order.
 //! * [`dirs`]: the app's data, config and cache directories.
 //! * [`atomic`]: temp-file-and-rename writes.
 //! * [`dng`]: a minimal DNG writer for synthetic test fixtures.
@@ -19,6 +20,7 @@
 pub mod atomic;
 pub mod dirs;
 pub mod dng;
+pub mod folder;
 pub mod icc;
 mod ids;
 pub mod image_io;

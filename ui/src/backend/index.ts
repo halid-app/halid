@@ -1,6 +1,6 @@
-// The backend the app runs on. The browser build, the tests and (until the
-// Tauri backend lands, #7) the desktop window run on the mock: the real core
-// as WebAssembly, on sample data.
+// The backend the app runs on: the engine in the desktop app, and everywhere
+// else (the browser build, the tests) the mock: the real core as
+// WebAssembly, on sample data.
 import type { Backend } from './client';
 
 let current: Backend | null = null;
@@ -11,9 +11,16 @@ export function backend(): Backend {
   return current;
 }
 
-/** Start a backend: the mock unless one is given. */
-export async function startBackend(make?: () => Promise<Backend>): Promise<Backend> {
-  current = await (make ?? (async () => (await import('./mock')).createMockBackend()))();
+/** Running inside the Tauri window. */
+const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+/** The backend for where the app runs. Each is loaded only where it's used. */
+const forHere = async (): Promise<Backend> =>
+  inTauri() ? (await import('./tauri')).createTauriBackend() : (await import('./mock')).createMockBackend();
+
+/** Start a backend: the one for where the app runs, unless one is given. */
+export async function startBackend(make: () => Promise<Backend> = forHere): Promise<Backend> {
+  current = await make();
   return current;
 }
 
