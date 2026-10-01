@@ -998,7 +998,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
   - `+C` lowers red relative to green and blue, and the same holds for M/green and Y/blue.
   - Steps add up and undo each other: `+n` then `−n` gives back the original output, bit for bit.
   - Auto levels are unchanged by any combination of steps (FR-LVL-06).
-  - The sign-inversion settings flip the direction and nothing else.
+  - The sign conventions (FR-LAB-05) flip what a key does and how a step reads, and never a render.
   - On B&W, C/M/Y steps don't change the output.
 
 ### Synthetic tests
@@ -1015,8 +1015,13 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### End-to-end tests
 
-- **Keyboard end-to-end test:** Playwright/WebDriver drives the Tauri app on a 36-frame fixture roll using **only key events**. It corrects frames, carries steps over, skips, accepts and exports, then checks the saved variant file and the exported files.
-- **Persistence:** kill the app in the middle of a session, reopen the roll, and check that the state matches the last autosave.
+- **Keyboard end-to-end test:** WebdriverIO drives the Tauri app on a 36-frame fixture roll (`fc-cli golden synth --frames 36`, with its flat-field) using **only key events**. It corrects frames, carries steps over (`=` and `Ctrl+Shift+Enter`), skips, accepts a frame and a strip, undoes and redoes, and opens the export dialog to check its counts. Then it checks the saved variant file (`variants/<id>.json`) against the expected states and steps. The roll is imported through the engine's own `import_scan`, because WebDriver can't drive the native folder picker. Exporting files, and checking them, join the test in M3.
+- **Persistence:** kill the app in the middle of a session, with one edit made after the last autosave, then relaunch it and check that the state matches the last autosave, and that the roll reopens where the cursor was.
+- **Latency:** the keyboard test also times a keypress to its tile on screen, against a threshold sized for CI's runners (750 ms p95). NFR-PERF-01's own measurements are in `docs/performance.md`.
+- **The driver:** WebdriverIO with `@wdio/tauri-service`, on the WebDriver server embedded in the app (`tauri-plugin-wdio-webdriver`), on all three platforms.
+  - It sends key events from JavaScript, with `code` and the modifiers, so they take the whole path: the dispatcher, the key map, Rust and the files. The one thing they skip is the native menu's handling of Cmd shortcuts, which the menu test covers.
+  - The embedded server, and a command that aborts the app for the persistence test, are in the app's `e2e` feature, which only test builds enable (`npm run app:build:e2e`). CI checks that release builds don't depend on them.
+- Playwright stays for the browser build on the mock: its keyboard tests and the prototype comparison.
 
 ### GPU preview parity
 
@@ -1028,14 +1033,14 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 ### Performance and CI
 
 - `criterion` benchmarks for tile render (NFR-PERF-01), detail render, import and export. CI fails on a regression of more than 10%.
-- CI matrix: macOS (arm64 and x64), Windows x64, Ubuntu LTS. It runs unit, synthetic and golden tests, plus the end-to-end suite on at least one OS.
+- CI matrix: macOS (arm64 and x64), Windows x64, Ubuntu LTS. It runs unit, synthetic and golden tests. The real-app end-to-end tests run on Ubuntu, under Xvfb, for every pull request, and on all three platforms for pushes to main.
 
 ## 13. Milestones
 
 | Milestone | Scope | Exit criteria |
 |---|---|---|
 | **M0: Pipeline** (done, [#4](https://github.com/DraxNoid/film-converter/pull/4)) | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
-| **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard end-to-end test passes. NFR-PERF-01/03/04 are met. M0 folders migrate to schema v2 without losing state. |
+| **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard and persistence end-to-end tests pass on the real app on all three platforms. NFR-PERF-01/03/04 are met (`docs/performance.md`). M0 folders migrate to schema v2 without losing state. |
 | **M2: Library, detail and lens** | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. The detail view, sliders, histogram, crop and rotate, the scan-setup library, perspective and k1, roll tools, the levels UI and GPU preview mode. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
 | **M3: Export and packaging** | Export queue, color spaces and ICC, filename templates, the export guard, signed builds for all three platforms | FR-EXP P0s are done. NFR-PLAT-01, NFR-DIST-01 and NFR-PERF-05 are met. |
 | **M4: Public beta** | Remapping, shortcut overlay polish, onboarding including the flat-field guide, docs, bug bash | All P0s are done and there are no open P0 bugs. The NFR-PERF-06 usability test has been run with at least 5 users. |
