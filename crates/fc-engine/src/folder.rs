@@ -56,6 +56,20 @@ pub fn scan(path: &Path, exclude: Option<&Path>) -> Result<FolderListing, Comman
     Ok(FolderListing { path: path.to_owned(), files: order.into_iter().map(|i| seen[i].name.clone()).collect(), camera, captured, flat_field })
 }
 
+/// The frames of an import from a summary of the same folder, in its
+/// order, `exclude` left out: `None` if the folder's RAW files have changed
+/// since, and it needs summing up again.
+pub fn frames_of(listing: &FolderListing, exclude: Option<&Path>) -> Option<Vec<String>> {
+    let now = folder::list_raw_files(&listing.path, None).ok()?;
+    let names: std::collections::HashSet<String> = now.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+    if names.len() != listing.files.len() || !listing.files.iter().all(|f| names.contains(f)) {
+        return None;
+    }
+    let kept = folder::list_raw_files(&listing.path, exclude).ok()?;
+    let kept: std::collections::HashSet<String> = kept.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+    Some(listing.files.iter().filter(|f| kept.contains(*f)).cloned().collect())
+}
+
 /// A file's metadata and, from its embedded thumbnail or else its RAW data
 /// at proxy size, whether it looks like a flat-field.
 fn look_at(path: &Path) -> Seen {

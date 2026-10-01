@@ -1,0 +1,144 @@
+//! M1's performance targets (§11, #16), measured on the engine with real
+//! RAW files: a roll of 36 copies of one RAW file.
+//!
+//! ```text
+//! cargo run --release -p fc-engine --example perf -- <RAW file> [frames]
+//! ```
+//!
+//! It times, from a cold preview cache:
+//! - the folder summary (each file's metadata and embedded thumbnail);
+//! - the 36 embedded previews the import shows at once (NFR-PERF-04);
+//! - the import: every frame read, the roll analysed and every tile
+//!   rendered (NFR-PERF-04);
+//! - 300 correction keypresses: from the command to the new tile's JPEG,
+//!   and to the detail's (NFR-PERF-01, -02);
+//! - the next strip's tiles (NFR-PERF-03).
+//!
+//! The webview's decode and paint come on top: the app's probe measures
+//! those end to end.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use fc_core::model::{FrameId, RollMeta, VariantId};
+use fc_core::LabControl;
+use fc_engine::{Dirs, Engine, Size};
+use fc_state::*;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let raw = PathBuf::from(args.get(1).expect("usage: perf <RAW file> [frames]"));
+    let n: u32 = args.get(2).map_or(36, |a| a.parse().expect("a number of frames"));
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&raw, &tmp.path().join("roll"), n);
+
+    let events: Arc<Mutex<Seen>> = Arc::default();
+    let sink = events.clone();
+    let engine = Engine::start(Dirs::under(&tmp.path().join("app")), move |b| {
+        let now = Instant::now();
+        sink.lock().unwrap().extend(b.events.into_iter().map(|e| (now, e)));
+    })
+    .unwrap();
+    let send = |c: Command| match engine.dispatch(c).unwrap().outcome {
+        Outcome::Ok(r) => r,
+        Outcome::Error(e) => panic!("{e:?}"),
+    };
+    let wait = |what: &str, done: &dyn Fn(&Seen) -> bool| {
+        let until = Instant::now() + Duration::from_secs(120);
+        while !done(&events.lock().unwrap()) {
+            assert!(Instant::now() < until, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+
+    println!("{} frames of {} ({} MB each)", n, raw.display(), std::fs::metadata(&raw).unwrap().len() / 1_000_000);
+
+    let t = Instant::now();
+    let Reply::Folder { listing } = send(Command::ScanFolder { path: folder.clone() }) else { panic!() };
+    println!("folder summary              {:>8.0} ms  ({} files, camera {:?})", ms(t.elapsed()), listing.files.len(), listing.camera);
+
+    let t0 = Instant::now();
+    let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
+    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: folder.clone(), target, setup: None, scan_date: None }) else { panic!() };
+    let frames: Vec<FrameId> = (1..=n).map(FrameId::for_index).collect();
+    // The import's grid asks for every embedded preview at once, a thread each.
+    let previews = engine.previews();
+    let skip = std::env::var_os("FC_PERF_NO_EMBEDDED").is_some();
+    let embedded: Vec<_> = frames
+        .iter()
+        .filter(|_| !skip)
+        .map(|f| {
+            let (p, s, f) = (previews.clone(), scan.clone(), f.clone());
+            std::thread::spawn(move || p.embedded(&s, &f, Duration::from_secs(5)).is_some())
+        })
+        .collect();
+    let shown = embedded.into_iter().map(|h| h.join().unwrap_or(false)).filter(|&ok| ok).count();
+    println!("embedded previews           {:>8.0} ms  ({shown} of {n} have one)", ms(t0.elapsed()));
+    wait("the frames read", &|ev| ev.iter().any(|(_, e)| matches!(e, Event::ImportProgress { done, total, .. } if done == total)));
+    println!("frames read                 {:>8.0} ms", ms(t0.elapsed()));
+    send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
+    wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
+    println!("import, analysis and tiles  {:>8.0} ms", ms(t0.elapsed()));
+
+    // Keypresses on frame 7, alternating up and down so the steps stay in range.
+    let frame = FrameId::for_index(7);
+    let key = (scan.clone(), VariantId::first(), frame.clone());
+    let mut tile = Vec::new();
+    let mut detail = Vec::new();
+    for i in 0..300 {
+        let direction = if i % 2 == 0 { Direction::Increase } else { Direction::Decrease };
+        let t = Instant::now();
+        events.lock().unwrap().clear();
+        send(Command::ApplyAction { frame: frame.clone(), action: Action::Step { control: LabControl::D, direction, coarse: false } });
+        let rev = events
+            .lock()
+            .unwrap()
+            .iter()
+            .find_map(|(_, e)| if let Event::FramesChanged { frames } = e { frames.first().map(|f| f.rev) } else { None })
+            .expect("the step changed the frame");
+        previews.frame(&key, Size::Tile, rev, false, Duration::from_secs(5)).expect("its tile");
+        tile.push(ms(t.elapsed()));
+        previews.frame(&key, Size::Detail, rev, false, Duration::from_secs(5)).expect("its detail");
+        detail.push(ms(t.elapsed()));
+    }
+    println!("keypress → tile JPEG        p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&tile, 50.0), pct(&tile, 95.0), pct(&tile, 100.0));
+    println!("keypress → detail JPEG      p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&detail, 50.0), pct(&detail, 95.0), pct(&detail, 100.0));
+
+    // The next strip's tiles, rendered at open: served from memory.
+    let t = Instant::now();
+    for f in &frames[6..12.min(frames.len())] {
+        let k = (scan.clone(), VariantId::first(), f.clone());
+        previews.frame(&k, Size::Tile, 0, false, Duration::from_secs(5)).expect("a tile");
+    }
+    println!("next strip's 6 tiles        {:>8.1} ms", ms(t.elapsed()));
+    engine.shutdown();
+}
+
+/// Every event so far, with when it came.
+type Seen = Vec<(Instant, Event)>;
+
+/// `n` copies of one RAW file, named as a camera names them.
+fn roll(raw: &Path, dir: &Path, n: u32) -> PathBuf {
+    std::fs::create_dir_all(dir).unwrap();
+    let ext = raw.extension().and_then(|e| e.to_str()).unwrap_or("raw");
+    for i in 1..=n {
+        std::fs::copy(raw, dir.join(format!("DSC_{i:04}.{ext}"))).unwrap();
+    }
+    dir.to_owned()
+}
+
+/// How many of these frames have been rendered since the analysis.
+fn rendered(events: &[(Instant, Event)], frames: &[FrameId]) -> usize {
+    frames.iter().filter(|f| events.iter().any(|(_, e)| matches!(e, Event::FrameRendered { frame, .. } if frame == *f))).count()
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+fn pct(values: &[f64], p: f64) -> f64 {
+    let mut v = values.to_vec();
+    v.sort_by(f64::total_cmp);
+    v[((p / 100.0) * (v.len() - 1) as f64).round() as usize]
+}
