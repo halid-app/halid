@@ -10,6 +10,7 @@ export const SCOPES = [
   'textInput',
   'button',
   'librarySearch',
+  'customStock',
   'stockPicker',
   'dateField',
   'palette',

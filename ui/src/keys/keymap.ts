@@ -87,6 +87,9 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('stockPicker', 'Down', 'stock.next'),
   bind('stockPicker', 'Enter', 'stock.pick'),
   bind('stockPicker', 'Esc', 'stock.close'),
+  // "+ Add custom stock": its form, inside the picker.
+  bind('customStock', 'Enter', 'stock.addCustom'),
+  bind('customStock', 'Esc', 'stock.cancelCustom'),
 
   bind('dateField', 'Left', 'date.move', { days: -1 }),
   bind('dateField', 'Right', 'date.move', { days: 1 }),
