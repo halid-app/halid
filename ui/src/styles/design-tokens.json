@@ -1,0 +1,85 @@
+{
+  "color": {
+    "bg": {
+      "app": "#0b0b0b",
+      "panel": "#111111",
+      "raised": "#141414",
+      "hover": "#1e1e1e",
+      "selected": "#2a2a2a",
+      "input": "#0f0f0f"
+    },
+    "line": { "subtle": "#1d1d1d", "default": "#2e2e2e", "strong": "#3a3a3a", "emphasis": "#6a6a68" },
+    "text": {
+      "primary": "#e6e6e3",
+      "secondary": "#a3a3a0",
+      "tertiary": "#8f8f8c",
+      "muted": "#72726f",
+      "faint": "#5a5a58",
+      "disabled": "#3a3a39"
+    },
+    "accent": { "default": "oklch(0.74 0.16 58)", "ink": "#1a0d00" },
+    "film": { "base": "#050505", "perforation": "#2b2b2b", "edgePrint": "oklch(0.60 0.09 60)" },
+    "surround": { "black": "#000000", "dark": "#262626", "mid": "#767676" },
+    "state": {
+      "auto": { "fg": "#8f8f8c", "bg": "transparent", "border": "#3a3a3a", "borderStyle": "solid" },
+      "corrected": { "fg": "#e6e6e3", "bg": "transparent", "border": "#7a7a78", "borderStyle": "solid" },
+      "accepted": { "fg": "#0b0b0b", "bg": "#d9d9d6", "border": "#d9d9d6", "borderStyle": "solid" },
+      "skipped": {
+        "fg": "#72726f",
+        "bg": "transparent",
+        "border": "#3a3a3a",
+        "borderStyle": "dashed",
+        "textDecoration": "line-through"
+      }
+    }
+  },
+  "font": {
+    "sans": "'IBM Plex Sans', system-ui, sans-serif",
+    "mono": "'IBM Plex Mono', ui-monospace, monospace",
+    "numeric": "tabular-nums"
+  },
+  "type": {
+    "readoutXL": { "family": "mono", "size": 44, "weight": 500, "lineHeight": 1 },
+    "readoutL": { "family": "mono", "size": 30, "weight": 500, "lineHeight": 1 },
+    "title": { "family": "sans", "size": 20, "weight": 500 },
+    "heading": { "family": "sans", "size": 15, "weight": 600 },
+    "body": { "family": "sans", "size": 13, "weight": 400 },
+    "small": { "family": "sans", "size": 12, "weight": 400 },
+    "label": { "family": "mono", "size": 10.5, "weight": 600, "letterSpacing": "0.16em", "transform": "uppercase" },
+    "badge": { "family": "mono", "size": 9.5, "weight": 600, "letterSpacing": "0.08em" },
+    "edgePrint": { "family": "mono", "size": 10, "weight": 500, "letterSpacing": "0.08em–0.14em" },
+    "keycap": { "family": "mono", "size": 10.5, "weight": 500 }
+  },
+  "space": { "1": 2, "2": 4, "3": 6, "4": 8, "5": 12, "6": 16, "7": 20, "8": 24, "9": 32, "10": 40 },
+  "radius": { "badge": 2, "control": 3, "dialog": 4 },
+  "size": {
+    "header": 44,
+    "topBar": 48,
+    "control": 28,
+    "controlL": 32,
+    "keycap": 18,
+    "deckA": 214,
+    "deckB": 246,
+    "hintLine": 32
+  },
+  "film": {
+    "formats": {
+      "35mm": { "perStrip": 6, "aspect": 1.5, "perforations": true, "perfsPerFrame": 8 },
+      "half": { "perStrip": 12, "aspect": 0.75, "perforations": true, "perfsPerFrame": 4 },
+      "645": { "perStrip": 4, "aspect": 0.74, "perforations": false },
+      "6x6": { "perStrip": 3, "aspect": 1, "perforations": false },
+      "6x7": { "perStrip": 3, "aspect": 1.24, "perforations": false },
+      "6x9": { "perStrip": 2, "aspect": 1.5, "perforations": false }
+    },
+    "frameGapRatio": { "35mm": 0.08, "120": 0.1 },
+    "edgeBand": { "top": 18, "bottom": 22 },
+    "perforationBand": 16
+  },
+  "rules": [
+    "Accent never touches a photo: no orange borders, glows or fills around or behind a frame.",
+    "Active frame is marked in the edge print (▲ + frame number in accent), never with a frame border.",
+    "States are always text: AUTO, CORRECTED, ACCEPTED, SKIPPED.",
+    "Non-zero step values use accent; zero uses text.primary (large) or #8a8a87 (small); inactive B&W channels use text.disabled.",
+    "Histograms are neutral grey per channel (parade or stacked) — no RGB hues."
+  ]
+}

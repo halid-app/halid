@@ -1,0 +1,114 @@
+import type { MouseEvent } from 'react';
+import { calendarGrid, formatDay, isSameDay, monthTitle } from '../../domain/dates';
+import { cn } from '../../lib/cn';
+import type { DatePickerState } from '../../store/app';
+import { useApp } from '../../store/app';
+
+interface DatePickerProps {
+  dp: DatePickerState;
+  from: Date | null;
+  to: Date | null;
+  single: boolean;
+}
+
+const today = () => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+};
+
+/**
+ * A 268px Monday-first calendar under the date field. Focus stays in the
+ * text field (typing a date still works), so every control acts on
+ * mousedown and prevents the blur.
+ */
+export function DatePicker({ dp, from, to, single }: DatePickerProps) {
+  const { dpMove, dpPick, dpSet } = useApp.getState();
+  const now = today();
+  const hold = (fn: () => void) => (e: MouseEvent) => {
+    e.preventDefault();
+    fn();
+  };
+  const picking = single
+    ? 'SHOT ON'
+    : dp.field === 'from'
+      ? 'PICK START DATE'
+      : `PICK END DATE${from ? ` · FROM ${formatDay(from).toUpperCase()}` : ''}`;
+
+  return (
+    <div
+      data-component="DatePicker"
+      onMouseDown={(e) => e.preventDefault()}
+      className="absolute top-[38px] left-0 z-35 flex w-[268px] flex-col gap-2 rounded-control border border-line-popover bg-raised px-2.5 pt-2.5 pb-2 shadow-[0_12px_32px_rgba(0,0,0,.6)]"
+    >
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          aria-label="Previous month"
+          onMouseDown={hold(() => dpMove(0, -1))}
+          className="h-6 w-[26px] rounded-control border border-line text-fg-secondary hover:text-fg"
+        >
+          ‹
+        </button>
+        <span className="flex-1 text-center text-[12.5px] font-medium">{monthTitle(dp.month)}</span>
+        <button
+          type="button"
+          aria-label="Next month"
+          onMouseDown={hold(() => dpMove(0, 1))}
+          className="h-6 w-[26px] rounded-control border border-line text-fg-secondary hover:text-fg"
+        >
+          ›
+        </button>
+      </div>
+      <div className="font-mono text-badge font-semibold tracking-[.08em] text-fg-muted">{picking}</div>
+      <div className="grid grid-cols-7 gap-0.5">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (
+          <span
+            key={i}
+            className="flex h-[18px] items-center justify-center font-mono text-badge font-medium text-fg-faint"
+          >
+            {l}
+          </span>
+        ))}
+        {calendarGrid(dp.month).map(({ date, inMonth }) => {
+          const selected = (!!from && isSameDay(date, from)) || (!!to && isSameDay(date, to));
+          const inRange = !!from && !!to && date > from && date < to;
+          const cursor = isSameDay(date, dp.hi);
+          return (
+            <button
+              key={date.getTime()}
+              type="button"
+              onMouseDown={hold(() => dpPick(date))}
+              className={cn(
+                'h-[30px] rounded-[2px] border-0 font-mono text-small tabular-nums underline-offset-3 outline-1 -outline-offset-1 hover:outline-line-emphasis',
+                selected ? 'bg-highlight font-semibold text-app' : inRange ? 'bg-line-page' : 'bg-transparent',
+                !selected && (inMonth ? (date > now ? 'text-fg-faint' : 'text-fg') : 'text-out-of-month'),
+                cursor ? 'outline-accent' : 'outline-transparent',
+                isSameDay(date, now) && !selected && 'underline',
+              )}
+            >
+              {date.getDate()}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-2.5 border-t border-line-card pt-1">
+        <button
+          type="button"
+          onMouseDown={hold(() => dpPick(now))}
+          className="h-[22px] px-2 text-[11.5px] text-fg-secondary hover:text-fg"
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          onMouseDown={hold(() => dpSet(dp.t, dp.field, ''))}
+          className="h-[22px] px-2 text-[11.5px] text-fg-secondary hover:text-fg"
+        >
+          Clear
+        </button>
+        <div className="flex-1" />
+        <span className="font-mono text-[10px] text-fg-faint">arrows day · PgUp/Dn month · ↵</span>
+      </div>
+    </div>
+  );
+}

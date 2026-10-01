@@ -1,0 +1,157 @@
+// Key chords: parsing the keymap's notation, matching KeyboardEvents, and
+// formatting for display. Chords match the physical key (`KeyboardEvent.code`,
+// SPEC FR-KEY-01), so the same keys work on QWERTY, AZERTY and QWERTZ.
+
+export interface Chord {
+  /** `KeyboardEvent.code`, e.g. "KeyQ", "Enter", "BracketLeft". */
+  code: string;
+  /** Ctrl, or Cmd on macOS. */
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  /** Printed in lower case, as written in the key map: vi-style keys such as `h j k l`, `gg`. */
+  lower?: true;
+}
+
+/** A binding's keys: one chord, or a sequence such as `g g`. */
+export type KeySequence = readonly Chord[];
+
+export type Modifier = 'Ctrl' | 'Shift' | 'Alt';
+
+const MODIFIER_CAPS: Record<Modifier, string> = { Ctrl: 'Ctrl', Alt: 'Alt', Shift: '⇧' };
+
+const NAMED: Record<string, string> = {
+  Enter: 'Enter',
+  Space: 'Space',
+  Esc: 'Escape',
+  Escape: 'Escape',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  Tab: 'Tab',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PageUp',
+  PageDown: 'PageDown',
+  Up: 'ArrowUp',
+  Down: 'ArrowDown',
+  Left: 'ArrowLeft',
+  Right: 'ArrowRight',
+  '[': 'BracketLeft',
+  ']': 'BracketRight',
+  '\\': 'Backslash',
+  '=': 'Equal',
+  '-': 'Minus',
+  '/': 'Slash',
+  ';': 'Semicolon',
+};
+
+/** Shifted symbols, written as the symbol (US positions): ":" is Shift+;. */
+const SHIFTED: Record<string, string> = { ':': 'Semicolon', '?': 'Slash' };
+
+function parseChord(text: string): Chord {
+  const parts = text.split('+');
+  const key = parts.pop()!;
+  const mods = new Set(parts);
+  for (const m of mods) if (!(m in MODIFIER_CAPS)) throw new Error(`Unknown modifier "${m}" in "${text}"`);
+  let code: string;
+  let shift = mods.has('Shift');
+  if (SHIFTED[key]) {
+    code = SHIFTED[key];
+    shift = true;
+  } else if (/^[A-Za-z]$/.test(key)) {
+    code = `Key${key.toUpperCase()}`;
+    if (key !== key.toUpperCase()) return { code, ctrl: mods.has('Ctrl'), shift, alt: mods.has('Alt'), lower: true };
+  } else if (/^[0-9]$/.test(key)) code = `Digit${key}`;
+  else if (NAMED[key]) code = NAMED[key];
+  else throw new Error(`Unknown key "${key}" in "${text}"`);
+  return { code, ctrl: mods.has('Ctrl'), shift, alt: mods.has('Alt') };
+}
+
+/**
+ * Parse keymap notation: "Q", "Shift+Enter", "Ctrl+[", "?", or a sequence
+ * "g g". A letter matches either case; how it is written is how it prints.
+ */
+export const parseKeys = (text: string): KeySequence => text.trim().split(/\s+/).map(parseChord);
+
+const MODIFIER_CODES = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
+
+/** The chord a keydown or keyup event represents; null for a bare modifier. */
+export function chordFromEvent(e: KeyboardEvent): Chord | null {
+  if (!e.code || MODIFIER_CODES.test(e.code)) return null;
+  return { code: e.code, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey, alt: e.altKey };
+}
+
+export const sameChord = (a: Chord, b: Chord) =>
+  a.code === b.code && a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt;
+
+// ---- display ----------------------------------------------------------------
+
+const GLYPHS: Record<string, string> = {
+  Enter: '↵',
+  Backspace: '⌫',
+  Escape: 'Esc',
+  Space: 'Space',
+  Delete: 'Del',
+  Tab: 'Tab',
+  Home: 'Home',
+  End: 'End',
+  PageUp: 'PgUp',
+  PageDown: 'PgDn',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Equal: '=',
+  Minus: '−',
+  Slash: '/',
+  Semicolon: ';',
+};
+const SHIFTED_GLYPHS: Record<string, string> = { Semicolon: ':', Slash: '?' };
+
+/** A modifier on its own, e.g. "⇧" for "hold Shift for ×4". */
+export const modifierCap = (m: Modifier) => MODIFIER_CAPS[m];
+
+/** Is this chord a plain letter (a vi-style key), rather than a named key? */
+export const isLetter = (c: Chord) => c.code.startsWith('Key') && !c.ctrl && !c.alt;
+
+/** Key caps for one chord, e.g. ["Ctrl", "⇧", "↵"], ["?"], ["G"]. */
+export function chordCaps(c: Chord): string[] {
+  const letter = /^Key([A-Z])$/.exec(c.code)?.[1];
+  const digit = /^Digit(\d)$/.exec(c.code)?.[1];
+  let key: string;
+  let shift = c.shift;
+  if (letter) {
+    key = c.lower && isLetter(c) && !shift ? letter.toLowerCase() : letter;
+    shift = false;
+  } else if (shift && SHIFTED_GLYPHS[c.code]) {
+    key = SHIFTED_GLYPHS[c.code];
+    shift = false;
+  } else key = digit ?? GLYPHS[c.code] ?? c.code;
+  const mods: Modifier[] = [
+    ...(c.ctrl ? (['Ctrl'] as const) : []),
+    ...(c.alt ? (['Alt'] as const) : []),
+    ...(shift ? (['Shift'] as const) : []),
+  ];
+  return [...mods.map(modifierCap), key];
+}
+
+const isWord = (cap: string) => cap.length > 1;
+
+/** One chord as text: "Ctrl I", "⇧↵", "⇧ Tab" (a symbol hugs ⇧; words get a space). */
+export function formatChord(c: Chord): string {
+  const caps = chordCaps(c);
+  return caps.reduce(
+    (out, cap, i) => (i === 0 ? cap : out + (caps[i - 1] === '⇧' && !isWord(cap) ? '' : ' ') + cap),
+    '',
+  );
+}
+
+/** A sequence as text: letters run together ("gg"), anything else is spaced. */
+export const formatKeys = (seq: KeySequence) =>
+  seq.every((c) => isLetter(c)) ? seq.map(formatChord).join('') : seq.map(formatChord).join(' ');
+
+/** Key caps for a whole sequence ("g g" → ["g", "g"]). */
+export const keyCaps = (seq: KeySequence) => seq.flatMap(chordCaps);

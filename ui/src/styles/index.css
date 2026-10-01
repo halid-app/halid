@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+/*
+ * Greys the v3 prototype uses that are not in design-tokens.json, named by
+ * role so components never need raw hex values. Keep this list short: a new
+ * colour belongs in the design tokens first.
+ */
+@theme {
+  --color-fg-soft: #cfcfcc; /* unselected roll names, sheet rows */
+  --color-cap: #c9c9c6; /* key-cap glyphs (not `keycap`: that name is a type size) */
+  --color-step-zero: #8a8a87; /* a zero step in a small readout */
+  --color-highlight: #d9d9d6; /* active-frame outline, ACCEPTED fill, picked dates */
+  --color-inactive: #333332; /* B&W C/M/Y in the large readout */
+  --color-cap-inactive: #454544;
+  --color-out-of-month: #3f3f3d;
+  --color-tick-auto: #4a4a48; /* roll navigator: AUTO tick */
+  --color-well: #101010; /* histogram wells, offline banner */
+  --color-well-line: #1f1f1f;
+  --color-row-hover: #161616;
+  --color-row-selected: #171717;
+  --color-press: #1a1a1a; /* button hover, active caption cell */
+  --color-toast: #181818;
+  --color-line-card: #242424;
+  --color-line-page: #262626;
+  --color-line-popover: #343434;
+  --color-line-sheet: #222222;
+  --color-perforation-empty: #1e1e1e;
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+}
+
+@layer base {
+  /* Tailwind's preflight sets line-height: 1.5; the design uses the browser default. */
+  html,
+  :host {
+    line-height: normal;
+  }
+  html,
+  body {
+    margin: 0;
+    background: var(--color-app);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  a {
+    color: var(--color-fg);
+  }
+  a:hover {
+    color: var(--color-accent);
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-page);
+    border: 3px solid var(--color-app);
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  input[type='range'] {
+    accent-color: var(--color-fg-secondary);
+  }
+  button {
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button:focus-visible,
+  select:focus-visible,
+  input[type='range']:focus-visible {
+    outline: 1px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  img {
+    max-width: none;
+  }
+}

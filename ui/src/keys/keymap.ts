@@ -1,0 +1,200 @@
+// The Letters key map (SPEC §7.2, §7.4): every key binding in the app, as data.
+// A binding maps keys, within a scope, to a command. Hints, the shortcut
+// sheet, key caps and button labels are all derived from this table, so
+// changing a key here changes it everywhere. Order matters only for
+// display: the first binding of a command is its primary key. Letters match
+// either case and print as written: vi-style motions in lower case (`j k`).
+import { DETAIL_TABS } from '../domain/types';
+import type { ArgsTuple, CommandId } from '../commands';
+import { parseKeys, type KeySequence, type Modifier } from './chord';
+import type { Scope } from './scopes';
+
+export interface Binding {
+  scope: Scope;
+  keys: KeySequence;
+  command: CommandId;
+  args?: unknown;
+  /** Shown in hints and the shortcut sheet. Alternates and modifier variants are not. */
+  hint: boolean;
+}
+
+const bind = <C extends CommandId>(scope: Scope, keys: string, command: C, ...args: ArgsTuple<C>): Binding => ({
+  scope,
+  keys: parseKeys(keys),
+  command,
+  args: args[0],
+  hint: true,
+});
+
+/** Held with a correction key: ×4 steps (SPEC §5.2). */
+export const COARSE: Modifier = 'Shift';
+
+/** A working alternate that isn't advertised (PageUp for ↑, Shift+Q for ×4 …). */
+const quiet = (b: Binding): Binding => ({ ...b, hint: false });
+
+/** The correction block: + on the top row, − on the home row (SPEC §7.2). */
+const CORRECTION_ROWS = [
+  ['density', 'Q', 'A'],
+  ['cyan', 'W', 'S'],
+  ['magenta', 'E', 'D'],
+  ['yellow', 'R', 'F'],
+  ['contrast', 'T', 'G'],
+] as const;
+
+const corrections = (): Binding[] =>
+  CORRECTION_ROWS.flatMap(([name, up, down]) => [
+    bind('edit', up, `lab.${name}.increase`),
+    bind('edit', down, `lab.${name}.decrease`),
+    quiet(bind('edit', `${COARSE}+${up}`, `lab.${name}.increase`, { coarse: true })),
+    quiet(bind('edit', `${COARSE}+${down}`, `lab.${name}.decrease`, { coarse: true })),
+  ]);
+
+/** In Review the same keys don't edit: they say where editing happens. */
+const correctionsInReview = (): Binding[] =>
+  CORRECTION_ROWS.flatMap(([, up, down]) =>
+    [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`].map((k) => quiet(bind('review', k, 'review.pointToEdit'))),
+  );
+
+export const LETTERS: readonly Binding[] = [
+  // ---- focused controls ------------------------------------------------------
+  bind('textInput', 'Esc', 'focus.blur'),
+  bind('button', 'Enter', 'native.activate'),
+  bind('button', 'Space', 'native.activate'),
+
+  // Esc is the text field's own; ↵ and ↓ also leave the search for the results.
+  bind('librarySearch', 'Enter', 'focus.blur'),
+  bind('librarySearch', 'Down', 'focus.blur'),
+
+  bind('stockPicker', 'Up', 'stock.previous'),
+  bind('stockPicker', 'Down', 'stock.next'),
+  bind('stockPicker', 'Enter', 'stock.pick'),
+  bind('stockPicker', 'Esc', 'stock.close'),
+
+  bind('dateField', 'Left', 'date.move', { days: -1 }),
+  bind('dateField', 'Right', 'date.move', { days: 1 }),
+  bind('dateField', 'Up', 'date.move', { days: -7 }),
+  bind('dateField', 'Down', 'date.move', { days: 7 }),
+  bind('dateField', 'PageUp', 'date.move', { months: -1 }),
+  bind('dateField', 'PageDown', 'date.move', { months: 1 }),
+  bind('dateField', 'Enter', 'date.pick'),
+  bind('dateField', 'Esc', 'date.close'),
+  bind('dateField', 'Tab', 'date.leave'),
+
+  bind('palette', 'Ctrl+J', 'palette.next'),
+  bind('palette', 'Ctrl+N', 'palette.next'),
+  bind('palette', 'Down', 'palette.next'),
+  bind('palette', 'Ctrl+K', 'palette.previous'),
+  bind('palette', 'Ctrl+P', 'palette.previous'),
+  bind('palette', 'Up', 'palette.previous'),
+  bind('palette', 'Enter', 'palette.run'),
+  bind('palette', 'Esc', 'palette.close'),
+
+  // ---- dialogs and the sleeve page ---------------------------------------------
+  bind('dialog', 'Esc', 'dialog.close'),
+  bind('dialog.export', 'Enter', 'export.accepted'),
+  bind('dialog.export', 'A', 'export.all'),
+  bind('dialog.remove', 'Enter', 'remove.confirm'),
+  bind('dialog.delVar', 'Enter', 'variant.deleteConfirm'),
+
+  bind('sleeve', 'Enter', 'sleeve.openScan'),
+  bind('sleeve', 'E', 'sleeve.openRoll'),
+  bind('sleeve', 'Left', 'sleeve.previous'),
+  bind('sleeve', 'Right', 'sleeve.next'),
+  bind('sleeve', 'h', 'sleeve.previous'),
+  bind('sleeve', 'l', 'sleeve.next'),
+  quiet(bind('sleeve', 'k', 'sleeve.previous')),
+  quiet(bind('sleeve', 'j', 'sleeve.next')),
+  bind('sleeve', 'Esc', 'sleeve.close'),
+
+  // ---- library -----------------------------------------------------------------
+  bind('library', '/', 'library.search'),
+  bind('library', 'Ctrl+F', 'library.search'),
+  bind('library', 'j', 'library.down'),
+  bind('library', 'k', 'library.up'),
+  bind('library', 'Down', 'library.down'),
+  bind('library', 'Up', 'library.up'),
+  bind('library', 'h', 'library.left'),
+  bind('library', 'l', 'library.right'),
+  bind('library', 'Left', 'library.left'),
+  bind('library', 'Right', 'library.right'),
+  bind('library', 'g g', 'library.first'),
+  bind('library', 'Shift+G', 'library.last'),
+  bind('library', 'Enter', 'library.openRoll'),
+  bind('library', 'o', 'library.openScan'),
+  bind('library', 'Space', 'library.openSleeve'),
+  bind('library', 'V', 'library.toggleView'),
+
+  // ---- roll page -----------------------------------------------------------------
+  bind('roll', 'Up', 'roll.up'),
+  bind('roll', 'Down', 'roll.down'),
+  bind('roll', 'j', 'roll.down'),
+  bind('roll', 'k', 'roll.up'),
+  bind('roll', 'Enter', 'roll.openVariant'),
+  quiet(bind('roll', 'o', 'roll.openVariant')),
+  bind('roll', 'P', 'roll.setPick'),
+  bind('roll', 'i', 'roll.editFields'),
+  quiet(bind('roll', 'E', 'roll.editFields')),
+  bind('roll', 'Ctrl+D', 'roll.newVariant'),
+  bind('roll', 'Backspace', 'roll.deleteVariant'),
+  quiet(bind('roll', 'Delete', 'roll.deleteVariant')),
+  bind('roll', 'Ctrl+I', 'roll.newScan'),
+
+  // ---- import ----------------------------------------------------------------------
+  bind('import', 'Enter', 'import.next'),
+  bind('import', 'Backspace', 'import.back'),
+  bind('import', 'Up', 'import.choosePrevious'),
+  bind('import', 'Down', 'import.chooseNext'),
+  bind('import', 'j', 'import.chooseNext'),
+  bind('import', 'k', 'import.choosePrevious'),
+
+  // ---- Review and Edit ---------------------------------------------------------------
+  bind('scan', 'Left', 'frame.previous'),
+  bind('scan', 'Right', 'frame.next'),
+  bind('scan', 'Home', 'frame.first'),
+  bind('scan', 'End', 'frame.last'),
+  bind('scan', 'Enter', 'frame.accept'),
+  bind('scan', 'Space', 'frame.toggleAccept'),
+  bind('scan', 'Ctrl+Shift+Enter', 'frame.applyToRemaining'),
+  bind('scan', 'X', 'frame.skip'),
+  bind('scan', '=', 'frame.copyPrevious'),
+  bind('scan', 'Backspace', 'frame.reset'),
+  bind('scan', 'Z', 'view.toggleEdit'),
+  bind('scan', 'B', 'view.cycleSurround'),
+  bind('scan', '\\', 'view.before'),
+
+  bind('review', 'h', 'frame.previous'),
+  bind('review', 'l', 'frame.next'),
+  bind('review', 'Up', 'strip.previous'),
+  bind('review', 'Down', 'strip.next'),
+  bind('review', 'j', 'strip.next'),
+  bind('review', 'k', 'strip.previous'),
+  quiet(bind('review', 'PageUp', 'strip.previous')),
+  quiet(bind('review', 'PageDown', 'strip.next')),
+  bind('review', 'Shift+Enter', 'strip.accept'),
+  bind('review', 'V', 'review.cycleLayout'),
+  ...correctionsInReview(),
+
+  ...corrections(),
+  quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
+  ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
+  bind('edit', 'J', 'edit.toggleClipping'),
+  bind('edit', '[', 'edit.rotateLeft'),
+  bind('edit', ']', 'edit.rotateRight'),
+  bind('edit', 'H', 'edit.flip'),
+
+  // ---- everywhere --------------------------------------------------------------------
+  bind('global', ':', 'palette.open'),
+  bind('global', 'Ctrl+K', 'palette.open'),
+  bind('global', '?', 'shortcuts.toggle'),
+  bind('global', 'Esc', 'nav.back'),
+  bind('global', 'Ctrl+[', 'nav.up'),
+  bind('global', 'Ctrl+L', 'nav.library'),
+  bind('global', 'Ctrl+E', 'export.open'),
+  bind('global', 'Ctrl+I', 'import.open'),
+  bind('global', 'Ctrl+Z', 'edit.undo'),
+  bind('global', 'Tab', 'focus.next'),
+  bind('global', 'Shift+Tab', 'focus.previous'),
+];
+
+/** The active key map. Presets (Numpad, FR-KEY-02) and remapping (FR-KEY-06) replace this table. */
+export const KEYMAP: readonly Binding[] = LETTERS;
