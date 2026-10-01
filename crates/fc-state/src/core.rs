@@ -9,10 +9,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use fc_core::model::{
-    BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary,
-    SetupsFile, Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
+    BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile,
+    ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
 };
-use fc_core::LabConfig;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Context};
@@ -20,14 +19,6 @@ use crate::contract::*;
 use crate::history::History;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
-
-/// The user's preferences that change what actions do (FR-LAB-04, -05).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase", default)]
-pub struct Preferences {
-    pub lab: LabConfig,
-}
 
 /// What the core starts from: the files the shell read at start-up.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -254,6 +245,10 @@ impl Core {
                 self.remember_stock(&stock, tx);
                 Ok(Reply::Stock { stock })
             }
+            Command::SetPreferences { preferences } => {
+                self.set_preferences(preferences, tx);
+                Ok(Reply::Done)
+            }
             Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
             Command::CheckScan { .. } => Err(CommandError::ShellCommand { command: "checkScan".into() }),
             Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
@@ -327,6 +322,7 @@ impl Core {
             custom_stocks: self.custom_stocks.clone(),
             setups: self.setups.clone(),
         });
+        tx.events.push(Event::Preferences { preferences: self.prefs });
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
@@ -374,6 +370,36 @@ impl Core {
             self.sync_roll_copy(&scan, tx);
         }
         Ok(Reply::Done)
+    }
+
+    /// New preferences (FR-DATA-06). New step sizes change every render
+    /// (FR-LAB-04): the loaded scans' frames are rendered again, and their
+    /// thumbnails named by their new looks. A new convention or key preset
+    /// changes no render.
+    fn set_preferences(&mut self, preferences: Preferences, tx: &mut Tx) {
+        if preferences == self.prefs {
+            return;
+        }
+        let renders = preferences.lab != self.prefs.lab;
+        let reads = preferences.steps != self.prefs.steps;
+        self.prefs = preferences;
+        tx.dirty.insert(DocRef::Preferences);
+        tx.events.push(Event::Preferences { preferences });
+        // The open frames' readouts, in the new convention.
+        if reads && !renders {
+            if let Some(snapshot) = self.scan_snapshot() {
+                tx.events.push(Event::FramesChanged { frames: snapshot.frames });
+            }
+        }
+        if renders {
+            let loaded: Vec<(ScanId, Vec<VariantId>)> = self.docs.iter().map(|(s, d)| (s.clone(), d.variants.iter().map(|v| v.meta.id.clone()).collect())).collect();
+            for (scan, variants) in loaded {
+                for variant in variants {
+                    self.render_all(&scan, &variant, tx);
+                }
+                self.refresh_summary(&scan, tx);
+            }
+        }
     }
 
     /// Custom stocks are saved for reuse (FR-LIB-03).
@@ -633,7 +659,7 @@ impl Core {
         let order: Vec<&FrameId> = docs.file.scan.frame_ids().collect();
         let at = order.iter().position(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
         let frames: Vec<&FrameEdit> = order.iter().map(|id| v.frame(id).expect("conformed")).collect();
-        let ctx = Context { film: v.meta.film_type, lab: self.prefs.lab, frames_per_strip: docs.file.roll.format.frames_per_strip() };
+        let ctx = Context { film: v.meta.film_type, steps: self.prefs.steps, frames_per_strip: docs.file.roll.format.frames_per_strip() };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
         let source = (frame.clone(), frames[at].clone());
         let (scan, variant) = (scan.clone(), variant.clone());
@@ -716,6 +742,7 @@ impl Core {
             id: f.id.clone(),
             index: f.index,
             file: f.file.clone(),
+            steps: self.prefs.steps.read(edit.lab),
             edit,
             rev,
             can_undo: history.is_some_and(|h| h.can_undo(frame)),
@@ -1052,6 +1079,7 @@ impl Core {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
+            DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: CONFIG_SCHEMA_VERSION, preferences: self.prefs } },
             DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: self.docs.get(scan)?.file.clone() },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,

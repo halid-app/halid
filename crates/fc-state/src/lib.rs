@@ -22,4 +22,5 @@ pub mod names;
 pub mod query;
 
 pub use contract::*;
-pub use core::{Core, Init, Preferences};
+pub use core::{Core, Init};
+pub use fc_core::model::{KeyPreset, Preferences};
