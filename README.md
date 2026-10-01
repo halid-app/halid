@@ -99,8 +99,13 @@ cargo test --workspace                           # unit, synthetic, CLI and gold
 cargo run --release -p fc-cli -- golden check    # golden cases (see tests/golden/README.md)
 FC_RAW_SAMPLES=<dir> cargo test --release -p fc-raw --test decode real_samples -- --nocapture
 cargo bench -p fc-core --bench pipeline          # tile/detail/24 MP stages 6-10
+cargo bench -p fc-engine --bench preview         # a keypress's tile and detail, an import
 FC_BENCH_RAW=<24MP raw> cargo bench -p fc-cli --bench export
+cargo run --release -p fc-engine --example perf -- <24MP raw>   # M1's targets on a 36-frame roll
 ```
+
+[docs/performance.md](docs/performance.md) has M1's measurements against
+SPEC §11.
 
 ## License
 
