@@ -48,8 +48,9 @@ export function histogramData(stats: RenderStats): HistogramData {
   };
 }
 
-/** Before a frame's first render: flat, balanced. */
+/** Before a frame's first render: empty wells, and no verdict. */
 export const EMPTY_HISTOGRAM: HistogramData = { channels: [], lo: 0, hi: 0, ev: 0 };
+export const NOT_RENDERED: Assessment = { word: 'Not rendered yet', text: 'Not rendered yet', sub: '', warn: false };
 
 const CLIP = 0.03;
 const EV_LIMIT = 0.7;
