@@ -7,6 +7,7 @@ use crate::model::FilmType;
 /// Integer step offsets from the auto result. Step 0 means "as
 /// auto-corrected".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct LabCorrection {
     pub d: i32,
     pub c: i32,
@@ -16,7 +17,9 @@ pub struct LabCorrection {
 }
 
 /// One of the five Lab-mode controls.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
 pub enum LabControl {
     D,
     C,
@@ -55,6 +58,7 @@ impl LabControl {
 /// Step sizes and sign conventions. These are user preferences (settings,
 /// FR-DATA-06), not per-roll state.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct LabConfig {
     /// Density per D step, `s_D` (default 0.05 ≈ ⅙ stop of print exposure).

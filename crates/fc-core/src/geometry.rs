@@ -23,6 +23,7 @@ use crate::image::{Image, Mask, RgbImage};
 
 /// Per-frame geometry, as stored in a variant file (§9.6).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Geometry {
     /// Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.

@@ -10,6 +10,7 @@ use super::FilmType;
 
 /// How a stock is developed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Process {
     C41,
@@ -50,12 +51,14 @@ impl Process {
 /// A roll's stock: a copy of a catalog entry or a custom stock, so a scan
 /// folder still describes itself in another library (§9.6).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Stock {
     /// A catalog ID (`kodak-portra-400`), or `custom-` and a slug of the name.
     pub id: String,
     pub name: String,
     pub process: Process,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub iso: Option<u32>,
 }
 
@@ -76,6 +79,7 @@ impl Stock {
 
 /// An entry in the built-in catalog.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CatalogStock {
     pub id: String,
     pub manufacturer: String,

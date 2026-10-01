@@ -1,0 +1,23 @@
+[package]
+name = "fc-state"
+description = "film-converter's rules as a pure state machine: library operations, Lab-mode actions, undo, the library query"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[features]
+# Derive the TypeScript contract (ui/src/backend/contract.gen.ts).
+ts = ["dep:ts-rs", "fc-core/ts"]
+
+[dependencies]
+fc-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unicode-normalization = "0.1"
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

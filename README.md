@@ -13,6 +13,8 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 | `crates/fc-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
 | `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution. |
 | `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations. |
+| `crates/fc-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
+| `crates/fc-wasm` | `fc-state` compiled to WebAssembly, for the UI's mock backend. |
 | `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
 | `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). For now the UI runs on its mock data. |
 

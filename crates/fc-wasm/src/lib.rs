@@ -1,0 +1,174 @@
+//! `fc-state` compiled to WebAssembly, for the UI's mock backend (#12): the
+//! browser build, its tests and the prototype comparison run the same rules
+//! as the app.
+//!
+//! The interface is plain `wasm32-unknown-unknown` exports, JSON in and JSON
+//! out, so no binding generator is needed:
+//!
+//! * `alloc(len) -> ptr` and `dealloc(ptr, len)`: a buffer for an input.
+//! * `init(ptr, len)`: start a core from `{ "init": Init, "idSeed": n }`.
+//!   IDs then count up from `idSeed`, so the mock's IDs are deterministic.
+//! * `handle(ptr, len)`: one `Input`; the result is its `Output`.
+//! * `needs(ptr, len)`: a `Command`; the result is the scans to load first.
+//! * `output_ptr()` and `output_len()`: the last result, valid until the
+//!   next call.
+//!
+//! Every result is `{ "ok": ... }` or `{ "error": "..." }`.
+//!
+//! Build: `cargo build -p fc-wasm --target wasm32-unknown-unknown --profile wasm`.
+
+use std::cell::RefCell;
+
+use fc_core::model::CountingIds;
+use fc_state::{Command, Core, Init, Input};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+thread_local! {
+    static CORE: RefCell<Option<Core>> = const { RefCell::new(None) };
+    static OUTPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Start {
+    init: Init,
+    #[serde(default)]
+    id_seed: u64,
+}
+
+fn reply(result: Result<Value, String>) -> Vec<u8> {
+    let value = match result {
+        Ok(v) => json!({ "ok": v }),
+        Err(e) => json!({ "error": e }),
+    };
+    serde_json::to_vec(&value).expect("a JSON value serialises")
+}
+
+fn with_core<T>(f: impl FnOnce(&mut Core) -> Result<T, String>) -> Result<T, String> {
+    CORE.with(|c| match c.borrow_mut().as_mut() {
+        Some(core) => f(core),
+        None => Err("call init first".into()),
+    })
+}
+
+/// Start (or restart) the core.
+pub fn init_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<Start>(input).map_err(|e| e.to_string()).map(|s| {
+        CORE.with(|c| *c.borrow_mut() = Some(Core::new(s.init, Box::new(CountingIds(s.id_seed)))));
+        Value::Null
+    }))
+}
+
+/// One input to the core.
+pub fn handle_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<Input>(input).map_err(|e| e.to_string()).and_then(|i| {
+        with_core(|core| serde_json::to_value(core.handle(i)).map_err(|e| e.to_string()))
+    }))
+}
+
+/// The scans a command needs loaded first.
+pub fn needs_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<Command>(input).map_err(|e| e.to_string()).and_then(|c| {
+        with_core(|core| {
+            let needs: Vec<Value> = core.needs(&c).into_iter().map(|(scan, folder)| json!({ "scan": scan, "folder": folder })).collect();
+            Ok(Value::Array(needs))
+        })
+    }))
+}
+
+fn set_output(bytes: Vec<u8>) {
+    OUTPUT.with(|o| *o.borrow_mut() = bytes);
+}
+
+/// # Safety
+/// Returns a buffer of `len` bytes, to be freed with [`dealloc`].
+#[no_mangle]
+pub extern "C" fn alloc(len: usize) -> *mut u8 {
+    let mut buf = Vec::<u8>::with_capacity(len);
+    let ptr = buf.as_mut_ptr();
+    std::mem::forget(buf);
+    ptr
+}
+
+/// # Safety
+/// `ptr` and `len` must come from one call to [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn dealloc(ptr: *mut u8, len: usize) {
+    // SAFETY: the caller passes back exactly what `alloc` returned.
+    drop(unsafe { Vec::from_raw_parts(ptr, 0, len) });
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+unsafe fn input<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
+    // SAFETY: guaranteed by the callers' contract.
+    unsafe { std::slice::from_raw_parts(ptr, len) }
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn init(ptr: *const u8, len: usize) {
+    set_output(init_json(unsafe { input(ptr, len) }));
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn handle(ptr: *const u8, len: usize) {
+    set_output(handle_json(unsafe { input(ptr, len) }));
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn needs(ptr: *const u8, len: usize) {
+    set_output(needs_json(unsafe { input(ptr, len) }));
+}
+
+#[no_mangle]
+pub extern "C" fn output_ptr() -> *const u8 {
+    OUTPUT.with(|o| o.borrow().as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn output_len() -> usize {
+    OUTPUT.with(|o| o.borrow().len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(bytes: Vec<u8>) -> Value {
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[test]
+    fn json_round_trip_through_the_core() {
+        assert_eq!(parse(handle_json(br#"{"kind":"command","input":{"type":"snapshot"}}"#))["error"], "call init first");
+        assert_eq!(parse(init_json(br#"{"init": {}, "idSeed": 100}"#)), json!({ "ok": null }));
+        let out = parse(handle_json(br#"{"kind":"command","input":{"type":"snapshot"}}"#));
+        assert_eq!(out["ok"]["response"]["seq"], 1);
+        assert_eq!(out["ok"]["response"]["outcome"]["status"], "ok");
+        assert_eq!(out["ok"]["batch"]["events"][0]["type"], "library");
+        let out = parse(handle_json(br#"{"kind":"command","input":{"type":"getCatalog"}}"#));
+        assert_eq!(out["ok"]["response"]["outcome"]["value"]["formats"][0]["framesPerStrip"], 6);
+        assert!(parse(handle_json(b"not json"))["error"].is_string());
+        assert_eq!(parse(needs_json(br#"{"type":"openScan","scan":"s-1","variant":"default"}"#)), json!({ "ok": [] }));
+    }
+
+    #[test]
+    fn the_ffi_buffers_round_trip() {
+        let input = br#"{"init": {}}"#;
+        let ptr = alloc(input.len());
+        unsafe {
+            std::ptr::copy_nonoverlapping(input.as_ptr(), ptr, input.len());
+            init(ptr, input.len());
+            dealloc(ptr, input.len());
+        }
+        let out = unsafe { std::slice::from_raw_parts(output_ptr(), output_len()) };
+        assert_eq!(out, br#"{"ok":null}"#);
+    }
+}

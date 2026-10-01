@@ -8,6 +8,7 @@ use super::ids::{FrameId, ScanId};
 
 /// A frame of a scan: one RAW file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ScanFrame {
     pub id: FrameId,
     /// The RAW file's name inside the scan folder.
@@ -23,6 +24,7 @@ impl ScanFrame {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Scan {
     pub id: ScanId,
