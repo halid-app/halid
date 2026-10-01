@@ -99,7 +99,7 @@ export const Thumb = memo(function Thumb({
   className,
   onClick,
 }: ThumbProps) {
-  const picture = backend().previews.thumb({ scan, variant, frame: frame.id, index: frame.index });
+  const picture = backend().previews.thumb({ scan, variant, frame: frame.id, index: frame.index }, frame.look);
   return (
     <Frame
       picture={picture}
