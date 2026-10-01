@@ -66,31 +66,31 @@ formats: Array<FilmSize>, };
 /**
  * What the UI asks for (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
 
 /**
  * Why a command was refused. The UI words the message.
  */
-export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
+export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, error: string, } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
 
 export type Direction = "increase" | "decrease";
 
 /**
  * A document to save, with its content at the time of the change.
  */
-export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
+export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "setups", file: SetupsFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
 
 /**
  * Which document a [`Doc`] is.
  */
-export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
+export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "setups" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
 
 /**
  * A side effect for the shell to carry out.
  */
 export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "importProgress", scan: ScanId, done: number, total: number, failed: Array<string>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
 
 /**
  * A scan folder's own state, found when it is imported: it keeps its scan
@@ -102,7 +102,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, };
 
 /**
  * The film a format is shot on.
@@ -144,13 +144,18 @@ stock: string | null, camera: string | null,
 year: number | null, };
 
 /**
+ * FR-LENS-03 warnings. They never block conversion.
+ */
+export type FlatWarning = { "type": "clipped", fraction: number, } | { "type": "underexposed", brightest: number, } | { "type": "cameraMismatch", flat: string, roll: string, } | { "type": "orientationMismatch", flat: [number, number], roll: [number, number], } | { "type": "sizeMismatch", flat: [number, number], roll: [number, number], };
+
+/**
  * A folder to import (FR-IMP-01), as the shell found it.
  */
 export type FolderImport = { path: string, 
 /**
  * Its RAW files, in frame order, the flat-field left out.
  */
-files: Array<string>, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, 
+files: Array<string>, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, 
 /**
  * The state the folder already carries, if any (migrated first if it
  * was M0's).
@@ -448,11 +453,11 @@ clipLow: number, clipHigh: number,
  */
 ev: number, };
 
-export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, } | { "type": "rollName", name: string, 
+export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, } | { "type": "rollName", name: string, 
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
+seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
 
 /**
  * The answer to one input.
@@ -591,6 +596,17 @@ export type ScanSummary = { scanDate: IsoDate | null, scanSetupId: string | null
  * The scan's frames, in order.
  */
 frames: Array<FrameId>, variants: Array<VariantSummary>, };
+
+/**
+ * The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
+ * reuses the setup with this name and flat-field, or saves a new one.
+ */
+export type SetupDraft = { name: string, flat: string | null, };
+
+/**
+ * `setups.json` in the app config directory (FR-LENS-02).
+ */
+export type SetupsFile = { schemaVersion: number, setups: Array<ScanSetup>, };
 
 /**
  * When the roll was shot (FR-LIB-05): a single day (`start` only) or a

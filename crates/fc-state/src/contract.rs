@@ -16,9 +16,9 @@ use std::path::PathBuf;
 use fc_core::levels::Levels;
 use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
-    ScanFile, ScanId, ScanSetup, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
+    ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
-use fc_core::{Geometry, LabConfig, LabControl};
+use fc_core::{FlatWarning, Geometry, LabConfig, LabControl};
 use serde::{Deserialize, Serialize};
 
 use crate::query::{LibraryQuery, LibraryView};
@@ -60,9 +60,13 @@ pub enum Command {
     /// reports [`Fact::ScanLoaded`] or [`Fact::ScanUnavailable`].
     CheckScan { scan: ScanId },
     /// Import a folder as a new roll or a new scan of an existing roll
-    /// (FR-IMP-01, FR-VER-01). Handled by the shell, which lists the folder
-    /// and passes the import on as [`Fact::Import`].
-    ImportScan { path: PathBuf, target: ImportTarget, scan_setup_id: Option<String>, scan_date: Option<Date> },
+    /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). Handled by
+    /// the shell, which lists the folder, leaves the setup's flat-field out
+    /// of the frames, and passes the import on as [`Fact::Import`].
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, scan_date: Option<Date> },
+    /// Check a flat-field frame against a folder's frames (FR-LENS-03).
+    /// Handled by the shell; the reply is [`Reply::FlatChecked`].
+    CheckFlat { flat: PathBuf, folder: PathBuf },
     /// A new variant: a duplicate of another, or from auto (FR-VER-02).
     CreateVariant { scan: ScanId, from: VariantSource, name: Option<String> },
     RenameVariant { scan: ScanId, variant: VariantId, name: String },
@@ -115,6 +119,10 @@ pub enum Fact {
     /// A variant's analysis: the film base sampled from its frames (when
     /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01).
     Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels> },
+    /// An analysis read a frame's RAW file: its proxies were made or found
+    /// in the cache, or the file couldn't be read (`error`). What an
+    /// import's progress counts (FR-IMP-04).
+    FrameRead { scan: ScanId, frame: FrameId, error: Option<String> },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -223,11 +231,21 @@ pub struct FolderImport {
     /// Its RAW files, in frame order, the flat-field left out.
     pub files: Vec<String>,
     pub target: ImportTarget,
-    pub scan_setup_id: Option<String>,
+    pub setup: Option<SetupDraft>,
     pub scan_date: Option<Date>,
     /// The state the folder already carries, if any (migrated first if it
     /// was M0's).
     pub existing: Option<ExistingScan>,
+}
+
+/// The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
+/// reuses the setup with this name and flat-field, or saves a new one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetupDraft {
+    pub name: String,
+    pub flat: Option<PathBuf>,
 }
 
 /// A scan folder's own state, found when it is imported: it keeps its scan
@@ -294,7 +312,9 @@ pub enum Outcome {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Reply {
     Done,
-    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock> },
+    /// What the app knows about film and files: the formats, the stock
+    /// catalog, and the RAW file types it imports (FR-IMP-02).
+    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String> },
     RollName {
         name: String,
         /// Its order among the rolls shot that day, when there are others.
@@ -303,6 +323,8 @@ pub enum Reply {
     Folder { listing: FolderListing },
     /// A custom stock, saved.
     Stock { stock: Stock },
+    /// What is wrong with a flat-field frame, if anything (FR-LENS-03).
+    FlatChecked { warnings: Vec<FlatWarning> },
     Imported { roll: RollId, scan: ScanId },
     VariantCreated { variant: VariantId },
     /// A library undo or redo restored or deleted this variant again.
@@ -362,6 +384,9 @@ pub enum CommandError {
     /// A folder to import holds no RAW files.
     #[error("the folder holds no RAW files")]
     EmptyFolder,
+    /// A file couldn't be read as a RAW (a flat-field to check, say).
+    #[error("{file}: {error}")]
+    Unreadable { file: String, error: String },
     /// A folder to import is a scan the library already has.
     #[error("scan {scan} is already in the library")]
     AlreadyInLibrary { scan: ScanId },
@@ -407,6 +432,11 @@ pub enum Event {
     /// A scan went offline or came back (`scan_offline` / `scan_online`).
     ScanStatus { scan: ScanId, offline: bool },
     CustomStocks { stocks: Vec<Stock> },
+    /// The scan setups, the last used first (FR-IMP-06).
+    Setups { setups: Vec<ScanSetup> },
+    /// An import's frames being read (FR-IMP-04): `done` of `total`, and
+    /// the files that couldn't be. It is done when `done` reaches `total`.
+    ImportProgress { scan: ScanId, done: u32, total: u32, failed: Vec<String> },
     /// The library query's result.
     LibraryView { view: LibraryView },
     /// A scan was opened: its full state.
@@ -507,6 +537,7 @@ impl FormatInfo {
 pub enum DocRef {
     Library,
     CustomStocks,
+    Setups,
     Scan { scan: ScanId },
     Variant { scan: ScanId, variant: VariantId },
 }
@@ -520,6 +551,8 @@ pub enum Doc {
     Library { file: LibraryFile },
     /// The config directory's `stocks.json` (FR-LIB-03).
     CustomStocks { file: StocksFile },
+    /// The config directory's `setups.json` (FR-LENS-02).
+    Setups { file: SetupsFile },
     /// `<folder>/.filmconv/scan.json`.
     Scan { folder: PathBuf, file: ScanFile },
     /// `<folder>/.filmconv/variants/<id>.json`.
@@ -531,6 +564,7 @@ impl Doc {
         match self {
             Doc::Library { .. } => DocRef::Library,
             Doc::CustomStocks { .. } => DocRef::CustomStocks,
+            Doc::Setups { .. } => DocRef::Setups,
             Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },
             Doc::Variant { scan, variant, .. } => DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() },
         }

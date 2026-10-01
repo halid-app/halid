@@ -447,7 +447,11 @@ fn adding_a_custom_stock_names_and_saves_it() {
 #[test]
 fn file_system_commands_are_the_shells() {
     let mut core = opened(1);
-    for (c, name) in [(Command::ScanFolder { path: "/x".into() }, "scanFolder"), (Command::CheckScan { scan: SCAN.into() }, "checkScan")] {
+    for (c, name) in [
+        (Command::ScanFolder { path: "/x".into() }, "scanFolder"),
+        (Command::CheckScan { scan: SCAN.into() }, "checkScan"),
+        (Command::CheckFlat { flat: "/x/flat.NEF".into(), folder: "/x".into() }, "checkFlat"),
+    ] {
         assert_eq!(err(&command(&mut core, c)), &CommandError::ShellCommand { command: name.into() });
     }
 }
@@ -472,10 +476,14 @@ fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<Existin
         path: path.into(),
         files: (1..=files).map(|i| format!("IMG_{i:04}.CR3")).collect(),
         target,
-        scan_setup_id: Some("macro".into()),
+        setup: Some(draft("Macro 100 · LED panel", Some("/flats/flat.NEF"))),
         scan_date: Some("2026-09-22".parse().unwrap()),
         existing,
     })))
+}
+
+fn draft(name: &str, flat: Option<&str>) -> SetupDraft {
+    SetupDraft { name: name.into(), flat: flat.map(Into::into) }
 }
 
 fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
@@ -502,6 +510,65 @@ fn importing_a_new_roll() {
     }
     assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { scan: s, variant, frames, .. } if s == &scan && variant == &VariantId::first() && frames.len() == 36)));
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::LibraryView { view } if view.rolls.len() == 2)));
+}
+
+/// The scan setups' IDs, the last used first.
+fn setups(core: &mut Core) -> Vec<String> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.iter().find_map(|e| if let Event::Library { setups, .. } = e { Some(setups.iter().map(|s| s.id.clone()).collect()) } else { None }).unwrap()
+}
+
+fn import_with(core: &mut Core, setup: Option<SetupDraft>) -> Output {
+    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    f.setup = setup;
+    f.path = format!("/scans/{}", core.seq()).into();
+    ok(core.handle(Input::Fact(Fact::Import(f))))
+}
+
+fn setup_of(out: &Output) -> Option<String> {
+    out.effects.iter().find_map(|e| if let Effect::Write { doc } = e { if let Doc::Scan { file, .. } = doc.as_ref() { Some(file.scan.scan_setup_id.clone()) } else { None } } else { None }).unwrap()
+}
+
+#[test]
+fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
+    let mut core = opened(1);
+    let led = || Some(draft("Copy stand · LED panel", Some("/flats/a.NEF")));
+    let out = import_with(&mut core, led());
+    assert_eq!(setup_of(&out).as_deref(), Some("copy-stand-led-panel"));
+    assert!(writes(&out).contains(&DocRef::Setups), "saved for reuse (FR-LENS-02)");
+    let source = out.effects.iter().find_map(|e| if let Effect::Analyse { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
+    assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/a.NEF")), "its frames are flat-fielded");
+    // The same name and flat: the same setup, nothing new to save.
+    let out = import_with(&mut core, led());
+    assert_eq!(setup_of(&out).as_deref(), Some("copy-stand-led-panel"));
+    assert!(!writes(&out).contains(&DocRef::Setups));
+    // A new flat for the same stand is a new setup, and the last used is first.
+    let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))));
+    assert_eq!(setup_of(&out).as_deref(), Some("copy-stand-led-panel-2"));
+    assert_eq!(setups(&mut core), ["copy-stand-led-panel-2", "copy-stand-led-panel"]);
+    import_with(&mut core, led());
+    assert_eq!(setups(&mut core), ["copy-stand-led-panel", "copy-stand-led-panel-2"]);
+    // No name and no flat is no setup; a flat alone is named for it.
+    assert_eq!(setup_of(&import_with(&mut core, Some(draft(" ", None)))), None);
+    assert_eq!(setup_of(&import_with(&mut core, None)), None);
+    assert_eq!(setup_of(&import_with(&mut core, Some(draft("", Some("/flats/c.NEF"))))).as_deref(), Some("scan-setup"));
+}
+
+#[test]
+fn an_imports_progress_counts_its_frames_as_they_are_read() {
+    let mut core = opened(1);
+    let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
+    assert!(out.batch.events.contains(&Event::ImportProgress { scan: scan.clone(), done: 0, total: 3, failed: vec![] }));
+    let read = |core: &mut Core, i: u32, error: Option<&str>| {
+        let out = ok(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: FrameId::for_index(i), error: error.map(Into::into) })));
+        out.batch.events.into_iter().find_map(|e| if let Event::ImportProgress { done, failed, .. } = e { Some((done, failed)) } else { None })
+    };
+    assert_eq!(read(&mut core, 1, None), Some((1, vec![])));
+    assert_eq!(read(&mut core, 1, None), None, "each frame counts once, whichever variant's analysis read it");
+    assert_eq!(read(&mut core, 2, Some("not a RAW file")), Some((2, vec!["IMG_0002.CR3".to_owned()])));
+    assert_eq!(read(&mut core, 3, None), Some((3, vec!["IMG_0002.CR3".to_owned()])));
+    assert_eq!(read(&mut core, 3, None), None, "done");
 }
 
 #[test]
@@ -541,7 +608,8 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::CustomStocks { .. })), "its custom stock is remembered");
     assert!(!writes(&out).iter().any(|d| matches!(d, DocRef::Scan { .. } | DocRef::Variant { .. })), "its files are as they were");
     assert_eq!(renders(&out).len(), 2, "its previews are made");
-    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "a variant never analysed is analysed");
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "it is analysed, which reads its frames");
+    assert!(out.batch.events.contains(&Event::ImportProgress { scan: "s-00000000ccc2".into(), done: 0, total: 2, failed: vec![] }));
     // Twice is refused.
     let again = core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing)));
     assert_eq!(err(&again), &CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() });
