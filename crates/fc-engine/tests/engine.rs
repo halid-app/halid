@@ -104,7 +104,7 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     meta.stock = stock;
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
     let target = ImportTarget::NewRoll { meta };
-    match app.ok(Command::ImportScan { path: folder.to_owned(), target, scan_setup_id: None, scan_date: None }) {
+    match app.ok(Command::ImportScan { path: folder.to_owned(), target, setup: None, scan_date: None }) {
         Reply::Imported { roll, scan } => (roll, scan),
         other => panic!("{other:?}"),
     }
@@ -311,7 +311,7 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
     let (rolls, _) = app.library();
     assert_eq!(rolls[0].meta.notes, "Lisbon");
     assert_eq!(states(&app.open(&same_scan, "default")), [FrameState::Accepted, FrameState::Auto]);
-    assert_eq!(app.send(Command::ImportScan { path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, scan_setup_id: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
+    assert_eq!(app.send(Command::ImportScan { path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
 }
 
 #[test]

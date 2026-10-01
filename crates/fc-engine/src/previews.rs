@@ -407,12 +407,14 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let made: Vec<Option<Proxies>> = job
         .frames
         .par_iter()
-        .map(|f| match proxies(s, &job.source.folder.join(&f.file), flat_path) {
-            Ok(p) => Some(p),
-            Err(e) => {
+        .map(|f| {
+            let made = proxies(s, &job.source.folder.join(&f.file), flat_path);
+            let error = made.as_ref().err().map(|e| e.to_string());
+            if let Some(e) = &error {
                 eprintln!("film-converter: couldn't analyse {}: {e}", f.file);
-                None
             }
+            (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), error });
+            made.ok()
         })
         .collect();
     let skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| f.skipped || p.is_none()).collect();
