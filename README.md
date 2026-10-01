@@ -14,9 +14,10 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 | `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution. |
 | `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations. |
 | `crates/fc-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
+| `crates/fc-engine` | The app's backend: `fc-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), folder listing and import. |
 | `crates/fc-wasm` | `fc-state` compiled to WebAssembly, for the UI's mock backend. |
 | `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
-| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). For now the UI runs on its mock backend: `fc-state` as WebAssembly, on sample data. |
+| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). It runs the UI on `fc-engine`; previews arrive in #13, so frames are placeholders for now. |
 
 ## Building
 
@@ -30,9 +31,9 @@ cargo build --release
 
 The desktop app also needs Node 22 and the system webview's development
 files: none on macOS and Windows, and WebKitGTK on Linux (on Debian and
-Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). The UI
-runs on a mock backend for now, the core compiled to WebAssembly, so Rust also
-needs that target. Run it from `ui/`:
+Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). In a
+browser the UI runs on a mock backend, the core compiled to WebAssembly, so
+Rust also needs that target. Run it from `ui/`:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -40,6 +41,10 @@ cd ui && npm ci
 npm run app:dev     # the app in a native window, with hot reload
 npm run app:build   # a release build and installers in target/release/bundle/
 ```
+
+The app keeps its library in the user's data directory. To try it without
+touching that, set `FILM_CONVERTER_DIR` to another directory: the library and
+config files go there instead.
 
 ## Converting a roll
 

@@ -569,6 +569,7 @@ film-converter/
 │   ├── fc-raw/      # RAW decode + demosaic (rawler primary; LibRaw via FFI as fallback)
 │   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, scan/variant/library files + migrations
 │   ├── fc-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
+│   ├── fc-engine/   # the shell around fc-state: its thread, the files, autosave, folder listing and import
 │   ├── fc-wasm/     # fc-state compiled to WebAssembly, for the UI's mock backend
 │   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
 ├── app/             # Tauri shell: commands, events, preview protocol, job queue
@@ -593,7 +594,7 @@ film-converter/
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
   - `add_custom_stock(name, process, iso)`: saves a custom stock for reuse and returns it, with the ID the core gives it from its name (FR-LIB-03)
-  - `scan_folder(path)`, then `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`. The shell lists the folder: its RAW files in frame order, the camera, the first and last capture time, and a file that looks like a flat-field (FR-IMP-02).
+  - `scan_folder(path)`, then `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`. The shell lists the folder: its RAW files in frame order, the camera, the first and last capture time, and a file that looks like a flat-field (FR-IMP-02). A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
   - `check_scan(scan_id)`: the shell looks for an offline scan's folder again, at its last known path, and reports it online or still offline ("Locate…", FR-LIB-11)
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
@@ -616,6 +617,7 @@ film-converter/
   - `frame_updated`: the changed frames, each whole, with its revision
   - `variant_updated`: the open variant's own settings
   - `frame_rendered`, `roll_stats_updated`, `import_progress`, `export_progress`
+  - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
 - **Side effects:** save a document, with its content (the shell debounces, FR-DATA-03); delete a variant's file; analyse a variant (its base and roll levels); render frames (§9.4).
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
