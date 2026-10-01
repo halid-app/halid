@@ -92,6 +92,8 @@ Each script takes `APP_URL` to point at another dev server than 5173 (another wo
   thumbnails and metadata stay in the library, and "Locate…" looks for the folder again.
 - **`Ctrl D` duplicates** the selected variant (FR-VER-02); a variant from auto is in the command palette.
 - **While `\` is held** the histogram keeps showing the current settings: it comes from the backend's render.
+- **A custom stock** is entered with its process and ISO, in a short form in the stock picker; the prototype added
+  every one as C-41 at ISO 400.
 - **Preferences** come from the backend (`preferences.json`): the palette switches the key preset (Letters or
   Numpad, §7.3) and turns the density or colour keys round (FR-LAB-05). Readouts show the steps the user's way.
 - **Import** sums up the folder in the backend: 37 RAW files in the mock, one of them a flat-field, so 36 frames
