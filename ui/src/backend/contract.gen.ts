@@ -38,6 +38,8 @@ rgb: [number, number, number] | null, };
  */
 export type Batch = { seq: number, events: Array<Event>, };
 
+export type CaptureWindow = { first: IsoDateTime, last: IsoDateTime, };
+
 /**
  * An entry in the built-in catalog.
  */
@@ -54,7 +56,7 @@ formats: Array<FilmSize>, };
 /**
  * What the UI asks for (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "scanFolder", path: string, } | { "type": "importScan", path: string, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
 
 /**
  * Why a command was refused. The UI words the message.
@@ -73,12 +75,12 @@ export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customS
  */
 export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, } | { "type": "render", scan: ScanId, variant: VariantId, frames: Array<FrameRev>, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, };
 
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import", path: string, files: Array<string>, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import", path: string, files: Array<string>, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, } | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, };
 
 /**
  * The film a format is shot on.
@@ -118,6 +120,28 @@ stock: string | null, camera: string | null,
  * The year of the first shot date.
  */
 year: number | null, };
+
+/**
+ * A folder about to be imported, as the shell found it (FR-IMP-02).
+ */
+export type FolderListing = { path: string, 
+/**
+ * The RAW files, in frame order (FR-IMP-01), the flat-field included.
+ */
+files: Array<string>, 
+/**
+ * The camera that made them, when their metadata names one.
+ */
+camera: string | null, 
+/**
+ * The first and last capture time, when the files record them.
+ */
+captured: CaptureWindow | null, 
+/**
+ * A file that looks like a flat-field (even and featureless): offered
+ * as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
+ */
+flatField: string | null, };
 
 /**
  * Stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`,
@@ -172,7 +196,11 @@ index: number, file: string, edit: FrameEdit,
  * Bumped on every change, so previews and memoised tiles know when to
  * update (§9.4).
  */
-rev: number, canUndo: boolean, canRedo: boolean, };
+rev: number, canUndo: boolean, canRedo: boolean, 
+/**
+ * From the latest render, when there has been one.
+ */
+stats: RenderStats | null, };
 
 /**
  * Per-frame geometry, as stored in a variant file (§9.6).
@@ -224,7 +252,7 @@ export type ImportTarget = { "type": "newRoll", meta: RollMeta, } | { "type": "e
 /**
  * What the core starts from: the files the shell read at start-up.
  */
-export type Init = { library: LibraryFile, customStocks: Array<Stock>, preferences: Preferences, };
+export type Init = { library: LibraryFile, customStocks: Array<Stock>, setups: Array<ScanSetup>, preferences: Preferences, };
 
 /**
  * One input to the core: a command, or a fact from the shell.
@@ -235,6 +263,13 @@ export type Input = { "kind": "command", "input": Command } | { "kind": "fact", 
  * A valid proleptic Gregorian date. Orders chronologically.
  */
 export type IsoDate = string;
+
+/**
+ * A local date and time to the second, as cameras record capture times
+ * (EXIF `DateTimeOriginal` has no time zone). Stored as
+ * `YYYY-MM-DDTHH:MM:SS`; orders chronologically.
+ */
+export type IsoDateTime = string;
 
 /**
  * Step sizes and sign conventions. These are user preferences (settings,
@@ -345,11 +380,31 @@ export type Process = "c41" | "bw" | "e6" | "ecn2";
 
 export type RemoveTarget = { "type": "roll", roll: RollId, } | { "type": "scan", scan: ScanId, };
 
+/**
+ * What a render found in a frame, computed in Rust on a subsample (§9.4):
+ * the histogram, the exposure verdict's inputs and the clipping.
+ */
+export type RenderStats = { 
+/**
+ * One histogram per output channel (R, G and B, or one for B&W), over
+ * the encoded output range in equal bins, the end bins excluding
+ * clipped pixels.
+ */
+histogram: Array<Array<number>>, 
+/**
+ * Share of pixels clipped at black and at white, 0–1.
+ */
+clipLow: number, clipHigh: number, 
+/**
+ * Mean tone relative to middle grey, in EV.
+ */
+ev: number, };
+
 export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, } | { "type": "rollName", name: string, 
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "folder", path: string, files: Array<string>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
+seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
 
 /**
  * The answer to one input.
@@ -461,6 +516,16 @@ index: number, };
 export type ScanId = string;
 
 /**
+ * A reusable scanning setup, stored in the app config directory; scans
+ * reference it by `id` (§9.6).
+ */
+export type ScanSetup = { id: string, name: string, 
+/**
+ * Path to the flat-field RAW.
+ */
+flatField: string | null, lens: string | null, magnification: number | null, };
+
+/**
  * The open scan, whole.
  */
 export type ScanSnapshot = { roll: RollId, scan: Scan, variant: VariantView, 
@@ -473,7 +538,11 @@ frames: Array<FrameView>,
  */
 framesPerStrip: number, offline: boolean, };
 
-export type ScanSummary = { scanDate: IsoDate | null, scanSetupId: string | null, frameCount: number, variants: Array<VariantSummary>, };
+export type ScanSummary = { scanDate: IsoDate | null, scanSetupId: string | null, 
+/**
+ * The scan's frames, in order.
+ */
+frames: Array<FrameId>, variants: Array<VariantSummary>, };
 
 /**
  * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
@@ -486,11 +555,6 @@ export type ShotDates = { start?: IsoDate, end?: IsoDate, };
  * within the day, latest first.
  */
 export type Sort = "shot" | "scan" | "stock" | "name";
-
-/**
- * How many frames are in each state.
- */
-export type StateCounts = { auto: number, corrected: number, accepted: number, skipped: number, };
 
 /**
  * Status is one switch in the filter bar, but three separate questions: an
@@ -548,7 +612,12 @@ filmType: FilmType, };
 
 export type VariantSource = { "type": "duplicate", variant: VariantId, } | { "type": "auto" };
 
-export type VariantSummary = { id: VariantId, name: string, filmType: FilmType, counts: StateCounts, };
+export type VariantSummary = { id: VariantId, name: string, filmType: FilmType, 
+/**
+ * Each frame's state, in frame order: the library and roll page show
+ * them on strips of rolls that aren't open.
+ */
+states: Array<FrameState>, };
 
 /**
  * A variant's own settings, without its frames.

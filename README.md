@@ -16,7 +16,7 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 | `crates/fc-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
 | `crates/fc-wasm` | `fc-state` compiled to WebAssembly, for the UI's mock backend. |
 | `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
-| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). For now the UI runs on its mock data. |
+| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). For now the UI runs on its mock backend: `fc-state` as WebAssembly, on sample data. |
 
 ## Building
 
@@ -30,10 +30,12 @@ cargo build --release
 
 The desktop app also needs Node 22 and the system webview's development
 files: none on macOS and Windows, and WebKitGTK on Linux (on Debian and
-Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). Run it
-from `ui/`:
+Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). The UI
+runs on a mock backend for now, the core compiled to WebAssembly, so Rust also
+needs that target. Run it from `ui/`:
 
 ```sh
+rustup target add wasm32-unknown-unknown
 cd ui && npm ci
 npm run app:dev     # the app in a native window, with hot reload
 npm run app:build   # a release build and installers in target/release/bundle/

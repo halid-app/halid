@@ -1,7 +1,7 @@
 export { DateRangeField } from './DateRangeField';
 export { DatePicker } from './DatePicker';
 export { DayHeading } from './DayHeading';
-export { EdgePrint, type EdgeLabel } from './EdgePrint';
+export { EdgeLabel, EdgePrint } from './EdgePrint';
 export { Histogram, MiniHistogram } from './Histogram';
 export { KeyHintLine } from './KeyHintLine';
 export { Notice } from './Notice';

@@ -1,9 +1,10 @@
 import { commandTitle, runCommand } from '../../commands';
-import { countAccepted } from '../../domain/frames';
+import { countAccepted } from '../../domain/states';
+import { PROCESS_LABELS } from '../../domain/stocks';
 import type { ReviewMode, Surround } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { surroundOf, useApp } from '../../store/app';
-import { useCurFrames, useCurRoll, useCurVariant } from '../../store/hooks';
+import { useCurRoll, useOpen, useOpenStates, useScans } from '../../store/hooks';
 import { Badge, Pipe, Segmented } from '../atoms';
 
 const VIEW = [
@@ -22,15 +23,20 @@ const SURROUND: { value: Surround; label: string }[] = [
 ];
 
 /** Review/Edit header (44px). The detail text is the first to shorten. */
+const LEVELS = { roll: 'Roll', frame: 'Frame' } as const;
+
 export function ScanHeader() {
   const roll = useCurRoll();
-  const { scan, variant } = useCurVariant();
-  const frames = useCurFrames();
+  const open = useOpen();
+  const scans = useScans(roll);
+  const states = useOpenStates();
   const screen = useApp((s) => s.screen);
   const reviewMode = useApp((s) => s.reviewMode);
   const surround = useApp(surroundOf);
   const { setScreen, setReviewMode, setSurround } = useApp.getState();
   const detail = screen === 'detail';
+  const scan = scans.find((s) => s.id === open?.scan.id);
+  if (!roll || !open || !scan) return null;
   return (
     <div
       data-component="ScanHeader"
@@ -46,11 +52,12 @@ export function ScanHeader() {
       </button>
       <span className="flex-none font-semibold text-fg">{roll.name}</span>
       <span className="min-w-0 flex-[0_1_auto] truncate">
-        <Pipe /> {roll.stock} <Pipe /> {scan.name} · {variant.name} <Pipe />{' '}
-        <span className="font-mono text-[11.5px]">{roll.process}</span> <Pipe /> Levels: {roll.levels}
+        <Pipe /> {roll.stock?.name ?? 'No stock'} <Pipe /> {scan.name} · {open.variant.meta.name} <Pipe />{' '}
+        <span className="font-mono text-[11.5px]">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
+        {LEVELS[open.variant.levels.mode]}
       </span>
       {!scan.flat && <Badge size="md">NO FLAT-FIELD</Badge>}
-      {roll.offline && <Badge size="md">OFFLINE</Badge>}
+      {open.offline && <Badge size="md">OFFLINE</Badge>}
       <div className="flex-1" />
       <Segmented
         size="xs"
@@ -74,7 +81,7 @@ export function ScanHeader() {
       />
       <Pipe />
       <span className="font-mono text-[12.5px] font-medium text-fg tabular-nums">
-        {countAccepted(frames)}/{frames.length} accepted
+        {countAccepted(states)}/{states.length} accepted
       </span>
       <button
         type="button"

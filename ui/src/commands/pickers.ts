@@ -1,12 +1,12 @@
 // Keyboard control of the stock picker and the date picker. Focus stays in
 // their text fields, so these run from the fields' key scopes.
-import { searchStocks } from '../domain/stocks';
+import { pickerStocks } from '../domain/stocks';
 import { useApp } from '../store/app';
 import { blurActive } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
-const stocks = () => searchStocks(s().stock.q);
+const stocks = () => pickerStocks(s().stock.q);
 const dateOpen = () => !!s().dp;
 
 export const pickerCommands = defineCommands({

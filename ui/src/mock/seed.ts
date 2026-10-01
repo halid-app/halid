@@ -1,256 +1,320 @@
-// Mock library, identical to the v3 prototype's sample data. The Tauri
-// backend (SPEC §9.3 library commands) replaces it.
-import type { FormatKey, Frame, Process, Roll, Steps } from '../domain/types';
-import { hash, rng } from './rng';
+// The mock backend's disk: the v3 prototype's five rolls as schema v2 files
+// (SPEC §9.6), and a folder of RAW files to import. The mock feeds them to
+// the real core (fc-state, compiled to WebAssembly), so the browser build
+// runs the same rules as the app. Only src/backend/mock imports this folder.
+import type {
+  FilmType,
+  FolderListing,
+  FrameEdit,
+  FrameState,
+  LabCorrection,
+  RollEntry,
+  RollMeta,
+  ScanFile,
+  ScanSetup,
+  Stock,
+  Variant,
+} from '../backend/contract.gen';
+import { mockPixels, type PixelKeys } from './preview';
 
-export function makeFrames(key: string, n: number, bw: boolean): Frame[] {
-  const r = rng(hash(key));
-  const ri = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  return Array.from({ length: n }, (_, i) => {
-    // Draw order matters: it matches the prototype's so every cast agrees.
-    const cast: Steps = {
-      d: ri(-2, 2),
-      c: bw ? 0 : ri(-3, 3),
-      m: bw ? 0 : ri(-3, 3),
-      y: bw ? 0 : ri(-3, 3),
-      k: ri(-1, 1),
-    };
-    return { n: i + 1, steps: { d: 0, c: 0, m: 0, y: 0, k: 0 }, state: 'AUTO', mock: { cast, seed: ri(1, 99999) } };
-  });
-}
+const ZERO: LabCorrection = { d: 0, c: 0, m: 0, y: 0, k: 0 };
 
 /** Steps that exactly cancel a frame's cast: what an operator would have dialled in. */
 // `0 - x`, not `-x`: negating a zero would store -0.
-const neutralise = (f: Frame): Steps => {
-  const c = f.mock.cast;
-  return { d: 0 - c.d, c: 0 - c.c, m: 0 - c.m, y: 0 - c.y, k: 0 - c.k };
-};
-
-const acceptFirst = (frames: Frame[], count: number): Frame[] =>
-  frames.map((f, i) => (i < count ? { ...f, steps: neutralise(f), state: 'ACCEPTED' } : f));
-
-const acceptAll = (frames: Frame[]) => acceptFirst(frames, frames.length);
-
-export function seedRolls(): Roll[] {
-  const cs = makeFrames('cs', 36, false).map((f, i): Frame => {
-    if (i === 2) return { ...f, state: 'SKIPPED' };
-    if (i < 15) return { ...f, steps: neutralise(f), state: 'ACCEPTED' };
-    if (i === 15) return { ...f, steps: { d: 2, c: 0, m: -1, y: 0, k: 0 }, state: 'CORRECTED' };
-    return f;
-  });
-  const harbour = acceptAll(makeFrames('hp2', 12, true)).map((f, i): Frame =>
-    i >= 8 ? { ...f, steps: { d: 0, c: 0, m: 0, y: 0, k: 0 }, state: 'AUTO' } : f,
-  );
-  return [
-    {
-      id: 'cs',
-      name: 'CineStill 400D · Sep 2026',
-      stock: 'CineStill 400D',
-      process: 'C-41',
-      iso: 400,
-      format: '35mm',
-      bw: false,
-      from: '5 Sep 2026',
-      to: '9 Sep 2026',
-      shotSort: '2026-09-05',
-      camera: 'Leica M6',
-      lens: 'Summicron 35mm f/2',
-      notes: 'Night walks, Rotterdam. Box speed.',
-      offline: false,
-      path: '/Users/eva/Scans/2026-09 cinestill',
-      levels: 'Roll',
-      pick: { s: 0, v: 0 },
-      scans: [
-        {
-          name: 'Scan 1',
-          date: '24 Sep 2026',
-          dateSort: '2026-09-24',
-          setup: 'Copy stand · phone light',
-          flat: false,
-          variants: [{ name: 'neutral', frames: cs }],
-        },
-      ],
-    },
-    {
-      id: 'pt',
-      name: 'Portra 400 · Aug 2026',
-      stock: 'Kodak Portra 400',
-      process: 'C-41',
-      iso: 400,
-      format: '35mm',
-      bw: false,
-      from: '12 Aug 2026',
-      to: '19 Aug 2026',
-      shotSort: '2026-08-12',
-      camera: 'Nikon FM2',
-      lens: 'Nikkor 50mm f/1.8',
-      notes: 'Coast trip. Metered for the shadows.',
-      offline: false,
-      path: '/Users/eva/Scans/2026-08 portra',
-      levels: 'Roll',
-      pick: { s: 0, v: 0 },
-      scans: [
-        {
-          name: 'Scan 2',
-          date: '2 Sep 2026',
-          dateSort: '2026-09-02',
-          setup: 'Macro 100 · LED panel · new flat',
-          flat: true,
-          variants: [
-            { name: 'neutral', frames: acceptAll(makeFrames('pt', 36, false)) },
-            { name: 'warm', frames: acceptFirst(makeFrames('pt', 36, false), 12) },
-          ],
-        },
-        {
-          name: 'Scan 1',
-          date: '21 Aug 2026',
-          dateSort: '2026-08-21',
-          setup: 'First setup · window light',
-          flat: true,
-          variants: [{ name: 'default', frames: acceptAll(makeFrames('pt-scan1', 36, false)) }],
-        },
-      ],
-    },
-    {
-      id: 'hp',
-      name: 'HP5 · 3 Jul 2026',
-      seq: 1,
-      stock: 'Ilford HP5 Plus',
-      process: 'B&W',
-      iso: 400,
-      format: '6x6',
-      bw: true,
-      from: '3 Jul 2026',
-      to: '',
-      shotSort: '2026-07-03',
-      camera: 'Hasselblad 500C/M',
-      lens: 'Planar 80mm f/2.8',
-      notes: 'Morning market. Rated 800, pushed one stop.',
-      offline: false,
-      path: '/Users/eva/Scans/2026-07 hp5 a',
-      levels: 'Roll',
-      pick: { s: 0, v: 0 },
-      scans: [
-        {
-          name: 'Scan 1',
-          date: '8 Jul 2026',
-          dateSort: '2026-07-08',
-          setup: 'Macro 100 · LED panel',
-          flat: true,
-          variants: [{ name: 'default', frames: acceptAll(makeFrames('hp', 12, true)) }],
-        },
-      ],
-    },
-    {
-      id: 'hp2',
-      name: 'Harbour',
-      seq: 2,
-      stock: 'Ilford HP5 Plus',
-      process: 'B&W',
-      iso: 400,
-      format: '6x6',
-      bw: true,
-      from: '3 Jul 2026',
-      to: '',
-      shotSort: '2026-07-03',
-      camera: 'Rolleiflex 2.8F',
-      lens: 'Planar 80mm f/2.8',
-      notes: 'Afternoon at the harbour. Box speed, orange filter.\nLast two frames light-struck.',
-      offline: false,
-      path: '/Users/eva/Scans/2026-07 hp5 b',
-      levels: 'Roll',
-      pick: { s: 0, v: 0 },
-      scans: [
-        {
-          name: 'Scan 1',
-          date: '9 Jul 2026',
-          dateSort: '2026-07-09',
-          setup: 'Macro 100 · LED panel',
-          flat: true,
-          variants: [{ name: 'default', frames: harbour }],
-        },
-      ],
-    },
-    {
-      id: 'tx',
-      name: 'Tri-X · Jun 2026',
-      stock: 'Kodak Tri-X 400',
-      process: 'B&W',
-      iso: 400,
-      format: '35mm',
-      bw: true,
-      from: '1 Jun 2026',
-      to: '6 Jun 2026',
-      shotSort: '2026-06-01',
-      camera: 'Olympus OM-1',
-      lens: 'Zuiko 50mm f/1.4',
-      notes: '',
-      offline: true,
-      path: '/Volumes/ARCHIVE-02/2026/trix-june',
-      levels: 'Roll',
-      pick: { s: 0, v: 0 },
-      scans: [
-        {
-          name: 'Scan 1',
-          date: '10 Jun 2026',
-          dateSort: '2026-06-10',
-          setup: 'Copy stand · LED panel',
-          flat: true,
-          variants: [{ name: 'default', frames: acceptAll(makeFrames('tx', 36, true)) }],
-        },
-      ],
-    },
-  ];
-}
-
-export type FlatChoice = 'auto' | 'pick' | 'none';
-
-export interface ImportState {
-  step: number;
-  folder: string | null;
-  mode: 'new' | 'existing';
-  target: string;
-  flat: FlatChoice;
-  progress: number;
-  stock: string;
-  process: Process;
-  iso: number;
-  format: FormatKey;
-  camera: string;
-  lens: string;
-  setup: string;
-  from: string;
-  to: string;
-}
-
-export const initialImport = (mode: ImportState['mode'] = 'new', target = 'pt'): ImportState => ({
-  step: 0,
-  folder: null,
-  mode,
-  target,
-  flat: 'auto',
-  progress: 0,
-  stock: 'Kodak Ektar 100',
-  process: 'C-41',
-  iso: 100,
-  format: '35mm',
-  camera: 'Nikon F3',
-  lens: 'Nikkor 50mm f/1.4',
-  setup: 'Copy stand · LED panel',
-  from: '20 Sep 2026',
-  to: '21 Sep 2026',
+const neutralise = (c: LabCorrection): LabCorrection => ({
+  d: 0 - c.d,
+  c: 0 - c.c,
+  m: 0 - c.m,
+  y: 0 - c.y,
+  k: 0 - c.k,
 });
 
-/** What the backend's folder scan would report (SPEC §9.3 `import_scan`). */
-export const MOCK_FOLDER = {
-  path: '/Users/eva/Scans/2026-09-22 ektar',
-  files: '38 RAW · NEF · Nikon Z 6II',
-  captured: '22 Sep 2026 · 14:02 – 15:40',
-  flatFile: 'DSC_0001.NEF',
-  flatNote: 'DSC_0001.NEF (even, no detail)',
-  frames: '36 · 1 leader to skip',
-  frameCount: 36,
-  scanDate: '22 Sep 2026',
-  scanDateSort: '2026-09-22',
-  shotSort: '2026-09-20',
-};
+const edit = (state: FrameState, lab: LabCorrection = ZERO): FrameEdit => ({
+  state,
+  lab,
+  levels: null,
+  geometry: { rotate90: 0, flip: false, fineRotate: 0, k1: 0, quad: null },
+  adjust: { exposure: 0, temp: 0, tint: 0, saturation: 0, look: 'neutral' },
+});
+
+const frameId = (index: number) => `f${String(index).padStart(3, '0')}`;
+const rawFile = (index: number) => `DSC_${String(index).padStart(4, '0')}.NEF`;
+
+const stock = (id: string, name: string, process: Stock['process']): Stock => ({ id, name, process, iso: 400 });
+
+export const SETUPS: ScanSetup[] = [
+  { id: 'copy-phone', name: 'Copy stand · phone light', flatField: null, lens: null, magnification: null },
+  { id: 'first-window', name: 'First setup · window light', flatField: 'flat.NEF', lens: null, magnification: null },
+  {
+    id: 'macro-new-flat',
+    name: 'Macro 100 · LED panel · new flat',
+    flatField: 'flat.NEF',
+    lens: null,
+    magnification: null,
+  },
+  { id: 'macro-panel', name: 'Macro 100 · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
+  { id: 'copy-led', name: 'Copy stand · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
+];
+
+/** A scan folder: its `.filmconv` files, and what its RAW files look like to the mock. */
+export interface SeedFolder {
+  path: string;
+  file: ScanFile;
+  variants: Variant[];
+  pixels: PixelKeys;
+}
+
+/** A folder of RAW files not imported yet. */
+export interface SampleFolder {
+  listing: FolderListing;
+  pixels: PixelKeys;
+}
+
+export interface Seed {
+  rolls: RollEntry[];
+  folders: SeedFolder[];
+  samples: SampleFolder[];
+  /** Drives that aren't connected. */
+  offline: string[];
+}
+
+interface ScanSpec {
+  id: string;
+  path: string;
+  date: string;
+  setup: string;
+  frames: number;
+  pixels: PixelKeys;
+  /** Each variant's ID, name, and which frames are accepted ([from, to), from 0). */
+  variants: { id: string; name: string; accepted?: [number, number]; activeFrame: number }[];
+}
+
+interface RollSpec extends Omit<RollMeta, 'stock'> {
+  stock: Stock;
+  film: FilmType;
+  pick: [scan: string, variant: string];
+  scans: ScanSpec[];
+}
+
+const keys = (photo: string, pixels = photo): PixelKeys => ({ photo, pixels });
+
+const ROLLS: RollSpec[] = [
+  {
+    id: 'cs',
+    name: 'CineStill 400D · Sep 2026',
+    stock: stock('cinestill-400d', 'CineStill 400D', 'c41'),
+    film: 'c41',
+    format: '35mm',
+    shot: { start: '2026-09-05', end: '2026-09-09' },
+    camera: 'Leica M6',
+    lens: 'Summicron 35mm f/2',
+    notes: 'Night walks, Rotterdam. Box speed.',
+    pick: ['cs-1', 'default'],
+    scans: [
+      {
+        id: 'cs-1',
+        path: '/Users/eva/Scans/2026-09 cinestill',
+        date: '2026-09-24',
+        setup: 'copy-phone',
+        frames: 36,
+        pixels: keys('cs'),
+        // Frames 1–15 accepted but for 3 (skipped), 16 corrected: see `cineStill`.
+        variants: [{ id: 'default', name: 'neutral', activeFrame: 16 }],
+      },
+    ],
+  },
+  {
+    id: 'pt',
+    name: 'Portra 400 · Aug 2026',
+    stock: stock('kodak-portra-400', 'Kodak Portra 400', 'c41'),
+    film: 'c41',
+    format: '35mm',
+    shot: { start: '2026-08-12', end: '2026-08-19' },
+    camera: 'Nikon FM2',
+    lens: 'Nikkor 50mm f/1.8',
+    notes: 'Coast trip. Metered for the shadows.',
+    pick: ['pt-2', 'default'],
+    scans: [
+      {
+        id: 'pt-1',
+        path: '/Users/eva/Scans/2026-08 portra/first scan',
+        date: '2026-08-21',
+        setup: 'first-window',
+        frames: 36,
+        pixels: keys('pt', 'pt-scan1'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 36], activeFrame: 1 }],
+      },
+      {
+        id: 'pt-2',
+        path: '/Users/eva/Scans/2026-08 portra',
+        date: '2026-09-02',
+        setup: 'macro-new-flat',
+        frames: 36,
+        pixels: keys('pt'),
+        variants: [
+          { id: 'default', name: 'neutral', accepted: [0, 36], activeFrame: 1 },
+          { id: 'v-warm', name: 'warm', accepted: [0, 12], activeFrame: 13 },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'hp',
+    name: 'HP5 · 3 Jul 2026',
+    seq: 1,
+    stock: stock('ilford-hp5-plus', 'Ilford HP5 Plus', 'bw'),
+    film: 'bw',
+    format: '6x6',
+    shot: { start: '2026-07-03' },
+    camera: 'Hasselblad 500C/M',
+    lens: 'Planar 80mm f/2.8',
+    notes: 'Morning market. Rated 800, pushed one stop.',
+    pick: ['hp-1', 'default'],
+    scans: [
+      {
+        id: 'hp-1',
+        path: '/Users/eva/Scans/2026-07 hp5 a',
+        date: '2026-07-08',
+        setup: 'macro-panel',
+        frames: 12,
+        pixels: keys('hp'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 12], activeFrame: 1 }],
+      },
+    ],
+  },
+  {
+    id: 'hp2',
+    name: 'Harbour',
+    seq: 2,
+    stock: stock('ilford-hp5-plus', 'Ilford HP5 Plus', 'bw'),
+    film: 'bw',
+    format: '6x6',
+    shot: { start: '2026-07-03' },
+    camera: 'Rolleiflex 2.8F',
+    lens: 'Planar 80mm f/2.8',
+    notes: 'Afternoon at the harbour. Box speed, orange filter.\nLast two frames light-struck.',
+    pick: ['hp2-1', 'default'],
+    scans: [
+      {
+        id: 'hp2-1',
+        path: '/Users/eva/Scans/2026-07 hp5 b',
+        date: '2026-07-09',
+        setup: 'macro-panel',
+        frames: 12,
+        pixels: keys('hp2'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 8], activeFrame: 9 }],
+      },
+    ],
+  },
+  {
+    id: 'tx',
+    name: 'Tri-X · Jun 2026',
+    stock: stock('kodak-tri-x-400', 'Kodak Tri-X 400', 'bw'),
+    film: 'bw',
+    format: '35mm',
+    shot: { start: '2026-06-01', end: '2026-06-06' },
+    camera: 'Olympus OM-1',
+    lens: 'Zuiko 50mm f/1.4',
+    notes: '',
+    pick: ['tx-1', 'default'],
+    scans: [
+      {
+        id: 'tx-1',
+        path: '/Volumes/ARCHIVE-02/2026/trix-june',
+        date: '2026-06-10',
+        setup: 'copy-led',
+        frames: 36,
+        pixels: keys('tx'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 36], activeFrame: 1 }],
+      },
+    ],
+  },
+];
+
+/** CineStill, as the prototype left it: 1–15 accepted but 3 skipped, 16 corrected D+2 M−1. */
+const cineStill = (i: number, cast: LabCorrection): FrameEdit =>
+  i === 2
+    ? edit('skipped')
+    : i < 15
+      ? edit('accepted', neutralise(cast))
+      : i === 15
+        ? edit('corrected', { d: 2, c: 0, m: -1, y: 0, k: 0 })
+        : edit('auto');
+
+/** A roll's metadata, without the library's view of it. */
+const rollMeta = ({ id, name, stock, format, shot, seq, camera, lens, notes }: RollSpec): RollMeta => ({
+  id,
+  name,
+  stock,
+  format,
+  shot,
+  seq,
+  camera,
+  lens,
+  notes,
+});
+
+function folder(roll: RollSpec, s: ScanSpec): SeedFolder {
+  const film = roll.film;
+  const frames = Array.from({ length: s.frames }, (_, i) => ({
+    id: frameId(i + 1),
+    file: rawFile(i + 1),
+    index: i + 1,
+  }));
+  const casts = mockPixels(s.pixels.pixels, s.frames, film === 'bw').map((p) => p.cast);
+  const variants = s.variants.map((v): Variant => {
+    const [from, to] = v.accepted ?? [0, 0];
+    const edits = casts.map((cast, i) =>
+      roll.id === 'cs' ? cineStill(i, cast) : i >= from && i < to ? edit('accepted', neutralise(cast)) : edit('auto'),
+    );
+    return {
+      variant: { id: v.id, name: v.name, filmType: film },
+      base: { mode: 'auto', rgb: [0.842, 0.463, 0.271] },
+      levels: {
+        mode: 'roll',
+        clipLow: 0.001,
+        clipHigh: 0.001,
+        roll: { lo: [0.02, 0.03, 0.05], hi: [1.21, 1.38, 1.52] },
+      },
+      strip: { activeFrame: v.activeFrame },
+      frames: Object.fromEntries(edits.map((e, i) => [frameId(i + 1), e])),
+    };
+  });
+  return {
+    path: s.path,
+    // Every scan folder carries a copy of its roll's metadata (FR-LIB-12).
+    file: {
+      schemaVersion: 2,
+      scan: { id: s.id, scanDate: s.date, scanSetupId: s.setup, frames },
+      roll: rollMeta(roll),
+    },
+    variants,
+    pixels: s.pixels,
+  };
+}
+
+/** The sample disk, fresh. */
+export function seed(): Seed {
+  const rolls = ROLLS.map((r): RollEntry => ({
+    ...rollMeta(r),
+    scans: r.scans.map((s) => ({ id: s.id, path: s.path })),
+    pick: { scan: r.pick[0], variant: r.pick[1] },
+  }));
+  return {
+    rolls,
+    folders: ROLLS.flatMap((r) => r.scans.map((s) => folder(r, s))),
+    samples: [
+      {
+        listing: {
+          path: '/Users/eva/Scans/2026-09-22 ektar',
+          files: Array.from({ length: 37 }, (_, i) => rawFile(i + 1)),
+          camera: 'Nikon Z 6II',
+          captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
+          flatField: rawFile(1),
+        },
+        pixels: keys('ek'),
+      },
+    ],
+    offline: ['/Volumes/ARCHIVE-02'],
+  };
+}

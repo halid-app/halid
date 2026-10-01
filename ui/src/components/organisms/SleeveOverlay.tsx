@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
 import { fmt } from '../../domain/formats';
 import { shotText } from '../../domain/dates';
-import { libraryRowInfo, pickFrames } from '../../domain/rolls';
+import { libraryRowInfo } from '../../domain/rolls';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
 import { resolveHints, show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
-import { look, photoUrl } from '../../mock/preview';
 import { useApp } from '../../store/app';
-import { useLibList } from '../../store/hooks';
-import { Button, ButtonKey, Frame } from '../atoms';
+import { useLibList, usePick, useRoll } from '../../store/hooks';
+import { Button, ButtonKey } from '../atoms';
+import { Thumb } from './FilmStrip';
 import { sleeveRows } from './SleevePage';
 
 const HINTS: HintSpec[] = [
@@ -22,21 +22,22 @@ const HINTS: HintSpec[] = [
 /** The full-size sleeve page (Space or click), sized from the window height so it always fits. */
 export function SleeveOverlay() {
   const id = useApp((s) => s.sleeveOpen);
-  const sort = useApp((s) => s.sort);
-  const roll = useApp((s) => s.rolls.find((r) => r.id === s.sleeveOpen));
+  const sort = useApp((s) => s.query.sort);
+  const roll = useRoll(id);
+  const pick = usePick(roll);
   const list = useLibList();
   const { w: W, h: H } = useWindowSize();
   const { closeSleeve, openScan } = useApp.getState();
   const info = useMemo(() => {
     if (!roll) return null;
     const i = list.findIndex((r) => r.id === roll.id);
-    return libraryRowInfo(list, roll, Math.max(0, i), sort, fmt(roll).label, shotText(roll));
+    return libraryRowInfo(list, roll, Math.max(0, i), sort, fmt(roll.format).label, shotText(roll.shot));
   }, [list, roll, sort]);
-  if (!id || !roll || !info) return null;
+  if (!id || !roll || !info || !pick.scan || !pick.variant) return null;
 
-  const F = fmt(roll);
-  const frames = pickFrames(roll);
-  const rows = sleeveRows(frames, F.per);
+  const F = fmt(roll.format);
+  const { scan, variant } = pick;
+  const rows = sleeveRows(pick.frames, F.per);
   const avail = H - 48 - 52 - 30 - 28;
   const frH = Math.max(30, (avail - 28 - (rows.length - 1) * 10 - rows.length * 22) / rows.length);
   const w = Math.round(Math.min(W - 80, frH * F.ar * F.per + (F.per - 1) * 5 + 12 + 28));
@@ -88,17 +89,15 @@ export function SleeveOverlay() {
         {rows.map((row, r) => (
           <div key={r} className="bg-film-base px-1.5 pt-1.5">
             <div className="flex gap-[5px]">
-              {row.frames.map(({ f, i }) => (
-                <Frame
-                  key={f.n}
-                  src={photoUrl(roll, f)}
-                  look={look(roll, f)}
+              {row.frames.map(({ f }) => (
+                <Thumb
+                  key={f.id}
+                  scan={scan.id}
+                  variant={variant.id}
+                  frame={f}
                   aspect={F.ar}
                   className="flex-1"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openScan(roll.id, i);
-                  }}
+                  onClick={(i) => void openScan(roll.id, i)}
                 />
               ))}
               {Array.from({ length: row.pads }, (_, z) => (
@@ -107,8 +106,8 @@ export function SleeveOverlay() {
             </div>
             <div className="flex h-4 items-center gap-[5px]">
               {row.frames.map(({ f }) => (
-                <span key={f.n} className="flex-1 font-mono text-badge font-medium text-edge">
-                  {f.n}
+                <span key={f.id} className="flex-1 font-mono text-badge font-medium text-edge">
+                  {f.index}
                 </span>
               ))}
               {Array.from({ length: row.pads }, (_, z) => (

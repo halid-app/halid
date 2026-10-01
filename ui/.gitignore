@@ -4,3 +4,5 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
+# Built by scripts/build-wasm.mjs from crates/fc-wasm.
+src/backend/mock/fc_wasm.wasm

@@ -1,10 +1,11 @@
 import { memo, type CSSProperties, type MouseEventHandler } from 'react';
 import { cn } from '../../lib/cn';
-import type { Look } from '../../mock/preview';
+import type { Picture } from '../../backend';
 
 interface FrameProps {
-  src: string;
-  look: Look;
+  picture: Picture;
+  /** Skipped frames are dimmed. */
+  dim?: boolean;
   width?: number;
   height?: number;
   /** Size by aspect ratio instead of fixed pixels (sleeves, import grid). */
@@ -22,10 +23,10 @@ interface FrameProps {
   onDoubleClick?: MouseEventHandler;
 }
 
-/** One photo: the image, its faked look and colour tint. */
+/** One photo: the image, and (in the mock) its faked look and colour tint. */
 export const Frame = memo(function Frame({
-  src,
-  look,
+  picture,
+  dim = false,
   width,
   height,
   aspect,
@@ -54,14 +55,16 @@ export const Frame = memo(function Frame({
       }}
     >
       <img
-        src={src}
+        src={picture.src || undefined}
         alt=""
         draggable={false}
         loading={lazy ? 'lazy' : undefined}
         className="absolute inset-0 size-full object-cover"
-        style={{ filter: look.filter, opacity: look.opacity }}
+        style={{ filter: picture.filter, opacity: dim ? 0.28 : 1 }}
       />
-      <div className="pointer-events-none absolute inset-0 mix-blend-multiply" style={{ background: look.tint }} />
+      {picture.tint && (
+        <div className="pointer-events-none absolute inset-0 mix-blend-multiply" style={{ background: picture.tint }} />
+      )}
     </div>
   );
 });

@@ -14,8 +14,8 @@
 use std::path::PathBuf;
 
 use fc_core::model::{
-    BaseSettings, CatalogStock, Date, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan,
-    ScanFile, ScanId, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantMeta,
+    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
+    ScanFile, ScanId, ScanSetup, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantMeta,
 };
 use fc_core::LabControl;
 use serde::{Deserialize, Serialize};
@@ -43,8 +43,21 @@ pub enum Command {
     /// and order.
     SuggestRollName { stock: Option<Stock>, shot: ShotDates },
     UpdateRollMeta { roll: RollId, patch: RollPatch },
+    /// Save a custom stock for reuse (FR-LIB-03). The core gives it its ID,
+    /// from the name; the reply is the stock, to set on a roll.
+    AddCustomStock {
+        name: String,
+        process: Process,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        iso: Option<u32>,
+    },
     /// List a folder before importing it. Handled by the shell (file I/O).
     ScanFolder { path: PathBuf },
+    /// Look for an offline scan's folder again, at its last known path
+    /// (FR-LIB-11, "Locate…"). Handled by the shell, which reads it and
+    /// reports [`Fact::ScanLoaded`] or [`Fact::ScanUnavailable`].
+    CheckScan { scan: ScanId },
     /// Import a folder as a new roll or a new scan of an existing roll
     /// (FR-IMP-01, FR-VER-01). Handled by the shell, which lists the folder
     /// and passes the import on as [`Fact::Import`].
@@ -87,6 +100,32 @@ pub enum Fact {
     ScanUnavailable { scan: ScanId },
     /// A folder to import, listed by the shell.
     Import { path: PathBuf, files: Vec<String>, target: ImportTarget, scan_setup_id: Option<String>, scan_date: Option<Date> },
+    /// A frame was rendered at this revision (§9.4).
+    Rendered {
+        scan: ScanId,
+        variant: VariantId,
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        stats: RenderStats,
+    },
+}
+
+/// What a render found in a frame, computed in Rust on a subsample (§9.4):
+/// the histogram, the exposure verdict's inputs and the clipping.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RenderStats {
+    /// One histogram per output channel (R, G and B, or one for B&W), over
+    /// the encoded output range in equal bins, the end bins excluding
+    /// clipped pixels.
+    pub histogram: Vec<Vec<f32>>,
+    /// Share of pixels clipped at black and at white, 0–1.
+    pub clip_low: f32,
+    pub clip_high: f32,
+    /// Mean tone relative to middle grey, in EV.
+    pub ev: f32,
 }
 
 /// One input to the core: a command, or a fact from the shell.
@@ -228,7 +267,9 @@ pub enum Reply {
         /// Its order among the rolls shot that day, when there are others.
         seq: Option<u32>,
     },
-    Folder { path: PathBuf, files: Vec<String> },
+    Folder { listing: FolderListing },
+    /// A custom stock, saved.
+    Stock { stock: Stock },
     Imported { roll: RollId, scan: ScanId },
     VariantCreated { variant: VariantId },
     /// A library undo or redo restored or deleted this variant again.
@@ -238,6 +279,30 @@ pub enum Reply {
     Nothing,
     /// How many frames an action, undo or redo changed.
     Changed { frames: u32 },
+}
+
+/// A folder about to be imported, as the shell found it (FR-IMP-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderListing {
+    pub path: PathBuf,
+    /// The RAW files, in frame order (FR-IMP-01), the flat-field included.
+    pub files: Vec<String>,
+    /// The camera that made them, when their metadata names one.
+    pub camera: Option<String>,
+    /// The first and last capture time, when the files record them.
+    pub captured: Option<CaptureWindow>,
+    /// A file that looks like a flat-field (even and featureless): offered
+    /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
+    pub flat_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct CaptureWindow {
+    pub first: DateTime,
+    pub last: DateTime,
 }
 
 /// Why a command was refused. The UI words the message.
@@ -297,9 +362,9 @@ pub struct Batch {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Event {
-    /// The whole library: every roll, which scans are offline, and the custom
-    /// stocks.
-    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock> },
+    /// The whole library: every roll, which scans are offline, the custom
+    /// stocks and the scan setups.
+    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock>, setups: Vec<ScanSetup> },
     /// These rolls changed (`library_updated`).
     RollsChanged { rolls: Vec<RollEntry> },
     RollsRemoved { rolls: Vec<RollId> },
@@ -315,6 +380,13 @@ pub enum Event {
     FramesChanged { frames: Vec<FrameView> },
     /// The open variant's own settings changed.
     VariantChanged { variant: VariantView },
+    /// A frame of the open scan was rendered (`frame_rendered`).
+    FrameRendered {
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        stats: RenderStats,
+    },
 }
 
 /// The open scan, whole.
@@ -366,6 +438,8 @@ pub struct FrameView {
     pub rev: u64,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// From the latest render, when there has been one.
+    pub stats: Option<RenderStats>,
 }
 
 /// A film format and what follows from it (FR-LIB-04, §5.1).

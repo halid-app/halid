@@ -6,7 +6,9 @@
 #     errors) and the full test suite, which includes the synthetic golden
 #     tests (SPEC §12).
 #   - UI (`ui/`): tokens, typecheck, lint and unit tests (`npm run check`),
-#     the production build, and the Playwright end-to-end tests in Chrome.
+#     the production build, and the Playwright end-to-end tests in Chrome,
+#     all on the mock backend: fc-state compiled to WebAssembly, which each
+#     of those scripts builds first (`npm run wasm`).
 # - Pushes to main and manual runs: also the Rust tests on macOS (Apple
 #   Silicon) and Windows.
 #
@@ -41,7 +43,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # The desktop app (app/) builds against the system webview: WebKitGTK on Linux.
       - name: Install the WebKitGTK build dependencies
@@ -55,9 +56,6 @@ jobs:
       # The UI's TypeScript contract is generated from the Rust types.
       - name: Contract up to date
         run: cargo test -p fc-state --features ts --test contract --locked
-      # The UI's mock backend runs fc-state compiled to WebAssembly.
-      - name: WebAssembly build
-        run: cargo build -p fc-wasm --target wasm32-unknown-unknown --profile wasm --locked
 
   ui:
     name: UI (check, build, e2e)
@@ -68,6 +66,11 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
+      # The mock backend's core: `npm run wasm` builds fc-wasm for this target.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version-file: ui/.nvmrc

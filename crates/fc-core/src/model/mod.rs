@@ -24,7 +24,7 @@ mod variant;
 
 use serde::{Deserialize, Serialize};
 
-pub use date::{Date, DateError};
+pub use date::{Date, DateError, DateTime};
 pub use files::{LibraryFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONFIG_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, SCHEMA_VERSION};
 pub use format::{FilmSize, Format};
 pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};

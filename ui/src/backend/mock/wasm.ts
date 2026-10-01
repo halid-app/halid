@@ -1,0 +1,62 @@
+// fc-state compiled to WebAssembly (crates/fc-wasm): the app's rules, run in
+// the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
+// new instance with its own memory, so every mock backend has its own core.
+import wasmUrl from './fc_wasm.wasm?url';
+import type { Command, Init, Input, Output, ScanId } from '../contract.gen';
+
+interface Exports {
+  memory: WebAssembly.Memory;
+  alloc(len: number): number;
+  dealloc(ptr: number, len: number): void;
+  init(ptr: number, len: number): void;
+  handle(ptr: number, len: number): void;
+  needs(ptr: number, len: number): void;
+  output_ptr(): number;
+  output_len(): number;
+}
+
+/** The core, as the shell drives it. */
+export interface WasmCore {
+  /** Start over from these files (missing ones are empty). IDs count up from `idSeed`. */
+  init(init: Partial<Init>, idSeed?: number): void;
+  handle(input: Input): Output;
+  /** The scans `command` needs loaded first, with their folders. */
+  needs(command: Command): { scan: ScanId; folder: string }[];
+}
+
+let compiled: Promise<WebAssembly.Module> | null = null;
+let bytes: (() => Promise<BufferSource>) | null = null;
+
+/** Where the module comes from outside a browser (the tests read it from disk). */
+export function setWasmSource(source: () => Promise<BufferSource>) {
+  bytes = source;
+  compiled = null;
+}
+
+const compile = () =>
+  (compiled ??= bytes ? bytes().then((b) => WebAssembly.compile(b)) : WebAssembly.compileStreaming(fetch(wasmUrl)));
+
+export async function loadCore(): Promise<WasmCore> {
+  const instance = await WebAssembly.instantiate(await compile(), {});
+  const x = instance.exports as unknown as Exports;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  const call = <T>(fn: (ptr: number, len: number) => void, value: unknown): T => {
+    const input = encoder.encode(JSON.stringify(value));
+    const ptr = x.alloc(input.length);
+    new Uint8Array(x.memory.buffer, ptr, input.length).set(input);
+    fn(ptr, input.length);
+    x.dealloc(ptr, input.length);
+    const out = JSON.parse(decoder.decode(new Uint8Array(x.memory.buffer, x.output_ptr(), x.output_len()))) as
+      { ok: T } | { error: string };
+    if ('error' in out) throw new Error(`fc-state: ${out.error}`);
+    return out.ok;
+  };
+
+  return {
+    init: (init, idSeed = 0) => call(x.init, { init, idSeed }),
+    handle: (input) => call(x.handle, input),
+    needs: (command) => call(x.needs, command),
+  };
+}

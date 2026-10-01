@@ -5,10 +5,11 @@ import { EmptyLibrary, FilterBar, LibraryRollRow, SleevePage, TopBar } from '../
 import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { shotText } from '../domain/dates';
 import { fmt } from '../domain/formats';
-import { libraryRowInfo, pickFrames } from '../domain/rolls';
+import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import { resolveHints, show, type HintSpec } from '../keys/hints';
 import { screenScopes } from '../keys/scopes';
 import { useApp } from '../store/app';
+import { useData } from '../store/data';
 import { useLibList } from '../store/hooks';
 
 /** Scroll the selected roll into view inside the library scroller. */
@@ -27,25 +28,32 @@ function useScrollSelection(sel: number, view: string) {
 
 export function LibraryPage() {
   const list = useLibList();
-  const rolls = useApp((s) => s.rolls);
+  const isEmpty = useData((d) => d.order.length === 0);
+  const setups = useData((d) => d.setups);
+  const offline = useData((d) => d.offline);
   const libView = useApp((s) => s.libView);
   const libSel = useApp((s) => s.libSel);
-  const sort = useApp((s) => s.sort);
+  const sort = useApp((s) => s.query.sort);
   const clearFilters = useApp.getState().clearFilters;
   const sel = Math.min(libSel, Math.max(0, list.length - 1));
   useScrollSelection(sel, libView);
 
   const rows = useMemo(
     () =>
-      list.map((r, i) => ({
-        roll: r,
-        frames: pickFrames(r),
-        info: libraryRowInfo(list, r, i, sort, fmt(r).label, shotText(r)),
-      })),
-    [list, sort],
+      list.map((roll, i) => {
+        const { scan, variant } = variantOf(scansOf(roll, setups), roll.pick);
+        return {
+          roll,
+          scan,
+          variant,
+          frames: summaryFrames(scan, variant),
+          offline: isOffline(roll, offline),
+          info: libraryRowInfo(list, roll, i, sort, fmt(roll.format).label, shotText(roll.shot)),
+        };
+      }),
+    [list, sort, setups, offline],
   );
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
-  const isEmpty = rolls.length === 0;
   const hints: HintSpec[] = [
     { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
     { keys: ['library.left', 'library.right'], family: 'letter', label: libView === 'sleeve' ? 'page' : 'scroll' },
@@ -79,8 +87,18 @@ export function LibraryPage() {
         </div>
       ) : libView === 'strips' ? (
         <div data-scroller="lib" className="flex-1 overflow-auto pt-2 pb-10">
-          {rows.map(({ roll, frames, info }, i) => (
-            <LibraryRollRow key={roll.id} roll={roll} frames={frames} idx={i} selected={i === sel} info={info} />
+          {rows.map(({ roll, scan, variant, frames, offline, info }, i) => (
+            <LibraryRollRow
+              key={roll.id}
+              roll={roll}
+              scan={scan?.id}
+              variant={variant?.id}
+              frames={frames}
+              offline={offline}
+              idx={i}
+              selected={i === sel}
+              info={info}
+            />
           ))}
         </div>
       ) : (
@@ -89,8 +107,18 @@ export function LibraryPage() {
           data-scroller="lib"
           className="grid flex-1 grid-cols-[repeat(auto-fill,minmax(340px,1fr))] content-start gap-x-7 gap-y-8 overflow-auto px-6 pt-7 pb-12"
         >
-          {rows.map(({ roll, frames, info }, i) => (
-            <SleevePage key={roll.id} roll={roll} frames={frames} idx={i} selected={i === sel} seqText={info.seqText} />
+          {rows.map(({ roll, scan, variant, frames, offline, info }, i) => (
+            <SleevePage
+              key={roll.id}
+              roll={roll}
+              scan={scan?.id}
+              variant={variant?.id}
+              frames={frames}
+              offline={offline}
+              idx={i}
+              selected={i === sel}
+              seqText={info.seqText}
+            />
           ))}
         </div>
       )}

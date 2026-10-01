@@ -1,5 +1,5 @@
+import type { FilmType, LabCorrection } from '../../backend/contract.gen';
 import { readout, type ReadoutPart } from '../../domain/steps';
-import type { Roll, Steps } from '../../domain/types';
 import { cn } from '../../lib/cn';
 
 /** Accent for non-default values, grey for zero, disabled for inactive B&W channels. */
@@ -7,13 +7,13 @@ export const partColour = (p: ReadoutPart) =>
   p.inactive ? 'text-fg-disabled' : p.zero ? 'text-step-zero' : 'text-accent';
 
 interface StepReadoutProps {
-  roll: Pick<Roll, 'bw'>;
-  steps: Steps;
+  film: FilmType;
+  steps: LabCorrection;
   className?: string;
 }
 
 /** All five steps, "D+2 C0 M−1 Y0 K0", each coloured by its value (Edit tab row). */
-export function StepReadout({ roll, steps, className }: StepReadoutProps) {
+export function StepReadout({ film, steps, className }: StepReadoutProps) {
   return (
     <span
       data-component="StepReadout"
@@ -22,7 +22,7 @@ export function StepReadout({ roll, steps, className }: StepReadoutProps) {
         className,
       )}
     >
-      {readout(roll, steps).map((p) => (
+      {readout(film, steps).map((p) => (
         <span key={p.key} className={partColour(p)}>
           {p.label}
           {p.value}

@@ -1,8 +1,40 @@
 import type { ReactNode } from 'react';
 import { parseDay } from '../../domain/dates';
+import { useDraft } from '../../hooks/useDraft';
 import { useApp, type DateField, type DateTarget } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { DatePicker } from './DatePicker';
+
+interface DateInputProps {
+  target: DateTarget;
+  field: DateField;
+  value: string;
+  onChange: (v: string) => void;
+  onBlur: () => void;
+  placeholder: string;
+}
+
+/** One date, typed as "12 Aug 2026"; focusing it opens the calendar. */
+function DateInput({ target, field, value, onChange, onBlur, placeholder }: DateInputProps) {
+  const { dpOpen } = useApp.getState();
+  const draft = useDraft(value, onChange);
+  return (
+    <input
+      id={IDS.dateInput(target, field)}
+      value={draft.value}
+      onChange={draft.onChange}
+      onFocus={() => dpOpen(target, field)}
+      onClick={() => dpOpen(target, field)}
+      onBlur={() => {
+        draft.onBlur();
+        onBlur();
+      }}
+      autoComplete="off"
+      placeholder={placeholder}
+      className="h-[30px] w-28 border-0 bg-transparent px-2.5 font-mono text-[12.5px] text-fg outline-none focus:text-accent"
+    />
+  );
+}
 
 interface DateRangeFieldProps {
   target: DateTarget;
@@ -18,7 +50,7 @@ interface DateRangeFieldProps {
 /** Shot-date start–end fields with the calendar popover (handoff: Date picker). */
 export function DateRangeField({ target, from, to, single = false, onFrom, onTo, children }: DateRangeFieldProps) {
   const dp = useApp((s) => s.dp);
-  const { dpOpen, dpClose } = useApp.getState();
+  const { dpClose } = useApp.getState();
   const open = dp && dp.t === target ? dp : null;
 
   // Close unless focus moved to the other date field.
@@ -29,16 +61,13 @@ export function DateRangeField({ target, from, to, single = false, onFrom, onTo,
     }, 0);
 
   const input = (field: DateField, value: string, onChange: (v: string) => void, placeholder: string) => (
-    <input
-      id={IDS.dateInput(target, field)}
+    <DateInput
+      target={target}
+      field={field}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      onFocus={() => dpOpen(target, field)}
-      onClick={() => dpOpen(target, field)}
+      onChange={onChange}
       onBlur={onBlur}
-      autoComplete="off"
       placeholder={placeholder}
-      className="h-[30px] w-28 border-0 bg-transparent px-2.5 font-mono text-[12.5px] text-fg outline-none focus:text-accent"
     />
   );
 

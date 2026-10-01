@@ -1,27 +1,78 @@
-import { countAccepted } from './frames';
-import type { SortKey } from './library';
-import type { Frame, Roll, VariantRef } from './types';
+// Rolls, scans and variants as the library and the roll page show them
+// (FR-LIB-01, FR-VER-01…03): names, numbering and the pick.
+import type {
+  FrameId,
+  FrameState,
+  Pick,
+  RollEntry,
+  ScanEntry,
+  ScanId,
+  ScanSetup,
+  Sort,
+  VariantSummary,
+} from '../backend/contract.gen';
+import { showDay } from './dates';
 
-export const variantAt = (r: Roll, ref: VariantRef) => {
-  const scan = r.scans[ref.s] ?? r.scans[0];
-  const variant = scan.variants[ref.v] ?? scan.variants[0];
-  return { scan, variant };
-};
-
-/** The frames of the roll's pick: what the library and roll page show. */
-export const pickFrames = (r: Roll): Frame[] => variantAt(r, r.pick).variant.frames;
-
-export const acceptedCount = (r: Roll) => countAccepted(pickFrames(r));
-
-export function isDone(r: Roll) {
-  const frames = pickFrames(r);
-  const skipped = frames.filter((f) => f.state === 'SKIPPED').length;
-  return countAccepted(frames) >= frames.length - skipped;
+export interface ScanInfo {
+  id: ScanId;
+  entry: ScanEntry;
+  /** "Scan 1" is the oldest. */
+  name: string;
+  /** "2 Sep 2026". */
+  date: string;
+  setup: string;
+  flat: boolean;
+  /** Frame IDs in order, as last seen. */
+  frames: FrameId[];
+  variants: VariantSummary[];
 }
 
+/** A roll's scans, newest first, numbered from the oldest. */
+export function scansOf(roll: RollEntry, setups: readonly ScanSetup[]): ScanInfo[] {
+  const dated = roll.scans
+    .map((entry, i) => ({ entry, i, date: entry.summary?.scanDate ?? '' }))
+    .sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0) || a.i - b.i);
+  return dated
+    .map(({ entry }, n) => {
+      const setup = setups.find((s) => s.id === entry.summary?.scanSetupId);
+      return {
+        id: entry.id,
+        entry,
+        name: `Scan ${n + 1}`,
+        date: showDay(entry.summary?.scanDate),
+        setup: setup?.name ?? '',
+        flat: !!setup?.flatField,
+        frames: entry.summary?.frames ?? [],
+        variants: entry.summary?.variants ?? [],
+      };
+    })
+    .reverse();
+}
+
+/** The scan and variant a pick names, among a roll's scans. */
+export function variantOf(scans: readonly ScanInfo[], ref: Pick | null | undefined) {
+  const scan = scans.find((s) => s.id === ref?.scan) ?? scans[0];
+  const variant = scan?.variants.find((v) => v.id === ref?.variant) ?? scan?.variants[0];
+  return { scan, variant };
+}
+
+export interface FrameSummary {
+  id: FrameId;
+  /** Frame number, from 1. */
+  index: number;
+  state: FrameState;
+}
+
+/** A variant's frames as the library shows them: from the scan's summary. */
+export const summaryFrames = (scan: ScanInfo | undefined, variant: VariantSummary | undefined): FrameSummary[] =>
+  scan && variant ? scan.frames.map((id, i) => ({ id, index: i + 1, state: variant.states[i] ?? 'auto' })) : [];
+
+/** A roll is offline when one of its scans is (FR-LIB-11). */
+export const isOffline = (roll: RollEntry, offline: Record<ScanId, true>) => roll.scans.some((s) => offline[s.id]);
+
 /** Rolls in `list` shot on the same day as `r`, in seq order. */
-export const sameDayRolls = (list: Roll[], r: Roll) =>
-  r.from ? list.filter((x) => x.from === r.from).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
+export const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
+  r.shot.start ? list.filter((x) => x.shot.start === r.shot.start).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
 
 export interface RowInfo {
   /** Sorting by shot date and another roll shares this day. */
@@ -35,10 +86,10 @@ export interface RowInfo {
 
 /** Header text for a library row or sleeve label (handoff: Library strips view). */
 export function libraryRowInfo(
-  list: Roll[],
-  r: Roll,
+  list: readonly RollEntry[],
+  r: RollEntry,
   i: number,
-  sort: SortKey,
+  sort: Sort,
   formatLabel: string,
   shot: string,
 ): RowInfo {
@@ -47,7 +98,7 @@ export function libraryRowInfo(
   // Name the camera only when rolls on the same day came from different cameras.
   const showCamera = day.length > 1 && new Set(day.map((x) => x.camera)).size > 1;
   const meta = [
-    r.stock,
+    r.stock?.name,
     formatLabel,
     grouped ? null : shot,
     showCamera ? r.camera : null,
@@ -55,11 +106,14 @@ export function libraryRowInfo(
   ]
     .filter(Boolean)
     .join(' · ');
-  const first = grouped && (i === 0 || list[i - 1].from !== r.from);
+  const first = grouped && (i === 0 || list[i - 1].shot.start !== r.shot.start);
   return {
     grouped,
-    dayHeading: first ? `${r.from.toUpperCase()} · ${day.length} ROLLS` : null,
+    dayHeading: first ? `${showDay(r.shot.start).toUpperCase()} · ${day.length} ROLLS` : null,
     meta,
     seqText: day.length > 1 ? `${day.indexOf(r) + 1}/${day.length}` : '',
   };
 }
+
+/** The drive a path is on, for "Found ARCHIVE-02". */
+export const driveOf = (path: string) => /^\/Volumes\/([^/]+)/.exec(path)?.[1] ?? path;

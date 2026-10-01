@@ -1,10 +1,13 @@
 // The command palette (`:` or Ctrl K): every entry runs a command. Static
 // entries come from the list below, per-roll and per-value entries from the
 // current library. With no query, only the groups relevant to the page show.
-import { FACETS, SORTS } from '../domain/library';
-import type { Roll, Screen, Surround } from '../domain/types';
+import type { FilterValues, RollEntry } from '../backend/contract.gen';
+import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
+import { isOffline } from '../domain/rolls';
+import type { Screen, Surround } from '../domain/types';
 import { rankings, searchWords } from '../lib/search';
-import { curRoll, useApp, type AppState } from '../store/app';
+import { useApp, type AppState } from '../store/app';
+import { useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
 import type { ArgsOf, CommandId } from './index';
 
@@ -41,8 +44,22 @@ const CONTEXT: Record<Screen, string[]> = {
 
 const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
 
+export interface PaletteContext {
+  /** Every roll, as the library lists them. */
+  rolls: readonly RollEntry[];
+  /** The roll on show. */
+  roll: RollEntry | undefined;
+  /** Whether the roll on show has a scan offline. */
+  offline: boolean;
+  /** The values the library's filters can take. */
+  values: FilterValues;
+  screen: Screen;
+}
+
 /** Every palette entry for the current library and roll. */
-export function paletteItems(rolls: Roll[], r: Roll): PaletteItem[] {
+export function paletteItems({ rolls, roll: r, offline, values, screen }: PaletteContext): PaletteItem[] {
+  // Undo is the frame's in Review and Edit, the library's elsewhere (FR-LAB-11).
+  const onScan = screen === 'scan' || screen === 'detail';
   return [
     item('Go', 'Library', 'nav.library'),
     item('Go', 'Import a roll…', 'import.open'),
@@ -56,12 +73,11 @@ export function paletteItems(rolls: Roll[], r: Roll): PaletteItem[] {
     item('Library', 'Search…', 'library.search'),
     item('Library', 'View strips', 'library.setView', { view: 'strips' }, 'library.toggleView'),
     item('Library', 'View sleeves', 'library.setView', { view: 'sleeve' }, 'library.toggleView'),
-    ...SORTS.map((o) => item('Sort', `Sort by ${o.label.toLowerCase()}`, 'library.setSort', { sort: o.key })),
-    ...FACETS.flatMap((f) =>
-      f.options(rolls).map((o) =>
-        item('Filter', `Filter ${f.label.toLowerCase()} ${o.phrase ?? o.label}`, 'library.filter', {
-          key: f.key,
-          value: o.value,
+    ...SORT_KEYS.map((sort) => item('Sort', `Sort by ${SORTS[sort].toLowerCase()}`, 'library.setSort', { sort })),
+    ...FILTER_KEYS.flatMap((key) =>
+      filterOptions(key, values).map((o) =>
+        item('Filter', `Filter ${FILTERS[key].label.toLowerCase()} ${o.phrase ?? o.label}`, 'library.filter', {
+          [key]: o.value,
         }),
       ),
     ),
@@ -73,13 +89,19 @@ export function paletteItems(rolls: Roll[], r: Roll): PaletteItem[] {
     item('View', 'Review roll', 'review.open', undefined, 'view.toggleEdit'),
     item('View', 'Edit frame', 'edit.open', undefined, 'view.toggleEdit'),
     item('View', 'Shortcut sheet', 'shortcuts.toggle'),
-    item('Edit', 'Undo', 'edit.undo'),
-    item('This roll', `New scan of ${r.name}…`, 'roll.newScan'),
-    item('This roll', `New variant of ${r.name}`, 'roll.newVariant'),
-    item('This roll', 'Delete selected variant…', 'roll.deleteVariant'),
-    item('This roll', `Edit ${r.name}`, 'roll.edit', { id: r.id }, 'roll.editFields'),
-    item('This roll', `Remove ${r.name} from library…`, 'roll.remove', { id: r.id }),
-    ...(r.offline ? [item('This roll', `Locate drive for ${r.name}…`, 'roll.locate', { id: r.id })] : []),
+    item('Edit', 'Undo', onScan ? 'frame.undo' : 'library.undo'),
+    item('Edit', 'Redo', onScan ? 'frame.redo' : 'library.redo'),
+    ...(r
+      ? [
+          item('This roll', `New scan of ${r.name}…`, 'roll.newScan'),
+          item('This roll', `Duplicate the selected variant of ${r.name}`, 'roll.newVariant'),
+          item('This roll', `New variant of ${r.name} from auto`, 'roll.newVariantFromAuto'),
+          item('This roll', 'Delete selected variant…', 'roll.deleteVariant'),
+          item('This roll', `Edit ${r.name}`, 'roll.edit', { id: r.id }, 'roll.editFields'),
+          item('This roll', `Remove ${r.name} from library…`, 'roll.remove', { id: r.id }),
+          ...(offline ? [item('This roll', `Locate drive for ${r.name}…`, 'roll.locate', { id: r.id })] : []),
+        ]
+      : []),
   ];
 }
 
@@ -90,9 +112,23 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
   return all.filter((c) => ctx.includes(c.group)).sort((x, y) => ctx.indexOf(x.group) - ctx.indexOf(y.group));
 }
 
+type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view'>;
+
+/** The palette's context, from the stores. */
+export function paletteContext(st: Pick<AppState, 'rollId' | 'screen'>, d: PaletteData): PaletteContext {
+  const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
+  return {
+    rolls: d.order.map((id) => d.rolls[id]),
+    roll,
+    offline: !!roll && isOffline(roll, d.offline),
+    values: d.view?.values ?? { stocks: [], cameras: [], years: [] },
+    screen: st.screen,
+  };
+}
+
 /** What the palette lists right now. */
 export const visiblePalette = (st: AppState) =>
-  filterPalette(paletteItems(st.rolls, curRoll(st)), st.palette.q, st.screen);
+  filterPalette(paletteItems(paletteContext(st, useData.getState())), st.palette.q, st.screen);
 
 const s = () => useApp.getState();
 const move = (d: number) => {

@@ -1,6 +1,7 @@
-// Dates are shown and typed as "12 Aug 2026" (handoff: date picker).
+// Dates are stored as ISO dates (`2026-08-12`) and shown and typed as
+// "12 Aug 2026" (handoff: date picker).
 import { addDays, addMonths, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
-import type { Roll } from './types';
+import type { IsoDate, IsoDateTime, ShotDates } from '../backend/contract.gen';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -15,18 +16,37 @@ export function parseDay(s: string | undefined | null): Date | null {
 }
 
 export const formatDay = (d: Date) => format(d, 'd MMM yyyy');
-export const isoDay = (d: Date) => format(d, 'yyyy-MM-dd');
+export const isoDay = (d: Date): IsoDate => format(d, 'yyyy-MM-dd');
 export const monthTitle = (d: Date) => format(d, 'MMMM yyyy');
 
+/** An ISO date as a local day. */
+export const fromIso = (iso: IsoDate) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/** "2026-08-12" → "12 Aug 2026"; nothing → "". */
+export const showDay = (iso: IsoDate | null | undefined) => (iso ? formatDay(fromIso(iso)) : '');
+
+/** "22 Sep 2026" → "2026-09-22"; null when it isn't a date. */
+export const toIso = (text: string): IsoDate | null => {
+  const d = parseDay(text);
+  return d ? isoDay(d) : null;
+};
+
+/** A capture time's day and minute: ["22 Sep 2026", "14:02"]. */
+export const showTime = (t: IsoDateTime): [string, string] => [showDay(t.slice(0, 10)), t.slice(11, 16)];
+
 /** "12–19 Aug 2026", "3 Jul 2026", "28 Aug 2026 – 2 Sep 2026" or "no shot date". */
-export function shotText(r: Pick<Roll, 'from' | 'to' | 'single'>): string {
-  if (!r.from) return 'no shot date';
-  const to = r.single ? '' : r.to;
-  if (!to || to === r.from) return r.from;
-  const a = r.from.split(' ');
+export function shotText(shot: ShotDates): string {
+  if (!shot.start) return 'no shot date';
+  const from = showDay(shot.start);
+  if (!shot.end || shot.end === shot.start) return from;
+  const to = showDay(shot.end);
+  const a = from.split(' ');
   const b = to.split(' ');
-  if (a.length === 3 && b.length === 3 && a[1] === b[1] && a[2] === b[2]) return `${a[0]}–${b[0]} ${a[1]} ${a[2]}`;
-  return `${r.from} – ${to}`;
+  if (a[1] === b[1] && a[2] === b[2]) return `${a[0]}–${b[0]} ${a[1]} ${a[2]}`;
+  return `${from} – ${to}`;
 }
 
 export interface CalendarDay {

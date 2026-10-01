@@ -20,5 +20,23 @@ export default tseslint.config(
       'jsx-a11y/no-noninteractive-element-interactions': 'off',
     },
   },
+  // The mock data (src/mock) is the mock backend's: the UI sees only the backend interface.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/backend/mock/**', 'src/mock/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/mock/*', './mock/*', '!**/backend/mock/*'],
+              message: 'Only src/backend/mock uses the mock data in src/mock.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   { files: ['scripts/**/*.mjs'], languageOptions: { globals: globals.node } },
 );

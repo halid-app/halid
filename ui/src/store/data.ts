@@ -1,0 +1,138 @@
+// The backend's data, as the UI holds it (SPEC §9.3): every roll, the open
+// scan and its frames, indexed by ID. Only `applyBatch` changes it, one
+// batch of events at a time, and it replaces only what an event names, so a
+// frame tile subscribed to its own frame re-renders only when that frame
+// changes (§9.1).
+import { create } from 'zustand';
+import type {
+  Batch,
+  CatalogStock,
+  Event,
+  FormatInfo,
+  FrameId,
+  FrameView,
+  LibraryView,
+  RollEntry,
+  RollId,
+  Scan,
+  ScanId,
+  ScanSetup,
+  Stock,
+  VariantView,
+} from '../backend/contract.gen';
+
+/** The scan open in Review and Edit. */
+export interface OpenScan {
+  roll: RollId;
+  scan: Scan;
+  variant: VariantView;
+  /** In frame order. */
+  frameIds: FrameId[];
+  framesPerStrip: number;
+  offline: boolean;
+}
+
+export interface Catalog {
+  formats: FormatInfo[];
+  stocks: CatalogStock[];
+}
+
+export interface DataState {
+  rolls: Record<RollId, RollEntry>;
+  /** Every roll, as the library lists them; new rolls first. */
+  order: RollId[];
+  offline: Record<ScanId, true>;
+  customStocks: Stock[];
+  setups: ScanSetup[];
+  /** The library query's result. */
+  view: LibraryView | null;
+  open: OpenScan | null;
+  /** The open scan's frames. */
+  frames: Record<FrameId, FrameView>;
+  catalog: Catalog;
+}
+
+export const emptyData = (): DataState => ({
+  rolls: {},
+  order: [],
+  offline: {},
+  customStocks: [],
+  setups: [],
+  view: null,
+  open: null,
+  frames: {},
+  catalog: { formats: [], stocks: [] },
+});
+
+export const useData = create<DataState>()(emptyData);
+
+const byId = <T, K extends string>(items: T[], id: (t: T) => K) =>
+  Object.fromEntries(items.map((t) => [id(t), t])) as Record<K, T>;
+
+function apply(s: DataState, e: Event): DataState {
+  switch (e.type) {
+    case 'library':
+      return {
+        ...s,
+        rolls: byId(e.rolls, (r) => r.id),
+        order: e.rolls.map((r) => r.id),
+        offline: Object.fromEntries(e.offline.map((id) => [id, true])),
+        customStocks: e.customStocks,
+        setups: e.setups,
+      };
+    case 'rollsChanged': {
+      const rolls = { ...s.rolls };
+      const added = e.rolls.filter((r) => !rolls[r.id]).map((r) => r.id);
+      for (const r of e.rolls) rolls[r.id] = r;
+      return { ...s, rolls, order: added.length ? [...added, ...s.order] : s.order };
+    }
+    case 'rollsRemoved': {
+      const rolls = { ...s.rolls };
+      for (const id of e.rolls) delete rolls[id];
+      return { ...s, rolls, order: s.order.filter((id) => !e.rolls.includes(id)) };
+    }
+    case 'scanStatus': {
+      const offline = { ...s.offline };
+      if (e.offline) offline[e.scan] = true;
+      else delete offline[e.scan];
+      const open = s.open?.scan.id === e.scan ? { ...s.open, offline: e.offline } : s.open;
+      return { ...s, offline, open };
+    }
+    case 'customStocks':
+      return { ...s, customStocks: e.stocks };
+    case 'libraryView':
+      return { ...s, view: e.view };
+    case 'scanOpened': {
+      const { snapshot: o } = e;
+      return {
+        ...s,
+        open: {
+          roll: o.roll,
+          scan: o.scan,
+          variant: o.variant,
+          frameIds: o.frames.map((f) => f.id),
+          framesPerStrip: o.framesPerStrip,
+          offline: o.offline,
+        },
+        frames: byId(o.frames, (f) => f.id),
+      };
+    }
+    case 'scanClosed':
+      return { ...s, open: null, frames: {} };
+    case 'framesChanged':
+      return { ...s, frames: { ...s.frames, ...byId(e.frames, (f) => f.id) } };
+    case 'variantChanged':
+      return s.open ? { ...s, open: { ...s.open, variant: e.variant } } : s;
+    case 'frameRendered': {
+      const f = s.frames[e.frame];
+      // A render of an older revision: the frame has changed since.
+      if (!f || f.rev > e.rev) return s;
+      return { ...s, frames: { ...s.frames, [e.frame]: { ...f, stats: e.stats } } };
+    }
+  }
+}
+
+/** Apply one batch of events as one change. */
+export function applyBatch(batch: Batch) {
+  useData.setState((s) => batch.events.reduce(apply, s), true);
+}

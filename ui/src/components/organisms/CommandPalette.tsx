@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
 import { runCommand } from '../../commands';
-import { filterPalette, paletteItems } from '../../commands/palette';
+import { filterPalette, paletteContext, paletteItems } from '../../commands/palette';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { useCurRoll } from '../../store/hooks';
+import { useData } from '../../store/data';
+import { useShallow } from 'zustand/react/shallow';
 import { SelectionMarker } from '../atoms';
 import { DialogShell } from './Dialog';
 
@@ -15,10 +16,14 @@ const WINDOW = 10;
 export function CommandPalette() {
   const palette = useApp((s) => s.palette);
   const screen = useApp((s) => s.screen);
-  const rolls = useApp((s) => s.rolls);
-  const roll = useCurRoll();
+  const rollId = useApp((s) => s.rollId);
+  // The palette lists rolls and filter values: it follows the library.
+  const data = useData(useShallow((d) => ({ rolls: d.rolls, order: d.order, offline: d.offline, view: d.view })));
   const { closePalette, setPaletteQuery, setPaletteHi } = useApp.getState();
-  const all = useMemo(() => (palette.open ? paletteItems(rolls, roll) : []), [palette.open, rolls, roll]);
+  const all = useMemo(
+    () => (palette.open ? paletteItems(paletteContext({ rollId, screen }, data)) : []),
+    [palette.open, rollId, screen, data],
+  );
   const list = filterPalette(all, palette.q, screen);
   const hi = Math.min(palette.hi, Math.max(0, list.length - 1));
   const start = Math.max(0, hi - (WINDOW - 1));

@@ -1,18 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { seedRolls } from '../mock/seed';
+import { libList } from '../store/app';
+import { useData } from '../store/data';
 import { shotText } from './dates';
 import { fmt } from './formats';
-import { libraryList } from './library';
-import { acceptedCount, libraryRowInfo, pickFrames, variantAt } from './rolls';
+import { driveOf, isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from './rolls';
 
-const rolls = seedRolls();
-const base = { search: '', filters: {}, sort: 'shot' as const };
+const d = () => useData.getState();
 
 describe('libraryRowInfo', () => {
-  const list = libraryList(rolls, base);
   const info = (id: string) => {
+    const list = libList();
     const i = list.findIndex((r) => r.id === id);
-    return libraryRowInfo(list, list[i], i, 'shot', fmt(list[i]).label, shotText(list[i]));
+    return libraryRowInfo(list, list[i], i, 'shot', fmt(list[i].format).label, shotText(list[i].shot));
   };
 
   it('groups rolls shot on the same day under one heading', () => {
@@ -28,13 +27,31 @@ describe('libraryRowInfo', () => {
 });
 
 describe('scans and variants', () => {
-  const pt = rolls.find((r) => r.id === 'pt')!;
-  it('the pick is what the library shows', () => {
-    expect(pickFrames(pt)).toBe(pt.scans[0].variants[0].frames);
-    expect(acceptedCount(pt)).toBe(36);
+  const scans = () => scansOf(d().rolls.pt, d().setups);
+
+  it('lists scans newest first, numbered from the oldest, with their setups', () => {
+    expect(scans().map((s) => [s.name, s.date, s.setup, s.flat])).toEqual([
+      ['Scan 2', '2 Sep 2026', 'Macro 100 · LED panel · new flat', true],
+      ['Scan 1', '21 Aug 2026', 'First setup · window light', true],
+    ]);
   });
+
+  it('the pick is what the library shows, from the scan summary', () => {
+    const { scan, variant } = variantOf(scans(), d().rolls.pt.pick);
+    expect([scan?.name, variant?.name]).toEqual(['Scan 2', 'neutral']);
+    expect(summaryFrames(scan, variant).every((f) => f.state === 'accepted')).toBe(true);
+  });
+
   it('each variant keeps its own frames (FR-VER-02)', () => {
-    const warm = variantAt(pt, { s: 0, v: 1 }).variant;
-    expect(warm.frames.filter((f) => f.state === 'ACCEPTED')).toHaveLength(12);
+    const warm = variantOf(scans(), { scan: 'pt-2', variant: 'v-warm' });
+    expect(summaryFrames(warm.scan, warm.variant).filter((f) => f.state === 'accepted')).toHaveLength(12);
+  });
+});
+
+describe('offline', () => {
+  it('a roll is offline when one of its scans is, and the drive is named', () => {
+    expect(isOffline(d().rolls.tx, d().offline)).toBe(true);
+    expect(isOffline(d().rolls.cs, d().offline)).toBe(false);
+    expect(driveOf('/Volumes/ARCHIVE-02/2026/trix-june')).toBe('ARCHIVE-02');
   });
 });

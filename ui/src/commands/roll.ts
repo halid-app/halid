@@ -1,4 +1,5 @@
 // Roll page and import commands.
+import type { RollId } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
@@ -9,7 +10,8 @@ const FLAT_CHOICES = ['auto', 'pick', 'none'] as const;
 
 /** Roll-page commands run from elsewhere (the palette) open the roll page first. */
 const onRollPage = (fn: () => void) => {
-  if (s().screen !== 'roll') s().openRoll(s().rollId);
+  const id = s().rollId;
+  if (s().screen !== 'roll' && id) s().openRoll(id);
   fn();
 };
 
@@ -24,28 +26,33 @@ export const rollCommands = defineCommands({
   'roll.up': { title: 'Previous scan or variant', run: () => s().moveRow(-1) },
   'roll.down': { title: 'Next scan or variant', run: () => s().moveRow(1) },
   'roll.openVariant': { title: 'Open the selected variant', run: () => s().openSelVariant() },
-  'roll.setPick': { title: 'Set as pick', run: () => s().setPick() },
-  'roll.newVariant': { title: 'New variant', run: () => onRollPage(() => s().newVariant()) },
+  'roll.setPick': { title: 'Set as pick', run: () => void s().setPick() },
+  // FR-VER-02: a duplicate of the selected variant, or one from auto.
+  'roll.newVariant': { title: 'Duplicate variant', run: () => onRollPage(() => void s().newVariant('duplicate')) },
+  'roll.newVariantFromAuto': {
+    title: 'New variant from auto',
+    run: () => onRollPage(() => void s().newVariant('auto')),
+  },
   'roll.deleteVariant': { title: 'Delete variant…', run: () => onRollPage(() => s().askDelVar()) },
   'roll.editFields': { title: 'Edit roll fields', run: () => void focusById(IDS.rollName) },
-  'roll.newScan': { title: 'New scan of this roll…', run: () => s().goImport('existing', s().rollId) },
+  'roll.newScan': { title: 'New scan of this roll…', run: () => s().goImport('existing', s().rollId ?? undefined) },
   'roll.edit': {
     title: 'Edit roll',
-    run: (a: { id: string }) => {
+    run: (a: { id: RollId }) => {
       s().openRoll(a.id);
       focusById(IDS.rollName, 50);
     },
   },
   'roll.remove': {
     title: 'Remove from library…',
-    run: (a: { id: string }) => {
+    run: (a: { id: RollId }) => {
       s().openRoll(a.id);
       s().setOverlay('remove');
     },
   },
-  'roll.locate': { title: 'Locate drive…', run: (a: { id: string }) => s().locate(a.id) },
+  'roll.locate': { title: 'Locate drive…', run: (a: { id: RollId }) => void s().locate(a.id) },
 
-  'import.next': { title: 'Continue', run: () => s().impNext() },
+  'import.next': { title: 'Continue', run: () => void s().impNext() },
   'import.back': {
     title: 'Previous step',
     enabled: () => s().imp.step > 0 && s().imp.step < 4,
