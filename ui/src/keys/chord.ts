@@ -125,7 +125,8 @@ export function chordCaps(c: Chord): string[] {
   let shift = c.shift;
   if (letter) {
     key = c.lower && isLetter(c) && !shift ? letter.toLowerCase() : letter;
-    shift = false;
+    // A plain letter's capital shows Shift ("G"); with Ctrl it has to be written ("Ctrl ⇧Z").
+    if (isLetter(c)) shift = false;
   } else if (shift && SHIFTED_GLYPHS[c.code]) {
     key = SHIFTED_GLYPHS[c.code];
     shift = false;

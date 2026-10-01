@@ -20,7 +20,8 @@ export const JUMPS = [
 
 export const URLS = {
   proto: 'http://127.0.0.1:8765/' + encodeURIComponent('Film Converter v3.dc.html'),
-  app: 'http://127.0.0.1:5173/',
+  // APP_URL points the scripts at another dev server (another worktree, say).
+  app: process.env.APP_URL ?? 'http://127.0.0.1:5173/',
 };
 
 export const fileName = (n, label) =>

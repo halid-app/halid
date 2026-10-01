@@ -1,28 +1,42 @@
-// App state and actions. The behaviour follows the v3 Claude Design
-// prototype exactly, except that frames live per variant (SPEC §6.12): the
-// prototype kept one frame list per roll.
+// UI state and actions. What's on screen, the cursor, the layout, overlays,
+// pickers, the palette and the library query being typed are the UI's own.
+// Everything about rolls, scans and frames is the backend's (SPEC §9.3):
+// actions send it commands, and the data comes back through `useData`.
+// The behaviour follows the v3 Claude Design prototype.
 import { create } from 'zustand';
-import { formatDay, isoDay, parseDay, addDays, addMonths } from '../domain/dates';
-import { exportCount } from '../domain/exportSummary';
-import { fmt } from '../domain/formats';
-import * as F from '../domain/frames';
-import { libraryList, type FacetKey, type Filters, type SortKey } from '../domain/library';
-import { pickFrames, variantAt } from '../domain/rolls';
-import { isInactive, openState, ZERO_STEPS } from '../domain/steps';
-import { shortStock, type Stock } from '../domain/stocks';
+import { backend, CommandFailure } from '../backend';
 import type {
-  DetailTab,
-  Frame,
-  LibView,
-  ReviewMode,
-  Roll,
-  Screen,
-  StepKey,
-  Surround,
-  VariantRef,
-} from '../domain/types';
-import { initialImport, makeFrames, MOCK_FOLDER, seedRolls, type ImportState } from '../mock/seed';
+  Action,
+  Command,
+  Filters,
+  FolderListing,
+  Format,
+  FrameState,
+  ImportTarget,
+  LabControl,
+  LibraryQuery,
+  Pick as VariantRef,
+  Reply,
+  RollEntry,
+  RollId,
+  RollPatch,
+  ScanId,
+  ShotDates,
+  Sort,
+  Stock,
+} from '../backend/contract.gen';
+import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
+import { exportCount } from '../domain/exportSummary';
+import type { NamedFormat } from '../domain/formats';
+import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
+import { driveOf, isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { nextOpen } from '../domain/states';
+import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
+import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
+import { keyLabel } from '../keys/describe';
+import { useData } from './data';
 import { blurActive, focusById, IDS } from './dom';
+import { errorText, OFFLINE, type Messages } from './messages';
 
 export type Overlay = 'keys' | 'export' | 'remove' | 'delVar' | null;
 export type DateTarget = 'roll' | 'imp';
@@ -44,37 +58,58 @@ export interface StockPickerState {
   target: 'roll' | 'import';
 }
 
-interface UndoEntry {
-  rollId: string;
-  roll: Roll;
+export type FlatChoice = 'auto' | 'pick' | 'none';
+
+/** The import wizard (#14 makes it real; for now the mock's folder). */
+export interface ImportState {
+  step: number;
+  listing: FolderListing | null;
+  mode: 'new' | 'existing';
+  target: RollId;
+  flat: FlatChoice;
+  progress: number;
+  stock: Stock | null;
+  format: NamedFormat;
+  camera: string;
+  lens: string;
+  setup: string;
+  /** Shot dates as typed: "20 Sep 2026". */
+  from: string;
+  to: string;
+  scanDate: string;
+  /** What the import made, once the backend has it. */
+  imported: { roll: RollId; scan: ScanId } | null;
 }
 
 export interface AppState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
   from: Screen;
-  rolls: Roll[];
-  rollId: string;
-  /** The scan and variant open in Review and Edit. */
-  view: VariantRef;
+  /** The roll on the roll page, or open in Review and Edit. */
+  rollId: RollId | null;
+  /** The variant Review and Edit show. */
+  view: VariantRef | null;
+  /** The cursor: the active frame's position in the open scan, from 0. */
   active: number;
 
   libView: LibView;
   libSel: number;
-  sleeveOpen: string | null;
-  sort: SortKey;
-  search: string;
-  filters: Filters;
+  sleeveOpen: RollId | null;
+  /** The library query as typed; the backend's result is `useData().view`. */
+  query: LibraryQuery;
 
   reviewMode: ReviewMode;
   surroundReview: Surround;
   surroundEdit: Surround;
   detailTab: DetailTab;
   before: boolean;
-  /** Values of the Edit tabs' controls, by control id. */
+  /** Values of the Edit tabs' controls, by control id (M2 makes them settings). */
   ctl: Record<string, string | number>;
 
-  rowSel: VariantRef;
+  /** The roll page's selected scan and variant. */
+  rowSel: VariantRef | null;
+  /** The roll page's Single day / Range switch, until the dates say. */
+  shotMode: 'single' | 'range' | null;
   formFocus: boolean;
   stock: StockPickerState;
   dp: DatePickerState | null;
@@ -83,33 +118,33 @@ export interface AppState {
   overlay: Overlay;
   palette: { open: boolean; q: string; hi: number };
   toastMsg: string | null;
-  undoStack: UndoEntry[];
 }
 
 export interface Actions {
   toast(msg: string): void;
 
   // navigation
-  openScan(id: string, frame?: number): void;
-  openVariant(id: string, ref: VariantRef, frame?: number): void;
-  openRoll(id: string): void;
+  openScan(id: RollId, frame?: number): Promise<void>;
+  openVariant(id: RollId, ref: VariantRef, frame?: number): Promise<void>;
+  openRoll(id: RollId): void;
   back(): void;
   goPrev(): boolean;
   goLibrary(): void;
-  goImport(mode?: ImportState['mode'], target?: string): void;
+  goImport(mode?: ImportState['mode'], target?: RollId): void;
   setScreen(screen: 'scan' | 'detail'): void;
   toggleEdit(): void;
 
   // frames (Review and Edit)
-  step(k: StepKey, amount: number): void;
+  step(k: LabControl, direction: 1 | -1, coarse: boolean): void;
   accept(): void;
   toggleAccept(): void;
-  acceptStrip(): void;
-  applyRemaining(): void;
+  acceptStrip(): Promise<void>;
+  applyRemaining(): Promise<void>;
   copyPrev(): void;
   skip(): void;
   reset(): void;
-  undo(): void;
+  undo(): Promise<void>;
+  redo(): Promise<void>;
   go(i: number): void;
   strip(delta: number): void;
 
@@ -125,25 +160,28 @@ export interface Actions {
   // library
   setLibView(v: LibView): void;
   setLibSel(i: number): void;
-  setSort(s: SortKey): void;
+  setSort(s: Sort): void;
   setSearch(q: string): void;
-  setFilter(k: FacetKey, v: string | undefined): void;
+  setFilter(patch: Partial<Filters>): void;
   clearFilters(): void;
-  openSleeve(id: string, i?: number): void;
+  openSleeve(id: RollId, i?: number): void;
   closeSleeve(): void;
-  locate(id: string): void;
+  locate(id: RollId): Promise<void>;
+  libraryUndo(): Promise<void>;
+  libraryRedo(): Promise<void>;
 
   // roll page
-  setRoll(id: string, patch: Partial<Roll>): void;
-  setFormat(format: Roll['format']): void;
+  setRoll(id: RollId, patch: RollPatch, messages?: Messages): void;
+  setFormat(format: Format): void;
+  setShotMode(mode: 'single' | 'range'): void;
   setRowSel(ref: VariantRef): void;
   moveRow(delta: number): void;
-  setPick(): void;
-  newVariant(): void;
+  setPick(): Promise<void>;
+  newVariant(from: 'duplicate' | 'auto'): Promise<void>;
   askDelVar(): void;
-  delVar(): void;
+  delVar(): Promise<void>;
   openSelVariant(): void;
-  removeCur(): void;
+  removeCur(): Promise<void>;
   setFormFocus(on: boolean): void;
 
   // stock picker
@@ -152,18 +190,22 @@ export interface Actions {
   stockMove(delta: number, count: number): void;
   stockClose(): void;
   stockPick(st: Stock): void;
-  stockCustom(): void;
+  stockCustom(): Promise<void>;
 
   // date picker
   dpOpen(t: DateTarget, field: DateField): void;
   dpClose(): void;
   dpMove(days: number, months: number): void;
   dpPick(d: Date): void;
+  /** A date typed into a field, or cleared (""). */
   dpSet(t: DateTarget, field: DateField, value: string): void;
+  /** Both shot dates at once ("" for none). */
+  setDates(t: DateTarget, from: string, to: string): void;
 
   // import
   impSet(p: Partial<ImportState>): void;
-  impNext(): void;
+  chooseFolder(): Promise<void>;
+  impNext(): Promise<void>;
   impPrev(): void;
 
   // overlays
@@ -178,35 +220,73 @@ export interface Actions {
 
 export type Store = AppState & Actions;
 
-// ---- selectors -------------------------------------------------------------
+// ---- selectors ---------------------------------------------------------------
 
-export const curRoll = (s: AppState): Roll => s.rolls.find((r) => r.id === s.rollId) ?? s.rolls[0];
+const data = () => useData.getState();
 
-/** The variant open in Review/Edit; the roll's pick elsewhere. */
-export const openRef = (s: AppState): VariantRef =>
-  s.screen === 'scan' || s.screen === 'detail' ? s.view : curRoll(s).pick;
+/** The roll on show: the roll page's or the open scan's, else the library's first. */
+export const curRoll = (s: Pick<AppState, 'rollId'>): RollEntry | undefined => {
+  const d = data();
+  return (s.rollId ? d.rolls[s.rollId] : undefined) ?? d.rolls[d.order[0]];
+};
 
-export const curVariant = (s: AppState) => variantAt(curRoll(s), openRef(s));
-export const curFrames = (s: AppState): Frame[] => curVariant(s).variant.frames;
+/** The rolls the library shows, in order: the backend's answer to the query. */
+export const libList = (): RollEntry[] => {
+  const d = data();
+  return (d.view?.rolls ?? []).flatMap((id) => (d.rolls[id] ? [d.rolls[id]] : []));
+};
 
-export const libList = (s: AppState): Roll[] =>
-  libraryList(s.rolls, { search: s.search, filters: s.filters, sort: s.sort });
+/** The open scan's frame states, in frame order. */
+export const openStates = (): FrameState[] => {
+  const d = data();
+  return d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [];
+};
 
-export const reviewCount = (s: AppState) => {
-  const per = fmt(curRoll(s)).per;
+/** The active frame's ID. */
+export const activeFrame = (s: Pick<AppState, 'active'>) => data().open?.frameIds[s.active];
+
+export const reviewCount = (s: Pick<AppState, 'reviewMode'>) => {
+  const per = data().open?.framesPerStrip ?? 6;
   return s.reviewMode === 'single' ? 1 : per >= 6 ? 3 : 2;
 };
 
 export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEdit : s.surroundReview);
 
-// ---- module-level effects ----------------------------------------------------
+/** The variant open in the backend. */
+const openRef = (): VariantRef | null => {
+  const o = data().open;
+  return o && { scan: o.scan.id, variant: o.variant.meta.id };
+};
+
+const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
+
+/** Shot on a single day: no end date, unless the roll page switched to Range. */
+export const isSingleDay = (s: Pick<AppState, 'shotMode'>, r: RollEntry | undefined) =>
+  s.shotMode ? s.shotMode === 'single' : !r?.shot.end;
+
+/** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
+export function exportTarget(s: AppState) {
+  const d = data();
+  if (onScan(s) && d.open) return { states: openStates(), path: pathOf(d.open.scan.id) };
+  const r = curRoll(s);
+  if (!r) return null;
+  const { scan, variant } = variantOf(scansOf(r, d.setups), r.pick);
+  return { states: summaryFrames(scan, variant).map((f) => f.state), path: scan?.entry.path };
+}
+
+const pathOf = (scan: ScanId) => {
+  for (const r of Object.values(data().rolls)) for (const s of r.scans) if (s.id === scan) return s.path;
+  return undefined;
+};
+
+// ---- module-level effects ------------------------------------------------------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 let importTimer: ReturnType<typeof setInterval> | undefined;
 const stopImport = () => clearInterval(importTimer);
 
 /** Pages visited, for Esc ("back to the page you came from"). */
-const navHistory: { screen: Screen; rollId: string }[] = [];
+const navHistory: { screen: Screen; rollId: RollId | null; view: VariantRef | null }[] = [];
 let popping = false;
 
 const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
@@ -215,27 +295,53 @@ const today = () => {
   const d = new Date();
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
+const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
+const same = (a: VariantRef | null | undefined, b: VariantRef | null | undefined) =>
+  !!a && !!b && a.scan === b.scan && a.variant === b.variant;
+
+/** The frames an import makes: every RAW file but the flat-field. */
+export const importFrames = (l: FolderListing | null) => (l ? l.files.length - (l.flatField ? 1 : 0) : 0);
+
+export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId): ImportState => {
+  const d = data();
+  const ektar = d.catalog.stocks.find((c) => c.id === 'kodak-ektar-100');
+  return {
+    step: 0,
+    listing: null,
+    mode,
+    target: target ?? d.order[0] ?? '',
+    flat: 'auto',
+    progress: 0,
+    stock: ektar ? catalogStock(ektar) : null,
+    format: '35mm',
+    camera: 'Nikon F3',
+    lens: 'Nikkor 50mm f/1.4',
+    setup: 'Copy stand · LED panel',
+    from: '20 Sep 2026',
+    to: '21 Sep 2026',
+    scanDate: '',
+    imported: null,
+  };
+};
 
 export const initialState = (): AppState => ({
   screen: 'library',
   from: 'library',
-  rolls: seedRolls(),
-  rollId: 'cs',
-  view: { s: 0, v: 0 },
-  active: 15,
+  rollId: null,
+  view: null,
+  active: 0,
   libView: 'strips',
   libSel: 0,
   sleeveOpen: null,
-  sort: 'shot',
-  search: '',
-  filters: {},
+  query: DEFAULT_QUERY,
   reviewMode: 'grid',
   surroundReview: 'black',
   surroundEdit: 'black',
   detailTab: 'Lab',
   before: false,
   ctl: {},
-  rowSel: { s: 0, v: 0 },
+  rowSel: null,
+  shotMode: null,
   formFocus: false,
   stock: { open: false, q: '', hi: 0, target: 'roll' },
   dp: null,
@@ -243,117 +349,113 @@ export const initialState = (): AppState => ({
   overlay: null,
   palette: { open: false, q: '', hi: 0 },
   toastMsg: null,
-  undoStack: [],
 });
 
 export const useApp = create<Store>()((set, get) => {
-  const updateRoll = (id: string, fn: (r: Roll) => Roll) =>
-    set((s) => ({ rolls: s.rolls.map((r) => (r.id === id ? fn(r) : r)) }));
-
-  const withUndo = (s: AppState, roll: Roll) => [...s.undoStack.slice(-99), { rollId: roll.id, roll }];
-
-  /** Replace the open variant's frames, keeping the previous roll for Ctrl Z. */
-  const editFrames = (fn: (frames: Frame[], r: Roll) => Frame[]) =>
-    set((s) => {
-      const r = curRoll(s);
-      const ref = s.view;
-      const { variant } = variantAt(r, ref);
-      const frames = fn(variant.frames, r);
-      if (frames === variant.frames) return {};
-      const next: Roll = {
-        ...r,
-        scans: r.scans.map((sc, si) =>
-          si !== ref.s ? sc : { ...sc, variants: sc.variants.map((v, vi) => (vi !== ref.v ? v : { ...v, frames })) },
-        ),
-      };
-      return { rolls: s.rolls.map((x) => (x.id === r.id ? next : x)), undoStack: withUndo(s, r) };
-    });
-
-  const canEdit = () => {
-    if (curRoll(get()).offline) {
-      get().toast('Roll is offline — locate the drive to edit');
-      return false;
+  /**
+   * Send a command. Resolves with its reply once the data has caught up, or
+   * with null after telling the user why the backend refused it.
+   */
+  const send = async (command: Command, messages?: Messages): Promise<Reply | null> => {
+    try {
+      return await backend().call(command);
+    } catch (e) {
+      if (!(e instanceof CommandFailure)) throw e;
+      const text = errorText(e.error, messages);
+      if (text) get().toast(text);
+      return null;
     }
-    return true;
+  };
+
+  /** A Lab-mode action on the active frame. */
+  const act = (action: Action) => {
+    const frame = activeFrame(get());
+    return frame ? send({ type: 'applyAction', frame, action }) : Promise.resolve(null);
+  };
+
+  /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */
+  const reportCursor = () => {
+    const frame = activeFrame(get());
+    if (frame) void send({ type: 'setActiveFrame', frame });
+  };
+
+  const rollScans = () => {
+    const r = curRoll(get());
+    return r ? scansOf(r, data().setups) : [];
+  };
+
+  const query = (q: Partial<LibraryQuery>) => {
+    const next = { ...get().query, ...q };
+    set({ query: next });
+    void send({ type: 'setLibraryQuery', query: next });
   };
 
   const dateValues = (t: DateTarget) => {
     const s = get();
     if (t === 'roll') {
       const r = curRoll(s);
-      return { from: r.from, to: r.single ? '' : r.to, single: !!r.single };
+      const single = isSingleDay(s, r);
+      return { from: showDay(r?.shot.start), to: single ? '' : showDay(r?.shot.end), single };
     }
     return { from: s.imp.from, to: s.imp.to, single: false };
   };
 
-  const finishImport = () => {
-    const { imp, rolls } = get();
+  const finishImport = async () => {
+    const { imp } = get();
+    if (!imp.imported) return;
     if (imp.mode === 'new') {
-      const bw = imp.process === 'B&W';
-      const shot = parseDay(imp.from);
-      const month = shot ? formatDay(shot).split(' ').slice(1).join(' ') : 'Sep 2026';
-      let name = `${shortStock(imp.stock)} · ${month}`;
-      let seq: number | undefined;
-      const sameDay = rolls.filter((x) => x.from && x.from === imp.from).length;
-      if (sameDay) {
-        name = `${name.split(' · ')[0]} · ${imp.from} · ${sameDay + 1}`;
-        seq = sameDay + 1;
-      }
-      const roll: Roll = {
-        id: 'ek',
-        name,
-        seq,
-        stock: imp.stock,
-        process: imp.process,
-        iso: imp.iso,
-        format: imp.format,
-        bw,
-        from: imp.from,
-        to: imp.to,
-        shotSort: shot ? isoDay(shot) : MOCK_FOLDER.shotSort,
-        camera: imp.camera,
-        lens: imp.lens,
-        notes: '',
-        offline: false,
-        path: MOCK_FOLDER.path,
-        levels: 'Roll',
-        pick: { s: 0, v: 0 },
-        scans: [
-          {
-            name: 'Scan 1',
-            date: MOCK_FOLDER.scanDate,
-            dateSort: MOCK_FOLDER.scanDateSort,
-            setup: imp.setup,
-            flat: imp.flat !== 'none',
-            variants: [{ name: 'neutral', frames: makeFrames('ek', imp.format === '35mm' ? 36 : 12, bw) }],
-          },
-        ],
-      };
-      set((s) => ({ rolls: [roll, ...s.rolls.filter((r) => r.id !== 'ek')] }));
-      get().openScan('ek', 0);
+      await get().openVariant(imp.imported.roll, { scan: imp.imported.scan, variant: 'default' }, 0);
     } else {
-      const t = rolls.find((r) => r.id === imp.target);
-      if (!t) return;
-      const n = pickFrames(t).length;
-      updateRoll(t.id, (r) => ({
-        ...r,
-        scans: [
-          {
-            name: `Scan ${r.scans.length + 1}`,
-            date: MOCK_FOLDER.scanDate,
-            dateSort: MOCK_FOLDER.scanDateSort,
-            setup: imp.setup,
-            flat: imp.flat !== 'none',
-            variants: [{ name: 'neutral', frames: makeFrames(`${r.id}-scan${r.scans.length + 1}`, n, r.bw) }],
-          },
-          ...r.scans,
-        ],
-        pick: { s: r.pick.s + 1, v: r.pick.v },
-      }));
-      get().openRoll(t.id);
-      set({ rowSel: { s: 0, v: 0 } });
+      get().openRoll(imp.target);
+      set({ rowSel: { scan: imp.imported.scan, variant: 'default' } });
       get().toast('New scan added');
     }
+  };
+
+  const startImport = async () => {
+    const s = get();
+    const im = s.imp;
+    if (!im.listing) return;
+    const target: ImportTarget =
+      im.mode === 'new'
+        ? {
+            type: 'newRoll',
+            meta: {
+              id: '',
+              name: '',
+              stock: im.stock,
+              format: im.format,
+              shot: { start: toIso(im.from) ?? undefined, end: toIso(im.to) ?? undefined },
+              camera: im.camera,
+              lens: im.lens,
+              notes: '',
+            },
+          }
+        : { type: 'existingRoll', roll: im.target };
+    s.impSet({ step: 4, progress: 0 });
+    const reply = await send({
+      type: 'importScan',
+      path: im.listing.path,
+      target,
+      scanSetupId: data().setups.find((x) => x.name === im.setup)?.id ?? null,
+      scanDate: toIso(im.scanDate),
+    });
+    if (reply?.type !== 'imported') {
+      s.impSet({ step: 3 });
+      return;
+    }
+    s.impSet({ imported: { roll: reply.roll, scan: reply.scan } });
+    // Until import reports its progress (#14), the thumbnails appear one by one.
+    const total = importFrames(im.listing);
+    stopImport();
+    importTimer = setInterval(() => {
+      const p = get().imp.progress;
+      if (p >= total) {
+        stopImport();
+        return;
+      }
+      get().impSet({ progress: p + 1 });
+    }, 110);
   };
 
   return {
@@ -367,35 +469,51 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- navigation --------------------------------------------------------
 
-    openScan(id, frame) {
-      const r = get().rolls.find((x) => x.id === id);
-      if (r) get().openVariant(id, r.pick, frame);
-    },
-    openVariant(id, ref, frame) {
-      const r = get().rolls.find((x) => x.id === id);
+    async openScan(id, frame) {
+      const r = data().rolls[id];
       if (!r) return;
-      const frames = variantAt(r, ref).variant.frames;
-      const first = frames.findIndex((f) => f.state !== 'ACCEPTED' && f.state !== 'SKIPPED');
+      const { scan, variant } = variantOf(scansOf(r, data().setups), r.pick);
+      if (scan && variant) await get().openVariant(id, { scan: scan.id, variant: variant.id }, frame);
+    },
+    async openVariant(id, ref, frame) {
+      const reply = await send(
+        { type: 'openScan', scan: ref.scan, variant: ref.variant },
+        { offline: OFFLINE.review, notLoaded: OFFLINE.review },
+      );
+      const open = data().open;
+      if (!reply || !open) return;
+      const n = open.frameIds.length;
       set({
         screen: 'scan',
         rollId: id,
-        view: { ...ref },
-        active: frame ?? Math.max(0, first),
+        view: { scan: ref.scan, variant: ref.variant },
+        active: clamp(frame ?? open.variant.strip.activeFrame - 1, n),
         overlay: null,
         sleeveOpen: null,
         before: false,
       });
+      if (frame !== undefined) reportCursor();
     },
     openRoll(id) {
-      const r = get().rolls.find((x) => x.id === id);
+      const r = data().rolls[id];
       if (!r) return;
-      set({ screen: 'roll', rollId: id, rowSel: { ...r.pick }, overlay: null, sleeveOpen: null });
+      const scans = scansOf(r, data().setups);
+      const { scan, variant } = variantOf(scans, r.pick);
+      set({
+        screen: 'roll',
+        rollId: id,
+        rowSel: scan && variant ? { scan: scan.id, variant: variant.id } : null,
+        shotMode: null,
+        overlay: null,
+        sleeveOpen: null,
+      });
     },
     back() {
       const s = get();
       if (s.screen === 'detail') set({ screen: 'scan' });
-      else if (s.screen === 'scan') s.openRoll(s.rollId);
-      else if (s.screen === 'import') {
+      else if (s.screen === 'scan') {
+        if (s.rollId) s.openRoll(s.rollId);
+      } else if (s.screen === 'import') {
         stopImport();
         set({ screen: s.from === 'roll' ? 'roll' : 'library' });
       } else set({ screen: 'library', overlay: null });
@@ -411,8 +529,14 @@ export const useApp = create<Store>()((set, get) => {
         return false;
       }
       if (s.screen === 'import') stopImport();
+      const scanPage = prev.screen === 'scan' || prev.screen === 'detail';
+      if (scanPage && prev.view && prev.rollId && !same(prev.view, openRef())) {
+        // Back to a variant that's no longer open: open it again.
+        void s.openVariant(prev.rollId, prev.view).then(() => set({ screen: prev.screen }));
+        return true;
+      }
       popping = true;
-      set({ screen: prev.screen, rollId: prev.rollId, overlay: null, sleeveOpen: null });
+      set({ screen: prev.screen, rollId: prev.rollId, view: prev.view, overlay: null, sleeveOpen: null });
       return true;
     },
     goLibrary() {
@@ -421,12 +545,13 @@ export const useApp = create<Store>()((set, get) => {
     },
     goImport(mode, target) {
       stopImport();
+      const sel = libList()[get().libSel]?.id;
       set((s) => ({
         screen: 'import',
         from: s.screen,
         overlay: null,
         sleeveOpen: null,
-        imp: initialImport(mode, target),
+        imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
       }));
     },
     setScreen(screen) {
@@ -438,90 +563,68 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- frames --------------------------------------------------------------
 
-    step(k, amount) {
-      if (!canEdit()) return;
-      if (isInactive(curRoll(get()), k)) {
-        get().toast(`${k.toUpperCase()} is inactive on B&W rolls`);
-        return;
-      }
-      const a = get().active;
-      editFrames((fr) => F.applyStep(fr, a, k, amount));
+    step(k, direction, coarse) {
+      void act({ type: 'step', control: k, direction: direction > 0 ? 'increase' : 'decrease', coarse });
     },
     // Accept and skip act on the active frame in place; moving is always its own key.
     accept() {
-      if (!canEdit()) return;
-      const a = get().active;
-      editFrames((fr) => F.accept(fr, a));
+      void act({ type: 'accept' });
     },
     toggleAccept() {
-      if (!canEdit()) return;
-      const a = get().active;
-      editFrames((fr) => F.toggleAccept(fr, a));
+      void act({ type: 'toggleAccept' });
     },
-    acceptStrip() {
-      if (!canEdit()) return;
-      const s = get();
-      const per = fmt(curRoll(s)).per;
-      let start = 0;
-      editFrames((fr) => {
-        const res = F.acceptStrip(fr, s.active, per);
-        start = res.start;
-        return res.frames;
-      });
-      const frames = curFrames(get());
-      if (start + per < frames.length) set({ active: F.nextOpen(frames, start + per) });
+    async acceptStrip() {
+      const per = data().open?.framesPerStrip ?? 6;
+      const start = Math.floor(get().active / per) * per;
+      if (!(await act({ type: 'acceptStrip' }))) return;
+      const states = openStates();
+      if (start + per < states.length) {
+        set({ active: nextOpen(states, start + per) });
+        reportCursor();
+      }
       get().toast('Strip accepted');
     },
-    applyRemaining() {
-      if (!canEdit()) return;
+    async applyRemaining() {
       const a = get().active;
-      let count = 0;
-      editFrames((fr) => {
-        const res = F.applyToRemaining(fr, a);
-        count = res.count;
-        return res.count ? res.frames : fr;
-      });
-      get().toast(`Applied frame ${a + 1}'s steps to ${count} frames`);
+      const reply = await act({ type: 'applyToRemaining' });
+      if (reply?.type === 'changed') get().toast(`Applied frame ${a + 1}'s steps to ${reply.frames} frames`);
     },
     copyPrev() {
-      if (!canEdit()) return;
-      const a = get().active;
-      editFrames((fr) => F.copyPrevious(fr, a));
+      void act({ type: 'copyPrevious' });
     },
     skip() {
-      if (!canEdit()) return;
-      const a = get().active;
-      editFrames((fr) => F.toggleSkip(fr, a));
+      void act({ type: 'toggleSkip' });
     },
     reset() {
-      if (!canEdit()) return;
-      const a = get().active;
-      editFrames((fr) => F.resetFrame(fr, a));
+      void act({ type: 'reset' });
     },
-    undo() {
-      const stack = get().undoStack;
-      const last = stack[stack.length - 1];
-      if (!last) return;
-      set((s) => ({
-        undoStack: s.undoStack.slice(0, -1),
-        rolls: s.rolls.map((r) => (r.id === last.rollId ? last.roll : r)),
-      }));
-      get().toast('Undo');
+    async undo() {
+      const frame = activeFrame(get());
+      if (frame && (await send({ type: 'undo', frame }))?.type === 'changed') get().toast('Undo');
+    },
+    async redo() {
+      const frame = activeFrame(get());
+      if (frame && (await send({ type: 'redo', frame }))?.type === 'changed') get().toast('Redo');
     },
     go(i) {
-      const n = curFrames(get()).length;
-      set({ active: Math.max(0, Math.min(n - 1, i)) });
+      const n = data().open?.frameIds.length ?? 0;
+      if (!n) return;
+      const active = clamp(i, n);
+      if (active === get().active) return;
+      set({ active });
+      reportCursor();
     },
     strip(delta) {
       const s = get();
+      const n = data().open?.frameIds.length ?? 0;
       if (s.screen === 'scan' && s.reviewMode !== 'grid') {
         const c = reviewCount(s);
         s.go(Math.floor(s.active / c) * c + delta * c);
         return;
       }
-      const per = fmt(curRoll(s)).per;
+      const per = data().open?.framesPerStrip ?? 6;
       const st = Math.floor(s.active / per) + delta;
-      if (st < 0 || st * per >= curFrames(s).length) return;
+      if (st < 0 || st * per >= n) return;
       s.go(st * per + (s.active % per));
     },
 
@@ -560,16 +663,18 @@ export const useApp = create<Store>()((set, get) => {
       set({ libSel });
     },
     setSort(sort) {
-      set({ sort });
+      query({ sort });
     },
     setSearch(search) {
-      set({ search, libSel: 0 });
+      set({ libSel: 0 });
+      query({ search });
     },
-    setFilter(k, v) {
-      set((s) => ({ filters: { ...s.filters, [k]: v || undefined }, libSel: 0 }));
+    setFilter(patch) {
+      set({ libSel: 0 });
+      query({ filters: { ...get().query.filters, ...patch } });
     },
     clearFilters() {
-      set({ filters: {}, search: '' });
+      query({ filters: NO_FILTERS, search: '' });
     },
     openSleeve(id, i) {
       set((s) => ({ sleeveOpen: id, libSel: i ?? s.libSel }));
@@ -577,63 +682,82 @@ export const useApp = create<Store>()((set, get) => {
     closeSleeve() {
       set({ sleeveOpen: null });
     },
-    locate(id) {
-      get().setRoll(id, { offline: false });
-      get().toast('Found ARCHIVE-02 — roll is online');
+    async locate(id) {
+      const r = data().rolls[id];
+      if (!r) return;
+      const missing = r.scans.filter((s) => data().offline[s.id]);
+      for (const s of missing) await send({ type: 'checkScan', scan: s.id });
+      const drives = [...new Set(missing.map((s) => driveOf(s.path)))].join(', ');
+      const roll = data().rolls[id];
+      if (roll && !isOffline(roll, data().offline)) get().toast(`Found ${drives} — roll is online`);
+      else get().toast(`${drives} is still not connected`);
+    },
+    async libraryUndo() {
+      const reply = await send({ type: 'libraryUndo' });
+      if (reply?.type !== 'variantRestored') return;
+      if (get().screen === 'roll') set({ rowSel: { scan: reply.scan, variant: reply.variant } });
+      get().toast('Undo');
+    },
+    async libraryRedo() {
+      if ((await send({ type: 'libraryRedo' }))?.type === 'variantDeleted') get().toast('Redo');
     },
 
     // ---- roll page -----------------------------------------------------------
 
-    setRoll(id, patch) {
-      updateRoll(id, (r) => ({ ...r, ...patch }));
+    setRoll(id, patch, messages) {
+      void send({ type: 'updateRollMeta', roll: id, patch }, messages);
     },
     setFormat(format) {
       const r = curRoll(get());
-      if (format !== r.format) get().toast('Format changes the strip length — frames are re-cut');
+      if (!r) return;
+      if (JSON.stringify(format) !== JSON.stringify(r.format))
+        get().toast('Format changes the strip length — frames are re-cut');
       get().setRoll(r.id, { format });
+    },
+    setShotMode(mode) {
+      const s = get();
+      const r = curRoll(s);
+      set({ shotMode: mode });
+      if (r && mode === 'single' && r.shot.end) s.setRoll(r.id, { shot: { start: r.shot.start } });
     },
     setRowSel(rowSel) {
       set({ rowSel });
     },
     moveRow(delta) {
       const s = get();
-      const rows = curRoll(s).scans.flatMap((sc, si) => sc.variants.map((_, vi) => ({ s: si, v: vi })));
-      const i = rows.findIndex((x) => x.s === s.rowSel.s && x.v === s.rowSel.v);
+      const rows = rollScans().flatMap((sc) => sc.variants.map((v) => ({ scan: sc.id, variant: v.id })));
+      const i = rows.findIndex((x) => same(x, s.rowSel));
       const next = rows[Math.max(0, Math.min(rows.length - 1, i + delta))];
       if (next) set({ rowSel: next });
     },
-    setPick() {
+    async setPick() {
       const s = get();
       const r = curRoll(s);
       const sel = s.rowSel;
-      if (sel.s === r.pick.s && sel.v === r.pick.v) return;
-      s.setRoll(r.id, { pick: { ...sel } });
-      const { scan, variant } = variantAt(r, sel);
-      s.toast(`${scan.name} · ${variant.name} is now the pick`);
+      if (!r || !sel || same(sel, r.pick)) return;
+      const { scan, variant } = variantOf(rollScans(), sel);
+      if (await send({ type: 'setPick', roll: r.id, pick: sel }))
+        s.toast(`${scan?.name} · ${variant?.name} is now the pick`);
     },
-    newVariant() {
+    async newVariant(from) {
       const s = get();
-      const r = curRoll(s);
-      const si = s.rowSel.s;
-      const scan = r.scans[si];
-      if (!scan) return;
-      const name = `variant ${scan.variants.length + 1}`;
-      // A new variant starts from auto on the same RAW files.
-      const frames = scan.variants[0].frames.map((f) => ({
-        ...f,
-        steps: { ...ZERO_STEPS },
-        state: openState(ZERO_STEPS),
-      }));
-      updateRoll(r.id, (x) => ({
-        ...x,
-        scans: x.scans.map((sc, i) => (i === si ? { ...sc, variants: [...sc.variants, { name, frames }] } : sc)),
-      }));
-      set({ rowSel: { s: si, v: scan.variants.length } });
-      s.toast(`Added “${name}” to ${scan.name}`);
+      const sel = s.rowSel;
+      if (!sel) return;
+      const reply = await send({
+        type: 'createVariant',
+        scan: sel.scan,
+        from: from === 'duplicate' ? { type: 'duplicate', variant: sel.variant } : { type: 'auto' },
+        name: null,
+      });
+      if (reply?.type !== 'variantCreated') return;
+      const ref = { scan: sel.scan, variant: reply.variant };
+      set({ rowSel: ref });
+      const { scan, variant } = variantOf(rollScans(), ref);
+      s.toast(`Added “${variant?.name}” to ${scan?.name}`);
     },
     askDelVar() {
       const s = get();
-      const scan = curRoll(s).scans[s.rowSel.s];
+      const { scan } = variantOf(rollScans(), s.rowSel);
       if (!scan) return;
       if (scan.variants.length < 2) {
         s.toast(`${scan.name} has one variant — a scan needs at least one`);
@@ -641,36 +765,27 @@ export const useApp = create<Store>()((set, get) => {
       }
       set({ overlay: 'delVar' });
     },
-    delVar() {
+    async delVar() {
       const s = get();
-      const r = curRoll(s);
       const sel = s.rowSel;
-      const scan = r.scans[sel.s];
-      if (!scan || scan.variants.length < 2) return;
-      const name = scan.variants[sel.v].name;
-      const pick = { ...r.pick };
-      if (pick.s === sel.s) {
-        if (pick.v === sel.v) pick.v = sel.v === 0 ? 0 : sel.v - 1;
-        else if (pick.v > sel.v) pick.v--;
-      }
-      const scans = r.scans.map((x, i) =>
-        i === sel.s ? { ...x, variants: x.variants.filter((_, vi) => vi !== sel.v) } : x,
-      );
-      set((st) => ({
-        overlay: null,
-        rowSel: { s: sel.s, v: Math.max(0, sel.v - 1) },
-        undoStack: withUndo(st, r),
-        rolls: st.rolls.map((x) => (x.id === r.id ? { ...x, scans, pick } : x)),
-      }));
-      s.toast(`Deleted “${name}” · Ctrl Z to undo`);
+      const { scan, variant } = variantOf(rollScans(), sel);
+      if (!sel || !scan || !variant) return;
+      const at = scan.variants.findIndex((v) => v.id === variant.id);
+      if (!(await send({ type: 'deleteVariant', scan: scan.id, variant: variant.id }))) return;
+      const left = rollScans().find((x) => x.id === scan.id)?.variants ?? [];
+      const next = left[Math.max(0, at - 1)];
+      set({ overlay: null, rowSel: next ? { scan: scan.id, variant: next.id } : null });
+      s.toast(`Deleted “${variant.name}” · ${keyLabel('library.undo')} to undo`);
     },
     openSelVariant() {
       const s = get();
-      s.openVariant(s.rollId, s.rowSel);
+      if (s.rollId && s.rowSel) void s.openVariant(s.rollId, s.rowSel);
     },
-    removeCur() {
-      const id = get().rollId;
-      set((s) => ({ overlay: null, screen: 'library', rolls: s.rolls.filter((x) => x.id !== id) }));
+    async removeCur() {
+      const r = curRoll(get());
+      if (!r) return;
+      if (!(await send({ type: 'removeFromLibrary', target: { type: 'roll', roll: r.id } }))) return;
+      set({ overlay: null, screen: 'library' });
       get().toast('Removed from library — files untouched');
     },
     setFormFocus(formFocus) {
@@ -693,17 +808,21 @@ export const useApp = create<Store>()((set, get) => {
     },
     stockPick(st) {
       const s = get();
-      if (s.stock.target === 'roll')
-        s.setRoll(curRoll(s).id, { stock: st.name, process: st.process, iso: st.iso, bw: st.process === 'B&W' });
-      else s.impSet({ stock: st.name, process: st.process, iso: st.iso });
+      const r = curRoll(s);
+      if (s.stock.target === 'roll') {
+        if (r) s.setRoll(r.id, { stock: st });
+      } else s.impSet({ stock: st });
       set((x) => ({ stock: { ...x.stock, open: false, q: '' } }));
-      if (st.process === 'E-6') s.toast('E-6 slide film is not supported yet — conversion will treat it as C-41');
+      const notice = PROCESS_NOTICES[st.process];
+      if (notice) s.toast(notice);
       blurActive();
     },
-    stockCustom() {
-      const q = get().stock.q.trim() || 'Custom stock';
-      get().stockPick({ name: q, process: 'C-41', iso: 400 });
-      get().toast(`Added custom stock “${q}”`);
+    async stockCustom() {
+      const name = get().stock.q.trim() || 'Custom stock';
+      const reply = await send({ type: 'addCustomStock', name, process: 'c41', iso: 400 });
+      if (reply?.type !== 'stock') return;
+      get().stockPick(reply.stock);
+      get().toast(`Added custom stock “${reply.stock.name}”`);
     },
 
     // ---- date picker ---------------------------------------------------------
@@ -727,16 +846,29 @@ export const useApp = create<Store>()((set, get) => {
         return { dp: { ...s.dp, hi: d, month: d } };
       });
     },
+    setDates(t, from, to) {
+      if (t === 'imp') {
+        get().impSet({ from, to });
+        return;
+      }
+      const s = get();
+      const r = curRoll(s);
+      if (!r) return;
+      const shot: ShotDates = {};
+      const start = toIso(from);
+      const end = isSingleDay(s, r) ? null : toIso(to);
+      if (start) shot.start = start;
+      if (end) shot.end = end;
+      s.setRoll(r.id, { shot });
+    },
     dpSet(t, field, value) {
-      if (t === 'roll') {
-        const r = curRoll(get());
-        const patch: Partial<Roll> = { [field]: value };
-        if (field === 'from') {
-          const d = parseDay(value);
-          patch.shotSort = d ? isoDay(d) : r.shotSort;
-        }
-        get().setRoll(r.id, patch);
-      } else get().impSet({ [field]: value });
+      // A date half typed changes nothing yet; an empty field clears it.
+      if (value.trim() && !parseDay(value)) {
+        if (t === 'imp') get().impSet({ [field]: value });
+        return;
+      }
+      const v = dateValues(t);
+      get().setDates(t, field === 'from' ? value : v.from, field === 'to' ? value : v.to);
     },
     dpPick(d) {
       const s = get();
@@ -745,9 +877,8 @@ export const useApp = create<Store>()((set, get) => {
       const v = dateValues(dp.t);
       const value = formatDay(d);
       if (dp.field === 'from') {
-        s.dpSet(dp.t, 'from', value);
         const to = parseDay(v.to);
-        if (to && to < d) s.dpSet(dp.t, 'to', '');
+        s.setDates(dp.t, value, to && to < d ? '' : v.to);
         if (v.single) {
           set({ dp: null });
           blurActive();
@@ -758,11 +889,9 @@ export const useApp = create<Store>()((set, get) => {
         focusById(IDS.dateInput(dp.t, 'to'));
       } else {
         const from = parseDay(v.from);
-        if (from && d < from) {
-          // An end before the start swaps the two.
-          s.dpSet(dp.t, 'from', value);
-          s.dpSet(dp.t, 'to', formatDay(from));
-        } else s.dpSet(dp.t, 'to', value);
+        // An end before the start swaps the two.
+        if (from && d < from) s.setDates(dp.t, value, formatDay(from));
+        else s.setDates(dp.t, v.from, value);
         set({ dp: null });
         blurActive();
       }
@@ -773,31 +902,21 @@ export const useApp = create<Store>()((set, get) => {
     impSet(p) {
       set((s) => ({ imp: { ...s.imp, ...p } }));
     },
-    impNext() {
+    async chooseFolder() {
+      const path = await backend().platform.chooseFolder();
+      if (!path) return;
+      const reply = await send({ type: 'scanFolder', path });
+      if (reply?.type !== 'folder') return;
+      const first = reply.listing.captured?.first;
+      get().impSet({ listing: reply.listing, scanDate: first ? showTime(first)[0] : '' });
+    },
+    async impNext() {
       const s = get();
       const im = s.imp;
-      if (im.step === 0 && !im.folder) {
-        s.impSet({ folder: MOCK_FOLDER.path });
-        return;
-      }
-      if (im.step < 3) {
-        s.impSet({ step: im.step + 1 });
-        return;
-      }
-      if (im.step === 3) {
-        s.impSet({ step: 4, progress: 0 });
-        stopImport();
-        importTimer = setInterval(() => {
-          const p = get().imp.progress;
-          if (p >= MOCK_FOLDER.frameCount) {
-            stopImport();
-            return;
-          }
-          get().impSet({ progress: p + 1 });
-        }, 110);
-        return;
-      }
-      if (im.step === 4 && im.progress >= MOCK_FOLDER.frameCount) finishImport();
+      if (im.step === 0 && !im.listing) return s.chooseFolder();
+      if (im.step < 3) return s.impSet({ step: im.step + 1 });
+      if (im.step === 3) return startImport();
+      if (im.step === 4 && im.progress >= importFrames(im.listing)) return finishImport();
     },
     impPrev() {
       const im = get().imp;
@@ -812,21 +931,25 @@ export const useApp = create<Store>()((set, get) => {
     openExport() {
       const s = get();
       if (s.screen === 'library') {
-        const lib = libList(s);
+        const lib = libList();
         const r = lib[Math.min(s.libSel, lib.length - 1)];
         if (!r) return;
         set({ rollId: r.id });
-      } else if (curRoll(s).offline) {
-        s.toast('Roll is offline — locate the drive to export');
-        return;
+      } else {
+        const r = curRoll(s);
+        const offline = onScan(s) ? !!data().open?.offline : !!r && isOffline(r, data().offline);
+        if (offline) {
+          s.toast(OFFLINE.export);
+          return;
+        }
       }
       set({ overlay: 'export' });
     },
     doExport(all) {
       const s = get();
-      const n = exportCount(curFrames(s), all);
+      const target = exportTarget(s);
       set({ overlay: null });
-      s.toast(`Exporting ${n} frames → ${curRoll(s).path}/export`);
+      if (target) s.toast(`Exporting ${exportCount(target.states, all)} frames → ${target.path}/export`);
     },
     openPalette() {
       set({ palette: { open: true, q: '', hi: 0 }, overlay: null });
@@ -847,14 +970,14 @@ export const useApp = create<Store>()((set, get) => {
 useApp.subscribe((s, prev) => {
   if (s.screen === prev.screen && s.rollId === prev.rollId) return;
   if (!popping) {
-    navHistory.push({ screen: prev.screen, rollId: prev.rollId });
+    navHistory.push({ screen: prev.screen, rollId: prev.rollId, view: prev.view });
     if (navHistory.length > 50) navHistory.shift();
   }
   popping = false;
 });
 
-/** Reset to the seed state (tests). */
-export function resetApp() {
+/** Forget the session's UI: back to the library (tests, and a new session). */
+export function resetUi() {
   stopImport();
   clearTimeout(toastTimer);
   navHistory.length = 0;

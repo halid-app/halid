@@ -53,6 +53,7 @@ describe('display', () => {
     ['H', 'H'],
     ['Shift+g', 'G'],
     ['Ctrl+k', 'Ctrl K'],
+    ['Ctrl+Shift+Z', 'Ctrl ⇧Z'],
     ['g g', 'gg'],
     ['Backspace', '⌫'],
     ['Space', 'Space'],

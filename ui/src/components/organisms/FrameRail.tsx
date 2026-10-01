@@ -1,16 +1,16 @@
 import { memo, useMemo } from 'react';
-import { assess } from '../../domain/exposure';
+import type { FilmType, FrameId } from '../../backend/contract.gen';
+import { assess, EMPTY_HISTOGRAM, histogramData } from '../../domain/exposure';
+import { STATE_LABELS } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
-import type { Frame } from '../../domain/types';
 import { cn } from '../../lib/cn';
-import { histogram } from '../../mock/preview';
+import { useFrame } from '../../store/hooks';
 import { MeterMark, StateBadge } from '../atoms';
-import type { StripItem } from './FilmStrip';
 
 interface FrameCaptionProps {
-  bw: boolean;
-  frame: Frame;
+  id: FrameId;
   index: number;
+  film: FilmType;
   active: boolean;
   width: number;
   /**
@@ -21,20 +21,23 @@ interface FrameCaptionProps {
   onClick: (i: number) => void;
 }
 
-/** One line, 18px high: the state on the left, the frame's EV on the right. */
+/** One line, 18px high: the state on the left, the frame's EV on the right. It follows its own frame. */
 const FrameCaption = memo(function FrameCaption({
-  bw,
-  frame,
+  id,
   index,
+  film,
   active,
   width,
   layout,
   onClick,
 }: FrameCaptionProps) {
-  const hist = useMemo(() => histogram({ bw }, frame, false), [bw, frame]);
+  const frame = useFrame(id);
+  const stats = frame?.stats;
+  const hist = useMemo(() => (stats ? histogramData(stats) : EMPTY_HISTOGRAM), [stats]);
+  if (!frame) return null;
   const verdict = assess(hist);
-  const corrections = correctionsText({ bw }, frame.steps);
-  const title = `Frame ${frame.n} · ${frame.state} · ${verdict.text}`;
+  const corrections = correctionsText(film, frame.edit.lab);
+  const title = `Frame ${frame.index} · ${STATE_LABELS[frame.edit.state]} · ${verdict.text}`;
   return (
     <div
       data-component="FrameCaption"
@@ -46,7 +49,7 @@ const FrameCaption = memo(function FrameCaption({
       )}
       style={{ width }}
     >
-      <StateBadge state={frame.state} />
+      <StateBadge state={frame.edit.state} />
       {layout === 'focus' && (
         // The corrections are the first to be cut off when space is tight.
         <span
@@ -65,8 +68,11 @@ const FrameCaption = memo(function FrameCaption({
 });
 
 interface FrameRailProps {
-  bw: boolean;
-  items: StripItem[];
+  ids: readonly FrameId[];
+  /** The position of the first in the scan, from 0. */
+  first: number;
+  active: number;
+  film: FilmType;
   width: number;
   gap: number;
   layout: 'grid' | 'focus';
@@ -74,16 +80,16 @@ interface FrameRailProps {
 }
 
 /** The caption bar 6px under a Review strip, on its own #0b0b0b ground. */
-export function FrameRail({ bw, items, width, gap, layout, onFrameClick }: FrameRailProps) {
+export function FrameRail({ ids, first, active, film, width, gap, layout, onFrameClick }: FrameRailProps) {
   return (
     <div data-component="FrameRail" className="mt-1.5 flex bg-app" style={{ gap, padding: `7px ${gap}px` }}>
-      {items.map(({ frame, index, active = false }) => (
+      {ids.map((id, j) => (
         <FrameCaption
-          key={frame.n}
-          bw={bw}
-          frame={frame}
-          index={index}
-          active={active}
+          key={id}
+          id={id}
+          index={first + j}
+          film={film}
+          active={first + j === active}
           width={width}
           layout={layout}
           onClick={onFrameClick}

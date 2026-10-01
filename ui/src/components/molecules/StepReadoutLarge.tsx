@@ -1,23 +1,23 @@
+import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
 import { isInactive, signed, STEP_KEYS, STEP_NAMES } from '../../domain/steps';
-import type { Roll, StepKey, Steps } from '../../domain/types';
 import { cn } from '../../lib/cn';
 import { keyCap } from '../atoms/KeyCap';
 
 interface StepReadoutLargeProps {
-  roll: Pick<Roll, 'bw'>;
-  steps: Steps;
+  film: FilmType;
+  steps: LabCorrection;
   /** The key that steps `k` up or down, printed on its cap. */
-  keyOf: (k: StepKey, direction: 1 | -1) => string;
-  onStep: (k: StepKey, direction: 1 | -1) => void;
+  keyOf: (k: LabControl, direction: 1 | -1) => string;
+  onStep: (k: LabControl, direction: 1 | -1) => void;
 }
 
 /** Edit deck, Lab tab: the large D/C/M/Y/K readout with its key caps. */
-export function StepReadoutLarge({ roll, steps, keyOf, onStep }: StepReadoutLargeProps) {
+export function StepReadoutLarge({ film, steps, keyOf, onStep }: StepReadoutLargeProps) {
   return (
     <div data-component="StepReadoutLarge" className="flex min-w-0 gap-[clamp(8px,1.4vw,26px)] overflow-hidden">
       {STEP_KEYS.map((k) => {
         const v = steps[k];
-        const off = isInactive(roll, k);
+        const off = isInactive(film, k);
         const name = STEP_NAMES[k];
         const up = keyOf(k, 1);
         const down = keyOf(k, -1);

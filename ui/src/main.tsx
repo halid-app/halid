@@ -10,7 +10,9 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './styles/index.css';
 import { App } from './App';
+import { startSession } from './store/session';
 
+await startSession();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

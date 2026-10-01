@@ -1,7 +1,11 @@
 // Keyboard behaviour, as specified in the handoff README ("Interactions and
-// behaviour"), driven through the real key map, dispatcher and store.
+// behaviour"), driven through the real key map, dispatcher and stores, on
+// the mock backend (the real core, as WebAssembly). Every key that sends a
+// command is awaited: the state is read once the backend is idle.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { curFrames, curRoll, useApp } from '../store/app';
+import { backend } from '../backend';
+import { curRoll, useApp } from '../store/app';
+import { useData } from '../store/data';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
 const KEYS: Record<string, string> = {
@@ -18,8 +22,16 @@ const KEYS: Record<string, string> = {
   Backslash: '\\',
 };
 
-/** Press a key by physical code, e.g. "KeyQ", "Shift+Enter", "Ctrl+KeyZ". */
-function press(combo: string) {
+/** Until the backend is idle and the UI has applied what came back. */
+async function settle() {
+  await backend().idle();
+  // A macrotask: every chained continuation of the actions has run by then.
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+  else await new Promise((r) => setTimeout(r, 0));
+}
+
+/** Press a key by physical code, e.g. "KeyQ", "Shift+Enter", "Ctrl+KeyZ", and wait for what it does. */
+async function press(combo: string) {
   const parts = combo.split('+');
   const code = parts.pop()!;
   const shift = parts.includes('Shift');
@@ -30,15 +42,24 @@ function press(combo: string) {
   const init = { key, code, shiftKey: shift, ctrlKey: ctrl, bubbles: true, cancelable: true };
   onKeyDown(new KeyboardEvent('keydown', init));
   onKeyUp(new KeyboardEvent('keyup', init));
+  await settle();
 }
 const pressKey = (key: string, code: string) => onKeyDown(new KeyboardEvent('keydown', { key, code }));
 
 const s = () => useApp.getState();
-const frame = (i = s().active) => curFrames(s())[i];
+const d = () => useData.getState();
+/** The open scan's frame at position `i` (the active one by default). */
+const frame = (i = s().active) => d().frames[d().open!.frameIds[i]];
+const states = () => d().open!.frameIds.map((id) => d().frames[id].edit.state);
+/** A roll's scan's variant names, from the library. */
+const variants = (roll: string, scan: string) =>
+  d()
+    .rolls[roll].scans.find((x) => x.id === scan)!
+    .summary!.variants.map((v) => v.name);
 
 /** Open CineStill frame 16 (index 15, CORRECTED D+2 M−1), in Review or Edit. */
-function openCineStill(screen: 'scan' | 'detail' = 'scan') {
-  s().openScan('cs', 15);
+async function openCineStill(screen: 'scan' | 'detail' = 'scan') {
+  await s().openScan('cs', 15);
   useApp.setState({ screen });
 }
 
@@ -48,116 +69,117 @@ afterEach(() => {
 });
 
 describe('Review', () => {
-  it('correction keys never edit in Review: they point to Edit', () => {
-    openCineStill();
-    press('KeyQ');
-    expect(frame().steps.d).toBe(2);
+  it('correction keys never edit in Review: they point to Edit', async () => {
+    await openCineStill();
+    await press('KeyQ');
+    expect(frame().edit.lab.d).toBe(2);
     expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
   });
 
-  it('Enter accepts the frame in place', () => {
-    openCineStill();
-    press('Enter');
-    expect(frame().state).toBe('ACCEPTED');
+  it('Enter accepts the frame in place', async () => {
+    await openCineStill();
+    await press('Enter');
+    expect(frame().edit.state).toBe('accepted');
     expect(s().active).toBe(15);
   });
 
-  it('Space toggles accepted in place', () => {
-    openCineStill();
-    press('Space');
-    expect(frame().state).toBe('ACCEPTED');
+  it('Space toggles accepted in place', async () => {
+    await openCineStill();
+    await press('Space');
+    expect(frame().edit.state).toBe('accepted');
     expect(s().active).toBe(15);
-    press('Space');
-    expect(frame().state).toBe('CORRECTED');
+    await press('Space');
+    expect(frame().edit.state).toBe('corrected');
   });
 
-  it('X skips in place; X again unskips', () => {
-    openCineStill();
-    press('KeyX');
-    expect(frame(15).state).toBe('SKIPPED');
+  it('X skips in place; X again unskips', async () => {
+    await openCineStill();
+    await press('KeyX');
+    expect(frame(15).edit.state).toBe('skipped');
     expect(s().active).toBe(15);
-    press('KeyX');
-    expect(frame(15).state).toBe('CORRECTED');
+    await press('KeyX');
+    expect(frame(15).edit.state).toBe('corrected');
   });
 
-  it('Enter accepts a skipped frame', () => {
-    openCineStill();
-    press('KeyX');
-    press('Enter');
-    expect(frame(15).state).toBe('ACCEPTED');
+  it('Enter accepts a skipped frame', async () => {
+    await openCineStill();
+    await press('KeyX');
+    await press('Enter');
+    expect(frame(15).edit.state).toBe('accepted');
   });
 
-  it('⇧↵ accepts the strip and jumps to the next one', () => {
-    openCineStill();
-    press('Shift+Enter');
-    expect(
-      curFrames(s())
-        .slice(12, 18)
-        .map((f) => f.state),
-    ).toEqual(Array(6).fill('ACCEPTED'));
+  it('⇧↵ accepts the strip and jumps to the next one', async () => {
+    await openCineStill();
+    await press('Shift+Enter');
+    expect(states().slice(12, 18)).toEqual(Array(6).fill('accepted'));
     expect(s().active).toBe(18);
   });
 
-  it("Ctrl ⇧↵ applies the frame's steps to the remaining frames", () => {
-    openCineStill();
-    press('Ctrl+Shift+Enter');
-    expect(
-      curFrames(s())
-        .slice(16)
-        .every((f) => f.steps.d === 2 && f.steps.m === -1),
-    ).toBe(true);
+  it("Ctrl ⇧↵ applies the frame's steps to the remaining frames", async () => {
+    await openCineStill();
+    await press('Ctrl+Shift+Enter');
+    const rest = d().open!.frameIds.slice(16);
+    expect(rest.every((id) => d().frames[id].edit.lab.d === 2 && d().frames[id].edit.lab.m === -1)).toBe(true);
     expect(s().toastMsg).toBe("Applied frame 16's steps to 20 frames");
   });
 
-  it('= copies the previous frame, ⌫ resets to auto', () => {
-    openCineStill();
+  it('= copies the previous frame, ⌫ resets to auto', async () => {
+    await openCineStill();
     s().go(16);
-    press('Equal');
-    expect(frame().steps).toMatchObject({ d: 2, m: -1 });
-    press('Backspace');
-    expect(frame()).toMatchObject({ state: 'AUTO', steps: { d: 0, m: 0 } });
+    await press('Equal');
+    expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
+    await press('Backspace');
+    expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, m: 0 } });
   });
 
-  it('↑↓ and j k move by strip; h l by frame; Home/End', () => {
-    openCineStill();
-    press('KeyJ');
+  it('↑↓ and j k move by strip; h l by frame; Home/End', async () => {
+    await openCineStill();
+    await press('KeyJ');
     expect(s().active).toBe(21);
-    press('ArrowUp');
+    await press('ArrowUp');
     expect(s().active).toBe(15);
-    press('KeyH');
+    await press('KeyH');
     expect(s().active).toBe(14);
-    press('End');
+    await press('End');
     expect(s().active).toBe(35);
-    press('Home');
+    await press('Home');
     expect(s().active).toBe(0);
   });
 
-  it('V cycles overview → strip → single, and paging follows the layout', () => {
-    openCineStill();
-    press('KeyV');
+  it('the cursor is saved: reopening the scan returns to it (FR-DATA-04)', async () => {
+    await openCineStill();
+    await press('KeyJ');
+    s().goLibrary();
+    await press('KeyO');
+    expect([s().screen, s().active]).toEqual(['scan', 21]);
+  });
+
+  it('V cycles overview → strip → single, and paging follows the layout', async () => {
+    await openCineStill();
+    await press('KeyV');
     expect(s().reviewMode).toBe('strip');
-    press('KeyJ'); // 3 frames per page on 35mm
+    await press('KeyJ'); // 3 frames per page on 35mm
     expect(s().active).toBe(18);
-    press('KeyV');
-    press('KeyJ');
+    await press('KeyV');
+    await press('KeyJ');
     expect(s().reviewMode).toBe('single');
     expect(s().active).toBe(19);
-    press('KeyV');
+    await press('KeyV');
     expect(s().reviewMode).toBe('grid');
   });
 
-  it('B cycles the surround of the current view only', () => {
-    openCineStill();
-    press('KeyB');
+  it('B cycles the surround of the current view only', async () => {
+    await openCineStill();
+    await press('KeyB');
     expect([s().surroundReview, s().surroundEdit]).toEqual(['dark', 'black']);
-    press('KeyZ');
-    press('KeyB');
-    press('KeyB');
+    await press('KeyZ');
+    await press('KeyB');
+    await press('KeyB');
     expect([s().surroundReview, s().surroundEdit]).toEqual(['dark', 'mid']);
   });
 
-  it('holding \\ shows the before image until the key is released', () => {
-    openCineStill();
+  it('holding \\ shows the before image until the key is released', async () => {
+    await openCineStill();
     onKeyDown(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash' }));
     expect(s().before).toBe(true);
     onKeyUp(new KeyboardEvent('keyup', { key: '\\', code: 'Backslash' }));
@@ -166,108 +188,156 @@ describe('Review', () => {
 });
 
 describe('Edit', () => {
-  it('Q/A W/S E/D R/F T/G step by position; Shift ×4; +D is darker', () => {
-    openCineStill('detail');
-    press('KeyQ');
-    press('Shift+KeyW');
-    press('KeyD');
-    press('KeyT');
-    expect(frame().steps).toEqual({ d: 3, c: 4, m: -2, y: 0, k: 1 });
-    expect(frame().state).toBe('CORRECTED');
+  it('Q/A W/S E/D R/F T/G step by position; Shift ×4; +D is darker', async () => {
+    await openCineStill('detail');
+    await press('KeyQ');
+    await press('Shift+KeyW');
+    await press('KeyD');
+    await press('KeyT');
+    expect(frame().edit.lab).toEqual({ d: 3, c: 4, m: -2, y: 0, k: 1 });
+    expect(frame().edit.state).toBe('corrected');
   });
 
-  it('C/M/Y are inactive on B&W rolls', () => {
-    s().openScan('hp', 4);
+  it('a render follows every change: the histogram is the new settings’', async () => {
+    await openCineStill('detail');
+    const before = frame().stats!.ev;
+    await press('Shift+KeyQ');
+    expect(frame().stats!.ev).toBeLessThan(before);
+  });
+
+  it('C/M/Y are inactive on B&W rolls', async () => {
+    await s().openScan('hp', 4);
     useApp.setState({ screen: 'detail' });
-    press('KeyW');
-    expect(frame().steps.c).toBe(0);
+    await press('KeyW');
+    expect(frame().edit.lab.c).toBe(0);
     expect(s().toastMsg).toBe('C is inactive on B&W rolls');
   });
 
-  it('1–9 switch the Edit tabs', () => {
-    openCineStill('detail');
-    press('Digit5');
+  it('1–9 switch the Edit tabs', async () => {
+    await openCineStill('detail');
+    await press('Digit5');
     expect(s().detailTab).toBe('Tone');
   });
 
-  it('Ctrl Z undoes corrections and states', () => {
-    openCineStill('detail');
-    press('KeyQ');
-    press('Enter');
-    press('Ctrl+KeyZ');
-    press('Ctrl+KeyZ');
-    expect(curFrames(s())[15]).toMatchObject({ state: 'CORRECTED', steps: { d: 2 } });
+  it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
+    await openCineStill('detail');
+    await press('KeyQ');
+    await press('Enter');
+    await press('Ctrl+KeyZ');
+    await press('Ctrl+KeyZ');
+    expect(frame(15).edit).toMatchObject({ state: 'corrected', lab: { d: 2 } });
+    await press('Ctrl+Shift+KeyZ');
+    expect(frame(15).edit).toMatchObject({ state: 'corrected', lab: { d: 3 } });
   });
 
-  it("offline rolls can't be edited", () => {
-    s().openScan('tx', 0);
-    useApp.setState({ screen: 'detail' });
-    const before = frame().steps.d;
-    press('KeyQ');
-    expect(frame().steps.d).toBe(before);
-    expect(s().toastMsg).toBe('Roll is offline — locate the drive to edit');
+  it('each frame has its own history (FR-LAB-11)', async () => {
+    await openCineStill('detail');
+    await press('KeyQ'); // frame 16
+    await press('ArrowRight');
+    await press('KeyA'); // frame 17
+    await press('ArrowLeft');
+    await press('Ctrl+KeyZ');
+    expect([frame(15).edit.lab.d, frame(16).edit.lab.d]).toEqual([2, -1]);
+  });
+
+  it('a strip accept undoes as one change, from any frame it changed', async () => {
+    await openCineStill();
+    await press('Shift+Enter');
+    s().go(16); // frame 17: it was at auto
+    await press('Ctrl+KeyZ');
+    expect(states().slice(12, 18)).toEqual(['accepted', 'accepted', 'accepted', 'corrected', 'auto', 'auto']);
+  });
+});
+
+describe('offline rolls', () => {
+  it("can't be opened until their drive is found; Locate finds it", async () => {
+    await s().openScan('tx', 0);
+    expect(s().screen).toBe('library');
+    expect(s().toastMsg).toBe('Roll is offline — locate the drive to review');
+    await s().locate('tx');
+    expect(s().toastMsg).toBe('Found ARCHIVE-02 — roll is online');
+    await s().openScan('tx', 0);
+    expect(s().screen).toBe('scan');
+  });
+
+  it('keep their metadata editable (FR-LIB-11)', async () => {
+    s().setRoll('tx', { notes: 'Archive box 3' });
+    await settle();
+    expect(d().rolls.tx.notes).toBe('Archive box 3');
   });
 });
 
 describe('Library', () => {
-  it('j k move by roll, G to the last, gg to the first', () => {
-    press('KeyJ');
-    press('KeyJ');
+  it('j k move by roll, G to the last, gg to the first', async () => {
+    await press('KeyJ');
+    await press('KeyJ');
     expect(s().libSel).toBe(2);
-    press('Shift+KeyG');
+    await press('Shift+KeyG');
     expect(s().libSel).toBe(4);
     pressKey('g', 'KeyG');
     pressKey('g', 'KeyG');
     expect(s().libSel).toBe(0);
   });
 
-  it('↵ opens the roll page, o opens scanning at the first open frame, Space the sleeve', () => {
-    press('Enter');
+  it('↵ opens the roll page, o opens scanning where it was left, Space the sleeve', async () => {
+    await press('Enter');
     expect([s().screen, s().rollId]).toEqual(['roll', 'cs']);
     s().goLibrary();
-    press('KeyO');
+    await press('KeyO');
     expect([s().screen, s().active]).toEqual(['scan', 15]);
     s().goLibrary();
-    press('Space');
+    await press('Space');
     expect(s().sleeveOpen).toBe('cs');
   });
 
-  it('in the sleeve, arrows page through rolls and ↵ opens scanning', () => {
-    press('Space');
-    press('ArrowRight');
+  it('in the sleeve, arrows page through rolls and ↵ opens scanning', async () => {
+    await press('Space');
+    await press('ArrowRight');
     expect(s().sleeveOpen).toBe('pt');
-    press('Enter');
+    await press('Enter');
     expect([s().screen, s().rollId]).toEqual(['scan', 'pt']);
   });
 
-  it('V toggles strips and sleeves', () => {
-    press('KeyV');
+  it('V toggles strips and sleeves', async () => {
+    await press('KeyV');
     expect(s().libView).toBe('sleeve');
+  });
+
+  it('the list is the backend’s answer to the query', async () => {
+    s().setFilter({ process: 'bw' });
+    await settle();
+    expect(d().view!.rolls).toEqual(['hp2', 'hp', 'tx']);
+    s().setSearch('harbour');
+    await settle();
+    expect(d().view!.rolls).toEqual(['hp2']);
+    s().clearFilters();
+    await settle();
+    expect(d().view!.rolls).toHaveLength(5);
   });
 });
 
 describe('Esc and history', () => {
-  it('closes an overlay first, then returns to the page you came from', () => {
-    press('Enter'); // library → roll page
-    press('Enter'); // roll page → scanning
+  it('closes an overlay first, then returns to the page you came from', async () => {
+    await press('Enter'); // library → roll page
+    await press('Enter'); // roll page → scanning
     expect(s().screen).toBe('scan');
     onKeyDown(new KeyboardEvent('keydown', { key: '?', code: 'Slash', shiftKey: true }));
     expect(s().overlay).toBe('keys');
-    press('Escape');
+    await press('Escape');
     expect([s().overlay, s().screen]).toEqual([null, 'scan']);
-    press('Escape');
+    await press('Escape');
     expect(s().screen).toBe('roll');
-    press('Escape');
+    await press('Escape');
     expect(s().screen).toBe('library');
   });
 
-  it('Ctrl [ steps up a level; Ctrl L goes to the library', () => {
-    openCineStill('detail');
-    press('Ctrl+BracketLeft');
+  it('Ctrl [ steps up a level; Ctrl L goes to the library', async () => {
+    await openCineStill('detail');
+    await press('Ctrl+BracketLeft');
     expect(s().screen).toBe('scan');
-    press('Ctrl+BracketLeft');
+    await press('Ctrl+BracketLeft');
     expect(s().screen).toBe('roll');
-    press('Ctrl+KeyL');
+    await press('Ctrl+KeyL');
     expect(s().screen).toBe('library');
   });
 });
@@ -275,94 +345,115 @@ describe('Esc and history', () => {
 describe('Roll page', () => {
   const openPortra = () => s().openRoll('pt');
 
-  it('P sets the selected variant as the pick', () => {
+  it('P sets the selected variant as the pick', async () => {
     openPortra();
-    press('KeyJ');
-    press('KeyP');
-    expect(curRoll(s()).pick).toEqual({ s: 0, v: 1 });
+    await press('KeyJ');
+    await press('KeyP');
+    expect(curRoll(s())!.pick).toEqual({ scan: 'pt-2', variant: 'v-warm' });
     expect(s().toastMsg).toBe('Scan 2 · warm is now the pick');
   });
 
-  it('⌫ asks, ↵ deletes the variant and moves the pick, Ctrl Z restores it', () => {
+  it('⌫ asks, ↵ deletes the variant and moves the pick, Ctrl Z restores both', async () => {
     openPortra();
-    press('Backspace');
+    await press('Backspace');
     expect(s().overlay).toBe('delVar');
-    press('Enter');
-    const r = curRoll(s());
-    expect(r.scans[0].variants.map((v) => v.name)).toEqual(['warm']);
-    expect(r.pick).toEqual({ s: 0, v: 0 });
-    press('Ctrl+KeyZ');
-    expect(curRoll(s()).scans[0].variants.map((v) => v.name)).toEqual(['neutral', 'warm']);
+    await press('Enter');
+    expect(variants('pt', 'pt-2')).toEqual(['warm']);
+    expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'v-warm' });
+    expect(s().toastMsg).toBe('Deleted “neutral” · Ctrl Z to undo');
+    await press('Ctrl+KeyZ');
+    expect(variants('pt', 'pt-2')).toEqual(['neutral', 'warm']);
+    expect(d().rolls.pt.pick).toEqual({ scan: 'pt-2', variant: 'default' });
   });
 
-  it("a scan's last variant can't be deleted", () => {
+  it("a scan's last variant can't be deleted", async () => {
     openPortra();
-    press('KeyJ');
-    press('KeyJ'); // Scan 1 · default
-    press('Backspace');
+    await press('KeyJ');
+    await press('KeyJ'); // Scan 1 · default
+    await press('Backspace');
     expect(s().overlay).toBe(null);
     expect(s().toastMsg).toBe('Scan 1 has one variant — a scan needs at least one');
   });
 
-  it('Ctrl D adds a variant that starts from auto', () => {
+  it('Ctrl D duplicates the selected variant (FR-VER-02)', async () => {
     openPortra();
-    press('Ctrl+KeyD');
-    const v = curRoll(s()).scans[0].variants[2];
+    await press('KeyJ'); // warm: 12 accepted
+    await press('Ctrl+KeyD');
+    const v = d().rolls.pt.scans.find((x) => x.id === 'pt-2')!.summary!.variants[2];
     expect(v.name).toBe('variant 3');
-    expect(v.frames.every((f) => f.state === 'AUTO')).toBe(true);
-    expect(s().rowSel).toEqual({ s: 0, v: 2 });
+    expect(v.states.filter((st) => st === 'accepted')).toHaveLength(12);
+    expect(s().rowSel).toEqual({ scan: 'pt-2', variant: v.id });
+    expect(s().toastMsg).toBe('Added “variant 3” to Scan 2');
   });
 
-  it('↵ opens the selected variant, with its own frames', () => {
+  it('a new variant from auto starts with every frame at auto', async () => {
     openPortra();
-    press('KeyJ');
-    press('Enter');
-    expect(s().view).toEqual({ s: 0, v: 1 });
+    await s().newVariant('auto');
+    const v = d().rolls.pt.scans.find((x) => x.id === 'pt-2')!.summary!.variants[2];
+    expect(v.states.every((st) => st === 'auto')).toBe(true);
+  });
+
+  it('↵ opens the selected variant, with its own frames', async () => {
+    openPortra();
+    await press('KeyJ');
+    await press('Enter');
+    expect(s().view).toEqual({ scan: 'pt-2', variant: 'v-warm' });
     expect(s().active).toBe(12); // warm: first 12 accepted
+  });
+
+  it('metadata edits reach the library and the scan folder', async () => {
+    openPortra();
+    s().setRoll('pt', { camera: 'Nikon F3' });
+    await settle();
+    expect(d().rolls.pt.camera).toBe('Nikon F3');
   });
 });
 
 describe('Import', () => {
-  it('↵ walks the steps, j k choose, ⌫ goes back, and the new roll opens', () => {
+  it('↵ walks the steps, j k choose, ⌫ goes back, and the new roll opens', async () => {
     vi.useFakeTimers();
-    press('Ctrl+KeyI');
+    await press('Ctrl+KeyI');
     expect(s().screen).toBe('import');
-    press('Enter'); // choose folder
-    press('Enter'); // → Roll
-    press('KeyJ');
+    await press('Enter'); // choose folder
+    expect(s().imp.listing?.files).toHaveLength(37);
+    await press('Enter'); // → Roll
+    await press('KeyJ');
     expect(s().imp.mode).toBe('existing');
-    press('KeyK');
-    press('Enter'); // → Metadata
-    press('Backspace');
+    await press('KeyK');
+    await press('Enter'); // → Metadata
+    await press('Backspace');
     expect(s().imp.step).toBe(1);
-    press('Enter');
-    press('Enter'); // → Scan setup
-    press('KeyK');
+    await press('Enter');
+    await press('Enter'); // → Scan setup
+    await press('KeyK');
     expect(s().imp.flat).toBe('none');
-    press('Enter'); // start import
-    vi.advanceTimersByTime(110 * 40);
+    await press('Enter'); // start import
+    await vi.advanceTimersByTimeAsync(110 * 40);
     expect(s().imp.progress).toBe(36);
-    press('Enter');
-    expect([s().screen, s().rollId]).toEqual(['scan', 'ek']);
-    expect(curRoll(s()).name).toBe('Ektar 100 · Sep 2026');
+    await press('Enter');
+    expect(s().screen).toBe('scan');
+    const roll = curRoll(s())!;
+    expect(roll.name).toBe('Ektar 100 · Sep 2026');
+    expect(d().open!.frameIds).toHaveLength(36);
+    expect(d().order[0]).toBe(roll.id);
   });
 });
 
 describe('Export dialog', () => {
-  it('↵ exports the accepted frames, A exports all', () => {
-    openCineStill();
-    press('Ctrl+KeyE');
+  it('↵ exports the accepted frames, A exports all', async () => {
+    await openCineStill();
+    await press('Ctrl+KeyE');
     expect(s().overlay).toBe('export');
-    press('Enter');
+    await press('Enter');
     expect(s().toastMsg).toBe('Exporting 14 frames → /Users/eva/Scans/2026-09 cinestill/export');
-    press('Ctrl+KeyE');
-    press('KeyA');
+    await press('Ctrl+KeyE');
+    await press('KeyA');
     expect(s().toastMsg).toBe('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
   });
 
-  it('refuses to export an offline roll', () => {
+  it('refuses to export an offline roll', async () => {
     s().openRoll('tx');
-    press('Ctrl+KeyE');
+    await press('Ctrl+KeyE');
     expect(s().overlay).toBe(null);
     expect(s().toastMsg).toBe('Roll is offline — locate the drive to export');
   });
@@ -418,10 +509,10 @@ describe('dispatcher', () => {
     region.remove();
   });
 
-  it('an inner scope shadows an outer one: Esc closes the dialog before going back', () => {
+  it('an inner scope shadows an outer one: Esc closes the dialog before going back', async () => {
     s().openRoll('pt');
     s().setOverlay('keys');
-    press('Escape');
+    await press('Escape');
     expect([s().overlay, s().screen]).toEqual([null, 'roll']);
   });
 
@@ -439,8 +530,8 @@ describe('dispatcher', () => {
     expect(e.defaultPrevented).toBe(false);
   });
 
-  it('losing window focus releases held keys', () => {
-    openCineStill();
+  it('losing window focus releases held keys', async () => {
+    await openCineStill();
     onKeyDown(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash' }));
     expect(s().before).toBe(true);
     onBlur();

@@ -151,7 +151,8 @@ const HANDOFF_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', 'L'], 'Library'],
       [['Ctrl', 'E'], 'Export'],
       [['Ctrl', 'I'], 'Import'],
-      [['Ctrl', 'Z'], 'Undo'],
+      // Redo (Ctrl ⇧Z, SPEC §7.4) is new since the handoff.
+      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo'],
       [['Ctrl', 'F'], 'Search library'],
       [['P'], 'Set as pick (roll page)'],
     ],

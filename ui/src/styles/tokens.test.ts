@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FORMATS } from '../domain/formats';
+import { fmt, type NamedFormat } from '../domain/formats';
 import tokens from './design-tokens.json';
 
 const css =
@@ -24,11 +24,20 @@ describe('design tokens', () => {
     expect(sizes.filter((n) => colours.has(n))).toEqual([]);
   });
 
-  it('film formats match the handoff', () => {
-    const key = { '35mm': '35mm', half: 'half', '6x45': '645', '6x6': '6x6', '6x7': '6x7', '6x9': '6x9' } as const;
-    for (const [k, spec] of Object.entries(FORMATS)) {
-      const t = tokens.film.formats[key[k as keyof typeof key]];
-      expect({ per: spec.per, ar: spec.ar, sp: spec.sp }).toEqual({
+  it("the backend's film formats match the handoff", () => {
+    const key = {
+      '35mm': '35mm',
+      'half-frame': 'half',
+      '6x4.5': '645',
+      '6x6': '6x6',
+      '6x7': '6x7',
+      '6x9': '6x9',
+    } as const satisfies Record<NamedFormat, keyof typeof tokens.film.formats>;
+    for (const [format, k] of Object.entries(key) as [NamedFormat, keyof typeof tokens.film.formats][]) {
+      const spec = fmt(format);
+      const t = tokens.film.formats[k];
+      // The handoff rounds aspects to two places; the backend has the frame's real size.
+      expect({ per: spec.per, ar: Math.round(spec.ar * 100) / 100, sp: spec.sp }).toEqual({
         per: t.perStrip,
         ar: t.aspect,
         sp: t.perforations,
