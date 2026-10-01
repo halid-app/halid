@@ -82,18 +82,28 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
   const { stockFocus, stockQuery, stockClose, stockPick, stockCustom } = useApp.getState();
   const open = picker.open && picker.target === target;
   const list = open ? pickerStocks(picker.q) : [];
+  // Back from the custom-stock form (Esc, or its button): typing goes on in the search.
+  const search = useRef<HTMLInputElement>(null);
+  const custom = open && !!picker.custom;
+  const wasCustom = useRef(false);
+  useEffect(() => {
+    if (wasCustom.current && !custom && open) search.current?.focus();
+    wasCustom.current = custom;
+  }, [custom, open]);
 
   return (
     <div
       data-component="StockPicker"
       data-key-scope="stockPicker"
       className="relative"
-      // It closes when focus leaves it, not when focus moves into its custom-stock form.
+      // It closes when focus has left it, not when focus moves into its custom-stock form.
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTimeout(stockClose, 120);
+        const el = e.currentTarget;
+        setTimeout(() => el.isConnected && !el.contains(document.activeElement) && stockClose(), 120);
       }}
     >
       <TextField
+        ref={search}
         value={open ? picker.q : stock ? stockText(stock) : ''}
         onFocus={() => stockFocus(target)}
         onChange={(e) => stockQuery(e.target.value)}
@@ -108,9 +118,10 @@ export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps
           role={picker.custom ? 'group' : 'listbox'}
           className="absolute inset-x-0 top-9 z-30 overflow-auto rounded-control border border-line-popover bg-raised shadow-[0_12px_32px_rgba(0,0,0,.6)]"
           style={{ maxHeight }}
-          // A click on the panel itself keeps focus where it is.
+          // A click keeps focus where it is, except in a text field: WebKit focuses
+          // nothing for a button, so a click on one would leave the picker.
           onMouseDown={(e) => {
-            if (!(e.target as HTMLElement).closest('input, button')) e.preventDefault();
+            if (!(e.target as HTMLElement).closest('input')) e.preventDefault();
           }}
         >
           {picker.custom && <CustomStockForm draft={picker.custom} />}

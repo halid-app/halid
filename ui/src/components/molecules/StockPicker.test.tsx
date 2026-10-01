@@ -51,11 +51,38 @@ describe('a custom stock', () => {
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape', code: 'Escape' });
     expect(screen.queryByLabelText('ISO')).toBeNull();
     expect(screen.getByRole('listbox')).toBeTruthy();
+    // Typing goes on in the search, and the list stays open.
+    expect(document.activeElement).toBe(screen.getByRole('combobox'));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(useApp.getState().stock.open).toBe(true);
   });
 
   it('says what its process means for the conversion', () => {
     openForm('Slide 100');
     fireEvent.click(screen.getByRole('button', { name: 'E-6' }));
     expect(screen.getByText(/E-6 slide film is not supported yet/)).toBeTruthy();
+  });
+});
+
+describe('the picker', () => {
+  it('stays open for a click on the form’s buttons, which WebKit doesn’t focus', async () => {
+    openForm('Lomo 400');
+    const bw = screen.getByRole('button', { name: 'B&W' });
+    // Focus stays in the name field: the button's mousedown doesn't take it.
+    expect(fireEvent.mouseDown(bw)).toBe(false);
+    fireEvent.click(bw);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.getByLabelText('ISO')).toBeTruthy();
+    expect(useApp.getState().stock.custom?.process).toBe('bw');
+  });
+
+  it('closes once focus has left it', async () => {
+    openForm('Lomo 400');
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(useApp.getState().stock.open).toBe(false);
+    outside.remove();
   });
 });
