@@ -12,6 +12,8 @@ import './styles/index.css';
 import { App } from './App';
 import { startSession } from './store/session';
 
+// The real-app tests' plugin (e2e-app/), in their builds only: `vite build --mode e2e`.
+if (import.meta.env.MODE === 'e2e') await import('@wdio/tauri-plugin');
 await startSession();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

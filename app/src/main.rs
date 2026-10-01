@@ -33,6 +33,24 @@ fn dispatch(engine: tauri::State<'_, Engine>, command: Command) -> Result<Respon
     engine.dispatch(command).map_err(|e| e.to_string())
 }
 
+/// End the process at once, with no chance to save: the real-app tests'
+/// crash (SPEC §12). Only in `e2e` builds.
+#[cfg(feature = "e2e")]
+#[tauri::command]
+fn e2e_crash() {
+    std::process::abort();
+}
+
+#[cfg(not(feature = "e2e"))]
+fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![subscribe, dispatch]
+}
+
+#[cfg(feature = "e2e")]
+fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![subscribe, dispatch, e2e_crash]
+}
+
 fn main() {
     let events = Events::default();
     let sink = events.clone();
@@ -55,7 +73,9 @@ fn main() {
             app.manage(engine);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![subscribe, dispatch]);
+        .invoke_handler(handlers());
+    #[cfg(feature = "e2e")]
+    let app = app.plugin(tauri_plugin_wdio::init()).plugin(tauri_plugin_wdio_webdriver::init());
     #[cfg(target_os = "macos")]
     let app = app.menu(menu::build);
     let app = app.build(tauri::generate_context!()).expect("film-converter failed to start");
