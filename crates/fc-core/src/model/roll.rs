@@ -10,10 +10,13 @@ use super::stock::Stock;
 /// When the roll was shot (FR-LIB-05): a single day (`start` only) or a
 /// range. Both are optional.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ShotDates {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub start: Option<Date>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub end: Option<Date>,
 }
 
@@ -38,6 +41,7 @@ impl ShotDates {
 /// A roll's metadata. The library index holds the working copy, and every
 /// scan folder carries a copy in its `scan.json` (FR-LIB-12).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct RollMeta {
     pub id: RollId,
@@ -52,6 +56,7 @@ pub struct RollMeta {
     pub shot: ShotDates,
     /// Order among the rolls shot on the same day, from 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub seq: Option<u32>,
     /// The film camera and lens (FR-LIB-06), not the scanning camera.
     #[serde(default)]
@@ -80,6 +85,7 @@ impl RollMeta {
 
 /// The scan and variant that represent a roll (FR-VER-03).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Pick {
     pub scan: ScanId,
     pub variant: VariantId,

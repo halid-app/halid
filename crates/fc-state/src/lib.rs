@@ -1,0 +1,25 @@
+//! `fc-state`: film-converter's rules as a pure state machine (SPEC §9.3).
+//!
+//! * [`Core`] holds the library, the loaded scans, the open scan, the undo
+//!   histories and the library query. [`Core::handle`] takes one
+//!   [`Input`] (a UI [`Command`] or a [`Fact`] from the shell) and returns
+//!   an [`Output`]: the [`Response`], the [`Batch`] of events for the UI,
+//!   and the [`Effect`]s for the shell to carry out.
+//! * [`actions`]: what each Lab-mode action does to the frames (§5.3).
+//! * [`history`]: per-frame undo and redo (FR-LAB-11).
+//! * [`query`]: the library's filters, sorts and search (FR-LIB-09, -10).
+//! * [`names`]: default roll names (FR-LIB-06).
+//!
+//! No I/O happens here, so the crate also builds to WASM (`fc-wasm`), and
+//! the UI's browser build runs these same rules. `fc-engine` runs it with
+//! real files.
+
+pub mod actions;
+pub mod contract;
+mod core;
+pub mod history;
+pub mod names;
+pub mod query;
+
+pub use contract::*;
+pub use core::{Core, Init, Preferences};

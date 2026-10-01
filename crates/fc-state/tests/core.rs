@@ -1,0 +1,542 @@
+//! The core end to end, through [`Core::handle`] as a backend drives it:
+//! the rules, and the events and effects that come out of them.
+
+use fc_core::model::{
+    stock::catalog, CountingIds, FilmType, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
+    ScanFile, ScanId, ShotDates, Stock, Variant, VariantId, VariantMeta,
+};
+use fc_core::synth::SplitMix64;
+use fc_core::LabControl;
+use fc_state::*;
+
+// ---- fixtures ----------------------------------------------------------------
+
+const ROLL: &str = "r-000000000aaa";
+const SCAN: &str = "s-000000000bbb";
+
+fn stock(id: &str) -> Stock {
+    catalog().iter().find(|c| c.id == id).unwrap().stock()
+}
+
+fn meta() -> RollMeta {
+    let mut m = RollMeta::new(ROLL.into(), "Portra 400 · Aug 2026");
+    m.stock = Some(stock("kodak-portra-400"));
+    m.shot = ShotDates { start: Some("2026-08-12".parse().unwrap()), end: None };
+    m
+}
+
+fn scan_file(frames: u32) -> ScanFile {
+    let files: Vec<String> = (1..=frames).map(|i| format!("DSC_{i:04}.NEF")).collect();
+    ScanFile::new(Scan::new(SCAN.into(), &files), meta())
+}
+
+fn variant(id: &str, file: &ScanFile) -> Variant {
+    Variant::new(VariantMeta { id: id.into(), name: id.into(), film_type: FilmType::C41 }, &file.scan)
+}
+
+/// A core with one roll of `frames` frames, loaded, its `default` variant open.
+fn opened(frames: u32) -> Core {
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let file = scan_file(frames);
+    let v = variant("default", &file);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file, variants: vec![v] })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    core
+}
+
+fn command(core: &mut Core, c: Command) -> Output {
+    core.handle(Input::Command(c))
+}
+
+fn ok(out: Output) -> Output {
+    assert!(matches!(out.response.outcome, Outcome::Ok(_)), "{:?}", out.response.outcome);
+    out
+}
+
+fn err(out: &Output) -> &CommandError {
+    match &out.response.outcome {
+        Outcome::Error(e) => e,
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+fn act(core: &mut Core, frame: u32, action: Action) -> Output {
+    command(core, Command::ApplyAction { frame: FrameId::for_index(frame), action })
+}
+
+fn step(control: LabControl, up: bool) -> Action {
+    Action::Step { control, direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+}
+
+/// Every frame's settings, from a full snapshot.
+fn frames(core: &mut Core) -> Vec<FrameEdit> {
+    let out = command(core, Command::Snapshot);
+    out.batch
+        .events
+        .into_iter()
+        .find_map(|e| match e {
+            Event::ScanOpened { snapshot } => Some(snapshot.frames.into_iter().map(|f| f.edit).collect()),
+            _ => None,
+        })
+        .expect("a scan is open")
+}
+
+fn changed_frames(out: &Output) -> Vec<FrameView> {
+    out.batch.events.iter().filter_map(|e| if let Event::FramesChanged { frames } = e { Some(frames.clone()) } else { None }).flatten().collect()
+}
+
+fn written(out: &Output) -> Vec<&Doc> {
+    out.effects.iter().filter_map(|e| if let Effect::Write { doc } = e { Some(doc.as_ref()) } else { None }).collect()
+}
+
+fn writes(out: &Output) -> Vec<DocRef> {
+    written(out).into_iter().map(Doc::key).collect()
+}
+
+fn library(core: &mut Core) -> Vec<RollEntry> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.into_iter().find_map(|e| if let Event::Library { rolls, .. } = e { Some(rolls) } else { None }).unwrap()
+}
+
+// ---- the open scan ---------------------------------------------------------------
+
+#[test]
+fn an_action_changes_the_frame_and_says_so() {
+    let mut core = opened(6);
+    let out = ok(act(&mut core, 2, Action::Accept));
+    assert_eq!(out.response.seq, out.batch.seq);
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }));
+    let changed = changed_frames(&out);
+    assert_eq!(changed.len(), 1);
+    assert_eq!((changed[0].id.as_str(), changed[0].edit.state, changed[0].can_undo), ("f002", FrameState::Accepted, true));
+    // Saved (the variant, and the library's summary counts), and re-rendered.
+    assert_eq!(writes(&out), [DocRef::Library, DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }]);
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Render { frames, .. } if frames.len() == 1 && frames[0].rev == changed[0].rev)));
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::RollsChanged { .. })), "the accepted count changed");
+    // Accepting doesn't change which frames are skipped: no new analysis.
+    assert!(!out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })));
+}
+
+#[test]
+fn an_action_that_changes_nothing_has_no_effects() {
+    let mut core = opened(3);
+    ok(act(&mut core, 1, Action::Accept));
+    let out = ok(act(&mut core, 1, Action::Accept));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 0 }));
+    assert!(out.batch.events.is_empty() && out.effects.is_empty());
+}
+
+#[test]
+fn shift_uses_the_preferred_multiplier() {
+    let mut core = opened(1);
+    ok(act(&mut core, 1, Action::Step { control: LabControl::Y, direction: Direction::Increase, coarse: true }));
+    assert_eq!(frames(&mut core)[0].lab.y, 4);
+}
+
+#[test]
+fn skipping_reanalyses_the_roll_levels() {
+    let mut core = opened(3);
+    let out = ok(act(&mut core, 3, Action::ToggleSkip));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "FR-LVL-06");
+}
+
+#[test]
+fn colour_steps_are_refused_on_bw_and_change_nothing() {
+    let mut core = opened(2);
+    ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(stock("ilford-hp5-plus"))), ..Default::default() } }));
+    let before = frames(&mut core);
+    let out = act(&mut core, 1, step(LabControl::C, true));
+    assert_eq!(err(&out), &CommandError::Inactive { control: LabControl::C });
+    assert!(out.effects.is_empty());
+    assert_eq!(frames(&mut core), before);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+}
+
+#[test]
+fn undo_and_redo_per_frame() {
+    let mut core = opened(3);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(act(&mut core, 2, step(LabControl::M, false)));
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    // Undo on frame 1 undoes frame 1's last change, not the roll's.
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    let f = frames(&mut core);
+    assert_eq!((f[0].lab.d, f[1].lab.m), (1, -1));
+    let out = ok(command(&mut core, Command::Redo { frame: FrameId::for_index(1) }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }));
+    assert_eq!(frames(&mut core)[0].lab.d, 2);
+    let out = ok(command(&mut core, Command::Redo { frame: FrameId::for_index(1) }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Nothing));
+}
+
+#[test]
+fn a_strip_accept_undoes_as_one() {
+    let mut core = opened(12);
+    ok(act(&mut core, 2, Action::ToggleSkip));
+    ok(act(&mut core, 1, Action::AcceptStrip));
+    let states = |f: &[FrameEdit]| f.iter().take(7).map(|e| e.state).collect::<Vec<_>>();
+    use FrameState::{Accepted as A, Auto as O, Skipped as S};
+    assert_eq!(states(&frames(&mut core)), [A, S, A, A, A, A, O], "35mm: six frames a strip, the skipped one left");
+    // Undo on any frame of the strip reverts the whole strip.
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(4) }));
+    assert_eq!(states(&frames(&mut core)), [O, S, O, O, O, O, O]);
+}
+
+/// §12: steps add up and undo each other; undo then redo gives back the same
+/// state; a batch undo restores every frame. Over random action sequences:
+/// undoing every change in reverse order, each from a frame it touched,
+/// returns to the start, and redoing them in order returns to the end.
+#[test]
+fn random_sessions_undo_to_where_they_started() {
+    let actions = [
+        step(LabControl::D, true),
+        step(LabControl::D, false),
+        step(LabControl::C, true),
+        step(LabControl::K, false),
+        Action::Accept,
+        Action::ToggleAccept,
+        Action::ToggleSkip,
+        Action::CopyPrevious,
+        Action::Reset,
+        Action::AcceptStrip,
+        Action::ApplyToRemaining,
+    ];
+    let changed = |out: &Output| match out.response.outcome {
+        Outcome::Ok(Reply::Changed { frames }) => frames,
+        ref other => panic!("{other:?}"),
+    };
+    for seed in 0..20 {
+        let mut rng = SplitMix64(seed);
+        let mut core = opened(9);
+        let start = frames(&mut core);
+        // The frame each change was made from, when it changed anything.
+        let mut done: Vec<u32> = Vec::new();
+        for _ in 0..60 {
+            let frame = (rng.next_u64() % 9) as u32 + 1;
+            let action = actions[(rng.next_u64() % actions.len() as u64) as usize];
+            if changed(&act(&mut core, frame, action)) > 0 {
+                done.push(frame);
+            }
+        }
+        let end = frames(&mut core);
+        for &frame in done.iter().rev() {
+            let out = command(&mut core, Command::Undo { frame: FrameId::for_index(frame) });
+            assert!(changed(&out) > 0, "seed {seed}: every undo undoes something");
+        }
+        assert_eq!(frames(&mut core), start, "seed {seed}: everything undone");
+        for &frame in &done {
+            let out = command(&mut core, Command::Redo { frame: FrameId::for_index(frame) });
+            assert!(changed(&out) > 0, "seed {seed}: every redo redoes something");
+        }
+        assert_eq!(frames(&mut core), end, "seed {seed}: everything redone");
+    }
+}
+
+#[test]
+fn apply_to_remaining_undoes_from_the_frame_it_was_run_from() {
+    let mut core = opened(4);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    let out = ok(act(&mut core, 1, Action::ApplyToRemaining));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 3 }));
+    let out = ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 3 }), "the batch, not frame 1's own step");
+    assert_eq!(frames(&mut core).iter().map(|f| f.lab.d).collect::<Vec<_>>(), [1, 0, 0, 0]);
+}
+
+#[test]
+fn the_active_frame_is_saved() {
+    let mut core = opened(5);
+    let out = ok(command(&mut core, Command::SetActiveFrame { frame: FrameId::for_index(4) }));
+    let saved = written(&out).into_iter().find_map(|d| match d {
+        Doc::Variant { variant, .. } => Some(variant.strip.active_frame),
+        _ => None,
+    });
+    assert_eq!(saved, Some(4));
+    assert!(out.batch.events.is_empty(), "the UI owns the cursor");
+}
+
+// ---- offline scans and loading ---------------------------------------------------
+
+#[test]
+fn offline_scans_refuse_edits() {
+    let mut core = opened(3);
+    let out = ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: true }));
+    assert_eq!(err(&act(&mut core, 1, Action::Accept)), &CommandError::Offline { scan: SCAN.into() });
+    assert_eq!(err(&command(&mut core, Command::Undo { frame: FrameId::for_index(1) })), &CommandError::Offline { scan: SCAN.into() });
+    // Its metadata can still be edited (FR-LIB-11).
+    ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { notes: Some("drive B".into()), ..Default::default() } }));
+}
+
+#[test]
+fn commands_say_which_scans_they_need_loaded() {
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: None,
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let open = Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() };
+    assert_eq!(core.needs(&open), [(ScanId::from(SCAN), "/scans/portra".into())]);
+    assert_eq!(err(&command(&mut core, open.clone())), &CommandError::NotLoaded { scan: SCAN.into() });
+    let file = scan_file(2);
+    let v = variant("default", &file);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file, variants: vec![v] })));
+    assert!(core.needs(&open).is_empty());
+    let out = ok(command(&mut core, open));
+    assert!(matches!(&out.batch.events[0], Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6));
+}
+
+#[test]
+fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: None,
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    // The folder's copy is older: edited while the scan was offline (§9.6).
+    let mut file = scan_file(2);
+    file.roll.name = "old name".into();
+    let v = variant("default", &file);
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file, variants: vec![v] })));
+    let scan_doc = written(&out).into_iter().find_map(|d| match d {
+        Doc::Scan { file, folder } => Some((file.roll.name.clone(), folder.clone())),
+        _ => None,
+    });
+    assert_eq!(scan_doc, Some(("Portra 400 · Aug 2026".into(), "/scans/portra".into())), "the library's copy wins");
+    // And the library caches the scan's summary.
+    let summary = library(&mut core)[0].scans[0].summary.clone().unwrap();
+    assert_eq!((summary.frame_count, summary.variants.len()), (2, 1));
+}
+
+// ---- variants ----------------------------------------------------------------------
+
+fn created(out: &Output) -> VariantId {
+    match &out.response.outcome {
+        Outcome::Ok(Reply::VariantCreated { variant }) => variant.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn variants_are_created_renamed_and_deleted() {
+    let mut core = opened(3);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    let dup = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Duplicate { variant: VariantId::first() }, name: Some("warm".into()) })));
+    let auto = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
+    let summary = library(&mut core)[0].scans[0].summary.clone().unwrap();
+    assert_eq!(summary.variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["default", "warm", "variant 3"]);
+    assert_eq!(summary.variants[1].counts.corrected, 1, "the duplicate keeps the steps");
+    assert_eq!(summary.variants[2].counts.auto, 3, "from auto starts over");
+    ok(command(&mut core, Command::RenameVariant { scan: SCAN.into(), variant: auto.clone(), name: "  neutral ".into() }));
+    assert_eq!(err(&command(&mut core, Command::RenameVariant { scan: SCAN.into(), variant: auto.clone(), name: " ".into() })), &CommandError::EmptyName);
+
+    // Delete the pick: the pick moves to its neighbour, and the file goes.
+    ok(command(&mut core, Command::SetPick { roll: ROLL.into(), pick: Pick { scan: SCAN.into(), variant: dup.clone() } }));
+    let out = ok(command(&mut core, Command::DeleteVariant { scan: SCAN.into(), variant: dup.clone() }));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::DeleteVariant { variant, .. } if variant == &dup)));
+    assert_eq!(library(&mut core)[0].pick, Some(Pick { scan: SCAN.into(), variant: VariantId::first() }));
+
+    // The roll page's undo brings it back, and the pick with it.
+    let out = ok(command(&mut core, Command::LibraryUndo));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::VariantRestored { scan: SCAN.into(), variant: dup.clone() }));
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: dup.clone() }));
+    assert_eq!(library(&mut core)[0].pick, Some(Pick { scan: SCAN.into(), variant: dup.clone() }));
+    let names: Vec<String> = library(&mut core)[0].scans[0].summary.clone().unwrap().variants.iter().map(|v| v.name.clone()).collect();
+    assert_eq!(names, ["default", "warm", "neutral"], "back in its place");
+    let out = ok(command(&mut core, Command::LibraryRedo));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::VariantDeleted { scan: SCAN.into(), variant: dup }));
+    assert_eq!(ok(command(&mut core, Command::LibraryRedo)).response.outcome, Outcome::Ok(Reply::Nothing));
+}
+
+#[test]
+fn a_scan_keeps_its_last_variant() {
+    let mut core = opened(2);
+    let out = command(&mut core, Command::DeleteVariant { scan: SCAN.into(), variant: VariantId::first() });
+    assert_eq!(err(&out), &CommandError::LastVariant);
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+}
+
+#[test]
+fn deleting_the_open_variant_closes_it() {
+    let mut core = opened(2);
+    let other = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: other.clone() }));
+    let out = ok(command(&mut core, Command::DeleteVariant { scan: SCAN.into(), variant: other }));
+    assert!(out.batch.events.contains(&Event::ScanClosed));
+    assert_eq!(err(&act(&mut core, 1, Action::Accept)), &CommandError::NoOpenScan);
+}
+
+#[test]
+fn the_pick_must_exist() {
+    let mut core = opened(2);
+    let out = command(&mut core, Command::SetPick { roll: ROLL.into(), pick: Pick { scan: SCAN.into(), variant: "v-nope".into() } });
+    assert!(matches!(err(&out), CommandError::NotFound { what: Thing::Variant, .. }));
+}
+
+// ---- roll metadata ------------------------------------------------------------------------
+
+#[test]
+fn a_new_stock_moves_variants_on_its_old_film_type() {
+    let mut core = opened(2);
+    let warm = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(stock("ilford-hp5-plus"))), ..Default::default() } }));
+    // Both variants were C-41, the old stock's film type: both become B&W.
+    let films: Vec<(String, FilmType)> = written(&out)
+        .into_iter()
+        .filter_map(|d| match d {
+            Doc::Variant { variant, .. } => Some((variant.meta.id.to_string(), variant.meta.film_type)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(films, [("default".into(), FilmType::Bw), (warm.to_string(), FilmType::Bw)]);
+    assert!(out.effects.iter().filter(|e| matches!(e, Effect::Analyse { .. })).count() == 2);
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::VariantChanged { variant } if variant.meta.film_type == FilmType::Bw)), "the open one");
+    assert!(writes(&out).contains(&DocRef::Scan { scan: SCAN.into() }), "the scan's copy follows");
+}
+
+#[test]
+fn custom_stocks_are_remembered() {
+    let mut core = opened(1);
+    let custom = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(custom.clone())), ..Default::default() } }));
+    assert!(out.batch.events.contains(&Event::CustomStocks { stocks: vec![custom.clone()] }));
+    assert!(writes(&out).contains(&DocRef::CustomStocks));
+    // Once.
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { notes: Some("x".into()), ..Default::default() } }));
+    assert!(!writes(&out).contains(&DocRef::CustomStocks));
+}
+
+#[test]
+fn metadata_edits_are_validated() {
+    let mut core = opened(1);
+    let out = command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { name: Some("  ".into()), ..Default::default() } });
+    assert_eq!(err(&out), &CommandError::EmptyName);
+    let out = command(&mut core, Command::UpdateRollMeta { roll: "r-nope".into(), patch: RollPatch::default() });
+    assert!(matches!(err(&out), CommandError::NotFound { what: Thing::Roll, .. }));
+    // Shot dates are put in order.
+    let (a, b) = ("2026-08-19".parse().unwrap(), "2026-08-12".parse().unwrap());
+    ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { shot: Some(ShotDates { start: Some(a), end: Some(b) }), ..Default::default() } }));
+    assert_eq!(library(&mut core)[0].meta.shot, ShotDates { start: Some(b), end: Some(a) });
+}
+
+// ---- import and removal ---------------------------------------------------------------------
+
+fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
+    core.handle(Input::Fact(Fact::Import {
+        path: "/scans/new".into(),
+        files: (1..=files).map(|i| format!("IMG_{i:04}.CR3")).collect(),
+        target,
+        scan_setup_id: Some("macro".into()),
+        scan_date: Some("2026-09-22".parse().unwrap()),
+    }))
+}
+
+#[test]
+fn importing_a_new_roll() {
+    let mut core = opened(1);
+    let mut m = RollMeta::new("ignored".into(), "");
+    m.stock = Some(stock("kodak-ektar-100"));
+    m.shot = ShotDates { start: Some("2026-08-12".parse().unwrap()), end: None };
+    let out = ok(import(&mut core, ImportTarget::NewRoll { meta: m }, 36));
+    let Outcome::Ok(Reply::Imported { roll, scan }) = out.response.outcome.clone() else { panic!() };
+    let rolls = library(&mut core);
+    assert_eq!(rolls[0].meta.id, roll, "new rolls come first");
+    assert_eq!(rolls[0].meta.name, "Ektar 100 · 12 Aug 2026 · 2", "shot the same day as the Portra roll");
+    assert_eq!(rolls[0].meta.seq, Some(2));
+    assert_eq!(rolls[0].pick, Some(Pick { scan: scan.clone(), variant: VariantId::first() }));
+    assert_eq!(rolls[0].scans[0].summary.as_ref().unwrap().frame_count, 36);
+    let w = writes(&out);
+    for doc in [DocRef::Library, DocRef::Scan { scan: scan.clone() }, DocRef::Variant { scan: scan.clone(), variant: VariantId::first() }] {
+        assert!(w.contains(&doc), "{doc:?} in {w:?}");
+    }
+    assert!(out.effects.contains(&Effect::Analyse { scan, variant: VariantId::first() }));
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::LibraryView { view } if view.rolls.len() == 2)));
+}
+
+#[test]
+fn importing_a_new_scan_of_a_roll_keeps_its_pick() {
+    let mut core = opened(1);
+    let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else { panic!() };
+    assert_eq!(roll, RollId::from(ROLL));
+    let rolls = library(&mut core);
+    assert_eq!(rolls[0].scans.len(), 2);
+    assert_eq!(rolls[0].pick, Some(Pick { scan: SCAN.into(), variant: VariantId::first() }));
+    assert_eq!(err(&import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 0)), &CommandError::EmptyFolder);
+}
+
+#[test]
+fn removing_a_roll_never_deletes_files() {
+    let mut core = opened(2);
+    let out = ok(command(&mut core, Command::RemoveFromLibrary { target: RemoveTarget::Roll { roll: ROLL.into() } }));
+    assert!(out.batch.events.contains(&Event::RollsRemoved { rolls: vec![ROLL.into()] }));
+    assert!(out.batch.events.contains(&Event::ScanClosed));
+    assert!(!out.effects.iter().any(|e| matches!(e, Effect::DeleteVariant { .. })));
+    assert_eq!(writes(&out), [DocRef::Library]);
+    assert!(library(&mut core).is_empty());
+}
+
+// ---- the library query -----------------------------------------------------------------------
+
+#[test]
+fn the_query_result_follows_the_query_and_the_library() {
+    let mut core = opened(1);
+    let view = |out: &Output| out.batch.events.iter().find_map(|e| if let Event::LibraryView { view } = e { Some(view.clone()) } else { None });
+    let q = query::LibraryQuery { search: "portra".into(), ..Default::default() };
+    let out = ok(command(&mut core, Command::SetLibraryQuery { query: q.clone() }));
+    assert_eq!(view(&out).unwrap().rolls, [RollId::from(ROLL)]);
+    // The same query again: nothing new to say.
+    assert!(view(&ok(command(&mut core, Command::SetLibraryQuery { query: q }))).is_none());
+    // A change to the library that changes the result is sent.
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { name: Some("HP5 test".into()), stock: Some(None), ..Default::default() } }));
+    assert_eq!(view(&out).unwrap().rolls, Vec::<RollId>::new());
+}
+
+#[test]
+fn a_snapshot_has_everything() {
+    let mut core = opened(2);
+    let out = ok(command(&mut core, Command::Snapshot));
+    let kinds: Vec<&str> = out
+        .batch
+        .events
+        .iter()
+        .map(|e| match e {
+            Event::Library { .. } => "library",
+            Event::LibraryView { .. } => "view",
+            Event::ScanOpened { .. } => "scan",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, ["library", "scan", "view"]);
+}
+
+#[test]
+fn sequence_numbers_count_inputs() {
+    let mut core = opened(1);
+    let a = command(&mut core, Command::GetCatalog).response.seq;
+    let b = act(&mut core, 1, Action::Accept).response.seq;
+    let c = command(&mut core, Command::DeleteVariant { scan: SCAN.into(), variant: VariantId::first() }).response.seq;
+    assert_eq!((b, c), (a + 1, a + 2), "refused commands count too");
+}

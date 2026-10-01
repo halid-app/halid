@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// The film a format is shot on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum FilmSize {
     #[serde(rename = "35mm")]
     Mm35,
@@ -16,6 +17,7 @@ pub enum FilmSize {
 /// Stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`,
 /// or `{"other": n}` with the frames per strip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Format {
     #[default]
     #[serde(rename = "35mm")]

@@ -24,6 +24,7 @@ pub const CONFIG_SCHEMA_VERSION: u32 = 1;
 /// `<scan>/.filmconv/scan.json`: the scan, and a copy of its roll's
 /// metadata, so the folder describes itself (FR-LIB-12).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ScanFile {
     pub schema_version: u32,
@@ -39,6 +40,7 @@ impl ScanFile {
 
 /// `<scan>/.filmconv/variants/<id>.json`: one variant's full state.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantFile {
     pub schema_version: u32,
@@ -54,6 +56,7 @@ impl VariantFile {
 
 /// `library.json` in the app data directory (FR-LIB-02).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryFile {
     pub schema_version: u32,
@@ -82,6 +85,7 @@ impl LibraryFile {
 /// `stocks.json` in the app config directory: custom stocks, saved for
 /// reuse (FR-LIB-03).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct StocksFile {
     pub schema_version: u32,
@@ -91,6 +95,7 @@ pub struct StocksFile {
 
 /// `setups.json` in the app config directory (FR-LENS-02).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct SetupsFile {
     pub schema_version: u32,

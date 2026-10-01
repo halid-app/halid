@@ -206,7 +206,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 - `Enter` **accepts** the active frame, whatever its state. Accepting a skipped frame unskips it. `Space` toggles the frame between accepted and open.
 - Accepting and skipping act on the active frame **in place**. Moving always has its own keys: `←`/`→` for frames and `↑`/`↓` for strips. The frame on screen is always the one you just decided on.
-- Changing an accepted frame puts it back to *Corrected* until it is accepted again. Accepted always means "an operator signed off on exactly this".
+- Changing an accepted or skipped frame's steps opens it again: *Corrected*, or *Auto* at step 0, until it is accepted again. Accepted always means "an operator signed off on exactly this", so an action that changes nothing, such as `=` on a frame that already has the previous frame's steps, leaves the frame as it was.
 - **Carry-over** handles runs of the same scene or light:
   - `=` applies the **previous** frame's steps to the active frame.
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
@@ -224,11 +224,11 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives ×4 steps, and step sizes are configurable in settings. | P0 |
 | FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. | P0 |
 | FR-LAB-06 | Accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection. Moving is always explicit (`←`/`→`, `↑`/`↓`). Accept works from any state, including skipped. | P0 |
-| FR-LAB-07 | Editing an accepted frame puts it back to *Corrected*. | P0 |
+| FR-LAB-07 | Editing an accepted frame's steps puts it back to *Corrected* (or *Auto* at step 0). | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
 | FR-LAB-10 | `Backspace` resets the active frame's steps to auto. | P0 |
-| FR-LAB-11 | Each frame has its own undo/redo history of every change. | P0 |
+| FR-LAB-11 | Each frame has its own undo/redo history of every change. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. | P0 |
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C/M/Y keys do nothing, and their readouts are greyed out. | P0 |
 | FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
@@ -567,6 +567,8 @@ film-converter/
 │   ├── fc-core/     # pipeline stages, data model (rolls, scans, variants, stocks), stats, LUT baking — no I/O, no UI
 │   ├── fc-raw/      # RAW decode + demosaic (rawler primary; LibRaw via FFI as fallback)
 │   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, scan/variant/library files + migrations
+│   ├── fc-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
+│   ├── fc-wasm/     # fc-state compiled to WebAssembly, for the UI's mock backend
 │   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
 ├── app/             # Tauri shell: commands, events, preview protocol, job queue
 └── ui/              # React + TypeScript + Vite frontend: library, scanning strip, detail view, key maps
@@ -574,31 +576,44 @@ film-converter/
 
 ### 9.3 State and IPC
 
-- **The Rust side holds the source of truth.** It keeps the in-memory library and the open scan's `ScanState`, and the UI renders from snapshots and events.
+- **The Rust side holds the source of truth.** `fc-state` holds the library, the loaded scans, the open scan and the undo histories, and every rule that changes them.
+  - It is pure. It takes one input at a time: a command from the UI, or a fact from the shell, such as a scan's files having been read or a folder listed.
+  - For each input it returns a reply, a batch of events and the side effects to carry out.
+  - `fc-engine`, the shell, does the I/O. The UI renders from the events.
+  - The browser build runs the same `fc-state`, compiled to WebAssembly, on mock data.
+- **One ordered stream.**
+  - Every input produces one batch of events with a sequence number, and the UI applies each batch as one change.
+  - A command's reply carries its batch's sequence number, and the UI's `await` resolves once that batch is applied.
+  - The UI sends commands one at a time, in the order the keys were pressed.
+  - `snapshot` resends the whole state, at start-up or after a missed batch.
+  - The types are generated from Rust into `ui/src/backend/contract.gen.ts`. Below, names are written in snake case; on the wire they are camelCase (`apply_action` is `applyAction`).
 - **Library commands:**
-  - `list_rolls(sort, filter)`
-  - `get_roll(roll_id)`
+  - `set_library_query(query)`: filters, sort and search (FR-LIB-09, -10). The result arrives as a `library_view` event, and again whenever the library changes. This takes the place of `list_rolls(sort, filter)` and `get_roll(roll_id)`: the UI holds every roll's entry from the `library` event.
+  - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
-  - `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`
+  - `scan_folder(path)`, then `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`. The shell lists the folder.
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
-  - `rename_variant`, `delete_variant`
+  - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
   - `set_pick(roll_id, scan_id, variant_id)`
-  - `relink_scan(scan_id, path)`
+  - `relink_scan(scan_id, path)` (M2)
   - `remove_from_library(roll_id | scan_id)`, which never deletes files
 - **Scan commands:**
-  - `open_scan(scan_id, variant_id)`
-  - `get_scan_state()`
-  - `apply_action(frame_id, action_id)`
-  - `set_settings(frame_ids, patch)`
-  - `export(options)`
-  - `cancel_job(job_id)`
+  - `open_scan(scan_id, variant_id)` and `close_scan()`
+  - `apply_action(frame_id, action)`
+  - `undo(frame_id)` / `redo(frame_id)`: per frame (FR-LAB-11)
+  - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
+  - `set_settings(frame_ids, patch)` (M2)
+  - `export(options)`, `cancel_job(job_id)` (M3)
 - **Events:**
-  - `import_progress`
-  - `library_updated`
+  - `library`: every roll, the offline scans and the custom stocks
+  - `library_updated`: rolls changed or removed
+  - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
-  - `frame_updated { frame_id, rev }`
-  - `roll_stats_updated`
-  - `export_progress`
+  - `scan_opened`: the whole open scan; `scan_closed`
+  - `frame_updated`: the changed frames, each whole, with its revision
+  - `variant_updated`: the open variant's own settings
+  - `frame_rendered`, `roll_stats_updated`, `import_progress`, `export_progress`
+- **Side effects:** save a document, with its content (the shell debounces, FR-DATA-03); delete a variant's file; analyse a variant (its base and roll levels); render frames (§9.4).
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
 ### 9.4 Previews
@@ -643,7 +658,7 @@ film-converter/
 - **Scan**, one folder of RAW files: ID, roll ID, folder path, scan date, scan setup ID, and the frame list in file order.
 - **Variant**, one set of corrections on a scan: ID, name, film type, base, levels, strip position, and per-frame state. Per-frame state is the `LabCorrection`, the accept/skip state, per-frame levels, geometry and adjustments.
 - `ConversionSettings` and `ScanSetup` are as in M0.
-- **Undo:** each frame's undo history is kept in memory for the session and is not saved.
+- **Undo:** each frame's undo history is kept in memory for the session and is not saved, as is the roll page's history of deleted variants.
 
 **Where each lives**
 

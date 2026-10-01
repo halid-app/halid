@@ -18,6 +18,7 @@ use crate::levels::{ClipFractions, Levels};
 use crate::print::PrintCurve;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantMeta {
     pub id: VariantId,
@@ -29,6 +30,7 @@ pub struct VariantMeta {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum BaseMode {
     /// Sampled automatically (FR-CONV-02).
@@ -39,6 +41,7 @@ pub enum BaseMode {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct BaseSettings {
     pub mode: BaseMode,
@@ -48,6 +51,7 @@ pub struct BaseSettings {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum LevelsMode {
     /// FR-LVL-01, the default.
@@ -58,6 +62,7 @@ pub enum LevelsMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct LevelsSettings {
     pub mode: LevelsMode,
@@ -82,6 +87,7 @@ impl LevelsSettings {
 
 /// Where the operator was, restored on reopen (FR-DATA-04).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct StripState {
     /// The active frame's number (file order, from 1).
@@ -96,6 +102,7 @@ impl Default for StripState {
 
 /// One frame's settings in a variant (§9.6 `frames`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct FrameEdit {
     pub state: FrameState,
@@ -118,25 +125,34 @@ impl FrameEdit {
         self.state == FrameState::Skipped
     }
 
-    /// Replace the Lab steps and update the state: any change makes an
-    /// *Auto* or *Accepted* frame *Corrected* (FR-LAB-07); returning to
-    /// step 0 from *Corrected* makes it *Auto* again. Skipped frames stay
-    /// skipped.
+    /// The state of a frame that is neither accepted nor skipped: *Auto* at
+    /// step 0, *Corrected* otherwise (§5.2: step 0 always means "as
+    /// auto-corrected").
+    pub fn open_state(lab: &LabCorrection) -> FrameState {
+        if lab.is_zero() {
+            FrameState::Auto
+        } else {
+            FrameState::Corrected
+        }
+    }
+
+    /// Replace the Lab steps, as a batch edit does (`fc-cli --steps`): a
+    /// changed frame is no longer accepted (FR-LAB-07) and takes its open
+    /// state; a skipped frame stays skipped.
     pub fn set_lab(&mut self, lab: LabCorrection) {
         if lab == self.lab {
             return;
         }
         self.lab = lab;
-        self.state = match self.state {
-            FrameState::Skipped => FrameState::Skipped,
-            _ if lab.is_zero() && self.state != FrameState::Accepted => FrameState::Auto,
-            _ => FrameState::Corrected,
-        };
+        if self.state != FrameState::Skipped {
+            self.state = Self::open_state(&lab);
+        }
     }
 }
 
 /// How many frames are in each state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct StateCounts {
     pub auto: u32,
     pub corrected: u32,
@@ -151,6 +167,7 @@ impl StateCounts {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Variant {
     #[serde(rename = "variant")]
@@ -260,6 +277,7 @@ impl Variant {
 
 /// Detail-view adjustments (§9.6 `adjust`, FR-ADJ-01/02/04).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Adjust {
     /// EV, applied to the positive (FR-ADJ-01).
@@ -297,6 +315,7 @@ impl Adjust {
 /// Look profiles (FR-ADJ-05, P1). M0 ships only Neutral, which is the
 /// default print curve; Soft/Punchy need real negatives to define.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum Look {
     #[default]
@@ -333,6 +352,10 @@ mod tests {
         f.state = FrameState::Accepted;
         f.set_lab(LabCorrection { c: -1, ..Default::default() });
         assert_eq!(f.state, FrameState::Corrected);
+        // Back at step 0, an edited accepted frame is Auto: its steps say so.
+        f.state = FrameState::Accepted;
+        f.set_lab(LabCorrection::default());
+        assert_eq!(f.state, FrameState::Auto);
         f.state = FrameState::Skipped;
         f.set_lab(LabCorrection::default());
         assert_eq!(f.state, FrameState::Skipped);
