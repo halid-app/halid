@@ -442,6 +442,11 @@ fn adding_a_custom_stock_names_and_saves_it() {
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Stock { stock }));
     assert!(out.effects.is_empty());
     assert_eq!(err(&command(&mut core, add(" "))), &CommandError::EmptyName);
+    // Entered again with another speed, the saved one is replaced.
+    let out = ok(command(&mut core, Command::AddCustomStock { name: "Rollei Retro 80S".into(), process: Process::Bw, iso: Some(100) }));
+    let pushed = Stock::custom("Rollei Retro 80S", Process::Bw, Some(100));
+    assert!(out.batch.events.contains(&Event::CustomStocks { stocks: vec![pushed] }));
+    assert_eq!(writes(&out), vec![DocRef::CustomStocks]);
 }
 
 #[test]

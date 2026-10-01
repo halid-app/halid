@@ -18,6 +18,7 @@ import type {
   LibraryQuery,
   Pick as VariantRef,
   Preferences,
+  Process,
   Reply,
   RollEntry,
   RollId,
@@ -60,7 +61,19 @@ export interface StockPickerState {
   q: string;
   hi: number;
   target: 'roll' | 'import';
+  /** "+ Add custom stock" open: the stock being entered (FR-LIB-03). */
+  custom: CustomStockDraft | null;
 }
+
+/** A custom stock as typed: its ISO as text, digits only. */
+export interface CustomStockDraft {
+  name: string;
+  process: Process;
+  iso: string;
+}
+
+/** The film speed in a stock's name, as "Lomo 400" has: a guess for its ISO. */
+export const isoInName = (name: string) => /\b(\d{2,5})\b/.exec(name)?.[1] ?? '';
 
 /**
  * Where the import's flat-field comes from (FR-IMP-06): the one suggested
@@ -200,7 +213,13 @@ export interface Actions {
   stockMove(delta: number, count: number): void;
   stockClose(): void;
   stockPick(st: Stock): void;
-  stockCustom(): Promise<void>;
+  /** "+ Add custom stock": a form for its name, process and ISO. */
+  stockCustom(): void;
+  stockCustomSet(p: Partial<CustomStockDraft>): void;
+  /** Save the custom stock (the backend gives it its ID) and pick it. */
+  stockCustomAdd(): Promise<void>;
+  /** Back to the list. */
+  stockCustomCancel(): void;
 
   // date picker
   dpOpen(t: DateTarget, field: DateField): void;
@@ -383,7 +402,7 @@ export const initialState = (): AppState => ({
   rowSel: null,
   shotMode: null,
   formFocus: false,
-  stock: { open: false, q: '', hi: 0, target: 'roll' },
+  stock: { open: false, q: '', hi: 0, target: 'roll', custom: null },
   dp: null,
   imp: initialImport(),
   overlay: null,
@@ -835,7 +854,7 @@ export const useApp = create<Store>()((set, get) => {
     // ---- stock picker --------------------------------------------------------
 
     stockFocus(target) {
-      set({ stock: { open: true, target, q: '', hi: 0 } });
+      set({ stock: { open: true, target, q: '', hi: 0, custom: null } });
     },
     stockQuery(q) {
       set((s) => ({ stock: { ...s.stock, q, hi: 0, open: true } }));
@@ -844,7 +863,7 @@ export const useApp = create<Store>()((set, get) => {
       set((s) => ({ stock: { ...s.stock, hi: Math.max(0, Math.min(count - 1, s.stock.hi + delta)) } }));
     },
     stockClose() {
-      set((s) => ({ stock: { ...s.stock, open: false } }));
+      set((s) => ({ stock: { ...s.stock, open: false, custom: null } }));
     },
     stockPick(st) {
       const s = get();
@@ -852,17 +871,29 @@ export const useApp = create<Store>()((set, get) => {
       if (s.stock.target === 'roll') {
         if (r) s.setRoll(r.id, { stock: st });
       } else s.impSet({ stock: st });
-      set((x) => ({ stock: { ...x.stock, open: false, q: '' } }));
+      set((x) => ({ stock: { ...x.stock, open: false, q: '', custom: null } }));
       const notice = PROCESS_NOTICES[st.process];
       if (notice) s.toast(notice);
       blurActive();
     },
-    async stockCustom() {
-      const name = get().stock.q.trim() || 'Custom stock';
-      const reply = await send({ type: 'addCustomStock', name, process: 'c41', iso: 400 });
+    stockCustom() {
+      const name = get().stock.q.trim();
+      set((s) => ({ stock: { ...s.stock, open: true, custom: { name, process: 'c41', iso: isoInName(name) } } }));
+    },
+    stockCustomSet(p) {
+      set((s) => (s.stock.custom ? { stock: { ...s.stock, custom: { ...s.stock.custom, ...p } } } : {}));
+    },
+    async stockCustomAdd() {
+      const draft = get().stock.custom;
+      if (!draft) return;
+      const iso = draft.iso ? Number(draft.iso) : undefined;
+      const reply = await send({ type: 'addCustomStock', name: draft.name, process: draft.process, iso });
       if (reply?.type !== 'stock') return;
       get().stockPick(reply.stock);
       get().toast(`Added custom stock “${reply.stock.name}”`);
+    },
+    stockCustomCancel() {
+      set((s) => ({ stock: { ...s.stock, custom: null } }));
     },
 
     // ---- date picker ---------------------------------------------------------
