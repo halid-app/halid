@@ -1,7 +1,7 @@
 # film-converter UI
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
-`../design_handoff_film_converter 2/` (the updated v3 prototype, `design-tokens.json`). It runs in a browser against mock
+`../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). It runs in a browser against mock
 data today; the Tauri shell and the Rust pipeline plug in behind `src/store` and `src/mock` later.
 
 ## Stack
@@ -49,7 +49,7 @@ palette and the one accent exist. A test fails if a type-scale name ever collide
 The prototype needs a local HTTP server (its runtime fetches the file itself):
 
 ```sh
-python3 -m http.server 8765 --bind 127.0.0.1 --directory "../design_handoff_film_converter 2"
+python3 -m http.server 8765 --bind 127.0.0.1 --directory ../docs/design/handoff
 npm run dev
 node scripts/shots.mjs proto && node scripts/shots.mjs app   # the 13 review states, 1440×900
 node scripts/diff.mjs                                        # % of pixels that differ + .shots/diff/*.png
