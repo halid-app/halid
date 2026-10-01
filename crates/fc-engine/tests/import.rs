@@ -184,12 +184,15 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
     // Another roll shot the same day.
     let third = roll(&tmp.path().join("scans/lomo-3"), false);
     let (other, _) = app.import(&third, ImportTarget::NewRoll { meta: meta.clone() }, None);
-    let before = app.library();
+    // The rolls and their scans, without the summaries' looks: an analysis
+    // still running may change those before the app quits.
+    let shape = |rolls: &[RollEntry]| rolls.iter().map(|r| (r.meta.clone(), r.scans.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), r.pick.clone())).collect::<Vec<_>>();
+    let before = shape(&app.library().0);
     drop(app);
 
     let app = start(tmp.path());
     let (rolls, stocks, setups) = app.library();
-    assert_eq!(rolls, before.0, "the rolls, their names and same-day order");
+    assert_eq!(shape(&rolls), before, "the rolls, their names and same-day order");
     let named = |id: &RollId| rolls.iter().find(|r| &r.meta.id == id).unwrap();
     let lomo = named(&roll_id);
     assert_eq!((lomo.meta.stock.as_ref().unwrap().name.as_str(), lomo.meta.camera.as_str()), ("Lomo 400", "Nikon F3"));
