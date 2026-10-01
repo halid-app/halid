@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use fc_core::model::{IdSource, ScanFile, ScanSetup, Stock, Variant};
-use fc_io::{folder, library_store, ScanStore, StoreError};
-use fc_state::{Doc, FolderListing};
+use fc_io::{library_store, ScanStore, StoreError};
+use fc_state::Doc;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
 #[derive(Clone, Debug)]
@@ -63,6 +63,7 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<(), StoreError> {
     match doc {
         Doc::Library { file } => library_store::save_library(&dirs.data, file),
         Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks),
+        Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(drop),
         Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(drop),
     }
@@ -81,13 +82,3 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> Result<O
     Ok(Some((loaded.file, store.load_variants()?)))
 }
 
-/// A folder to import: its RAW files, sorted by name (FR-IMP-01). The
-/// camera, the capture window and the flat-field candidate need the files'
-/// metadata (#14).
-pub fn list(path: &Path) -> std::io::Result<FolderListing> {
-    let files = folder::list_raw_files(path, None)?
-        .into_iter()
-        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .collect();
-    Ok(FolderListing { path: path.to_owned(), files, camera: None, captured: None, flat_field: None })
-}

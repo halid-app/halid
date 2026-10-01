@@ -4,7 +4,8 @@
 // command is awaited: the state is read once the backend is idle.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backend } from '../backend';
-import { curRoll, useApp } from '../store/app';
+import { READ_MS } from '../backend/mock';
+import { curRoll, importProgress, suggestedFlat, useApp } from '../store/app';
 import { useData } from '../store/data';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
@@ -428,14 +429,66 @@ describe('Import', () => {
     await press('KeyK');
     expect(s().imp.flat).toBe('none');
     await press('Enter'); // start import
-    await vi.advanceTimersByTimeAsync(110 * 40);
-    expect(s().imp.progress).toBe(36);
+    expect(importProgress(s().imp, d().imports)).toMatchObject({ done: 0, total: 37, finished: false });
+    await press('Enter'); // nothing yet: still importing
+    expect(s().screen).toBe('import');
+    await vi.advanceTimersByTimeAsync(READ_MS * 40);
+    expect(importProgress(s().imp, d().imports)).toMatchObject({ done: 37, total: 37, finished: true });
     await press('Enter');
     expect(s().screen).toBe('scan');
     const roll = curRoll(s())!;
     expect(roll.name).toBe('Ektar 100 · Sep 2026');
-    expect(d().open!.frameIds).toHaveLength(36);
+    // No flat-field: DSC_0001 is a frame.
+    expect(d().open!.frameIds).toHaveLength(37);
     expect(d().order[0]).toBe(roll.id);
+  });
+
+  /** From the library to the scan setup step of the sample folder. */
+  async function toSetup() {
+    await press('Ctrl+KeyI');
+    await press('Enter'); // choose folder
+    for (let i = 0; i < 3; i++) await press('Enter');
+    expect(s().imp.step).toBe(3);
+  }
+
+  const FOLDER = '/Users/eva/Scans/2026-09-22 ektar';
+
+  it('suggests the folder’s flat-field on the last used setup, and saves them as a setup', async () => {
+    vi.useFakeTimers();
+    await toSetup();
+    expect(s().imp.setup).toBe('Copy stand · LED panel');
+    expect(suggestedFlat(s().imp, d().setups)).toEqual({ path: `${FOLDER}/DSC_0001.NEF`, from: 'folder' });
+    await press('Enter'); // start import
+    await vi.advanceTimersByTimeAsync(READ_MS * 40);
+    await press('Enter');
+    // The flat-field is not a frame.
+    expect(d().open!.frameIds).toHaveLength(36);
+    // A new flat for the last used setup: a new setup, the last used now.
+    expect(d().setups[0]).toMatchObject({ name: 'Copy stand · LED panel', flatField: `${FOLDER}/DSC_0001.NEF` });
+    expect(d().open!.scan.scanSetupId).toBe(d().setups[0].id);
+  });
+
+  it('↵ on “Choose another file…” picks one, and the import uses it', async () => {
+    vi.useFakeTimers();
+    await toSetup();
+    await press('KeyJ');
+    expect(s().imp.flat).toBe('file');
+    await press('Enter'); // no file yet: the picker
+    expect(s().imp).toMatchObject({ step: 3, flatFile: '/Users/eva/Scans/Flats/2026-09 LED panel.NEF' });
+    await press('Enter'); // start import
+    await vi.advanceTimersByTimeAsync(READ_MS * 40);
+    await press('Enter');
+    // The folder's own candidate stays a frame.
+    expect(d().open!.frameIds).toHaveLength(37);
+    expect(d().setups[0].flatField).toBe('/Users/eva/Scans/Flats/2026-09 LED panel.NEF');
+  });
+
+  it('a folder dropped on the window starts an import of it', async () => {
+    window.dispatchEvent(new Event('drop'));
+    await settle();
+    await settle();
+    expect(s().screen).toBe('import');
+    expect(s().imp.listing?.path).toBe(FOLDER);
   });
 });
 

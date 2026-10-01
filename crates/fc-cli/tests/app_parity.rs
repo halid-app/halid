@@ -38,7 +38,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         Outcome::Error(e) => panic!("{e:?}"),
     };
     let target = ImportTarget::NewRoll { meta: fc_core::model::RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.roll_dir.clone(), target, scan_setup_id: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.roll_dir.clone(), target, setup: None, scan_date: None }) else { panic!() };
     let analysed = || -> Option<VariantView> {
         send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
         let b = batches.lock().unwrap();

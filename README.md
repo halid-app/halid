@@ -11,10 +11,10 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 | Crate | What it does |
 |---|---|
 | `crates/fc-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
-| `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, and the RAW's embedded preview. |
+| `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, the RAW's embedded preview, and its camera and capture time read without decoding. |
 | `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations; the half-float proxy files. |
 | `crates/fc-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
-| `crates/fc-engine` | The app's backend: `fc-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), folder listing and import. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `fc-cli` converts with the same analysis. |
+| `crates/fc-engine` | The app's backend: `fc-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `fc-cli` converts with the same analysis. |
 | `crates/fc-wasm` | `fc-state` compiled to WebAssembly, for the UI's mock backend. |
 | `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
 | `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). It runs the UI on `fc-engine`, and serves its previews to the webview through the `fc://` scheme (§9.4). |

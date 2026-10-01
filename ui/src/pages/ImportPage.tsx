@@ -12,7 +12,8 @@ import {
 import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
-import { importFrames, useApp } from '../store/app';
+import { importProgress, useApp } from '../store/app';
+import { useData } from '../store/data';
 import { useRoll } from '../store/hooks';
 
 const STEPS = ['Folder', 'Roll', 'Metadata', 'Scan setup', 'Import'] as const;
@@ -23,8 +24,8 @@ export function ImportPage() {
   const target = useRoll(imp.target);
   const { back, impSet } = useApp.getState();
   const next = keyLabel('import.next');
-  const total = importFrames(imp.listing);
-  const importing = imp.step === 4 && (imp.progress < total || !imp.imported);
+  const finished = useData((d) => importProgress(imp, d.imports).finished);
+  const importing = imp.step === 4 && !finished;
   const nextLabel =
     imp.step === 0
       ? imp.listing

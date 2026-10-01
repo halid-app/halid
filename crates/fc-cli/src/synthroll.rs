@@ -168,6 +168,7 @@ pub fn write_dng(path: &Path, img: &fc_core::RgbImage, cfa: Cfa, model: &str) ->
             // Camera primaries = Rec.2020, so the stage-9 matrix is identity
             // and the expected positive needs no camera model.
             color_matrix: fc_core::color::REC2020.xyz_to_rgb(),
+            captured: None,
         },
         Overwrite::Replace,
     )?;

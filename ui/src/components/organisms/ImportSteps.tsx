@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { backend } from '../../backend';
-import type { FolderListing } from '../../backend/contract.gen';
+import { backend, CommandFailure } from '../../backend';
+import type { FlatWarning, FolderListing } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
+import { flatWarningText } from '../../domain/flat';
 import { formatOptions } from '../../domain/formats';
-import { importFrames, useApp, type ImportState } from '../../store/app';
+import { baseName } from '../../lib/paths';
+import { chosenFlat, importFrames, importProgress, suggestedFlat, useApp, type ImportState } from '../../store/app';
 import { useData } from '../../store/data';
+import { errorText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
 import { DateRangeField, Notice, RadioCard, StockPicker } from '../molecules';
 import { FormGrid, FormLabel } from './RollMetadataForm';
@@ -183,14 +186,42 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   );
 }
 
+/** The backend's check of a flat-field against the folder's frames (FR-LENS-03). */
+function useFlatCheck(flat: string | null, folder: string | undefined) {
+  const [check, setCheck] = useState<
+    { flat: string; warnings: FlatWarning[] } | { flat: string; error: string } | null
+  >(null);
+  useEffect(() => {
+    if (!flat || !folder) return;
+    let live = true;
+    backend()
+      .call({ type: 'checkFlat', flat, folder })
+      .then(
+        (r) => live && r.type === 'flatChecked' && setCheck({ flat, warnings: r.warnings }),
+        (e: unknown) => {
+          if (!(e instanceof CommandFailure)) throw e;
+          if (live) setCheck({ flat, error: errorText(e.error) ?? '' });
+        },
+      );
+    return () => {
+      live = false;
+    };
+  }, [flat, folder]);
+  return check?.flat === flat ? check : null;
+}
+
 export function SetupStep({ imp }: { imp: ImportState }) {
-  const impSet = useApp.getState().impSet;
+  const setups = useData((d) => d.setups);
+  const { impSet, chooseFlatFile } = useApp.getState();
+  const suggested = suggestedFlat(imp, setups);
+  const check = useFlatCheck(chosenFlat(imp, setups), imp.listing?.path);
+  const problems = check ? ('error' in check ? [check.error] : check.warnings.map(flatWarningText)) : [];
   return (
     <div className="flex flex-col gap-4">
       <Title>Scan setup</Title>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
-        <TextField value={imp.setup} onChange={(e) => impSet({ setup: e.target.value })} />
+        <TextField value={imp.setup} onChange={(e) => impSet({ setup: e.target.value })} aria-label="Setup" />
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FLAT-FIELD FRAME</SectionLabel>
@@ -201,17 +232,26 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       <div className="flex flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
         <RadioCard
           layout="inline"
-          selected={imp.flat === 'auto'}
-          onSelect={() => impSet({ flat: 'auto' })}
-          title={imp.listing?.flatField ?? 'No flat-field found'}
+          selected={imp.flat === 'suggested'}
+          onSelect={() => impSet({ flat: 'suggested' })}
+          title={suggested ? baseName(suggested.path) : 'No flat-field found'}
           titleClassName="font-mono"
-          sub={imp.listing?.flatField ? 'Detected as a flat-field · recommended' : 'None of the files looks like one'}
+          sub={
+            !suggested
+              ? 'None of the files looks like one'
+              : suggested.from === 'folder'
+                ? 'Detected as a flat-field · recommended'
+                : `The flat-field of ${imp.setup.trim()}`
+          }
         />
         <RadioCard
           layout="inline"
-          selected={imp.flat === 'pick'}
-          onSelect={() => impSet({ flat: 'pick' })}
-          title="Choose another file…"
+          selected={imp.flat === 'file'}
+          // Picks a file, or picks the one already picked.
+          onSelect={() => (imp.flatFile && imp.flat !== 'file' ? impSet({ flat: 'file' }) : void chooseFlatFile())}
+          title={imp.flatFile ? baseName(imp.flatFile) : 'Choose another file…'}
+          titleClassName={imp.flatFile ? 'font-mono' : undefined}
+          sub={imp.flatFile ? 'Chosen file · click again for another' : undefined}
         />
         <RadioCard
           layout="inline"
@@ -221,7 +261,16 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           sub="Import without one"
         />
       </div>
-      {imp.flat === 'none' && (
+      {problems.length > 0 && (
+        <Notice label="CHECK THE FLAT">
+          {problems.map((p) => (
+            <span key={p} className="block">
+              {p}
+            </span>
+          ))}
+        </Notice>
+      )}
+      {(imp.flat === 'none' || (imp.flat === 'suggested' && !suggested)) && (
         <Notice label="NOTICE">
           Without a flat-field, edge falloff from the lens and light stays in the files, and auto levels ignore the
           frame edges. You can import now and add a flat later from the roll page.
@@ -232,37 +281,46 @@ export function SetupStep({ imp }: { imp: ImportState }) {
 }
 
 export function ProgressStep({ imp }: { imp: ImportState }) {
-  const total = importFrames(imp.listing);
-  const done = imp.progress >= total && !!imp.imported;
-  const scan = imp.imported?.scan;
+  const imports = useData((d) => d.imports);
+  const { done, total, failed, finished } = importProgress(imp, imports);
+  const imported = imp.imported;
+  const summary = useData((d) =>
+    imported ? d.rolls[imported.roll]?.scans.find((s) => s.id === imported.scan)?.summary : undefined,
+  );
+  const variant = summary?.variants[0];
+  const previews = backend().previews;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline gap-3.5">
-        <Title>{done ? 'Imported' : 'Importing'}</Title>
+        <Title>{finished ? 'Imported' : 'Importing'}</Title>
         <span className="font-mono text-[12.5px] text-fg-secondary tabular-nums">
-          {imp.progress} / {total} frames
+          {done} / {total} frames
         </span>
       </div>
-      <ProgressBar value={imp.progress / total} fill="bg-fg" />
+      <ProgressBar value={total ? done / total : 0} fill="bg-fg" />
+      {/* The camera's previews at once; the converted frames once the roll is analysed (FR-IMP-03, -04). */}
       <div className="grid grid-cols-6 gap-1.5 bg-film-base p-2">
-        {scan &&
-          Array.from({ length: Math.min(imp.progress, total) }, (_, i) => (
+        {Array.from({ length: total }, (_, i) => {
+          const frame = summary?.frames[i];
+          if (!imported || !frame || !variant)
+            return <div key={i} className="aspect-[1.5] border border-dashed border-line-sheet" />;
+          const ref = { scan: imported.scan, variant: variant.id, frame, index: i + 1 };
+          return (
             <Frame
-              key={i}
-              picture={backend().previews.embedded({
-                scan,
-                variant: 'default',
-                frame: `f${String(i + 1).padStart(3, '0')}`,
-                index: i + 1,
-              })}
+              key={frame}
+              picture={finished ? previews.thumb(ref, variant.looks[i] ?? '') : previews.embedded(ref)}
               aspect={1.5}
               className="w-auto"
             />
-          ))}
-        {Array.from({ length: total - imp.progress }, (_, i) => (
-          <div key={i} className="aspect-[1.5] border border-dashed border-line-sheet" />
-        ))}
+          );
+        })}
       </div>
+      {failed.length > 0 && (
+        <Notice label="COULDN’T READ">
+          {failed.join(', ')} {failed.length > 1 ? 'aren’t' : 'isn’t'} readable as RAW, so{' '}
+          {failed.length > 1 ? 'they stay' : 'it stays'} out of the roll’s analysis.
+        </Notice>
+      )}
     </div>
   );
 }
