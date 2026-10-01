@@ -3,8 +3,8 @@
 Cross-platform film negative converter.
 
 See [SPEC.md](SPEC.md) for the product and technical spec. Milestone M0 (the
-conversion pipeline, headless) lives in this Cargo workspace; the Tauri app
-arrives in M1.
+conversion pipeline, headless) lives in this Cargo workspace. The desktop app
+(M1, in progress) is a Tauri shell in `app/` around the React UI in `ui/`.
 
 ## Workspace
 
@@ -14,6 +14,7 @@ arrives in M1.
 | `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution. |
 | `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS), `roll.json` persistence with schema migrations. |
 | `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
+| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). For now the UI runs on its mock data. |
 
 ## Building
 
@@ -23,6 +24,17 @@ vendored copy.
 
 ```sh
 cargo build --release
+```
+
+The desktop app also needs Node 22 and the system webview's development
+files: none on macOS and Windows, and WebKitGTK on Linux (on Debian and
+Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). Run it
+from `ui/`:
+
+```sh
+cd ui && npm ci
+npm run app:dev     # the app in a native window, with hot reload
+npm run app:build   # a release build and installers in target/release/bundle/
 ```
 
 ## Converting a roll

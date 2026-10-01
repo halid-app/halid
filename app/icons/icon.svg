@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Source for `npx tauri icon app/icons/icon.svg -o app/icons`. -->
+  <defs>
+    <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+    <linearGradient id="photo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9b9b5"/>
+      <stop offset="0.55" stop-color="#8f8f8c"/>
+      <stop offset="0.56" stop-color="#5a5a58"/>
+      <stop offset="1" stop-color="#2e2e2e"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#141414"/>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="236" width="824" height="552" fill="#050505"/>
+    <rect x="160" y="268" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="160" y="712" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="284" y="268" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="284" y="712" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="408" y="268" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="408" y="712" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="532" y="268" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="532" y="712" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="656" y="268" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="656" y="712" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="780" y="268" width="56" height="44" rx="9" fill="#2b2b2b"/><rect x="780" y="712" width="56" height="44" rx="9" fill="#2b2b2b"/>
+    <rect x="212" y="336" width="600" height="312" fill="url(#photo)"/>
+    <path d="M512 664 L530 694 L494 694 Z" fill="#f48d2f"/>
+  </g>
+</svg>

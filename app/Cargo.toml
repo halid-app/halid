@@ -1,0 +1,17 @@
+[package]
+name = "fc-app"
+description = "The film-converter desktop app: a Tauri shell around the React UI in ui/"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+serde.workspace = true
+serde_json.workspace = true

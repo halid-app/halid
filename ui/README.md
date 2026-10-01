@@ -1,8 +1,9 @@
 # film-converter UI
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
-`../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). It runs in a browser against mock
-data today; the Tauri shell and the Rust pipeline plug in behind `src/store` and `src/mock` later.
+`../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). It runs against mock data today, in a
+browser or in the desktop app's native window (`npm run app:dev`, the Tauri shell in `../app`). The Rust backend plugs
+in behind `src/store` and `src/mock` in later M1 pieces.
 
 ## Stack
 
@@ -21,6 +22,9 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 | `npm run check` | Tokens up to date, typecheck, lint, unit tests |
 | `npm run tokens` | Regenerate `src/styles/tokens.css` from `design-tokens.json` |
 | `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |
+| `npm run app:dev` | The desktop app (`../app`, Tauri) in a native window, on the dev server, with hot reload |
+| `npm run app:build` | A release build of the desktop app, with installers in `../target/release/bundle/` |
+| `npm run tauri -- <command>` | Any other Tauri CLI command, run on `../app` |
 
 ## Layout
 

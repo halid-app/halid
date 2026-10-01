@@ -1,0 +1,14 @@
+{
+  "$comment": "The native menu, as data (macOS only; Windows and Linux have no menu bar). app/src/menu.rs builds it from this file, and ui/src/keys/menu.test.ts checks that no key listed here is bound in the key map outside text fields, so a key never means one thing to the menu and another to the app. `keys` lists the shortcut macOS gives each item, in the key map's notation (Ctrl means Cmd on macOS).",
+  "app": ["about", "separator", "hide", "hideOthers", "showAll", "separator", "quit"],
+  "edit": ["cut", "copy", "paste", "selectAll"],
+  "keys": {
+    "hide": "Ctrl+H",
+    "hideOthers": "Alt+Ctrl+H",
+    "quit": "Ctrl+Q",
+    "cut": "Ctrl+X",
+    "copy": "Ctrl+C",
+    "paste": "Ctrl+V",
+    "selectAll": "Ctrl+A"
+  }
+}
