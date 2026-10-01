@@ -66,8 +66,9 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
 - `--space srgb|adobergb|prophoto`, `--format tiff|jpeg`, `--size full|proxy`.
 - `--base r,g,b` or `--base-region FRAME:x,y,w,h`: manual film base, typed
   in or sampled from a region.
-- `--invert-density`, `--invert-color`, `--step-density`, `--step-color`:
-  Lab conventions and step sizes.
+- `--invert-density`, `--invert-color`: read `--steps` and the readouts the
+  other way round (FR-LAB-05). Steps are saved in print density either way.
+- `--step-density`, `--step-color`: step sizes.
 - `--crop x0,y0,x1,y1` (full-resolution pixels, every frame without a crop
   yet) and `--rotate FRAME:turns` (quarter turns clockwise): manual geometry
   until frame detection lands.
