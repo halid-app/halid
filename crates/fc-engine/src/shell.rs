@@ -14,6 +14,7 @@ use fc_state::{
 
 use crate::autosave::Autosave;
 use crate::files::{self, Dirs};
+use crate::folder;
 use crate::previews::Previews;
 
 pub type OnBatch = Box<dyn FnMut(Batch) + Send>;
@@ -47,14 +48,20 @@ impl Shell {
 
     pub fn dispatch(&mut self, command: Command) -> Response {
         match command {
-            Command::ScanFolder { path } => match files::list(&path) {
+            Command::ScanFolder { path } => match folder::scan(&path, None) {
                 Ok(listing) => self.reply(Reply::Folder { listing }),
-                Err(_) => self.refuse(CommandError::EmptyFolder),
+                Err(e) => self.refuse(e),
             },
-            Command::ImportScan { path, target, scan_setup_id, scan_date } => {
-                let listing = match files::list(&path) {
+            Command::CheckFlat { flat, folder } => match folder::check_flat(&flat, &folder) {
+                Ok(warnings) => self.reply(Reply::FlatChecked { warnings }),
+                Err(e) => self.refuse(e),
+            },
+            Command::ImportScan { path, target, setup, scan_date } => {
+                // The setup's flat-field is not a frame, if it is in the folder.
+                let flat = setup.as_ref().and_then(|s| s.flat.as_deref());
+                let listing = match folder::scan(&path, flat) {
                     Ok(l) => l,
-                    Err(_) => return self.refuse(CommandError::EmptyFolder),
+                    Err(e) => return self.refuse(e),
                 };
                 // A folder that carries its state keeps it (FR-LIB-12), an M0 one migrated.
                 let existing = match files::read_scan(&self.dirs, &path, &mut self.ids) {
@@ -64,7 +71,7 @@ impl Shell {
                         None
                     }
                 };
-                let import = FolderImport { path, files: listing.files, target, scan_setup_id, scan_date, existing };
+                let import = FolderImport { path, files: listing.files, target, setup, scan_date, existing };
                 self.run(Input::Fact(Fact::Import(Box::new(import))))
             }
             Command::CheckScan { scan } => match self.core.folder_of(&scan) {
