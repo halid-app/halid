@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CommandFailure, createBackend, type Transport } from './client';
+import { CommandFailure, createBackend, type Platform, type Transport } from './client';
 import type { Batch, Command, Response } from './contract.gen';
 import type { Previews } from './previews';
 
 const previews = {} as Previews;
-const platform = { chooseFolder: async () => null };
+const platform: Platform = {
+  chooseFolder: async () => null,
+  chooseRaw: async () => null,
+  onDropFolder: () => () => {},
+};
 
 /** A transport whose responses and batches the test releases by hand. */
 function fakeTransport() {

@@ -42,7 +42,9 @@ const rawFile = (index: number) => `DSC_${String(index).padStart(4, '0')}.NEF`;
 
 const stock = (id: string, name: string, process: Stock['process']): Stock => ({ id, name, process, iso: 400 });
 
+/** The scan setups, the last used first. */
 export const SETUPS: ScanSetup[] = [
+  { id: 'copy-led', name: 'Copy stand · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
   { id: 'copy-phone', name: 'Copy stand · phone light', flatField: null, lens: null, magnification: null },
   { id: 'first-window', name: 'First setup · window light', flatField: 'flat.NEF', lens: null, magnification: null },
   {
@@ -53,7 +55,6 @@ export const SETUPS: ScanSetup[] = [
     magnification: null,
   },
   { id: 'macro-panel', name: 'Macro 100 · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
-  { id: 'copy-led', name: 'Copy stand · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
 ];
 
 /** A scan folder: its `.filmconv` files, and what its RAW files look like to the mock. */

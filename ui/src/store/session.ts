@@ -10,6 +10,7 @@ let disconnect: (() => void) | null = null;
 const DOCS = {
   library: 'the library',
   customStocks: 'the custom stocks',
+  setups: 'the scan setups',
   scan: 'a scan',
   variant: 'a variant',
 } as const satisfies Record<DocRef['type'], string>;
@@ -27,13 +28,18 @@ export async function startSession(make?: () => Promise<Backend>) {
   useData.setState(emptyData(), true);
   const stopData = b.subscribe(applyBatch);
   const stopWarnings = b.subscribe(warn);
+  const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
   disconnect = () => {
     stopData();
     stopWarnings();
+    stopDrops();
   };
   await b.call({ type: 'snapshot' });
   // The catalog doesn't change while the app runs, so it isn't an event.
   const catalog = await b.call({ type: 'getCatalog' });
-  if (catalog.type === 'catalog') useData.setState({ catalog: { formats: catalog.formats, stocks: catalog.stocks } });
+  if (catalog.type === 'catalog')
+    useData.setState({
+      catalog: { formats: catalog.formats, stocks: catalog.stocks, rawExtensions: catalog.rawExtensions },
+    });
   resetUi();
 }

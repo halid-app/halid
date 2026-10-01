@@ -6,7 +6,7 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-const FLAT_CHOICES = ['auto', 'pick', 'none'] as const;
+const FLAT_CHOICES = ['suggested', 'file', 'none'] as const;
 
 /** Roll-page commands run from elsewhere (the palette) open the roll page first. */
 const onRollPage = (fn: () => void) => {

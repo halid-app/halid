@@ -21,10 +21,14 @@ export class CommandFailure extends Error {
   }
 }
 
-/** What the platform offers besides the core: its dialogs. */
+/** What the platform offers besides the core: its dialogs, and folders dropped on the window. */
 export interface Platform {
   /** The folder picker; `null` when cancelled. */
   chooseFolder(): Promise<string | null>;
+  /** The file picker for one RAW file of these types (a flat-field); `null` when cancelled. */
+  chooseRaw(extensions: readonly string[]): Promise<string | null>;
+  /** Each folder dropped on the window (FR-IMP-01). Returns the way to stop listening. */
+  onDropFolder(listener: (path: string) => void): () => void;
 }
 
 export interface Backend {

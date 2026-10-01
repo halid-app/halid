@@ -22,6 +22,7 @@ import type {
   RollId,
   RollPatch,
   ScanId,
+  ScanSetup,
   ShotDates,
   Sort,
   Stock,
@@ -35,7 +36,8 @@ import { nextOpen } from '../domain/states';
 import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
 import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
-import { useData } from './data';
+import { fileIn } from '../lib/paths';
+import { useData, type DataState } from './data';
 import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
 
@@ -59,20 +61,26 @@ export interface StockPickerState {
   target: 'roll' | 'import';
 }
 
-export type FlatChoice = 'auto' | 'pick' | 'none';
+/**
+ * Where the import's flat-field comes from (FR-IMP-06): the one suggested
+ * (`suggestedFlat`), a file picked with "Choose another file…", or none.
+ */
+export type FlatChoice = 'suggested' | 'file' | 'none';
 
-/** The import wizard (#14 makes it real; for now the mock's folder). */
+/** The import wizard (FR-IMP-01…07). */
 export interface ImportState {
   step: number;
   listing: FolderListing | null;
   mode: 'new' | 'existing';
   target: RollId;
   flat: FlatChoice;
-  progress: number;
+  /** The file "Choose another file…" picked. */
+  flatFile: string | null;
   stock: Stock | null;
   format: NamedFormat;
   camera: string;
   lens: string;
+  /** The scan setup's name: the last used setup's to start with. */
   setup: string;
   /** Shot dates as typed: "20 Sep 2026". */
   from: string;
@@ -206,6 +214,10 @@ export interface Actions {
   // import
   impSet(p: Partial<ImportState>): void;
   chooseFolder(): Promise<void>;
+  /** "Choose another file…": a flat-field from anywhere. */
+  chooseFlatFile(): Promise<void>;
+  /** A folder dropped on the window starts an import (FR-IMP-01). */
+  dropFolder(path: string): Promise<void>;
   impNext(): Promise<void>;
   impPrev(): void;
 
@@ -283,8 +295,6 @@ const pathOf = (scan: ScanId) => {
 // ---- module-level effects ------------------------------------------------------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-let importTimer: ReturnType<typeof setInterval> | undefined;
-const stopImport = () => clearInterval(importTimer);
 
 /** Pages visited, for Esc ("back to the page you came from"). */
 const navHistory: { screen: Screen; rollId: RollId | null; view: VariantRef | null }[] = [];
@@ -303,6 +313,31 @@ const same = (a: VariantRef | null | undefined, b: VariantRef | null | undefined
 /** The frames an import makes: every RAW file but the flat-field. */
 export const importFrames = (l: FolderListing | null) => (l ? l.files.length - (l.flatField ? 1 : 0) : 0);
 
+/**
+ * The flat-field the setup step suggests: the folder's own, when one of
+ * its files looks like one (FR-IMP-02), or else the named setup's.
+ */
+export function suggestedFlat(imp: ImportState, setups: readonly ScanSetup[]) {
+  if (imp.listing?.flatField) return { path: fileIn(imp.listing.path, imp.listing.flatField), from: 'folder' as const };
+  const flat = setups.find((s) => s.name === imp.setup.trim())?.flatField;
+  return flat ? { path: flat, from: 'setup' as const } : null;
+}
+
+/** The flat-field the import will use, if any. */
+export const chosenFlat = (imp: ImportState, setups: readonly ScanSetup[]) =>
+  imp.flat === 'suggested' ? (suggestedFlat(imp, setups)?.path ?? null) : imp.flat === 'file' ? imp.flatFile : null;
+
+/** How far the import has got (FR-IMP-04): its frames read, of all of them. */
+export function importProgress(imp: ImportState, imports: DataState['imports']) {
+  const p = imp.imported ? imports[imp.imported.scan] : undefined;
+  return {
+    done: p?.done ?? 0,
+    total: p?.total ?? importFrames(imp.listing),
+    failed: p?.failed ?? [],
+    finished: !!p && p.done >= p.total,
+  };
+}
+
 export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId): ImportState => {
   const d = data();
   const ektar = d.catalog.stocks.find((c) => c.id === 'kodak-ektar-100');
@@ -311,13 +346,13 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     listing: null,
     mode,
     target: target ?? d.order[0] ?? '',
-    flat: 'auto',
-    progress: 0,
+    flat: 'suggested',
+    flatFile: null,
     stock: ektar ? catalogStock(ektar) : null,
     format: '35mm',
     camera: 'Nikon F3',
     lens: 'Nikkor 50mm f/1.4',
-    setup: 'Copy stand · LED panel',
+    setup: d.setups[0]?.name ?? '',
     from: '20 Sep 2026',
     to: '21 Sep 2026',
     scanDate: '',
@@ -435,12 +470,12 @@ export const useApp = create<Store>()((set, get) => {
             },
           }
         : { type: 'existingRoll', roll: im.target };
-    s.impSet({ step: 4, progress: 0 });
+    s.impSet({ step: 4 });
     const reply = await send({
       type: 'importScan',
       path: im.listing.path,
       target,
-      scanSetupId: data().setups.find((x) => x.name === im.setup)?.id ?? null,
+      setup: { name: im.setup, flat: chosenFlat(im, data().setups) },
       scanDate: toIso(im.scanDate),
     });
     if (reply?.type !== 'imported') {
@@ -448,17 +483,19 @@ export const useApp = create<Store>()((set, get) => {
       return;
     }
     s.impSet({ imported: { roll: reply.roll, scan: reply.scan } });
-    // Until import reports its progress (#14), the thumbnails appear one by one.
-    const total = importFrames(im.listing);
-    stopImport();
-    importTimer = setInterval(() => {
-      const p = get().imp.progress;
-      if (p >= total) {
-        stopImport();
-        return;
-      }
-      get().impSet({ progress: p + 1 });
-    }, 110);
+  };
+
+  /** Sum up a folder to import (FR-IMP-02); its capture time is the scan date (FR-LIB-05). */
+  const readFolder = async (path: string) => {
+    const reply = await send({ type: 'scanFolder', path });
+    if (reply?.type !== 'folder') return;
+    const first = reply.listing.captured?.first;
+    get().impSet({
+      listing: reply.listing,
+      scanDate: first ? showTime(first)[0] : '',
+      flat: 'suggested',
+      flatFile: null,
+    });
   };
 
   return {
@@ -517,7 +554,6 @@ export const useApp = create<Store>()((set, get) => {
       else if (s.screen === 'scan') {
         if (s.rollId) s.openRoll(s.rollId);
       } else if (s.screen === 'import') {
-        stopImport();
         set({ screen: s.from === 'roll' ? 'roll' : 'library' });
       } else set({ screen: 'library', overlay: null });
     },
@@ -531,7 +567,6 @@ export const useApp = create<Store>()((set, get) => {
         }
         return false;
       }
-      if (s.screen === 'import') stopImport();
       const scanPage = prev.screen === 'scan' || prev.screen === 'detail';
       if (scanPage && prev.view && prev.rollId && !same(prev.view, openRef())) {
         // Back to a variant that's no longer open: open it again.
@@ -543,11 +578,9 @@ export const useApp = create<Store>()((set, get) => {
       return true;
     },
     goLibrary() {
-      stopImport();
       set({ screen: 'library', overlay: null, sleeveOpen: null });
     },
     goImport(mode, target) {
-      stopImport();
       const sel = libList()[get().libSel]?.id;
       set((s) => ({
         screen: 'import',
@@ -907,19 +940,30 @@ export const useApp = create<Store>()((set, get) => {
     },
     async chooseFolder() {
       const path = await backend().platform.chooseFolder();
-      if (!path) return;
-      const reply = await send({ type: 'scanFolder', path });
-      if (reply?.type !== 'folder') return;
-      const first = reply.listing.captured?.first;
-      get().impSet({ listing: reply.listing, scanDate: first ? showTime(first)[0] : '' });
+      if (path) await readFolder(path);
+    },
+    async chooseFlatFile() {
+      const path = await backend().platform.chooseRaw(data().catalog.rawExtensions);
+      if (path) get().impSet({ flat: 'file', flatFile: path });
+    },
+    async dropFolder(path) {
+      const s = get();
+      if (s.screen === 'import' && s.imp.step === 4) {
+        // Not while an import is under way; after one, a new import.
+        if (!importProgress(s.imp, data().imports).finished) return;
+        s.goImport();
+      } else if (s.screen === 'import') s.impSet({ step: 0 });
+      else s.goImport();
+      await readFolder(path);
     },
     async impNext() {
       const s = get();
       const im = s.imp;
       if (im.step === 0 && !im.listing) return s.chooseFolder();
       if (im.step < 3) return s.impSet({ step: im.step + 1 });
+      if (im.step === 3 && im.flat === 'file' && !im.flatFile) return s.chooseFlatFile();
       if (im.step === 3) return startImport();
-      if (im.step === 4 && im.progress >= importFrames(im.listing)) return finishImport();
+      if (im.step === 4 && importProgress(im, data().imports).finished) return finishImport();
     },
     impPrev() {
       const im = get().imp;
@@ -981,7 +1025,6 @@ useApp.subscribe((s, prev) => {
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
-  stopImport();
   clearTimeout(toastTimer);
   navHistory.length = 0;
   popping = false;

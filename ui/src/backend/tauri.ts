@@ -2,6 +2,7 @@
 // commands. `dispatch` sends one command; `subscribe` hands the engine a
 // channel that carries every batch of events, in order (SPEC §9.3).
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { createBackend, type Backend } from './client';
 import type { Batch, Command, Response } from './contract.gen';
@@ -43,6 +44,28 @@ export async function createTauriBackend(): Promise<Backend> {
       async chooseFolder() {
         const path = await open({ directory: true, title: 'Choose a folder of RAW files' });
         return typeof path === 'string' ? path : null;
+      },
+      async chooseRaw(extensions) {
+        // Both cases: Linux's file dialogs match extensions case-sensitively.
+        const all = [...extensions, ...extensions.map((e) => e.toUpperCase())];
+        const path = await open({
+          title: 'Choose a flat-field frame',
+          filters: [{ name: 'RAW files', extensions: all }],
+        });
+        return typeof path === 'string' ? path : null;
+      },
+      onDropFolder(listener) {
+        let stop: (() => void) | undefined;
+        let stopped = false;
+        void getCurrentWebview()
+          .onDragDropEvent((e) => {
+            if (e.payload.type === 'drop' && e.payload.paths[0]) listener(e.payload.paths[0]);
+          })
+          .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)));
+        return () => {
+          stopped = true;
+          stop?.();
+        };
       },
     },
   );

@@ -35,6 +35,16 @@ export interface OpenScan {
 export interface Catalog {
   formats: FormatInfo[];
   stocks: CatalogStock[];
+  /** The RAW file types the backend imports. */
+  rawExtensions: string[];
+}
+
+/** An import's frames being read (FR-IMP-04). */
+export interface ImportProgress {
+  done: number;
+  total: number;
+  /** The files that couldn't be read. */
+  failed: string[];
 }
 
 export interface DataState {
@@ -43,7 +53,10 @@ export interface DataState {
   order: RollId[];
   offline: Record<ScanId, true>;
   customStocks: Stock[];
+  /** The last used first. */
   setups: ScanSetup[];
+  /** Imports this session, by the scan they made. */
+  imports: Record<ScanId, ImportProgress>;
   /** The library query's result. */
   view: LibraryView | null;
   open: OpenScan | null;
@@ -58,10 +71,11 @@ export const emptyData = (): DataState => ({
   offline: {},
   customStocks: [],
   setups: [],
+  imports: {},
   view: null,
   open: null,
   frames: {},
-  catalog: { formats: [], stocks: [] },
+  catalog: { formats: [], stocks: [], rawExtensions: [] },
 });
 
 export const useData = create<DataState>()(emptyData);
@@ -100,6 +114,10 @@ function apply(s: DataState, e: Event): DataState {
     }
     case 'customStocks':
       return { ...s, customStocks: e.stocks };
+    case 'setups':
+      return { ...s, setups: e.setups };
+    case 'importProgress':
+      return { ...s, imports: { ...s.imports, [e.scan]: { done: e.done, total: e.total, failed: e.failed } } };
     case 'libraryView':
       return { ...s, view: e.view };
     case 'scanOpened': {
