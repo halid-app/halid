@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>html,body{margin:0;background:#0b0b0b;color:#e6e6e3;font-family:'IBM Plex Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}*{box-sizing:border-box}a{color:#e6e6e3}a:hover{color:oklch(0.74 0.16 58)}</style>
+</helmet>
+<div style="max-width:1280px;margin:0 auto;padding:48px 40px 96px;display:flex;flex-direction:column;gap:56px;font-size:13px">
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div style="font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;color:#72726f">FILM-CONVERTER · DESIGN SYSTEM</div>
+    <div style="font-size:28px;font-weight:500">Black, grey, the photos, and one orange.</div>
+    <div style="color:#a3a3a0;max-width:720px;line-height:1.6;text-wrap:pretty">Tokens live in <a href="design-tokens.json">design-tokens.json</a>. Component names below match the <span style="font-family:'IBM Plex Mono',monospace">data-component</span> attributes in the <a href="Film Converter.dc.html">prototype</a>, so each maps to one React component.</div>
+  </div>
+
+  <section data-screen-label="Color" style="display:flex;flex-direction:column;gap:18px">
+    <div style="font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;color:#72726f;border-bottom:1px solid #1d1d1d;padding-bottom:8px">COLOR</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px">
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#0b0b0b;border:1px solid #2e2e2e"></div><span>bg.app</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#0b0b0b</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#111111;border:1px solid #2e2e2e"></div><span>bg.panel</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#111111</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#1e1e1e;border:1px solid #2e2e2e"></div><span>bg.hover</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#1e1e1e</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#2a2a2a"></div><span>bg.selected</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#2a2a2a</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#3a3a3a"></div><span>line.strong</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#3a3a3a</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#e6e6e3"></div><span>text.primary</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#e6e6e3</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#a3a3a0"></div><span>text.secondary</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#a3a3a0</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#72726f"></div><span>text.muted</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#72726f</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:oklch(0.74 0.16 58)"></div><span>accent</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">oklch(.74 .16 58)</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:oklch(0.60 0.09 60)"></div><span>film.edgePrint</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">oklch(.60 .09 60)</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;background:#050505;border:1px solid #2e2e2e"></div><span>film.base</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#050505</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px"><div style="height:56px;display:flex"><div style="flex:1;background:#000"></div><div style="flex:1;background:#262626"></div><div style="flex:1;background:#767676"></div></div><span>surround</span><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">#000 · #262626 · #767676</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;color:#a3a3a0;line-height:1.55">
+      <div style="padding:14px;border:1px solid #242424;border-radius:3px"><span style="color:#e6e6e3">Accent is for:</span> keyboard focus, the active-frame marker, primary actions, and values that differ from default.</div>
+      <div style="padding:14px;border:1px solid #242424;border-radius:3px"><span style="color:#e6e6e3">Accent never touches a photo.</span> No borders, glows or fills around a frame — it biases C/M/Y judgment toward cool.</div>
+      <div style="padding:14px;border:1px solid #242424;border-radius:3px"><span style="color:#e6e6e3">Histograms are neutral.</span> Channels are separated by position (parade or stacked) and labeled R · G · B, not by hue.</div>
+    </div>
+  </section>
+
+  <section data-screen-label="Type" style="display:flex;flex-direction:column;gap:18px">
+    <div style="font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;color:#72726f;border-bottom:1px solid #1d1d1d;padding-bottom:8px">TYPE · IBM PLEX SANS + IBM PLEX MONO</div>
+    <div style="display:grid;grid-template-columns:160px minmax(0,1fr);gap:16px 24px;align-items:baseline">
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">readoutXL · mono 44/500</span><span style="font:500 44px/1 'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums">+2 <span style="color:oklch(0.74 0.16 58)">−1</span> 0</span>
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">readoutL · mono 30/500</span><span style="font:500 30px/1 'IBM Plex Mono',monospace">16</span>
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">title · sans 20/500</span><span style="font-size:20px;font-weight:500">Choose a folder of RAW files</span>
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">heading · sans 15/600</span><span style="font-size:15px;font-weight:600">Portra 400 · Aug 2026</span>
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">body · sans 13/400</span><span>Kodak Portra 400 · 35mm · 12–19 Aug 2026 · 2 scans</span>
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">label · mono 10.5/600 +.16em</span><span style="font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;color:#72726f">SCANS</span>
+      <span style="font:11px 'IBM Plex Mono',monospace;color:#72726f">edgePrint · mono 10–11</span><span style="font:500 11px 'IBM Plex Mono',monospace;letter-spacing:.1em;color:oklch(0.60 0.09 60)">▸ KODAK PORTRA 400   12   12A   <span style="color:oklch(0.74 0.16 58);font-weight:600">▲ 13</span>   13A</span>
+    </div>
+  </section>
+
+  <section data-screen-label="Spacing" style="display:flex;flex-direction:column;gap:18px">
+    <div style="font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;color:#72726f;border-bottom:1px solid #1d1d1d;padding-bottom:8px">SPACING · RADIUS · SIZES</div>
+    <div style="display:flex;gap:20px;align-items:flex-end;flex-wrap:wrap">
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:4px;height:4px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">4</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:8px;height:8px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">8</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:12px;height:12px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">12</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:16px;height:16px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">16</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:24px;height:24px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">24</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:32px;height:32px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">32</span></div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:40px;height:40px;background:#a3a3a0"></div><span style="font:11px 'IBM Plex Mono',monospace;color:#8f8f8c">40</span></div>
+      <div style="width:1px;height:40px;background:#2a2a2a"></div>
+      <span style="font:12px/1.8 'IBM Plex Mono',monospace;color:#a3a3a0">radius 2 badge · 3 control · 4 dialog<br>header 44 · top bar 48 · control 28 / 32 · keycap 18 · deck A 214 · deck B 246</span>
+    </div>
+  </section>
+
+  <section data-screen-label="Components" style="display:flex;flex-direction:column;gap:28px">
+    <div style="font:600 10.5px 'IBM Plex Mono',monospace;letter-spacing:.16em;color:#72726f;border-bottom:1px solid #1d1d1d;padding-bottom:8px">COMPONENTS</div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:12px;align-items:baseline"><span style="font:600 13px 'IBM Plex Mono',monospace">FilmStrip · Frame · EdgePrint · ActiveMarker</span><span style="color:#8f8f8c;font-size:12px">35mm with perforations (8 per frame); active frame marked in the edge print only.</span></div>
+      <div style="background:#000;padding:28px;display:flex;justify-content:center">
+        <div style="background:#050505;padding:0 14px;display:flex;flex-direction:column">
+          <div style="display:flex;gap:14px;height:18px;align-items:center"><div style="width:180px;font:500 10px 'IBM Plex Mono',monospace;letter-spacing:.14em;color:oklch(0.60 0.09 60)">▸ KODAK PORTRA 400</div><div style="width:180px;font:500 10px 'IBM Plex Mono',monospace;letter-spacing:.14em;color:oklch(0.60 0.09 60)">▸ KODAK PORTRA 400</div><div style="width:180px;font:500 10px 'IBM Plex Mono',monospace;letter-spacing:.14em;color:oklch(0.60 0.09 60)">▸ KODAK PORTRA 400</div></div>
+          <div style="height:16px;background-image:linear-gradient(90deg,#2b2b2b 0 42%,transparent 42% 100%);background-size:24.25px 8px;background-repeat:repeat-x;background-position:3px center"></div>
+          <div style="display:flex;gap:14px">
+            <div style="width:180px;height:120px;overflow:hidden;background:#111"><img src="https://picsum.photos/seed/fcpt12/720/480" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>
+            <div style="width:180px;height:120px;overflow:hidden;background:#111"><img src="https://picsum.photos/seed/fcpt13/720/480" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>
+            <div style="width:180px;height:120px;overflow:hidden;background:#111"><img src="https://picsum.photos/seed/fcpt14/720/480" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div>
+          </div>
+          <div style="height:16px;background-image:linear-gradient(90deg,#2b2b2b 0 42%,transparent 42% 100%);background-size:24.25px 8px;background-repeat:repeat-x;background-position:3px center"></div>
+          <div style="display:flex;gap:14px;height:22px;align-items:center;font:500 11px 'IBM Plex Mono',monospace;letter-spacing:.08em;color:oklch(0.60 0.09 60)">
+            <div style="width:180px;display:flex;justify-content:space-between"><span>12</span><span>12A</span></div>
+            <div style="width:180px;display:flex;justify-content:space-between"><span style="color:oklch(0.74 0.16 58);font-weight:600">▲ 13</span><span>13A</span></div>
+            <div style="width:180px;display:flex;justify-content:space-between"><span>14</span><span>14A</span></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:baseline;padding-top:6px"><span style="font:600 13px 'IBM Plex Mono',monospace">FilmStrip · format 120</span><span style="color:#8f8f8c;font-size:12px">Plain edge, no perforations. 3 frames per strip for 6×6.</span></div>
+      <div style="background:#262626;padding:28px;display:flex;justify-content:center">
+        <div style="background:#050505;padding:0 14px;display:flex;flex-direction:column">
+          <div style="height:18px;display:flex;align-items:center;font:500 10px 'IBM Plex Mono',monospace;letter-spacing:.14em;color:oklch(0.60 0.09 60)">▸ ILFORD HP5 PLUS</div>
+          <div style="display:flex;gap:14px">
+            <div style="width:130px;height:130px;overflow:hidden"><img src="https://picsum.photos/seed/fchp4/720/720" alt="" style="width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(1)"></div>
+            <div style="width:130px;height:130px;overflow:hidden"><img src="https://picsum.photos/seed/fchp5/720/720" alt="" style="width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(1)"></div>
+            <div style="width:130px;height:130px;overflow:hidden"><img src="https://picsum.photos/seed/fchp6/720/720" alt="" style="width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(1)"></div>
+          </div>
+          <div style="height:22px;display:flex;gap:14px;align-items:center;font:500 11px 'IBM Plex Mono',monospace;color:oklch(0.60 0.09 60)"><span style="width:130px">4</span><span style="width:130px">5</span><span style="width:130px">6</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">StateBadge</span>
+        <div style="display:flex;gap:10px;padding:18px;border:1px solid #1d1d1d">
+          <span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border:1px solid #3a3a3a;color:#8f8f8c;font:600 9.5px/1 'IBM Plex Mono',monospace;letter-spacing:.08em;border-radius:2px">AUTO</span>
+          <span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border:1px solid #7a7a78;color:#e6e6e3;font:600 9.5px/1 'IBM Plex Mono',monospace;letter-spacing:.08em;border-radius:2px">CORRECTED</span>
+          <span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border:1px solid #d9d9d6;background:#d9d9d6;color:#0b0b0b;font:600 9.5px/1 'IBM Plex Mono',monospace;letter-spacing:.08em;border-radius:2px">ACCEPTED</span>
+          <span style="display:inline-flex;align-items:center;height:16px;padding:0 5px;border:1px dashed #3a3a3a;color:#72726f;text-decoration:line-through;font:600 9.5px/1 'IBM Plex Mono',monospace;letter-spacing:.08em;border-radius:2px">SKIPPED</span>
+        </div>
+        <span style="color:#8f8f8c;font-size:12px">Distinguished by text, fill, border style and strike — never by hue.</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">StepReadout · small</span>
+        <div style="display:flex;flex-direction:column;gap:10px;padding:18px;border:1px solid #1d1d1d;font:500 12px 'IBM Plex Mono',monospace">
+          <span style="display:flex;gap:6px"><span style="color:oklch(0.74 0.16 58)">D+2</span><span style="color:#8a8a87">C0</span><span style="color:oklch(0.74 0.16 58)">M−1</span><span style="color:oklch(0.74 0.16 58)">Y+1</span><span style="color:#8a8a87">K0</span></span>
+          <span style="display:flex;gap:6px"><span style="color:#8a8a87">D0</span><span style="color:#3a3a39">C0</span><span style="color:#3a3a39">M0</span><span style="color:#3a3a39">Y0</span><span style="color:oklch(0.74 0.16 58)">K+1</span><span style="color:#72726f;font-family:'IBM Plex Sans';padding-left:8px">B&amp;W: C/M/Y inactive</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">StepReadoutLarge (deck A)</span>
+        <div style="display:flex;gap:26px;padding:18px;border:1px solid #1d1d1d">
+          <div style="display:flex;flex-direction:column;gap:4px"><span style="font:500 10.5px 'IBM Plex Mono',monospace;color:#a3a3a0">D <span style="color:#5a5a58">DENS</span></span><span style="font:500 44px/1 'IBM Plex Mono',monospace;color:oklch(0.74 0.16 58)">+2</span><span style="display:flex;gap:4px"><span style="min-width:26px;height:20px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/17px 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414;text-align:center">Q</span><span style="min-width:26px;height:20px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/17px 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414;text-align:center">A</span></span></div>
+          <div style="display:flex;flex-direction:column;gap:4px"><span style="font:500 10.5px 'IBM Plex Mono',monospace;color:#a3a3a0">C <span style="color:#5a5a58">CYAN</span></span><span style="font:500 44px/1 'IBM Plex Mono',monospace;color:#e6e6e3">0</span><span style="display:flex;gap:4px"><span style="min-width:26px;height:20px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/17px 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414;text-align:center">W</span><span style="min-width:26px;height:20px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/17px 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414;text-align:center">S</span></span></div>
+          <div style="display:flex;flex-direction:column;gap:4px"><span style="font:500 10.5px 'IBM Plex Mono',monospace;color:#a3a3a0">M <span style="color:#5a5a58">MAGE</span></span><span style="font:500 44px/1 'IBM Plex Mono',monospace;color:oklch(0.74 0.16 58)">−1</span><span style="display:flex;gap:4px"><span style="min-width:26px;height:20px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/17px 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414;text-align:center">E</span><span style="min-width:26px;height:20px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/17px 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414;text-align:center">D</span></span></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">StepMeter (deck B)</span>
+        <div style="display:flex;flex-direction:column;gap:10px;padding:18px;border:1px solid #1d1d1d">
+          <div style="display:grid;grid-template-columns:22px minmax(0,1fr) 48px;gap:12px;align-items:center"><span style="font:600 13px 'IBM Plex Mono',monospace;color:#a3a3a0">D</span><div style="position:relative;height:18px"><div style="position:absolute;left:0;right:0;top:4px;height:9px;background-image:linear-gradient(90deg,#3a3a3a 0 1px,transparent 1px);background-size:5% 100%"></div><div style="position:absolute;left:50%;top:0;width:1px;height:18px;background:#6a6a68"></div><div style="position:absolute;left:60%;top:1px;width:3px;height:16px;background:oklch(0.74 0.16 58)"></div></div><span style="font:500 18px 'IBM Plex Mono',monospace;color:oklch(0.74 0.16 58);text-align:right">+2</span></div>
+          <div style="display:grid;grid-template-columns:22px minmax(0,1fr) 48px;gap:12px;align-items:center"><span style="font:600 13px 'IBM Plex Mono',monospace;color:#a3a3a0">C</span><div style="position:relative;height:18px"><div style="position:absolute;left:0;right:0;top:4px;height:9px;background-image:linear-gradient(90deg,#3a3a3a 0 1px,transparent 1px);background-size:5% 100%"></div><div style="position:absolute;left:50%;top:0;width:1px;height:18px;background:#6a6a68"></div><div style="position:absolute;left:50%;top:1px;width:3px;height:16px;margin-left:-1px;background:#8f8f8c"></div></div><span style="font:500 18px 'IBM Plex Mono',monospace;color:#e6e6e3;text-align:right">0</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">Histogram · parade / stacked</span>
+        <div style="padding:18px;border:1px solid #1d1d1d;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:6px;height:70px">
+            <div style="flex:1;position:relative;background:#101010;border:1px solid #1f1f1f"><svg viewBox="0 0 192 64" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path d="M0,64 C30,60 50,10 80,20 S140,50 192,62 L192,64 Z" fill="#6a6a68" fill-opacity=".55" stroke="#cfcfcc" vector-effect="non-scaling-stroke"></path></svg><div style="position:absolute;left:-1px;bottom:-1px;width:6px;height:6px;border:1px solid #6a6a68"></div><div style="position:absolute;right:-1px;bottom:-1px;width:6px;height:6px;border:1px solid #6a6a68;background:#e6e6e3"></div></div>
+            <div style="flex:1;position:relative;background:#101010;border:1px solid #1f1f1f"><svg viewBox="0 0 192 64" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path d="M0,64 C40,60 60,16 90,24 S150,52 192,62 L192,64 Z" fill="#6a6a68" fill-opacity=".55" stroke="#cfcfcc" vector-effect="non-scaling-stroke"></path></svg></div>
+            <div style="flex:1;position:relative;background:#101010;border:1px solid #1f1f1f"><svg viewBox="0 0 192 64" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><path d="M0,64 C50,60 70,20 100,28 S160,54 192,63 L192,64 Z" fill="#6a6a68" fill-opacity=".55" stroke="#cfcfcc" vector-effect="non-scaling-stroke"></path></svg></div>
+          </div>
+          <span style="color:#8f8f8c;font-size:12px">Corner pips fill white when a channel clips at that end; percentages shown in the header.</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">RollNavigator</span>
+        <div style="padding:18px;border:1px solid #1d1d1d;display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;gap:3px;height:40px">
+            <div style="flex:1;display:flex;gap:2px;padding:3px;border:1px solid #1f1f1f"><div style="flex:1;align-self:flex-end;height:100%;background:#d9d9d6"></div><div style="flex:1;align-self:flex-end;height:100%;background:#d9d9d6"></div><div style="flex:1;align-self:flex-end;height:100%;border:1px solid #5a5a58"></div><div style="flex:1;align-self:flex-end;height:100%;background:#d9d9d6"></div></div>
+            <div style="flex:1;display:flex;gap:2px;padding:3px;border:1px solid oklch(0.74 0.16 58)"><div style="flex:1;align-self:flex-end;height:100%;background:#d9d9d6"></div><div style="flex:1;align-self:flex-end;height:60%;background:#8f8f8c;border-bottom:3px solid oklch(0.74 0.16 58)"></div><div style="flex:1;align-self:flex-end;height:28%;background:#4a4a48"></div><div style="flex:1;align-self:flex-end;height:28%;background:#4a4a48"></div></div>
+            <div style="flex:1;display:flex;gap:2px;padding:3px;border:1px solid #1f1f1f"><div style="flex:1;align-self:flex-end;height:28%;background:#4a4a48"></div><div style="flex:1;align-self:flex-end;height:28%;background:#4a4a48"></div><div style="flex:1;align-self:flex-end;height:28%;background:#4a4a48"></div><div style="flex:1;align-self:flex-end;height:28%;background:#4a4a48"></div></div>
+          </div>
+          <span style="font:500 9.5px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:#72726f">▮ ACCEPTED · ▪ CORRECTED · ▫ AUTO · □ SKIPPED — tick height + legend, bracket = current strip</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">StockPicker</span>
+        <div style="padding:18px;border:1px solid #1d1d1d">
+          <div style="height:32px;background:#0f0f0f;border:1px solid oklch(0.74 0.16 58);border-radius:3px;padding:0 10px;display:flex;align-items:center">por</div>
+          <div style="margin-top:4px;background:#141414;border:1px solid #343434;border-radius:3px">
+            <div style="display:flex;gap:10px;padding:8px 12px;background:#1e1e1e"><span>Kodak Portra 160</span><span style="color:#72726f;font:11.5px 'IBM Plex Mono',monospace">C-41 · ISO 160</span></div>
+            <div style="display:flex;gap:10px;padding:8px 12px"><span>Kodak Portra 400</span><span style="color:#72726f;font:11.5px 'IBM Plex Mono',monospace">C-41 · ISO 400</span></div>
+            <div style="display:flex;gap:10px;padding:8px 12px;align-items:center"><span style="color:#8f8f8c">Fujifilm Provia 100F</span><span style="color:#72726f;font:11.5px 'IBM Plex Mono',monospace">E-6 · ISO 100</span><div style="flex:1"></div><span style="font:600 9px 'IBM Plex Mono',monospace;letter-spacing:.08em;color:#a3a3a0;border:1px solid #3a3a3a;padding:2px 5px;border-radius:2px">NOT SUPPORTED YET</span></div>
+            <div style="padding:9px 12px;border-top:1px solid #262626">+ Add custom stock “por”</div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">DateRangeField</span>
+        <div style="padding:18px;border:1px solid #1d1d1d;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;height:32px;background:#0f0f0f;border:1px solid #2e2e2e;border-radius:3px;font:12.5px 'IBM Plex Mono',monospace"><span style="padding:0 10px">12 Aug 2026</span><span style="color:#5a5a58">–</span><span style="padding:0 10px">19 Aug 2026</span></div>
+          <div style="display:flex;gap:2px;padding:2px;border:1px solid #2e2e2e;border-radius:3px"><span style="height:24px;padding:0 10px;line-height:24px;font-size:12px;color:#72726f">Single day</span><span style="height:24px;padding:0 10px;line-height:24px;font-size:12px;background:#2a2a2a;border-radius:2px">Range</span></div>
+          <span style="color:#8f8f8c;font-size:12px">Clear</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:28px">
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">Button · Segmented · Keycap</span>
+        <div style="padding:18px;border:1px solid #1d1d1d;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button style="height:28px;padding:0 14px;border:0;border-radius:3px;background:oklch(0.74 0.16 58);color:#1a0d00;font-weight:600;font-size:12.5px">Primary</button>
+          <button style="height:28px;padding:0 12px;background:transparent;border:1px solid #3a3a3a;border-radius:3px;color:#e6e6e3;font-size:12.5px">Secondary</button>
+          <button style="height:28px;padding:0 10px;background:transparent;border:0;color:#a3a3a0;font-size:12.5px">Ghost</button>
+          <div style="display:flex;gap:2px;padding:2px;border:1px solid #2e2e2e;border-radius:3px"><span style="height:22px;padding:0 10px;line-height:22px;font-size:11.5px;background:#2a2a2a;border-radius:2px">Strips</span><span style="height:22px;padding:0 10px;line-height:22px;font-size:11.5px;color:#72726f">Sleeves</span></div>
+          <span style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/1 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414">Q</span>
+          <span style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:1px solid #3a3a3a;border-bottom-width:2px;border-radius:3px;font:500 10.5px/1 'IBM Plex Mono',monospace;color:#c9c9c6;background:#141414">↵</span>
+          <span style="height:18px;padding:0 6px;border:1px solid #6a6a68;border-radius:2px;font:600 9.5px/16px 'IBM Plex Mono',monospace;letter-spacing:.08em">NO FLAT-FIELD</span>
+          <span style="height:18px;padding:0 6px;border:1px solid #6a6a68;border-radius:2px;font:600 9.5px/16px 'IBM Plex Mono',monospace;letter-spacing:.08em">OFFLINE</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <span style="font:600 13px 'IBM Plex Mono',monospace">Dialog · Toast · Notice</span>
+        <div style="padding:18px;border:1px solid #1d1d1d;background:rgba(0,0,0,.5);display:flex;flex-direction:column;gap:12px">
+          <div style="background:#111;border:1px solid #2e2e2e;border-radius:4px;padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+            <span style="font-weight:600">Export CineStill 400D · Sep 2026</span>
+            <div style="display:flex;gap:8px;justify-content:flex-end"><span style="height:28px;padding:0 10px;line-height:28px;color:#a3a3a0">Cancel</span><span style="height:28px;padding:0 12px;line-height:26px;border:1px solid #3a3a3a;border-radius:3px">Export all 35</span><span style="height:28px;padding:0 12px;line-height:28px;border-radius:3px;background:oklch(0.74 0.16 58);color:#1a0d00;font-weight:600">Export 14 accepted</span></div>
+          </div>
+          <div style="align-self:center;background:#181818;border:1px solid #343434;border-radius:3px;padding:9px 14px;font-size:12.5px">Strip accepted</div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+</body>
+</html>

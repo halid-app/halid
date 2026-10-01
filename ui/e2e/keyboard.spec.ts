@@ -1,0 +1,125 @@
+// SPEC §12, keyboard end-to-end: work a roll in the real UI using only keys.
+import { expect, test, type Page } from '@playwright/test';
+
+const header = (page: Page) => page.locator('[data-component="ScanHeader"]');
+const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
+
+let errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/');
+  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
+});
+
+// No runtime errors or console errors in any test.
+test.afterEach(() => expect(errors).toEqual([]));
+
+test('correct and accept a whole roll from the keyboard, then export', async ({ page }) => {
+  // Library → scanning at the first open frame.
+  await page.keyboard.press('o');
+  await expect(header(page)).toContainText('14/36 accepted');
+  await expect(bar(page)).toContainText('CORRECTED');
+
+  // Edit the active frame: +D twice, −M once (by physical key position).
+  await page.keyboard.press('z');
+  await expect(page.locator('[data-component="EditDeck"]')).toBeVisible();
+  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('KeyQ');
+  await page.keyboard.press('KeyD');
+  await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('+4');
+  await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('−2');
+
+  // Accept stays on the frame; → moves on. Accept every remaining frame.
+  await page.keyboard.press('Enter');
+  await expect(header(page)).toContainText('15/36 accepted');
+  await expect(page.locator('[data-component="EditDeck"]')).toContainText('FRAME16');
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+  }
+  await expect(header(page)).toContainText('35/36 accepted');
+
+  // Back to Review: the export button turns into the orange "Export 35".
+  await page.keyboard.press('z');
+  const exportButton = bar(page).getByRole('button', { name: /Export 35/ });
+  await expect(exportButton).toBeVisible();
+
+  // Ctrl E, then ↵ exports.
+  await page.keyboard.press('Control+KeyE');
+  await expect(page.getByText('All 35 frames are accepted.')).toBeVisible();
+  await expect(page.locator('#dlg-export')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
+});
+
+test('Esc goes back through the pages visited; dialogs trap focus', async ({ page }) => {
+  await page.keyboard.press('j'); // Portra: its scan has two variants
+  await page.keyboard.press('Enter'); // roll page
+  await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
+  await page.keyboard.press('Enter'); // scanning
+  await expect(header(page)).toBeVisible();
+  await page.keyboard.press('Shift+Slash'); // ?
+  await expect(page.locator('[data-component="ShortcutSheet"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-component="ShortcutSheet"]')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
+
+  // Delete-variant dialog: focus on the main button, Tab stays inside.
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('#dlg-delvar')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#dlg-delvar')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
+});
+
+test('command palette runs a filter', async ({ page }) => {
+  await page.keyboard.press('Shift+Semicolon');
+  await page.keyboard.type('filter b&w');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="LibraryRollRow"]')).toHaveCount(3);
+  await expect(page.locator('[data-component="FilterBar"]')).toContainText('1 filter');
+});
+
+test('date picker: keys move the cursor, picking the start moves to the end', async ({ page }) => {
+  await page.keyboard.press('j');
+  await page.keyboard.press('Enter'); // Portra roll page
+  await page.locator('#roll-from').click();
+  const picker = page.locator('[data-component="DatePicker"]');
+  await expect(picker).toContainText('August 2026');
+  await expect(picker).toContainText('PICK START DATE');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#roll-from')).toHaveValue('13 Aug 2026');
+  await expect(page.locator('#roll-to')).toBeFocused();
+  await expect(picker).toContainText('PICK END DATE · FROM 13 AUG 2026');
+});
+
+test('exposure: Overview edge print and captions, and the live Edit readout', async ({ page }) => {
+  await page.keyboard.press('o'); // CineStill frame 16: CORRECTED D+2 M−1, balanced at −0.3 EV
+  const active = page.locator('[data-component="FrameCaption"]').filter({ hasText: 'CORRECTED' });
+  await expect(active).toHaveAttribute('title', 'Frame 16 · CORRECTED · Balanced · −0.3 EV');
+  await expect(active.locator('[data-component="MeterMark"]')).toHaveText('−0.3 EV');
+  await expect(
+    page.locator('[data-component="EdgePrint"] [data-component="StepReadout"]', { hasText: 'D+2 M−1' }),
+  ).toBeVisible();
+
+  // Strip layout: the caption carries the corrections too.
+  await page.keyboard.press('v');
+  await expect(active).toContainText('D+2 M−1');
+  await expect(active).toHaveAttribute('title', 'Frame 16 · CORRECTED · Balanced · −0.3 EV · D+2 M−1');
+
+  // Edit: the readout follows the corrections. ×4 darker tips it into "Looks dark".
+  await page.keyboard.press('z');
+  const readout = page.locator('[data-component="ExposureReadout"]');
+  await expect(readout).toContainText('EV−0.3Balanced');
+  await page.keyboard.press('Shift+KeyQ');
+  await expect(readout).toContainText('Looks dark');
+  await expect(readout).toHaveAttribute('title', 'Mean tone below middle grey');
+});

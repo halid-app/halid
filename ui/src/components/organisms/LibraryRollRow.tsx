@@ -1,0 +1,93 @@
+import { memo } from 'react';
+import { countAccepted } from '../../domain/frames';
+import type { RowInfo } from '../../domain/rolls';
+import { fmt } from '../../domain/formats';
+import type { Frame, Roll } from '../../domain/types';
+import { cn } from '../../lib/cn';
+import { useApp } from '../../store/app';
+import { Badge, Button, SelectionMarker } from '../atoms';
+import { DayHeading } from '../molecules';
+import { FilmStrip } from './FilmStrip';
+
+interface LibraryRollRowProps {
+  roll: Roll;
+  frames: Frame[];
+  idx: number;
+  selected: boolean;
+  info: RowInfo;
+}
+
+/** One roll in the strips view: its header line and a sideways-scrolling strip. */
+export const LibraryRollRow = memo(function LibraryRollRow({ roll, frames, idx, selected, info }: LibraryRollRowProps) {
+  const { setLibSel, openRoll, openScan, locate } = useApp.getState();
+  const F = fmt(roll);
+  const th = F.sp ? 84 : 112;
+  const tw = Math.round(th * F.ar);
+  const gap = F.sp ? 8 : 12;
+  const note = roll.notes.split('\n')[0];
+  return (
+    <>
+      {info.dayHeading && <DayHeading>{info.dayHeading}</DayHeading>}
+      <div
+        data-roll-row={idx}
+        data-component="LibraryRollRow"
+        onClick={() => setLibSel(idx)}
+        style={{ padding: `${info.grouped && !info.dayHeading ? 8 : 18}px 0 4px` }}
+      >
+        <div className="flex min-w-0 items-baseline gap-3 pr-6 pb-2.5 pl-3">
+          <SelectionMarker on={selected} />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openRoll(roll.id);
+            }}
+            className={cn(
+              'flex-none p-0 text-[14px] font-semibold whitespace-nowrap hover:underline',
+              selected ? 'text-fg' : 'text-fg-soft',
+            )}
+          >
+            {roll.name}
+          </button>
+          <span className="min-w-0 flex-[0_1_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
+          {roll.notes.trim() && (
+            <span data-component="NoteLine" className="max-w-[360px] min-w-0 truncate text-small text-fg-muted italic">
+              {note}
+            </span>
+          )}
+          {roll.offline && (
+            <span className="flex items-center gap-2">
+              <Badge>OFFLINE</Badge>
+              <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
+              <Button
+                size="xs"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  locate(roll.id);
+                }}
+              >
+                Locate…
+              </Button>
+            </span>
+          )}
+          <div className="flex-1" />
+          <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
+            {countAccepted(frames)}/{frames.length} accepted
+          </span>
+        </div>
+        <div data-strip={roll.id} className="overflow-x-auto px-6 pb-2.5">
+          <FilmStrip
+            roll={roll}
+            items={frames.map((frame, index) => ({ frame, index }))}
+            width={tw}
+            height={th}
+            gap={gap}
+            sprockets={F.sp}
+            lazy
+            onFrameClick={(i) => openScan(roll.id, i)}
+          />
+        </div>
+      </div>
+    </>
+  );
+});

@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Status** | Draft |
-| **Version** | 0.4 |
-| **Date** | 2026-09-29 |
+| **Version** | 0.5 |
+| **Date** | 2026-10-01 |
 | **Owner** | DraxNoid |
 | **License** | Dual-licensed: MIT OR Apache-2.0 |
 
@@ -114,9 +114,9 @@ Library ─► Import (new roll, or a new scan of a roll) ─► Roll metadata �
    ▼
 Detect frames ─► Film type (from the stock) ─► Sample film base ─► Auto-correct
                                                                         │
-                                  ┌──── Correction strip (Lab mode) ────┘
-                                  │  adjust D/C/M/Y/K ─► Enter accept
-                                  │  ─► next frame ─► next strip
+                                  ┌──── Review ⇄ Edit (Lab mode) ───────┘
+                                  │  Review: Enter accept ─► → next frame ─► ↓ next strip
+                                  │  Z ⇄ Edit: adjust D/C/M/Y/K ─► Enter accept
                                   └──► Export ─► back to the library
 ```
 
@@ -126,10 +126,10 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
 4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
 5. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole scan. You can override it with the eyedropper.
 6. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
-7. **Correction strip.** Tap the D/C/M/Y/K keys to adjust the active frame, press `Enter` to accept it and move to the next, and keep going strip by strip (§5.1).
+7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), carry steps over, and move with the arrow keys. Press `Z` to correct a frame in **Edit** with the D/C/M/Y/K keys, accept it, and go on.
 8. **Export** the accepted frames (`Ctrl+E`).
 
-Press `Z` at any point to open the **detail view** for one frame. It has sliders, crop, lens corrections, a histogram and the before/after view.
+Edit is the **detail view** (§10.2). Besides the Lab steps it has sliders, crop, lens corrections, a histogram and the before/after view.
 
 ### How to shoot a flat-field frame
 
@@ -146,9 +146,14 @@ A flat-field frame records the combined falloff of your lens and light source, s
 
 Lab mode is the core of the product. It is modeled on how operators work lab scanners such as the Fuji Frontier. In the app it is called **Lab mode**; "Frontier" is a Fujifilm trademark and does not appear in the UI.
 
-### 5.1 The correction strip
+### 5.1 The correction strip: Review and Edit
 
-The scanning view shows the scan as **film strips**, one strip at a time, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
+Lab mode has two views of the open scan, and `Z` switches between them:
+
+- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, carry steps over, reset frames, and move. Review doesn't make step corrections: there, the D/C/M/Y/K keys only say to press `Z`.
+- **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Corrections are made here:** the D/C/M/Y/K keys (§5.2) act on the frame, and the accept, skip, carry-over and move keys work as in Review.
+
+Review shows the scan as **film strips**, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
 
 | Format | Frames per strip |
 |---|---|
@@ -159,18 +164,26 @@ The scanning view shows the scan as **film strips**, one strip at a time, cut th
 | 120, 6×9 | 2 |
 | Other | 6, adjustable |
 
-- `V` toggles between the strip and a **single frame**. `↑` / `↓` move to the previous or next strip.
-- The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every correction key acts on it.
+- `V` cycles Review through three layouts:
+  - **Overview:** every strip of the scan, stacked. The active strip scrolls into view.
+  - **Strip:** a few frames, as large as the window allows: 3 on 35mm, 2 on 120.
+  - **Single:** one frame, as large as the window allows.
+- `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single.
+- The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every key that acts on a frame acts on it.
 - Each frame shows:
   - The **frame number**, as edge print.
-  - A small **step readout**, for example `D+2 C0 M-1 Y+1 K0`.
-  - The **state**: *Auto*, *Corrected*, *Accepted* or *Skipped*.
+  - Its **non-zero corrections**, for example `D+2 M−1`: in the edge print in Overview, and in the caption in Strip and Single.
+  - Its **state** (*Auto*, *Corrected*, *Accepted* or *Skipped*) and its exposure in EV, in a caption under the frame.
 - A slim **header** shows the roll, stock, scan, variant, film type, levels mode, a *No flat-field* badge when there's no flat, and progress ("14/36 accepted").
-- A **bottom control deck** holds:
-  - **The active frame's readout, large:** D, C, M, Y and K, with non-zero values highlighted. On B&W rolls C/M/Y are greyed out.
-  - **An RGB histogram** of the active frame, with clipping indicators at both ends.
-  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and a bracket around the current strip.
-  - **A key-hint line.**
+- **Review's bottom bar** holds:
+  - The active frame's number and state.
+  - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try.
+  - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the current strip outlined.
+  - The export button.
+- **Edit's deck** holds:
+  - **The active frame's readout, large:** D, C, M, Y and K, with non-zero values highlighted. On B&W rolls C/M/Y are greyed out. The deck's other tabs hold the detail controls (§10.2).
+  - An RGB histogram, the exposure readout and the roll navigator.
+- Both views end in a **key-hint line**, and each hint can be clicked.
 
 ### 5.2 Step corrections
 
@@ -189,27 +202,28 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 - **Sign convention (lab / print density, decided in §14.1):** `+D` makes the frame **darker** and `−D` makes it **lighter**. `+C` makes it **more cyan**. `+M` and `+Y` work the same way for magenta and yellow. Lab conventions differ, so a setting flips the convention for density and color independently.
 - The steps are density offsets applied inside the pipeline (§8, step 6). They behave the same on every frame, whatever it contains.
 
-### 5.3 Accept, advance, carry over
+### 5.3 Accept, skip, carry over
 
-- `Enter` or `Space` **accepts** the active frame and moves to the next frame that isn't skipped. After the last frame on a strip, it moves to the next strip.
+- `Enter` **accepts** the active frame, whatever its state. Accepting a skipped frame unskips it. `Space` toggles the frame between accepted and open.
+- Accepting and skipping act on the active frame **in place**. Moving always has its own keys: `←`/`→` for frames and `↑`/`↓` for strips. The frame on screen is always the one you just decided on.
 - Changing an accepted frame puts it back to *Corrected* until it is accepted again. Accepted always means "an operator signed off on exactly this".
 - **Carry-over** handles runs of the same scene or light:
   - `=` applies the **previous** frame's steps to the active frame.
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
 - `Backspace` resets the active frame's steps to auto.
-- `X` marks a frame as **skipped**, for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
+- `X` marks the active frame as **skipped**, and pressing it again unskips it. Use it for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
 - When you export, the app lists any frames that aren't accepted and offers: *Export accepted only*, *Export all*, or *Cancel*.
 
 ### 5.4 Lab-mode requirements
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | The correction strip shows one strip of the scan at a time, with its length set by format (§5.1), or a single frame (`V`). The active frame is marked on the film edge. The header shows roll progress, and the bottom deck holds the readout, histogram, roll navigator and key hints. | P0 |
+| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its deck holds the D/C/M/Y/K readout, histogram and roll navigator. In both, the active frame is marked on the film edge, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
-| FR-LAB-03 | D, C, M, Y and K step corrections apply to the active frame as integer offsets from the auto result. Each step is undoable. | P0 |
+| FR-LAB-03 | D, C, M, Y and K step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives ×4 steps, and step sizes are configurable in settings. | P0 |
 | FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. | P0 |
-| FR-LAB-06 | Accept and advance (`Enter`/`Space`) moves past skipped frames and wraps onto the next strip. | P0 |
+| FR-LAB-06 | Accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection. Moving is always explicit (`←`/`→`, `↑`/`↓`). Accept works from any state, including skipped. | P0 |
 | FR-LAB-07 | Editing an accepted frame puts it back to *Corrected*. | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
@@ -391,7 +405,7 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | FR-KEY-02 | Two built-in presets: **Letters** (the default) and **Numpad**. | P0 |
 | FR-KEY-03 | `?` opens a shortcut overlay for the active preset and context. | P0 |
 | FR-KEY-04 | Holding a correction key repeats at the operating system's key-repeat rate. Actions apply immediately, but renders are coalesced so the preview always shows the latest state and never builds a backlog. | P0 |
-| FR-KEY-05 | Focus model: `Esc` sends focus back to the image, so correction keys work. Text fields capture keys while they are focused. | P0 |
+| FR-KEY-05 | Focus model: text fields capture keys while they are focused, and `Esc` leaves the field, sending focus back to the image or list so the correction keys work again (§7.4). | P0 |
 | FR-KEY-06 | Remapping: any action can be rebound, conflicts are detected per context, and key maps can be imported and exported. | P1 |
 | FR-KEY-07 | Every detail-view control can be reached with `Tab` / `Shift+Tab`. `↑` / `↓` adjust the focused control, and holding `Shift` gives coarse steps. | P0 |
 | FR-KEY-08 | Key hints use the viewer's real layout labels where the Keyboard Map API exists (WebView2 on Windows). Elsewhere a layout picker in settings chooses the labels. | P1 |
@@ -420,51 +434,53 @@ This lets one hand do everything, like a dedicated correction keypad.
 
 ### 7.4 Full default map
 
-Contexts: **Scanning** (the correction strip, §5.1), **Detail** (`Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**.
+Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**.
 
 | Action | Keys | Context |
 |---|---|---|
-| D / C / M / Y / K ± | See §7.2 (`Shift` = ×4) | Scanning, Detail |
-| Reset frame steps to auto | `Backspace` | Scanning, Detail |
-| Reset all frame adjustments (not geometry) | `Ctrl+Backspace` | Scanning, Detail |
-| Accept and next | `Enter` or `Space` | Scanning, Detail |
-| Accept strip and next strip | `Shift+Enter` | Scanning |
-| Skip / unskip frame | `X` | Scanning, Detail |
-| Apply previous frame's steps | `=` | Scanning, Detail |
-| Apply steps to remaining frames that aren't accepted | `Ctrl+Shift+Enter` | Scanning |
-| Previous / next frame | `←` / `→` | Scanning, Detail |
-| Previous / next strip | `↑` / `↓`, or `PageUp` / `PageDown` | Scanning |
-| Extend selection | `Shift+←→↑↓` | Scanning |
-| First / last frame | `Home` / `End` | Scanning, Detail |
-| Toggle scanning ↔ detail view | `Z` | Scanning, Detail |
-| Strip ↔ single frame | `V` | Scanning |
-| Before/after (hold) | `\` | Scanning, Detail |
-| Rotate 90° left / right | `[` / `]` | Scanning, Detail |
-| Flip horizontal | `H` | Scanning, Detail |
-| Crop mode (`Enter` to commit, `Esc` to cancel) | `C` | Detail |
-| Clipping warnings | `J` | Detail |
-| Zoom in / out | `Ctrl+=` / `Ctrl+−` | Detail |
-| Zoom to fit / 100% | `Ctrl+0` / `Ctrl+1` | Detail |
-| Next / previous control | `Tab` / `Shift+Tab` | Detail, Roll page |
+| D / C / M / Y / K ± | See §7.2 (`Shift` = ×4) | Edit |
+| Reset frame steps to auto | `Backspace` | Review, Edit |
+| Reset all frame adjustments (not geometry) | `Ctrl+Backspace` | Review, Edit |
+| Accept frame | `Enter` | Review, Edit |
+| Toggle accepted | `Space` | Review, Edit |
+| Accept strip and next strip | `Shift+Enter` | Review |
+| Skip / unskip frame | `X` | Review, Edit |
+| Apply previous frame's steps | `=` | Review, Edit |
+| Apply steps to remaining frames that aren't accepted | `Ctrl+Shift+Enter` | Review, Edit |
+| Previous / next frame | `←` / `→` | Review, Edit |
+| Previous / next strip (Overview), or page of frames (Strip, Single) | `↑` / `↓`, or `PageUp` / `PageDown` | Review |
+| Extend selection | `Shift+←→↑↓` | Review |
+| First / last frame | `Home` / `End` | Review, Edit |
+| Switch between Review and Edit | `Z` | Review, Edit |
+| Cycle the Overview, Strip and Single layouts | `V` | Review |
+| Before/after (hold) | `\` | Review, Edit |
+| Rotate 90° left / right | `[` / `]` | Edit |
+| Flip horizontal | `H` | Edit |
+| Crop mode (`Enter` to commit, `Esc` to cancel) | `C` | Edit |
+| Clipping warnings | `J` | Edit |
+| Zoom in / out | `Ctrl+=` / `Ctrl+−` | Edit |
+| Zoom to fit / 100% | `Ctrl+0` / `Ctrl+1` | Edit |
+| Next / previous control | `Tab` / `Shift+Tab` | Edit, Roll page |
 | Previous / next roll | `↑` / `↓` | Library |
 | Scroll a roll's strip, or move between sleeve pages | `←` / `→` | Library |
 | Strips ↔ sleeve view | `V` | Library |
 | Search | `Ctrl+F` | Library |
 | Open the selected roll, scan or variant | `Enter` | Library, Roll page |
 | Move through scans and variants | `↑` / `↓` | Roll page |
-| Duplicate variant | `Ctrl+D` | Roll page, Scanning |
+| Duplicate variant | `Ctrl+D` | Roll page, Review |
 | Set as the roll's pick | `P` | Roll page |
 | Import a new roll (library) or a new scan of this roll (roll page) | `Ctrl+I` | Library, Roll page |
 | Export (the open variant, or the selected roll's pick) | `Ctrl+E` | All |
-| Back one level (scanning → roll page → library) | `Ctrl+[` | All |
+| Back one level (Edit → Review → roll page → library) | `Ctrl+[` | All |
 | Go to the library | `Ctrl+L` | All |
-| Return focus to image or list, close overlay, cancel mode | `Esc` | All |
+| Leave a text field, close a picker or overlay, or cancel a mode; otherwise go back to the previous page | `Esc` | All |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
-| Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Scanning, Detail |
+| Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Review, Edit |
 | Shortcut overlay | `?` | All |
 
+- In Review, the correction keys don't change the frame. They only show a reminder that corrections are made in Edit (`Z`, §5.1).
 - In crop mode, `Enter` commits the crop instead of accepting the frame. No other key has two meanings within the same context.
-- `Esc` never navigates, so reaching for it can't take you out of a roll by accident. Moving between screens uses `Ctrl+[` and `Ctrl+L`.
+- `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, or cancels a mode. Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
 - While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
 
 ## 8. Conversion pipeline
@@ -588,12 +604,12 @@ film-converter/
 ### 9.4 Previews
 
 - **Proxies:**
-  - Frames in the correction strip ("tiles") use a proxy about **1024 px** on the long edge.
+  - Frames in Review ("tiles"), and Edit's first render after a correction, use a proxy about **1024 px** on the long edge.
   - The detail view uses one about **2560 px** on the long edge.
   - The library and the roll navigator use **thumbnails** of about 256 px, rendered per variant. They are kept for offline scans (FR-LIB-11).
   - All of them are generated at import and cached on disk in the OS cache directory, not in the scan folder.
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
-- **A keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on its tile only. Target: under 50 ms (NFR-PERF-01).
+- **A correction keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on that frame only: at tile size first, then at detail size for Edit. Targets: under 50 ms for the tile (NFR-PERF-01), under 100 ms for the detail (NFR-PERF-02).
 - **Coalescing:** each frame has a render revision number. The render worker drops stale jobs, so holding a key never builds a backlog.
 - **Transport:** a Tauri custom URI scheme, `fc://preview/{frame}?size=tile|detail&rev=n`, which Windows serves as `http://fc.localhost/…`. Tiles are sent as quality-90 sRGB JPEGs. The `rev` parameter busts the webview cache.
 - **Prefetch:** when you accept frames or move between strips, the next strip's tiles and density caches are warmed up in the background.
@@ -780,9 +796,9 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
 
-### 10.1 Scanning view (Lab mode)
+### 10.1 Scanning view (Review)
 
-One strip of the scan, cut as it would be for a sleeve (§5.1). The active frame is marked on the edge (`^14`), and the bottom deck holds the readout, histogram, roll navigator and key hints.
+Review in its Overview layout, showing one of the scan's strips, cut as it would be for a sleeve (§5.1). The active frame is marked on the edge (`^14`). Under each frame, the edge print carries its number and non-zero corrections, and a caption its state and EV. The bottom bar holds the active frame's state, the histogram with the exposure verdict, the roll navigator and the export button.
 
 ```
 +--------------------------------------------------------------------------------------------+
@@ -795,22 +811,23 @@ One strip of the scan, cut as it would be for a sleeve (§5.1). The active frame
 |   |          |  |          |  |          |  |          |  |          |  |          |       |
 |   +----------+  +----------+  +----------+  +----------+  +----------+  +----------+       |
 |  o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o   o |
-|   13  ACC       ^14 COR       15  AUTO      16  AUTO      17  SKIP      18  AUTO           |
-|   D+2 M-1       C+1                                                                        |
+|   13 D+2… 13A   ^14 C+1 14A   15      15A   16      16A   17      17A   18      18A        |
+|   ACC     +0.1  COR     −0.3  AUTO    +0.8  AUTO    ±0.0  SKIP          AUTO    −0.2       |
 +--------------------------------------------+-------------------------+---------------------+
-| D  0   C +1   M  0   Y  0   K  0           | RGB histogram           | Roll navigator      |
-| (large; non-zero values in orange)         |  .:|||||::..            | ######[#o....]......|
-| Frame 14 · CORRECTED                       | clip <          > clip  | strip 3 of 6        |
+| Frame 14 · CORRECTED                       | .:|||::.   Balanced     | Roll navigator      |
+|                                            | clip <  > clip  −0.3 EV | ######[#o....]......|
+| [Export]                                   | No clipping             | strip 3 of 6        |
 +--------------------------------------------------------------------------------------------+
-| Q/A D±  W/S C±  E/D M±  R/F Y±  T/G K±   Enter accept   = prev   X skip   ? keys           |
+| ← → frame   ↑↓ strip   Enter accept   Space toggle   X skip   = prev   Z edit   V layout   |
 +--------------------------------------------------------------------------------------------+
 ```
 
-- `V` switches to a single frame, shown as large as the window allows, with the same header and deck.
-- On B&W rolls the readouts show only `D` and `K`. The deck shows C/M/Y greyed out.
+- `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar.
+- On B&W rolls the corrections show only `D` and `K`.
+- The correction keys don't change frames here. The corrections, and the large D/C/M/Y/K readout, are in Edit (§10.2).
 - State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
 
-### 10.2 Detail view (`Z`)
+### 10.2 Detail view (Edit, `Z`)
 
 ```
 +--------------------------------------------------------------------------------------------+
@@ -821,14 +838,14 @@ One strip of the scan, cut as it would be for a sleeve (§5.1). The active frame
 |                                 (fit / 100%, before/after)                                 |
 |                                                                                            |
 +------------------------------------------------------------------------+-------------------+
-| [Film] [Base] [Lab] [Levels] [Tone] [Color] [Lens] [Crop] [Export]     | histogram         |
-| Tone:  look [Neutral]   exposure ---|---   contrast ---|---            |  .:|||::.         |
+| [Lab] [Film] [Base] [Levels] [Tone] [Color] [Lens] [Crop] [Export]     | histogram         |
+| D  0   C +1   M  0   Y  0   K  0     (large; non-zero in orange)       |  .:|||::.         |
 +--------------------------------------------------------------------------------------------+
 | 11   12   13  [14]  15   16   17   18  ...            (thin filmstrip for navigation)      |
 +--------------------------------------------------------------------------------------------+
 ```
 
-- The controls are grouped along the bottom, consistent with the scanning view. The Lab keys (§7.2) work here too.
+- The controls are grouped along the bottom in tabs, with Lab first, and `1`–`9` choose a tab. The Lab tab shows the large D/C/M/Y/K readout. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
 - `Tab` moves focus into the controls, and `Esc` sends it back to the image.
 
 ### 10.3 Library
@@ -893,13 +910,13 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | ID | Requirement | Priority |
 |---|---|---|
 | NFR-KEY-01 | **Keyboard-first:** every P0 action can be done without a mouse. | P0 |
-| NFR-PERF-01 | A keypress updates its frame in the strip in **< 50 ms** (p95). | P0 |
-| NFR-PERF-02 | A change in the detail view updates the preview in **< 100 ms** (p95). | P0 |
+| NFR-PERF-01 | A correction keypress updates the frame in Edit in **< 50 ms** (p95), at tile resolution (§9.4). The full-detail render follows within NFR-PERF-02. | P0 |
+| NFR-PERF-02 | A change in Edit (the detail view) shows at full detail in **< 100 ms** (p95). | P0 |
 | NFR-PERF-03 | Moving to the next strip shows converted frames in **< 100 ms** (prefetched). | P0 |
 | NFR-PERF-04 | Embedded thumbnails for a 36-frame roll appear in **< 1 s**. Import and roll-wide auto correction finish in **< 10 s**. | P0 |
 | NFR-PERF-05 | A full-resolution 24 MP export takes **< 2 s** per frame. | P0 |
 | NFR-PERF-06 | An experienced user fully corrects and accepts a 36-frame roll in Lab mode in **< 5 min**. This is a usability target. | P1 |
-| NFR-PERF-07 | In GPU preview mode, a keypress updates its frame in the strip in **< 20 ms** (p95), about one display frame. | P1 |
+| NFR-PERF-07 | In GPU preview mode, a correction keypress updates the frame in Edit in **< 20 ms** (p95), about one display frame. | P1 |
 | NFR-PERF-08 | A library of 500 rolls opens in **< 1 s** and scrolls at 60 fps in both views, using virtualized lists and cached thumbnails. | P1 |
 | NFR-MEM-01 | Handles RAW files of 60 MP and more, with peak memory **< 3 GB** during export. Export concurrency is limited by memory. | P0 |
 | NFR-QUAL-01 | f32 throughout. 16-bit output shows no banding or posterization, and 8-bit output is dithered. | P0 |
@@ -957,7 +974,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | Milestone | Scope | Exit criteria |
 |---|---|---|
 | **M0: Pipeline** (done, [#4](https://github.com/DraxNoid/film-converter/pull/4)) | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
-| **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). The correction strip with its header and bottom deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard end-to-end test passes. NFR-PERF-01/03/04 are met. M0 folders migrate to schema v2 without losing state. |
+| **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard end-to-end test passes. NFR-PERF-01/03/04 are met. M0 folders migrate to schema v2 without losing state. |
 | **M2: Library, detail and lens** | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. The detail view, sliders, histogram, crop and rotate, the scan-setup library, perspective and k1, roll tools, the levels UI and GPU preview mode. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
 | **M3: Export and packaging** | Export queue, color spaces and ICC, filename templates, the export guard, signed builds for all three platforms | FR-EXP P0s are done. NFR-PLAT-01, NFR-DIST-01 and NFR-PERF-05 are met. |
 | **M4: Public beta** | Remapping, shortcut overlay polish, onboarding including the flat-field guide, docs, bug bash | All P0s are done and there are no open P0 bugs. The NFR-PERF-06 usability test has been run with at least 5 users. |
