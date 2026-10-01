@@ -29,7 +29,7 @@ use fc_core::model::{
     BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
 use fc_core::pipeline::frame_levels;
-use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams};
+use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
 use fc_engine::analysis::{self, FrameAnalysis, StatsParams};
 use fc_io::{Overwrite, RandomIds, ScanStore, TiffCompression};
 use fc_raw::{DecodeOptions, Resolution};
@@ -116,6 +116,8 @@ pub struct ConvertOptions {
     /// B&W source channel (FR-CONV-05).
     pub bw_source: BwSource,
     pub lab_config: LabConfig,
+    /// How `--steps` and the readouts express steps (FR-LAB-05).
+    pub convention: StepConvention,
     /// Save the variant and `scan.json`.
     pub save: bool,
     /// Leave outlier frames out of the roll-level statistics (prototype;
@@ -155,6 +157,7 @@ impl ConvertOptions {
             base_region: None,
             bw_source: BwSource::Luminance,
             lab_config: LabConfig::default(),
+            convention: StepConvention::default(),
             save: false,
             outlier_rejection: true,
             crop: None,
@@ -331,7 +334,7 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
             if film == FilmType::Bw && spec.values.iter().any(|(c, v)| c.is_color() && *v != 0) {
                 warnings.push(format!("{id}: C/M/Y steps do nothing on B&W rolls (FR-LAB-13); ignored"));
             }
-            let mut lab = spec.apply(frame.lab);
+            let mut lab = spec.apply(frame.lab, &opts.convention);
             if film == FilmType::Bw {
                 lab.c = 0;
                 lab.m = 0;
@@ -508,7 +511,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         let mut report = FrameReport {
             id: frame.id.to_string(),
             file: frame.file.clone(),
-            readout: fe.lab.readout(film),
+            readout: opts.convention.read(fe.lab).readout(film),
             skipped: fe.is_skipped(),
             levels: None,
             output: None,

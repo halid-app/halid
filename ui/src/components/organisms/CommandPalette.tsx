@@ -18,7 +18,15 @@ export function CommandPalette() {
   const screen = useApp((s) => s.screen);
   const rollId = useApp((s) => s.rollId);
   // The palette lists rolls and filter values: it follows the library.
-  const data = useData(useShallow((d) => ({ rolls: d.rolls, order: d.order, offline: d.offline, view: d.view })));
+  const data = useData(
+    useShallow((d) => ({
+      rolls: d.rolls,
+      order: d.order,
+      offline: d.offline,
+      view: d.view,
+      preferences: d.preferences,
+    })),
+  );
   const { closePalette, setPaletteQuery, setPaletteHi } = useApp.getState();
   const all = useMemo(
     () => (palette.open ? paletteItems(paletteContext({ rollId, screen }, data)) : []),

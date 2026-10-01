@@ -11,6 +11,7 @@ const DOCS = {
   library: 'the library',
   customStocks: 'the custom stocks',
   setups: 'the scan setups',
+  preferences: 'your preferences',
   scan: 'a scan',
   variant: 'a variant',
 } as const satisfies Record<DocRef['type'], string>;

@@ -17,6 +17,7 @@ import type {
   LabControl,
   LibraryQuery,
   Pick as VariantRef,
+  Preferences,
   Reply,
   RollEntry,
   RollId,
@@ -37,7 +38,7 @@ import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
 import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
 import { fileIn } from '../lib/paths';
-import { useData, type DataState } from './data';
+import { preferences, useData, type DataState } from './data';
 import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
 
@@ -220,6 +221,9 @@ export interface Actions {
   dropFolder(path: string): Promise<void>;
   impNext(): Promise<void>;
   impPrev(): void;
+
+  /** Change the preferences (FR-DATA-06); the backend saves them. */
+  setPreferences(change: (p: Preferences) => Preferences): Promise<void>;
 
   // overlays
   setOverlay(o: Overlay): void;
@@ -968,6 +972,10 @@ export const useApp = create<Store>()((set, get) => {
     impPrev() {
       const im = get().imp;
       if (im.step > 0 && im.step < 4) get().impSet({ step: im.step - 1 });
+    },
+
+    async setPreferences(change) {
+      await send({ type: 'setPreferences', preferences: change(preferences()) });
     },
 
     // ---- overlays ------------------------------------------------------------

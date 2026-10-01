@@ -349,45 +349,6 @@ mod tests {
     }
 
     #[test]
-    fn invert_toggles_flip_direction_and_nothing_else() {
-        let (p, lv) = prepared(FilmType::C41, 4);
-        let normal = LabConfig::default();
-        let inv_d = LabConfig { invert_density: true, ..Default::default() };
-        let inv_c = LabConfig { invert_color: true, ..Default::default() };
-        for control in LabControl::ALL {
-            for n in [1, 5, 40] {
-                let n = n.min(control.limit());
-                let plus = with(control, n);
-                let minus = with(control, -n);
-                let (flip_cfg, other_cfg) = match control {
-                    LabControl::D => (inv_d, inv_c),
-                    LabControl::K => (normal, normal),
-                    _ => (inv_c, inv_d),
-                };
-                if control == LabControl::K {
-                    // K is not affected by either toggle.
-                    for cfg in [inv_d, inv_c] {
-                        assert_eq!(render_u16(&p, &lv, plus, cfg, FilmType::C41), render_u16(&p, &lv, plus, normal, FilmType::C41));
-                    }
-                    continue;
-                }
-                // The matching toggle turns +n into exactly −n …
-                assert_eq!(
-                    render_u16(&p, &lv, plus, flip_cfg, FilmType::C41),
-                    render_u16(&p, &lv, minus, normal, FilmType::C41),
-                    "{control:?} {n}"
-                );
-                // … and the other toggle leaves it alone.
-                assert_eq!(render_u16(&p, &lv, plus, other_cfg, FilmType::C41), render_u16(&p, &lv, plus, normal, FilmType::C41));
-            }
-        }
-        // At step 0 the toggles change nothing.
-        let zero = LabCorrection::default();
-        let both = LabConfig { invert_density: true, invert_color: true, ..Default::default() };
-        assert_eq!(render_u16(&p, &lv, zero, both, FilmType::C41), render_u16(&p, &lv, zero, normal, FilmType::C41));
-    }
-
-    #[test]
     fn bw_ignores_cmy_and_honours_d_and_k() {
         let (p, lv) = prepared(FilmType::Bw, 5);
         assert!(matches!(p.density, DensityImage::Gray(_)));
@@ -395,7 +356,6 @@ mod tests {
         let reference = render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::Bw);
         let cmy = LabCorrection { c: 9, m: -13, y: 40, ..Default::default() };
         assert_eq!(render_u16(&p, &lv, cmy, cfg, FilmType::Bw), reference);
-        assert_eq!(render_u16(&p, &lv, cmy, LabConfig { invert_color: true, ..cfg }, FilmType::Bw), reference);
         assert_ne!(render_u16(&p, &lv, with(LabControl::D, 1), cfg, FilmType::Bw), reference);
         assert_ne!(render_u16(&p, &lv, with(LabControl::K, 1), cfg, FilmType::Bw), reference);
         // Grey out: R = G = B.

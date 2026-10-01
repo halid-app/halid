@@ -667,12 +667,13 @@ fn a_snapshot_has_everything() {
         .iter()
         .map(|e| match e {
             Event::Library { .. } => "library",
+            Event::Preferences { .. } => "preferences",
             Event::LibraryView { .. } => "view",
             Event::ScanOpened { .. } => "scan",
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["library", "scan", "view"]);
+    assert_eq!(kinds, ["library", "preferences", "scan", "view"]);
 }
 
 #[test]
@@ -758,4 +759,52 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
     ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: None, roll })));
     let edits = frames(&mut core);
     assert_eq!(edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(), [1, 0, 0], "the steps stay (FR-LVL-06)");
+}
+
+// ---- preferences ------------------------------------------------------------------------------
+
+fn set_prefs(core: &mut Core, f: impl FnOnce(&mut Preferences)) -> Output {
+    let mut p = Preferences::default();
+    f(&mut p);
+    ok(command(core, Command::SetPreferences { preferences: p }))
+}
+
+#[test]
+fn preferences_are_saved_and_sent_with_the_snapshot() {
+    let mut core = opened(2);
+    let out = set_prefs(&mut core, |p| p.keys = KeyPreset::Numpad);
+    assert!(writes(&out).contains(&DocRef::Preferences));
+    assert!(renders(&out).is_empty(), "a key preset changes no render");
+    let snap = command(&mut core, Command::Snapshot);
+    assert!(snap.batch.events.iter().any(|e| matches!(e, Event::Preferences { preferences } if preferences.keys == KeyPreset::Numpad)));
+    // The same again: nothing to save.
+    assert!(set_prefs(&mut core, |p| p.keys = KeyPreset::Numpad).effects.is_empty());
+}
+
+#[test]
+fn an_inverted_convention_turns_the_keys_round_but_not_the_steps() {
+    let mut core = opened(2);
+    ok(act(&mut core, 2, step(LabControl::D, true)));
+    let out = set_prefs(&mut core, |p| p.steps.invert_density = true);
+    assert!(renders(&out).is_empty(), "the stored steps render as they did");
+    // Frame 2's D+1 reads D−1 now.
+    let f2 = changed_frames(&out).into_iter().find(|f| f.index == 2).unwrap();
+    assert_eq!((f2.edit.lab.d, f2.steps.d), (1, -1));
+    // +D now lightens: stored as −1 in print density, read as +1 (FR-LAB-05).
+    let out = ok(act(&mut core, 1, step(LabControl::D, true)));
+    assert_eq!((changed_frames(&out)[0].edit.lab.d, changed_frames(&out)[0].steps.d), (-1, 1));
+    let out = ok(act(&mut core, 1, step(LabControl::C, true)));
+    assert_eq!(changed_frames(&out)[0].edit.lab.c, 1, "colour keeps its convention");
+}
+
+#[test]
+fn new_step_sizes_render_every_loaded_frame_again_under_new_looks() {
+    let mut core = opened(3);
+    let looks = |core: &mut Core| library(core)[0].scans[0].summary.as_ref().unwrap().variants[0].looks.clone();
+    let before = looks(&mut core);
+    let out = set_prefs(&mut core, |p| p.lab.step_density = 0.04);
+    assert_eq!(renders(&out).len(), 3);
+    assert_eq!(changed_frames(&out).len(), 3, "the open frames' new revisions");
+    let after = looks(&mut core);
+    assert!(before.iter().zip(&after).all(|(a, b)| a != b), "new thumbnails");
 }

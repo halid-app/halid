@@ -5,6 +5,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backend } from '../backend';
 import { READ_MS } from '../backend/mock';
+import { runCommand } from '../commands';
+import { visiblePalette } from '../commands/palette';
 import { curRoll, importProgress, suggestedFlat, useApp } from '../store/app';
 import { useData } from '../store/data';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
@@ -21,6 +23,10 @@ const KEYS: Record<string, string> = {
   ArrowLeft: 'ArrowLeft',
   ArrowRight: 'ArrowRight',
   Backslash: '\\',
+  NumpadAdd: '+',
+  NumpadSubtract: '-',
+  NumpadDecimal: '.',
+  NumpadEnter: 'Enter',
 };
 
 /** Until the backend is idle and the UI has applied what came back. */
@@ -38,7 +44,7 @@ async function press(combo: string) {
   const shift = parts.includes('Shift');
   const ctrl = parts.includes('Ctrl');
   const letter = /^Key([A-Z])$/.exec(code)?.[1];
-  const digit = /^Digit(\d)$/.exec(code)?.[1];
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1];
   const key = letter ? (shift ? letter : letter.toLowerCase()) : (digit ?? KEYS[code] ?? code);
   const init = { key, code, shiftKey: shift, ctrlKey: ctrl, bubbles: true, cancelable: true };
   onKeyDown(new KeyboardEvent('keydown', init));
@@ -247,6 +253,75 @@ describe('Edit', () => {
     s().go(16); // frame 17: it was at auto
     await press('Ctrl+KeyZ');
     expect(states().slice(12, 18)).toEqual(['accepted', 'accepted', 'accepted', 'corrected', 'auto', 'auto']);
+  });
+});
+
+describe('the Numpad preset (§7.3)', () => {
+  const numpad = () => s().setPreferences((p) => ({ ...p, keys: 'numpad' }));
+
+  it('corrects on the keypad, and Num 0, Num Enter and Num . reset, accept and skip', async () => {
+    await numpad();
+    await openCineStill('detail');
+    for (const k of ['NumpadAdd', 'Numpad7', 'Numpad7', 'Numpad5', 'Numpad9', 'Numpad6', 'Numpad3']) await press(k);
+    // From D+2 M−1: D+1, C+2, M−1, Y+1−1, K+1.
+    expect(frame().edit.lab).toEqual({ d: 3, c: 2, m: -2, y: 0, k: 1 });
+    await press('Shift+Numpad1');
+    expect(frame().edit.lab.k).toBe(-3);
+    // The letters are free again; the keys outside the block are as in Letters.
+    await press('KeyQ');
+    expect(frame().edit.lab.d).toBe(3);
+    await press('Numpad0');
+    expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, c: 0, m: 0, y: 0, k: 0 } });
+    await press('NumpadEnter');
+    expect(frame().edit.state).toBe('accepted');
+    await press('NumpadDecimal');
+    expect(frame().edit.state).toBe('skipped');
+    await press('KeyX');
+    expect(frame().edit.state).not.toBe('skipped');
+  });
+
+  it('in Review the keypad block points to Edit, as the letters do', async () => {
+    await numpad();
+    await openCineStill();
+    await press('Numpad8');
+    expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
+  });
+});
+
+describe('preferences from the palette', () => {
+  const run = async (query: string) => {
+    s().openPalette();
+    s().setPaletteQuery(query);
+    runCommand('palette.run');
+    await settle();
+  };
+
+  it('switch the key preset and turn the density keys round, and say which way they go', async () => {
+    await run('numpad keys');
+    expect(d().preferences?.keys).toBe('numpad');
+    await run('letters keys');
+    expect(d().preferences?.keys).toBe('letters');
+    s().openPalette();
+    s().setPaletteQuery('density keys');
+    expect(visiblePalette(s())[0].label).toBe('Density keys: +D lightens');
+    await run('density keys');
+    expect(d().preferences?.steps.invertDensity).toBe(true);
+    s().openPalette();
+    s().setPaletteQuery('density keys');
+    expect(visiblePalette(s())[0].label).toBe('Density keys: +D darkens');
+  });
+});
+
+describe('sign conventions (FR-LAB-05)', () => {
+  it('turned round, +D lightens: the step is stored in print density and read the user’s way', async () => {
+    await openCineStill('detail');
+    expect(frame().steps.d).toBe(2);
+    await s().setPreferences((p) => ({ ...p, steps: { ...p.steps, invertDensity: true } }));
+    expect(frame()).toMatchObject({ edit: { lab: { d: 2 } }, steps: { d: -2 } });
+    await press('KeyQ'); // +D
+    expect(frame()).toMatchObject({ edit: { lab: { d: 1 } }, steps: { d: -1 } });
+    await press('KeyW'); // +C: colour has its own toggle
+    expect(frame().steps.c).toBe(frame().edit.lab.c);
   });
 });
 

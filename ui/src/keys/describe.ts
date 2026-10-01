@@ -1,8 +1,8 @@
 // Key labels for the UI, derived from the key map: hint lines, the shortcut
 // sheet, palette hints, key caps and button labels never spell out a key.
 import type { CommandRef } from '../commands';
-import { formatKeys, isLetter, keyCaps } from './chord';
-import { KEYMAP, type Binding } from './keymap';
+import { formatKeys, isKeypad, isLetter, keyCaps } from './chord';
+import { activeKeymap, type Binding } from './keymap';
 import type { Scope } from './scopes';
 
 /** Letters (vi-style keys), named keys, or Ctrl/Alt chords. */
@@ -29,7 +29,7 @@ const refers = (ref: CommandRef, b: Binding) =>
 
 /** The advertised bindings of these commands, in key-map order. */
 export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {
-  const out = KEYMAP.filter(
+  const out = activeKeymap().filter(
     (b) =>
       b.hint &&
       (!sel.scopes || sel.scopes.includes(b.scope)) &&
@@ -40,7 +40,7 @@ export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): B
 }
 
 export interface TextOptions extends Selection {
-  /** "Q–G", "1–9": the first and last key of the set. */
+  /** "Q–G", "1–9": the first and last key of the set; "Num pad" when they're all on it. */
   range?: boolean;
   /** Between keys; a space by default ("← → h l"). */
   separator?: string;
@@ -56,6 +56,7 @@ const displayOrder = (bs: Binding[]) => [
 export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): string {
   const bs = bindingsFor(refs, opts);
   if (!bs.length) return '';
+  if (opts.range && bs.every((b) => b.keys.every(isKeypad))) return 'Num pad';
   if (opts.range) return `${formatKeys(bs[0].keys)}–${formatKeys(bs[bs.length - 1].keys)}`;
   return displayOrder(bs)
     .map((b) => formatKeys(b.keys))

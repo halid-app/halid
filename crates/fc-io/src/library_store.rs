@@ -1,12 +1,12 @@
 //! `library.json` in the app data directory (FR-LIB-02, §9.6), and the
-//! config directory's custom stocks and scan setups (FR-LIB-03, FR-LENS-02,
-//! FR-DATA-06). Each file is versioned and written atomically; a missing
-//! file reads as empty.
+//! config directory's custom stocks, scan setups and preferences (FR-LIB-03,
+//! FR-LENS-02, FR-DATA-06). Each file is versioned and written atomically;
+//! a missing file reads as empty, or as the defaults.
 
 use std::path::{Path, PathBuf};
 
 use fc_core::model::{
-    LibraryFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION,
+    LibraryFile, Preferences, PreferencesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION,
 };
 
 use crate::versioned::{self, Migration, StoreError};
@@ -14,12 +14,14 @@ use crate::versioned::{self, Migration, StoreError};
 pub const LIBRARY_FILE: &str = "library.json";
 pub const STOCKS_FILE: &str = "stocks.json";
 pub const SETUPS_FILE: &str = "setups.json";
+pub const PREFERENCES_FILE: &str = "preferences.json";
 
 /// Migrations of `library.json`, `(from_version, migration)`. Version 1 is
 /// the first; add `(1, migrate_v1_to_v2)` when the schema changes.
 pub const LIBRARY_MIGRATIONS: &[(u64, Migration)] = &[];
 
-/// Migrations of `stocks.json` and `setups.json`. Version 1 is the first.
+/// Migrations of `stocks.json`, `setups.json` and `preferences.json`.
+/// Version 1 is the first.
 pub const CONFIG_MIGRATIONS: &[(u64, Migration)] = &[];
 
 pub fn library_path(data_dir: &Path) -> PathBuf {
@@ -55,6 +57,17 @@ pub fn save_setups(config_dir: &Path, setups: &[ScanSetup]) -> Result<(), StoreE
     versioned::write(&config_dir.join(SETUPS_FILE), &SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: setups.to_vec() })
 }
 
+/// The user's preferences; the defaults when there are none yet. A field
+/// the file leaves out keeps its default.
+pub fn load_preferences(config_dir: &Path) -> Result<Preferences, StoreError> {
+    let file: Option<PreferencesFile> = versioned::read(&config_dir.join(PREFERENCES_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
+    Ok(file.map(|f| f.preferences).unwrap_or_default())
+}
+
+pub fn save_preferences(config_dir: &Path, preferences: &Preferences) -> Result<(), StoreError> {
+    versioned::write(&config_dir.join(PREFERENCES_FILE), &PreferencesFile { schema_version: CONFIG_SCHEMA_VERSION, preferences: *preferences })
+}
+
 #[cfg(test)]
 mod tests {
     use fc_core::model::{Pick, Process, RollEntry, RollId, RollMeta, ScanEntry};
@@ -87,5 +100,22 @@ mod tests {
         let setup = ScanSetup { id: "macro100-panel".into(), name: "Macro 100 · LED panel".into(), flat_field: Some("/flats/flat.NEF".into()), ..Default::default() };
         save_setups(dir.path(), std::slice::from_ref(&setup)).unwrap();
         assert_eq!(load_setups(dir.path()).unwrap(), [setup]);
+        assert_eq!(load_preferences(dir.path()).unwrap(), Preferences::default());
+        let prefs = Preferences {
+            keys: fc_core::model::KeyPreset::Numpad,
+            steps: fc_core::StepConvention { invert_color: true, ..Default::default() },
+            ..Default::default()
+        };
+        save_preferences(dir.path(), &prefs).unwrap();
+        assert_eq!(load_preferences(dir.path()).unwrap(), prefs);
+    }
+
+    #[test]
+    fn preferences_left_out_of_the_file_keep_their_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        // Step sizes edited by hand, the rest not written (FR-LAB-04).
+        std::fs::write(dir.path().join(PREFERENCES_FILE), r#"{ "schemaVersion": 1, "preferences": { "lab": { "stepDensity": 0.04 } } }"#).unwrap();
+        let p = load_preferences(dir.path()).unwrap();
+        assert_eq!((p.lab.step_density, p.lab.step_color, p.steps.coarse_multiplier), (0.04, 0.025, 4));
     }
 }

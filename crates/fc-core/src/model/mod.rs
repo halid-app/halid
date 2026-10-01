@@ -15,6 +15,7 @@ pub mod files;
 mod format;
 mod ids;
 mod library;
+mod preferences;
 mod roll;
 mod scan;
 mod settings;
@@ -29,6 +30,7 @@ pub use files::{LibraryFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONF
 pub use format::{FilmSize, Format};
 pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};
 pub use library::{RollEntry, ScanEntry, ScanSummary, VariantSummary};
+pub use preferences::{KeyPreset, Preferences, PreferencesFile};
 pub use roll::{Pick, RollMeta, ShotDates};
 pub use scan::{FrameRemap, Scan, ScanFrame};
 pub use settings::ConversionSettings;

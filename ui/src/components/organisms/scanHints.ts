@@ -2,6 +2,7 @@ import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
 import { screenScopes } from '../../keys/scopes';
+import { preferences } from '../../store/data';
 
 const CORRECTIONS = [
   'lab.density.increase',
@@ -16,9 +17,9 @@ const CORRECTIONS = [
   'lab.contrast.decrease',
 ] as const;
 
-const EDIT: HintSpec[] = [
+const edit = (): HintSpec[] => [
   { keys: CORRECTIONS, range: true, label: 'D C M Y K ±' },
-  { modifier: COARSE, label: '×4' },
+  { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },
   act('frame.accept', 'accept'),
   act('frame.toggleAccept', 'toggle accept'),
   act('frame.copyPrevious', 'prev'),
@@ -48,4 +49,4 @@ const review = (mode: ReviewMode): HintSpec[] => [
 
 /** The clickable key-hint line under Review and Edit: it doubles as the toolbar. */
 export const scanHints = (detail: boolean, reviewMode: ReviewMode): KeyHint[] =>
-  detail ? resolveHints(EDIT, screenScopes('detail')) : resolveHints(review(reviewMode), screenScopes('scan'));
+  detail ? resolveHints(edit(), screenScopes('detail')) : resolveHints(review(reviewMode), screenScopes('scan'));

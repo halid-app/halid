@@ -39,7 +39,7 @@ pub use density::{BwSource, DensityImage};
 pub use flatfield::{FlatField, FlatFieldParams, FlatWarning, SourceInfo};
 pub use geometry::Geometry;
 pub use image::{GrayImage, Image, Mask, PixelRect, RgbImage};
-pub use lab::{LabConfig, LabControl, LabCorrection};
+pub use lab::{LabConfig, LabControl, LabCorrection, StepConvention};
 pub use levels::{ClipFractions, FrameStats, Levels};
 pub use lut::Lut;
 pub use model::{ConversionSettings, FilmType, FrameEdit, FrameState, ScanSetup};
