@@ -1,0 +1,30 @@
+// What the UI says when the backend refuses a command. The backend says why
+// (a `CommandError`); the words are the UI's.
+import type { CommandError } from '../backend/contract.gen';
+
+export type Messages = { [T in CommandError['type']]?: string | null };
+
+export const OFFLINE = {
+  edit: 'Roll is offline — locate the drive to edit',
+  review: 'Roll is offline — locate the drive to review',
+  export: 'Roll is offline — locate the drive to export',
+} as const;
+
+const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type: T }>) => string } = {
+  notFound: (e) => `That ${e.what} is no longer in the library`,
+  offline: () => OFFLINE.edit,
+  noOpenScan: () => 'No scan is open',
+  inactive: (e) => `${e.control.toUpperCase()} is inactive on B&W rolls`,
+  lastVariant: () => 'A scan needs at least one variant',
+  emptyName: () => 'A name can’t be empty',
+  emptyFolder: () => 'No RAW files in this folder',
+  notLoaded: () => OFFLINE.edit,
+  shellCommand: (e) => `${e.command} isn’t available here`,
+};
+
+/** The message for `error`: from `overrides` when it has one (`null` says nothing), else the default. */
+export function errorText(error: CommandError, overrides: Messages = {}): string | null {
+  const override = overrides[error.type];
+  if (override !== undefined) return override;
+  return (DEFAULTS[error.type] as (e: CommandError) => string)(error);
+}

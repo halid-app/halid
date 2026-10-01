@@ -1,15 +1,16 @@
 import { memo } from 'react';
+import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
-import { countAccepted } from '../../domain/frames';
-import type { Frame as FrameData, Roll } from '../../domain/types';
+import type { FrameSummary } from '../../domain/rolls';
+import { countAccepted } from '../../domain/states';
 import { cn } from '../../lib/cn';
-import { look, photoUrl } from '../../mock/preview';
 import { useApp } from '../../store/app';
-import { Badge, Frame, SelectionMarker } from '../atoms';
+import { Badge, SelectionMarker } from '../atoms';
+import { Thumb } from './FilmStrip';
 
 /** A roll's frames cut into sleeve rows, padded so short rows keep their width. */
-export function sleeveRows(frames: FrameData[], per: number) {
-  const rows: { frames: { f: FrameData; i: number }[]; pads: number }[] = [];
+export function sleeveRows(frames: readonly FrameSummary[], per: number) {
+  const rows: { frames: { f: FrameSummary; i: number }[]; pads: number }[] = [];
   for (let k = 0; k < frames.length; k += per) {
     const chunk = frames.slice(k, k + per).map((f, j) => ({ f, i: k + j }));
     rows.push({ frames: chunk, pads: per - chunk.length });
@@ -20,8 +21,11 @@ export function sleeveRows(frames: FrameData[], per: number) {
 const PAGE_AR = 1.2;
 
 interface SleevePageProps {
-  roll: Roll;
-  frames: FrameData[];
+  roll: RollEntry;
+  scan: ScanId | undefined;
+  variant: VariantId | undefined;
+  frames: FrameSummary[];
+  offline: boolean;
   idx: number;
   selected: boolean;
   seqText: string;
@@ -31,9 +35,18 @@ interface SleevePageProps {
  * One binder page in the sleeves view. Every page has a fixed 1.2 aspect
  * ratio with the film centred, so rows line up across formats.
  */
-export const SleevePage = memo(function SleevePage({ roll, frames, idx, selected, seqText }: SleevePageProps) {
+export const SleevePage = memo(function SleevePage({
+  roll,
+  scan,
+  variant,
+  frames,
+  offline,
+  idx,
+  selected,
+  seqText,
+}: SleevePageProps) {
   const openSleeve = useApp.getState().openSleeve;
-  const F = fmt(roll);
+  const F = fmt(roll.format);
   const rows = sleeveRows(frames, F.per);
   // Film width as a share of the page, so tall and wide formats both fit.
   const cr = (F.per * F.ar) / (rows.length * 1.08);
@@ -54,9 +67,11 @@ export const SleevePage = memo(function SleevePage({ roll, frames, idx, selected
         <div className="flex flex-col gap-[7px]" style={{ width }}>
           {rows.map((row, r) => (
             <div key={r} className="flex gap-[3px] bg-film-base p-1">
-              {row.frames.map(({ f }) => (
-                <Frame key={f.n} src={photoUrl(roll, f)} look={look(roll, f)} aspect={F.ar} lazy className="flex-1" />
-              ))}
+              {scan &&
+                variant &&
+                row.frames.map(({ f }) => (
+                  <Thumb key={f.id} scan={scan} variant={variant} frame={f} aspect={F.ar} lazy className="flex-1" />
+                ))}
               {Array.from({ length: row.pads }, (_, z) => (
                 <div key={`pad${z}`} className="flex-1" style={{ aspectRatio: F.ar }} />
               ))}
@@ -70,10 +85,10 @@ export const SleevePage = memo(function SleevePage({ roll, frames, idx, selected
           {roll.name}
         </span>
         <span className="font-mono text-[11px] text-fg-muted">{seqText}</span>
-        {roll.offline && <Badge size="xs">OFFLINE</Badge>}
+        {offline && <Badge size="xs">OFFLINE</Badge>}
         <div className="flex-1" />
         <span className="font-mono text-[11.5px] text-fg-tertiary">
-          {countAccepted(frames)}/{frames.length} accepted
+          {countAccepted(frames.map((f) => f.state))}/{frames.length} accepted
         </span>
       </div>
     </div>

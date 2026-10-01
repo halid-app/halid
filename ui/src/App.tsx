@@ -14,11 +14,12 @@ import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
 import { ScanPage } from './pages/ScanPage';
 import { useApp } from './store/app';
+import { useData } from './store/data';
 
 export function App() {
   const screen = useApp((s) => s.screen);
   // Removing every roll leaves nothing for the roll dialogs to show.
-  const hasRolls = useApp((s) => s.rolls.length > 0);
+  const hasRolls = useData((d) => d.order.length > 0);
   useEffect(() => listenForKeys(), []);
 
   return (

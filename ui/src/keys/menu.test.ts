@@ -34,6 +34,9 @@ describe('native menu', () => {
 
   it('would catch a menu item that shadows a binding', () => {
     // An Undo item would take Ctrl Z from the app's own undo.
-    expect(clashes({ keys: { undo: 'Ctrl+Z' } }, KEYMAP)).toEqual(['menu "undo" (Ctrl+Z) takes edit.undo in global']);
+    expect(clashes({ keys: { undo: 'Ctrl+Z' } }, KEYMAP)).toEqual([
+      'menu "undo" (Ctrl+Z) takes frame.undo in scan',
+      'menu "undo" (Ctrl+Z) takes library.undo in global',
+    ]);
   });
 });

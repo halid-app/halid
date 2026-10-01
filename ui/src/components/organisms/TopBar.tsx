@@ -1,5 +1,5 @@
 import { runCommand } from '../../commands';
-import { SORTS } from '../../domain/library';
+import { SORT_KEYS, SORTS } from '../../domain/library';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
@@ -13,8 +13,8 @@ const VIEWS = [
 /** Library top bar (48px). */
 export function TopBar({ count }: { count: string }) {
   const libView = useApp((s) => s.libView);
-  const sort = useApp((s) => s.sort);
-  const search = useApp((s) => s.search);
+  const sort = useApp((s) => s.query.sort);
+  const search = useApp((s) => s.query.search);
   const { setLibView, setSort, setSearch } = useApp.getState();
   return (
     <div
@@ -28,14 +28,14 @@ export function TopBar({ count }: { count: string }) {
         <Select
           value={sort}
           onChange={(e) => {
-            const chosen = SORTS.find((o) => o.key === e.target.value);
-            if (chosen) setSort(chosen.key);
+            const chosen = SORT_KEYS.find((k) => k === e.target.value);
+            if (chosen) setSort(chosen);
           }}
           aria-label="Sort"
         >
-          {SORTS.map((o) => (
-            <option key={o.key} value={o.key}>
-              {o.label}
+          {SORT_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {SORTS[k]}
             </option>
           ))}
         </Select>

@@ -1,36 +1,34 @@
 import { fmt } from '../../domain/formats';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { reviewCount, useApp } from '../../store/app';
-import { useCurFrames, useCurRoll } from '../../store/hooks';
+import { useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../atoms';
-import { FilmStrip } from './FilmStrip';
-import { FrameRail } from './FrameRail';
+import { ReviewStrip } from './ReviewStrip';
 import { SURROUND_BG } from './surround';
+
+const { go, setScreen } = useApp.getState();
+const edit = (i: number) => {
+  go(i);
+  setScreen('detail');
+};
 
 /** Review, Strip and Single layouts: 3 frames (35mm) or 2 (120), or one, as large as the window allows. */
 export function ReviewFocus() {
   const roll = useCurRoll();
-  const frames = useCurFrames();
+  const open = useOpen();
   const active = useApp((s) => s.active);
   const before = useApp((s) => s.before);
   const surround = useApp((s) => s.surroundReview);
   const single = useApp((s) => s.reviewMode === 'single');
   const count = useApp(reviewCount);
-  const { go, setScreen } = useApp.getState();
   const { w: W, h: H } = useWindowSize();
-  const F = fmt(roll);
+  if (!open || !roll) return null;
+  const F = fmt(roll.format);
   const start = Math.floor(active / count) * count;
   const gap = single ? 16 : 14;
   const availH = H - 44 - 96 - 64 - 110;
   const fw = Math.max(100, Math.floor(Math.min((W - 120 - gap * (count - 1)) / count, availH * F.ar)));
   const fh = Math.round(fw / F.ar);
-  const items = Array.from({ length: count }, (_, j) => start + j)
-    .filter((i) => i < frames.length)
-    .map((i) => ({ frame: frames[i], index: i, active: i === active }));
-  const edit = (i: number) => {
-    go(i);
-    setScreen('detail');
-  };
   return (
     <div
       data-component="ReviewFocus"
@@ -38,22 +36,21 @@ export function ReviewFocus() {
       style={{ background: SURROUND_BG[surround] }}
     >
       {before && <BeforeBadge className="absolute top-3 left-4" />}
-      <FilmStrip
-        roll={roll}
-        items={items}
+      <ReviewStrip
+        ids={open.frameIds.slice(start, start + count)}
+        first={start}
+        active={active}
+        before={before}
+        film={open.variant.meta.filmType}
         width={fw}
         height={fh}
         gap={gap}
         sprockets={F.sp}
-        variant="review"
-        before={before}
         big={single}
-        frameTitle="Double-click or Z to edit"
+        layout="focus"
         onFrameClick={go}
         onFrameDoubleClick={edit}
-      >
-        <FrameRail bw={roll.bw} items={items} width={fw} gap={gap} layout="focus" onFrameClick={go} />
-      </FilmStrip>
+      />
     </div>
   );
 }

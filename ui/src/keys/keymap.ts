@@ -161,6 +161,9 @@ export const LETTERS: readonly Binding[] = [
   bind('scan', 'Z', 'view.toggleEdit'),
   bind('scan', 'B', 'view.cycleSurround'),
   bind('scan', '\\', 'view.before'),
+  // Undo and redo are per frame in Review and Edit (FR-LAB-11), the library's elsewhere.
+  bind('scan', 'Ctrl+Z', 'frame.undo'),
+  bind('scan', 'Ctrl+Shift+Z', 'frame.redo'),
 
   bind('review', 'h', 'frame.previous'),
   bind('review', 'l', 'frame.next'),
@@ -191,7 +194,8 @@ export const LETTERS: readonly Binding[] = [
   bind('global', 'Ctrl+L', 'nav.library'),
   bind('global', 'Ctrl+E', 'export.open'),
   bind('global', 'Ctrl+I', 'import.open'),
-  bind('global', 'Ctrl+Z', 'edit.undo'),
+  bind('global', 'Ctrl+Z', 'library.undo'),
+  bind('global', 'Ctrl+Shift+Z', 'library.redo'),
   bind('global', 'Tab', 'focus.next'),
   bind('global', 'Shift+Tab', 'focus.previous'),
 ];

@@ -1,15 +1,15 @@
 import { memo } from 'react';
-import type { Frame } from '../../domain/types';
+import type { FrameState } from '../../backend/contract.gen';
 import { cn } from '../../lib/cn';
 
 /** Tick height and fill show state: accepted full and light, corrected 60%, auto 28%, skipped hollow. */
-const tick = (f: Frame) => {
-  switch (f.state) {
-    case 'ACCEPTED':
+const tick = (state: FrameState) => {
+  switch (state) {
+    case 'accepted':
       return { h: '100%', cls: 'bg-highlight border-transparent' };
-    case 'SKIPPED':
+    case 'skipped':
       return { h: '100%', cls: 'bg-transparent border-fg-faint' };
-    case 'CORRECTED':
+    case 'corrected':
       return { h: '60%', cls: 'bg-fg-tertiary border-transparent' };
     default:
       return { h: '28%', cls: 'bg-tick-auto border-transparent' };
@@ -17,7 +17,8 @@ const tick = (f: Frame) => {
 };
 
 interface RollNavigatorProps {
-  frames: Frame[];
+  /** Each frame's state, in frame order. */
+  states: readonly FrameState[];
   per: number;
   active: number;
   onGo: (i: number) => void;
@@ -25,10 +26,10 @@ interface RollNavigatorProps {
 }
 
 /** One tick per frame, grouped by strip; the current strip is outlined in the accent. */
-export const RollNavigator = memo(function RollNavigator({ frames, per, active, onGo, height }: RollNavigatorProps) {
+export const RollNavigator = memo(function RollNavigator({ states, per, active, onGo, height }: RollNavigatorProps) {
   const current = Math.floor(active / per);
-  const strips = Array.from({ length: Math.ceil(frames.length / per) }, (_, st) =>
-    frames.slice(st * per, st * per + per),
+  const strips = Array.from({ length: Math.ceil(states.length / per) }, (_, st) =>
+    states.slice(st * per, st * per + per),
   );
   return (
     <div data-component="RollNavigator" className="flex min-w-0 gap-[3px]" style={{ height }}>
@@ -42,12 +43,12 @@ export const RollNavigator = memo(function RollNavigator({ frames, per, active, 
           )}
           style={{ flex: group.length }}
         >
-          {group.map((f, j) => {
+          {group.map((state, j) => {
             const i = st * per + j;
-            const t = tick(f);
+            const t = tick(state);
             return (
               <div
-                key={f.n}
+                key={i}
                 onClick={(e) => {
                   e.stopPropagation();
                   onGo(i);

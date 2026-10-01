@@ -2,7 +2,7 @@
 // caps come from the key map. The groups and wording follow the handoff.
 import type { ArgsOf, CommandId, CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
-import type { StepKey } from '../domain/types';
+import type { LabControl } from '../backend/contract.gen';
 import { modifierCap } from './chord';
 import { alternates, bindingsFor, capsFor, keyLabel, keysText, type Selection } from './describe';
 import { COARSE } from './keymap';
@@ -23,7 +23,7 @@ const row = (keys: readonly CommandRef[], label: string, sel: Selection & { rang
 });
 const primary = (command: CommandId, label: string) => row([command], label, { first: true });
 
-const lab = (k: StepKey, label: string) =>
+const lab = (k: LabControl, label: string) =>
   row([correctionCommand(k, 1), correctionCommand(k, -1)], label, { scopes: ['edit'] });
 
 /** The sheet's groups, resolved against the current key map. */
@@ -72,7 +72,8 @@ export function shortcutSheet(): SheetGroup[] {
         row(['nav.library'], 'Library'),
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
-        row(['edit.undo'], 'Undo'),
+        // The frame's history in Review and Edit, the library's elsewhere: the same keys.
+        row(['frame.undo', 'frame.redo'], 'Undo / redo'),
         row(['library.search'], 'Search library', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),
       ],

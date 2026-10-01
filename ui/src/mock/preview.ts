@@ -1,76 +1,80 @@
-// The prototype's fake pipeline. Until the Rust previews land (SPEC §9.4),
-// a frame's look is faked with CSS filters (D brightness, C/M/Y a multiply
-// tint, K contrast), photos come from picsum.photos and histograms are
-// generated. Everything here is replaced by the real pipeline.
-import { fmt } from '../domain/formats';
-import { STEP_KEYS } from '../domain/steps';
-import type { HistogramData } from '../domain/exposure';
-import type { Frame, Roll, Steps } from '../domain/types';
-import { rng } from './rng';
+// The prototype's fake pipeline. Until the Rust previews land (SPEC §9.4,
+// #13), photos come from picsum.photos, a frame's look is faked with CSS
+// filters (D brightness, C/M/Y a multiply tint, K contrast), and its
+// histogram is generated. Each frame has a cast: how far its auto result is
+// off, which its Lab steps can cancel.
+import type { LabCorrection, RenderStats } from '../backend/contract.gen';
+import { hash, rng } from './rng';
 
-/** Extra adjustments from the Edit tabs: brightness, contrast, saturation. */
-export interface ExtraLook {
-  b: number;
-  c: number;
-  s: number;
+/** What a folder's RAW files look like to the mock: the photos, and the casts and histograms. */
+export interface PixelKeys {
+  photo: string;
+  pixels: string;
 }
 
-export interface Look {
-  filter: string;
-  tint: string;
-  opacity: number;
+/** One frame's fake pixels: its cast, and a seed for its histogram. */
+export interface MockPixels {
+  cast: LabCorrection;
+  seed: number;
 }
 
-/** Deviation from neutral: the frame's cast plus its steps (or just the cast, before). */
-const effective = (f: Frame, before: boolean): Steps => {
+/** The prototype's frame generator: the same draws in the same order, so every cast agrees. */
+export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
+  const r = rng(hash(key));
+  const ri = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+  return Array.from({ length: n }, () => {
+    const cast: LabCorrection = {
+      d: ri(-2, 2),
+      c: bw ? 0 : ri(-3, 3),
+      m: bw ? 0 : ri(-3, 3),
+      y: bw ? 0 : ri(-3, 3),
+      k: ri(-1, 1),
+    };
+    return { cast, seed: ri(1, 99999) };
+  });
+}
+
+const KEYS = ['d', 'c', 'm', 'y', 'k'] as const;
+
+/** Deviation from neutral: the cast plus the steps (just the cast without them, before). */
+const effective = (cast: LabCorrection, lab: LabCorrection | null): LabCorrection => {
   const e = { d: 0, c: 0, m: 0, y: 0, k: 0 };
-  for (const k of STEP_KEYS) e[k] = f.mock.cast[k] + (before ? 0 : f.steps[k]);
+  for (const k of KEYS) e[k] = cast[k] + (lab ? lab[k] : 0);
   return e;
 };
 
-export function look(r: Pick<Roll, 'bw'>, f: Frame, before = false, x?: ExtraLook): Look {
-  const e = effective(f, before);
-  let br = (1 - e.d * 0.035) * (x ? x.b : 1);
-  const ct = (1 + e.k * 0.07) * (x ? x.c : 1);
+export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean) {
+  const e = effective(cast, lab);
+  let br = 1 - e.d * 0.035;
+  const ct = 1 + e.k * 0.07;
   const rf = 1 - 0.03 * e.c;
   const gf = 1 - 0.03 * e.m;
   const bf = 1 - 0.03 * e.y;
   const mx = Math.max(rf, gf, bf);
   br *= mx;
-  const sat = r.bw ? ' grayscale(1)' : x ? ` saturate(${x.s.toFixed(2)})` : '';
-  const tint = r.bw
+  const tint = bw
     ? '#ffffff'
     : `rgb(${Math.round((rf / mx) * 255)},${Math.round((gf / mx) * 255)},${Math.round((bf / mx) * 255)})`;
-  return {
-    filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${sat}`,
-    tint,
-    opacity: f.state === 'SKIPPED' ? 0.28 : 1,
-  };
+  return { filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${bw ? ' grayscale(1)' : ''}`, tint };
 }
 
-export function photoUrl(r: Pick<Roll, 'id' | 'format'>, f: Pick<Frame, 'n'>, big = false): string {
+export function photoUrl(photo: string, index: number, aspect: number, big = false): string {
   const w = big ? 1600 : 720;
-  return `https://picsum.photos/seed/fc${r.id}${f.n}/${w}/${Math.round(w / fmt(r).ar)}`;
+  return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}`;
 }
 
-export function histogram(r: Pick<Roll, 'bw'>, f: Frame, before = false): HistogramData {
-  const g = rng(f.mock.seed * 7 + 3);
+/** The histogram a render would find: 64 bins per channel over the output range. */
+export function stats(seed: number, cast: LabCorrection, lab: LabCorrection | null, bw: boolean): RenderStats {
+  const g = rng(seed * 7 + 3);
   const peaks = [0, 1, 2].map(() => ({ m: 20 + g() * 24, s: 4 + g() * 9, w: 0.4 + g() }));
-  const e = effective(f, before);
-  const chs: [string, number][] = r.bw
-    ? [['L', 0]]
-    : [
-        ['R', e.c],
-        ['G', e.m],
-        ['B', e.y],
-      ];
+  const e = effective(cast, lab);
+  const channels = bw ? [0] : [e.c, e.m, e.y];
   const spread = 1 + e.k * 0.09;
   let lo = 0;
   let hi = 0;
-  let max = 0;
-  const data = chs.map(([label, cv]) => {
+  const data = channels.map((cv) => {
     const shift = e.d * 1.6 + cv * 1.2;
-    const arr: number[] = [];
+    const bins: number[] = [];
     let tot = 0;
     let a = 0;
     let b = 0;
@@ -84,30 +88,18 @@ export function histogram(r: Pick<Roll, 'bw'>, f: Frame, before = false): Histog
       tot += v;
       if (x < 0) a += v;
       else if (x > 63) b += v;
-      else arr.push(v);
+      else bins.push(v);
     }
     lo = Math.max(lo, a / tot);
     hi = Math.max(hi, b / tot);
-    for (const v of arr) max = Math.max(max, v);
     let sw = 0;
     let si = 0;
-    arr.forEach((v, i) => {
+    bins.forEach((v, i) => {
       sw += v;
       si += v * i;
     });
-    return { label, arr, mean: sw ? si / sw : 32 };
+    return { bins, mean: sw ? si / sw : 32 };
   });
   const mean = data.reduce((t, d) => t + d.mean, 0) / data.length;
-  return {
-    channels: data.map((d) => ({
-      label: d.label,
-      path:
-        'M0,64 ' +
-        d.arr.map((v, i) => `L${((i * 192) / 63).toFixed(1)},${(64 - (v / max) * 58).toFixed(1)}`).join(' ') +
-        ' L192,64 Z',
-    })),
-    lo,
-    hi,
-    ev: (mean - 32) / 8,
-  };
+  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8 };
 }

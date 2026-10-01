@@ -1,5 +1,5 @@
-import { countAccepted } from './frames';
-import type { Frame } from './types';
+import type { FrameState } from '../backend/contract.gen';
+import { countAccepted } from './states';
 
 /** [1,2,3,5,7,8] → "1–3, 5, 7–8"; empty → "—". */
 export function frameRanges(ns: number[]): string {
@@ -21,22 +21,21 @@ export function frameRanges(ns: number[]): string {
   return out.join(', ') || '—';
 }
 
-/** What the export dialog tells the user (FR-LAB-12). */
-export function exportSummary(frames: Frame[]) {
-  const numbers = (state: Frame['state']) => frames.filter((f) => f.state === state).map((f) => f.n);
-  const skipped = numbers('SKIPPED');
-  const notAccepted = frames.filter((f) => f.state === 'CORRECTED' || f.state === 'AUTO').length;
-  const accepted = countAccepted(frames);
+/** What the export dialog tells the user (FR-LAB-12), from each frame's state in frame order. */
+export function exportSummary(states: readonly FrameState[]) {
+  const numbers = (state: FrameState) => states.flatMap((s, i) => (s === state ? [i + 1] : []));
+  const skipped = numbers('skipped');
+  const notAccepted = states.filter((s) => s === 'corrected' || s === 'auto').length;
   return {
-    accepted,
+    accepted: countAccepted(states),
     notAccepted,
-    exportable: frames.length - skipped.length,
-    corrected: frameRanges(numbers('CORRECTED')),
-    auto: frameRanges(numbers('AUTO')),
+    exportable: states.length - skipped.length,
+    corrected: frameRanges(numbers('corrected')),
+    auto: frameRanges(numbers('auto')),
     skipped: skipped.length ? frameRanges(skipped) : null,
   };
 }
 
 /** Frames written by an export: accepted only, or everything that isn't skipped. */
-export const exportCount = (frames: Frame[], all: boolean) =>
-  frames.filter((f) => f.state !== 'SKIPPED' && (all || f.state === 'ACCEPTED')).length;
+export const exportCount = (states: readonly FrameState[], all: boolean) =>
+  states.filter((s) => s !== 'skipped' && (all || s === 'accepted')).length;

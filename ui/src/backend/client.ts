@@ -1,0 +1,81 @@
+// The UI's one way to the backend (SPEC §9.3). Commands go out one at a time,
+// in the order they were made (the order the keys were pressed), and a
+// command's promise settles once the store has applied the batch of events
+// it produced. State reaches the UI only through those batches.
+import type { Batch, Command, CommandError, Reply, Response } from './contract.gen';
+import type { Previews } from './previews';
+
+/** How a backend reaches the core: the Tauri app, or the in-browser mock. */
+export interface Transport {
+  /** Send a command; resolves with its response. Its batch arrives through `onBatch`. */
+  send(command: Command): Promise<Response>;
+  /** Every batch of events, in order. */
+  onBatch(listener: (batch: Batch) => void): () => void;
+}
+
+/** A command the core refused. `error` says why; the UI words the message. */
+export class CommandFailure extends Error {
+  constructor(readonly error: CommandError) {
+    super(`command refused: ${error.type}`);
+    this.name = 'CommandFailure';
+  }
+}
+
+/** What the platform offers besides the core: its dialogs. */
+export interface Platform {
+  /** The folder picker; `null` when cancelled. */
+  chooseFolder(): Promise<string | null>;
+}
+
+export interface Backend {
+  /** Send a command. Resolves with its reply once its batch has been applied; rejects with a `CommandFailure`. */
+  call(command: Command): Promise<Reply>;
+  /** Receive every batch of events, in order. */
+  subscribe(listener: (batch: Batch) => void): () => void;
+  /** Resolves once every command sent so far has settled. */
+  idle(): Promise<void>;
+  /** How frames are drawn. */
+  readonly previews: Previews;
+  readonly platform: Platform;
+}
+
+export function createBackend(transport: Transport, previews: Previews, platform: Platform): Backend {
+  const listeners = new Set<(batch: Batch) => void>();
+  let applied = 0;
+  const waiting: { seq: number; resolve: () => void }[] = [];
+
+  transport.onBatch((batch) => {
+    for (const listener of listeners) listener(batch);
+    applied = Math.max(applied, batch.seq);
+    for (let i = waiting.length - 1; i >= 0; i--) {
+      if (waiting[i].seq <= applied) {
+        waiting[i].resolve();
+        waiting.splice(i, 1);
+      }
+    }
+  });
+
+  const caughtUp = (seq: number) =>
+    seq <= applied ? Promise.resolve() : new Promise<void>((resolve) => waiting.push({ seq, resolve }));
+
+  let queue: Promise<unknown> = Promise.resolve();
+  return {
+    call(command) {
+      const run = queue.then(async () => {
+        const response = await transport.send(command);
+        await caughtUp(response.seq);
+        if (response.outcome.status === 'error') throw new CommandFailure(response.outcome.value);
+        return response.outcome.value;
+      });
+      queue = run.catch(() => undefined);
+      return run;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    idle: () => queue.then(() => undefined),
+    previews,
+    platform,
+  };
+}

@@ -1,28 +1,29 @@
-import { searchStocks } from '../../domain/stocks';
-import type { Process } from '../../domain/types';
+import type { Stock } from '../../backend/contract.gen';
+import { PROCESS_LABELS, pickerStocks, stockText } from '../../domain/stocks';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { Badge, TextField } from '../atoms';
 
 interface StockPickerProps {
   target: 'roll' | 'import';
-  stock: string;
-  process: Process;
-  iso: number;
+  stock: Stock | null;
   maxHeight?: number;
 }
 
 /** Type-ahead film-stock catalogue plus custom stocks (FR-LIB-03). */
-export function StockPicker({ target, stock, process, iso, maxHeight = 320 }: StockPickerProps) {
+export function StockPicker({ target, stock, maxHeight = 320 }: StockPickerProps) {
   const picker = useApp((s) => s.stock);
+  // Custom stocks saved since the picker opened appear too.
+  useData((d) => d.customStocks);
   const { stockFocus, stockQuery, stockClose, stockPick, stockCustom } = useApp.getState();
   const open = picker.open && picker.target === target;
-  const list = open ? searchStocks(picker.q) : [];
+  const list = open ? pickerStocks(picker.q) : [];
 
   return (
     <div data-component="StockPicker" data-key-scope="stockPicker" className="relative">
       <TextField
-        value={open ? picker.q : `${stock} · ${process} · ISO ${iso}`}
+        value={open ? picker.q : stock ? stockText(stock) : ''}
         onFocus={() => stockFocus(target)}
         onChange={(e) => stockQuery(e.target.value)}
         onBlur={() => setTimeout(stockClose, 120)}
@@ -39,10 +40,10 @@ export function StockPicker({ target, stock, process, iso, maxHeight = 320 }: St
           style={{ maxHeight }}
         >
           {list.map((st, i) => {
-            const e6 = st.process === 'E-6';
+            const e6 = st.process === 'e6';
             return (
               <div
-                key={st.name}
+                key={st.id}
                 role="option"
                 tabIndex={-1}
                 aria-selected={i === picker.hi}
@@ -57,7 +58,8 @@ export function StockPicker({ target, stock, process, iso, maxHeight = 320 }: St
               >
                 <span className={cn('text-body', e6 ? 'text-fg-tertiary' : 'text-fg')}>{st.name}</span>
                 <span className="font-mono text-[11.5px] text-fg-muted">
-                  {st.process} · ISO {st.iso}
+                  {PROCESS_LABELS[st.process]}
+                  {st.iso !== undefined && <> · ISO {st.iso}</>}
                 </span>
                 <div className="flex-1" />
                 {e6 && (
@@ -71,7 +73,7 @@ export function StockPicker({ target, stock, process, iso, maxHeight = 320 }: St
           <div
             onMouseDown={(e) => {
               e.preventDefault();
-              stockCustom();
+              void stockCustom();
             }}
             className="cursor-pointer border-t border-line-page px-3 py-[9px] text-[12.5px] text-fg hover:bg-hover"
           >
