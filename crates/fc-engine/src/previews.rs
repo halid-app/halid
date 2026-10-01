@@ -11,6 +11,10 @@
 //!   it, so holding a key never builds a backlog (FR-KEY-04).
 //! * **Detail and before**: rendered when asked for, from the detail proxy
 //!   (Edit) or at step 0 (`\`, FR-VIEW-01).
+//! * **Embedded previews** (FR-IMP-03): what a frame shows until it's
+//!   converted. An analysis makes them first for the frames it reads for
+//!   the first time, before their proxies take the cores, so an import's
+//!   grid fills at once (NFR-PERF-04).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -35,6 +39,8 @@ pub const JPEG_QUALITY: u8 = 90;
 /// detail frame or two (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
+/// Embedded previews kept in memory: a roll or two's.
+const EMBEDDED: usize = 80;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Size {
@@ -87,6 +93,13 @@ struct Done {
 
 type Report = Box<dyn Fn(Fact) + Send + Sync>;
 
+/// Embedded previews as JPEGs, by frame: made (`None` for a file without
+/// one), or being made by an analysis.
+struct Embedded {
+    made: Lru<(ScanId, FrameId), Option<Arc<Vec<u8>>>>,
+    making: HashSet<(ScanId, FrameId)>,
+}
+
 struct Shared {
     cache: Cache,
     queue: Mutex<Queue>,
@@ -103,6 +116,8 @@ struct Shared {
     flats: Mutex<HashMap<PathBuf, Arc<Flat>>>,
     /// Where each frame's RAW file is, for its embedded preview.
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
+    embedded: Mutex<Embedded>,
+    embedded_made: Condvar,
     report: Report,
     stop: AtomicBool,
 }
@@ -141,6 +156,8 @@ impl Previews {
             stats: Mutex::default(),
             flats: Mutex::default(),
             files: Mutex::default(),
+            embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
+            embedded_made: Condvar::new(),
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -259,11 +276,28 @@ impl Previews {
     }
 
     /// A frame's embedded preview, as a JPEG (FR-IMP-03), while it has no
-    /// render. `None` when the frame isn't known yet, or its file has none.
-    pub fn embedded(&self, scan: &ScanId, frame: &FrameId) -> Option<Vec<u8>> {
-        let raw = self.shared.files.lock().unwrap().get(&(scan.clone(), frame.clone())).cloned()?;
-        let p = fc_raw::embedded_preview(&raw, analysis::TILE_LONG_EDGE as u32).ok()??;
-        fc_io::encode_jpeg(p.width as u32, p.height as u32, &p.rgb, JPEG_QUALITY, None).ok()
+    /// render. One an analysis is making is waited for, up to `timeout`.
+    /// `None` when the frame isn't known yet, or its file has none.
+    pub fn embedded(&self, scan: &ScanId, frame: &FrameId, timeout: Duration) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let k = (scan.clone(), frame.clone());
+        let deadline = Instant::now() + timeout;
+        let mut e = s.embedded.lock().unwrap();
+        loop {
+            if let Some(made) = e.made.get(&k) {
+                return made.map(|j| j.as_ref().clone());
+            }
+            let now = Instant::now();
+            if !e.making.contains(&k) || now >= deadline {
+                break;
+            }
+            e = s.embedded_made.wait_timeout(e, deadline - now).unwrap().0;
+        }
+        drop(e);
+        let raw = s.files.lock().unwrap().get(&k).cloned()?;
+        let made = embedded_jpeg(&raw);
+        s.embedded.lock().unwrap().made.insert(k, made.clone());
+        made.map(|j| j.as_ref().clone())
     }
 
     /// Stop the workers; jobs still waiting are dropped.
@@ -401,8 +435,41 @@ fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -> StatsPara
     }
 }
 
+/// A RAW file's embedded preview, ~1024 px, as a JPEG.
+fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
+    let p = fc_raw::embedded_preview(raw, analysis::TILE_LONG_EDGE as u32).ok()??;
+    fc_io::encode_jpeg(p.width as u32, p.height as u32, &p.rgb, JPEG_QUALITY, None).ok().map(Arc::new)
+}
+
+/// The embedded previews of the frames read for the first time, all of them
+/// before any proxy: they are what those frames show meanwhile.
+fn embedded_first(s: &Shared, job: &AnalyseJob) {
+    use rayon::prelude::*;
+    let flat = job.source.flat.as_deref();
+    let new: Vec<(ScanId, FrameId, PathBuf)> = {
+        let mut e = s.embedded.lock().unwrap();
+        job.frames
+            .iter()
+            .map(|f| (job.scan.clone(), f.frame.clone(), job.source.folder.join(&f.file)))
+            .filter(|(scan, frame, raw)| {
+                let k = (scan.clone(), frame.clone());
+                e.made.get(&k).is_none() && !s.cache.has_proxies(raw, flat) && e.making.insert(k)
+            })
+            .collect()
+    };
+    new.into_par_iter().for_each(|(scan, frame, raw)| {
+        let made = embedded_jpeg(&raw);
+        let mut e = s.embedded.lock().unwrap();
+        e.making.remove(&(scan.clone(), frame.clone()));
+        e.made.insert((scan, frame), made);
+        drop(e);
+        s.embedded_made.notify_all();
+    });
+}
+
 fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
+    embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
     let made: Vec<Option<Proxies>> = job
         .frames
@@ -427,7 +494,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             let p = p.as_ref()?;
             match f.geometry.quad {
                 None => p.meta.base_sample,
-                Some(_) => linear(s, &p.key, Size::Detail).ok()?.sample_base(&f.geometry, fc_core::base::AutoBaseOptions::default()),
+                Some(_) => analysis::base_sample(&*linear(s, &p.key, Size::Detail).ok()?, &f.geometry),
             }
         })
         .collect();

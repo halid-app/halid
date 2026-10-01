@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use fc_io::{RandomIds, StoreError};
 use fc_state::{
-    Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FolderImport, Init, Input, Outcome, Reply, Response, Thing,
+    Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, Init, Input, Outcome, Reply, Response, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -27,6 +27,8 @@ pub struct Shell {
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
+    /// The folder last summed up: its import, unchanged, uses that summary.
+    listed: Option<FolderListing>,
 }
 
 impl Shell {
@@ -37,7 +39,7 @@ impl Shell {
         let saved = files::load(&dirs)?;
         let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences };
         let core = Core::new(init, Box::new(RandomIds));
-        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, on_batch, ids: RandomIds };
+        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, on_batch, ids: RandomIds, listed: None };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -49,7 +51,10 @@ impl Shell {
     pub fn dispatch(&mut self, command: Command) -> Response {
         match command {
             Command::ScanFolder { path } => match folder::scan(&path, None) {
-                Ok(listing) => self.reply(Reply::Folder { listing }),
+                Ok(listing) => {
+                    self.listed = Some(listing.clone());
+                    self.reply(Reply::Folder { listing })
+                }
                 Err(e) => self.refuse(e),
             },
             Command::CheckFlat { flat, folder } => match folder::check_flat(&flat, &folder) {
@@ -59,9 +64,13 @@ impl Shell {
             Command::ImportScan { path, target, setup, scan_date } => {
                 // The setup's flat-field is not a frame, if it is in the folder.
                 let flat = setup.as_ref().and_then(|s| s.flat.as_deref());
-                let listing = match folder::scan(&path, flat) {
-                    Ok(l) => l,
-                    Err(e) => return self.refuse(e),
+                let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, flat));
+                let files = match summed {
+                    Some(files) => files,
+                    None => match folder::scan(&path, flat) {
+                        Ok(l) => l.files,
+                        Err(e) => return self.refuse(e),
+                    },
                 };
                 // A folder that carries its state keeps it (FR-LIB-12), an M0 one migrated.
                 let existing = match files::read_scan(&self.dirs, &path, &mut self.ids) {
@@ -71,7 +80,7 @@ impl Shell {
                         None
                     }
                 };
-                let import = FolderImport { path, files: listing.files, target, setup, scan_date, existing };
+                let import = FolderImport { path, files, target, setup, scan_date, existing };
                 self.run(Input::Fact(Fact::Import(Box::new(import))))
             }
             Command::CheckScan { scan } => match self.core.folder_of(&scan) {

@@ -2,12 +2,14 @@
 //! RGB, flat-fielded, and the mask of pixels clipped in the RAW) at one
 //! preview size, so a preview never decodes the RAW again.
 //!
-//! The file is `FCPX`, a version byte, then a zlib stream of, little-endian:
-//! width and height (`u32`), scale (`f32`), every sample as a half float
-//! (IEEE 754 binary16: 0.05% relative precision at any level, which is what
-//! densities need, dense negatives included), and the mask, a bit per pixel.
+//! The file is `FCPX`, a version byte, then, little-endian: width and height
+//! (`u32`), scale (`f32`), every sample as a half float (IEEE 754 binary16:
+//! 0.05% relative precision at any level, which is what densities need,
+//! dense negatives included), and the mask, a bit per pixel. Uncompressed:
+//! the samples carry the sensor's noise, so zlib saved 18% and took longer
+//! than everything else in making a proxy (#16).
 
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::Path;
 
 use fc_core::{LinearFrame, Mask, RgbImage};
@@ -15,7 +17,7 @@ use fc_core::{LinearFrame, Mask, RgbImage};
 use crate::atomic::{write_atomic, Overwrite};
 
 const MAGIC: &[u8; 4] = b"FCPX";
-const VERSION: u8 = 2;
+const VERSION: u8 = 3;
 
 /// `f32` to binary16, rounding to nearest even. Negatives become 0.
 pub fn to_half(v: f32) -> u16 {
@@ -76,7 +78,9 @@ pub fn quantize(frame: &mut LinearFrame) {
 
 pub fn write(path: &Path, frame: &LinearFrame) -> io::Result<()> {
     let (w, h) = (frame.image.width, frame.image.height);
-    let mut body = Vec::with_capacity(12 + w * h * 6 + w * h / 8 + 1);
+    let mut body = Vec::with_capacity(5 + 12 + w * h * 6 + w * h / 8 + 1);
+    body.extend(MAGIC);
+    body.push(VERSION);
     body.extend((w as u32).to_le_bytes());
     body.extend((h as u32).to_le_bytes());
     body.extend(frame.scale.to_le_bytes());
@@ -88,14 +92,7 @@ pub fn write(path: &Path, frame: &LinearFrame) -> io::Result<()> {
     for chunk in frame.clipped.data.chunks(8) {
         body.push(chunk.iter().enumerate().fold(0u8, |b, (i, &m)| b | ((m as u8) << i)));
     }
-    let mut z = flate2::write::ZlibEncoder::new(Vec::with_capacity(body.len() / 2), flate2::Compression::fast());
-    z.write_all(&body)?;
-    let packed = z.finish()?;
-    write_atomic(path, Overwrite::Replace, |out| {
-        out.write_all(MAGIC)?;
-        out.write_all(&[VERSION])?;
-        out.write_all(&packed)
-    })
+    write_atomic(path, Overwrite::Replace, |out| out.write_all(&body))
 }
 
 pub fn read(path: &Path) -> io::Result<LinearFrame> {
@@ -107,8 +104,7 @@ pub fn read(path: &Path) -> io::Result<LinearFrame> {
     if bytes[4] != VERSION {
         return Err(invalid("a proxy of another version"));
     }
-    let mut body = Vec::new();
-    flate2::read::ZlibDecoder::new(&bytes[5..]).read_to_end(&mut body)?;
+    let body = &bytes[5..];
     let u32_at = |i: usize| body.get(i..i + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
     let (Some(w), Some(h), Some(scale)) = (u32_at(0), u32_at(4), u32_at(8)) else { return Err(invalid("truncated")) };
     let (w, h, scale) = (w as usize, h as usize, f32::from_bits(scale));

@@ -640,13 +640,13 @@ film-converter/
 - **Proxies:**
   - Frames in Review ("tiles"), and Edit's first render after a correction, use a proxy about **1024 px** on the long edge.
   - The detail view uses one about **2560 px** on the long edge.
-  - Both are the frame's stage 1–2 output (decoded, flat-field corrected, in the working space), box-downsampled by a whole number and stored as half floats. Their error is far below a visible difference, and a frame renders the same from memory as from disk.
+  - Both are the frame's stage 1–2 output (decoded, flat-field corrected, in the working space), box-downsampled by a whole number and stored as half floats, uncompressed: the samples carry the sensor's noise, so compression saved little and cost more than the rest of making a proxy. Their error is far below a visible difference, and a frame renders the same from memory as from disk.
   - The library and the roll navigator use **thumbnails** of about 256 px, rendered per variant. A thumbnail is named by a digest of the frame's look: its settings and the variant's base, levels and film type, and the flat-field. A changed look is a new file, so the webview can cache thumbnails forever. They are kept for offline scans (FR-LIB-11).
   - Proxies are made when a frame is first analysed or rendered, at import, and tiles and thumbnails are rendered then too. All of it is cached on disk in the OS cache directory, not in the scan folder:
 
     ```
     proxies/<key>/tile.fcpx, detail.fcpx   the two proxies
-    proxies/<key>/meta.json                what rendering needs from the RAW, and its film base sample
+    proxies/<key>/meta.json                what rendering needs from the RAW, and its film base sample (taken at the detail proxy's size)
     thumbs/<scan>/<frame>/<look>.jpg       the thumbnails
     ```
 
@@ -665,8 +665,8 @@ film-converter/
 
   - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and `before=1` (the auto result, `\`), are rendered on request.
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
-  - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03).
-- **Prefetch:** when you accept frames or move between strips, the next strip's tiles and density caches are warmed up in the background. Edit loads the next frame's detail preview.
+  - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03). An analysis makes them first for the frames it reads for the first time, all of them before any proxy, and a request waits for one being made: an import's grid fills at once (NFR-PERF-04).
+- **Prefetch:** every tile of a scan is rendered when it opens, so the next strip is already there when you move to it (NFR-PERF-03). Edit loads the next frame's detail preview.
 
 #### GPU preview mode (FR-VIEW-05)
 
@@ -1027,7 +1027,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### Performance and CI
 
-- `criterion` benchmarks for tile render (NFR-PERF-01), detail render, import and export. CI fails on a regression of more than 10%.
+- `criterion` benchmarks for tile render (NFR-PERF-01), detail render, import and export. CI runs them on pushes to main, which become the baseline, and on pull requests that change them, and reports each against main's last run. It doesn't fail on a regression: on a shared runner, running the same code twice moved one benchmark by 15% (`docs/performance.md`). A gate waits for a dedicated runner, or for a regression confirmed by a second run.
 - CI matrix: macOS (arm64 and x64), Windows x64, Ubuntu LTS. It runs unit, synthetic and golden tests, plus the end-to-end suite on at least one OS.
 
 ## 13. Milestones

@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::analysis::{self, AnalysisError, Flat, FrameMeta, DETAIL_LONG_EDGE};
 
 /// Bumped when proxies are made differently, so old ones are made again.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {
@@ -40,7 +40,7 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CacheError + '_ {
 pub struct ProxyMeta {
     version: u32,
     pub frame: FrameMeta,
-    /// The film base sampled from the whole proxy, uncropped (FR-CONV-02).
+    /// The film base sampled from the detail proxy, uncropped (FR-CONV-02).
     pub base_sample: Option<[f32; 3]>,
 }
 
@@ -86,10 +86,10 @@ impl Cache {
             return Ok(Proxies { key, meta, tile, detail: None });
         }
         let (proxy, frame) = analysis::decode(raw, flat.map(|(_, f)| f))?;
-        let base_sample = proxy.sample_base(&fc_core::Geometry::default(), fc_core::base::AutoBaseOptions::default());
         let tile = analysis::tile(&proxy);
         let mut detail = proxy.downsample(DETAIL_LONG_EDGE);
         drop(proxy);
+        let base_sample = analysis::base_sample(&detail, &fc_core::Geometry::default());
         fc_io::proxy::quantize(&mut detail);
         let dir = self.dir(&key);
         std::fs::create_dir_all(&dir).map_err(io(&dir))?;
@@ -105,6 +105,11 @@ impl Cache {
         let json = serde_json::to_vec(&meta).expect("serialises");
         fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))?;
         Ok(Proxies { key, meta, tile, detail: Some(detail) })
+    }
+
+    /// Whether a RAW file's proxies with this flat-field are cached.
+    pub fn has_proxies(&self, raw: &Path, flat: Option<&Path>) -> bool {
+        Self::key(raw, flat).is_ok_and(|key| self.dir(&key).join("meta.json").is_file())
     }
 
     pub fn meta(&self, key: &str) -> Result<ProxyMeta, CacheError> {
