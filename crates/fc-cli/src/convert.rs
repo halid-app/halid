@@ -7,6 +7,7 @@
 //! 3. analysis on proxies: decode → flat → sample base (uncropped)
 //! 4. base = per-channel median of the frame samples (FR-CONV-02)
 //! 5. stages 3–5 on ~1024 px analysis images → masked stats → roll levels
+//!    (steps 3–5 are `fc_engine::analysis`, which the app uses too)
 //! 6. export each non-skipped frame: decode (full or proxy) → stages 2–10
 //! 7. optionally save the variant and scan.json (atomic)
 //! ```
@@ -23,23 +24,23 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
-use fc_core::base::AutoBaseOptions;
 use fc_core::levels::OutlierRejection;
 use fc_core::model::{
     BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
-use fc_core::pipeline::{frame_levels, roll_levels_detailed};
-use fc_core::{render, BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, LabConfig, Levels, LinearFrame, OutputSpace, PrepareParams};
+use fc_core::pipeline::frame_levels;
+use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams};
+use fc_engine::analysis::{self, FrameAnalysis, StatsParams};
 use fc_io::{Overwrite, RandomIds, ScanStore, TiffCompression};
-use fc_raw::{DecodeOptions, RawInfo, Resolution};
+use fc_raw::{DecodeOptions, Resolution};
 use rayon::prelude::*;
 
 use fc_io::folder;
 use crate::steps::StepSpec;
 
-/// Long edge of the analysis proxy used for statistics (the grid-tile
-/// proxy size, §9.4).
-pub const ANALYSIS_LONG_EDGE: usize = 1024;
+/// Long edge of the analysis proxy used for statistics (the tile proxy,
+/// §9.4).
+pub const ANALYSIS_LONG_EDGE: usize = analysis::TILE_LONG_EDGE;
 
 /// Memory budget for concurrent proxy decodes in the analysis pass. A proxy
 /// decode peaks at roughly 9 bytes per sensor pixel (RAW buffer, proxy,
@@ -191,10 +192,7 @@ pub struct ConvertReport {
 
 /// Per-frame analysis state (proxy based).
 struct Analysis {
-    info: RawInfo,
-    /// ~1024 px, flat-fielded, uncropped.
-    small: LinearFrame,
-    base_sample: Option<[f32; 3]>,
+    frame: FrameAnalysis,
     /// Eyedropper sample, for the `--base-region` frame only.
     region_sample: Option<[f32; 3]>,
 }
@@ -391,11 +389,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     // Flat-field (optional, FR-IMP-06).
     let flat = match &opts.flat {
         Some(path) => {
-            let d = decode(path, Resolution::Proxy)?;
-            let ff = FlatField::from_linear(&d.frame.image, Some(&d.frame.clipped), (d.info.width, d.info.height), FlatFieldParams::default())
-                .with_context(|| format!("flat-field {}", path.display()))?;
-            log(&format!("flat-field: {} ({} {}, peak {:.0}% of full scale)", path.display(), d.info.make, d.info.model, 100.0 * ff.stats.peak.iter().copied().fold(0.0, f32::max)));
-            Some((ff, d.info))
+            let flat = analysis::load_flat(path)?;
+            let peak = flat.field.stats.peak.iter().copied().fold(0.0, f32::max);
+            log(&format!("flat-field: {} ({} {}, peak {:.0}% of full scale)", path.display(), flat.meta.make, flat.meta.model, 100.0 * peak));
+            Some(flat)
         }
         None => {
             let msg = "no flat-field frame: continuing without flat-field correction. Vignetting and uneven light \
@@ -415,27 +412,22 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         None => None,
     };
     let analyse = |(i, path): (usize, &PathBuf)| -> Result<Analysis> {
-            let mut d = decode(path, Resolution::Proxy)?;
-            if let Some((ff, _)) = &flat {
-                d.frame.apply_flat(ff);
+        let (proxy, meta) = analysis::decode(path, flat.as_ref()).with_context(|| format!("decoding {}", path.display()))?;
+        let region_sample = match (&opts.base_region, region_frame) {
+            (Some(r), Some(f)) if f == i => {
+                let s = proxy.scale;
+                let scaled = |v: usize| (v as f32 * s).round() as usize;
+                let rect = fc_core::PixelRect::new(scaled(r.rect.x), scaled(r.rect.y), scaled(r.rect.w).max(1), scaled(r.rect.h).max(1));
+                Some(fc_core::base::sample_region(&proxy.image, Some(&proxy.clipped), rect).context("--base-region: no unclipped pixels in the region")?)
             }
-            let base_sample = if skipped[i] { None } else { d.frame.sample_base(&geometries[i], AutoBaseOptions::default()) };
-            let region_sample = match (&opts.base_region, region_frame) {
-                (Some(r), Some(f)) if f == i => {
-                    let s = d.frame.scale;
-                    let scaled = |v: usize| (v as f32 * s).round() as usize;
-                    let rect = fc_core::PixelRect::new(scaled(r.rect.x), scaled(r.rect.y), scaled(r.rect.w).max(1), scaled(r.rect.h).max(1));
-                    Some(fc_core::base::sample_region(&d.frame.image, Some(&d.frame.clipped), rect).context("--base-region: no unclipped pixels in the region")?)
-                }
-                _ => None,
-            };
-            let small = d.frame.downsample(ANALYSIS_LONG_EDGE);
-            Ok(Analysis { info: d.info, small, base_sample, region_sample })
+            _ => None,
+        };
+        Ok(Analysis { frame: analysis::analyse_frame(&proxy, meta, &geometries[i]), region_sample })
     };
     let indexed: Vec<(usize, &PathBuf)> = files.iter().enumerate().collect();
     // The first frame alone tells us the sensor size.
     let mut analyses: Vec<Analysis> = vec![analyse(indexed[0])?];
-    let concurrency = analysis_concurrency(analyses[0].info.width * analyses[0].info.height);
+    let concurrency = analysis_concurrency(analyses[0].frame.meta.width * analyses[0].frame.meta.height);
     for chunk in indexed[1..].chunks(concurrency) {
         let done: Vec<Result<Analysis>> = chunk.par_iter().map(|&x| analyse(x)).collect();
         for a in done {
@@ -443,15 +435,16 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         }
     }
 
-    if let Some((ff, flat_info)) = &flat {
-        for w in fc_core::flatfield::validate_flat(ff, &flat_info.source_info(), &analyses[0].info.source_info()) {
+    if let Some(flat) = &flat {
+        for w in fc_core::flatfield::validate_flat(&flat.field, &flat.meta.source_info(), &analyses[0].frame.meta.source_info()) {
             log(&format!("warning: {w}"));
             warnings.push(w.to_string());
         }
     }
     for a in &analyses {
-        for n in &a.info.notes {
-            warnings.push(format!("{} {}: {n}", a.info.make, a.info.model));
+        let m = &a.frame.meta;
+        for n in &m.notes {
+            warnings.push(format!("{} {}: {n}", m.make, m.model));
         }
     }
     for f in &scan.frames {
@@ -464,25 +457,28 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {
         variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(sample) };
     } else if variant.base.mode == BaseMode::Auto || variant.base.rgb.is_none() {
-        let samples: Vec<[f32; 3]> = analyses.iter().filter_map(|a| a.base_sample).collect();
-        let base = fc_core::base::roll_base(&samples).context("could not sample a film base from any frame")?;
+        let samples: Vec<Option<[f32; 3]>> = analyses.iter().map(|a| a.frame.base_sample).collect();
+        let base = analysis::roll_base(&samples, &skipped).context("could not sample a film base from any frame")?;
         variant.base = BaseSettings { mode: BaseMode::Auto, rgb: Some(base) };
     }
     let base = variant.base.rgb.expect("set above");
     log(&format!("film base ({:?}): [{:.4}, {:.4}, {:.4}]", variant.base.mode, base[0], base[1], base[2]));
 
     // Stages 3–5 on the analysis images, statistics, levels.
-    let has_flat = flat.is_some();
+    let params = StatsParams {
+        base,
+        film,
+        bw_source: opts.bw_source,
+        has_flat: flat.is_some(),
+        clip: variant.levels.clip(),
+        rejection: opts.outlier_rejection.then(OutlierRejection::default),
+    };
     let stats: Vec<Option<FrameStats>> = analyses
         .par_iter()
         .zip(geometries.par_iter())
-        .map(|(a, geometry)| {
-            let p = a.small.prepare(&PrepareParams { geometry, base, film, bw_source: opts.bw_source, luma: a.info.luma_weights() });
-            Some(p.stats(has_flat))
-        })
+        .map(|(a, geometry)| Some(analysis::frame_stats(&a.frame.small, &a.frame.meta, geometry, &params)))
         .collect();
-    let rejection = opts.outlier_rejection.then(OutlierRejection::default);
-    let detailed = roll_levels_detailed(&stats, &skipped, variant.levels.clip(), rejection);
+    let detailed = analysis::roll_levels(&stats, &skipped, &params);
     let levels_roll = detailed.as_ref().map(|d| d.levels);
     variant.levels.roll = levels_roll;
     if let Some(d) = &detailed {
@@ -538,8 +534,8 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             OutputSize::Proxy => Resolution::Proxy,
         };
         let mut d = decode(path, res)?;
-        if let Some((ff, _)) = &flat {
-            d.frame.apply_flat(ff);
+        if let Some(flat) = &flat {
+            d.frame.apply_flat(&flat.field);
         }
         let luma = d.info.luma_weights();
         let prepared = d.frame.into_prepared(&PrepareParams { geometry: &settings.geometry, base: settings.base, film, bw_source: settings.bw_source, luma });

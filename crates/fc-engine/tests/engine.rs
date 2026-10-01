@@ -31,7 +31,7 @@ impl Lab {
     }
 
     fn dirs(&self) -> Dirs {
-        Dirs { data: self.root.join("data"), config: self.root.join("config") }
+        Dirs::under(&self.root)
     }
 
     /// A scan folder of `frames` RAW files.

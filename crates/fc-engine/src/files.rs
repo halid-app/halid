@@ -15,6 +15,8 @@ pub struct Dirs {
     pub data: PathBuf,
     /// Custom stocks, scan setups and preferences.
     pub config: PathBuf,
+    /// Preview proxies and thumbnails (§9.4): safe to delete.
+    pub cache: PathBuf,
 }
 
 /// Keeps the app's files under one directory instead of the user's (for
@@ -22,13 +24,18 @@ pub struct Dirs {
 pub const DIR_VAR: &str = "FILM_CONVERTER_DIR";
 
 impl Dirs {
-    /// The user's directories for the app, or `$FILM_CONVERTER_DIR/data`
-    /// and `/config` when that is set.
+    /// The user's directories for the app, or `$FILM_CONVERTER_DIR/data`,
+    /// `/config` and `/cache` when that is set.
     pub fn user() -> Option<Self> {
         if let Some(root) = std::env::var_os(DIR_VAR).filter(|v| !v.is_empty()).map(PathBuf::from) {
-            return Some(Self { data: root.join("data"), config: root.join("config") });
+            return Some(Self::under(&root));
         }
-        Some(Self { data: fc_io::dirs::data_dir()?, config: fc_io::dirs::config_dir()? })
+        Some(Self { data: fc_io::dirs::data_dir()?, config: fc_io::dirs::config_dir()?, cache: fc_io::dirs::cache_dir()? })
+    }
+
+    /// Everything under one directory: `data`, `config` and `cache`.
+    pub fn under(root: &Path) -> Self {
+        Self { data: root.join("data"), config: root.join("config"), cache: root.join("cache") }
     }
 
     fn scan(&self, folder: &Path) -> ScanStore {

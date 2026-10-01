@@ -7,29 +7,37 @@
 //!   atomically, and everything is saved when a scan closes and on quit
 //!   (FR-DATA-03);
 //! * the commands that are file I/O: listing a folder to import, importing
-//!   it, and looking for an offline folder again.
+//!   it, and looking for an offline folder again;
+//! * previews (§9.4): proxies made at import and cached, the roll's
+//!   analysis, and renders on worker threads ([`previews`]).
 //!
 //! Every batch of events goes to one callback, in order. The desktop app
 //! (`app/`) sends commands from the UI to [`Engine::dispatch`] and the
 //! batches back over a channel.
 
+pub mod analysis;
 mod autosave;
+mod cache;
 mod files;
+pub mod previews;
 mod shell;
 
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 pub use autosave::DELAY as AUTOSAVE_DELAY;
 pub use fc_io::StoreError;
-use fc_state::{Batch, Command, Response};
+use fc_state::{Batch, Command, Fact, Response};
 pub use files::{Dirs, DIR_VAR};
+pub use previews::{Previews, Size};
 use shell::Shell;
 
 enum Msg {
     Dispatch(Box<Command>, mpsc::Sender<Response>),
+    /// A result of background work: an analysis or a render.
+    Fact(Box<Fact>),
     Shutdown(mpsc::Sender<()>),
 }
 
@@ -41,18 +49,29 @@ pub struct Stopped;
 pub struct Engine {
     tx: Mutex<mpsc::Sender<Msg>>,
     thread: Mutex<Option<JoinHandle<()>>>,
+    previews: Arc<Previews>,
 }
 
 impl Engine {
     /// Start on the files in `dirs`. `on_batch` gets every batch of events,
     /// in order, on the engine's thread.
     pub fn start(dirs: Dirs, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
+        Self::start_with(dirs, Previews::default_workers(), on_batch)
+    }
+
+    /// [`Engine::start`] with `workers` preview threads.
+    pub fn start_with(dirs: Dirs, workers: usize, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
+        let facts = Mutex::new(tx.clone());
+        let previews = Arc::new(Previews::start(dirs.cache.clone(), workers, move |fact| {
+            let _ = facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
+        }));
         let (started, ready) = mpsc::channel();
+        let shell_previews = previews.clone();
         let thread = std::thread::Builder::new()
             .name("fc-engine".into())
             .spawn(move || {
-                let mut shell = match Shell::start(dirs, Box::new(on_batch)) {
+                let mut shell = match Shell::start(dirs, shell_previews, Box::new(on_batch)) {
                     Ok(shell) => {
                         let _ = started.send(Ok(()));
                         shell
@@ -66,7 +85,12 @@ impl Engine {
             })
             .expect("can spawn the engine thread");
         ready.recv().expect("the engine reports its start")?;
-        Ok(Self { tx: Mutex::new(tx), thread: Mutex::new(Some(thread)) })
+        Ok(Self { tx: Mutex::new(tx), thread: Mutex::new(Some(thread)), previews })
+    }
+
+    /// The frames' previews, for the protocol that serves them (§9.4).
+    pub fn previews(&self) -> Arc<Previews> {
+        self.previews.clone()
     }
 
     /// Handle one command; returns once the core has, its batch already
@@ -85,6 +109,7 @@ impl Engine {
             let _ = wait.recv();
         }
         let _ = thread.join();
+        self.previews.stop();
     }
 }
 
@@ -105,6 +130,7 @@ fn run(shell: &mut Shell, rx: &mpsc::Receiver<Msg>) {
             Ok(Msg::Dispatch(command, reply)) => {
                 let _ = reply.send(shell.dispatch(*command));
             }
+            Ok(Msg::Fact(fact)) => shell.fact(*fact),
             Ok(Msg::Shutdown(done)) => {
                 shell.save_all();
                 let _ = done.send(());

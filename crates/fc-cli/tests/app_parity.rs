@@ -1,0 +1,77 @@
+//! The app and the CLI convert the same way (#13): on a synthetic roll, the
+//! engine's analysis finds the CLI's base and roll levels, and a frame
+//! rendered with the app's settings has the pixels of one rendered with the
+//! CLI's.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use fc_cli::convert::{convert, ConvertOptions, OutputFormat, OutputSize};
+use fc_cli::synthroll::{self, SynthSpec};
+use fc_core::model::{FrameId, VariantId, VariantLook};
+use fc_core::{FrameEdit, LabConfig, PrepareParams};
+use fc_engine::analysis;
+use fc_engine::previews::{render_frame, Size};
+use fc_engine::{Dirs, Engine};
+use fc_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, VariantView};
+
+#[test]
+fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(4, 600, 400) }).unwrap();
+
+    // The CLI, at proxy size, without a flat-field (an import without a setup has none).
+    let mut opts = ConvertOptions::new(&roll.roll_dir, d.path().join("out"));
+    opts.size = OutputSize::Proxy;
+    opts.format = OutputFormat::Jpeg;
+    opts.data_dir = None;
+    let report = convert(&opts, &|_| {}).unwrap();
+    let cli_base = report.variant.base.rgb.unwrap();
+    let cli_levels = report.roll_levels.unwrap();
+
+    // The app: import the same folder, and wait for its analysis.
+    let batches = Arc::new(Mutex::new(Vec::<Batch>::new()));
+    let sink = batches.clone();
+    let engine = Engine::start_with(Dirs::under(&d.path().join("app")), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
+    let send = |c: Command| match engine.dispatch(c).unwrap().outcome {
+        Outcome::Ok(r) => r,
+        Outcome::Error(e) => panic!("{e:?}"),
+    };
+    let target = ImportTarget::NewRoll { meta: fc_core::model::RollMeta::new("".into(), "") };
+    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.roll_dir.clone(), target, scan_setup_id: None, scan_date: None }) else { panic!() };
+    let analysed = || -> Option<VariantView> {
+        send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
+        let b = batches.lock().unwrap();
+        b.iter().rev().flat_map(|b| b.events.iter()).find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.variant.clone()) } else { None }).filter(|v| v.base.rgb.is_some())
+    };
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let app = loop {
+        if let Some(v) = analysed() {
+            break v;
+        }
+        assert!(Instant::now() < deadline, "the analysis didn't finish");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+
+    // The same base and levels: the same proxies, the same statistics.
+    assert_eq!(app.base.rgb, Some(cli_base));
+    assert_eq!(app.levels.roll, Some(cli_levels));
+
+    // A frame rendered with each side's settings, on the same tile proxy.
+    let frame = FrameId::for_index(1);
+    let look = VariantLook { film_type: app.meta.film_type, base: app.base, levels: app.levels };
+    let app_settings = look.conversion_settings(&FrameEdit::default(), None, LabConfig::default()).unwrap();
+    let cli_settings = report.variant.conversion_settings(&frame, None, LabConfig::default()).unwrap();
+    let (proxy, meta) = analysis::decode(&roll.files[0], None).unwrap();
+    let tile = analysis::tile(&proxy);
+    let render = |s: &fc_core::ConversionSettings| {
+        let prepared = tile.prepare(&PrepareParams { geometry: &s.geometry, base: s.base, film: s.film, bw_source: s.bw_source, luma: meta.luma });
+        render_frame(&prepared, &meta, s, 1).rgb
+    };
+    assert_eq!(app_settings, cli_settings);
+    assert_eq!(render(&app_settings), render(&cli_settings));
+
+    // And the app served it.
+    let tile = engine.previews().frame(&(scan, VariantId::first(), frame), Size::Tile, 0, false, Duration::from_secs(30));
+    assert!(tile.is_some_and(|jpeg| jpeg.starts_with(&[0xFF, 0xD8])));
+}
