@@ -66,10 +66,8 @@ impl Stock {
     /// A custom stock (FR-LIB-03). Its ID comes from the name, so the same
     /// name always gives the same stock.
     pub fn custom(name: &str, process: Process, iso: Option<u32>) -> Self {
-        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-        let slug: String = name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
-        let slug = slug.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-");
-        Self { id: format!("custom-{slug}"), name, process, iso }
+        let name = super::tidy_name(name);
+        Self { id: format!("custom-{}", super::slug(&name)), name, process, iso }
     }
 
     pub fn is_custom(&self) -> bool {

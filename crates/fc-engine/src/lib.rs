@@ -6,8 +6,10 @@
 //! * autosave: each document is written 500 ms after its last change,
 //!   atomically, and everything is saved when a scan closes and on quit
 //!   (FR-DATA-03);
-//! * the commands that are file I/O: listing a folder to import, importing
-//!   it, and looking for an offline folder again;
+//! * the commands that are file I/O: summing up a folder to import (its
+//!   frame order, camera, capture window and flat-field candidate),
+//!   checking a flat-field, importing, and looking for an offline folder
+//!   again ([`folder`]);
 //! * previews (§9.4): proxies made at import and cached, the roll's
 //!   analysis, and renders on worker threads ([`previews`]).
 //!
@@ -19,6 +21,7 @@ pub mod analysis;
 mod autosave;
 mod cache;
 mod files;
+pub mod folder;
 pub mod previews;
 mod shell;
 

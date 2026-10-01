@@ -123,6 +123,16 @@ impl DateTime {
     pub fn second(self) -> u8 {
         self.second
     }
+
+    /// An EXIF date and time, `YYYY:MM:DD HH:MM:SS`. `None` for anything
+    /// else, such as the blanks a camera writes when its clock isn't set.
+    pub fn from_exif(s: &str) -> Option<Self> {
+        let s = s.trim_matches(|c: char| c == '\0' || c.is_whitespace());
+        let (date, time) = s.split_once(' ')?;
+        let date = date.split(':').collect::<Vec<_>>();
+        let [y, m, d] = date.as_slice() else { return None };
+        format!("{y}-{m}-{d}T{time}").parse().ok()
+    }
 }
 
 impl fmt::Display for DateTime {
@@ -172,6 +182,14 @@ mod tests {
         assert!(t < "2026-09-22T15:40:00".parse().unwrap());
         for bad in ["2026-09-22", "2026-09-22T24:00:00", "2026-09-22T14:60:00", "2026-09-22T14:02", "2026-02-30T10:00:00", "2026-09-22 14:02:31"] {
             assert!(bad.parse::<DateTime>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_exif_capture_times() {
+        assert_eq!(DateTime::from_exif("2026:09:22 14:02:31\0"), "2026-09-22T14:02:31".parse().ok());
+        for bad in ["    :  :     :  :  ", "0000:00:00 00:00:00", "2026:09:22", "2026-09-22 14:02:31", ""] {
+            assert_eq!(DateTime::from_exif(bad), None, "{bad}");
         }
     }
 

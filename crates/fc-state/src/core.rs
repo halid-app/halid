@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use fc_core::model::{
     BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary,
-    Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
+    SetupsFile, Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
 };
 use fc_core::LabConfig;
 use serde::{Deserialize, Serialize};
@@ -55,6 +55,15 @@ struct Deleted {
     variant: Variant,
     /// The roll's pick before the delete.
     pick: Option<Pick>,
+}
+
+/// An import whose frames are still being read (FR-IMP-04).
+#[derive(Clone, Debug, Default)]
+struct Importing {
+    frames: BTreeSet<FrameId>,
+    read: BTreeSet<FrameId>,
+    /// The files that couldn't be read.
+    failed: Vec<String>,
 }
 
 /// What one input changed, collected until [`Core::finish`].
@@ -102,6 +111,7 @@ pub struct Core {
     deleted: (Vec<Deleted>, Vec<Deleted>),
     revs: HashMap<(ScanId, VariantId, FrameId), u64>,
     stats: HashMap<(ScanId, VariantId, FrameId), RenderStats>,
+    importing: BTreeMap<ScanId, Importing>,
     next_rev: u64,
     seq: u64,
     ids: Box<dyn IdSource + Send>,
@@ -129,6 +139,7 @@ impl Core {
             deleted: (Vec::new(), Vec::new()),
             revs: HashMap::new(),
             stats: HashMap::new(),
+            importing: BTreeMap::new(),
             next_rev: 0,
             seq: 0,
             ids,
@@ -223,6 +234,7 @@ impl Core {
             Command::GetCatalog => Ok(Reply::Catalog {
                 formats: fc_core::model::Format::NAMED.into_iter().map(FormatInfo::of).collect(),
                 stocks: fc_core::model::stock::catalog().to_vec(),
+                raw_extensions: fc_core::model::RAW_EXTENSIONS.iter().map(|e| e.to_string()).collect(),
             }),
             Command::SetLibraryQuery { query } => {
                 self.query = query;
@@ -245,6 +257,7 @@ impl Core {
             Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
             Command::CheckScan { .. } => Err(CommandError::ShellCommand { command: "checkScan".into() }),
             Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
+            Command::CheckFlat { .. } => Err(CommandError::ShellCommand { command: "checkFlat".into() }),
             Command::CreateVariant { scan, from, name } => self.create_variant(&scan, from, name, tx),
             Command::RenameVariant { scan, variant, name } => self.rename_variant(&scan, &variant, &name, tx),
             Command::DeleteVariant { scan, variant } => self.delete_variant(&scan, &variant, tx),
@@ -370,6 +383,43 @@ impl Core {
             tx.dirty.insert(DocRef::CustomStocks);
             tx.events.push(Event::CustomStocks { stocks: self.custom_stocks.clone() });
         }
+    }
+
+    /// The setup an import asks for (FR-IMP-06): the one with this name and
+    /// flat-field, or a new one, which keeps the lens and magnification of
+    /// the last setup of that name. Either way it becomes the last used,
+    /// first in the list. A draft with no name and no flat is no setup.
+    fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<String> {
+        let flat = draft.flat.map(|p| p.display().to_string());
+        let name = match draft.name.split_whitespace().collect::<Vec<_>>().join(" ") {
+            n if !n.is_empty() => n,
+            _ if flat.is_some() => "Scan setup".to_owned(),
+            _ => return None,
+        };
+        let setup = match self.setups.iter().position(|s| s.name == name && s.flat_field == flat) {
+            Some(0) => return Some(self.setups[0].id.clone()),
+            Some(i) => self.setups.remove(i),
+            None => {
+                let mut setup = ScanSetup::new(&name, flat, &self.setups);
+                if let Some(same) = self.setups.iter().find(|s| s.name == name) {
+                    (setup.lens, setup.magnification) = (same.lens.clone(), same.magnification);
+                }
+                setup
+            }
+        };
+        let id = setup.id.clone();
+        self.setups.insert(0, setup);
+        tx.dirty.insert(DocRef::Setups);
+        tx.events.push(Event::Setups { setups: self.setups.clone() });
+        Some(id)
+    }
+
+    /// Count an imported scan's frames as they are read (FR-IMP-04).
+    fn track_import(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let frames: BTreeSet<FrameId> = self.docs.get(scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
+        let total = frames.len() as u32;
+        self.importing.insert(scan.clone(), Importing { frames, ..Default::default() });
+        tx.events.push(Event::ImportProgress { scan: scan.clone(), done: 0, total, failed: Vec::new() });
     }
 
     /// Bring a loaded scan's copy of its roll's metadata up to the library's,
@@ -560,6 +610,7 @@ impl Core {
         for scan in &scans {
             self.docs.remove(scan);
             self.offline.remove(scan);
+            self.importing.remove(scan);
             self.histories.retain(|(s, _), _| s != scan);
             self.deleted.0.retain(|d| &d.scan != scan);
             self.deleted.1.retain(|d| &d.scan != scan);
@@ -814,6 +865,22 @@ impl Core {
                 self.refresh_summary(&scan, tx);
                 Ok(Reply::Done)
             }
+            Fact::FrameRead { scan, frame, error } => {
+                let Some(imp) = self.importing.get_mut(&scan) else { return Ok(Reply::Done) };
+                if !imp.frames.contains(&frame) || !imp.read.insert(frame.clone()) {
+                    return Ok(Reply::Done);
+                }
+                if error.is_some() {
+                    let file = self.docs.get(&scan).and_then(|d| d.file.scan.frames.iter().find(|f| f.id == frame)).map(|f| f.file.clone());
+                    imp.failed.push(file.unwrap_or_else(|| frame.to_string()));
+                }
+                let (done, total, failed) = (imp.read.len() as u32, imp.frames.len() as u32, imp.failed.clone());
+                if done == total {
+                    self.importing.remove(&scan);
+                }
+                tx.events.push(Event::ImportProgress { scan, done, total, failed });
+                Ok(Reply::Done)
+            }
             Fact::Rendered { scan, variant, frame, rev, stats } => {
                 let key = (scan.clone(), variant.clone(), frame.clone());
                 // A render of an older revision is superseded: a newer one is coming.
@@ -830,7 +897,7 @@ impl Core {
     }
 
     fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
-        let FolderImport { path, files, target, scan_setup_id, scan_date, existing } = f;
+        let FolderImport { path, files, target, setup, scan_date, existing } = f;
         if let Some(existing) = existing {
             return self.adopt(path, existing, tx);
         }
@@ -844,7 +911,7 @@ impl Core {
         let scan_id = ScanId::generate(self.ids.as_mut());
         let mut scan = Scan::new(scan_id.clone(), &files);
         scan.scan_date = scan_date;
-        scan.scan_setup_id = scan_setup_id;
+        scan.scan_setup_id = setup.and_then(|d| self.use_setup(d, tx));
         let entry = ScanEntry { id: scan_id.clone(), path, summary: None };
         let meta = match (target, existing) {
             (ImportTarget::NewRoll { mut meta }, _) => {
@@ -876,6 +943,7 @@ impl Core {
         tx.analyse(&scan_id, &VariantId::first());
         tx.roll(&roll);
         self.refresh_summary(&scan_id, tx);
+        self.track_import(&scan_id, tx);
         Ok(Reply::Imported { roll, scan: scan_id })
     }
 
@@ -906,16 +974,15 @@ impl Core {
             let first = self.docs[&scan].variants[0].meta.id.clone();
             self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: first });
         }
-        // Its previews are made at import too (§9.4); a variant never
-        // analysed is analysed now.
-        let ids: Vec<(VariantId, bool)> = self.docs[&scan].variants.iter().map(|v| (v.meta.id.clone(), v.base.rgb.is_none() || v.levels.roll.is_none())).collect();
-        for (variant, unanalysed) in ids {
-            if unanalysed {
-                tx.analyse(&scan, &variant);
-            }
+        // Its previews are made at import too (§9.4). Analysing reads every
+        // frame, which the import's progress counts.
+        let ids: Vec<VariantId> = self.docs[&scan].variants.iter().map(|v| v.meta.id.clone()).collect();
+        for variant in ids {
+            tx.analyse(&scan, &variant);
             self.render_all(&scan, &variant, tx);
         }
         tx.roll(&roll);
+        self.track_import(&scan, tx);
         Ok(Reply::Imported { roll, scan })
     }
 
@@ -984,6 +1051,7 @@ impl Core {
         Some(match doc {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
+            DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
             DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: self.docs.get(scan)?.file.clone() },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,

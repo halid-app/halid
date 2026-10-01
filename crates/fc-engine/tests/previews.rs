@@ -43,6 +43,7 @@ fn write_frame(path: &Path, lift: f32) {
         make: "film-converter",
         model: "synthetic",
         color_matrix: fc_core::color::REC2020.xyz_to_rgb(),
+        captured: None,
     };
     fc_io::dng::write(path, &dng, fc_io::Overwrite::Replace).unwrap();
 }

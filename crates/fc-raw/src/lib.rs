@@ -179,24 +179,72 @@ pub struct Preview {
 /// (FR-IMP-03: what shows before a frame is converted). `None` when the
 /// file has none. It is the negative, as the camera saw it.
 pub fn embedded_preview(path: &Path, max_long_edge: u32) -> Result<Option<Preview>> {
+    let image = with_decoder(path, |source, decoder, params| match decoder.preview_image(source, params)? {
+        Some(image) => Ok(Some(image)),
+        None => decoder.thumbnail_image(source, params),
+    })?;
+    Ok(image.map(|image| preview(image, max_long_edge)))
+}
+
+/// What a folder listing needs from a RAW file (FR-IMP-02), read without
+/// decoding its image data.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Glance {
+    /// The camera, as "Nikon Z 6II".
+    pub camera: Option<String>,
+    /// EXIF `DateTimeOriginal`: when the frame was scanned.
+    pub captured: Option<fc_core::model::DateTime>,
+    /// The smallest embedded image, at most [`GLANCE_LONG_EDGE`] pixels on
+    /// its long edge. `None` when the file has none.
+    pub thumbnail: Option<Preview>,
+}
+
+pub const GLANCE_LONG_EDGE: u32 = 256;
+
+/// A RAW file at a glance: its camera, capture time and embedded thumbnail.
+pub fn glance(path: &Path) -> Result<Glance> {
+    with_decoder(path, |source, decoder, params| {
+        let meta = decoder.raw_metadata(source, params)?;
+        let image = match decoder.thumbnail_image(source, params)? {
+            Some(image) => Some(image),
+            None => decoder.preview_image(source, params)?,
+        };
+        let (make, model) = (meta.make.trim(), meta.model.trim());
+        let camera = match (make, model) {
+            ("", "") => None,
+            (make, model) if make.is_empty() || model.to_lowercase().starts_with(&make.to_lowercase()) => Some(model.to_owned()),
+            (make, "") => Some(make.to_owned()),
+            (make, model) => Some(format!("{make} {model}")),
+        };
+        let captured = meta.exif.date_time_original.as_deref().and_then(fc_core::model::DateTime::from_exif);
+        Ok(Glance { camera, captured, thumbnail: image.map(|i| preview(i, GLANCE_LONG_EDGE)) })
+    })
+}
+
+/// Run `f` on a RAW file's decoder, its panics reported as decode errors.
+fn with_decoder<T: Send + 'static>(
+    path: &Path,
+    f: impl FnOnce(&rawler::rawsource::RawSource, &dyn rawler::decoders::Decoder, &rawler::decoders::RawDecodeParams) -> rawler::Result<T>
+        + std::panic::UnwindSafe
+        + Send
+        + 'static,
+) -> Result<T> {
     let p = path.to_path_buf();
     let decode_error = |message: String| RawError::Decode { path: path.display().to_string(), message };
-    let image = std::panic::catch_unwind(move || -> std::result::Result<Option<image::DynamicImage>, String> {
+    std::panic::catch_unwind(move || -> std::result::Result<T, String> {
         let source = rawler::rawsource::RawSource::new(&p).map_err(|e| e.to_string())?;
         let decoder = rawler::get_decoder(&source).map_err(|e| e.to_string())?;
         let params = rawler::decoders::RawDecodeParams::default();
-        match decoder.preview_image(&source, &params).map_err(|e| e.to_string())? {
-            Some(image) => Ok(Some(image)),
-            None => decoder.thumbnail_image(&source, &params).map_err(|e| e.to_string()),
-        }
+        f(&source, decoder.as_ref(), &params).map_err(|e| e.to_string())
     })
     .map_err(|panic| decode_error(panic_message(panic)))?
-    .map_err(decode_error)?;
-    Ok(image.map(|image| {
-        let small = if image.width().max(image.height()) > max_long_edge { image.thumbnail(max_long_edge, max_long_edge) } else { image };
-        let rgb = small.to_rgb8();
-        Preview { width: rgb.width() as usize, height: rgb.height() as usize, rgb: rgb.into_raw() }
-    }))
+    .map_err(decode_error)
+}
+
+fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
+    let small = if image.width().max(image.height()) > max_long_edge { image.thumbnail(max_long_edge, max_long_edge) } else { image };
+    let rgb = small.to_rgb8();
+    Preview { width: rgb.width() as usize, height: rgb.height() as usize, rgb: rgb.into_raw() }
 }
 
 fn load(path: &Path) -> Result<RawImage> {
