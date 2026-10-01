@@ -154,6 +154,12 @@ pub fn write_tiff16_with(
 
 /// Write an 8-bit RGB JPEG atomically.
 pub fn write_jpeg(path: &Path, width: u32, height: u32, rgb: &[u8], quality: u8, icc: Option<&[u8]>, overwrite: Overwrite) -> io::Result<()> {
+    let out = encode_jpeg(width, height, rgb, quality, icc)?;
+    write_atomic(path, overwrite, |w| w.write_all(&out))
+}
+
+/// Encode 8-bit RGB as a JPEG in memory (previews, §9.4).
+pub fn encode_jpeg(width: u32, height: u32, rgb: &[u8], quality: u8, icc: Option<&[u8]>) -> io::Result<Vec<u8>> {
     assert_eq!(rgb.len(), width as usize * height as usize * 3);
     let (w16, h16) = (u16::try_from(width), u16::try_from(height));
     let (Ok(w16), Ok(h16)) = (w16, h16) else {
@@ -165,7 +171,7 @@ pub fn write_jpeg(path: &Path, width: u32, height: u32, rgb: &[u8], quality: u8,
         enc.add_icc_profile(icc).map_err(|e| io::Error::other(e.to_string()))?;
     }
     enc.encode(rgb, w16, h16, jpeg_encoder::ColorType::Rgb).map_err(|e| io::Error::other(e.to_string()))?;
-    write_atomic(path, overwrite, |w| w.write_all(&out))
+    Ok(out)
 }
 
 /// A decoded 16-bit RGB TIFF.

@@ -15,6 +15,7 @@ path = "src/main.rs"
 fc-core.workspace = true
 fc-raw.workspace = true
 fc-io.workspace = true
+fc-engine.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 rayon.workspace = true
@@ -24,6 +25,7 @@ toml.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
+fc-state.workspace = true
 
 [[bench]]
 name = "export"

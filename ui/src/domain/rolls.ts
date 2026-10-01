@@ -61,11 +61,20 @@ export interface FrameSummary {
   /** Frame number, from 1. */
   index: number;
   state: FrameState;
+  /** Its rendered look, which names its thumbnail. */
+  look: string;
 }
 
 /** A variant's frames as the library shows them: from the scan's summary. */
 export const summaryFrames = (scan: ScanInfo | undefined, variant: VariantSummary | undefined): FrameSummary[] =>
-  scan && variant ? scan.frames.map((id, i) => ({ id, index: i + 1, state: variant.states[i] ?? 'auto' })) : [];
+  scan && variant
+    ? scan.frames.map((id, i) => ({
+        id,
+        index: i + 1,
+        state: variant.states[i] ?? 'auto',
+        look: variant.looks[i] ?? '',
+      }))
+    : [];
 
 /** A roll is offline when one of its scans is (FR-LIB-11). */
 export const isOffline = (roll: RollEntry, offline: Record<ScanId, true>) => roll.scans.some((s) => offline[s.id]);

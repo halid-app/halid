@@ -1,12 +1,13 @@
 //! film-converter, the desktop app (SPEC §9.1, §9.2): the Tauri shell around
 //! the React UI in `ui/`, on the engine (`fc-engine`). The UI sends every
 //! command to `dispatch`, and gets every batch of events, in order, over the
-//! channel it gives `subscribe` (§9.3). The preview protocol arrives in #13.
+//! channel it gives `subscribe` (§9.3); frames come over `fc://` (§9.4).
 
 // Release builds on Windows are GUI apps, without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod menu;
+mod protocol;
 
 use std::sync::{Arc, Mutex};
 
@@ -37,6 +38,11 @@ fn main() {
     let sink = events.clone();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("fc", |ctx, request, responder| {
+            let previews = ctx.app_handle().state::<Engine>().previews();
+            // A tile waits for its render: off the protocol's thread.
+            std::thread::spawn(move || responder.respond(protocol::serve(&previews, &request)));
+        })
         .manage(events)
         .setup(move |app| {
             let dirs = Dirs::user().ok_or("no home directory for the library")?;

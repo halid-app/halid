@@ -253,6 +253,35 @@ impl Variant {
         StateCounts::of(self.frames.values().map(|f| f.state))
     }
 
+    /// What the variant's own settings bring to every frame's render.
+    pub fn look(&self) -> VariantLook {
+        VariantLook { film_type: self.meta.film_type, base: self.base, levels: self.levels }
+    }
+
+    /// Levels a frame renders with; see [`VariantLook::levels_for`].
+    pub fn levels_for(&self, frame: &FrameEdit, auto_frame_levels: Option<Levels>) -> Option<Levels> {
+        self.look().levels_for(frame, auto_frame_levels)
+    }
+
+    /// Resolve everything needed to render one frame.
+    pub fn conversion_settings(&self, frame: &FrameId, auto_frame_levels: Option<Levels>, lab_config: LabConfig) -> Option<ConversionSettings> {
+        self.look().conversion_settings(self.frame(frame)?, auto_frame_levels, lab_config)
+    }
+}
+
+/// A variant's settings that apply to every frame: its film type, base and
+/// levels. With a frame's own settings, they are everything its render
+/// depends on (besides the source files and the preferences).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct VariantLook {
+    pub film_type: FilmType,
+    pub base: BaseSettings,
+    pub levels: LevelsSettings,
+}
+
+impl VariantLook {
     /// Levels a frame renders with: its own locked levels, else per-frame
     /// auto levels when the variant is in frame mode, else the roll levels.
     pub fn levels_for(&self, frame: &FrameEdit, auto_frame_levels: Option<Levels>) -> Option<Levels> {
@@ -262,11 +291,11 @@ impl Variant {
         })
     }
 
-    /// Resolve everything needed to render one frame.
-    pub fn conversion_settings(&self, frame: &FrameId, auto_frame_levels: Option<Levels>, lab_config: LabConfig) -> Option<ConversionSettings> {
-        let edit = self.frame(frame)?;
+    /// Resolve everything needed to render one frame. `None` until the
+    /// variant has a base and levels (its analysis has run).
+    pub fn conversion_settings(&self, edit: &FrameEdit, auto_frame_levels: Option<Levels>, lab_config: LabConfig) -> Option<ConversionSettings> {
         Some(ConversionSettings {
-            film: self.meta.film_type,
+            film: self.film_type,
             base: self.base.rgb?,
             levels: self.levels_for(edit, auto_frame_levels)?,
             lab: edit.lab,
@@ -276,6 +305,13 @@ impl Variant {
             adjust: edit.adjust,
             bw_source: BwSource::default(),
         })
+    }
+
+    /// A frame's rendered look, as a digest: it changes whenever the
+    /// frame's render would, so cached renders can be named by it (§9.4).
+    /// `flat` is the scan's flat-field file, if it has one.
+    pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>) -> String {
+        crate::digest::digest(&(self, edit, lab_config, flat))
     }
 }
 

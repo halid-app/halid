@@ -1,6 +1,6 @@
-// How frames are drawn. The app serves converted previews through
-// fc://preview (SPEC §9.4, #13); the mock draws placeholder photos with a
-// CSS look that fakes the corrections. Components only see a `Picture`.
+// How frames are drawn. The app serves converted previews through fc://
+// (SPEC §9.4); the mock draws placeholder photos with a CSS look that fakes
+// the corrections. Components only see a `Picture`.
 import type { FrameId, ScanId, VariantId } from './contract.gen';
 
 /** An image, and in the mock the CSS filter and multiply tint that fake its look. */
@@ -8,6 +8,8 @@ export interface Picture {
   src: string;
   filter?: string;
   tint?: string;
+  /** Shown until `src` has loaded, or if it can't (the frame's embedded preview, FR-IMP-03). */
+  placeholder?: string;
 }
 
 /** A frame of a variant. `index` is its frame number, from 1. */
@@ -24,8 +26,11 @@ export interface Previews {
    * a ~2560 px detail preview for Edit. `before` is its auto result (`\`).
    */
   frame(ref: FrameRef, rev: number, size: 'tile' | 'detail', before: boolean): Picture;
-  /** A small thumbnail of any variant's frame: the library, the roll page and the sleeves. */
-  thumb(ref: FrameRef): Picture;
-  /** A frame of a folder being imported, from its embedded preview. */
-  incoming(path: string, index: number): Picture;
+  /**
+   * A small thumbnail of any variant's frame, by its look (the summary's
+   * `looks`): the library, the roll page and the sleeves, offline too.
+   */
+  thumb(ref: FrameRef, look: string): Picture;
+  /** A frame's embedded RAW preview, before it is converted (FR-IMP-03). */
+  embedded(ref: FrameRef): Picture;
 }

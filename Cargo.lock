@@ -1081,8 +1081,10 @@ dependencies = [
  "clap",
  "criterion",
  "fc-core",
+ "fc-engine",
  "fc-io",
  "fc-raw",
+ "fc-state",
  "rayon",
  "serde",
  "tempfile",
@@ -1105,9 +1107,14 @@ dependencies = [
 name = "fc-engine"
 version = "0.1.0"
 dependencies = [
+ "criterion",
  "fc-core",
  "fc-io",
+ "fc-raw",
  "fc-state",
+ "rayon",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
 ]
@@ -1135,6 +1142,7 @@ version = "0.1.0"
 dependencies = [
  "fc-core",
  "fc-io",
+ "image",
  "rawler",
  "rayon",
  "tempfile",

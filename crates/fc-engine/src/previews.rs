@@ -1,0 +1,538 @@
+//! Previews (§9.4): the frames' proxies and renders, made on worker threads,
+//! and what the UI asks for through `fc://preview`.
+//!
+//! * **Analysis** (an [`Effect::Analyse`](fc_state::Effect)): every frame's
+//!   proxies, made at import and cached; the roll's base and levels from
+//!   them, reported as [`Fact::Analysed`].
+//! * **Renders** (an `Effect::Render`): stages 3–10 on the tile proxy,
+//!   encoded as a quality-90 JPEG, with its statistics reported as
+//!   [`Fact::Rendered`]; a 256 px thumbnail is kept on disk by its look.
+//!   Each frame has at most one render waiting: a newer revision replaces
+//!   it, so holding a key never builds a backlog (FR-KEY-04).
+//! * **Detail and before**: rendered when asked for, from the detail proxy
+//!   (Edit) or at step 0 (`\`, FR-VIEW-01).
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use fc_core::levels::OutlierRejection;
+use fc_core::model::{BaseMode, FrameId, ScanId, VariantId, VariantLook};
+use fc_core::pipeline::frame_levels;
+use fc_core::render::{output_stats, quantize_u8, render_encoded};
+use fc_core::{BwSource, ConversionSettings, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, LinearFrame, OutputSpace, PrepareParams, PreparedFrame};
+use fc_state::{AnalyseFrame, Fact, RenderFrame, RenderStats, Source};
+
+use crate::analysis::{self, Flat, FrameMeta, StatsParams, THUMB_LONG_EDGE};
+use crate::cache::{Cache, Lru, Proxies};
+
+/// JPEG quality of previews (§9.4).
+pub const JPEG_QUALITY: u8 = 90;
+/// Stage-5 buffers kept in memory: the current strip and the next, and a
+/// detail frame or two (§9.4).
+const DENSITIES: usize = 16;
+const DETAIL_DENSITIES: usize = 3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Size {
+    /// ~1024 px: Review, and Edit's first render after a change.
+    Tile,
+    /// ~2560 px: Edit.
+    Detail,
+}
+
+/// A frame of a variant.
+pub type FrameKey = (ScanId, VariantId, FrameId);
+
+/// The latest settings a frame was asked to render with.
+#[derive(Clone, Debug)]
+struct Job {
+    raw: PathBuf,
+    flat: Option<PathBuf>,
+    look: VariantLook,
+    lab: LabConfig,
+    frame: RenderFrame,
+}
+
+struct AnalyseJob {
+    scan: ScanId,
+    variant: VariantId,
+    source: Source,
+    look: VariantLook,
+    frames: Vec<AnalyseFrame>,
+}
+
+enum Task {
+    Analyse(AnalyseJob),
+    Render(FrameKey),
+}
+
+#[derive(Default)]
+struct Queue {
+    tasks: VecDeque<Task>,
+    /// Frames with a render waiting in `tasks`: a newer job just replaces
+    /// the settings it will use.
+    waiting: HashSet<FrameKey>,
+}
+
+/// A finished render.
+#[derive(Clone)]
+struct Done {
+    rev: u64,
+    jpeg: Arc<Vec<u8>>,
+}
+
+type Report = Box<dyn Fn(Fact) + Send + Sync>;
+
+struct Shared {
+    cache: Cache,
+    queue: Mutex<Queue>,
+    wake: Condvar,
+    jobs: Mutex<HashMap<FrameKey, Job>>,
+    done: Mutex<HashMap<(FrameKey, Size), Done>>,
+    finished: Condvar,
+    /// What's known of each proxy: its meta.
+    metas: Mutex<HashMap<String, FrameMeta>>,
+    linear: Mutex<Lru<(String, Size), Arc<LinearFrame>>>,
+    densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
+    /// Frame statistics, by proxy and by what they depend on.
+    stats: Mutex<HashMap<(String, String), FrameStats>>,
+    flats: Mutex<HashMap<PathBuf, Arc<Flat>>>,
+    /// Where each frame's RAW file is, for its embedded preview.
+    files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
+    report: Report,
+    stop: AtomicBool,
+}
+
+pub struct Previews {
+    shared: Arc<Shared>,
+    workers: Mutex<Vec<JoinHandle<()>>>,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum RenderError {
+    #[error(transparent)]
+    Cache(#[from] crate::cache::CacheError),
+    #[error(transparent)]
+    Analysis(#[from] analysis::AnalysisError),
+    #[error("not analysed yet")]
+    NotAnalysed,
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+impl Previews {
+    /// Start `workers` threads on the cache in `cache_dir`. Results go to
+    /// `report`, from the worker threads.
+    pub fn start(cache_dir: PathBuf, workers: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+        let shared = Arc::new(Shared {
+            cache: Cache::new(cache_dir),
+            queue: Mutex::default(),
+            wake: Condvar::new(),
+            jobs: Mutex::default(),
+            done: Mutex::default(),
+            finished: Condvar::new(),
+            metas: Mutex::default(),
+            linear: Mutex::new(Lru::new(6)),
+            densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
+            stats: Mutex::default(),
+            flats: Mutex::default(),
+            files: Mutex::default(),
+            report: Box::new(report),
+            stop: AtomicBool::new(false),
+        });
+        let workers = (0..workers.max(1))
+            .map(|i| {
+                let shared = shared.clone();
+                std::thread::Builder::new().name(format!("fc-previews-{i}")).spawn(move || work(&shared)).expect("can spawn a worker")
+            })
+            .collect();
+        Self { shared, workers: Mutex::new(workers) }
+    }
+
+    /// The number of workers that leaves the engine and the UI room.
+    pub fn default_workers() -> usize {
+        std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4))
+    }
+
+    /// Render these frames of a variant (an `Effect::Render`).
+    pub fn render(&self, scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame>) {
+        let s = &self.shared;
+        {
+            let mut files = s.files.lock().unwrap();
+            for f in &frames {
+                files.insert((scan.clone(), f.frame.clone()), source.folder.join(&f.file));
+            }
+        }
+        let mut jobs = s.jobs.lock().unwrap();
+        let mut queue = s.queue.lock().unwrap();
+        for frame in frames {
+            let key = (scan.clone(), variant.clone(), frame.frame.clone());
+            let raw = source.folder.join(&frame.file);
+            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), look, lab, frame });
+            if queue.waiting.insert(key.clone()) {
+                queue.tasks.push_back(Task::Render(key));
+            }
+        }
+        drop(jobs);
+        drop(queue);
+        s.wake.notify_all();
+    }
+
+    /// Analyse a variant (an `Effect::Analyse`). It goes ahead of renders:
+    /// they need its base and levels.
+    pub fn analyse(&self, scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Vec<AnalyseFrame>) {
+        let s = &self.shared;
+        {
+            let mut files = s.files.lock().unwrap();
+            for f in &frames {
+                files.insert((scan.clone(), f.frame.clone()), source.folder.join(&f.file));
+            }
+        }
+        let mut queue = s.queue.lock().unwrap();
+        // A newer analysis of the same variant replaces one still waiting.
+        queue.tasks.retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
+        queue.tasks.push_front(Task::Analyse(AnalyseJob { scan, variant, source, look, frames }));
+        drop(queue);
+        s.wake.notify_all();
+    }
+
+    /// A frame as a JPEG, at revision `rev` or later. A tile waits for its
+    /// render, up to `timeout`; a detail or before view is rendered now if
+    /// it hasn't been. `None` when the frame can't be rendered (yet).
+    pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: bool, timeout: Duration) -> Option<Arc<Vec<u8>>> {
+        let s = &self.shared;
+        if before {
+            let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            let mut job = job;
+            job.frame.edit.lab = LabCorrection::default();
+            return render(s, &job, size).ok().map(|(jpeg, _, _)| Arc::new(jpeg));
+        }
+        if size == Size::Detail {
+            if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
+                return Some(d.jpeg.clone());
+            }
+            let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            let (jpeg, _, _) = render(s, &job, Size::Detail).ok()?;
+            let jpeg = Arc::new(jpeg);
+            store(s, key, Size::Detail, job.frame.rev, jpeg.clone());
+            return Some(jpeg);
+        }
+        let deadline = Instant::now() + timeout;
+        let mut done = s.done.lock().unwrap();
+        loop {
+            let latest = done.get(&(key.clone(), size)).cloned();
+            if let Some(d) = &latest {
+                if d.rev >= rev {
+                    return Some(d.jpeg.clone());
+                }
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return latest.map(|d| d.jpeg);
+            }
+            done = s.finished.wait_timeout(done, deadline - now).unwrap().0;
+        }
+    }
+
+    /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
+    /// When a render that makes it is on its way, waits for it, up to
+    /// `timeout`.
+    pub fn thumb(&self, scan: &str, frame: &str, look: &str, timeout: Duration) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let coming = || s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look);
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(t) = s.cache.thumb(scan, frame, look) {
+                return Some(t);
+            }
+            let now = Instant::now();
+            if now >= deadline || !coming() {
+                return None;
+            }
+            let done = s.done.lock().unwrap();
+            drop(s.finished.wait_timeout(done, (deadline - now).min(Duration::from_millis(250))).unwrap());
+        }
+    }
+
+    /// A frame's embedded preview, as a JPEG (FR-IMP-03), while it has no
+    /// render. `None` when the frame isn't known yet, or its file has none.
+    pub fn embedded(&self, scan: &ScanId, frame: &FrameId) -> Option<Vec<u8>> {
+        let raw = self.shared.files.lock().unwrap().get(&(scan.clone(), frame.clone())).cloned()?;
+        let p = fc_raw::embedded_preview(&raw, analysis::TILE_LONG_EDGE as u32).ok()??;
+        fc_io::encode_jpeg(p.width as u32, p.height as u32, &p.rgb, JPEG_QUALITY, None).ok()
+    }
+
+    /// Stop the workers; jobs still waiting are dropped.
+    pub fn stop(&self) {
+        self.shared.stop.store(true, Ordering::SeqCst);
+        self.shared.wake.notify_all();
+        for w in self.workers.lock().unwrap().drain(..) {
+            let _ = w.join();
+        }
+    }
+}
+
+impl Drop for Previews {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn work(s: &Shared) {
+    loop {
+        let task = {
+            let mut queue = s.queue.lock().unwrap();
+            loop {
+                if s.stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                if let Some(t) = queue.tasks.pop_front() {
+                    if let Task::Render(key) = &t {
+                        queue.waiting.remove(key);
+                    }
+                    break t;
+                }
+                queue = s.wake.wait(queue).unwrap();
+            }
+        };
+        match task {
+            Task::Analyse(job) => {
+                if let Some(fact) = analyse(s, &job) {
+                    (s.report)(fact);
+                }
+            }
+            Task::Render(key) => {
+                let Some(job) = s.jobs.lock().unwrap().get(&key).cloned() else { continue };
+                match render(s, &job, Size::Tile) {
+                    Ok((jpeg, rgb, stats)) => {
+                        let f = &job.frame;
+                        if !s.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
+                            if let Some(thumb) = thumbnail(&rgb) {
+                                let _ = s.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb);
+                            }
+                        }
+                        store(s, &key, Size::Tile, f.rev, Arc::new(jpeg));
+                        (s.report)(Fact::Rendered { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: f.rev, stats });
+                    }
+                    // Waits for the analysis, which renders every frame when it's done.
+                    Err(RenderError::NotAnalysed) => {}
+                    Err(e) => eprintln!("film-converter: couldn't render {} {}: {e}", key.0, key.2),
+                }
+            }
+        }
+    }
+}
+
+fn store(s: &Shared, key: &FrameKey, size: Size, rev: u64, jpeg: Arc<Vec<u8>>) {
+    let mut done = s.done.lock().unwrap();
+    let slot = done.entry((key.clone(), size)).or_insert(Done { rev, jpeg: jpeg.clone() });
+    if rev >= slot.rev {
+        *slot = Done { rev, jpeg };
+    }
+    drop(done);
+    s.finished.notify_all();
+}
+
+fn flat(s: &Shared, path: Option<&Path>) -> Result<Option<Arc<Flat>>, analysis::AnalysisError> {
+    let Some(path) = path else { return Ok(None) };
+    if let Some(f) = s.flats.lock().unwrap().get(path) {
+        return Ok(Some(f.clone()));
+    }
+    let f = Arc::new(analysis::load_flat(path)?);
+    s.flats.lock().unwrap().insert(path.to_owned(), f.clone());
+    Ok(Some(f))
+}
+
+/// A frame's proxies, made if need be, with its meta remembered.
+fn proxies(s: &Shared, raw: &Path, flat_path: Option<&Path>) -> Result<Proxies, RenderError> {
+    let flat = flat(s, flat_path)?;
+    let p = s.cache.proxies(raw, flat_path.zip(flat.as_deref()))?;
+    s.metas.lock().unwrap().insert(p.key.clone(), p.meta.frame.clone());
+    let mut linear = s.linear.lock().unwrap();
+    linear.insert((p.key.clone(), Size::Tile), Arc::new(p.tile.clone()));
+    if let Some(d) = &p.detail {
+        linear.insert((p.key.clone(), Size::Detail), Arc::new(d.clone()));
+    }
+    Ok(p)
+}
+
+/// The proxy of a size, from memory or the cache.
+fn linear(s: &Shared, key: &str, size: Size) -> Result<Arc<LinearFrame>, RenderError> {
+    if let Some(f) = s.linear.lock().unwrap().get(&(key.to_owned(), size)) {
+        return Ok(f);
+    }
+    let f = Arc::new(match size {
+        Size::Tile => s.cache.tile(key)?,
+        Size::Detail => s.cache.detail(key)?,
+    });
+    s.linear.lock().unwrap().insert((key.to_owned(), size), f.clone());
+    Ok(f)
+}
+
+/// What statistics and stages 3–5 depend on.
+fn prepare_key(geometry: &Geometry, base: [f32; 3], film: FilmType) -> String {
+    fc_core::digest::digest(&(geometry, base, film))
+}
+
+/// A frame's statistics with this base, from its tile proxy (cached).
+fn frame_stats(s: &Shared, key: &str, meta: &FrameMeta, geometry: &Geometry, p: &StatsParams) -> Result<FrameStats, RenderError> {
+    let k = (key.to_owned(), fc_core::digest::digest(&(prepare_key(geometry, p.base, p.film), p.has_flat)));
+    if let Some(st) = s.stats.lock().unwrap().get(&k) {
+        return Ok(st.clone());
+    }
+    let tile = linear(s, key, Size::Tile)?;
+    let st = analysis::frame_stats(&tile, meta, geometry, p);
+    s.stats.lock().unwrap().insert(k, st.clone());
+    Ok(st)
+}
+
+fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -> StatsParams {
+    StatsParams {
+        base,
+        film: look.film_type,
+        bw_source: BwSource::default(),
+        has_flat,
+        clip: look.levels.clip(),
+        rejection: Some(OutlierRejection::default()),
+    }
+}
+
+fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
+    use rayon::prelude::*;
+    let flat_path = job.source.flat.as_deref();
+    let made: Vec<Option<Proxies>> = job
+        .frames
+        .par_iter()
+        .map(|f| match proxies(s, &job.source.folder.join(&f.file), flat_path) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                eprintln!("film-converter: couldn't analyse {}: {e}", f.file);
+                None
+            }
+        })
+        .collect();
+    let skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| f.skipped || p.is_none()).collect();
+    // A cropped frame's base comes from outside its crop, on the detail proxy.
+    let samples: Vec<Option<[f32; 3]>> = job
+        .frames
+        .iter()
+        .zip(&made)
+        .map(|(f, p)| {
+            let p = p.as_ref()?;
+            match f.geometry.quad {
+                None => p.meta.base_sample,
+                Some(_) => linear(s, &p.key, Size::Detail).ok()?.sample_base(&f.geometry, fc_core::base::AutoBaseOptions::default()),
+            }
+        })
+        .collect();
+    let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
+    let base = if auto { analysis::roll_base(&samples, &skipped) } else { job.look.base.rgb };
+    let Some(base) = base else {
+        eprintln!("film-converter: no film base could be sampled in {}", job.source.folder.display());
+        return None;
+    };
+    let params = stats_params(&job.look, base, flat_path.is_some());
+    let stats: Vec<Option<FrameStats>> = job
+        .frames
+        .par_iter()
+        .zip(&made)
+        .map(|(f, p)| p.as_ref().and_then(|p| frame_stats(s, &p.key, &p.meta.frame, &f.geometry, &params).ok()))
+        .collect();
+    let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
+    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
+}
+
+/// Stages 3–10 of a frame at a size: the JPEG, the 8-bit RGB it encodes,
+/// and its statistics.
+fn render(s: &Shared, job: &Job, size: Size) -> Result<(Vec<u8>, RgbFrame, RenderStats), RenderError> {
+    let f = &job.frame;
+    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
+    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let meta = &p.meta.frame;
+    let geometry = &f.edit.geometry;
+    let auto_frame = match job.look.levels.mode {
+        fc_core::model::LevelsMode::Frame => {
+            let params = stats_params(&job.look, base, job.flat.is_some());
+            frame_stats(s, &p.key, meta, geometry, &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
+        }
+        fc_core::model::LevelsMode::Roll => None,
+    };
+    let settings = job.look.conversion_settings(&f.edit, auto_frame, job.lab).ok_or(RenderError::NotAnalysed)?;
+    let prepared = density(s, &p.key, size, meta, &settings.geometry, base, job.look.film_type, settings.bw_source)?;
+    let r = render_frame(&prepared, meta, &settings, f.index);
+    let jpeg = fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?;
+    Ok((jpeg, r.rgb, r.stats))
+}
+
+/// A frame rendered for the screen: 8-bit sRGB, and what it shows.
+pub struct Rendered {
+    pub rgb: RgbFrame,
+    pub stats: RenderStats,
+}
+
+/// Stages 6–10 of a prepared frame (its stage-5 density) with these
+/// settings, to sRGB, dithered with `seed`: what a preview shows, before
+/// JPEG encoding. The CLI's renders run the same stages.
+pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &ConversionSettings, seed: u32) -> Rendered {
+    let lut = settings.lut();
+    let xf = settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb);
+    let encoded = render_encoded(&prepared.density, &lut, &xf);
+    let st = output_stats(&encoded, OutputSpace::Srgb, settings.film == FilmType::Bw, 2);
+    let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, seed) };
+    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev } }
+}
+
+/// Stage 5 of a frame (cached for the current strip and the next).
+#[allow(clippy::too_many_arguments)]
+fn density(
+    s: &Shared,
+    key: &str,
+    size: Size,
+    meta: &FrameMeta,
+    geometry: &Geometry,
+    base: [f32; 3],
+    film: FilmType,
+    bw_source: BwSource,
+) -> Result<Arc<PreparedFrame>, RenderError> {
+    let k = (key.to_owned(), size, prepare_key(geometry, base, film));
+    if let Some(d) = s.densities.lock().unwrap().get(&k) {
+        return Ok(d);
+    }
+    let linear = linear(s, key, size)?;
+    let d = Arc::new(linear.prepare(&PrepareParams { geometry, base, film, bw_source, luma: meta.luma }));
+    s.densities.lock().unwrap().insert(k, d.clone());
+    Ok(d)
+}
+
+/// 8-bit RGB, interleaved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RgbFrame {
+    pub width: usize,
+    pub height: usize,
+    pub data: Vec<u8>,
+}
+
+/// A 256 px thumbnail of a render, box-averaged.
+fn thumbnail(rgb: &RgbFrame) -> Option<Vec<u8>> {
+    let k = rgb.width.max(rgb.height).div_ceil(THUMB_LONG_EDGE).max(1);
+    let (w, h) = (rgb.width / k, rgb.height / k);
+    let mut out = Vec::with_capacity(w * h * 3);
+    for by in 0..h {
+        for bx in 0..w {
+            for c in 0..3 {
+                let mut sum = 0u32;
+                for y in by * k..(by + 1) * k {
+                    for x in bx * k..(bx + 1) * k {
+                        sum += rgb.data[(y * rgb.width + x) * 3 + c] as u32;
+                    }
+                }
+                out.push(((sum + (k * k / 2) as u32) / (k * k) as u32) as u8);
+            }
+        }
+    }
+    fc_io::encode_jpeg(w as u32, h as u32, &out, JPEG_QUALITY, None).ok()
+}

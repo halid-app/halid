@@ -4,6 +4,7 @@
 //! engine's thread, one input at a time.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use fc_io::{RandomIds, StoreError};
@@ -13,6 +14,7 @@ use fc_state::{
 
 use crate::autosave::Autosave;
 use crate::files::{self, Dirs};
+use crate::previews::Previews;
 
 pub type OnBatch = Box<dyn FnMut(Batch) + Send>;
 
@@ -20,6 +22,7 @@ pub struct Shell {
     core: Core,
     dirs: Dirs,
     autosave: Autosave,
+    previews: Arc<Previews>,
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
@@ -29,10 +32,11 @@ impl Shell {
     /// Start from the files the app saved, and mark the scans whose
     /// folders are gone offline (FR-LIB-11). A scan's files are read when a
     /// command needs them.
-    pub fn start(dirs: Dirs, on_batch: OnBatch) -> Result<Self, StoreError> {
+    pub fn start(dirs: Dirs, previews: Arc<Previews>, on_batch: OnBatch) -> Result<Self, StoreError> {
         let saved = files::load(&dirs)?;
         let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, ..Default::default() };
-        let mut shell = Self { core: Core::new(init, Box::new(RandomIds)), dirs, autosave: Autosave::default(), on_batch, ids: RandomIds };
+        let core = Core::new(init, Box::new(RandomIds));
+        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, on_batch, ids: RandomIds };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -95,10 +99,17 @@ impl Shell {
         self.run(Input::Fact(fact))
     }
 
+    /// A result of background work.
+    pub fn fact(&mut self, fact: Fact) {
+        self.run(Input::Fact(fact));
+    }
+
     fn run(&mut self, input: Input) -> Response {
         let out = self.core.handle(input);
-        (self.on_batch)(out.batch);
+        // Renders are queued before the UI hears of the change, so a preview
+        // it asks for is already on its way.
         self.carry_out(out.effects);
+        (self.on_batch)(out.batch);
         out.response
     }
 
@@ -113,8 +124,8 @@ impl Shell {
                         log(&format!("couldn't delete variant {variant} in {}: {e}", folder.display()));
                     }
                 }
-                // The film base and roll levels, and previews, need the pipeline (#13).
-                Effect::Analyse { .. } | Effect::Render { .. } => {}
+                Effect::Analyse { scan, variant, source, look, frames } => self.previews.analyse(scan, variant, source, look, frames),
+                Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
             }
         }
     }

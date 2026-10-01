@@ -21,6 +21,7 @@
 pub mod base;
 pub mod color;
 pub mod density;
+pub mod digest;
 pub mod flatfield;
 pub mod geometry;
 pub mod image;

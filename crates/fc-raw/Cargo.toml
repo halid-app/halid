@@ -8,6 +8,8 @@ rust-version.workspace = true
 
 [dependencies]
 rawler.workspace = true
+# The embedded previews (rawler's own version, so nothing new).
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 fc-core.workspace = true
 rayon.workspace = true
 thiserror.workspace = true

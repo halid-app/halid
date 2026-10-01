@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use fc_core::model::{
-    FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary,
+    BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary,
     Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
 };
 use fc_core::LabConfig;
@@ -67,12 +67,24 @@ struct Tx {
     rolls: BTreeSet<RollId>,
     removed: Vec<RollId>,
     view: bool,
+    /// Variants to analyse, and frames to render, with the settings they
+    /// have when the input is done.
+    analyses: BTreeSet<(ScanId, VariantId)>,
+    renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
 }
 
 impl Tx {
     fn roll(&mut self, roll: &RollId) {
         self.rolls.insert(roll.clone());
         self.dirty.insert(DocRef::Library);
+    }
+
+    fn analyse(&mut self, scan: &ScanId, variant: &VariantId) {
+        self.analyses.insert((scan.clone(), variant.clone()));
+    }
+
+    fn render(&mut self, scan: &ScanId, variant: &VariantId, frames: impl IntoIterator<Item = FrameId>) {
+        self.renders.entry((scan.clone(), variant.clone())).or_default().extend(frames);
     }
 }
 
@@ -268,9 +280,8 @@ impl Core {
                 }
                 self.open = Some((scan.clone(), variant.clone()));
                 let snapshot = self.scan_snapshot().expect("just opened");
-                let frames = snapshot.frames.iter().map(|f| FrameRev { frame: f.id.clone(), rev: f.rev }).collect();
+                tx.render(&scan, &variant, snapshot.frames.iter().map(|f| f.id.clone()));
                 tx.events.push(Event::ScanOpened { snapshot });
-                tx.effects.push(Effect::Render { scan, variant, frames });
                 Ok(Reply::Done)
             }
             Command::CloseScan => {
@@ -385,11 +396,11 @@ impl Core {
         }
         for variant in moved {
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-            tx.effects.push(Effect::Analyse { scan: scan.clone(), variant: variant.clone() });
+            tx.analyse(scan, &variant);
             if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
                 self.variant_changed(tx);
-                self.render_all(tx);
             }
+            self.render_all(scan, &variant, tx);
         }
         self.refresh_summary(scan, tx);
     }
@@ -425,7 +436,7 @@ impl Core {
                 v.meta.film_type = stock_film.unwrap_or(template.meta.film_type);
                 v.base = template.base;
                 v.levels = template.levels;
-                tx.effects.push(Effect::Analyse { scan: scan.clone(), variant: id.clone() });
+                tx.analyse(scan, &id);
                 v
             }
         };
@@ -617,17 +628,15 @@ impl Core {
             self.histories.entry((scan.clone(), variant.clone())).or_default().record(Some((from, edit)), &recorded);
         }
         let mut views = Vec::new();
-        let mut renders = Vec::new();
         for (id, _, _) in &recorded {
             self.next_rev += 1;
             self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
-            renders.push(FrameRev { frame: id.clone(), rev: self.next_rev });
             views.push(self.frame_view(scan, variant, id).expect("exists"));
         }
         tx.events.push(Event::FramesChanged { frames: views });
-        tx.effects.push(Effect::Render { scan: scan.clone(), variant: variant.clone(), frames: renders });
+        tx.render(scan, variant, recorded.iter().map(|(id, _, _)| id.clone()));
         if skips_changed {
-            tx.effects.push(Effect::Analyse { scan: scan.clone(), variant: variant.clone() });
+            tx.analyse(scan, variant);
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
         self.refresh_summary(scan, tx);
@@ -687,24 +696,71 @@ impl Core {
         }
     }
 
-    fn render_all(&mut self, tx: &mut Tx) {
-        let Some((scan, variant)) = self.open.clone() else { return };
-        let ids: Vec<FrameId> = self.docs.get(&scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
-        let frames = ids
+    /// Every frame of a variant changes its look (a new base, levels or film
+    /// type): new revisions, and renders of them all. The open variant's
+    /// frames go to the UI again.
+    fn render_all(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
+        let ids: Vec<FrameId> = self.docs.get(scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
+        for id in &ids {
+            self.next_rev += 1;
+            self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
+        }
+        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+            let views = ids.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
+            tx.events.push(Event::FramesChanged { frames: views });
+        }
+        tx.render(scan, variant, ids);
+    }
+
+    /// The files a scan renders from: its folder, and its setup's flat-field.
+    fn source(&self, scan: &ScanId) -> Option<Source> {
+        let docs = self.docs.get(scan)?;
+        let setup = docs.file.scan.scan_setup_id.as_ref().and_then(|id| self.setups.iter().find(|s| &s.id == id));
+        Some(Source { folder: self.folder(scan)?, flat: setup.and_then(|s| s.flat_field.clone()).map(PathBuf::from) })
+    }
+
+    fn analyse_effect(&self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
+        let docs = self.docs.get(scan)?;
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let frames = docs
+            .file
+            .scan
+            .frames
             .iter()
-            .map(|id| {
-                self.next_rev += 1;
-                self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
-                FrameRev { frame: id.clone(), rev: self.next_rev }
+            .map(|f| {
+                let edit = v.frame(&f.id).expect("conformed");
+                AnalyseFrame { frame: f.id.clone(), file: f.file.clone(), geometry: edit.geometry.clone(), skipped: edit.is_skipped() }
             })
             .collect();
-        tx.effects.push(Effect::Render { scan, variant, frames });
+        Some(Effect::Analyse { scan: scan.clone(), variant: variant.clone(), source: self.source(scan)?, look: v.look(), frames })
+    }
+
+    fn render_effect(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Effect> {
+        let docs = self.docs.get(scan)?;
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let source = self.source(scan)?;
+        let (look, lab) = (v.look(), self.prefs.lab);
+        let frames = docs
+            .file
+            .scan
+            .frames
+            .iter()
+            .filter(|f| ids.contains(&f.id))
+            .map(|f| {
+                let edit = v.frame(&f.id).expect("conformed").clone();
+                let rev = self.revs.get(&(scan.clone(), variant.clone(), f.id.clone())).copied().unwrap_or_default();
+                let digest = look.digest(&edit, &lab, source.flat.as_deref());
+                RenderFrame { frame: f.id.clone(), index: f.index, file: f.file.clone(), rev, edit, look: digest }
+            })
+            .collect();
+        Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })
     }
 
     /// Rebuild a scan's cached summary in the library (§9.6).
     fn refresh_summary(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some(docs) = self.docs.get(scan) else { return };
-        let summary = ScanSummary::of(&docs.file.scan, &docs.variants);
+        let flat = self.source(scan).and_then(|s| s.flat);
+        let summary = ScanSummary::of(&docs.file.scan, &docs.variants, &self.prefs.lab, flat.as_deref());
         let Some(roll) = self.rolls.iter_mut().find(|r| r.scans.iter().any(|s| &s.id == scan)) else { return };
         let entry = roll.scans.iter_mut().find(|s| &s.id == scan).expect("found above");
         if entry.summary.as_ref() != Some(&summary) {
@@ -734,6 +790,28 @@ impl Core {
             Fact::Import(f) => self.import(*f, tx),
             Fact::SaveFailed { doc, error } => {
                 tx.events.push(Event::SaveFailed { doc, error });
+                Ok(Reply::Done)
+            }
+            Fact::Analysed { scan, variant, base, roll } => {
+                let Some(v) = self.variant_mut(&scan, &variant) else { return Ok(Reply::Nothing) };
+                let mut changed = false;
+                if v.base.mode == BaseMode::Auto && base.is_some() && v.base.rgb != base {
+                    v.base.rgb = base;
+                    changed = true;
+                }
+                if v.levels.roll != roll {
+                    v.levels.roll = roll;
+                    changed = true;
+                }
+                if !changed {
+                    return Ok(Reply::Done);
+                }
+                tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+                if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+                    self.variant_changed(tx);
+                }
+                self.render_all(&scan, &variant, tx);
+                self.refresh_summary(&scan, tx);
                 Ok(Reply::Done)
             }
             Fact::Rendered { scan, variant, frame, rev, stats } => {
@@ -795,7 +873,7 @@ impl Core {
         self.docs.insert(scan_id.clone(), ScanDocs { file: ScanFile::new(scan, meta), variants: vec![variant] });
         tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });
         tx.dirty.insert(DocRef::Variant { scan: scan_id.clone(), variant: VariantId::first() });
-        tx.effects.push(Effect::Analyse { scan: scan_id.clone(), variant: VariantId::first() });
+        tx.analyse(&scan_id, &VariantId::first());
         tx.roll(&roll);
         self.refresh_summary(&scan_id, tx);
         Ok(Reply::Imported { roll, scan: scan_id })
@@ -827,6 +905,15 @@ impl Core {
         if self.rolls[i].pick.is_none() {
             let first = self.docs[&scan].variants[0].meta.id.clone();
             self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: first });
+        }
+        // Its previews are made at import too (§9.4); a variant never
+        // analysed is analysed now.
+        let ids: Vec<(VariantId, bool)> = self.docs[&scan].variants.iter().map(|v| (v.meta.id.clone(), v.base.rgb.is_none() || v.levels.roll.is_none())).collect();
+        for (variant, unanalysed) in ids {
+            if unanalysed {
+                tx.analyse(&scan, &variant);
+            }
+            self.render_all(&scan, &variant, tx);
         }
         tx.roll(&roll);
         Ok(Reply::Imported { roll, scan })
@@ -883,6 +970,12 @@ impl Core {
             if let Some(doc) = self.doc(&doc) {
                 tx.effects.push(Effect::Write { doc: Box::new(doc) });
             }
+        }
+        for (scan, variant) in std::mem::take(&mut tx.analyses) {
+            tx.effects.extend(self.analyse_effect(&scan, &variant));
+        }
+        for ((scan, variant), frames) in std::mem::take(&mut tx.renders) {
+            tx.effects.extend(self.render_effect(&scan, &variant, &frames));
         }
     }
 

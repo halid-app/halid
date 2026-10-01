@@ -24,6 +24,16 @@ exposure: number,
  */
 temp: number, tint: number, saturation: number, look: Look, };
 
+/**
+ * A frame to analyse: its file, and what decides its part in the roll's
+ * statistics.
+ */
+export type AnalyseFrame = { frame: FrameId, file: string, geometry: Geometry, 
+/**
+ * Skipped frames are left out of the base and the roll levels (FR-LAB-08).
+ */
+skipped: boolean, };
+
 export type BaseMode = "auto" | "manual";
 
 export type BaseSettings = { mode: BaseMode, 
@@ -78,7 +88,7 @@ export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "typ
 /**
  * A side effect for the shell to carry out.
  */
-export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, } | { "type": "render", scan: ScanId, variant: VariantId, frames: Array<FrameRev>, };
+export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, };
 
 export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
 
@@ -92,7 +102,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, };
 
 /**
  * The film a format is shot on.
@@ -205,8 +215,6 @@ levels: Levels | null, geometry: Geometry, adjust: Adjust, };
  * index, zero-padded to 3 digits (`f012`).
  */
 export type FrameId = string;
-
-export type FrameRev = { frame: FrameId, rev: number, };
 
 export type FrameState = "auto" | "corrected" | "accepted" | "skipped";
 
@@ -407,6 +415,20 @@ export type Process = "c41" | "bw" | "e6" | "ecn2";
 export type RemoveTarget = { "type": "roll", roll: RollId, } | { "type": "scan", scan: ScanId, };
 
 /**
+ * A frame to render, at its revision, with its settings.
+ */
+export type RenderFrame = { frame: FrameId, 
+/**
+ * Frame number in file order, from 1.
+ */
+index: number, file: string, rev: number, edit: FrameEdit, 
+/**
+ * Its rendered look ([`VariantLook::digest`]): what names its cached
+ * thumbnail.
+ */
+look: string, };
+
+/**
  * What a render found in a frame, computed in Rust on a subsample (§9.4):
  * the histogram, the exposure verdict's inputs and the clipping.
  */
@@ -583,6 +605,15 @@ export type ShotDates = { start?: IsoDate, end?: IsoDate, };
 export type Sort = "shot" | "scan" | "stock" | "name";
 
 /**
+ * The files a scan's frames are rendered from.
+ */
+export type Source = { folder: string, 
+/**
+ * The scan setup's flat-field frame, if it has one.
+ */
+flat: string | null, };
+
+/**
  * Status is one switch in the filter bar, but three separate questions: an
  * offline roll is also in progress or done.
  */
@@ -629,6 +660,13 @@ frames: { [key in FrameId]: FrameEdit }, };
  */
 export type VariantId = string;
 
+/**
+ * A variant's settings that apply to every frame: its film type, base and
+ * levels. With a frame's own settings, they are everything its render
+ * depends on (besides the source files and the preferences).
+ */
+export type VariantLook = { filmType: FilmType, base: BaseSettings, levels: LevelsSettings, };
+
 export type VariantMeta = { id: VariantId, name: string, 
 /**
  * Set from the stock's process at import, changeable per variant
@@ -643,7 +681,12 @@ export type VariantSummary = { id: VariantId, name: string, filmType: FilmType,
  * Each frame's state, in frame order: the library and roll page show
  * them on strips of rolls that aren't open.
  */
-states: Array<FrameState>, };
+states: Array<FrameState>, 
+/**
+ * Each frame's rendered look ([`VariantLook::digest`]), in frame
+ * order: what names its cached thumbnail, offline too (FR-LIB-11).
+ */
+looks: Array<string>, };
 
 /**
  * A variant's own settings, without its frames.
