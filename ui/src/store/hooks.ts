@@ -1,7 +1,8 @@
 // Derived-state hooks. Zustand selectors must return stable references, so
 // anything computed (lists, counts) is memoised from the raw slices here.
 import { useMemo } from 'react';
-import { libraryList, pickFrames, variantAt } from '../domain/rolls';
+import { libraryList } from '../domain/library';
+import { pickFrames, variantAt } from '../domain/rolls';
 import { curFrames, curRoll, useApp } from './app';
 
 export const useCurRoll = () => useApp(curRoll);

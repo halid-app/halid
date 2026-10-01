@@ -76,15 +76,5 @@ export type Screen = 'library' | 'roll' | 'import' | 'scan' | 'detail';
 export type Surround = 'black' | 'dark' | 'mid';
 export type ReviewMode = 'grid' | 'strip' | 'single';
 export type LibView = 'strips' | 'sleeve';
-export type SortKey = 'shot' | 'scan' | 'stock' | 'name';
-
-export interface Filters {
-  process?: 'C-41' | 'B&W';
-  format?: '35mm' | '120';
-  status?: 'progress' | 'done' | 'offline';
-  camera?: string;
-  year?: string;
-}
-
 export const DETAIL_TABS = ['Lab', 'Film', 'Base', 'Levels', 'Tone', 'Color', 'Lens', 'Crop', 'Export'] as const;
 export type DetailTab = (typeof DETAIL_TABS)[number];
