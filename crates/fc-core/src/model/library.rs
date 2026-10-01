@@ -16,6 +16,7 @@ use super::FilmType;
 /// changes while a scan is offline, it is written back to the scan's
 /// `scan.json` when the folder returns (§9.6).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RollEntry {
     #[serde(flatten)]
     pub meta: RollMeta,
@@ -27,6 +28,7 @@ pub struct RollEntry {
 
 /// A scan of a roll: where its folder was last seen, and what it held then.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ScanEntry {
     pub id: ScanId,
     pub path: PathBuf,
@@ -35,10 +37,12 @@ pub struct ScanEntry {
     /// (FR-LIB-11). The folder stays the source of truth: the summary is
     /// rebuilt whenever its files are read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub summary: Option<ScanSummary>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ScanSummary {
     pub scan_date: Option<Date>,
@@ -48,6 +52,7 @@ pub struct ScanSummary {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantSummary {
     pub id: VariantId,

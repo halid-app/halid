@@ -1,0 +1,487 @@
+//! The contract between the UI and the backend (SPEC §9.3): the commands the
+//! UI sends, the replies and errors it gets back, and the events that carry
+//! every change of state to it. The TypeScript types in
+//! `ui/src/backend/contract.gen.ts` are generated from these.
+//!
+//! * A command returns a [`Response`]: the sequence number of the change it
+//!   made, and a [`Reply`] or a [`CommandError`].
+//! * State reaches the UI only as [`Batch`]es of [`Event`]s, one batch per
+//!   input, in order. A command's `await` resolves once the UI has applied
+//!   the batch with its sequence number.
+//! * [`Effect`]s are the side effects the shell carries out: saving
+//!   documents, analysing and rendering frames.
+
+use std::path::PathBuf;
+
+use fc_core::model::{
+    BaseSettings, CatalogStock, Date, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan,
+    ScanFile, ScanId, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantMeta,
+};
+use fc_core::LabControl;
+use serde::{Deserialize, Serialize};
+
+use crate::query::{LibraryQuery, LibraryView};
+
+#[cfg(feature = "ts")]
+use ts_rs::TS;
+
+/// What the UI asks for (SPEC §9.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Command {
+    /// The whole state again, as one batch: at start-up, or to resync after
+    /// a missed batch.
+    Snapshot,
+    /// The film formats and the stock catalog (FR-LIB-03, FR-LIB-04).
+    GetCatalog,
+    /// Filter, sort and search the library (FR-LIB-09, -10). The result
+    /// arrives as [`Event::LibraryView`], and again whenever the library
+    /// changes.
+    SetLibraryQuery { query: LibraryQuery },
+    /// The default name for a new roll (FR-LIB-06), with the same-day suffix
+    /// and order.
+    SuggestRollName { stock: Option<Stock>, shot: ShotDates },
+    UpdateRollMeta { roll: RollId, patch: RollPatch },
+    /// List a folder before importing it. Handled by the shell (file I/O).
+    ScanFolder { path: PathBuf },
+    /// Import a folder as a new roll or a new scan of an existing roll
+    /// (FR-IMP-01, FR-VER-01). Handled by the shell, which lists the folder
+    /// and passes the import on as [`Fact::Import`].
+    ImportScan { path: PathBuf, target: ImportTarget, scan_setup_id: Option<String>, scan_date: Option<Date> },
+    /// A new variant: a duplicate of another, or from auto (FR-VER-02).
+    CreateVariant { scan: ScanId, from: VariantSource, name: Option<String> },
+    RenameVariant { scan: ScanId, variant: VariantId, name: String },
+    /// Delete a variant (not a scan's last one). Undone by [`Command::LibraryUndo`].
+    DeleteVariant { scan: ScanId, variant: VariantId },
+    SetPick { roll: RollId, pick: Pick },
+    /// Remove a roll or a scan from the library. Files are never deleted
+    /// (FR-LIB-02).
+    RemoveFromLibrary { target: RemoveTarget },
+    /// Undo or redo the last deleted variant (the roll page's Ctrl Z).
+    LibraryUndo,
+    LibraryRedo,
+    /// Open a scan's variant in Review and Edit. A full snapshot arrives as
+    /// [`Event::ScanOpened`].
+    OpenScan { scan: ScanId, variant: VariantId },
+    CloseScan,
+    /// A Lab-mode action on a frame of the open scan (§5.3).
+    ApplyAction { frame: FrameId, action: Action },
+    /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
+    /// several frames at once is undone on all of them.
+    Undo { frame: FrameId },
+    Redo { frame: FrameId },
+    /// The frame the UI shows as active, saved so reopening returns to it
+    /// (FR-DATA-04). The UI owns the cursor; this only writes it through.
+    SetActiveFrame { frame: FrameId },
+}
+
+/// The facts the shell reports: results of file I/O and background work.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Fact {
+    /// A scan's files, read from its folder.
+    ScanLoaded { scan: ScanId, file: ScanFile, variants: Vec<Variant> },
+    /// A scan's folder is missing or unreadable (FR-LIB-11).
+    ScanUnavailable { scan: ScanId },
+    /// A folder to import, listed by the shell.
+    Import { path: PathBuf, files: Vec<String>, target: ImportTarget, scan_setup_id: Option<String>, scan_date: Option<Date> },
+}
+
+/// One input to the core: a command, or a fact from the shell.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "kind", content = "input", rename_all = "camelCase")]
+pub enum Input {
+    Command(Command),
+    Fact(Fact),
+}
+
+/// A Lab-mode action (§5.3). The step sizes and the ×4 multiplier come from
+/// the preferences; the UI never computes a correction itself (§9.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Action {
+    /// D, C, M, Y or K up or down a step; `coarse` (Shift) gives ×4.
+    Step { control: LabControl, direction: Direction, coarse: bool },
+    /// Accept, from any state; a skipped frame is unskipped (FR-LAB-06).
+    Accept,
+    /// Accepted ↔ open; a skipped frame unskips.
+    ToggleAccept,
+    /// Skip, or unskip back to its open state (FR-LAB-08).
+    ToggleSkip,
+    /// The previous frame's steps (FR-LAB-09).
+    CopyPrevious,
+    /// Steps back to auto (FR-LAB-10).
+    Reset,
+    /// Accept every frame of the frame's strip that isn't skipped (FR-LAB-14).
+    AcceptStrip,
+    /// The frame's steps on every other frame that isn't accepted or skipped
+    /// (FR-LAB-09).
+    ApplyToRemaining,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Direction {
+    Increase,
+    Decrease,
+}
+
+/// The fields of a roll's metadata to change. A field left out stays as it
+/// is; for `stock` and `seq`, `null` clears it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct RollPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub stock: Option<Option<Stock>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub format: Option<Format>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub shot: Option<ShotDates>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub seq: Option<Option<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub camera: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub lens: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub notes: Option<String>,
+}
+
+/// A field that is present, `null` included: `Some(None)`. Serde would
+/// otherwise read a present `null` as a missing field.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ImportTarget {
+    /// A new roll with this metadata. Its ID is assigned on import, so the
+    /// `id` given here is ignored.
+    NewRoll { meta: RollMeta },
+    /// Another scan of an existing roll (FR-VER-01).
+    ExistingRoll { roll: RollId },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum VariantSource {
+    /// A copy of another variant of the same scan.
+    Duplicate { variant: VariantId },
+    /// Every frame at auto.
+    Auto,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum RemoveTarget {
+    Roll { roll: RollId },
+    Scan { scan: ScanId },
+}
+
+/// The answer to one input.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Response {
+    /// The batch this input produced; the UI has caught up once it applied it.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: u64,
+    pub outcome: Outcome,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "status", content = "value", rename_all = "camelCase")]
+pub enum Outcome {
+    Ok(Reply),
+    Error(CommandError),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Reply {
+    Done,
+    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock> },
+    RollName {
+        name: String,
+        /// Its order among the rolls shot that day, when there are others.
+        seq: Option<u32>,
+    },
+    Folder { path: PathBuf, files: Vec<String> },
+    Imported { roll: RollId, scan: ScanId },
+    VariantCreated { variant: VariantId },
+    /// A library undo or redo restored or deleted this variant again.
+    VariantRestored { scan: ScanId, variant: VariantId },
+    VariantDeleted { scan: ScanId, variant: VariantId },
+    /// An undo or redo with nothing to undo or redo.
+    Nothing,
+    /// How many frames an action, undo or redo changed.
+    Changed { frames: u32 },
+}
+
+/// Why a command was refused. The UI words the message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CommandError {
+    #[error("no such {what:?}: {id}")]
+    NotFound { what: Thing, id: String },
+    /// The scan's folder is offline: frames can't be edited (FR-LIB-11).
+    #[error("scan {scan} is offline")]
+    Offline { scan: ScanId },
+    /// No scan is open.
+    #[error("no scan is open")]
+    NoOpenScan,
+    /// C, M and Y do nothing on B&W (FR-LAB-13).
+    #[error("{control:?} is inactive on B&W")]
+    Inactive { control: LabControl },
+    /// A scan keeps at least one variant.
+    #[error("a scan keeps at least one variant")]
+    LastVariant,
+    #[error("a name can't be empty")]
+    EmptyName,
+    /// A folder to import holds no RAW files.
+    #[error("the folder holds no RAW files")]
+    EmptyFolder,
+    /// The scan's files aren't loaded: the shell loads [`crate::Core::needs`]
+    /// first.
+    #[error("scan {scan} isn't loaded")]
+    NotLoaded { scan: ScanId },
+    /// A command the shell handles, sent to the core.
+    #[error("the shell handles {command}")]
+    ShellCommand { command: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Thing {
+    Roll,
+    Scan,
+    Variant,
+    Frame,
+}
+
+/// Every event an input produced, applied by the UI as one change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Batch {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: u64,
+    pub events: Vec<Event>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Event {
+    /// The whole library: every roll, which scans are offline, and the custom
+    /// stocks.
+    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock> },
+    /// These rolls changed (`library_updated`).
+    RollsChanged { rolls: Vec<RollEntry> },
+    RollsRemoved { rolls: Vec<RollId> },
+    /// A scan went offline or came back (`scan_offline` / `scan_online`).
+    ScanStatus { scan: ScanId, offline: bool },
+    CustomStocks { stocks: Vec<Stock> },
+    /// The library query's result.
+    LibraryView { view: LibraryView },
+    /// A scan was opened: its full state.
+    ScanOpened { snapshot: ScanSnapshot },
+    ScanClosed,
+    /// These frames of the open scan changed (`frame_updated`).
+    FramesChanged { frames: Vec<FrameView> },
+    /// The open variant's own settings changed.
+    VariantChanged { variant: VariantView },
+}
+
+/// The open scan, whole.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScanSnapshot {
+    pub roll: RollId,
+    pub scan: Scan,
+    pub variant: VariantView,
+    /// In frame order.
+    pub frames: Vec<FrameView>,
+    /// Frames per strip, from the roll's format (§5.1).
+    pub frames_per_strip: u32,
+    pub offline: bool,
+}
+
+/// A variant's own settings, without its frames.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct VariantView {
+    pub scan: ScanId,
+    pub meta: VariantMeta,
+    pub base: BaseSettings,
+    pub levels: LevelsSettings,
+    pub strip: StripState,
+}
+
+impl VariantView {
+    pub fn of(scan: &ScanId, v: &Variant) -> Self {
+        Self { scan: scan.clone(), meta: v.meta.clone(), base: v.base, levels: v.levels, strip: v.strip }
+    }
+}
+
+/// One frame of the open scan, as the UI shows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FrameView {
+    pub id: FrameId,
+    /// Frame number in file order, from 1.
+    pub index: u32,
+    pub file: String,
+    pub edit: FrameEdit,
+    /// Bumped on every change, so previews and memoised tiles know when to
+    /// update (§9.4).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub rev: u64,
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+/// A film format and what follows from it (FR-LIB-04, §5.1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormatInfo {
+    pub format: Format,
+    pub frames_per_strip: u32,
+    pub film_size: Option<FilmSize>,
+    /// Width over height of a frame as it lies in a horizontal strip.
+    pub aspect: Option<f32>,
+    pub sprockets: bool,
+}
+
+impl FormatInfo {
+    pub fn of(format: Format) -> Self {
+        Self { format, frames_per_strip: format.frames_per_strip(), film_size: format.film_size(), aspect: format.aspect(), sprockets: format.has_sprockets() }
+    }
+}
+
+/// Which document a [`Doc`] is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DocRef {
+    Library,
+    CustomStocks,
+    Scan { scan: ScanId },
+    Variant { scan: ScanId, variant: VariantId },
+}
+
+/// A document to save, with its content at the time of the change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Doc {
+    /// `library.json` (FR-LIB-02).
+    Library { file: LibraryFile },
+    /// The config directory's `stocks.json` (FR-LIB-03).
+    CustomStocks { file: StocksFile },
+    /// `<folder>/.filmconv/scan.json`.
+    Scan { folder: PathBuf, file: ScanFile },
+    /// `<folder>/.filmconv/variants/<id>.json`.
+    Variant { folder: PathBuf, scan: ScanId, variant: Variant },
+}
+
+impl Doc {
+    pub fn key(&self) -> DocRef {
+        match self {
+            Doc::Library { .. } => DocRef::Library,
+            Doc::CustomStocks { .. } => DocRef::CustomStocks,
+            Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },
+            Doc::Variant { scan, variant, .. } => DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() },
+        }
+    }
+}
+
+/// A side effect for the shell to carry out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Effect {
+    /// Save a document. The shell debounces (FR-DATA-03): a later write or
+    /// delete of the same document replaces a pending one.
+    Write { doc: Box<Doc> },
+    /// Delete a variant's file (FR-VER-02). Removing a roll or a scan from
+    /// the library never deletes files (FR-LIB-02).
+    DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },
+    /// Work out a variant's film base and roll levels from its frames: after
+    /// import, a new variant, a new film type, or a change of which frames
+    /// are skipped (FR-LVL-06).
+    Analyse { scan: ScanId, variant: VariantId },
+    /// Render these frames of a variant at these revisions (§9.4).
+    Render { scan: ScanId, variant: VariantId, frames: Vec<FrameRev> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FrameRev {
+    pub frame: FrameId,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub rev: u64,
+}
+
+/// What one input produced.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Output {
+    pub response: Response,
+    pub batch: Batch,
+    pub effects: Vec<Effect>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_patch_tells_left_out_from_cleared() {
+        let p: RollPatch = serde_json::from_str(r#"{"notes": "x"}"#).unwrap();
+        assert_eq!((p.stock, p.seq, p.notes.as_deref()), (None, None, Some("x")));
+        let p: RollPatch = serde_json::from_str(r#"{"stock": null, "seq": null}"#).unwrap();
+        assert_eq!((p.stock, p.seq), (Some(None), Some(None)), "null clears");
+        let p: RollPatch = serde_json::from_str(r#"{"seq": 2}"#).unwrap();
+        assert_eq!(p.seq, Some(Some(2)));
+        assert_eq!(serde_json::to_string(&RollPatch { seq: Some(None), ..Default::default() }).unwrap(), r#"{"seq":null}"#);
+    }
+
+    #[test]
+    fn commands_have_a_stable_shape() {
+        let c = Command::ApplyAction { frame: FrameId::for_index(12), action: Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: true } };
+        let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();
+        assert_eq!(json, r#"{"kind":"command","input":{"type":"applyAction","frame":"f012","action":{"type":"step","control":"d","direction":"increase","coarse":true}}}"#);
+        assert_eq!(serde_json::from_str::<Input>(&json).unwrap(), Input::Command(c));
+    }
+}

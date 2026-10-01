@@ -37,6 +37,7 @@ pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
 pub use variant::{Adjust, BaseMode, BaseSettings, FrameEdit, LevelsMode, LevelsSettings, Look, StateCounts, StripState, Variant, VariantMeta};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum FilmType {
     #[default]
@@ -56,6 +57,7 @@ impl std::str::FromStr for FilmType {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum FrameState {
     #[default]
