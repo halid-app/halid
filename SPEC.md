@@ -569,7 +569,7 @@ film-converter/
 │   ├── fc-raw/      # RAW decode + demosaic (rawler primary; LibRaw via FFI as fallback)
 │   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, scan/variant/library files + migrations
 │   ├── fc-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
-│   ├── fc-engine/   # the shell around fc-state: its thread, the files, autosave, folder listing and import
+│   ├── fc-engine/   # the shell around fc-state: its thread, the files, autosave, folder listing and import, previews
 │   ├── fc-wasm/     # fc-state compiled to WebAssembly, for the UI's mock backend
 │   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
 ├── app/             # Tauri shell: commands, events, preview protocol, job queue
@@ -579,7 +579,7 @@ film-converter/
 ### 9.3 State and IPC
 
 - **The Rust side holds the source of truth.** `fc-state` holds the library, the loaded scans, the open scan and the undo histories, and every rule that changes them.
-  - It is pure. It takes one input at a time: a command from the UI, or a fact from the shell, such as a scan's files having been read or a folder listed.
+  - It is pure. It takes one input at a time: a command from the UI, or a fact from the shell, such as a scan's files having been read, a folder listed, a variant analysed or a frame rendered.
   - For each input it returns a reply, a batch of events and the side effects to carry out.
   - `fc-engine`, the shell, does the I/O. The UI renders from the events.
   - The browser build runs the same `fc-state`, compiled to WebAssembly, on mock data.
@@ -618,7 +618,11 @@ film-converter/
   - `variant_updated`: the open variant's own settings
   - `frame_rendered`, `roll_stats_updated`, `import_progress`, `export_progress`
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
-- **Side effects:** save a document, with its content (the shell debounces, FR-DATA-03); delete a variant's file; analyse a variant (its base and roll levels); render frames (§9.4).
+- **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
+  - Save a document, with its content (the shell debounces, FR-DATA-03).
+  - Delete a variant's file.
+  - Analyse a variant: its folder and flat-field, its look, and each frame's file, crop and whether it is skipped. The shell reports the film base and the roll levels back (FR-CONV-02), and the core renders every frame again if they changed.
+  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The shell reports each render's statistics back, and the core drops a report older than the frame's revision.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
 ### 9.4 Previews
@@ -626,13 +630,33 @@ film-converter/
 - **Proxies:**
   - Frames in Review ("tiles"), and Edit's first render after a correction, use a proxy about **1024 px** on the long edge.
   - The detail view uses one about **2560 px** on the long edge.
-  - The library and the roll navigator use **thumbnails** of about 256 px, rendered per variant. They are kept for offline scans (FR-LIB-11).
-  - All of them are generated at import and cached on disk in the OS cache directory, not in the scan folder.
+  - Both are the frame's stage 1–2 output (decoded, flat-field corrected, in the working space), box-downsampled by a whole number and stored as half floats. Their error is far below a visible difference, and a frame renders the same from memory as from disk.
+  - The library and the roll navigator use **thumbnails** of about 256 px, rendered per variant. A thumbnail is named by a digest of the frame's look: its settings and the variant's base, levels and film type, and the flat-field. A changed look is a new file, so the webview can cache thumbnails forever. They are kept for offline scans (FR-LIB-11).
+  - Proxies are made when a frame is first analysed or rendered, at import, and tiles and thumbnails are rendered then too. All of it is cached on disk in the OS cache directory, not in the scan folder:
+
+    ```
+    proxies/<key>/tile.fcpx, detail.fcpx   the two proxies
+    proxies/<key>/meta.json                what rendering needs from the RAW, and its film base sample
+    thumbs/<scan>/<frame>/<look>.jpg       the thumbnails
+    ```
+
+    A proxy's key is a digest of its RAW file (path, size and modification time) and its flat-field, so a changed file or flat makes new proxies.
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
 - **A correction keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on that frame only: at tile size first, then at detail size for Edit. Targets: under 50 ms for the tile (NFR-PERF-01), under 100 ms for the detail (NFR-PERF-02).
-- **Coalescing:** each frame has a render revision number. The render worker drops stale jobs, so holding a key never builds a backlog.
-- **Transport:** a Tauri custom URI scheme, `fc://preview/{frame}?size=tile|detail&rev=n`, which Windows serves as `http://fc.localhost/…`. Tiles are sent as quality-90 sRGB JPEGs. The `rev` parameter busts the webview cache.
-- **Prefetch:** when you accept frames or move between strips, the next strip's tiles and density caches are warmed up in the background.
+- **Coalescing:** each frame has a render revision number. A frame has at most one render waiting; a newer revision replaces it, so holding a key never builds a backlog. An analysis goes ahead of the renders.
+- **Statistics:** each tile render reports, from every second pixel of its encoded output: a histogram per channel in 64 bins, the share of pixels clipped at black and at white (a channel at 0 or 1), and the mean luminance relative to middle grey, in EV. They drive the clipping warnings and the histogram.
+- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space.
+
+  ```
+  fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=1]
+  fc://localhost/thumb/{scan}/{frame}/{look}
+  fc://localhost/embedded/{scan}/{frame}
+  ```
+
+  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and `before=1` (the auto result, `\`), are rendered on request.
+  - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
+  - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03).
+- **Prefetch:** when you accept frames or move between strips, the next strip's tiles and density caches are warmed up in the background. Edit loads the next frame's detail preview.
 
 #### GPU preview mode (FR-VIEW-05)
 
