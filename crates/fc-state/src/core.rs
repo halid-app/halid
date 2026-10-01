@@ -1,0 +1,824 @@
+//! The core: all of the app's state, and the one function that changes it.
+//!
+//! [`Core::handle`] takes an [`Input`] and returns an [`Output`]: the
+//! response, the batch of events for the UI, and the effects for the shell.
+//! It does no I/O. Commands validate before they change anything, so a
+//! refused command leaves the state as it was.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+
+use fc_core::model::{
+    FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSummary, Stock,
+    StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
+};
+use fc_core::LabConfig;
+use serde::{Deserialize, Serialize};
+
+use crate::actions::{self, Context};
+use crate::contract::*;
+use crate::history::History;
+use crate::names;
+use crate::query::{self, LibraryQuery, LibraryView};
+
+/// The user's preferences that change what actions do (FR-LAB-04, -05).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct Preferences {
+    pub lab: LabConfig,
+}
+
+/// What the core starts from: the files the shell read at start-up.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct Init {
+    pub library: LibraryFile,
+    pub custom_stocks: Vec<Stock>,
+    pub preferences: Preferences,
+}
+
+/// A loaded scan folder: `scan.json` and its variants, in display order.
+#[derive(Clone, Debug)]
+struct ScanDocs {
+    file: ScanFile,
+    variants: Vec<Variant>,
+}
+
+/// A deleted variant, kept so the roll page's undo can bring it back.
+#[derive(Clone, Debug)]
+struct Deleted {
+    scan: ScanId,
+    position: usize,
+    variant: Variant,
+    /// The roll's pick before the delete.
+    pick: Option<Pick>,
+}
+
+/// What one input changed, collected until [`Core::finish`].
+#[derive(Default)]
+struct Tx {
+    events: Vec<Event>,
+    effects: Vec<Effect>,
+    dirty: BTreeSet<DocRef>,
+    deleted: Vec<(PathBuf, ScanId, VariantId)>,
+    rolls: BTreeSet<RollId>,
+    removed: Vec<RollId>,
+    view: bool,
+}
+
+impl Tx {
+    fn roll(&mut self, roll: &RollId) {
+        self.rolls.insert(roll.clone());
+        self.dirty.insert(DocRef::Library);
+    }
+}
+
+pub struct Core {
+    rolls: Vec<RollEntry>,
+    docs: HashMap<ScanId, ScanDocs>,
+    offline: BTreeSet<ScanId>,
+    custom_stocks: Vec<Stock>,
+    prefs: Preferences,
+    query: LibraryQuery,
+    last_view: Option<LibraryView>,
+    open: Option<(ScanId, VariantId)>,
+    histories: HashMap<(ScanId, VariantId), History>,
+    deleted: (Vec<Deleted>, Vec<Deleted>),
+    revs: HashMap<(ScanId, VariantId, FrameId), u64>,
+    next_rev: u64,
+    seq: u64,
+    ids: Box<dyn IdSource + Send>,
+}
+
+type Result<T> = std::result::Result<T, CommandError>;
+
+fn not_found(what: Thing, id: impl ToString) -> CommandError {
+    CommandError::NotFound { what, id: id.to_string() }
+}
+
+impl Core {
+    pub fn new(init: Init, ids: Box<dyn IdSource + Send>) -> Self {
+        Self {
+            rolls: init.library.rolls,
+            docs: HashMap::new(),
+            offline: BTreeSet::new(),
+            custom_stocks: init.custom_stocks,
+            prefs: init.preferences,
+            query: LibraryQuery::default(),
+            last_view: None,
+            open: None,
+            histories: HashMap::new(),
+            deleted: (Vec::new(), Vec::new()),
+            revs: HashMap::new(),
+            next_rev: 0,
+            seq: 0,
+            ids,
+        }
+    }
+
+    /// The scans a command needs loaded, with their folders: the shell reads
+    /// them and reports [`Fact::ScanLoaded`] (or [`Fact::ScanUnavailable`])
+    /// before it passes the command on.
+    pub fn needs(&self, command: &Command) -> Vec<(ScanId, PathBuf)> {
+        let scan = match command {
+            Command::OpenScan { scan, .. }
+            | Command::CreateVariant { scan, .. }
+            | Command::RenameVariant { scan, .. }
+            | Command::DeleteVariant { scan, .. } => scan,
+            _ => return Vec::new(),
+        };
+        if self.docs.contains_key(scan) {
+            return Vec::new();
+        }
+        self.scan_entry(scan).map(|(_, e)| vec![(scan.clone(), e.path.clone())]).unwrap_or_default()
+    }
+
+    pub fn handle(&mut self, input: Input) -> Output {
+        self.seq += 1;
+        let mut tx = Tx::default();
+        let outcome = match input {
+            Input::Command(c) => self.command(c, &mut tx),
+            Input::Fact(f) => self.fact(f, &mut tx),
+        };
+        let outcome = match outcome {
+            Ok(reply) => Outcome::Ok(reply),
+            Err(e) => Outcome::Error(e),
+        };
+        self.finish(&mut tx);
+        Output { response: Response { seq: self.seq, outcome }, batch: Batch { seq: self.seq, events: tx.events }, effects: tx.effects }
+    }
+
+    // ---- lookups ------------------------------------------------------------
+
+    fn roll_index(&self, roll: &RollId) -> Result<usize> {
+        self.rolls.iter().position(|r| &r.meta.id == roll).ok_or_else(|| not_found(Thing::Roll, roll))
+    }
+
+    fn scan_entry(&self, scan: &ScanId) -> Option<(&RollEntry, &ScanEntry)> {
+        self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == scan).map(|s| (r, s)))
+    }
+
+    fn roll_of(&self, scan: &ScanId) -> Result<RollId> {
+        self.scan_entry(scan).map(|(r, _)| r.meta.id.clone()).ok_or_else(|| not_found(Thing::Scan, scan))
+    }
+
+    fn docs(&self, scan: &ScanId) -> Result<&ScanDocs> {
+        self.scan_entry(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
+        self.docs.get(scan).ok_or_else(|| CommandError::NotLoaded { scan: scan.clone() })
+    }
+
+    fn folder(&self, scan: &ScanId) -> Option<PathBuf> {
+        self.scan_entry(scan).map(|(_, e)| e.path.clone())
+    }
+
+    fn open_docs(&self) -> Result<(&ScanId, &VariantId, &ScanDocs)> {
+        let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
+        Ok((scan, variant, self.docs.get(scan).ok_or(CommandError::NoOpenScan)?))
+    }
+
+    // ---- commands -----------------------------------------------------------
+
+    fn command(&mut self, command: Command, tx: &mut Tx) -> Result<Reply> {
+        match command {
+            Command::Snapshot => {
+                self.snapshot(tx);
+                Ok(Reply::Done)
+            }
+            Command::GetCatalog => Ok(Reply::Catalog {
+                formats: fc_core::model::Format::NAMED.into_iter().map(FormatInfo::of).collect(),
+                stocks: fc_core::model::stock::catalog().to_vec(),
+            }),
+            Command::SetLibraryQuery { query } => {
+                self.query = query;
+                tx.view = true;
+                Ok(Reply::Done)
+            }
+            Command::SuggestRollName { stock, shot } => {
+                let (name, seq) = names::suggest(stock.as_ref(), &shot, &self.rolls);
+                Ok(Reply::RollName { name, seq })
+            }
+            Command::UpdateRollMeta { roll, patch } => self.update_roll_meta(&roll, patch, tx),
+            Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
+            Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
+            Command::CreateVariant { scan, from, name } => self.create_variant(&scan, from, name, tx),
+            Command::RenameVariant { scan, variant, name } => self.rename_variant(&scan, &variant, &name, tx),
+            Command::DeleteVariant { scan, variant } => self.delete_variant(&scan, &variant, tx),
+            Command::SetPick { roll, pick } => {
+                let i = self.roll_index(&roll)?;
+                let exists = self.rolls[i].scans.iter().any(|s| s.id == pick.scan)
+                    && match self.docs.get(&pick.scan) {
+                        Some(d) => d.variants.iter().any(|v| v.meta.id == pick.variant),
+                        None => self.scan_entry(&pick.scan).and_then(|(_, e)| e.summary.as_ref()).is_some_and(|s| s.variants.iter().any(|v| v.id == pick.variant)),
+                    };
+                if !exists {
+                    return Err(not_found(Thing::Variant, &pick.variant));
+                }
+                self.rolls[i].pick = Some(pick);
+                tx.roll(&roll);
+                Ok(Reply::Done)
+            }
+            Command::RemoveFromLibrary { target } => self.remove(target, tx),
+            Command::LibraryUndo => self.library_undo(tx),
+            Command::LibraryRedo => self.library_redo(tx),
+            Command::OpenScan { scan, variant } => {
+                let docs = self.docs.get(&scan).ok_or_else(|| {
+                    if self.offline.contains(&scan) {
+                        CommandError::Offline { scan: scan.clone() }
+                    } else if self.scan_entry(&scan).is_some() {
+                        CommandError::NotLoaded { scan: scan.clone() }
+                    } else {
+                        not_found(Thing::Scan, &scan)
+                    }
+                })?;
+                if !docs.variants.iter().any(|v| v.meta.id == variant) {
+                    return Err(not_found(Thing::Variant, &variant));
+                }
+                self.open = Some((scan.clone(), variant.clone()));
+                let snapshot = self.scan_snapshot().expect("just opened");
+                let frames = snapshot.frames.iter().map(|f| FrameRev { frame: f.id.clone(), rev: f.rev }).collect();
+                tx.events.push(Event::ScanOpened { snapshot });
+                tx.effects.push(Effect::Render { scan, variant, frames });
+                Ok(Reply::Done)
+            }
+            Command::CloseScan => {
+                if self.open.take().is_some() {
+                    tx.events.push(Event::ScanClosed);
+                }
+                Ok(Reply::Done)
+            }
+            Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
+            Command::Undo { frame } => self.undo(&frame, true, tx),
+            Command::Redo { frame } => self.undo(&frame, false, tx),
+            Command::SetActiveFrame { frame } => {
+                let (scan, variant, docs) = self.open_docs()?;
+                let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;
+                let (scan, variant) = (scan.clone(), variant.clone());
+                let v = self.variant_mut(&scan, &variant).expect("open");
+                if v.strip.active_frame != index {
+                    v.strip.active_frame = index;
+                    tx.dirty.insert(DocRef::Variant { scan, variant });
+                }
+                Ok(Reply::Done)
+            }
+        }
+    }
+
+    fn snapshot(&mut self, tx: &mut Tx) {
+        tx.events.push(Event::Library { rolls: self.rolls.clone(), offline: self.offline.iter().cloned().collect(), custom_stocks: self.custom_stocks.clone() });
+        self.last_view = None;
+        tx.view = true;
+        if let Some(snapshot) = self.scan_snapshot() {
+            tx.events.push(Event::ScanOpened { snapshot });
+        }
+    }
+
+    fn update_roll_meta(&mut self, roll: &RollId, patch: RollPatch, tx: &mut Tx) -> Result<Reply> {
+        let i = self.roll_index(roll)?;
+        let mut meta = self.rolls[i].meta.clone();
+        if let Some(name) = patch.name {
+            let name = name.trim();
+            if name.is_empty() {
+                return Err(CommandError::EmptyName);
+            }
+            meta.name = name.to_owned();
+        }
+        if let Some(stock) = patch.stock {
+            meta.stock = stock;
+        }
+        if let Some(format) = patch.format {
+            meta.format = format;
+        }
+        if let Some(shot) = patch.shot {
+            meta.shot = fc_core::model::ShotDates::new(shot.start, shot.end);
+        }
+        if let Some(seq) = patch.seq {
+            meta.seq = seq;
+        }
+        for (field, value) in [(&mut meta.camera, patch.camera), (&mut meta.lens, patch.lens), (&mut meta.notes, patch.notes)] {
+            if let Some(v) = value {
+                *field = v;
+            }
+        }
+        if meta == self.rolls[i].meta {
+            return Ok(Reply::Done);
+        }
+        if let Some(stock) = &meta.stock {
+            self.remember_stock(stock, tx);
+        }
+        self.rolls[i].meta = meta;
+        tx.roll(roll);
+        let scans: Vec<ScanId> = self.rolls[i].scans.iter().map(|s| s.id.clone()).collect();
+        for scan in scans {
+            self.sync_roll_copy(&scan, tx);
+        }
+        Ok(Reply::Done)
+    }
+
+    /// Custom stocks are saved for reuse (FR-LIB-03).
+    fn remember_stock(&mut self, stock: &Stock, tx: &mut Tx) {
+        if stock.is_custom() && !self.custom_stocks.iter().any(|s| s.id == stock.id) {
+            self.custom_stocks.push(stock.clone());
+            tx.dirty.insert(DocRef::CustomStocks);
+            tx.events.push(Event::CustomStocks { stocks: self.custom_stocks.clone() });
+        }
+    }
+
+    /// Bring a loaded scan's copy of its roll's metadata up to the library's,
+    /// which wins (§9.6). A new stock moves variants that still had the old
+    /// stock's film type to the new one's (FR-IMP-05).
+    fn sync_roll_copy(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let Some((roll, _)) = self.scan_entry(scan) else { return };
+        let meta = roll.meta.clone();
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        if docs.file.roll == meta {
+            return;
+        }
+        let film = |m: &RollMeta| m.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
+        let (old, new) = (film(&docs.file.roll), film(&meta));
+        docs.file.roll = meta;
+        tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        if old == new {
+            return;
+        }
+        let mut moved = Vec::new();
+        for v in docs.variants.iter_mut().filter(|v| v.meta.film_type == old) {
+            v.meta.film_type = new;
+            moved.push(v.meta.id.clone());
+        }
+        for variant in moved {
+            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+            tx.effects.push(Effect::Analyse { scan: scan.clone(), variant: variant.clone() });
+            if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+                self.variant_changed(tx);
+                self.render_all(tx);
+            }
+        }
+        self.refresh_summary(scan, tx);
+    }
+
+    fn create_variant(&mut self, scan: &ScanId, from: VariantSource, name: Option<String>, tx: &mut Tx) -> Result<Reply> {
+        let docs = self.docs(scan)?;
+        let name = match name.map(|n| n.trim().to_owned()) {
+            Some(n) if n.is_empty() => return Err(CommandError::EmptyName),
+            Some(n) => n,
+            None => format!("variant {}", docs.variants.len() + 1),
+        };
+        let template = match &from {
+            VariantSource::Duplicate { variant } => docs.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?,
+            VariantSource::Auto => docs.variants.first().expect("a loaded scan has a variant"),
+        };
+        let template = template.clone();
+        let taken: BTreeSet<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+        let stock_film = docs.file.roll.stock.as_ref().map(|s| s.process.film_type());
+        let scan_frames = docs.file.scan.clone();
+        let id = loop {
+            let id = VariantId::generate(self.ids.as_mut());
+            if !taken.contains(&id) {
+                break id;
+            }
+        };
+        let meta = VariantMeta { id: id.clone(), name, film_type: template.meta.film_type };
+        let variant = match from {
+            VariantSource::Duplicate { .. } => Variant { meta, ..template },
+            VariantSource::Auto => {
+                // From auto: every frame at auto, on the scan's film base and
+                // levels until the analysis has run for it.
+                let mut v = Variant::new(meta, &scan_frames);
+                v.meta.film_type = stock_film.unwrap_or(template.meta.film_type);
+                v.base = template.base;
+                v.levels = template.levels;
+                tx.effects.push(Effect::Analyse { scan: scan.clone(), variant: id.clone() });
+                v
+            }
+        };
+        self.docs.get_mut(scan).expect("loaded").variants.push(variant);
+        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: id.clone() });
+        self.refresh_summary(scan, tx);
+        Ok(Reply::VariantCreated { variant: id })
+    }
+
+    fn rename_variant(&mut self, scan: &ScanId, variant: &VariantId, name: &str, tx: &mut Tx) -> Result<Reply> {
+        self.docs(scan)?;
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(CommandError::EmptyName);
+        }
+        let v = self.variant_mut(scan, variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        if v.meta.name == name {
+            return Ok(Reply::Done);
+        }
+        v.meta.name = name.to_owned();
+        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+            self.variant_changed(tx);
+        }
+        self.refresh_summary(scan, tx);
+        Ok(Reply::Done)
+    }
+
+    fn delete_variant(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) -> Result<Reply> {
+        let docs = self.docs(scan)?;
+        let position = docs.variants.iter().position(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        if docs.variants.len() == 1 {
+            return Err(CommandError::LastVariant);
+        }
+        let roll = self.roll_of(scan)?;
+        let deleted = self.remove_variant(&roll, scan, position, tx);
+        self.deleted.0.push(deleted);
+        self.deleted.1.clear();
+        Ok(Reply::Done)
+    }
+
+    /// Remove a variant; if it was the pick, the pick moves to its neighbour
+    /// (the one before it, else the one after).
+    fn remove_variant(&mut self, roll: &RollId, scan: &ScanId, position: usize, tx: &mut Tx) -> Deleted {
+        let docs = self.docs.get_mut(scan).expect("loaded");
+        let variant = docs.variants.remove(position);
+        let neighbour = docs.variants[position.saturating_sub(1).min(docs.variants.len() - 1)].meta.id.clone();
+        let i = self.roll_index(roll).expect("exists");
+        let pick = self.rolls[i].pick.clone();
+        if pick.as_ref() == Some(&Pick { scan: scan.clone(), variant: variant.meta.id.clone() }) {
+            self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: neighbour });
+        }
+        if self.open.as_ref() == Some(&(scan.clone(), variant.meta.id.clone())) {
+            self.open = None;
+            tx.events.push(Event::ScanClosed);
+        }
+        if let Some(folder) = self.folder(scan) {
+            tx.deleted.push((folder, scan.clone(), variant.meta.id.clone()));
+        }
+        tx.dirty.remove(&DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() });
+        tx.roll(roll);
+        self.refresh_summary(scan, tx);
+        Deleted { scan: scan.clone(), position, variant, pick }
+    }
+
+    fn library_undo(&mut self, tx: &mut Tx) -> Result<Reply> {
+        let Some(d) = self.deleted.0.pop() else { return Ok(Reply::Nothing) };
+        let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
+            // The scan has left the library or isn't loaded: nothing to restore into.
+            return Ok(Reply::Nothing);
+        };
+        let docs = self.docs.get_mut(&d.scan).expect("loaded");
+        let id = d.variant.meta.id.clone();
+        docs.variants.insert(d.position.min(docs.variants.len()), d.variant.clone());
+        let i = self.roll_index(&roll).expect("exists");
+        self.rolls[i].pick = d.pick.clone();
+        tx.dirty.insert(DocRef::Variant { scan: d.scan.clone(), variant: id.clone() });
+        tx.roll(&roll);
+        self.refresh_summary(&d.scan, tx);
+        let reply = Reply::VariantRestored { scan: d.scan.clone(), variant: id };
+        self.deleted.1.push(d);
+        Ok(reply)
+    }
+
+    fn library_redo(&mut self, tx: &mut Tx) -> Result<Reply> {
+        let Some(d) = self.deleted.1.pop() else { return Ok(Reply::Nothing) };
+        let Ok(roll) = self.roll_of(&d.scan) else { return Ok(Reply::Nothing) };
+        let Some(position) = self.docs.get(&d.scan).and_then(|docs| docs.variants.iter().position(|v| v.meta.id == d.variant.meta.id)) else {
+            return Ok(Reply::Nothing);
+        };
+        let deleted = self.remove_variant(&roll, &d.scan, position, tx);
+        let reply = Reply::VariantDeleted { scan: deleted.scan.clone(), variant: deleted.variant.meta.id.clone() };
+        self.deleted.0.push(deleted);
+        Ok(reply)
+    }
+
+    fn remove(&mut self, target: RemoveTarget, tx: &mut Tx) -> Result<Reply> {
+        let (roll, scans): (RollId, Vec<ScanId>) = match &target {
+            RemoveTarget::Roll { roll } => {
+                let i = self.roll_index(roll)?;
+                (roll.clone(), self.rolls[i].scans.iter().map(|s| s.id.clone()).collect())
+            }
+            RemoveTarget::Scan { scan } => (self.roll_of(scan)?, vec![scan.clone()]),
+        };
+        let i = self.roll_index(&roll)?;
+        self.rolls[i].scans.retain(|s| !scans.contains(&s.id));
+        if self.rolls[i].scans.is_empty() {
+            self.rolls.remove(i);
+            tx.removed.push(roll.clone());
+            tx.dirty.insert(DocRef::Library);
+        } else {
+            let entry = &mut self.rolls[i];
+            if entry.pick.as_ref().is_some_and(|p| scans.contains(&p.scan)) {
+                entry.pick = entry.scans.iter().find_map(|s| {
+                    let first = s.summary.as_ref()?.variants.first()?;
+                    Some(Pick { scan: s.id.clone(), variant: first.id.clone() })
+                });
+            }
+            tx.roll(&roll);
+        }
+        for scan in &scans {
+            self.docs.remove(scan);
+            self.offline.remove(scan);
+            self.histories.retain(|(s, _), _| s != scan);
+            self.deleted.0.retain(|d| &d.scan != scan);
+            self.deleted.1.retain(|d| &d.scan != scan);
+            if self.open.as_ref().is_some_and(|(s, _)| s == scan) {
+                self.open = None;
+                tx.events.push(Event::ScanClosed);
+            }
+        }
+        Ok(Reply::Done)
+    }
+
+    // ---- frames ---------------------------------------------------------------
+
+    fn apply_action(&mut self, frame: &FrameId, action: Action, tx: &mut Tx) -> Result<Reply> {
+        let (scan, variant, docs) = self.open_docs()?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+        let order: Vec<&FrameId> = docs.file.scan.frame_ids().collect();
+        let at = order.iter().position(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
+        let frames: Vec<&FrameEdit> = order.iter().map(|id| v.frame(id).expect("conformed")).collect();
+        let ctx = Context { film: v.meta.film_type, lab: self.prefs.lab, frames_per_strip: docs.file.roll.format.frames_per_strip() };
+        let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
+        let source = (frame.clone(), frames[at].clone());
+        let (scan, variant) = (scan.clone(), variant.clone());
+        let n = self.change_frames(&scan, &variant, changes, Some(source), tx);
+        Ok(Reply::Changed { frames: n })
+    }
+
+    fn undo(&mut self, frame: &FrameId, undo: bool, tx: &mut Tx) -> Result<Reply> {
+        let (scan, variant, docs) = self.open_docs()?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        if docs.file.scan.frames.iter().all(|f| &f.id != frame) {
+            return Err(not_found(Thing::Frame, frame));
+        }
+        let key = (scan.clone(), variant.clone());
+        let history = self.histories.entry(key.clone()).or_default();
+        let changes = if undo { history.undo(frame) } else { history.redo(frame) };
+        if changes.is_empty() {
+            return Ok(Reply::Nothing);
+        }
+        let n = self.change_frames(&key.0, &key.1, changes, None, tx);
+        Ok(Reply::Changed { frames: n })
+    }
+
+    /// Write new settings for frames of the open variant, and everything that
+    /// follows: the history, revisions, events, saving, rendering, and the
+    /// roll levels when skips changed. `record` is the frame an action was
+    /// made from, with its settings; undo and redo don't record.
+    fn change_frames(&mut self, scan: &ScanId, variant: &VariantId, changes: Vec<(FrameId, FrameEdit)>, record: Option<(FrameId, FrameEdit)>, tx: &mut Tx) -> u32 {
+        if changes.is_empty() {
+            return 0;
+        }
+        let v = self.variant_mut(scan, variant).expect("open");
+        let mut recorded = Vec::with_capacity(changes.len());
+        let mut skips_changed = false;
+        for (id, edit) in changes {
+            let slot = v.frame_mut(&id).expect("conformed");
+            skips_changed |= slot.is_skipped() != edit.is_skipped();
+            recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
+        }
+        if let Some((from, edit)) = &record {
+            self.histories.entry((scan.clone(), variant.clone())).or_default().record(Some((from, edit)), &recorded);
+        }
+        let mut views = Vec::new();
+        let mut renders = Vec::new();
+        for (id, _, _) in &recorded {
+            self.next_rev += 1;
+            self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
+            renders.push(FrameRev { frame: id.clone(), rev: self.next_rev });
+            views.push(self.frame_view(scan, variant, id).expect("exists"));
+        }
+        tx.events.push(Event::FramesChanged { frames: views });
+        tx.effects.push(Effect::Render { scan: scan.clone(), variant: variant.clone(), frames: renders });
+        if skips_changed {
+            tx.effects.push(Effect::Analyse { scan: scan.clone(), variant: variant.clone() });
+        }
+        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+        self.refresh_summary(scan, tx);
+        recorded.len() as u32
+    }
+
+    fn variant_mut(&mut self, scan: &ScanId, variant: &VariantId) -> Option<&mut Variant> {
+        self.docs.get_mut(scan)?.variants.iter_mut().find(|v| &v.meta.id == variant)
+    }
+
+    fn rev(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> u64 {
+        let next = &mut self.next_rev;
+        *self.revs.entry((scan.clone(), variant.clone(), frame.clone())).or_insert_with(|| {
+            *next += 1;
+            *next
+        })
+    }
+
+    fn frame_view(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<FrameView> {
+        let rev = self.rev(scan, variant, frame);
+        let history = self.histories.get(&(scan.clone(), variant.clone()));
+        let docs = self.docs.get(scan)?;
+        let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
+        let edit = docs.variants.iter().find(|v| &v.meta.id == variant)?.frame(frame)?.clone();
+        Some(FrameView {
+            id: f.id.clone(),
+            index: f.index,
+            file: f.file.clone(),
+            edit,
+            rev,
+            can_undo: history.is_some_and(|h| h.can_undo(frame)),
+            can_redo: history.is_some_and(|h| h.can_redo(frame)),
+        })
+    }
+
+    fn scan_snapshot(&mut self) -> Option<ScanSnapshot> {
+        let (scan, variant) = self.open.clone()?;
+        let ids: Vec<FrameId> = self.docs.get(&scan)?.file.scan.frame_ids().cloned().collect();
+        let frames = ids.iter().map(|id| self.frame_view(&scan, &variant, id)).collect::<Option<Vec<_>>>()?;
+        let docs = self.docs.get(&scan)?;
+        let v = docs.variants.iter().find(|v| v.meta.id == variant)?;
+        Some(ScanSnapshot {
+            roll: self.roll_of(&scan).ok()?,
+            scan: docs.file.scan.clone(),
+            variant: VariantView::of(&scan, v),
+            frames,
+            frames_per_strip: docs.file.roll.format.frames_per_strip(),
+            offline: self.offline.contains(&scan),
+        })
+    }
+
+    fn variant_changed(&self, tx: &mut Tx) {
+        let Some((scan, variant)) = &self.open else { return };
+        if let Some(v) = self.docs.get(scan).and_then(|d| d.variants.iter().find(|v| &v.meta.id == variant)) {
+            tx.events.push(Event::VariantChanged { variant: VariantView::of(scan, v) });
+        }
+    }
+
+    fn render_all(&mut self, tx: &mut Tx) {
+        let Some((scan, variant)) = self.open.clone() else { return };
+        let ids: Vec<FrameId> = self.docs.get(&scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
+        let frames = ids
+            .iter()
+            .map(|id| {
+                self.next_rev += 1;
+                self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
+                FrameRev { frame: id.clone(), rev: self.next_rev }
+            })
+            .collect();
+        tx.effects.push(Effect::Render { scan, variant, frames });
+    }
+
+    /// Rebuild a scan's cached summary in the library (§9.6).
+    fn refresh_summary(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let Some(docs) = self.docs.get(scan) else { return };
+        let summary = ScanSummary::of(&docs.file.scan, &docs.variants);
+        let Some(roll) = self.rolls.iter_mut().find(|r| r.scans.iter().any(|s| &s.id == scan)) else { return };
+        let entry = roll.scans.iter_mut().find(|s| &s.id == scan).expect("found above");
+        if entry.summary.as_ref() != Some(&summary) {
+            entry.summary = Some(summary);
+            let id = roll.meta.id.clone();
+            tx.roll(&id);
+        }
+    }
+
+    // ---- facts --------------------------------------------------------------
+
+    fn fact(&mut self, fact: Fact, tx: &mut Tx) -> Result<Reply> {
+        match fact {
+            Fact::ScanLoaded { scan, file, variants } => {
+                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                let mut variants = order_variants(variants, self.scan_entry(&scan).and_then(|(_, e)| e.summary.as_ref()));
+                if variants.is_empty() {
+                    let film = file.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
+                    variants.push(Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film }, &file.scan));
+                    tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: VariantId::first() });
+                }
+                for v in &mut variants {
+                    if v.conform(&file.scan) {
+                        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
+                    }
+                }
+                self.docs.insert(scan.clone(), ScanDocs { file, variants });
+                if self.offline.remove(&scan) {
+                    tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
+                    tx.view = true;
+                }
+                self.sync_roll_copy(&scan, tx);
+                self.refresh_summary(&scan, tx);
+                Ok(Reply::Done)
+            }
+            Fact::ScanUnavailable { scan } => {
+                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                if self.offline.insert(scan.clone()) {
+                    tx.events.push(Event::ScanStatus { scan, offline: true });
+                    tx.view = true;
+                }
+                Ok(Reply::Done)
+            }
+            Fact::Import { path, files, target, scan_setup_id, scan_date } => self.import(path, files, target, scan_setup_id, scan_date, tx),
+        }
+    }
+
+    fn import(
+        &mut self,
+        path: PathBuf,
+        files: Vec<String>,
+        target: ImportTarget,
+        scan_setup_id: Option<String>,
+        scan_date: Option<fc_core::model::Date>,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
+        if files.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
+        let existing = match &target {
+            ImportTarget::ExistingRoll { roll } => Some(self.roll_index(roll)?),
+            ImportTarget::NewRoll { .. } => None,
+        };
+        let scan_id = ScanId::generate(self.ids.as_mut());
+        let mut scan = Scan::new(scan_id.clone(), &files);
+        scan.scan_date = scan_date;
+        scan.scan_setup_id = scan_setup_id;
+        let entry = ScanEntry { id: scan_id.clone(), path, summary: None };
+        let meta = match (target, existing) {
+            (ImportTarget::NewRoll { mut meta }, _) => {
+                meta.id = RollId::generate(self.ids.as_mut());
+                meta.shot = fc_core::model::ShotDates::new(meta.shot.start, meta.shot.end);
+                if meta.name.trim().is_empty() {
+                    let (name, seq) = names::suggest(meta.stock.as_ref(), &meta.shot, &self.rolls);
+                    meta.name = name;
+                    meta.seq = meta.seq.or(seq);
+                }
+                if let Some(stock) = &meta.stock {
+                    self.remember_stock(&stock.clone(), tx);
+                }
+                self.rolls.insert(0, RollEntry { meta: meta.clone(), scans: vec![entry], pick: Some(Pick { scan: scan_id.clone(), variant: VariantId::first() }) });
+                meta
+            }
+            (ImportTarget::ExistingRoll { .. }, Some(i)) => {
+                self.rolls[i].scans.push(entry);
+                self.rolls[i].meta.clone()
+            }
+            (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked above"),
+        };
+        let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
+        let variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film }, &scan);
+        let roll = meta.id.clone();
+        self.docs.insert(scan_id.clone(), ScanDocs { file: ScanFile::new(scan, meta), variants: vec![variant] });
+        tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });
+        tx.dirty.insert(DocRef::Variant { scan: scan_id.clone(), variant: VariantId::first() });
+        tx.effects.push(Effect::Analyse { scan: scan_id.clone(), variant: VariantId::first() });
+        tx.roll(&roll);
+        self.refresh_summary(&scan_id, tx);
+        Ok(Reply::Imported { roll, scan: scan_id })
+    }
+
+    // ---- finishing ------------------------------------------------------------
+
+    /// Turn what the input changed into events and effects.
+    fn finish(&mut self, tx: &mut Tx) {
+        let changed: Vec<RollEntry> = tx.rolls.iter().filter_map(|id| self.rolls.iter().find(|r| &r.meta.id == id).cloned()).collect();
+        if !changed.is_empty() {
+            tx.events.push(Event::RollsChanged { rolls: changed });
+            tx.view = true;
+        }
+        if !tx.removed.is_empty() {
+            tx.events.push(Event::RollsRemoved { rolls: std::mem::take(&mut tx.removed) });
+            tx.view = true;
+        }
+        if tx.view {
+            let offline = &self.offline;
+            let view = query::view(&self.rolls, &|s: &ScanId| offline.contains(s), &self.query);
+            if self.last_view.as_ref() != Some(&view) {
+                tx.events.push(Event::LibraryView { view: view.clone() });
+                self.last_view = Some(view);
+            }
+        }
+        for (folder, scan, variant) in std::mem::take(&mut tx.deleted) {
+            tx.effects.push(Effect::DeleteVariant { folder, scan, variant });
+        }
+        for doc in std::mem::take(&mut tx.dirty) {
+            if let Some(doc) = self.doc(&doc) {
+                tx.effects.push(Effect::Write { doc: Box::new(doc) });
+            }
+        }
+    }
+
+    /// A document's current content.
+    fn doc(&self, doc: &DocRef) -> Option<Doc> {
+        Some(match doc {
+            DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
+            DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
+            DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: self.docs.get(scan)?.file.clone() },
+            DocRef::Variant { scan, variant } => Doc::Variant {
+                folder: self.folder(scan)?,
+                scan: scan.clone(),
+                variant: self.docs.get(scan)?.variants.iter().find(|v| &v.meta.id == variant)?.clone(),
+            },
+        })
+    }
+}
+
+/// A scan's variants in display order: the library's order when it knows
+/// them, then `default`, then the rest by ID.
+fn order_variants(mut variants: Vec<Variant>, summary: Option<&ScanSummary>) -> Vec<Variant> {
+    let known: BTreeMap<VariantId, usize> = summary.map(|s| s.variants.iter().enumerate().map(|(i, v)| (v.id.clone(), i)).collect()).unwrap_or_default();
+    variants.sort_by_key(|v| (known.get(&v.meta.id).copied().unwrap_or(usize::MAX), v.meta.id != VariantId::first(), v.meta.id.clone()));
+    variants
+}
