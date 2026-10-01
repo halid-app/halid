@@ -2,8 +2,9 @@
 # Linux minutes count 1x, Windows 2x, macOS 10x).
 #
 # - Every pull request: Linux only.
-#   - Rust: Clippy (warnings are errors) and the full test suite, which
-#     includes the synthetic golden tests (SPEC §12).
+#   - Rust, including the desktop app in `app/`: Clippy (warnings are
+#     errors) and the full test suite, which includes the synthetic golden
+#     tests (SPEC §12).
 #   - UI (`ui/`): tokens, typecheck, lint and unit tests (`npm run check`),
 #     the production build, and the Playwright end-to-end tests in Chrome.
 # - Pushes to main and manual runs: also the Rust tests on macOS (Apple
@@ -41,6 +42,11 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+      # The desktop app (app/) builds against the system webview: WebKitGTK on Linux.
+      - name: Install the WebKitGTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
