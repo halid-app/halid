@@ -11,6 +11,7 @@
 //! coordinates, one flat serves proxies and full-resolution exports alike.
 
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::image::{median_in_place, Mask, RgbImage};
 
@@ -240,11 +241,17 @@ pub struct SourceInfo {
 }
 
 /// FR-LENS-03 warnings. They never block conversion.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FlatWarning {
+    /// This share of its pixels is clipped in the RAW.
     Clipped { fraction: f32 },
+    /// Its brightest channel peaks at this share of full scale.
     Underexposed { brightest: f32 },
+    /// Shot with another camera than the frames.
     CameraMismatch { flat: String, roll: String },
+    /// The frames' size turned 90°.
     OrientationMismatch { flat: (usize, usize), roll: (usize, usize) },
     SizeMismatch { flat: (usize, usize), roll: (usize, usize) },
 }
@@ -318,6 +325,89 @@ pub fn validate_flat(flat: &FlatField, flat_info: &SourceInfo, roll_info: &Sourc
     out
 }
 
+/// Above this [`unevenness`], a file doesn't look like a flat-field.
+///
+/// SPEC: FR-IMP-02 says a flat-field candidate is "even and featureless"
+/// without a measure. A flat's light falls off smoothly and its dust
+/// averages away in the grid, which leaves well under 1%; a frame of film
+/// has its picture, its rebate and the holder's edges, well over 5%.
+pub const FLAT_CANDIDATE_MAX_UNEVENNESS: f32 = 0.03;
+
+/// How far an image is from a smooth falloff, to find a folder's
+/// flat-field (FR-IMP-02): its luminance, averaged over a grid of up to 48
+/// cells on the long edge across the central 80%, against the best-fitting
+/// quadratic surface. The RMS residual relative to the mean. `None` when
+/// the image is too small or too dark to tell.
+pub fn unevenness(img: &RgbImage) -> Option<f32> {
+    const CELLS: usize = 48;
+    let (w, h) = (img.width, img.height);
+    let (x0, x1, y0, y1) = (w / 10, w - w / 10, h / 10, h - h / 10);
+    let (cw, ch) = (x1 - x0, y1 - y0);
+    let long = cw.max(ch);
+    if cw < 4 || ch < 4 {
+        return None;
+    }
+    let (gw, gh) = ((cw * CELLS / long).clamp(4, CELLS), (ch * CELLS / long).clamp(4, CELLS));
+    let mut cells = Vec::with_capacity(gw * gh);
+    for gy in 0..gh {
+        for gx in 0..gw {
+            let (ax, bx) = (x0 + gx * cw / gw, x0 + (gx + 1) * cw / gw);
+            let (ay, by) = (y0 + gy * ch / gh, y0 + (gy + 1) * ch / gh);
+            let mut sum = 0.0f64;
+            for y in ay..by {
+                for x in ax..bx {
+                    let p = img.get(x, y);
+                    sum += (p[0] + p[1] + p[2]) as f64 / 3.0;
+                }
+            }
+            let u = (gx as f64 + 0.5) / gw as f64 * 2.0 - 1.0;
+            let v = (gy as f64 + 0.5) / gh as f64 * 2.0 - 1.0;
+            cells.push((u, v, sum / ((bx - ax) * (by - ay)) as f64));
+        }
+    }
+    let mean = cells.iter().map(|c| c.2).sum::<f64>() / cells.len() as f64;
+    if mean < 0.02 {
+        return None;
+    }
+    // Least squares for a + bu + cv + du² + euv + fv², by the normal equations.
+    let terms = |u: f64, v: f64| [1.0, u, v, u * u, u * v, v * v];
+    let mut a = [[0.0f64; 7]; 6];
+    for &(u, v, l) in &cells {
+        let t = terms(u, v);
+        for i in 0..6 {
+            for j in 0..6 {
+                a[i][j] += t[i] * t[j];
+            }
+            a[i][6] += t[i] * l;
+        }
+    }
+    let coef = solve6(a)?;
+    let residual = cells.iter().map(|&(u, v, l)| (l - terms(u, v).iter().zip(&coef).map(|(t, c)| t * c).sum::<f64>()).powi(2)).sum::<f64>();
+    Some(((residual / cells.len() as f64).sqrt() / mean) as f32)
+}
+
+/// Gauss–Jordan elimination with partial pivoting on an augmented 6×7
+/// system.
+fn solve6(mut a: [[f64; 7]; 6]) -> Option<[f64; 6]> {
+    for col in 0..6 {
+        let pivot = (col..6).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[pivot][col].abs() < 1e-12 {
+            return None;
+        }
+        a.swap(col, pivot);
+        let p = a[col];
+        for (i, row) in a.iter_mut().enumerate() {
+            if i != col {
+                let f = row[col] / p[col];
+                for (x, px) in row.iter_mut().zip(&p) {
+                    *x -= f * px;
+                }
+            }
+        }
+    }
+    Some(std::array::from_fn(|i| a[i][6] / a[i][i]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,6 +425,32 @@ mod tests {
             })
             .collect();
         RgbImage::from_vec(w, h, data)
+    }
+
+    #[test]
+    fn a_smooth_falloff_is_even_and_a_picture_is_not() {
+        let (w, h) = (160, 120);
+        let flat = falloff_image(w, h, [0.9, 0.8, 0.7], 0.45);
+        let even = unevenness(&flat).unwrap();
+        assert!(even < FLAT_CANDIDATE_MAX_UNEVENNESS / 3.0, "a flat: {even}");
+        // A flat with dust: a few dark specks barely move it.
+        let mut dusty = flat.clone();
+        for (x, y) in [(40, 30), (90, 70), (120, 50)] {
+            *dusty.get_mut(x, y) = [0.1; 3];
+        }
+        assert!(unevenness(&dusty).unwrap() < FLAT_CANDIDATE_MAX_UNEVENNESS);
+        // A picture: the same light through a negative with something on it.
+        let mut picture = flat.clone();
+        for y in 0..h {
+            for x in 0..w {
+                if (x / 20 + y / 30) % 2 == 0 {
+                    let p = picture.get_mut(x, y);
+                    *p = p.map(|v| v * 0.4);
+                }
+            }
+        }
+        assert!(unevenness(&picture).unwrap() > 5.0 * FLAT_CANDIDATE_MAX_UNEVENNESS);
+        assert_eq!(unevenness(&RgbImage::new_filled(w, h, [0.001; 3])), None, "too dark to tell");
     }
 
     #[test]

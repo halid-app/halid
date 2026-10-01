@@ -36,6 +36,22 @@ pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
 pub use variant::{Adjust, BaseMode, BaseSettings, FrameEdit, LevelsMode, LevelsSettings, Look, StateCounts, StripState, Variant, VariantLook, VariantMeta};
 
+/// The RAW file types the app reads, by extension: FR-IMP-02's, plus NRW,
+/// Nikon's compact-camera NEF.
+pub const RAW_EXTENSIONS: &[&str] = &["cr2", "cr3", "nef", "nrw", "arw", "raf", "orf", "rw2", "pef", "dng"];
+
+/// A name as typed, its runs of whitespace made single spaces.
+pub(crate) fn tidy_name(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The readable part of an ID made from a name: "Copy stand · LED panel"
+/// is `copy-stand-led-panel`.
+pub(crate) fn slug(name: &str) -> String {
+    let s: String = name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    s.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-")
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]

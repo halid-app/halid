@@ -15,3 +15,30 @@ pub struct ScanSetup {
     pub lens: Option<String>,
     pub magnification: Option<f32>,
 }
+
+impl ScanSetup {
+    /// A new setup, its ID made from its name and unlike any in `existing`.
+    pub fn new(name: &str, flat_field: Option<String>, existing: &[ScanSetup]) -> Self {
+        let name = super::tidy_name(name);
+        let base = match super::slug(&name) {
+            s if s.is_empty() => "setup".to_owned(),
+            s => s,
+        };
+        let id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|id| !existing.iter().any(|s| &s.id == id)).expect("unbounded");
+        Self { id, name, flat_field, lens: None, magnification: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_setup_is_named_and_given_a_free_id() {
+        let a = ScanSetup::new("  Copy stand ·  LED panel ", Some("/flats/a.NEF".into()), &[]);
+        assert_eq!((a.id.as_str(), a.name.as_str()), ("copy-stand-led-panel", "Copy stand · LED panel"));
+        let b = ScanSetup::new("Copy stand · LED panel", None, std::slice::from_ref(&a));
+        assert_eq!(b.id, "copy-stand-led-panel-2");
+        assert_eq!(ScanSetup::new("··", None, &[]).id, "setup");
+    }
+}
