@@ -5,6 +5,7 @@
 // The behaviour follows the v3 Claude Design prototype.
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
+import * as latency from '../backend/latency';
 import type {
   Action,
   Command,
@@ -370,7 +371,9 @@ export const useApp = create<Store>()((set, get) => {
   /** A Lab-mode action on the active frame. */
   const act = (action: Action) => {
     const frame = activeFrame(get());
-    return frame ? send({ type: 'applyAction', frame, action }) : Promise.resolve(null);
+    if (!frame) return Promise.resolve(null);
+    latency.changed(frame);
+    return send({ type: 'applyAction', frame, action });
   };
 
   /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */

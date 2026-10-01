@@ -4,6 +4,7 @@
 import { memo, useMemo } from 'react';
 import type { FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
+import { shown } from '../../backend/latency';
 import { correctionsText } from '../../domain/steps';
 import { useData } from '../../store/data';
 import { useFrame } from '../../store/hooks';
@@ -31,13 +32,14 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big,
   const variant = useData((d) => d.open?.variant.meta.id);
   const n = frame?.index ?? index + 1;
   const rev = frame?.rev ?? 0;
-  const picture = useMemo(
-    () =>
-      scan && variant
-        ? backend().previews.frame({ scan, variant, frame: id, index: n }, rev, big ? 'detail' : 'tile', before)
-        : { src: '' },
-    [scan, variant, id, n, rev, big, before],
-  );
+  // Not rendered yet: the embedded preview stands in (FR-IMP-03).
+  const rendered = !!frame?.stats;
+  const picture = useMemo(() => {
+    if (!scan || !variant) return { src: '' };
+    const ref = { scan, variant, frame: id, index: n };
+    const p = backend().previews.frame(ref, rev, big ? 'detail' : 'tile', before);
+    return rendered ? p : { ...p, placeholder: backend().previews.embedded(ref).src };
+  }, [scan, variant, id, n, rev, big, before, rendered]);
   return (
     <Frame
       picture={picture}
@@ -51,6 +53,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big,
         onClick(index);
       }}
       onDoubleClick={() => onDoubleClick(index)}
+      onShown={() => shown(id, 'tile')}
     />
   );
 });
