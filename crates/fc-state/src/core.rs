@@ -242,7 +242,7 @@ impl Core {
                     return Err(CommandError::EmptyName);
                 }
                 let stock = Stock::custom(&name, process, iso);
-                self.remember_stock(&stock, tx);
+                self.save_custom_stock(&stock, tx);
                 Ok(Reply::Stock { stock })
             }
             Command::SetPreferences { preferences } => {
@@ -402,13 +402,24 @@ impl Core {
         }
     }
 
-    /// Custom stocks are saved for reuse (FR-LIB-03).
+    /// Custom stocks are saved for reuse (FR-LIB-03): one a roll uses that
+    /// isn't saved yet (a folder from another library brings its own).
     fn remember_stock(&mut self, stock: &Stock, tx: &mut Tx) {
         if stock.is_custom() && !self.custom_stocks.iter().any(|s| s.id == stock.id) {
-            self.custom_stocks.push(stock.clone());
-            tx.dirty.insert(DocRef::CustomStocks);
-            tx.events.push(Event::CustomStocks { stocks: self.custom_stocks.clone() });
+            self.save_custom_stock(stock, tx);
         }
+    }
+
+    /// A custom stock as entered: new, or a saved one of that name with a
+    /// new process or ISO. Rolls already on it keep their own copy.
+    fn save_custom_stock(&mut self, stock: &Stock, tx: &mut Tx) {
+        match self.custom_stocks.iter().position(|s| s.id == stock.id) {
+            Some(i) if &self.custom_stocks[i] == stock => return,
+            Some(i) => self.custom_stocks[i] = stock.clone(),
+            None => self.custom_stocks.push(stock.clone()),
+        }
+        tx.dirty.insert(DocRef::CustomStocks);
+        tx.events.push(Event::CustomStocks { stocks: self.custom_stocks.clone() });
     }
 
     /// The setup an import asks for (FR-IMP-06): the one with this name and
