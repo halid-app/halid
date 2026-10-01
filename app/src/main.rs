@@ -1,18 +1,62 @@
-//! film-converter, the desktop app (SPEC §9.1, §9.2).
-//!
-//! For now this is the Tauri shell around the React UI in `ui/`, which runs
-//! on its mock backend: `fc-state` compiled to WebAssembly, on sample data
-//! (the CSP allows it `'wasm-unsafe-eval'`). The engine, the backend commands
-//! and the preview protocol arrive in later M1 pieces (#7, #13).
+//! film-converter, the desktop app (SPEC §9.1, §9.2): the Tauri shell around
+//! the React UI in `ui/`, on the engine (`fc-engine`). The UI sends every
+//! command to `dispatch`, and gets every batch of events, in order, over the
+//! channel it gives `subscribe` (§9.3). The preview protocol arrives in #13.
 
 // Release builds on Windows are GUI apps, without a console window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod menu;
 
+use std::sync::{Arc, Mutex};
+
+use fc_engine::{Dirs, Engine};
+use fc_state::{Batch, Command, Response};
+use tauri::ipc::Channel;
+use tauri::{Manager, RunEvent};
+
+/// Where the engine's batches go: the UI's channel, once it has subscribed.
+/// Batches before that (the engine's start) are covered by the UI's first
+/// command, `snapshot`.
+#[derive(Clone, Default)]
+struct Events(Arc<Mutex<Option<Channel<Batch>>>>);
+
+#[tauri::command]
+fn subscribe(events: tauri::State<'_, Events>, on_batch: Channel<Batch>) {
+    *events.0.lock().expect("not poisoned") = Some(on_batch);
+}
+
+/// One command; resolves once the engine has handled it.
+#[tauri::command(async)]
+fn dispatch(engine: tauri::State<'_, Engine>, command: Command) -> Result<Response, String> {
+    engine.dispatch(command).map_err(|e| e.to_string())
+}
+
 fn main() {
-    let app = tauri::Builder::default();
+    let events = Events::default();
+    let sink = events.clone();
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(events)
+        .setup(move |app| {
+            let dirs = Dirs::user().ok_or("no home directory for the library")?;
+            let engine = Engine::start(dirs, move |batch| {
+                if let Some(channel) = sink.0.lock().expect("not poisoned").as_ref() {
+                    // A closed window can't receive it; the next snapshot will.
+                    let _ = channel.send(batch);
+                }
+            })?;
+            app.manage(engine);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![subscribe, dispatch]);
     #[cfg(target_os = "macos")]
     let app = app.menu(menu::build);
-    app.run(tauri::generate_context!()).expect("film-converter failed to start");
+    let app = app.build(tauri::generate_context!()).expect("film-converter failed to start");
+    app.run(|handle, event| {
+        // Everything is saved on quit (FR-DATA-03).
+        if let RunEvent::Exit = event {
+            handle.state::<Engine>().shutdown();
+        }
+    });
 }

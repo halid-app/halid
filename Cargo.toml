@@ -14,6 +14,7 @@ fc-core = { path = "crates/fc-core" }
 fc-raw = { path = "crates/fc-raw" }
 fc-io = { path = "crates/fc-io" }
 fc-state = { path = "crates/fc-state" }
+fc-engine = { path = "crates/fc-engine" }
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,6 +32,7 @@ ts-rs = { version = "12", features = ["no-serde-warnings"] }
 criterion = "0.8"
 tauri = "2.12"
 tauri-build = "2.7"
+tauri-plugin-dialog = "2"
 
 [profile.release]
 debug = 1
