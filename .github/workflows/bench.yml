@@ -59,7 +59,10 @@ jobs:
         if: github.ref == 'refs/heads/main'
         run: |
           for d in target/criterion/*/ target/criterion/*/*/; do
-            [ -d "$d/current" ] && rm -rf "$d/main" && cp -r "$d/current" "$d/main"
+            if [ -d "$d/current" ]; then
+              rm -rf "$d/main"
+              cp -r "$d/current" "$d/main"
+            fi
           done
       - name: Save main's baseline
         if: github.ref == 'refs/heads/main'
