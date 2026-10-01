@@ -327,7 +327,7 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
     assert_eq!(scan_doc, Some(("Portra 400 · Aug 2026".into(), "/scans/portra".into())), "the library's copy wins");
     // And the library caches the scan's summary.
     let summary = library(&mut core)[0].scans[0].summary.clone().unwrap();
-    assert_eq!((summary.frame_count, summary.variants.len()), (2, 1));
+    assert_eq!((summary.frames.len(), summary.variants.len()), (2, 1));
 }
 
 // ---- variants ----------------------------------------------------------------------
@@ -347,8 +347,8 @@ fn variants_are_created_renamed_and_deleted() {
     let auto = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
     let summary = library(&mut core)[0].scans[0].summary.clone().unwrap();
     assert_eq!(summary.variants.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["default", "warm", "variant 3"]);
-    assert_eq!(summary.variants[1].counts.corrected, 1, "the duplicate keeps the steps");
-    assert_eq!(summary.variants[2].counts.auto, 3, "from auto starts over");
+    assert_eq!(summary.variants[1].counts().corrected, 1, "the duplicate keeps the steps");
+    assert_eq!(summary.variants[2].counts().auto, 3, "from auto starts over");
     ok(command(&mut core, Command::RenameVariant { scan: SCAN.into(), variant: auto.clone(), name: "  neutral ".into() }));
     assert_eq!(err(&command(&mut core, Command::RenameVariant { scan: SCAN.into(), variant: auto.clone(), name: " ".into() })), &CommandError::EmptyName);
 
@@ -429,6 +429,30 @@ fn custom_stocks_are_remembered() {
 }
 
 #[test]
+fn adding_a_custom_stock_names_and_saves_it() {
+    let mut core = opened(1);
+    let add = |name: &str| Command::AddCustomStock { name: name.into(), process: Process::Bw, iso: Some(80) };
+    let out = ok(command(&mut core, add("  Rollei  Retro 80S ")));
+    let stock = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Stock { stock: stock.clone() }));
+    assert!(out.batch.events.contains(&Event::CustomStocks { stocks: vec![stock.clone()] }));
+    assert_eq!(writes(&out), vec![DocRef::CustomStocks]);
+    // The same name is the same stock: nothing new to save.
+    let out = ok(command(&mut core, add("Rollei Retro 80S")));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Stock { stock }));
+    assert!(out.effects.is_empty());
+    assert_eq!(err(&command(&mut core, add(" "))), &CommandError::EmptyName);
+}
+
+#[test]
+fn file_system_commands_are_the_shells() {
+    let mut core = opened(1);
+    for (c, name) in [(Command::ScanFolder { path: "/x".into() }, "scanFolder"), (Command::CheckScan { scan: SCAN.into() }, "checkScan")] {
+        assert_eq!(err(&command(&mut core, c)), &CommandError::ShellCommand { command: name.into() });
+    }
+}
+
+#[test]
 fn metadata_edits_are_validated() {
     let mut core = opened(1);
     let out = command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { name: Some("  ".into()), ..Default::default() } });
@@ -466,7 +490,7 @@ fn importing_a_new_roll() {
     assert_eq!(rolls[0].meta.name, "Ektar 100 · 12 Aug 2026 · 2", "shot the same day as the Portra roll");
     assert_eq!(rolls[0].meta.seq, Some(2));
     assert_eq!(rolls[0].pick, Some(Pick { scan: scan.clone(), variant: VariantId::first() }));
-    assert_eq!(rolls[0].scans[0].summary.as_ref().unwrap().frame_count, 36);
+    assert_eq!(rolls[0].scans[0].summary.as_ref().unwrap().frames.len(), 36);
     let w = writes(&out);
     for doc in [DocRef::Library, DocRef::Scan { scan: scan.clone() }, DocRef::Variant { scan: scan.clone(), variant: VariantId::first() }] {
         assert!(w.contains(&doc), "{doc:?} in {w:?}");
@@ -539,4 +563,27 @@ fn sequence_numbers_count_inputs() {
     let b = act(&mut core, 1, Action::Accept).response.seq;
     let c = command(&mut core, Command::DeleteVariant { scan: SCAN.into(), variant: VariantId::first() }).response.seq;
     assert_eq!((b, c), (a + 1, a + 2), "refused commands count too");
+}
+
+// ---- renders ----------------------------------------------------------------------------------
+
+fn stats(ev: f32) -> RenderStats {
+    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev }
+}
+
+#[test]
+fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
+    let mut core = opened(2);
+    let out = ok(act(&mut core, 1, Action::Accept));
+    let rev = changed_frames(&out)[0].rev;
+    let rendered = |rev| Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5) });
+    let out = ok(core.handle(rendered(rev)));
+    assert_eq!(out.batch.events, [Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) }]);
+    // A render of an older revision arrives late: dropped.
+    let out = ok(core.handle(rendered(rev - 1)));
+    assert!(out.batch.events.is_empty());
+    // The latest stats come with the frame from then on.
+    let out = ok(command(&mut core, Command::Snapshot));
+    let snapshot = out.batch.events.iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).unwrap();
+    assert_eq!(snapshot.frames[0].stats, Some(stats(0.5)));
 }
