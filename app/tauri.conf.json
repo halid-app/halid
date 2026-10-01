@@ -33,7 +33,7 @@
         "default-src": "'self'",
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' data: blob:",
+        "img-src": "'self' data: blob: fc: http://fc.localhost",
         "font-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost"
       }
