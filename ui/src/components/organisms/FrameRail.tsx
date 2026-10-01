@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react';
 import type { FilmType, FrameId } from '../../backend/contract.gen';
-import { assess, EMPTY_HISTOGRAM, histogramData } from '../../domain/exposure';
+import { assess, histogramData } from '../../domain/exposure';
 import { STATE_LABELS } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
@@ -33,11 +33,11 @@ const FrameCaption = memo(function FrameCaption({
 }: FrameCaptionProps) {
   const frame = useFrame(id);
   const stats = frame?.stats;
-  const hist = useMemo(() => (stats ? histogramData(stats) : EMPTY_HISTOGRAM), [stats]);
+  // Not rendered yet: no verdict to give.
+  const verdict = useMemo(() => (stats ? assess(histogramData(stats)) : null), [stats]);
   if (!frame) return null;
-  const verdict = assess(hist);
   const corrections = correctionsText(film, frame.edit.lab);
-  const title = `Frame ${frame.index} · ${STATE_LABELS[frame.edit.state]} · ${verdict.text}`;
+  const title = [`Frame ${frame.index}`, STATE_LABELS[frame.edit.state], verdict?.text].filter(Boolean).join(' · ');
   return (
     <div
       data-component="FrameCaption"
@@ -62,7 +62,7 @@ const FrameCaption = memo(function FrameCaption({
           {corrections || '—'}
         </span>
       )}
-      <MeterMark ev={hist.ev} warn={verdict.warn} />
+      {stats && verdict && <MeterMark ev={stats.ev} warn={verdict.warn} />}
     </div>
   );
 });

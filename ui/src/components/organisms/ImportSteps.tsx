@@ -205,7 +205,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           onSelect={() => impSet({ flat: 'auto' })}
           title={imp.listing?.flatField ?? 'No flat-field found'}
           titleClassName="font-mono"
-          sub="Detected as a flat-field · recommended"
+          sub={imp.listing?.flatField ? 'Detected as a flat-field · recommended' : 'None of the files looks like one'}
         />
         <RadioCard
           layout="inline"

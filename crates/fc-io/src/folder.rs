@@ -1,4 +1,5 @@
-//! Roll folder scanning (FR-IMP-01).
+//! A scan folder's RAW files (FR-IMP-01, -02): what the CLI converts and
+//! the app imports.
 
 use std::path::{Path, PathBuf};
 

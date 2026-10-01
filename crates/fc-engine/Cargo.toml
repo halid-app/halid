@@ -1,0 +1,18 @@
+[package]
+name = "fc-engine"
+description = "The shell around fc-state: runs the core on its own thread, reads and writes the files, autosaves"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+fc-core.workspace = true
+fc-io.workspace = true
+fc-state.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
