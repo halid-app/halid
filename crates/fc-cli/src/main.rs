@@ -204,8 +204,9 @@ enum Size {
 
 #[derive(Subcommand)]
 enum GoldenCommand {
-    /// Write synthetic negative rolls (DNG) with flats, for demos and manual
-    /// runs: c41-bayer (12 frames), c41-xtrans (4), bw-bayer (4).
+    /// Write synthetic negative rolls (DNG) with flats, for demos, manual
+    /// runs and the real-app tests: c41-bayer (12 frames, or `--frames`),
+    /// c41-xtrans (4), bw-bayer (4).
     Synth {
         #[arg(long)]
         out: PathBuf,
@@ -213,6 +214,9 @@ enum GoldenCommand {
         width: usize,
         #[arg(long, default_value_t = 2000)]
         height: usize,
+        /// Frames of the c41-bayer roll (36 for a whole roll).
+        #[arg(long, default_value_t = 12)]
+        frames: usize,
     },
     /// Run golden comparisons. Exits non-zero on any failure.
     Check {
@@ -390,8 +394,8 @@ fn run() -> Result<bool> {
             Ok(all_ok)
         }
         Command::Golden { command } => match command {
-            GoldenCommand::Synth { out, width, height } => {
-                let rolls = synthroll::write_fixture_set(&out, width, height)?;
+            GoldenCommand::Synth { out, width, height, frames } => {
+                let rolls = synthroll::write_fixture_set(&out, width, height, frames)?;
                 for (name, r) in rolls {
                     println!("{name}: {} frames in {}, flat {}", r.files.len(), r.roll_dir.display(), r.flat.display());
                 }
