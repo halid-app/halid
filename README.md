@@ -12,7 +12,7 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 |---|---|
 | `crates/fc-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
 | `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution. |
-| `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS), `roll.json` persistence with schema migrations. |
+| `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations. |
 | `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
 | `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). For now the UI runs on its mock data. |
 
@@ -39,11 +39,11 @@ npm run app:build   # a release build and installers in target/release/bundle/
 
 ## Converting a roll
 
-A roll is a folder of RAW files, one frame per file (CR2, CR3, NEF, ARW, RAF,
+A scan of a roll is a folder of RAW files, one frame per file (CR2, CR3, NEF, ARW, RAF,
 ORF, RW2, PEF, DNG; see [docs/raw-coverage.md](docs/raw-coverage.md)).
 
 ```sh
-fc-cli convert <roll-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
+fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
 ```
 
 - `--film c41|bw`: film type.
@@ -64,7 +64,13 @@ fc-cli convert <roll-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
   until frame detection lands.
 - `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
   tuning.
-- `--save-roll`: write `<roll>/.filmconv/roll.json`. Later runs read it back.
+- `--save`: write the scan's state to `<scan>/.filmconv/` (`scan.json` and
+  `variants/<id>.json`). Later runs read it back, and an M0 `roll.json` is
+  migrated (and kept as `roll.json.v1`).
+- `--variant ID`: the variant to render and save. Default: the roll's pick
+  if the scan is in the library, else `default`.
+- `--data-dir DIR`: where the library and the state of read-only scan
+  folders live (default: the app's data directory).
 
 `fc-cli probe <files>` shows what the decoder sees in RAW files.
 

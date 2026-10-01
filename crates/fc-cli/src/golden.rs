@@ -123,7 +123,7 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
             if (img.width as usize, img.height as usize) != (chart.width, chart.height) {
                 bail!("{}: output is {}x{}, expected {}x{}", out.display(), img.width, img.height, chart.width, chart.height);
             }
-            let lab = report.roll.frames[i].lab;
+            let lab = report.variant.frames[&report.scan.scan.frames[i].id].lab;
             let mut expected = vec![0u16; img.rgb.len()];
             let interiors = chart.interiors(chart.width / 150 + 4);
             let mut inside = vec![false; chart.width * chart.height];

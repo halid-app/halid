@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::image::{Image, Mask, RgbImage};
 
-/// Per-frame geometry as stored in `roll.json` (§9.6).
+/// Per-frame geometry, as stored in a variant file (§9.6).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Geometry {

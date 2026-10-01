@@ -1,14 +1,18 @@
 //! Headless roll conversion: the M0 exit criterion.
 //!
 //! ```text
-//! 1. list RAW files, load <roll>/.filmconv/roll.json if present
+//! 1. list RAW files; load the scan folder's state (.filmconv/scan.json and
+//!    the variant), migrating an M0 roll.json, or start fresh
 //! 2. flat-field: decode, low-pass, validate (FR-LENS-01/03); optional
 //! 3. analysis on proxies: decode → flat → sample base (uncropped)
-//! 4. roll base = per-channel median of the frame samples (FR-CONV-02)
+//! 4. base = per-channel median of the frame samples (FR-CONV-02)
 //! 5. stages 3–5 on ~1024 px analysis images → masked stats → roll levels
 //! 6. export each non-skipped frame: decode (full or proxy) → stages 2–10
-//! 7. optionally save roll.json (atomic)
+//! 7. optionally save the variant and scan.json (atomic)
 //! ```
+//!
+//! The variant is `--variant`, else the roll's pick when the scan is in a
+//! library, else `default` (§9.6).
 //!
 //! SPEC: FR-EXP-03 makes *accepted* frames the default export scope. Frames
 //! can't be accepted headlessly, so `fc-cli convert` exports every frame that
@@ -20,14 +24,13 @@ use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use fc_core::base::AutoBaseOptions;
-use fc_core::model::{BaseMode, LevelsMode};
 use fc_core::levels::OutlierRejection;
-use fc_core::pipeline::{frame_levels, roll_levels_detailed};
-use fc_core::{
-    render, BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, LabConfig, Levels, LinearFrame, OutputSpace,
-    PrepareParams, Roll,
+use fc_core::model::{
+    BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
-use fc_io::{Overwrite, TiffCompression};
+use fc_core::pipeline::{frame_levels, roll_levels_detailed};
+use fc_core::{render, BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, LabConfig, Levels, LinearFrame, OutputSpace, PrepareParams};
+use fc_io::{Overwrite, RandomIds, ScanStore, TiffCompression};
 use fc_raw::{DecodeOptions, RawInfo, Resolution};
 use rayon::prelude::*;
 
@@ -86,8 +89,13 @@ impl std::str::FromStr for BaseRegion {
 
 #[derive(Clone, Debug)]
 pub struct ConvertOptions {
-    pub roll_dir: PathBuf,
-    /// `None`: keep the film type from roll.json, else C-41.
+    /// The scan folder: RAW files, one frame per file.
+    pub scan_dir: PathBuf,
+    /// The variant to render: `None` for the roll's pick when the scan is in
+    /// the library, else `default`.
+    pub variant: Option<VariantId>,
+    /// `None`: keep the variant's film type (a new variant takes it from the
+    /// stock, else C-41).
     pub film: Option<FilmType>,
     pub flat: Option<PathBuf>,
     pub steps: Vec<StepSpec>,
@@ -107,7 +115,8 @@ pub struct ConvertOptions {
     /// B&W source channel (FR-CONV-05).
     pub bw_source: BwSource,
     pub lab_config: LabConfig,
-    pub save_roll: bool,
+    /// Save the variant and `scan.json`.
+    pub save: bool,
     /// Leave outlier frames out of the roll-level statistics (prototype;
     /// see [`OutlierRejection`]). `false` gives plain FR-LVL-01 pooling.
     pub outlier_rejection: bool,
@@ -120,14 +129,16 @@ pub struct ConvertOptions {
     /// Print-curve override for tuning experiments; `None` = the look's.
     pub print: Option<fc_core::PrintCurve>,
     pub overwrite: bool,
-    /// Fallback location for roll.json when the roll folder is read-only.
+    /// The app data directory: where the library is read from (for the
+    /// pick), and where state goes when the scan folder is read-only.
     pub data_dir: Option<PathBuf>,
 }
 
 impl ConvertOptions {
-    pub fn new(roll_dir: impl Into<PathBuf>, out_dir: impl Into<PathBuf>) -> Self {
+    pub fn new(scan_dir: impl Into<PathBuf>, out_dir: impl Into<PathBuf>) -> Self {
         Self {
-            roll_dir: roll_dir.into(),
+            scan_dir: scan_dir.into(),
+            variant: None,
             film: None,
             flat: None,
             steps: Vec::new(),
@@ -143,13 +154,13 @@ impl ConvertOptions {
             base_region: None,
             bw_source: BwSource::Luminance,
             lab_config: LabConfig::default(),
-            save_roll: false,
+            save: false,
             outlier_rejection: true,
             crop: None,
             rotate: Vec::new(),
             print: None,
             overwrite: false,
-            data_dir: fc_io::roll_store::default_data_dir(),
+            data_dir: fc_io::dirs::data_dir(),
         }
     }
 }
@@ -167,11 +178,14 @@ pub struct FrameReport {
 
 #[derive(Clone, Debug)]
 pub struct ConvertReport {
-    pub roll: Roll,
+    pub scan: ScanFile,
+    /// The variant as rendered (and saved, with `save`).
+    pub variant: Variant,
     pub roll_levels: Option<Levels>,
     pub warnings: Vec<String>,
     pub frames: Vec<FrameReport>,
-    pub roll_json: Option<PathBuf>,
+    /// The files written with `save`.
+    pub saved: Vec<PathBuf>,
     pub seconds: f64,
 }
 
@@ -223,69 +237,101 @@ pub fn output_stems(file_names: &[String], ids: &[String]) -> Vec<String> {
     stems
 }
 
-/// Build the roll model: roll.json if present (reconciled against the files
-/// on disk), else a fresh roll.
-fn load_roll(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String>) -> Result<Roll> {
+/// What `convert` works on.
+struct State {
+    store: ScanStore,
+    scan: ScanFile,
+    /// The variant it renders, with the command-line overrides applied.
+    variant: Variant,
+    /// The scan's other variants, when the frame list had to be renumbered:
+    /// they follow it, and are saved with it.
+    others: Vec<Variant>,
+}
+
+/// Load the folder's state, migrating an M0 folder (§9.6), or start a fresh
+/// one; reconcile it with the files on disk; choose the variant; and apply
+/// the command-line overrides to it.
+fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String>, log: &(dyn Fn(&str) + Sync)) -> Result<State> {
     let names: Vec<String> = files.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    let roll_name = opts.roll_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "roll".into());
-    let loaded = fc_io::roll_store::load(&opts.roll_dir, opts.data_dir.as_deref())?;
-    let mut roll = match loaded {
-        Some((mut saved, path)) => {
-            let saved_names: Vec<&str> = saved.frames.iter().map(|f| f.file.as_str()).collect();
-            if saved_names != names.iter().map(String::as_str).collect::<Vec<_>>() {
-                warnings.push(format!("{}: frame list differs from the folder; re-indexing (steps kept by file name)", path.display()));
-                let mut fresh = Roll::new(saved.info.name.clone(), saved.info.film_type, &names);
-                for f in &mut fresh.frames {
-                    if let Some(old) = saved.frames.iter().find(|o| o.file == f.file) {
-                        let (id, index) = (f.id.clone(), f.index);
-                        *f = old.clone();
-                        f.id = id;
-                        f.index = index;
-                    }
-                }
-                fresh.info = saved.info.clone();
-                fresh.base = saved.base;
-                fresh.levels = saved.levels;
-                saved = fresh;
-            }
-            saved
+    let store = ScanStore::new(&opts.scan_dir, opts.data_dir.as_deref());
+    let mut ids = RandomIds;
+    let loaded = store.load_scan(&mut ids)?;
+    if let Some(from) = loaded.as_ref().and_then(|l| l.migrated_from.as_ref()) {
+        log(&format!("migrated {} to schema v2 (kept as {})", from.display(), fc_io::scan_store::V1_KEPT));
+    }
+    let mut scan = match loaded {
+        Some(l) => l.file,
+        None => {
+            let name = opts.scan_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "roll".into());
+            ScanFile::new(Scan::new(ScanId::generate(&mut ids), &names), RollMeta::new(RollId::generate(&mut ids), name))
         }
-        None => Roll::new(roll_name, opts.film.unwrap_or_default(), &names),
     };
+
+    // The variant: --variant, else the roll's pick, else `default`.
+    let variant_id = match &opts.variant {
+        Some(id) => id.clone(),
+        None => picked_variant(opts, &scan.scan.id, warnings).unwrap_or_else(VariantId::first),
+    };
+    let mut variant = match store.load_variant(&variant_id)? {
+        Some(v) => v,
+        None if variant_id == VariantId::first() => {
+            let film = scan.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
+            Variant::new(VariantMeta { id: variant_id, name: "default".into(), film_type: film }, &scan.scan)
+        }
+        None => {
+            let known: Vec<String> = store.variant_ids()?.iter().map(|id| id.to_string()).collect();
+            bail!("--variant: no variant '{variant_id}' in this scan (it has: {})", if known.is_empty() { "none".into() } else { known.join(", ") });
+        }
+    };
+
+    let mut others = Vec::new();
+    if !scan.scan.has_files(&names) {
+        warnings.push(format!("{}: frame list differs from the folder; re-indexing (steps kept by file name)", store.state_dir().display()));
+        let remap = scan.scan.reindex(&names);
+        variant.remap(&remap);
+        for id in store.variant_ids()?.into_iter().filter(|id| id != &variant.meta.id) {
+            if let Some(mut other) = store.load_variant(&id)? {
+                other.remap(&remap);
+                others.push(other);
+            }
+        }
+    }
+    variant.conform(&scan.scan);
+
+    // Command-line overrides.
     if let Some(film) = opts.film {
-        roll.info.film_type = film;
+        variant.meta.film_type = film;
     }
     if let Some(mode) = opts.levels {
-        roll.levels.mode = mode;
+        variant.levels.mode = mode;
     }
     if let Some(clip) = opts.clip {
-        roll.levels.clip_low = clip.clip_low;
-        roll.levels.clip_high = clip.clip_high;
+        variant.levels.clip_low = clip.clip_low;
+        variant.levels.clip_high = clip.clip_high;
     }
     if let Some(b) = opts.base {
-        roll.base.mode = BaseMode::Manual;
-        roll.base.rgb = Some(b);
+        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(b) };
     }
     if let Some([x0, y0, x1, y1]) = opts.crop {
-        for f in roll.frames.iter_mut().filter(|f| f.geometry.quad.is_none()) {
+        for f in variant.frames.values_mut().filter(|f| f.geometry.quad.is_none()) {
             f.geometry.quad = Some([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
         }
     }
+    let frame_id = |key: &str, flag: &str| -> Result<FrameId> {
+        let i = scan.scan.find_frame(key).with_context(|| format!("{flag}: no frame '{key}' in this roll"))?;
+        Ok(scan.scan.frames[i].id.clone())
+    };
     for (key, turns) in &opts.rotate {
-        let i = roll.find_frame(key).with_context(|| format!("--rotate: no frame '{key}' in this roll"))?;
-        roll.frames[i].geometry.rotate90 = *turns;
+        let id = frame_id(key, "--rotate")?;
+        edit_mut(&mut variant, &id).geometry.rotate90 = *turns;
     }
-    let film = roll.info.film_type;
+    let film = variant.meta.film_type;
     for spec in &opts.steps {
-        let targets: Vec<usize> = if spec.frame == "*" {
-            (0..roll.frames.len()).collect()
-        } else {
-            vec![roll.find_frame(&spec.frame).with_context(|| format!("--steps: no frame '{}' in this roll", spec.frame))?]
-        };
-        for i in targets {
-            let frame = &mut roll.frames[i];
+        let targets: Vec<FrameId> = if spec.frame == "*" { scan.scan.frame_ids().cloned().collect() } else { vec![frame_id(&spec.frame, "--steps")?] };
+        for id in targets {
+            let frame = edit_mut(&mut variant, &id);
             if film == FilmType::Bw && spec.values.iter().any(|(c, v)| c.is_color() && *v != 0) {
-                warnings.push(format!("{}: C/M/Y steps do nothing on B&W rolls (FR-LAB-13); ignored", frame.id));
+                warnings.push(format!("{id}: C/M/Y steps do nothing on B&W rolls (FR-LAB-13); ignored"));
             }
             let mut lab = spec.apply(frame.lab);
             if film == FilmType::Bw {
@@ -296,21 +342,51 @@ fn load_roll(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String
             frame.set_lab(lab);
         }
     }
-    Ok(roll)
+    Ok(State { store, scan, variant, others })
 }
 
-/// Convert a roll. Progress lines go to `log`.
+/// The variant of this scan that its roll's pick names, when the scan is in
+/// the library (FR-VER-03).
+fn picked_variant(opts: &ConvertOptions, scan: &ScanId, warnings: &mut Vec<String>) -> Option<VariantId> {
+    let dir = opts.data_dir.as_deref()?;
+    match fc_io::library_store::load_library(dir) {
+        Ok(library) => library.picked_variant(scan).cloned(),
+        Err(e) => {
+            warnings.push(format!("library not read, using the default variant: {e}"));
+            None
+        }
+    }
+}
+
+/// A frame's settings. [`Variant::conform`] gave every scan frame one.
+fn edit<'a>(variant: &'a Variant, id: &FrameId) -> &'a FrameEdit {
+    variant.frame(id).expect("the variant was conformed to the scan")
+}
+
+fn edit_mut<'a>(variant: &'a mut Variant, id: &FrameId) -> &'a mut FrameEdit {
+    variant.frame_mut(id).expect("the variant was conformed to the scan")
+}
+
+/// Convert a scan. Progress lines go to `log`.
 pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<ConvertReport> {
     let t0 = Instant::now();
     let mut warnings = Vec::new();
-    let files = rolldir::list_raw_files(&opts.roll_dir, opts.flat.as_deref())
-        .with_context(|| format!("reading roll folder {}", opts.roll_dir.display()))?;
+    let files = rolldir::list_raw_files(&opts.scan_dir, opts.flat.as_deref())
+        .with_context(|| format!("reading roll folder {}", opts.scan_dir.display()))?;
     if files.is_empty() {
-        bail!("no RAW files ({}) in {}", rolldir::RAW_EXTENSIONS.join(", "), opts.roll_dir.display());
+        bail!("no RAW files ({}) in {}", rolldir::RAW_EXTENSIONS.join(", "), opts.scan_dir.display());
     }
-    let mut roll = load_roll(opts, &files, &mut warnings)?;
-    let film = roll.info.film_type;
-    log(&format!("roll '{}': {} frames, film {:?}, levels {:?}", roll.info.name, files.len(), film, roll.levels.mode));
+    let State { store, scan: scan_file, mut variant, others } = load_state(opts, &files, &mut warnings, log)?;
+    let scan = &scan_file.scan;
+    let film = variant.meta.film_type;
+    log(&format!(
+        "roll '{}', variant '{}': {} frames, film {:?}, levels {:?}",
+        scan_file.roll.name,
+        variant.meta.id,
+        files.len(),
+        film,
+        variant.levels.mode
+    ));
 
     // Flat-field (optional, FR-IMP-06).
     let flat = match &opts.flat {
@@ -332,10 +408,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     };
 
     // Analysis pass on proxies.
-    let skipped: Vec<bool> = roll.frames.iter().map(|f| f.is_skipped()).collect();
-    let geometries: Vec<_> = roll.frames.iter().map(|f| f.geometry.clone()).collect();
+    let skipped = variant.skipped(scan);
+    let geometries: Vec<_> = scan.frames.iter().map(|f| edit(&variant, &f.id).geometry.clone()).collect();
     let region_frame = match &opts.base_region {
-        Some(r) => Some(roll.find_frame(&r.frame).with_context(|| format!("--base-region: no frame '{}' in this roll", r.frame))?),
+        Some(r) => Some(scan.find_frame(&r.frame).with_context(|| format!("--base-region: no frame '{}' in this roll", r.frame))?),
         None => None,
     };
     let analyse = |(i, path): (usize, &PathBuf)| -> Result<Analysis> {
@@ -378,47 +454,41 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             warnings.push(format!("{} {}: {n}", a.info.make, a.info.model));
         }
     }
-    for f in &roll.frames {
-        for w in f.geometry.warnings() {
+    for f in &scan.frames {
+        for w in edit(&variant, &f.id).geometry.warnings() {
             warnings.push(format!("{}: {w}", f.id));
         }
     }
 
-    // Roll base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
+    // Film base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
     if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {
-        roll.base = fc_core::model::BaseSettings { mode: BaseMode::Manual, rgb: Some(sample) };
-    } else if roll.base.mode == BaseMode::Auto || roll.base.rgb.is_none() {
+        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(sample) };
+    } else if variant.base.mode == BaseMode::Auto || variant.base.rgb.is_none() {
         let samples: Vec<[f32; 3]> = analyses.iter().filter_map(|a| a.base_sample).collect();
         let base = fc_core::base::roll_base(&samples).context("could not sample a film base from any frame")?;
-        roll.base = fc_core::model::BaseSettings { mode: BaseMode::Auto, rgb: Some(base) };
+        variant.base = BaseSettings { mode: BaseMode::Auto, rgb: Some(base) };
     }
-    let base = roll.base.rgb.expect("set above");
-    log(&format!("film base ({:?}): [{:.4}, {:.4}, {:.4}]", roll.base.mode, base[0], base[1], base[2]));
+    let base = variant.base.rgb.expect("set above");
+    log(&format!("film base ({:?}): [{:.4}, {:.4}, {:.4}]", variant.base.mode, base[0], base[1], base[2]));
 
     // Stages 3–5 on the analysis images, statistics, levels.
     let has_flat = flat.is_some();
     let stats: Vec<Option<FrameStats>> = analyses
         .par_iter()
-        .zip(roll.frames.par_iter())
-        .map(|(a, f)| {
-            let p = a.small.prepare(&PrepareParams {
-                geometry: &f.geometry,
-                base,
-                film,
-                bw_source: opts.bw_source,
-                luma: a.info.luma_weights(),
-            });
+        .zip(geometries.par_iter())
+        .map(|(a, geometry)| {
+            let p = a.small.prepare(&PrepareParams { geometry, base, film, bw_source: opts.bw_source, luma: a.info.luma_weights() });
             Some(p.stats(has_flat))
         })
         .collect();
     let rejection = opts.outlier_rejection.then(OutlierRejection::default);
-    let detailed = roll_levels_detailed(&roll, &stats, rejection);
+    let detailed = roll_levels_detailed(&stats, &skipped, variant.levels.clip(), rejection);
     let levels_roll = detailed.as_ref().map(|d| d.levels);
-    roll.levels.roll = levels_roll;
+    variant.levels.roll = levels_roll;
     if let Some(d) = &detailed {
         let lv = d.levels;
         log(&format!("roll levels: lo [{:.3}, {:.3}, {:.3}] hi [{:.3}, {:.3}, {:.3}]", lv.lo[0], lv.lo[1], lv.lo[2], lv.hi[0], lv.hi[1], lv.hi[2]));
-        let ids = |idx: &[usize]| idx.iter().map(|&i| roll.frames[i].id.as_str()).collect::<Vec<_>>().join(", ");
+        let ids = |idx: &[usize]| idx.iter().map(|&i| scan.frames[i].id.as_str()).collect::<Vec<_>>().join(", ");
         if !d.excluded_low.is_empty() {
             log(&format!("roll levels: black point ignores outlier frame(s) {} (still rendered with the roll levels)", ids(&d.excluded_low)));
         }
@@ -432,29 +502,30 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     let icc = fc_io::icc::icc_bytes(opts.space)?;
     let overwrite = if opts.overwrite { Overwrite::Replace } else { Overwrite::Refuse };
     let mut reports = Vec::with_capacity(files.len());
-    let names: Vec<String> = roll.frames.iter().map(|f| f.file.clone()).collect();
-    let ids: Vec<String> = roll.frames.iter().map(|f| f.id.clone()).collect();
+    let names: Vec<String> = scan.frames.iter().map(|f| f.file.clone()).collect();
+    let ids: Vec<String> = scan.frames.iter().map(|f| f.id.to_string()).collect();
     let stems = output_stems(&names, &ids);
     for (i, path) in files.iter().enumerate() {
         let tf = Instant::now();
-        let frame = &roll.frames[i];
+        let frame = &scan.frames[i];
+        let fe = edit(&variant, &frame.id);
         let mut report = FrameReport {
-            id: frame.id.clone(),
+            id: frame.id.to_string(),
             file: frame.file.clone(),
-            readout: frame.lab.readout(film),
-            skipped: frame.is_skipped(),
+            readout: fe.lab.readout(film),
+            skipped: fe.is_skipped(),
             levels: None,
             output: None,
             seconds: 0.0,
         };
-        if frame.is_skipped() {
+        if fe.is_skipped() {
             log(&format!("{} {}: skipped", frame.id, frame.file));
             reports.push(report);
             continue;
         }
-        let auto_frame = stats[i].as_ref().and_then(|s| frame_levels(s, roll.levels.clip()));
-        let mut settings = roll
-            .conversion_settings(i, auto_frame, opts.lab_config)
+        let auto_frame = stats[i].as_ref().and_then(|s| frame_levels(s, variant.levels.clip()));
+        let mut settings = variant
+            .conversion_settings(&frame.id, auto_frame, opts.lab_config)
             .with_context(|| format!("{}: no levels could be computed", frame.id))?;
         settings.bw_source = opts.bw_source;
         if let Some(print) = opts.print {
@@ -501,14 +572,18 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         reports.push(report);
     }
 
-    let roll_json = if opts.save_roll {
-        let p = fc_io::roll_store::save(&opts.roll_dir, opts.data_dir.as_deref(), &roll)?;
-        log(&format!("saved {}", p.display()));
-        Some(p)
-    } else {
-        None
-    };
-    Ok(ConvertReport { roll, roll_levels: levels_roll, warnings, frames: reports, roll_json, seconds: t0.elapsed().as_secs_f64() })
+    // The variants first, then scan.json, whose frame list they match.
+    let mut saved = Vec::new();
+    if opts.save {
+        for v in std::iter::once(&variant).chain(&others) {
+            saved.push(store.save_variant(v)?);
+        }
+        saved.push(store.save_scan(&scan_file)?);
+        for p in &saved {
+            log(&format!("saved {}", p.display()));
+        }
+    }
+    Ok(ConvertReport { scan: scan_file, variant, roll_levels: levels_roll, warnings, frames: reports, saved, seconds: t0.elapsed().as_secs_f64() })
 }
 
 #[cfg(test)]
@@ -517,7 +592,7 @@ mod tests {
 
     fn stems(files: &[&str]) -> Vec<String> {
         let names: Vec<String> = files.iter().map(|s| s.to_string()).collect();
-        let ids: Vec<String> = (1..=files.len()).map(|i| fc_core::model::frame_id(i as u32)).collect();
+        let ids: Vec<String> = (1..=files.len()).map(|i| FrameId::for_index(i as u32).to_string()).collect();
         output_stems(&names, &ids)
     }
 
