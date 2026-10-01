@@ -1,0 +1,161 @@
+//! The shell around the core (§9.3): it reads what a command needs before
+//! the core sees it, answers the commands that are file I/O itself, and
+//! carries out the effects the core returns. Everything runs on the
+//! engine's thread, one input at a time.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use fc_io::{RandomIds, StoreError};
+use fc_state::{
+    Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FolderImport, Init, Input, Outcome, Reply, Response, Thing,
+};
+
+use crate::autosave::Autosave;
+use crate::files::{self, Dirs};
+
+pub type OnBatch = Box<dyn FnMut(Batch) + Send>;
+
+pub struct Shell {
+    core: Core,
+    dirs: Dirs,
+    autosave: Autosave,
+    on_batch: OnBatch,
+    /// For migrating M0 folders, whose rolls and scans had no IDs.
+    ids: RandomIds,
+}
+
+impl Shell {
+    /// Start from the files the app saved, and mark the scans whose
+    /// folders are gone offline (FR-LIB-11). A scan's files are read when a
+    /// command needs them.
+    pub fn start(dirs: Dirs, on_batch: OnBatch) -> Result<Self, StoreError> {
+        let saved = files::load(&dirs)?;
+        let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, ..Default::default() };
+        let mut shell = Self { core: Core::new(init, Box::new(RandomIds)), dirs, autosave: Autosave::default(), on_batch, ids: RandomIds };
+        for (scan, folder) in shell.core.scans() {
+            if !folder.is_dir() {
+                shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
+            }
+        }
+        Ok(shell)
+    }
+
+    pub fn dispatch(&mut self, command: Command) -> Response {
+        match command {
+            Command::ScanFolder { path } => match files::list(&path) {
+                Ok(listing) => self.reply(Reply::Folder { listing }),
+                Err(_) => self.refuse(CommandError::EmptyFolder),
+            },
+            Command::ImportScan { path, target, scan_setup_id, scan_date } => {
+                let listing = match files::list(&path) {
+                    Ok(l) => l,
+                    Err(_) => return self.refuse(CommandError::EmptyFolder),
+                };
+                // A folder that carries its state keeps it (FR-LIB-12), an M0 one migrated.
+                let existing = match files::read_scan(&self.dirs, &path, &mut self.ids) {
+                    Ok(e) => e.map(|(file, variants)| ExistingScan { file, variants }),
+                    Err(e) => {
+                        log(&format!("couldn't read {}: {e}", path.display()));
+                        None
+                    }
+                };
+                let import = FolderImport { path, files: listing.files, target, scan_setup_id, scan_date, existing };
+                self.run(Input::Fact(Fact::Import(Box::new(import))))
+            }
+            Command::CheckScan { scan } => match self.core.folder_of(&scan) {
+                Some(folder) => self.load(scan, folder),
+                None => self.refuse(CommandError::NotFound { what: Thing::Scan, id: scan.to_string() }),
+            },
+            command => {
+                for (scan, folder) in self.core.needs(&command) {
+                    self.load(scan, folder);
+                }
+                let closing = matches!(command, Command::CloseScan);
+                let response = self.run(Input::Command(command));
+                // Everything is saved when a scan closes (FR-DATA-03).
+                if closing {
+                    self.save_all();
+                }
+                response
+            }
+        }
+    }
+
+    /// Read a scan's folder and tell the core what was found.
+    fn load(&mut self, scan: fc_core::model::ScanId, folder: PathBuf) -> Response {
+        let fact = match files::read_scan(&self.dirs, &folder, &mut self.ids) {
+            Ok(Some((file, variants))) => Fact::ScanLoaded { scan, file: Box::new(file), variants },
+            Ok(None) => Fact::ScanUnavailable { scan },
+            Err(e) => {
+                log(&format!("couldn't read {}: {e}", folder.display()));
+                Fact::ScanUnavailable { scan }
+            }
+        };
+        self.run(Input::Fact(fact))
+    }
+
+    fn run(&mut self, input: Input) -> Response {
+        let out = self.core.handle(input);
+        (self.on_batch)(out.batch);
+        self.carry_out(out.effects);
+        out.response
+    }
+
+    fn carry_out(&mut self, effects: Vec<Effect>) {
+        let now = Instant::now();
+        for effect in effects {
+            match effect {
+                Effect::Write { doc } => self.autosave.schedule(*doc, now),
+                Effect::DeleteVariant { folder, scan, variant } => {
+                    self.autosave.cancel(&DocRef::Variant { scan, variant: variant.clone() });
+                    if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
+                        log(&format!("couldn't delete variant {variant} in {}: {e}", folder.display()));
+                    }
+                }
+                // The film base and roll levels, and previews, need the pipeline (#13).
+                Effect::Analyse { .. } | Effect::Render { .. } => {}
+            }
+        }
+    }
+
+    /// When the next autosave is due.
+    pub fn next_save(&self) -> Option<Instant> {
+        self.autosave.next_due()
+    }
+
+    pub fn save_due(&mut self, now: Instant) {
+        let due = self.autosave.take_due(now);
+        self.save(due);
+    }
+
+    /// Save everything now: a scan closed, or the app quits.
+    pub fn save_all(&mut self) {
+        let all = self.autosave.take_all();
+        self.save(all);
+    }
+
+    fn save(&mut self, docs: Vec<Doc>) {
+        for doc in docs {
+            if let Err(e) = files::save(&self.dirs, &doc) {
+                let key = doc.key();
+                self.autosave.failed(doc);
+                self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
+            }
+        }
+    }
+
+    /// A reply from the shell itself: nothing changed, so it is caught up
+    /// with the last batch.
+    fn reply(&self, value: Reply) -> Response {
+        Response { seq: self.core.seq(), outcome: Outcome::Ok(value) }
+    }
+
+    fn refuse(&self, error: CommandError) -> Response {
+        Response { seq: self.core.seq(), outcome: Outcome::Error(error) }
+    }
+}
+
+fn log(message: &str) {
+    eprintln!("film-converter: {message}");
+}
