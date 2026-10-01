@@ -41,6 +41,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # The desktop app (app/) builds against the system webview: WebKitGTK on Linux.
       - name: Install the WebKitGTK build dependencies
@@ -51,6 +52,12 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      # The UI's TypeScript contract is generated from the Rust types.
+      - name: Contract up to date
+        run: cargo test -p fc-state --features ts --test contract --locked
+      # The UI's mock backend runs fc-state compiled to WebAssembly.
+      - name: WebAssembly build
+        run: cargo build -p fc-wasm --target wasm32-unknown-unknown --profile wasm --locked
 
   ui:
     name: UI (check, build, e2e)
