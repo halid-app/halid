@@ -13,11 +13,12 @@
 
 use std::path::PathBuf;
 
+use fc_core::levels::Levels;
 use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
-    ScanFile, ScanId, ScanSetup, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantMeta,
+    ScanFile, ScanId, ScanSetup, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
-use fc_core::LabControl;
+use fc_core::{Geometry, LabConfig, LabControl};
 use serde::{Deserialize, Serialize};
 
 use crate::query::{LibraryQuery, LibraryView};
@@ -111,6 +112,9 @@ pub enum Fact {
     },
     /// Saving a document failed (a full disk, a folder that went away).
     SaveFailed { doc: DocRef, error: String },
+    /// A variant's analysis: the film base sampled from its frames (when
+    /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01).
+    Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels> },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -546,19 +550,51 @@ pub enum Effect {
     DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },
     /// Work out a variant's film base and roll levels from its frames: after
     /// import, a new variant, a new film type, or a change of which frames
-    /// are skipped (FR-LVL-06).
-    Analyse { scan: ScanId, variant: VariantId },
-    /// Render these frames of a variant at these revisions (§9.4).
-    Render { scan: ScanId, variant: VariantId, frames: Vec<FrameRev> },
+    /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`].
+    Analyse { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Vec<AnalyseFrame> },
+    /// Render these frames of a variant, each at its revision, with these
+    /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
+    Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
 }
 
+/// The files a scan's frames are rendered from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
-pub struct FrameRev {
+pub struct Source {
+    pub folder: PathBuf,
+    /// The scan setup's flat-field frame, if it has one.
+    pub flat: Option<PathBuf>,
+}
+
+/// A frame to analyse: its file, and what decides its part in the roll's
+/// statistics.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyseFrame {
     pub frame: FrameId,
+    pub file: String,
+    pub geometry: Geometry,
+    /// Skipped frames are left out of the base and the roll levels (FR-LAB-08).
+    pub skipped: bool,
+}
+
+/// A frame to render, at its revision, with its settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RenderFrame {
+    pub frame: FrameId,
+    /// Frame number in file order, from 1.
+    pub index: u32,
+    pub file: String,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub rev: u64,
+    pub edit: FrameEdit,
+    /// Its rendered look ([`VariantLook::digest`]): what names its cached
+    /// thumbnail.
+    pub look: String,
 }
 
 /// What one input produced.
