@@ -244,7 +244,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-IMP-01 | Import a scan: one folder of RAW files, one frame per file, sorted by filename, with capture time as the fallback. It is added as a new roll, or as a new scan of an existing roll (FR-VER-01). Imported with `Ctrl+I`, a folder picker, or drag and drop. | P0 |
 | FR-IMP-02 | Supported formats: CR2, CR3, NEF, ARW, RAF (Bayer and X-Trans), ORF, RW2, PEF, DNG. | P0 |
-| FR-IMP-03 | Thumbnails from the embedded previews appear at once. Each is replaced by its converted proxy as that proxy becomes ready. | P0 |
+| FR-IMP-03 | Thumbnails from the embedded previews appear at once. They are replaced by the converted frames once the roll's film base is known, which takes every frame's proxy (FR-CONV-02). | P0 |
 | FR-IMP-04 | Proxy generation and roll analysis run in the background with progress shown. Frames can be used as soon as they are ready. | P0 |
 | FR-IMP-05 | The film type (C-41 or B&W) is set at import from the chosen stock's process (FR-LIB-03), defaulting to C-41. It can be changed per variant, so a C-41 roll can also have a B&W variant. | P0 |
 | FR-IMP-06 | A scan setup (flat-field) can be attached at import, with the last-used setup preselected. It is **recommended, not required**. Without one, import still goes ahead: a non-blocking notice links to the flat-field guide, the roll shows a *No flat-field* badge, and the levels statistics mask the edge falloff (FR-LVL-05). | P0 |
@@ -594,7 +594,12 @@ film-converter/
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
   - `add_custom_stock(name, process, iso)`: saves a custom stock for reuse and returns it, with the ID the core gives it from its name (FR-LIB-03)
-  - `scan_folder(path)`, then `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`. The shell lists the folder: its RAW files in frame order, the camera, the first and last capture time, and a file that looks like a flat-field (FR-IMP-02). A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
+  - `scan_folder(path)`: the shell sums up a folder to import (FR-IMP-02), reading each file's metadata and embedded thumbnail, not its image data:
+    - Its RAW files in frame order: by file name, unless the camera's file counter wrapped during the roll (`DSC_9999`, then `DSC_0001`). Then the capture times give the name order turned round to start at a later name, and they win (FR-IMP-01).
+    - The camera most of the files name, and the first and last capture time (EXIF `DateTimeOriginal`). The first is the scan date (FR-LIB-05).
+    - A file that looks like a flat-field: the most even one, if it is even enough. Its luminance, averaged over a grid across the central 80%, is fitted with a smooth (quadratic) falloff; it qualifies when what's left is under 3% of its mean. A frame of film, with its picture, rebate and holder edges, leaves far more. Files without an embedded thumbnail are decoded at proxy size for this.
+  - `check_flat(flat, folder)`: the shell checks a flat-field against the folder's first frame (FR-LENS-03) and replies with what is wrong with it, if anything.
+  - `import_scan(path, target, setup, scan_date)`: a new roll, or a new scan of an existing roll. `setup` is a name and a flat-field (or none): the core reuses the setup with that name and flat, or saves a new one, which keeps the lens and magnification of the setup of that name. The setups are kept with the last used first, and the next import starts from it (FR-IMP-06). The flat-field is left out of the frames when it is in the folder. A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
   - `check_scan(scan_id)`: the shell looks for an offline scan's folder again, at its last known path, and reports it online or still offline ("Locate…", FR-LIB-11)
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
@@ -609,19 +614,21 @@ film-converter/
   - `set_settings(frame_ids, patch)` (M2)
   - `export(options)`, `cancel_job(job_id)` (M3)
 - **Events:**
-  - `library`: every roll, the offline scans and the custom stocks
+  - `library`: every roll, the offline scans, the custom stocks and the scan setups
+  - `setups`: the scan setups, the last used first
   - `library_updated`: rolls changed or removed
   - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
   - `frame_updated`: the changed frames, each whole, with its revision
   - `variant_updated`: the open variant's own settings
-  - `frame_rendered`, `roll_stats_updated`, `import_progress`, `export_progress`
+  - `import_progress { scan_id, done, total, failed }`: an import's frames being read, counted as the analysis reports each one read (its proxies made or found in the cache), with the files that couldn't be (FR-IMP-04)
+  - `frame_rendered`, `roll_stats_updated`, `export_progress`
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
   - Save a document, with its content (the shell debounces, FR-DATA-03).
   - Delete a variant's file.
-  - Analyse a variant: its folder and flat-field, its look, and each frame's file, crop and whether it is skipped. The shell reports the film base and the roll levels back (FR-CONV-02), and the core renders every frame again if they changed.
+  - Analyse a variant: its folder and flat-field, its look, and each frame's file, crop and whether it is skipped. The shell reports each frame as it reads it, then the film base and the roll levels (FR-CONV-02), and the core renders every frame again if they changed. Every import is analysed, a folder that carries its state too, so its frames are read and counted.
   - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The shell reports each render's statistics back, and the core drops a report older than the frame's revision.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
@@ -788,7 +795,7 @@ film-converter/
 - **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
-- Scan setups live in the app's config directory (`setups.json`), as do custom stocks (`stocks.json`). Scans reference setups by ID.
+- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID. A setup's ID is made from its name.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
   - The roll and the scan get new IDs. The variant is named `default`, and the format defaults to 35mm.

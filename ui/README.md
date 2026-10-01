@@ -89,8 +89,11 @@ Each script takes `APP_URL` to point at another dev server than 5173 (another wo
   thumbnails and metadata stay in the library, and "Locate…" looks for the folder again.
 - **`Ctrl D` duplicates** the selected variant (FR-VER-02); a variant from auto is in the command palette.
 - **While `\` is held** the histogram keeps showing the current settings: it comes from the backend's render.
-- **Import** reads the mock's folder listing: 37 RAW files, one of them the flat-field, so 36 frames. There is
-  no leader detection (#14). A new scan is added to the roll selected in the library.
+- **Import** sums up the folder in the backend: 37 RAW files in the mock, one of them a flat-field, so 36 frames
+  when it is the scan's flat. There is no leader detection. A new scan is added to the roll selected in the
+  library. The scan setup starts from the last used one, the flat-field is checked (FR-LENS-03), and a dropped
+  folder starts an import. The progress counts the frames as the backend reads them: the camera's previews show
+  at once, and the converted frames once the roll's film base is known. The prototype filled in frames on a timer.
 - Dialogs use Radix (focus trap, portal, aria). Esc stays with the global dispatcher, keeping the rule
   "close the overlay first, otherwise go back to the page you came from".
 - "Today" in the date picker is the real date; the prototype fixed it to 30 Sep 2026.
