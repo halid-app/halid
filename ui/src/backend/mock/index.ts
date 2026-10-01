@@ -72,7 +72,11 @@ class MockShell implements Transport {
         // As #14 will: the flat-field is the setup's, not a frame.
         const files = sample.listing.files.filter((f) => f !== sample.listing.flatField);
         const { path, target, scanSetupId, scanDate } = command;
-        return this.run({ kind: 'fact', input: { type: 'import', path, files, target, scanSetupId, scanDate } });
+        // The sample folder carries no state of its own yet.
+        return this.run({
+          kind: 'fact',
+          input: { type: 'import', path, files, target, scanSetupId, scanDate, existing: null },
+        });
       }
       case 'checkScan': {
         const path = this.disk.pathOf(command.scan);
