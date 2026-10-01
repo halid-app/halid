@@ -5,6 +5,8 @@ use std::process::Command;
 
 use fc_cli::synthroll::{self, SynthSpec};
 use fc_core::color::OutputSpace;
+use fc_core::model::{CountingIds, Variant, VariantId};
+use fc_io::ScanStore;
 
 fn fc_cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_fc-cli"))
@@ -14,6 +16,11 @@ fn run(cmd: &mut Command) -> (bool, String) {
     let out = cmd.output().expect("run fc-cli");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     (out.status.success(), text)
+}
+
+/// The saved state of a scan folder's `default` variant.
+fn saved_variant(dir: &Path) -> Variant {
+    ScanStore::new(dir, None).load_variant(&VariantId::first()).unwrap().expect("the default variant was saved")
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -36,7 +43,7 @@ fn exit_criterion_command_produces_tiffs() {
         .arg(&roll.flat)
         .args(["--steps", "f012:d=2,m=-1", "--out"])
         .arg(&out)
-        .arg("--save-roll"));
+        .arg("--save"));
     assert!(ok, "{log}");
     let files = names(&out);
     assert_eq!(files.len(), 12, "{files:?}");
@@ -50,18 +57,22 @@ fn exit_criterion_command_produces_tiffs() {
     let icc = t.icc.expect("ICC profile embedded");
     assert_eq!(icc, fc_io::icc::icc_bytes(OutputSpace::Srgb).unwrap());
 
-    // roll.json records the steps, the base and the roll levels.
-    let (saved, path) = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap();
-    assert_eq!(path, roll.roll_dir.join(".filmconv/roll.json"));
-    let f12 = &saved.frames[11];
-    assert_eq!((f12.id.as_str(), f12.lab.d, f12.lab.m), ("f012", 2, -1));
+    // The variant records the steps, the base and the roll levels, and
+    // scan.json the frames.
+    assert!(roll.roll_dir.join(".filmconv/variants/default.json").is_file());
+    let scan = ScanStore::new(&roll.roll_dir, None).load_scan(&mut CountingIds::default()).unwrap().unwrap();
+    assert_eq!(scan.path, roll.roll_dir.join(".filmconv/scan.json"));
+    assert_eq!(scan.file.scan.frames[11].file, "DSC_0012.dng");
+    let saved = saved_variant(&roll.roll_dir);
+    let f12 = &saved.frames[&"f012".into()];
+    assert_eq!((f12.lab.d, f12.lab.m), (2, -1));
     assert_eq!(f12.state, fc_core::FrameState::Corrected);
     assert!(saved.base.rgb.is_some() && saved.levels.roll.is_some());
 
     // Exports never overwrite silently (FR-EXP-04)…
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--flat"]).arg(&roll.flat).arg("--out").arg(&out));
     assert!(!ok && log.contains("already exists"), "{log}");
-    // …and a re-run from roll.json reproduces the same pixels.
+    // …and a re-run from the saved state reproduces the same pixels.
     let out2 = d.path().join("out2");
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));
     assert!(ok, "{log}");
@@ -119,10 +130,10 @@ fn base_eyedropper_region() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 600, 400)).unwrap();
     let auto = d.path().join("auto");
-    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&auto).arg("--save-roll"));
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&auto).arg("--save"));
     assert!(ok, "{log}");
     // The auto base lands on the chart's clearest patch, N = 0.
-    let auto_base = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap().0.base.rgb.unwrap();
+    let auto_base = saved_variant(&roll.roll_dir).base.rgb.unwrap();
     // The big N = 1 patch: dense, far from the true base.
     let picked = d.path().join("picked");
     let (ok, log) = run(fc_cli()
@@ -132,10 +143,10 @@ fn base_eyedropper_region() {
         .arg(&roll.flat)
         .args(["--base-region", "f001:450,40,120,120", "--out"])
         .arg(&picked)
-        .arg("--save-roll"));
+        .arg("--save"));
     assert!(ok, "{log}");
     assert!(log.contains("film base (Manual)"), "{log}");
-    let (saved, _) = fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap();
+    let saved = saved_variant(&roll.roll_dir);
     assert_eq!(saved.base.mode, fc_core::model::BaseMode::Manual);
     // The region sits on the N = 1 patch, so relative to the N = 0 patch its
     // transmittance is 10^−(hi − lo) per channel. A misplaced or mis-scaled
@@ -195,20 +206,96 @@ fn snow_outlier_does_not_shift_the_roll() {
     assert!(plain_de.mean > 1.0, "plain pooling visibly shifts f001: {plain_de:?}");
 }
 
-/// FR-LVL-06 end to end: the roll levels written to roll.json are identical
+/// FR-LVL-06 end to end: the roll levels saved in the variant are identical
 /// with and without Lab steps on every frame.
 #[test]
 fn saved_levels_ignore_steps() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(5, 480, 318)).unwrap();
     let levels = |out: &str, steps: &[&str]| {
-        let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(steps).arg("--out").arg(d.path().join(out)).arg("--save-roll"));
+        let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(steps).arg("--out").arg(d.path().join(out)).arg("--save"));
         assert!(ok, "{log}");
-        fc_io::roll_store::load(&roll.roll_dir, None).unwrap().unwrap().0.levels.roll.unwrap()
+        saved_variant(&roll.roll_dir).levels.roll.unwrap()
     };
     let plain = levels("a", &[]);
     let stepped = levels("b", &["--steps", "*:d=7,c=-3,m=2,y=4,k=3", "--invert-color"]);
     assert_eq!(plain, stepped);
+}
+
+/// §13's migration criterion through the CLI: an M0 folder (schema v1
+/// roll.json) converts with its saved steps and states, and is migrated to
+/// scan.json plus variants/default.json, keeping roll.json as roll.json.v1.
+#[test]
+fn migrates_an_m0_folder() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(3, 360, 240)).unwrap();
+    let v1 = r#"{
+      "schemaVersion": 1,
+      "roll": { "name": "test roll", "filmType": "c41", "stock": "Portra 400" },
+      "base": { "mode": "auto", "rgb": null },
+      "grid": { "pageSize": 6, "activeFrame": 2 },
+      "frames": [
+        { "id": "f001", "file": "DSC_0001.dng", "index": 1, "state": "accepted", "lab": { "d": 3, "c": 0, "m": 0, "y": 0, "k": 0 } },
+        { "id": "f002", "file": "DSC_0002.dng", "index": 2, "state": "skipped" },
+        { "id": "f003", "file": "DSC_0003.dng", "index": 3 }
+      ]
+    }"#;
+    std::fs::create_dir_all(roll.roll_dir.join(".filmconv")).unwrap();
+    std::fs::write(roll.roll_dir.join(".filmconv/roll.json"), v1).unwrap();
+
+    let out = d.path().join("out");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out).arg("--data-dir").arg(d.path().join("data")));
+    assert!(ok, "{log}");
+    assert!(log.contains("migrated") && log.contains("roll.json.v1"), "{log}");
+    assert!(log.contains("f001 DSC_0001.dng [D+3 C0 M0 Y0 K0]"), "the M0 steps are used: {log}");
+    assert!(log.contains("f002 DSC_0002.dng: skipped"), "{log}");
+    assert_eq!(names(&out), ["DSC_0001.tif", "DSC_0003.tif"]);
+
+    let state = roll.roll_dir.join(".filmconv");
+    assert_eq!(std::fs::read_to_string(state.join("roll.json.v1")).unwrap(), v1);
+    assert!(!state.join("roll.json").exists());
+    let scan = ScanStore::new(&roll.roll_dir, None).load_scan(&mut CountingIds::default()).unwrap().unwrap();
+    assert_eq!(scan.file.roll.name, "test roll");
+    assert_eq!(scan.file.roll.stock.unwrap().id, "kodak-portra-400");
+    let v = saved_variant(&roll.roll_dir);
+    assert_eq!(v.strip.active_frame, 2);
+    assert_eq!(v.frames[&"f001".into()].state, fc_core::FrameState::Accepted);
+    assert_eq!(v.frames[&"f002".into()].state, fc_core::FrameState::Skipped);
+}
+
+/// `--variant` and the library's pick choose what is rendered (§9.6).
+#[test]
+fn renders_the_picked_or_named_variant() {
+    use fc_core::model::{FrameState, LibraryFile, Pick, RollEntry, ScanEntry, VariantMeta};
+
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 360, 240)).unwrap();
+    let data = d.path().join("data");
+    let convert = |out: &str, extra: &[&str]| {
+        run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(d.path().join(out)).arg("--data-dir").arg(&data))
+    };
+    // A first save creates the scan and its default variant.
+    let (ok, log) = convert("a", &["--save"]);
+    assert!(ok && log.contains("variant 'default'"), "{log}");
+    // A second variant, "warm", with frame 1 skipped, as the roll's pick.
+    let store = ScanStore::new(&roll.roll_dir, Some(&data));
+    let scan = store.load_scan(&mut CountingIds::default()).unwrap().unwrap().file;
+    let mut warm = Variant::new(VariantMeta { id: "v-0000beef".into(), name: "warm".into(), film_type: fc_core::FilmType::C41 }, &scan.scan);
+    warm.frames.get_mut(&"f001".into()).unwrap().state = FrameState::Skipped;
+    store.save_variant(&warm).unwrap();
+    let library = LibraryFile::new(vec![RollEntry {
+        meta: scan.roll.clone(),
+        scans: vec![ScanEntry { id: scan.scan.id.clone(), path: roll.roll_dir.clone(), summary: None }],
+        pick: Some(Pick { scan: scan.scan.id.clone(), variant: warm.meta.id.clone() }),
+    }]);
+    fc_io::library_store::save_library(&data, &library).unwrap();
+
+    let (ok, log) = convert("pick", &[]);
+    assert!(ok && log.contains("variant 'v-0000beef'") && log.contains("f001 DSC_0001.dng: skipped"), "the pick: {log}");
+    let (ok, log) = convert("named", &["--variant", "default"]);
+    assert!(ok && log.contains("variant 'default'") && !log.contains("skipped"), "--variant wins: {log}");
+    let (ok, log) = convert("missing", &["--variant", "v-nope"]);
+    assert!(!ok && log.contains("no variant 'v-nope'") && log.contains("default, v-0000beef"), "{log}");
 }
 
 /// Manual crop, per-frame rotation and print-curve overrides from the CLI.

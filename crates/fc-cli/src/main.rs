@@ -79,11 +79,16 @@ enum Compression {
 #[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
-    /// Convert a roll folder of RAW negatives.
+    /// Convert a scan folder of RAW negatives.
     Convert {
-        /// Folder of RAW files, one frame per file.
-        roll_dir: PathBuf,
-        /// Film type. Default: from roll.json, else c41.
+        /// Scan folder: RAW files, one frame per file.
+        scan_dir: PathBuf,
+        /// The variant to render and save. Default: the roll's pick if the
+        /// scan is in the library, else `default`.
+        #[arg(long, value_name = "ID")]
+        variant: Option<String>,
+        /// Film type. Default: the variant's (a new variant takes it from
+        /// the stock, else c41).
         #[arg(long, value_enum)]
         film: Option<Film>,
         /// Flat-field RAW (recommended, not required).
@@ -144,7 +149,7 @@ enum Command {
         #[arg(long)]
         no_outlier_rejection: bool,
         /// Crop every frame to `x0,y0,x1,y1` (full-resolution pixels), for
-        /// frames that have no crop in roll.json yet.
+        /// frames that have no crop in the variant yet.
         #[arg(long, value_name = "X0,Y0,X1,Y1")]
         crop: Option<String>,
         /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
@@ -159,9 +164,14 @@ enum Command {
         /// Print density range Dp_range (default 2.1), for tuning.
         #[arg(long)]
         print_range: Option<f32>,
-        /// Save the resulting state to <roll>/.filmconv/roll.json.
-        #[arg(long)]
-        save_roll: bool,
+        /// Save the variant and the scan to <scan>/.filmconv/ (scan.json and
+        /// variants/<id>.json).
+        #[arg(long, alias = "save-roll")]
+        save: bool,
+        /// The app data directory: the library (for the pick) and the state
+        /// of read-only scan folders. Default: the app's own.
+        #[arg(long, value_name = "DIR")]
+        data_dir: Option<PathBuf>,
         /// Replace existing output files.
         #[arg(long)]
         overwrite: bool,
@@ -242,7 +252,8 @@ fn run() -> Result<bool> {
     let cli = Cli::parse();
     match cli.command {
         Command::Convert {
-            roll_dir,
+            scan_dir,
+            variant,
             film,
             flat,
             steps: step_args,
@@ -268,10 +279,15 @@ fn run() -> Result<bool> {
             print_gamma,
             print_n0,
             print_range,
-            save_roll,
+            save,
+            data_dir,
             overwrite,
         } => {
-            let mut opts = ConvertOptions::new(roll_dir, out);
+            let mut opts = ConvertOptions::new(scan_dir, out);
+            opts.variant = variant.as_deref().map(fc_core::model::VariantId::from);
+            if data_dir.is_some() {
+                opts.data_dir = data_dir;
+            }
             opts.film = film.map(|f| match f {
                 Film::C41 => FilmType::C41,
                 Film::Bw => FilmType::Bw,
@@ -318,7 +334,7 @@ fn run() -> Result<bool> {
                 invert_color,
                 ..d
             };
-            opts.save_roll = save_roll;
+            opts.save = save;
             opts.outlier_rejection = !no_outlier_rejection;
             if let Some(c) = crop {
                 let v: Vec<f32> = c.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--crop: expected x0,y0,x1,y1")?;
