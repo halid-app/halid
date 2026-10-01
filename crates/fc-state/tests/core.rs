@@ -500,7 +500,7 @@ fn importing_a_new_roll() {
     for doc in [DocRef::Library, DocRef::Scan { scan: scan.clone() }, DocRef::Variant { scan: scan.clone(), variant: VariantId::first() }] {
         assert!(w.contains(&doc), "{doc:?} in {w:?}");
     }
-    assert!(out.effects.contains(&Effect::Analyse { scan, variant: VariantId::first() }));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { scan: s, variant, frames, .. } if s == &scan && variant == &VariantId::first() && frames.len() == 36)));
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::LibraryView { view } if view.rolls.len() == 2)));
 }
 
@@ -540,6 +540,8 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
     assert_eq!(summary.variants[0].states, [FrameState::Auto, FrameState::Accepted]);
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::CustomStocks { .. })), "its custom stock is remembered");
     assert!(!writes(&out).iter().any(|d| matches!(d, DocRef::Scan { .. } | DocRef::Variant { .. })), "its files are as they were");
+    assert_eq!(renders(&out).len(), 2, "its previews are made");
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "a variant never analysed is analysed");
     // Twice is refused.
     let again = core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing)));
     assert_eq!(err(&again), &CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() });
@@ -635,4 +637,57 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
     let out = ok(command(&mut core, Command::Snapshot));
     let snapshot = out.batch.events.iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).unwrap();
     assert_eq!(snapshot.frames[0].stats, Some(stats(0.5)));
+}
+
+// ---- analysis and rendering ---------------------------------------------------------------
+
+fn renders(out: &Output) -> Vec<&RenderFrame> {
+    out.effects.iter().filter_map(|e| if let Effect::Render { frames, .. } = e { Some(frames) } else { None }).flatten().collect()
+}
+
+#[test]
+fn a_render_carries_each_frames_settings_and_look() {
+    let mut core = opened(3);
+    let out = ok(act(&mut core, 2, step(LabControl::D, true)));
+    let Some(Effect::Render { source, look, frames, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Render { .. })) else { panic!() };
+    assert_eq!(source.folder, std::path::PathBuf::from("/scans/portra"));
+    assert_eq!(look.film_type, FilmType::C41);
+    assert_eq!(frames.len(), 1);
+    assert_eq!((frames[0].index, frames[0].edit.lab.d), (2, 1));
+    // The look follows the settings, and names the frame's thumbnail in the library.
+    let before = frames[0].look.clone();
+    let out = ok(act(&mut core, 2, step(LabControl::D, false)));
+    let after = &renders(&out)[0].look;
+    assert_ne!(&before, after);
+    let roll = library(&mut core).remove(0);
+    let summary = roll.scans[0].summary.clone().unwrap();
+    assert_eq!(&summary.variants[0].looks[1], after);
+}
+
+#[test]
+fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
+    let mut core = opened(3);
+    let levels = fc_core::Levels { lo: [0.1; 3], hi: [1.2; 3] };
+    let analysed = |base| Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base, roll: Some(levels) });
+    let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
+    assert_eq!(renders(&out).len(), 3, "a new look for every frame");
+    assert_eq!(changed_frames(&out).len(), 3, "the open variant's frames, with new revisions");
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::VariantChanged { variant } if variant.base.rgb == Some([0.8, 0.5, 0.3]) && variant.levels.roll == Some(levels))));
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    // The same analysis again changes nothing.
+    let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+}
+
+#[test]
+fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
+    let mut core = opened(3);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    let out = ok(act(&mut core, 2, Action::ToggleSkip));
+    let Some(Effect::Analyse { frames: analysed, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Analyse { .. })) else { panic!("FR-LVL-06") };
+    assert_eq!(analysed.iter().map(|f| f.skipped).collect::<Vec<_>>(), [false, true, false]);
+    let roll = Some(fc_core::Levels { lo: [0.2; 3], hi: [1.1; 3] });
+    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: None, roll })));
+    let edits = frames(&mut core);
+    assert_eq!(edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(), [1, 0, 0], "the steps stay (FR-LVL-06)");
 }
