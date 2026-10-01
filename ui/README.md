@@ -21,7 +21,9 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 | `npm run dev` | Dev server on http://127.0.0.1:5173 |
 | `npm run build` | Typecheck and production build to `dist/` |
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
-| `npm run e2e` | Keyboard end-to-end tests in Chrome (Playwright, SPEC §12) |
+| `npm run e2e` | Keyboard end-to-end tests in Chrome, on the mock (Playwright, SPEC §12) |
+| `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server), in `../target/e2e/release/` |
+| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): the keyboard and persistence tests on that build, its saved files checked. They need `fc-cli` built (`cargo build --release -p fc-cli`) for their fixture |
 | `npm run check` | Tokens up to date, typecheck, lint, unit tests |
 | `npm run tokens` | Regenerate `src/styles/tokens.css` from `design-tokens.json` |
 | `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |

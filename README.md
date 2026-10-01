@@ -102,6 +102,8 @@ cargo bench -p fc-core --bench pipeline          # tile/detail/24 MP stages 6-10
 cargo bench -p fc-engine --bench preview         # a keypress's tile and detail, an import
 FC_BENCH_RAW=<24MP raw> cargo bench -p fc-cli --bench export
 cargo run --release -p fc-engine --example perf -- <24MP raw>   # M1's targets on a 36-frame roll
+cd ui && npm run e2e         # the UI's keyboard tests in Chrome, on the mock backend
+cargo build --release -p fc-cli && cd ui && npm run app:build:e2e && npm run e2e:app   # the real app (SPEC §12)
 ```
 
 [docs/performance.md](docs/performance.md) has M1's measurements against
