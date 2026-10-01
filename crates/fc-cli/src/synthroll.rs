@@ -233,10 +233,9 @@ pub fn expected_encoded(n: [f32; 3], film: &SyntheticFilm, film_type: FilmType, 
     let print = PrintCurve::default();
     // Stage 6 written out from §8 rather than taken from fc-core, so a sign
     // error there can't cancel out here: Δ_c = s_D·d + s_col·k_c with
-    // k_R = c, k_G = m, k_B = y; the FR-LAB-05 toggles flip d and c/m/y;
-    // B&W uses d only. D' = D − Δ.
-    let sd = if cfg.invert_density { -1.0 } else { 1.0 } * cfg.step_density as f64 * lab.d as f64;
-    let sc = if cfg.invert_color { -1.0 } else { 1.0 } * cfg.step_color as f64;
+    // k_R = c, k_G = m, k_B = y; B&W uses d only. D' = D − Δ.
+    let sd = cfg.step_density as f64 * lab.d as f64;
+    let sc = cfg.step_color as f64;
     let delta: [f64; 3] = match film_type {
         FilmType::C41 => [sd + sc * lab.c as f64, sd + sc * lab.m as f64, sd + sc * lab.y as f64],
         FilmType::Bw => [sd; 3],

@@ -19,7 +19,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use fc_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
 use fc_cli::{golden, steps, synthroll};
 use fc_core::model::LevelsMode;
-use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace};
+use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, StepConvention};
 use fc_io::TiffCompression;
 
 #[derive(Parser)]
@@ -138,10 +138,13 @@ enum Command {
         /// Density per C/M/Y step (default 0.025).
         #[arg(long)]
         step_color: Option<f32>,
-        /// Flip the sign of D steps (FR-LAB-05).
+        /// Read D steps the other way round: `+D` lightens (FR-LAB-05).
+        /// Applies to `--steps` and the readouts; steps are saved in the
+        /// print-density convention either way.
         #[arg(long)]
         invert_density: bool,
-        /// Flip the sign of C/M/Y steps (FR-LAB-05).
+        /// Read C/M/Y steps the other way round (FR-LAB-05), as for
+        /// `--invert-density`.
         #[arg(long)]
         invert_color: bool,
         /// Pool every frame into the roll levels, including outlier frames
@@ -327,13 +330,8 @@ fn run() -> Result<bool> {
                 BwChannel::B => BwSource::B,
             };
             let d = LabConfig::default();
-            opts.lab_config = LabConfig {
-                step_density: step_density.unwrap_or(d.step_density),
-                step_color: step_color.unwrap_or(d.step_color),
-                invert_density,
-                invert_color,
-                ..d
-            };
+            opts.lab_config = LabConfig { step_density: step_density.unwrap_or(d.step_density), step_color: step_color.unwrap_or(d.step_color), ..d };
+            opts.convention = StepConvention { invert_density, invert_color, ..StepConvention::default() };
             opts.save = save;
             opts.outlier_rejection = !no_outlier_rejection;
             if let Some(c) = crop {
