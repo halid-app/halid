@@ -4,9 +4,12 @@
 // toolchain with the wasm32-unknown-unknown target.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+// Where cargo puts it: CARGO_TARGET_DIR when set (the e2e app's build sets it).
+const target = path.resolve(root, process.env.CARGO_TARGET_DIR ?? 'target');
 execFileSync(
   'cargo',
   ['build', '-p', 'fc-wasm', '--target', 'wasm32-unknown-unknown', '--profile', 'wasm', '--locked', '--quiet'],
@@ -16,6 +19,6 @@ execFileSync(
   },
 );
 copyFileSync(
-  new URL('../../target/wasm32-unknown-unknown/wasm/fc_wasm.wasm', import.meta.url),
+  path.join(target, 'wasm32-unknown-unknown', 'wasm', 'fc_wasm.wasm'),
   new URL('../src/backend/mock/fc_wasm.wasm', import.meta.url),
 );
