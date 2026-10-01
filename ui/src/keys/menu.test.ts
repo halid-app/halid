@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import menuJson from '../../../app/menu.json';
 import { parseKeys, sameChord } from './chord';
-import { KEYMAP, type Binding } from './keymap';
+import { KEYMAPS, LETTERS, type Binding } from './keymap';
 
 interface MenuSpec {
   keys: Record<string, string>;
@@ -28,13 +28,13 @@ describe('native menu', () => {
     expect(MENU.keys).toMatchObject({ quit: 'Ctrl+Q', copy: 'Ctrl+C', paste: 'Ctrl+V' });
   });
 
-  it('takes no key the key map uses outside text fields', () => {
-    expect(clashes(MENU, KEYMAP)).toEqual([]);
+  it('takes no key either preset uses outside text fields', () => {
+    for (const keymap of Object.values(KEYMAPS)) expect(clashes(MENU, keymap)).toEqual([]);
   });
 
   it('would catch a menu item that shadows a binding', () => {
     // An Undo item would take Ctrl Z from the app's own undo.
-    expect(clashes({ keys: { undo: 'Ctrl+Z' } }, KEYMAP)).toEqual([
+    expect(clashes({ keys: { undo: 'Ctrl+Z' } }, LETTERS)).toEqual([
       'menu "undo" (Ctrl+Z) takes frame.undo in scan',
       'menu "undo" (Ctrl+Z) takes library.undo in global',
     ]);

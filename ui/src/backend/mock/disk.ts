@@ -1,9 +1,19 @@
 // The mock's file system: the documents the app would keep on disk (SPEC
 // §9.6), changed only by the core's effects, and drives that can be
 // disconnected. It starts from the sample library in src/mock/seed.ts.
-import type { Doc, FolderListing, RollEntry, ScanFile, ScanId, Stock, Variant } from '../contract.gen';
+import type {
+  Doc,
+  FolderListing,
+  Preferences,
+  RollEntry,
+  ScanFile,
+  ScanId,
+  ScanSetup,
+  Stock,
+  Variant,
+} from '../contract.gen';
 import type { PixelKeys } from '../../mock/preview';
-import type { Seed } from '../../mock/seed';
+import { SETUPS, type Seed } from '../../mock/seed';
 
 /** A scan folder: `scan.json`, its variants, and what its RAW files look like to the mock. */
 export interface ScanFolder {
@@ -15,6 +25,9 @@ export interface ScanFolder {
 export class MockDisk {
   library: RollEntry[];
   customStocks: Stock[] = [];
+  setups: ScanSetup[] = SETUPS;
+  /** None saved yet: the core's defaults. */
+  preferences: Preferences | undefined;
   private folders = new Map<string, ScanFolder>();
   /** Folders of RAW files that haven't been imported. */
   private samples = new Map<string, { listing: FolderListing; pixels: PixelKeys }>();
@@ -75,6 +88,12 @@ export class MockDisk {
         break;
       case 'customStocks':
         this.customStocks = doc.file.stocks;
+        break;
+      case 'setups':
+        this.setups = doc.file.setups;
+        break;
+      case 'preferences':
+        this.preferences = doc.file.preferences;
         break;
       case 'scan': {
         const known = this.folders.get(doc.folder);

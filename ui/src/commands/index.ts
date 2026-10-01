@@ -5,6 +5,7 @@ import { frameCommands } from './frame';
 import { libraryCommands } from './library';
 import { paletteCommands } from './palette';
 import { pickerCommands } from './pickers';
+import { prefsCommands } from './prefs';
 import { rollCommands } from './roll';
 import { viewCommands } from './view';
 
@@ -16,6 +17,7 @@ export const COMMANDS = {
   ...rollCommands,
   ...pickerCommands,
   ...paletteCommands,
+  ...prefsCommands,
 };
 
 export type CommandId = keyof typeof COMMANDS;

@@ -36,7 +36,7 @@ const FrameCaption = memo(function FrameCaption({
   // Not rendered yet: no verdict to give.
   const verdict = useMemo(() => (stats ? assess(histogramData(stats)) : null), [stats]);
   if (!frame) return null;
-  const corrections = correctionsText(film, frame.edit.lab);
+  const corrections = correctionsText(film, frame.steps);
   const title = [`Frame ${frame.index}`, STATE_LABELS[frame.edit.state], verdict?.text].filter(Boolean).join(' · ');
   return (
     <div

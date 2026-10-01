@@ -53,7 +53,7 @@ export function EditDeck() {
             {tab !== 'Lab' && (
               <StepReadout
                 film={film}
-                steps={frame.edit.lab}
+                steps={frame.steps}
                 className="min-w-0 flex-[0_100_auto] flex-nowrap gap-1.5 overflow-hidden"
               />
             )}
@@ -61,12 +61,12 @@ export function EditDeck() {
           {tab === 'Lab' ? (
             <StepReadoutLarge
               film={film}
-              steps={frame.edit.lab}
+              steps={frame.steps}
               keyOf={(k, direction) => keyLabel(correctionCommand(k, direction), ['edit'])}
               onStep={(k, direction) => runCommand(correctionCommand(k, direction))}
             />
           ) : (
-            <DetailControls tab={tab} roll={roll} film={film} steps={frame.edit.lab} />
+            <DetailControls tab={tab} roll={roll} film={film} steps={frame.steps} />
           )}
         </div>
         <Histogram h={hist} bw={film === 'bw'} className="border-r border-line-subtle px-5 pt-3.5 pb-3" />

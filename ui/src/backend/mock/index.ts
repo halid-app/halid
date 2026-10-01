@@ -8,7 +8,7 @@
 import type { Batch, Command, CommandError, Effect, Input, Reply, Response, ScanId } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
 import { fileIn } from '../../lib/paths';
-import { SETUPS, seed } from '../../mock/seed';
+import { seed } from '../../mock/seed';
 import { MockDisk } from './disk';
 import { mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
@@ -41,7 +41,10 @@ class MockShell implements Transport {
    * drives are gone marked offline.
    */
   start() {
-    this.core.init({ library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library }, setups: SETUPS });
+    this.core.init({
+      library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
+      setups: this.disk.setups,
+    });
     for (const r of this.disk.library)
       for (const s of r.scans) {
         const folder = this.disk.folder(s.path)!;
@@ -53,7 +56,8 @@ class MockShell implements Transport {
     this.core.init({
       library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
       customStocks: this.disk.customStocks,
-      setups: SETUPS,
+      setups: this.disk.setups,
+      preferences: this.disk.preferences,
     });
     for (const r of this.disk.library)
       for (const s of r.scans)

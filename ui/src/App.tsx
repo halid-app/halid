@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { Toast } from './components/molecules';
 import {
   CommandPalette,
@@ -14,16 +14,18 @@ import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
 import { ScanPage } from './pages/ScanPage';
 import { useApp } from './store/app';
-import { useData } from './store/data';
+import { preferences, useData } from './store/data';
 
 export function App() {
   const screen = useApp((s) => s.screen);
   // Removing every roll leaves nothing for the roll dialogs to show.
   const hasRolls = useData((d) => d.order.length > 0);
+  // Key labels come from the key map as components render: a new preset renders them all again.
+  const keys = useData((d) => preferences(d).keys);
   useEffect(() => listenForKeys(), []);
 
   return (
-    <>
+    <Fragment key={keys}>
       <div data-component="AppShell" className="fixed inset-0 bg-app font-sans text-body text-fg">
         {screen === 'library' && <LibraryPage />}
         {screen === 'roll' && <RollPage />}
@@ -41,6 +43,6 @@ export function App() {
         </>
       )}
       <Toast />
-    </>
+    </Fragment>
   );
 }
