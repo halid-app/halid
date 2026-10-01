@@ -49,7 +49,7 @@ fn opened(frames: u32) -> Core {
     );
     let file = scan_file(frames);
     let v = variant("default", &file);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file, variants: vec![v] })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
     core
 }
@@ -296,7 +296,7 @@ fn commands_say_which_scans_they_need_loaded() {
     assert_eq!(err(&command(&mut core, open.clone())), &CommandError::NotLoaded { scan: SCAN.into() });
     let file = scan_file(2);
     let v = variant("default", &file);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file, variants: vec![v] })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
     assert!(core.needs(&open).is_empty());
     let out = ok(command(&mut core, open));
     assert!(matches!(&out.batch.events[0], Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6));
@@ -319,7 +319,7 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
     let mut file = scan_file(2);
     file.roll.name = "old name".into();
     let v = variant("default", &file);
-    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file, variants: vec![v] })));
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
     let scan_doc = written(&out).into_iter().find_map(|d| match d {
         Doc::Scan { file, folder } => Some((file.roll.name.clone(), folder.clone())),
         _ => None,
@@ -467,14 +467,19 @@ fn metadata_edits_are_validated() {
 
 // ---- import and removal ---------------------------------------------------------------------
 
-fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
-    core.handle(Input::Fact(Fact::Import {
-        path: "/scans/new".into(),
+fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<ExistingScan>) -> Input {
+    Input::Fact(Fact::Import(Box::new(FolderImport {
+        path: path.into(),
         files: (1..=files).map(|i| format!("IMG_{i:04}.CR3")).collect(),
         target,
         scan_setup_id: Some("macro".into()),
         scan_date: Some("2026-09-22".parse().unwrap()),
-    }))
+        existing,
+    })))
+}
+
+fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
+    core.handle(folder("/scans/new", target, files, None))
 }
 
 #[test]
@@ -509,6 +514,50 @@ fn importing_a_new_scan_of_a_roll_keeps_its_pick() {
     assert_eq!(rolls[0].scans.len(), 2);
     assert_eq!(rolls[0].pick, Some(Pick { scan: SCAN.into(), variant: VariantId::first() }));
     assert_eq!(err(&import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 0)), &CommandError::EmptyFolder);
+}
+
+/// A folder another library made: a roll of its own, with a corrected variant.
+fn carried() -> ExistingScan {
+    let mut meta = RollMeta::new("r-00000000ccc1".into(), "Gold 200 · May 2026");
+    meta.stock = Some(Stock::custom("Gold 200 (expired)", Process::C41, Some(200)));
+    let file = ScanFile::new(Scan::new("s-00000000ccc2".into(), &["A.NEF".into(), "B.NEF".into()]), meta);
+    let mut v = Variant::new(VariantMeta { id: "v-0000ccc3".into(), name: "warm".into(), film_type: FilmType::C41 }, &file.scan);
+    v.frame_mut(&FrameId::for_index(2)).unwrap().state = FrameState::Accepted;
+    ExistingScan { file, variants: vec![v] }
+}
+
+#[test]
+fn a_folder_that_carries_its_roll_brings_it_back() {
+    let mut core = opened(1);
+    let existing = carried();
+    // The target doesn't apply: the folder knows its roll (FR-LIB-12).
+    let out = ok(core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing.clone()))));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Imported { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into() }));
+    let roll = library(&mut core).into_iter().find(|r| r.meta.id.as_str() == "r-00000000ccc1").unwrap();
+    assert_eq!(roll.meta, existing.file.roll);
+    assert_eq!(roll.pick, Some(Pick { scan: "s-00000000ccc2".into(), variant: "v-0000ccc3".into() }));
+    let summary = roll.scans[0].summary.as_ref().unwrap();
+    assert_eq!(summary.variants[0].states, [FrameState::Auto, FrameState::Accepted]);
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::CustomStocks { .. })), "its custom stock is remembered");
+    assert!(!writes(&out).iter().any(|d| matches!(d, DocRef::Scan { .. } | DocRef::Variant { .. })), "its files are as they were");
+    // Twice is refused.
+    let again = core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing)));
+    assert_eq!(err(&again), &CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() });
+}
+
+#[test]
+fn a_folder_of_a_roll_in_the_library_joins_it() {
+    let mut core = opened(1);
+    let mut existing = carried();
+    existing.file.roll = meta();
+    existing.file.roll.notes = "the folder's older copy".into();
+    let out = ok(core.handle(folder("/old/portra-2", ImportTarget::NewRoll { meta: RollMeta::new("x".into(), "") }, 0, Some(existing))));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome.clone() else { panic!() };
+    assert_eq!(roll, RollId::from(ROLL));
+    let rolls = library(&mut core);
+    assert_eq!((rolls.len(), rolls[0].scans.len()), (1, 2));
+    assert_eq!(rolls[0].meta.notes, "", "the library's metadata wins");
+    assert!(writes(&out).contains(&DocRef::Scan { scan: "s-00000000ccc2".into() }), "and is written back to the folder");
 }
 
 #[test]

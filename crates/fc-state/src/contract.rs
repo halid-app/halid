@@ -95,11 +95,11 @@ pub enum Command {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Fact {
     /// A scan's files, read from its folder.
-    ScanLoaded { scan: ScanId, file: ScanFile, variants: Vec<Variant> },
+    ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant> },
     /// A scan's folder is missing or unreadable (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
     /// A folder to import, listed by the shell.
-    Import { path: PathBuf, files: Vec<String>, target: ImportTarget, scan_setup_id: Option<String>, scan_date: Option<Date> },
+    Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4).
     Rendered {
         scan: ScanId,
@@ -109,6 +109,8 @@ pub enum Fact {
         rev: u64,
         stats: RenderStats,
     },
+    /// Saving a document failed (a full disk, a folder that went away).
+    SaveFailed { doc: DocRef, error: String },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -206,6 +208,33 @@ pub struct RollPatch {
 /// otherwise read a present `null` as a missing field.
 fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
+}
+
+/// A folder to import (FR-IMP-01), as the shell found it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderImport {
+    pub path: PathBuf,
+    /// Its RAW files, in frame order, the flat-field left out.
+    pub files: Vec<String>,
+    pub target: ImportTarget,
+    pub scan_setup_id: Option<String>,
+    pub scan_date: Option<Date>,
+    /// The state the folder already carries, if any (migrated first if it
+    /// was M0's).
+    pub existing: Option<ExistingScan>,
+}
+
+/// A scan folder's own state, found when it is imported: it keeps its scan
+/// ID, frames and variants, and joins its own roll, which comes back if the
+/// library doesn't have it (FR-LIB-12).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingScan {
+    pub file: ScanFile,
+    pub variants: Vec<Variant>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -329,6 +358,9 @@ pub enum CommandError {
     /// A folder to import holds no RAW files.
     #[error("the folder holds no RAW files")]
     EmptyFolder,
+    /// A folder to import is a scan the library already has.
+    #[error("scan {scan} is already in the library")]
+    AlreadyInLibrary { scan: ScanId },
     /// The scan's files aren't loaded: the shell loads [`crate::Core::needs`]
     /// first.
     #[error("scan {scan} isn't loaded")]
@@ -387,6 +419,9 @@ pub enum Event {
         rev: u64,
         stats: RenderStats,
     },
+    /// A document couldn't be saved (FR-DATA-03): the change stays in
+    /// memory, and the shell tries again with the next change.
+    SaveFailed { doc: DocRef, error: String },
 }
 
 /// The open scan, whole.

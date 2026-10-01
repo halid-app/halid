@@ -61,7 +61,7 @@ export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "typ
 /**
  * Why a command was refused. The UI words the message.
  */
-export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
+export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
 
 export type Direction = "increase" | "decrease";
 
@@ -71,16 +71,28 @@ export type Direction = "increase" | "decrease";
 export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
 
 /**
+ * Which document a [`Doc`] is.
+ */
+export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
+
+/**
  * A side effect for the shell to carry out.
  */
 export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, } | { "type": "render", scan: ScanId, variant: VariantId, frames: Array<FrameRev>, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
+
+/**
+ * A scan folder's own state, found when it is imported: it keeps its scan
+ * ID, frames and variants, and joins its own roll, which comes back if the
+ * library doesn't have it (FR-LIB-12).
+ */
+export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import", path: string, files: Array<string>, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, } | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
 
 /**
  * The film a format is shot on.
@@ -120,6 +132,20 @@ stock: string | null, camera: string | null,
  * The year of the first shot date.
  */
 year: number | null, };
+
+/**
+ * A folder to import (FR-IMP-01), as the shell found it.
+ */
+export type FolderImport = { path: string, 
+/**
+ * Its RAW files, in frame order, the flat-field left out.
+ */
+files: Array<string>, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, 
+/**
+ * The state the folder already carries, if any (migrated first if it
+ * was M0's).
+ */
+existing: ExistingScan | null, };
 
 /**
  * A folder about to be imported, as the shell found it (FR-IMP-02).

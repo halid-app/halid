@@ -123,6 +123,9 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, frames: { ...s.frames, ...byId(e.frames, (f) => f.id) } };
     case 'variantChanged':
       return s.open ? { ...s, open: { ...s.open, variant: e.variant } } : s;
+    // Not data: the session tells the user (store/session.ts).
+    case 'saveFailed':
+      return s;
     case 'frameRendered': {
       const f = s.frames[e.frame];
       // A render of an older revision: the frame has changed since.

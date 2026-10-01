@@ -18,6 +18,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   lastVariant: () => 'A scan needs at least one variant',
   emptyName: () => 'A name can’t be empty',
   emptyFolder: () => 'No RAW files in this folder',
+  alreadyInLibrary: () => 'This scan is already in the library',
   notLoaded: () => OFFLINE.edit,
   shellCommand: (e) => `${e.command} isn’t available here`,
 };
