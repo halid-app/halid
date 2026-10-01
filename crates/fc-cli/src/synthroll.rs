@@ -259,9 +259,9 @@ pub fn expected_encoded(n: [f32; 3], film: &SyntheticFilm, film_type: FilmType, 
 /// Write the whole synthetic fixture set used by `golden synth` and the
 /// exit-criterion demo: a 12-frame C-41 Bayer roll, a 4-frame C-41 X-Trans
 /// roll and a 4-frame B&W roll, each with its flat.
-pub fn write_fixture_set(dir: &Path, width: usize, height: usize) -> Result<Vec<(String, SynthRoll)>> {
+pub fn write_fixture_set(dir: &Path, width: usize, height: usize, frames: usize) -> Result<Vec<(String, SynthRoll)>> {
     let specs = [
-        ("c41-bayer", SynthSpec::c41(12, width, height)),
+        ("c41-bayer", SynthSpec::c41(frames, width, height)),
         ("c41-xtrans", SynthSpec { cfa: Cfa::XTrans, frames: 4, ..SynthSpec::c41(4, width, height) }),
         ("bw-bayer", SynthSpec { film: FilmType::Bw, frames: 4, ..SynthSpec::c41(4, width, height) }),
     ];
