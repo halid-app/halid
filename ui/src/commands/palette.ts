@@ -1,13 +1,13 @@
 // The command palette (`:` or Ctrl K): every entry runs a command. Static
 // entries come from the list below, per-roll and per-value entries from the
 // current library. With no query, only the groups relevant to the page show.
-import type { FilterValues, RollEntry } from '../backend/contract.gen';
+import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { isOffline } from '../domain/rolls';
 import type { Screen, Surround } from '../domain/types';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
-import { useData, type DataState } from '../store/data';
+import { preferences, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
 import type { ArgsOf, CommandId } from './index';
 
@@ -54,10 +54,11 @@ export interface PaletteContext {
   /** The values the library's filters can take. */
   values: FilterValues;
   screen: Screen;
+  prefs: Preferences;
 }
 
 /** Every palette entry for the current library and roll. */
-export function paletteItems({ rolls, roll: r, offline, values, screen }: PaletteContext): PaletteItem[] {
+export function paletteItems({ rolls, roll: r, offline, values, screen, prefs }: PaletteContext): PaletteItem[] {
   // Undo is the frame's in Review and Edit, the library's elsewhere (FR-LAB-11).
   const onScan = screen === 'scan' || screen === 'detail';
   return [
@@ -89,6 +90,19 @@ export function paletteItems({ rolls, roll: r, offline, values, screen }: Palett
     item('View', 'Review roll', 'review.open', undefined, 'view.toggleEdit'),
     item('View', 'Edit frame', 'edit.open', undefined, 'view.toggleEdit'),
     item('View', 'Shortcut sheet', 'shortcuts.toggle'),
+    // Only found by searching: no page lists them on its own.
+    item('Preferences', 'Use the Letters keys', 'prefs.setKeys', { keys: 'letters' }),
+    item('Preferences', 'Use the Numpad keys', 'prefs.setKeys', { keys: 'numpad' }),
+    item(
+      'Preferences',
+      prefs.steps.invertDensity ? 'Density keys: +D darkens' : 'Density keys: +D lightens',
+      'prefs.invertDensity',
+    ),
+    item(
+      'Preferences',
+      prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
+      'prefs.invertColor',
+    ),
     item('Edit', 'Undo', onScan ? 'frame.undo' : 'library.undo'),
     item('Edit', 'Redo', onScan ? 'frame.redo' : 'library.redo'),
     ...(r
@@ -112,7 +126,7 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
   return all.filter((c) => ctx.includes(c.group)).sort((x, y) => ctx.indexOf(x.group) - ctx.indexOf(y.group));
 }
 
-type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view'>;
+type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'preferences'>;
 
 /** The palette's context, from the stores. */
 export function paletteContext(st: Pick<AppState, 'rollId' | 'screen'>, d: PaletteData): PaletteContext {
@@ -123,6 +137,7 @@ export function paletteContext(st: Pick<AppState, 'rollId' | 'screen'>, d: Palet
     offline: !!roll && isOffline(roll, d.offline),
     values: d.view?.values ?? { stocks: [], cameras: [], years: [] },
     screen: st.screen,
+    prefs: preferences(d),
   };
 }
 

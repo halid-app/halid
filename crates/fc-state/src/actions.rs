@@ -3,7 +3,7 @@
 //! out.
 
 use fc_core::model::{FilmType, FrameEdit, FrameState};
-use fc_core::{LabConfig, LabCorrection};
+use fc_core::{LabCorrection, StepConvention};
 
 use crate::contract::{Action, CommandError, Direction};
 
@@ -11,8 +11,8 @@ use crate::contract::{Action, CommandError, Direction};
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
     pub film: FilmType,
-    /// Step sizes, sign conventions and the ×4 multiplier (preferences).
-    pub lab: LabConfig,
+    /// What a key's step is: Shift's multiplier and the sign conventions.
+    pub steps: StepConvention,
     /// Frames per strip, from the roll's format (§5.1).
     pub frames_per_strip: u32,
 }
@@ -30,12 +30,14 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
             if ctx.film == FilmType::Bw && control.is_color() {
                 return Err(CommandError::Inactive { control });
             }
-            let sign = match direction {
-                Direction::Increase => 1,
-                Direction::Decrease => -1,
-            };
+            // A key steps in the user's convention; steps are stored in print density.
+            let sign = ctx.steps.sign(control)
+                * match direction {
+                    Direction::Increase => 1,
+                    Direction::Decrease => -1,
+                };
             let mut lab = frame.lab;
-            lab.step(control, sign * if coarse { ctx.lab.coarse_multiplier } else { 1 }, ctx.film);
+            lab.step(control, sign * if coarse { ctx.steps.coarse_multiplier } else { 1 }, ctx.film);
             // Any edit leaves the frame open, even an accepted or skipped one
             // (FR-LAB-07): accepted means signed off on exactly this.
             if lab == frame.lab {
@@ -85,9 +87,8 @@ mod tests {
 
     use super::*;
 
-    const CTX: Context = Context { film: FilmType::C41, lab: LabConfig { coarse_multiplier: 4, ..DEFAULT_LAB }, frames_per_strip: 3 };
-    const DEFAULT_LAB: LabConfig =
-        LabConfig { step_density: 0.05, step_color: 0.025, step_contrast: 1.05, coarse_multiplier: 4, invert_density: false, invert_color: false };
+    const CTX: Context = Context { film: FilmType::C41, steps: STEPS, frames_per_strip: 3 };
+    const STEPS: StepConvention = StepConvention { coarse_multiplier: 4, invert_density: false, invert_color: false };
 
     fn frame(state: FrameState, d: i32) -> FrameEdit {
         FrameEdit { state, lab: LabCorrection { d, ..Default::default() }, ..Default::default() }
@@ -134,8 +135,16 @@ mod tests {
     fn shift_steps_by_the_configured_multiplier() {
         let fr = run(&roll(&[AUTO]), 0, step(LabControl::M, Direction::Decrease, true), &CTX).unwrap();
         assert_eq!(fr[0].lab.m, -4);
-        let ctx = Context { lab: LabConfig { coarse_multiplier: 5, ..DEFAULT_LAB }, ..CTX };
+        let ctx = Context { steps: StepConvention { coarse_multiplier: 5, ..STEPS }, ..CTX };
         assert_eq!(run(&roll(&[AUTO]), 0, step(LabControl::M, Direction::Decrease, true), &ctx).unwrap()[0].lab.m, -5);
+    }
+
+    #[test]
+    fn an_inverted_convention_steps_the_other_way() {
+        let ctx = Context { steps: StepConvention { invert_density: true, ..STEPS }, ..CTX };
+        // +D lightens: stored as −1 in print density (FR-LAB-05).
+        assert_eq!(run(&roll(&[AUTO]), 0, step(LabControl::D, Direction::Increase, false), &ctx).unwrap()[0].lab.d, -1);
+        assert_eq!(run(&roll(&[AUTO]), 0, step(LabControl::C, Direction::Increase, false), &ctx).unwrap()[0].lab.c, 1, "colour keeps its own");
     }
 
     #[test]

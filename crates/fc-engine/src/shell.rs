@@ -35,7 +35,7 @@ impl Shell {
     /// command needs them.
     pub fn start(dirs: Dirs, previews: Arc<Previews>, on_batch: OnBatch) -> Result<Self, StoreError> {
         let saved = files::load(&dirs)?;
-        let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, ..Default::default() };
+        let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences };
         let core = Core::new(init, Box::new(RandomIds));
         let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, on_batch, ids: RandomIds };
         for (scan, folder) in shell.core.scans() {

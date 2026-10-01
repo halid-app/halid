@@ -222,7 +222,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
 | FR-LAB-03 | D, C, M, Y and K step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives ×4 steps, and step sizes are configurable in settings. | P0 |
-| FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. | P0 |
+| FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. A toggle turns the keys and the readouts round: steps are stored in the default convention, so a scan renders the same for everyone who opens it. | P0 |
 | FR-LAB-06 | Accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection. Moving is always explicit (`←`/`→`, `↑`/`↓`). Accept works from any state, including skipped. | P0 |
 | FR-LAB-07 | Editing an accepted frame's steps puts it back to *Corrected* (or *Auto* at step 0). | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
@@ -528,7 +528,8 @@ flowchart LR
    - `+c` lowers red density. The positive has less red, which means **more cyan**, just like adding cyan to a print.
    - Cyan dye absorbs red, magenta absorbs green and yellow absorbs blue. That is why each color step works on the complementary channel.
    - The default step sizes are `s_D = 0.05` and `s_col = 0.025` (FR-LAB-04).
-   - The sign-inversion settings (FR-LAB-05) flip the sign of `d` and/or of `c, m, y`.
+   - Steps are stored in this convention. The sign-inversion settings (FR-LAB-05) don't enter the render: they flip what a key does to `d` and/or to `c, m, y`, and how those steps read.
+   - The step sizes do enter it: they are the user's preferences, and new ones render every frame again.
 7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The steps are applied before normalization but excluded from the statistics, so auto levels never undo the operator.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
 
@@ -590,6 +591,7 @@ film-converter/
   - `snapshot` resends the whole state, at start-up or after a missed batch.
   - The types are generated from Rust into `ui/src/backend/contract.gen.ts`. Below, names are written in snake case; on the wire they are camelCase (`apply_action` is `applyAction`).
 - **Library commands:**
+  - `set_preferences(preferences)`: all of the user's preferences at once (FR-DATA-06): the step sizes (FR-LAB-04), the step convention (Shift's multiplier and the sign toggles, FR-LAB-05) and the key preset (FR-KEY-02). There is no settings screen yet: the palette switches the preset and the toggles, and the step sizes are edited in `preferences.json`.
   - `set_library_query(query)`: filters, sort and search (FR-LIB-09, -10). The result arrives as a `library_view` event, and again whenever the library changes. This takes the place of `list_rolls(sort, filter)` and `get_roll(roll_id)`: the UI holds every roll's entry from the `library` event.
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
@@ -620,7 +622,8 @@ film-converter/
   - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
-  - `frame_updated`: the changed frames, each whole, with its revision
+  - `frame_updated`: the changed frames, each whole, with its revision, and its steps as the user reads them (FR-LAB-05)
+  - `preferences`: the user's preferences, at start-up and when they change
   - `variant_updated`: the open variant's own settings
   - `import_progress { scan_id, done, total, failed }`: an import's frames being read, counted as the analysis reports each one read (its proxies made or found in the cache), with the files that couldn't be (FR-IMP-04)
   - `frame_rendered`, `roll_stats_updated`, `export_progress`
@@ -796,6 +799,7 @@ film-converter/
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
 - Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID. A setup's ID is made from its name.
+- The user's preferences live there too (`preferences.json`): the step sizes, the step convention and the key preset. A field the file leaves out keeps its default.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
   - The roll and the scan get new IDs. The variant is named `default`, and the format defaults to 35mm.
@@ -1042,7 +1046,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 | Topic | Decision |
 |---|---|
-| Sign convention | **Print density:** `+D` darkens and `−D` lightens; `+C` adds cyan, and M and Y work the same way (§5.2). The invert toggles (FR-LAB-05) stay for people coming from labs with the opposite convention. |
+| Sign convention | **Print density:** `+D` darkens and `−D` lightens; `+C` adds cyan, and M and Y work the same way (§5.2). The invert toggles (FR-LAB-05) stay for people coming from labs with the opposite convention. They turn the keys and readouts round; steps are stored in print density. |
 | Frontend framework | **React**, with TypeScript and Vite (§9.1). |
 | GPU previews | **Available as an option:** a *Preview rendering* setting of Auto, GPU or CPU, using WebGL2 in the webview. Export stays on the CPU (FR-VIEW-05, §9.4). |
 | Lensfun | **Acceptable.** The chosen route is to read the lensfun database directly in Rust instead of linking the LGPL C library, which avoids building a C dependency on three platforms. Linking the library stays as the fallback (FR-LENS-07, §9.7). |

@@ -12,6 +12,7 @@ import type {
   FrameId,
   FrameView,
   LibraryView,
+  Preferences,
   RollEntry,
   RollId,
   Scan,
@@ -57,6 +58,8 @@ export interface DataState {
   setups: ScanSetup[];
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
+  /** The user's preferences: step sizes, the step convention, the key preset. Null until the backend sends them. */
+  preferences: Preferences | null;
   /** The library query's result. */
   view: LibraryView | null;
   open: OpenScan | null;
@@ -72,6 +75,7 @@ export const emptyData = (): DataState => ({
   customStocks: [],
   setups: [],
   imports: {},
+  preferences: null,
   view: null,
   open: null,
   frames: {},
@@ -116,6 +120,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, customStocks: e.stocks };
     case 'setups':
       return { ...s, setups: e.setups };
+    case 'preferences':
+      return { ...s, preferences: e.preferences };
     case 'importProgress':
       return { ...s, imports: { ...s.imports, [e.scan]: { done: e.done, total: e.total, failed: e.failed } } };
     case 'libraryView':
@@ -151,6 +157,12 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, frames: { ...s.frames, [e.frame]: { ...f, stats: e.stats } } };
     }
   }
+}
+
+/** The user's preferences. The session has them from its start (store/session.ts), before anything renders. */
+export function preferences(s: Pick<DataState, 'preferences'> = useData.getState()): Preferences {
+  if (!s.preferences) throw new Error('the preferences arrive with the session’s first snapshot');
+  return s.preferences;
 }
 
 /** Apply one batch of events as one change. */

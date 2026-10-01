@@ -1,11 +1,14 @@
-// The Letters key map (SPEC §7.2, §7.4): every key binding in the app, as data.
+// The key maps (SPEC §7.2–§7.4): every key binding in the app, as data, in the
+// two presets, Letters and Numpad (FR-KEY-02).
 // A binding maps keys, within a scope, to a command. Hints, the shortcut
 // sheet, key caps and button labels are all derived from this table, so
 // changing a key here changes it everywhere. Order matters only for
 // display: the first binding of a command is its primary key. Letters match
 // either case and print as written: vi-style motions in lower case (`j k`).
+import type { KeyPreset } from '../backend/contract.gen';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
+import { preferences } from '../store/data';
 import { parseKeys, type KeySequence, type Modifier } from './chord';
 import type { Scope } from './scopes';
 
@@ -32,17 +35,28 @@ export const COARSE: Modifier = 'Shift';
 /** A working alternate that isn't advertised (PageUp for ↑, Shift+Q for ×4 …). */
 const quiet = (b: Binding): Binding => ({ ...b, hint: false });
 
-/** The correction block: + on the top row, − on the home row (SPEC §7.2). */
-const CORRECTION_ROWS = [
+type CorrectionRows = readonly (readonly ['density' | 'cyan' | 'magenta' | 'yellow' | 'contrast', string, string])[];
+
+/** Letters' correction block: + on the top row, − on the home row (SPEC §7.2). */
+const LETTER_ROWS: CorrectionRows = [
   ['density', 'Q', 'A'],
   ['cyan', 'W', 'S'],
   ['magenta', 'E', 'D'],
   ['yellow', 'R', 'F'],
   ['contrast', 'T', 'G'],
-] as const;
+];
 
-const corrections = (): Binding[] =>
-  CORRECTION_ROWS.flatMap(([name, up, down]) => [
+/** Numpad's: one hand on the keypad, + above − (SPEC §7.3). */
+const NUMPAD_ROWS: CorrectionRows = [
+  ['density', 'NumAdd', 'NumSubtract'],
+  ['cyan', 'Num7', 'Num4'],
+  ['magenta', 'Num8', 'Num5'],
+  ['yellow', 'Num9', 'Num6'],
+  ['contrast', 'Num3', 'Num1'],
+];
+
+const corrections = (rows: CorrectionRows): Binding[] =>
+  rows.flatMap(([name, up, down]) => [
     bind('edit', up, `lab.${name}.increase`),
     bind('edit', down, `lab.${name}.decrease`),
     quiet(bind('edit', `${COARSE}+${up}`, `lab.${name}.increase`, { coarse: true })),
@@ -50,12 +64,16 @@ const corrections = (): Binding[] =>
   ]);
 
 /** In Review the same keys don't edit: they say where editing happens. */
-const correctionsInReview = (): Binding[] =>
-  CORRECTION_ROWS.flatMap(([, up, down]) =>
+const correctionsInReview = (rows: CorrectionRows): Binding[] =>
+  rows.flatMap(([, up, down]) =>
     [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`].map((k) => quiet(bind('review', k, 'review.pointToEdit'))),
   );
 
-export const LETTERS: readonly Binding[] = [
+/**
+ * A preset: its correction block, and its own keys for the frame (first, so
+ * hints show them). Every other key is the same in both.
+ */
+const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] => [
   // ---- focused controls ------------------------------------------------------
   bind('textInput', 'Esc', 'focus.blur'),
   bind('button', 'Enter', 'native.activate'),
@@ -148,6 +166,7 @@ export const LETTERS: readonly Binding[] = [
   bind('import', 'k', 'import.choosePrevious'),
 
   // ---- Review and Edit ---------------------------------------------------------------
+  ...frameKeys,
   bind('scan', 'Left', 'frame.previous'),
   bind('scan', 'Right', 'frame.next'),
   bind('scan', 'Home', 'frame.first'),
@@ -175,9 +194,9 @@ export const LETTERS: readonly Binding[] = [
   quiet(bind('review', 'PageDown', 'strip.next')),
   bind('review', 'Shift+Enter', 'strip.accept'),
   bind('review', 'V', 'review.cycleLayout'),
-  ...correctionsInReview(),
+  ...correctionsInReview(rows),
 
-  ...corrections(),
+  ...corrections(rows),
   quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
   bind('edit', 'J', 'edit.toggleClipping'),
@@ -200,5 +219,16 @@ export const LETTERS: readonly Binding[] = [
   bind('global', 'Shift+Tab', 'focus.previous'),
 ];
 
-/** The active key map. Presets (Numpad, FR-KEY-02) and remapping (FR-KEY-06) replace this table. */
-export const KEYMAP: readonly Binding[] = LETTERS;
+export const LETTERS = preset(LETTER_ROWS, []);
+
+/** Letters with the correction block on the keypad, and Num 0, Num Enter and Num . for the frame (§7.3). */
+export const NUMPAD = preset(NUMPAD_ROWS, [
+  bind('scan', 'NumEnter', 'frame.accept'),
+  bind('scan', 'NumDecimal', 'frame.skip'),
+  bind('scan', 'Num0', 'frame.reset'),
+]);
+
+export const KEYMAPS = { letters: LETTERS, numpad: NUMPAD } as const satisfies Record<KeyPreset, readonly Binding[]>;
+
+/** The preset the preferences name. Remapping (FR-KEY-06) will extend this. */
+export const activeKeymap = (): readonly Binding[] => KEYMAPS[preferences().keys];

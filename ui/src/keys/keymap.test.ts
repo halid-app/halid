@@ -6,17 +6,22 @@ import { describe, expect, it } from 'vitest';
 import { formatKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
 import { resolveHints } from './hints';
-import { KEYMAP } from './keymap';
+import { KEYMAPS } from './keymap';
 import { screenScopes } from './scopes';
 import { shortcutSheet } from './sheet';
 import { scanHints } from '../components/organisms/scanHints';
+import { preferences, useData } from '../store/data';
+import type { Preferences } from '../backend/contract.gen';
+
+/** As if the backend had sent these preferences. */
+const prefer = (change: (p: Preferences) => Preferences) => useData.setState({ preferences: change(preferences()) });
 
 const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
 
-describe('key map', () => {
+describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
   it('binds each key at most once per scope', () => {
     const seen = new Map<string, string>();
-    for (const b of KEYMAP) {
+    for (const b of keymap) {
       const id = `${b.scope} ${formatKeys(b.keys)} ${JSON.stringify(b.keys)}`;
       expect(seen.get(id), `${formatKeys(b.keys)} in ${b.scope}`).toBeUndefined();
       seen.set(id, b.command);
@@ -24,8 +29,8 @@ describe('key map', () => {
   });
 
   it('never binds a key that also starts a sequence in the same scope', () => {
-    for (const seq of KEYMAP.filter((b) => b.keys.length > 1))
-      for (const b of KEYMAP.filter((x) => x.scope === seq.scope && x.keys.length < seq.keys.length))
+    for (const seq of keymap.filter((b) => b.keys.length > 1))
+      for (const b of keymap.filter((x) => x.scope === seq.scope && x.keys.length < seq.keys.length))
         expect(
           b.keys.every((c, i) => sameChord(c, seq.keys[i])),
           `${formatKeys(b.keys)} vs ${formatKeys(seq.keys)} in ${seq.scope}`,
@@ -33,11 +38,11 @@ describe('key map', () => {
   });
 
   it('gives the date picker the keys its footer names (arrows day · PgUp/Dn month · ↵)', () => {
-    const date = KEYMAP.filter((b) => b.scope === 'dateField');
+    const date = keymap.filter((b) => b.scope === 'dateField');
     const moves = (arg: string) => date.filter((b) => b.command === 'date.move' && arg in (b.args as object));
     expect(moves('days').map((b) => formatKeys(b.keys))).toEqual(['←', '→', '↑', '↓']);
     expect(moves('months').map((b) => formatKeys(b.keys))).toEqual(['PgUp', 'PgDn']);
-    expect(keyLabel('date.pick')).toBe('↵');
+    expect(formatKeys(date.find((b) => b.command === 'date.pick')!.keys)).toBe('↵');
   });
 });
 
@@ -100,10 +105,62 @@ describe('hint lines match the handoff', () => {
   });
 });
 
+const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.map((r) => [r.caps, r.label]) }));
+
 describe('shortcut sheet', () => {
   it('matches the handoff, row for row', () => {
-    const sheet = shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.map((r) => [r.caps, r.label]) }));
-    expect(sheet).toEqual(HANDOFF_SHEET);
+    expect(sheetRows()).toEqual(HANDOFF_SHEET);
+  });
+
+  it('with the Numpad preset, has §7.3’s keys and every other key as in Letters', () => {
+    prefer((p) => ({ ...p, keys: 'numpad' }));
+    const [corrections, accept, ...rest] = sheetRows();
+    expect(corrections.rows).toEqual([
+      [['Num +', 'Num −'], 'Density + / −  (darker / lighter)'],
+      [['Num 7', 'Num 4'], 'Cyan + / −'],
+      [['Num 8', 'Num 5'], 'Magenta + / −'],
+      [['Num 9', 'Num 6'], 'Yellow + / −'],
+      [['Num 3', 'Num 1'], 'Contrast + / −'],
+      [['⇧'], 'Hold with any of the above: ×4 steps'],
+      [['Num 0', '⌫'], 'Reset frame to auto'],
+      [['='], "Copy previous frame's steps"],
+    ]);
+    expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame']);
+    expect(accept.rows[4]).toEqual([['Num .', 'X'], 'Skip / unskip frame']);
+    expect(accept.rows.filter((_, i) => i !== 0 && i !== 4)).toEqual(
+      HANDOFF_SHEET[1].rows.filter((_, i) => i !== 0 && i !== 4),
+    );
+    expect(rest).toEqual(HANDOFF_SHEET.slice(2));
+  });
+
+  it('says what the step convention and multiplier make the keys do', () => {
+    prefer((p) => ({ ...p, steps: { ...p.steps, invertDensity: true, coarseMultiplier: 5 } }));
+    const [corrections] = sheetRows();
+    expect(corrections.rows[0][1]).toBe('Density + / −  (lighter / darker)');
+    expect(corrections.rows[5][1]).toBe('Hold with any of the above: ×5 steps');
+  });
+});
+
+describe('Numpad hint lines', () => {
+  it('Edit and Review show the keypad', () => {
+    prefer((p) => ({ ...p, keys: 'numpad' }));
+    expect(keysOf(scanHints(true, 'grid')).slice(0, 7)).toEqual([
+      'Num pad',
+      '⇧',
+      'Num Enter ↵',
+      'Space',
+      '=',
+      'Num . X',
+      'Num 0 ⌫',
+    ]);
+    expect(keysOf(scanHints(false, 'grid')).slice(2, 8)).toEqual([
+      'Num Enter ↵',
+      'Space',
+      '⇧↵',
+      'Num . X',
+      '=',
+      'Num 0 ⌫',
+    ]);
   });
 });
 

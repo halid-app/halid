@@ -43,7 +43,8 @@ src/
 ├── domain/      presentation: labels (states, processes, formats, filters, sorts), dates, the exposure verdict
 ├── store/       data.ts, the backend's data, changed only by its events; app.ts, the UI's own state and the
 │                actions that send commands; hooks, the session, DOM focus helpers
-├── keys/        the global key dispatcher and the key maps (matched by e.code, SPEC §7)
+├── keys/        the global key dispatcher and the key maps: the Letters and Numpad presets, the active one from
+│                the preferences (matched by e.code, SPEC §7)
 ├── components/  atomic design, named after the prototype's data-component attributes
 │   ├── atoms/        Badge, Button, KeyCap, StateBadge, MeterMark, Segmented, fields, Frame, SprocketBand …
 │   ├── molecules/    KeyHintLine, StepReadout(Large), EdgePrint, Histogram, ExposureReadout, RollNavigator, StockPicker …
@@ -89,6 +90,8 @@ Each script takes `APP_URL` to point at another dev server than 5173 (another wo
   thumbnails and metadata stay in the library, and "Locate…" looks for the folder again.
 - **`Ctrl D` duplicates** the selected variant (FR-VER-02); a variant from auto is in the command palette.
 - **While `\` is held** the histogram keeps showing the current settings: it comes from the backend's render.
+- **Preferences** come from the backend (`preferences.json`): the palette switches the key preset (Letters or
+  Numpad, §7.3) and turns the density or colour keys round (FR-LAB-05). Readouts show the steps the user's way.
 - **Import** sums up the folder in the backend: 37 RAW files in the mock, one of them a flat-field, so 36 frames
   when it is the scan's flat. There is no leader detection. A new scan is added to the roll selected in the
   library. The scan setup starts from the last used one, the flat-field is checked (FR-LENS-03), and a dropped
