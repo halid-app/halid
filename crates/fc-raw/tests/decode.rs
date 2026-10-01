@@ -3,10 +3,12 @@
 
 use fc_io::dng::{self, CfaDng};
 use fc_io::Overwrite;
-use fc_raw::{decode_file, DecodeOptions, Sensor};
+use fc_raw::{decode_file, glance, DecodeOptions, Sensor};
 
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
+/// Every fixture's EXIF capture time.
+const CAPTURED: &str = "2026:09:22 14:02:31";
 
 /// Linear value of the synthetic scene: four vertical colour bands and a
 /// clipped band on the right.
@@ -67,6 +69,7 @@ fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u
             make: "Synthetic",
             model: name,
             color_matrix: cm,
+            captured: Some(CAPTURED),
         },
         Overwrite::Replace,
     )
@@ -163,6 +166,27 @@ fn xtrans_dng_with_active_area() {
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
 }
 
+/// The camera and capture time come from the metadata alone (FR-LIB-05),
+/// for every fixture's layout.
+#[test]
+fn every_fixture_glances_its_camera_and_capture_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let aa = Layout { active: Some([1, 3, 399, 597]), black: (&[500, 510, 520, 530], (2, 2)) };
+    let fixtures = [
+        write_fixture(dir.path(), "bayer.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &PLAIN),
+        write_fixture(dir.path(), "xtrans.dng", &dng::XTRANS, (6, 6), 600, 402, &PLAIN),
+        write_fixture(dir.path(), "bayer-aa.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &aa),
+        write_fixture(dir.path(), "xtrans-aa.dng", &dng::XTRANS, (6, 6), 600, 402, &Layout { active: Some([2, 1, 400, 599]), black: (&[BLACK], (1, 1)) }),
+    ];
+    for path in fixtures {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let g = glance(&path).unwrap();
+        assert_eq!(g.captured, "2026-09-22T14:02:31".parse().ok(), "{name}");
+        assert_eq!(g.camera.as_deref(), Some(format!("Synthetic {name}").as_str()));
+        assert_eq!(g.thumbnail, None, "the fixtures embed no preview");
+    }
+}
+
 /// Decode real RAW files when `FC_RAW_SAMPLES` points at a folder of them
 /// (e.g. CC0 samples from raw.pixls.us). Every file must either decode
 /// consistently or fail with an error; nothing may panic.
@@ -177,6 +201,8 @@ fn real_samples_if_available() {
     let (mut ok, mut failed) = (0, 0);
     for path in entries {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let at = glance(&path).map(|g| (g.camera, g.captured, g.thumbnail.map(|t| (t.width, t.height))));
+        println!("     {name:40} {at:?}");
         match decode_file(&path, &DecodeOptions::proxy()) {
             Ok(p) => {
                 let full = decode_file(&path, &DecodeOptions::full()).expect("proxy decoded, so full must too");
