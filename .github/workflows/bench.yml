@@ -1,0 +1,69 @@
+# Benchmarks (SPEC §12): the criterion benchmarks of the keypress, the
+# previews and import, on a shared GitHub runner.
+#
+# - Pushes to main: the benchmarks, kept as main's baseline for the runs
+#   that follow.
+# - Pull requests that change a benchmark or this file, and manual runs:
+#   the benchmarks, compared with main's last run.
+#
+# Every run also measures the same code twice (an A/A run): how much the
+# runner varies on its own. That noise is why a regression doesn't fail the
+# run (docs/performance.md); the numbers are reported for a person to read.
+
+name: Benchmarks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "crates/*/benches/**"
+      - ".github/workflows/bench.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Short runs: the spread across runs, not criterion's own precision, is what counts here.
+  BENCH: cargo bench --locked -p fc-core --bench pipeline -p fc-engine --bench preview --
+  TIMES: --warm-up-time 1 --measurement-time 3
+
+jobs:
+  bench:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Main's last run
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: target/criterion
+          key: criterion-main-${{ github.sha }}
+          restore-keys: criterion-main-
+      - name: Benchmarks
+        run: $BENCH $TIMES --save-baseline current
+      - name: Against main's last run
+        if: github.ref != 'refs/heads/main' && hashFiles('target/criterion/**/main/estimates.json') != ''
+        run: $BENCH --load-baseline current --baseline main
+      - name: The same code again (A/A)
+        run: $BENCH $TIMES --baseline current
+      - name: Keep this run as main's
+        if: github.ref == 'refs/heads/main'
+        run: |
+          for d in target/criterion/*/ target/criterion/*/*/; do
+            [ -d "$d/current" ] && rm -rf "$d/main" && cp -r "$d/current" "$d/main"
+          done
+      - name: Save main's baseline
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: target/criterion
+          key: criterion-main-${{ github.sha }}
