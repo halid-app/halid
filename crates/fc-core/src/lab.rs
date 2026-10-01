@@ -55,8 +55,8 @@ impl LabControl {
     }
 }
 
-/// Step sizes and sign conventions. These are user preferences (settings,
-/// FR-DATA-06), not per-roll state.
+/// What a step is worth in the render (FR-LAB-04, §5.2): a user
+/// preference (FR-DATA-06), not per-roll state.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -67,24 +67,59 @@ pub struct LabConfig {
     pub step_color: f32,
     /// Print-curve slope factor per K step (default ×1.05).
     pub step_contrast: f32,
-    /// Multiplier for Shift+key (default ×4).
-    pub coarse_multiplier: i32,
-    /// FR-LAB-05: flip the sign of `d`.
-    pub invert_density: bool,
-    /// FR-LAB-05: flip the sign of `c`, `m` and `y`.
-    pub invert_color: bool,
 }
 
 impl Default for LabConfig {
     fn default() -> Self {
-        Self {
-            step_density: 0.05,
-            step_color: 0.025,
-            step_contrast: 1.05,
-            coarse_multiplier: 4,
-            invert_density: false,
-            invert_color: false,
+        Self { step_density: 0.05, step_color: 0.025, step_contrast: 1.05 }
+    }
+}
+
+/// How keys and readouts express steps (FR-LAB-04, -05). Steps are stored
+/// in the print-density convention (`+D` darker, `+C` more cyan); the
+/// convention only changes what a key does and how a step reads, never a
+/// render, so a scan looks the same to everyone who opens it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct StepConvention {
+    /// Steps per keypress with Shift (default ×4).
+    pub coarse_multiplier: i32,
+    /// FR-LAB-05: `+D` lightens.
+    pub invert_density: bool,
+    /// FR-LAB-05: `+C`, `+M` and `+Y` remove their colour.
+    pub invert_color: bool,
+}
+
+impl Default for StepConvention {
+    fn default() -> Self {
+        Self { coarse_multiplier: 4, invert_density: false, invert_color: false }
+    }
+}
+
+impl StepConvention {
+    /// −1 where this convention reads a control the other way round.
+    pub fn sign(&self, control: LabControl) -> i32 {
+        let inverted = match control {
+            LabControl::D => self.invert_density,
+            LabControl::C | LabControl::M | LabControl::Y => self.invert_color,
+            LabControl::K => false,
+        };
+        if inverted {
+            -1
+        } else {
+            1
         }
+    }
+
+    /// Steps as this convention reads them, or stored steps from steps read
+    /// this way: the same flip both ways.
+    pub fn read(&self, lab: LabCorrection) -> LabCorrection {
+        let mut out = lab;
+        for c in LabControl::ALL {
+            out.set(c, lab.get(c) * self.sign(c));
+        }
+        out
     }
 }
 
@@ -131,16 +166,10 @@ impl LabCorrection {
     /// the complementary colour. On B&W only `d` applies; the returned array
     /// then has the same value in every slot.
     pub fn density_offsets(&self, cfg: &LabConfig, film: FilmType) -> [f32; 3] {
-        let ds = if cfg.invert_density { -1 } else { 1 };
-        let cs = if cfg.invert_color { -1 } else { 1 };
-        let base = cfg.step_density * (ds * self.d) as f32;
+        let base = cfg.step_density * self.d as f32;
         match film {
             FilmType::Bw => [base; 3],
-            FilmType::C41 => [
-                base + cfg.step_color * (cs * self.c) as f32,
-                base + cfg.step_color * (cs * self.m) as f32,
-                base + cfg.step_color * (cs * self.y) as f32,
-            ],
+            FilmType::C41 => [base + cfg.step_color * self.c as f32, base + cfg.step_color * self.m as f32, base + cfg.step_color * self.y as f32],
         }
     }
 
@@ -170,8 +199,9 @@ mod tests {
         assert_eq!(cfg.step_density, 0.05);
         assert_eq!(cfg.step_color, 0.025);
         assert_eq!(cfg.step_contrast, 1.05);
-        assert_eq!(cfg.coarse_multiplier, 4);
-        assert!(!cfg.invert_density && !cfg.invert_color);
+        let conv = StepConvention::default();
+        assert_eq!(conv.coarse_multiplier, 4);
+        assert!(!conv.invert_density && !conv.invert_color);
     }
 
     #[test]
@@ -185,21 +215,16 @@ mod tests {
     }
 
     #[test]
-    fn invert_toggles_flip_only_their_group() {
+    fn a_convention_reads_only_its_group_the_other_way_and_never_renders() {
         let lab = LabCorrection { d: 3, c: 2, m: -1, y: 4, k: 2 };
-        let normal = lab.density_offsets(&LabConfig::default(), FilmType::C41);
-        let inv_d = lab.density_offsets(&LabConfig { invert_density: true, ..Default::default() }, FilmType::C41);
-        let inv_c = lab.density_offsets(&LabConfig { invert_color: true, ..Default::default() }, FilmType::C41);
-        let dens = 0.05 * 3.0;
-        for ch in 0..3 {
-            // Density part flips, colour part stays.
-            assert!(((inv_d[ch] + dens) - (normal[ch] - dens)).abs() < 1e-6);
-            // Colour part flips, density part stays.
-            assert!(((inv_c[ch] - dens) + (normal[ch] - dens)).abs() < 1e-6);
-        }
-        // K is not affected by either toggle.
-        let cfg_both = LabConfig { invert_density: true, invert_color: true, ..Default::default() };
-        assert_eq!(lab.contrast_scale(&cfg_both), lab.contrast_scale(&LabConfig::default()));
+        let inv_d = StepConvention { invert_density: true, ..Default::default() };
+        let inv_c = StepConvention { invert_color: true, ..Default::default() };
+        assert_eq!(inv_d.read(lab), LabCorrection { d: -3, ..lab });
+        assert_eq!(inv_c.read(lab), LabCorrection { c: -2, m: 1, y: -4, ..lab });
+        let both = StepConvention { invert_density: true, invert_color: true, ..Default::default() };
+        assert_eq!(both.read(both.read(lab)), lab, "reading and storing are the same flip");
+        assert_eq!(both.sign(LabControl::K), 1, "contrast has one convention");
+        assert_eq!(StepConvention::default().read(lab), lab);
     }
 
     #[test]
