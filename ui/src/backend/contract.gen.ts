@@ -66,7 +66,7 @@ formats: Array<FilmSize>, };
 /**
  * What the UI asks for (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
 
 /**
  * Why a command was refused. The UI words the message.
@@ -78,19 +78,19 @@ export type Direction = "increase" | "decrease";
 /**
  * A document to save, with its content at the time of the change.
  */
-export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "setups", file: SetupsFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
+export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "setups", file: SetupsFile, } | { "type": "preferences", file: PreferencesFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
 
 /**
  * Which document a [`Doc`] is.
  */
-export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "setups" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
+export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "setups" } | { "type": "preferences" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
 
 /**
  * A side effect for the shell to carry out.
  */
 export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "importProgress", scan: ScanId, done: number, total: number, failed: Array<string>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "preferences", preferences: Preferences, } | { "type": "importProgress", scan: ScanId, done: number, total: number, failed: Array<string>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
 
 /**
  * A scan folder's own state, found when it is imported: it keeps its scan
@@ -232,6 +232,12 @@ export type FrameView = { id: FrameId,
  */
 index: number, file: string, edit: FrameEdit, 
 /**
+ * Its Lab steps as the user reads them: `edit.lab` in their step
+ * convention (FR-LAB-05), for readouts. The edit itself is in print
+ * density.
+ */
+steps: LabCorrection, 
+/**
  * Bumped on every change, so previews and memoised tiles know when to
  * update (§9.4).
  */
@@ -311,8 +317,13 @@ export type IsoDate = string;
 export type IsoDateTime = string;
 
 /**
- * Step sizes and sign conventions. These are user preferences (settings,
- * FR-DATA-06), not per-roll state.
+ * The built-in key presets (FR-KEY-02, §7.2, §7.3).
+ */
+export type KeyPreset = "letters" | "numpad";
+
+/**
+ * What a step is worth in the render (FR-LAB-04, §5.2): a user
+ * preference (FR-DATA-06), not per-roll state.
  */
 export type LabConfig = { 
 /**
@@ -326,19 +337,7 @@ stepColor: number,
 /**
  * Print-curve slope factor per K step (default ×1.05).
  */
-stepContrast: number, 
-/**
- * Multiplier for Shift+key (default ×4).
- */
-coarseMultiplier: number, 
-/**
- * FR-LAB-05: flip the sign of `d`.
- */
-invertDensity: boolean, 
-/**
- * FR-LAB-05: flip the sign of `c`, `m` and `y`.
- */
-invertColor: boolean, };
+stepContrast: number, };
 
 /**
  * One of the five Lab-mode controls.
@@ -407,10 +406,21 @@ export type Output = { response: Response, batch: Batch, effects: Array<Effect>,
  */
 export type Pick = { scan: ScanId, variant: VariantId, };
 
+export type Preferences = { 
 /**
- * The user's preferences that change what actions do (FR-LAB-04, -05).
+ * What a step is worth in the render (FR-LAB-04).
  */
-export type Preferences = { lab: LabConfig, };
+lab: LabConfig, 
+/**
+ * How keys and readouts express steps: Shift's multiplier and the
+ * sign conventions (FR-LAB-04, -05).
+ */
+steps: StepConvention, keys: KeyPreset, };
+
+/**
+ * `preferences.json`.
+ */
+export type PreferencesFile = { schemaVersion: number, preferences: Preferences, };
 
 /**
  * How a stock is developed.
@@ -634,6 +644,26 @@ flat: string | null, };
  * offline roll is also in progress or done.
  */
 export type Status = "inProgress" | "done" | "offline";
+
+/**
+ * How keys and readouts express steps (FR-LAB-04, -05). Steps are stored
+ * in the print-density convention (`+D` darker, `+C` more cyan); the
+ * convention only changes what a key does and how a step reads, never a
+ * render, so a scan looks the same to everyone who opens it.
+ */
+export type StepConvention = { 
+/**
+ * Steps per keypress with Shift (default ×4).
+ */
+coarseMultiplier: number, 
+/**
+ * FR-LAB-05: `+D` lightens.
+ */
+invertDensity: boolean, 
+/**
+ * FR-LAB-05: `+C`, `+M` and `+Y` remove their colour.
+ */
+invertColor: boolean, };
 
 /**
  * A roll's stock: a copy of a catalog entry or a custom stock, so a scan

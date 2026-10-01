@@ -16,9 +16,9 @@ use std::path::PathBuf;
 use fc_core::levels::Levels;
 use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
-    ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
+    Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
-use fc_core::{FlatWarning, Geometry, LabConfig, LabControl};
+use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
 use crate::query::{LibraryQuery, LibraryView};
@@ -53,6 +53,9 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         iso: Option<u32>,
     },
+    /// The user's preferences, all of them (FR-DATA-06): step sizes, the
+    /// step convention and the key preset.
+    SetPreferences { preferences: Preferences },
     /// List a folder before importing it. Handled by the shell (file I/O).
     ScanFolder { path: PathBuf },
     /// Look for an offline scan's folder again, at its last known path
@@ -434,6 +437,8 @@ pub enum Event {
     CustomStocks { stocks: Vec<Stock> },
     /// The scan setups, the last used first (FR-IMP-06).
     Setups { setups: Vec<ScanSetup> },
+    /// The user's preferences: at start-up, and whenever they change.
+    Preferences { preferences: Preferences },
     /// An import's frames being read (FR-IMP-04): `done` of `total`, and
     /// the files that couldn't be. It is done when `done` reaches `total`.
     ImportProgress { scan: ScanId, done: u32, total: u32, failed: Vec<String> },
@@ -501,6 +506,10 @@ pub struct FrameView {
     pub index: u32,
     pub file: String,
     pub edit: FrameEdit,
+    /// Its Lab steps as the user reads them: `edit.lab` in their step
+    /// convention (FR-LAB-05), for readouts. The edit itself is in print
+    /// density.
+    pub steps: LabCorrection,
     /// Bumped on every change, so previews and memoised tiles know when to
     /// update (§9.4).
     #[cfg_attr(feature = "ts", ts(type = "number"))]
@@ -538,6 +547,7 @@ pub enum DocRef {
     Library,
     CustomStocks,
     Setups,
+    Preferences,
     Scan { scan: ScanId },
     Variant { scan: ScanId, variant: VariantId },
 }
@@ -553,6 +563,8 @@ pub enum Doc {
     CustomStocks { file: StocksFile },
     /// The config directory's `setups.json` (FR-LENS-02).
     Setups { file: SetupsFile },
+    /// The config directory's `preferences.json` (FR-DATA-06).
+    Preferences { file: PreferencesFile },
     /// `<folder>/.filmconv/scan.json`.
     Scan { folder: PathBuf, file: ScanFile },
     /// `<folder>/.filmconv/variants/<id>.json`.
@@ -565,6 +577,7 @@ impl Doc {
             Doc::Library { .. } => DocRef::Library,
             Doc::CustomStocks { .. } => DocRef::CustomStocks,
             Doc::Setups { .. } => DocRef::Setups,
+            Doc::Preferences { .. } => DocRef::Preferences,
             Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },
             Doc::Variant { scan, variant, .. } => DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() },
         }
