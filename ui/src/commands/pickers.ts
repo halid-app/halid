@@ -8,12 +8,15 @@ import { defineCommands } from './define';
 const s = () => useApp.getState();
 const stocks = () => pickerStocks(s().stock.q);
 const dateOpen = () => !!s().dp;
+/** The list's keys are its own while a custom stock is being entered. */
+const listing = () => !s().stock.custom;
 
 export const pickerCommands = defineCommands({
-  'stock.next': { title: 'Next stock', run: () => s().stockMove(1, stocks().length) },
-  'stock.previous': { title: 'Previous stock', run: () => s().stockMove(-1, stocks().length) },
+  'stock.next': { title: 'Next stock', enabled: listing, run: () => s().stockMove(1, stocks().length) },
+  'stock.previous': { title: 'Previous stock', enabled: listing, run: () => s().stockMove(-1, stocks().length) },
   'stock.pick': {
     title: 'Choose stock',
+    enabled: listing,
     run: () => {
       const st = stocks()[s().stock.hi];
       if (st) s().stockPick(st);
@@ -26,6 +29,8 @@ export const pickerCommands = defineCommands({
       blurActive();
     },
   },
+  'stock.addCustom': { title: 'Add the custom stock', run: () => void s().stockCustomAdd() },
+  'stock.cancelCustom': { title: 'Back to the stock list', run: () => s().stockCustomCancel() },
 
   // With the calendar closed, arrows and Enter keep their normal meaning in the field.
   'date.move': {

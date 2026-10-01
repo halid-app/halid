@@ -22,6 +22,13 @@ const FORM: HintSpec[] = [
   show('focus.blur', 'done'),
 ];
 const FORM_SCOPES: Scope[] = ['stockPicker', 'textInput', 'roll', 'global'];
+/** "+ Add custom stock" open in the stock picker. */
+const CUSTOM_STOCK: HintSpec[] = [
+  show('focus.next', 'next field'),
+  show('stock.addCustom', 'add stock'),
+  show('stock.cancelCustom', 'back'),
+];
+const CUSTOM_STOCK_SCOPES: Scope[] = ['customStock', 'stockPicker', 'textInput', 'roll', 'global'];
 
 const SCANS: HintSpec[] = [
   { keys: ['roll.down', 'roll.up'], family: 'letter', label: 'scan / variant' },
@@ -42,6 +49,7 @@ export function RollPage() {
   const roll = useCurRoll();
   const rowSel = useApp((s) => s.rowSel);
   const formFocus = useApp((s) => s.formFocus);
+  const customStock = useApp((s) => !!s.stock.custom);
   const offlineScans = useData((d) => d.offline);
   const scans = useScans(roll);
   const pick = usePick(roll);
@@ -50,7 +58,11 @@ export function RollPage() {
   const F = fmt(roll.format);
   const th = F.sp ? 96 : 120;
   const tw = Math.round(th * F.ar);
-  const hints = formFocus ? resolveHints(FORM, FORM_SCOPES) : resolveHints(SCANS, screenScopes('roll'));
+  const hints = customStock
+    ? resolveHints(CUSTOM_STOCK, CUSTOM_STOCK_SCOPES)
+    : formFocus
+      ? resolveHints(FORM, FORM_SCOPES)
+      : resolveHints(SCANS, screenScopes('roll'));
   const offline = isOffline(roll, offlineScans);
   const missing = roll.scans.find((s) => offlineScans[s.id]);
 
