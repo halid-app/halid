@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
-import { FORMAT_KEYS, FORMATS } from '../../domain/formats';
-import type { Roll } from '../../domain/types';
-import { useApp } from '../../store/app';
+import type { RollEntry, RollPatch } from '../../backend/contract.gen';
+import { showDay } from '../../domain/dates';
+import { formatOptions } from '../../domain/formats';
+import { useDraft } from '../../hooks/useDraft';
+import { isSingleDay, useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, Segmented, SectionLabel, TextArea, TextField } from '../atoms';
 import { DateRangeField, StockPicker } from '../molecules';
 
-const FORMAT_OPTIONS = FORMAT_KEYS.map((k) => ({ value: k, label: FORMATS[k].short }));
 const RANGE_OPTIONS = [
   { value: 'single', label: 'Single day' },
   { value: 'range', label: 'Range' },
@@ -23,12 +25,21 @@ export const FormGrid = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5">{children}</div>
 );
 
+const { setRoll, setFormat, setFormFocus, setOverlay, setShotMode, setDates } = useApp.getState();
+
 /** Roll metadata (FR-LIB-03…06): edits apply immediately, there is no save. */
-export function RollMetadataForm({ roll }: { roll: Roll }) {
-  const rolls = useApp((s) => s.rolls);
-  const { setRoll, setFormat, setFormFocus, setOverlay } = useApp.getState();
-  const set = (patch: Partial<Roll>) => setRoll(roll.id, patch);
-  const sameDay = roll.from ? rolls.filter((x) => x.from === roll.from).length : 1;
+export function RollMetadataForm({ roll }: { roll: RollEntry }) {
+  const sameDay = useData((d) =>
+    roll.shot.start ? d.order.filter((id) => d.rolls[id]?.shot.start === roll.shot.start).length : 1,
+  );
+  const single = useApp((s) => isSingleDay(s, roll));
+  const set = (patch: RollPatch) => setRoll(roll.id, patch);
+  // While typing, an empty name is just a cleared field: the backend keeps the old one.
+  const name = useDraft(roll.name, (v) => setRoll(roll.id, { name: v }, { emptyName: null }));
+  const seq = useDraft(String(roll.seq ?? 1), (v) => set({ seq: Number(v.replace(/\D/g, '')) || null }));
+  const camera = useDraft(roll.camera, (camera) => set({ camera }));
+  const lens = useDraft(roll.lens, (lens) => set({ lens }));
+  const notes = useDraft(roll.notes, (notes) => set({ notes }));
   return (
     <div
       data-component="RollMetadataForm"
@@ -44,43 +55,37 @@ export function RollMetadataForm({ roll }: { roll: Roll }) {
       <SectionLabel>ROLL</SectionLabel>
       <FormGrid>
         <FormLabel>Name</FormLabel>
-        <TextField
-          id={IDS.rollName}
-          value={roll.name}
-          onChange={(e) => set({ name: e.target.value })}
-          placeholder="e.g. Harbour"
-          className="font-medium"
-        />
+        <TextField id={IDS.rollName} {...name} placeholder="e.g. Harbour" className="font-medium" />
         <FormLabel>Film stock</FormLabel>
-        <StockPicker target="roll" stock={roll.stock} process={roll.process} iso={roll.iso} />
+        <StockPicker target="roll" stock={roll.stock} />
         <FormLabel>Format</FormLabel>
         <Segmented
           size="lg"
-          options={FORMAT_OPTIONS}
-          value={roll.format}
-          onChange={setFormat}
+          options={formatOptions()}
+          value={typeof roll.format === 'string' ? roll.format : ''}
+          onChange={(f) => f && setFormat(f)}
           className="max-w-full flex-wrap justify-self-start"
           aria-label="Format"
         />
         <FormLabel>Shot</FormLabel>
         <DateRangeField
           target="roll"
-          from={roll.from}
-          to={roll.single ? '' : roll.to}
-          single={roll.single}
-          onFrom={(from) => set({ from })}
-          onTo={(to) => set({ to })}
+          from={showDay(roll.shot.start)}
+          to={single ? '' : showDay(roll.shot.end)}
+          single={single}
+          onFrom={(v) => useApp.getState().dpSet('roll', 'from', v)}
+          onTo={(v) => useApp.getState().dpSet('roll', 'to', v)}
         >
           <Segmented
             size="lg"
             options={RANGE_OPTIONS}
-            value={roll.single ? 'single' : 'range'}
-            onChange={(v) => set({ single: v === 'single' })}
+            value={single ? 'single' : 'range'}
+            onChange={setShotMode}
             aria-label="Shot on"
           />
           <button
             type="button"
-            onClick={() => set({ from: '', to: '' })}
+            onClick={() => setDates('roll', '', '')}
             className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg"
           >
             Clear
@@ -88,23 +93,19 @@ export function RollMetadataForm({ roll }: { roll: Roll }) {
         </DateRangeField>
         <FormLabel>Roll on day</FormLabel>
         <div className="flex items-center gap-2.5">
-          <TextField
-            mono
-            value={String(roll.seq ?? 1)}
-            onChange={(e) => set({ seq: Number(e.target.value.replace(/\D/g, '')) || undefined })}
-            className="w-12 text-center"
-            aria-label="Roll on day"
-          />
+          <TextField mono {...seq} className="w-12 text-center" aria-label="Roll on day" />
           <span className="text-small text-fg-muted">
-            {sameDay > 1 ? `of ${sameDay} rolls shot ${roll.from} · sets their order` : 'Only roll shot on this day'}
+            {sameDay > 1
+              ? `of ${sameDay} rolls shot ${showDay(roll.shot.start)} · sets their order`
+              : 'Only roll shot on this day'}
           </span>
         </div>
         <FormLabel>Camera</FormLabel>
-        <TextField value={roll.camera} onChange={(e) => set({ camera: e.target.value })} />
+        <TextField {...camera} />
         <FormLabel>Lens</FormLabel>
-        <TextField value={roll.lens} onChange={(e) => set({ lens: e.target.value })} />
+        <TextField {...lens} />
         <FormLabel top>Notes</FormLabel>
-        <TextArea rows={3} value={roll.notes} onChange={(e) => set({ notes: e.target.value })} />
+        <TextArea rows={3} {...notes} />
       </FormGrid>
       <div className="flex items-center gap-3 pt-1.5">
         <Button variant="quiet" size="md" className="text-small" onClick={() => setOverlay('remove')}>

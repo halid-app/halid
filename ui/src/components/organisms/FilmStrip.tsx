@@ -1,138 +1,50 @@
-import { memo, useMemo, type ReactNode } from 'react';
-import type { FormatKey, Frame as FrameData } from '../../domain/types';
+import { Fragment, memo, type ReactNode } from 'react';
+import type { ScanId, VariantId } from '../../backend/contract.gen';
+import { backend } from '../../backend';
+import type { FormatSpec } from '../../domain/formats';
+import type { FrameSummary } from '../../domain/rolls';
 import { cn } from '../../lib/cn';
-import { look, photoUrl } from '../../mock/preview';
 import { Frame, SprocketBand } from '../atoms';
-import { EdgePrint } from '../molecules';
-
-export interface StripItem {
-  frame: FrameData;
-  /** Index in the roll, passed back to click handlers. */
-  index: number;
-  active?: boolean;
-}
+import { EdgeLabel, EdgePrint } from '../molecules';
 
 interface FilmStripProps {
-  roll: { id: string; format: FormatKey; bw: boolean };
-  items: StripItem[];
+  /** One key per frame, in order. */
+  keys: readonly string[];
   width: number;
-  height: number;
   gap: number;
   /** 35mm perforations; 120 has a plain edge. */
   sprockets: boolean;
   /**
    * `thumb`: library and roll-page strips (small print, no active marking).
-   * `review`: Review strips, with the active frame outlined and marked in
-   * the edge print.
+   * `review`: Review strips, on the film base edge to edge.
    */
   variant?: 'thumb' | 'review';
-  /** Show the active frame's before (auto) look while `\` is held. */
-  before?: boolean;
-  big?: boolean;
-  lazy?: boolean;
-  frameTitle?: string;
-  /** Right-hand edge text per frame; defaults to "12A". */
-  edgeRight?: (f: FrameData) => string;
-  /** Centred edge text per frame (the Overview's corrections). */
-  edgeMiddle?: (f: FrameData) => string;
-  onFrameClick?: (index: number) => void;
-  onFrameDoubleClick?: (index: number) => void;
+  /** The photo of frame `i`. */
+  frame: (i: number) => ReactNode;
+  /** Its print along the edge: an `EdgeLabel`. */
+  label: (i: number) => ReactNode;
   /** Rendered under the film (the Review caption rail). */
   children?: ReactNode;
   className?: string;
 }
 
-interface FilmFrameProps {
-  rollId: string;
-  format: FormatKey;
-  bw: boolean;
-  frame: FrameData;
-  index: number;
-  active: boolean;
-  outline: boolean;
-  before: boolean;
-  width: number;
-  height: number;
-  big: boolean;
-  lazy: boolean;
-  title?: string;
-  onClick?: (index: number) => void;
-  onDoubleClick?: (index: number) => void;
-}
-
-const FilmFrame = memo(function FilmFrame(p: FilmFrameProps) {
-  const lk = useMemo(() => look({ bw: p.bw }, p.frame, p.active && p.before), [p.bw, p.frame, p.active, p.before]);
-  return (
-    <Frame
-      src={photoUrl({ id: p.rollId, format: p.format }, p.frame, p.big)}
-      look={lk}
-      width={p.width}
-      height={p.height}
-      active={p.outline}
-      lazy={p.lazy}
-      title={p.title}
-      onClick={
-        p.onClick
-          ? (e) => {
-              e.stopPropagation();
-              p.onClick?.(p.index);
-            }
-          : undefined
-      }
-      onDoubleClick={p.onDoubleClick ? () => p.onDoubleClick?.(p.index) : undefined}
-    />
-  );
-});
-
+/** A length of film: the frames on the base, the sprockets and the edge print. Each frame draws itself. */
 export function FilmStrip({
-  roll,
-  items,
+  keys,
   width,
-  height,
   gap,
   sprockets,
   variant = 'thumb',
-  before = false,
-  big = false,
-  lazy = false,
-  frameTitle,
-  edgeRight,
-  edgeMiddle,
-  onFrameClick,
-  onFrameDoubleClick,
+  frame,
+  label,
   children,
   className,
 }: FilmStripProps) {
-  const review = variant === 'review';
   const pitch = (width + gap) / 8;
-  const frames = items.map(({ frame, index, active = false }) => (
-    <FilmFrame
-      key={frame.n}
-      rollId={roll.id}
-      format={roll.format}
-      bw={roll.bw}
-      frame={frame}
-      index={index}
-      active={active}
-      outline={review && active}
-      before={before}
-      width={width}
-      height={height}
-      big={big}
-      lazy={lazy}
-      title={frameTitle}
-      onClick={onFrameClick}
-      onDoubleClick={onFrameDoubleClick}
-    />
-  ));
-  const labels = items.map(({ frame, active }) => ({
-    n: frame.n,
-    active: review && active,
-    right: edgeRight?.(frame),
-    middle: edgeMiddle?.(frame),
-  }));
+  const frames = keys.map((k, i) => <Fragment key={k}>{frame(i)}</Fragment>);
+  const labels = keys.map((k, i) => <Fragment key={k}>{label(i)}</Fragment>);
 
-  if (!review) {
+  if (variant === 'thumb') {
     return (
       <div
         data-component="FilmStrip"
@@ -144,7 +56,7 @@ export function FilmStrip({
           {frames}
         </div>
         {sprockets && <SprocketBand pitch={pitch} />}
-        <EdgePrint labels={labels} width={width} gap={gap} />
+        <EdgePrint gap={gap}>{labels}</EdgePrint>
       </div>
     );
   }
@@ -155,8 +67,104 @@ export function FilmStrip({
         {frames}
       </div>
       {sprockets && <SprocketBand pitch={pitch} base />}
-      <EdgePrint labels={labels} width={width} gap={gap} pad={gap} variant="review" className="bg-film-base" />
+      <EdgePrint gap={gap} pad={gap} variant="review" className="bg-film-base">
+        {labels}
+      </EdgePrint>
       {children}
     </div>
   );
 }
+
+interface ThumbProps {
+  scan: ScanId;
+  variant: VariantId;
+  frame: FrameSummary;
+  aspect: number;
+  width?: number;
+  height?: number;
+  lazy?: boolean;
+  className?: string;
+  onClick?: (index: number) => void;
+}
+
+/** A thumbnail of any variant's frame (library, roll page, sleeves). */
+export const Thumb = memo(function Thumb({
+  scan,
+  variant,
+  frame,
+  aspect,
+  width,
+  height,
+  lazy,
+  className,
+  onClick,
+}: ThumbProps) {
+  const picture = backend().previews.thumb({ scan, variant, frame: frame.id, index: frame.index });
+  return (
+    <Frame
+      picture={picture}
+      dim={frame.state === 'skipped'}
+      width={width}
+      height={height}
+      aspect={width ? undefined : aspect}
+      lazy={lazy}
+      className={className}
+      onClick={
+        onClick
+          ? (e) => {
+              e.stopPropagation();
+              onClick(frame.index - 1);
+            }
+          : undefined
+      }
+    />
+  );
+});
+
+interface ThumbStripProps {
+  scan: ScanId;
+  variant: VariantId;
+  frames: readonly FrameSummary[];
+  format: FormatSpec;
+  width: number;
+  height: number;
+  gap: number;
+  /** Right-hand edge text per frame; defaults to "12A". */
+  edgeRight?: (f: FrameSummary) => string;
+  onFrameClick?: (index: number) => void;
+}
+
+/** A variant's frames as thumbnails, from its scan's summary: the library and the roll page. */
+export const ThumbStrip = memo(function ThumbStrip({
+  scan,
+  variant,
+  frames,
+  format,
+  width,
+  height,
+  gap,
+  edgeRight,
+  onFrameClick,
+}: ThumbStripProps) {
+  return (
+    <FilmStrip
+      keys={frames.map((f) => f.id)}
+      width={width}
+      gap={gap}
+      sprockets={format.sp}
+      frame={(i) => (
+        <Thumb
+          scan={scan}
+          variant={variant}
+          frame={frames[i]}
+          aspect={format.ar}
+          width={width}
+          height={height}
+          lazy
+          onClick={onFrameClick}
+        />
+      )}
+      label={(i) => <EdgeLabel n={frames[i].index} width={width} right={edgeRight?.(frames[i])} />}
+    />
+  );
+});

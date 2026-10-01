@@ -108,7 +108,7 @@ pub fn is_done(roll: &RollEntry) -> bool {
 fn pick_counts(roll: &RollEntry) -> Option<fc_core::model::StateCounts> {
     let pick = roll.pick.as_ref()?;
     let scan = roll.scans.iter().find(|s| s.id == pick.scan)?;
-    scan.summary.as_ref()?.variants.iter().find(|v| v.id == pick.variant).map(|v| v.counts)
+    scan.summary.as_ref()?.variants.iter().find(|v| v.id == pick.variant).map(|v| v.counts())
 }
 
 /// The rolls `query` selects, in order.
@@ -174,7 +174,7 @@ fn fold(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use fc_core::model::{Date, Format, Pick, RollMeta, ScanEntry, ScanSummary, ShotDates, StateCounts, Stock, VariantSummary};
+    use fc_core::model::{Date, Format, FrameId, FrameState, Pick, RollMeta, ScanEntry, ScanSummary, ShotDates, Stock, VariantSummary};
     use fc_core::FilmType;
 
     use super::*;
@@ -195,12 +195,12 @@ mod tests {
             summary: Some(ScanSummary {
                 scan_date: Some(scan_date.parse().unwrap()),
                 scan_setup_id: None,
-                frame_count: of,
+                frames: (1..=of).map(FrameId::for_index).collect(),
                 variants: vec![VariantSummary {
                     id: "default".into(),
                     name: "default".into(),
                     film_type: FilmType::C41,
-                    counts: StateCounts { auto: of - accepted, accepted, ..Default::default() },
+                    states: (0..of).map(|i| if i < accepted { FrameState::Accepted } else { FrameState::Auto }).collect(),
                 }],
             }),
         };

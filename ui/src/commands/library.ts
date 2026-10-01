@@ -1,12 +1,12 @@
 // Library and sleeve-page commands.
-import type { FacetKey, SortKey } from '../domain/library';
+import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import type { LibView } from '../domain/types';
 import { libList, useApp } from '../store/app';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
-const list = () => libList(s());
+const list = () => libList();
 const hasRolls = () => list().length > 0;
 const selected = () => list()[Math.min(s().libSel, list().length - 1)];
 const select = (i: number) => s().setLibSel(Math.max(0, Math.min(list().length - 1, i)));
@@ -51,12 +51,8 @@ export const libraryCommands = defineCommands({
     title: 'Library view',
     run: (a: { view: LibView }) => (toLibrary(), s().setLibView(a.view)),
   },
-  'library.setSort': { title: 'Sort library', run: (a: { sort: SortKey }) => (toLibrary(), s().setSort(a.sort)) },
-  'library.filter': {
-    title: 'Filter library',
-    run: (a: { key: FacetKey; value: string }) =>
-      useApp.setState((st) => ({ screen: 'library', libSel: 0, filters: { ...st.filters, [a.key]: a.value } })),
-  },
+  'library.setSort': { title: 'Sort library', run: (a: { sort: Sort }) => (toLibrary(), s().setSort(a.sort)) },
+  'library.filter': { title: 'Filter library', run: (a: Partial<Filters>) => (toLibrary(), s().setFilter(a)) },
   'library.clearFilters': { title: 'Clear filters', run: () => (toLibrary(), s().clearFilters()) },
   'library.down': { title: 'Next roll', enabled: hasRolls, run: () => vertical(1) },
   'library.up': { title: 'Previous roll', enabled: hasRolls, run: () => vertical(-1) },
@@ -70,14 +66,14 @@ export const libraryCommands = defineCommands({
     run: () => s().setLibView(s().libView === 'sleeve' ? 'strips' : 'sleeve'),
   },
   'library.openRoll': { title: 'Open roll page', enabled: hasRolls, run: () => s().openRoll(selected().id) },
-  'library.openScan': { title: 'Open scanning', enabled: hasRolls, run: () => s().openScan(selected().id) },
+  'library.openScan': { title: 'Open scanning', enabled: hasRolls, run: () => void s().openScan(selected().id) },
   'library.openSleeve': { title: 'Sleeve page', enabled: hasRolls, run: () => s().openSleeve(selected().id) },
 
   'sleeve.open': {
     title: 'Sleeve page',
-    run: (a: { id: string }) => useApp.setState({ screen: 'library', libView: 'sleeve', sleeveOpen: a.id }),
+    run: (a: { id: RollId }) => useApp.setState({ screen: 'library', libView: 'sleeve', sleeveOpen: a.id }),
   },
-  'sleeve.openScan': { title: 'Open scanning', run: () => s().openScan(s().sleeveOpen!) },
+  'sleeve.openScan': { title: 'Open scanning', run: () => void s().openScan(s().sleeveOpen!) },
   'sleeve.openRoll': { title: 'Edit roll page', run: () => s().openRoll(s().sleeveOpen!) },
   'sleeve.previous': { title: 'Previous page', run: () => sleeveStep(-1) },
   'sleeve.next': { title: 'Next page', run: () => sleeveStep(1) },

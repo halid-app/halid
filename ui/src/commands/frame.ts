@@ -1,25 +1,24 @@
-// Frame commands for Review and Edit: corrections, accepting, moving.
+// Frame commands for Review and Edit: corrections, accepting, moving, undo.
+// The backend applies them (fc-state); the step sizes, and what Shift
+// multiplies them by, are its preferences.
+import type { LabControl } from '../backend/contract.gen';
 import { STEP_KEYS, STEP_NAMES } from '../domain/steps';
-import type { StepKey } from '../domain/types';
 import { useApp } from '../store/app';
 import { defineCommands, type CommandSpec } from './define';
-
-/** Shift multiplies a correction step (SPEC §5.2). */
-export const COARSE_FACTOR = 4;
 
 const s = () => useApp.getState();
 
 type Coarse = { coarse?: boolean } | undefined;
 
-const adjust = (k: StepKey, direction: 1 | -1): CommandSpec<Coarse> => ({
+const adjust = (k: LabControl, direction: 1 | -1): CommandSpec<Coarse> => ({
   title: `${STEP_NAMES[k]} ${direction > 0 ? '+' : '−'}`,
-  run: (a) => s().step(k, direction * (a?.coarse ? COARSE_FACTOR : 1)),
+  run: (a) => s().step(k, direction, !!a?.coarse),
 });
 
-type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[StepKey]>}.${'increase' | 'decrease'}`;
+type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increase' | 'decrease'}`;
 
 /** The command that steps `k` up or down, e.g. `lab.density.increase`. */
-export const correctionCommand = (k: StepKey, direction: 1 | -1) =>
+export const correctionCommand = (k: LabControl, direction: 1 | -1) =>
   `lab.${STEP_NAMES[k].toLowerCase()}.${direction > 0 ? 'increase' : 'decrease'}` as CorrectionId;
 
 /** `lab.density.increase`, `lab.density.decrease`, … for D, C, M, Y and K. */
@@ -40,11 +39,14 @@ export const frameCommands = defineCommands({
   },
   'frame.accept': { title: 'Accept frame', run: () => s().accept() },
   'frame.toggleAccept': { title: 'Toggle accepted', run: () => s().toggleAccept() },
-  'strip.accept': { title: 'Accept strip, go to next strip', run: () => s().acceptStrip() },
-  'frame.applyToRemaining': { title: 'Apply steps to remaining frames', run: () => s().applyRemaining() },
+  'strip.accept': { title: 'Accept strip, go to next strip', run: () => void s().acceptStrip() },
+  'frame.applyToRemaining': { title: 'Apply steps to remaining frames', run: () => void s().applyRemaining() },
   'frame.skip': { title: 'Skip / unskip frame', run: () => s().skip() },
   'frame.copyPrevious': { title: "Copy previous frame's steps", run: () => s().copyPrev() },
   'frame.reset': { title: 'Reset frame to auto', run: () => s().reset() },
+  // Each frame has its own history (FR-LAB-11).
+  'frame.undo': { title: 'Undo on this frame', run: () => void s().undo() },
+  'frame.redo': { title: 'Redo on this frame', run: () => void s().redo() },
   'frame.previous': { title: 'Previous frame', run: () => s().go(s().active - 1) },
   'frame.next': { title: 'Next frame', run: () => s().go(s().active + 1) },
   'frame.first': { title: 'First frame', run: () => s().go(0) },

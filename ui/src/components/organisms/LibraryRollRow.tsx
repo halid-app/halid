@@ -1,26 +1,39 @@
 import { memo } from 'react';
-import { countAccepted } from '../../domain/frames';
-import type { RowInfo } from '../../domain/rolls';
+import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
-import type { Frame, Roll } from '../../domain/types';
+import type { FrameSummary, RowInfo } from '../../domain/rolls';
+import { countAccepted } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, Button, SelectionMarker } from '../atoms';
 import { DayHeading } from '../molecules';
-import { FilmStrip } from './FilmStrip';
+import { ThumbStrip } from './FilmStrip';
 
 interface LibraryRollRowProps {
-  roll: Roll;
-  frames: Frame[];
+  roll: RollEntry;
+  /** Its pick. */
+  scan: ScanId | undefined;
+  variant: VariantId | undefined;
+  frames: FrameSummary[];
+  offline: boolean;
   idx: number;
   selected: boolean;
   info: RowInfo;
 }
 
 /** One roll in the strips view: its header line and a sideways-scrolling strip. */
-export const LibraryRollRow = memo(function LibraryRollRow({ roll, frames, idx, selected, info }: LibraryRollRowProps) {
+export const LibraryRollRow = memo(function LibraryRollRow({
+  roll,
+  scan,
+  variant,
+  frames,
+  offline,
+  idx,
+  selected,
+  info,
+}: LibraryRollRowProps) {
   const { setLibSel, openRoll, openScan, locate } = useApp.getState();
-  const F = fmt(roll);
+  const F = fmt(roll.format);
   const th = F.sp ? 84 : 112;
   const tw = Math.round(th * F.ar);
   const gap = F.sp ? 8 : 12;
@@ -55,7 +68,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({ roll, frames, idx, 
               {note}
             </span>
           )}
-          {roll.offline && (
+          {offline && (
             <span className="flex items-center gap-2">
               <Badge>OFFLINE</Badge>
               <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
@@ -63,7 +76,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({ roll, frames, idx, 
                 size="xs"
                 onClick={(e) => {
                   e.stopPropagation();
-                  locate(roll.id);
+                  void locate(roll.id);
                 }}
               >
                 Locate…
@@ -72,20 +85,22 @@ export const LibraryRollRow = memo(function LibraryRollRow({ roll, frames, idx, 
           )}
           <div className="flex-1" />
           <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
-            {countAccepted(frames)}/{frames.length} accepted
+            {countAccepted(frames.map((f) => f.state))}/{frames.length} accepted
           </span>
         </div>
         <div data-strip={roll.id} className="overflow-x-auto px-6 pb-2.5">
-          <FilmStrip
-            roll={roll}
-            items={frames.map((frame, index) => ({ frame, index }))}
-            width={tw}
-            height={th}
-            gap={gap}
-            sprockets={F.sp}
-            lazy
-            onFrameClick={(i) => openScan(roll.id, i)}
-          />
+          {scan && variant && (
+            <ThumbStrip
+              scan={scan}
+              variant={variant}
+              frames={frames}
+              format={F}
+              width={tw}
+              height={th}
+              gap={gap}
+              onFrameClick={(i) => void openScan(roll.id, i)}
+            />
+          )}
         </div>
       </div>
     </>

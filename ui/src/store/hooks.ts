@@ -1,31 +1,57 @@
-// Derived-state hooks. Zustand selectors must return stable references, so
-// anything computed (lists, counts) is memoised from the raw slices here.
+// Hooks over the two stores. Zustand selectors must return stable
+// references, so anything computed (lists, counts) is memoised from the raw
+// slices here, or selected with `useShallow`.
 import { useMemo } from 'react';
-import { libraryList } from '../domain/library';
-import { pickFrames, variantAt } from '../domain/rolls';
-import { curFrames, curRoll, useApp } from './app';
+import { useShallow } from 'zustand/react/shallow';
+import type { FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
+import { scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { useApp } from './app';
+import { useData } from './data';
 
-export const useCurRoll = () => useApp(curRoll);
-export const useCurFrames = () => useApp(curFrames);
-
-/** The open scan and variant: the viewed one in Review/Edit, the pick elsewhere. */
-export const useCurVariant = () => {
-  const roll = useCurRoll();
-  const screen = useApp((s) => s.screen);
-  const view = useApp((s) => s.view);
-  const ref = screen === 'scan' || screen === 'detail' ? view : roll.pick;
-  return useMemo(() => variantAt(roll, ref), [roll, ref]);
+/** The roll on show: the roll page's or the open scan's, else the library's first. */
+export const useCurRoll = (): RollEntry | undefined => {
+  const id = useApp((s) => s.rollId);
+  return useData((d) => (id ? d.rolls[id] : undefined) ?? d.rolls[d.order[0]]);
 };
 
-export function useLibList() {
-  const rolls = useApp((s) => s.rolls);
-  const search = useApp((s) => s.search);
-  const filters = useApp((s) => s.filters);
-  const sort = useApp((s) => s.sort);
-  return useMemo(() => libraryList(rolls, { search, filters, sort }), [rolls, search, filters, sort]);
+export const useRoll = (id: RollId | null | undefined) => useData((d) => (id ? d.rolls[id] : undefined));
+
+/** A roll's scans (newest first), as the roll page lists them. */
+export const useScans = (roll: RollEntry | undefined) => {
+  const setups = useData((d) => d.setups);
+  return useMemo(() => (roll ? scansOf(roll, setups) : []), [roll, setups]);
+};
+
+/** A roll's pick, and its frames as last summarised. */
+export const usePick = (roll: RollEntry | undefined) => {
+  const scans = useScans(roll);
+  return useMemo(() => {
+    const { scan, variant } = variantOf(scans, roll?.pick);
+    return { scan, variant, frames: summaryFrames(scan, variant) };
+  }, [scans, roll]);
+};
+
+/** The rolls the library shows, in order. */
+export function useLibList(): RollEntry[] {
+  const ids = useData((d) => d.view?.rolls);
+  const rolls = useData((d) => d.rolls);
+  return useMemo(() => (ids ?? []).flatMap((id) => (rolls[id] ? [rolls[id]] : [])), [ids, rolls]);
 }
 
-export const usePickFrames = (id: string) => {
-  const roll = useApp((s) => s.rolls.find((r) => r.id === id));
-  return roll ? pickFrames(roll) : [];
-};
+export const useOpen = () => useData((d) => d.open);
+
+/** One frame of the open scan: a tile subscribes to its own frame only. */
+export const useFrame = (id: FrameId | undefined) => useData((d) => (id ? d.frames[id] : undefined));
+
+/** The open scan's frame states, in order; re-renders only when a state changes. */
+export const useOpenStates = (): FrameState[] =>
+  useData(useShallow((d) => (d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [])));
+
+/** The active frame, clamped to the open scan. */
+export function useActive() {
+  const active = useApp((s) => s.active);
+  const ids = useData((d) => d.open?.frameIds);
+  const n = ids?.length ?? 0;
+  const index = Math.max(0, Math.min(n - 1, active));
+  return { index, id: ids?.[index] };
+}

@@ -1,9 +1,21 @@
 // App-wide commands: navigation, overlays, dialogs, undo, focus.
-import { useApp } from '../store/app';
+import type { RollId } from '../backend/contract.gen';
+import { curRoll, useApp } from '../store/app';
 import { blurActive } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
+
+/** Review or Edit the roll on show, opening it first unless it's open already. */
+const showScan = async (screen: 'scan' | 'detail') => {
+  if (s().screen !== 'scan' && s().screen !== 'detail') {
+    const r = curRoll(s());
+    if (r) await s().openScan(r.id);
+    // It didn't open (offline, say): stay where we are.
+    if (s().screen !== 'scan') return;
+  }
+  s().setScreen(screen);
+};
 
 export const appCommands = defineCommands({
   // Esc outside any overlay: back to the page you came from. With nowhere
@@ -11,19 +23,15 @@ export const appCommands = defineCommands({
   'nav.back': { title: 'Previous page', run: () => (s().goPrev() ? undefined : 'pass') },
   'nav.up': { title: 'Back one level', run: () => s().back() },
   'nav.library': { title: 'Library', run: () => s().goLibrary() },
-  'scan.open': { title: 'Open scanning', run: (a: { id: string }) => s().openScan(a.id) },
-  'rollPage.open': { title: 'Open roll page', run: (a: { id: string }) => s().openRoll(a.id) },
-  'review.open': { title: 'Review this roll', run: () => s().openScan(s().rollId) },
-  'edit.open': {
-    title: 'Edit the current frame',
-    run: () => {
-      if (s().screen !== 'scan' && s().screen !== 'detail') s().openScan(s().rollId);
-      s().setScreen('detail');
-    },
-  },
+  'scan.open': { title: 'Open scanning', run: (a: { id: RollId }) => void s().openScan(a.id) },
+  'rollPage.open': { title: 'Open roll page', run: (a: { id: RollId }) => s().openRoll(a.id) },
+  'review.open': { title: 'Review this roll', run: () => void showScan('scan') },
+  'edit.open': { title: 'Edit the current frame', run: () => void showScan('detail') },
   'import.open': { title: 'Import a roll…', run: () => s().goImport() },
   'export.open': { title: 'Export…', run: () => s().openExport() },
-  'edit.undo': { title: 'Undo', run: () => s().undo() },
+  // The library's history: a deleted variant (the roll page's Ctrl Z).
+  'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
+  'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
@@ -33,8 +41,8 @@ export const appCommands = defineCommands({
   'dialog.close': { title: 'Close', run: () => s().setOverlay(null) },
   'export.accepted': { title: 'Export accepted frames', run: () => s().doExport(false) },
   'export.all': { title: 'Export all frames', run: () => s().doExport(true) },
-  'remove.confirm': { title: 'Remove from library', run: () => s().removeCur() },
-  'variant.deleteConfirm': { title: 'Delete variant', run: () => s().delVar() },
+  'remove.confirm': { title: 'Remove from library', run: () => void s().removeCur() },
+  'variant.deleteConfirm': { title: 'Delete variant', run: () => void s().delVar() },
 
   // Keys the browser handles itself; bound so they are documented and hinted.
   'focus.next': { title: 'Focus next control', run: () => 'pass' },

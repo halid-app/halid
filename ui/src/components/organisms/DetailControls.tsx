@@ -1,8 +1,9 @@
+import type { FilmType, LabCorrection, RollEntry } from '../../backend/contract.gen';
 import { readout, signed } from '../../domain/steps';
-import type { DetailTab, Frame, Roll } from '../../domain/types';
+import { PROCESS_LABELS } from '../../domain/stocks';
+import type { DetailTab } from '../../domain/types';
 import { keyLabel, keysText } from '../../keys/describe';
 import { cn } from '../../lib/cn';
-import type { ExtraLook } from '../../mock/preview';
 import { useApp } from '../../store/app';
 import { Button, Segmented } from '../atoms';
 
@@ -12,14 +13,19 @@ type Control =
   | { id: string; type: 'note'; label: string; text: string }
   | { id: string; type: 'btn'; label: string; text: string; primary?: boolean };
 
-/** The Edit tabs other than Lab (keys 2–9), as prototyped. */
-export function controlDefs(tab: DetailTab, roll: Roll, frame: Frame): Control[] {
+/** The Edit tabs other than Lab (keys 2–9), as prototyped. Their settings are M2's. */
+export function controlDefs(tab: DetailTab, roll: RollEntry, film: FilmType, steps: LabCorrection): Control[] {
   switch (tab) {
     case 'Film':
       return [
-        { id: 'film', type: 'seg', label: 'Film type', opts: ['C-41', 'B&W', 'E-6'], def: roll.process },
+        { id: 'film', type: 'seg', label: 'Film type', opts: ['C-41', 'B&W', 'E-6'], def: PROCESS_LABELS[film] },
         { id: 'levels', type: 'seg', label: 'Levels', opts: ['Roll', 'Frame'], def: 'Roll' },
-        { id: 'stk', type: 'note', label: 'Stock', text: `${roll.stock} · ISO ${roll.iso}` },
+        {
+          id: 'stk',
+          type: 'note',
+          label: 'Stock',
+          text: roll.stock ? `${roll.stock.name}${roll.stock.iso ? ` · ISO ${roll.stock.iso}` : ''}` : '—',
+        },
       ];
     case 'Base':
       return [
@@ -53,7 +59,7 @@ export function controlDefs(tab: DetailTab, roll: Roll, frame: Frame): Control[]
           id: 'labn',
           type: 'note',
           label: 'Lab steps',
-          text: readout(roll, frame.steps)
+          text: readout(film, steps)
             .map((p) => p.label + p.value)
             .join(' '),
         },
@@ -92,16 +98,16 @@ export function controlDefs(tab: DetailTab, roll: Roll, frame: Frame): Control[]
 
 const num = (ctl: Record<string, string | number>, id: string, d = 0) => Number(ctl[id] ?? d);
 
-/** The faked effect of the Tone/Levels/Color controls on the photo. */
-export function extraLook(ctl: Record<string, string | number>): ExtraLook {
+/** The faked effect of the Tone/Levels/Color controls on the photo, as a CSS filter ("" when untouched). */
+export function extraFilter(ctl: Record<string, string | number>): string {
   const lk = ctl.look ?? 'Neutral';
-  return {
-    b: 1 + num(ctl, 'exp') * 0.02 + num(ctl, 'shd') * 0.001,
-    c:
-      (1 + num(ctl, 'con') / 200 + (num(ctl, 'wp') - num(ctl, 'bp')) * -0.004) *
-      (lk === 'Soft' ? 0.9 : lk === 'Punchy' ? 1.12 : 1),
-    s: 1 + num(ctl, 'sat') / 100 + num(ctl, 'vib') / 200 + (lk === 'Punchy' ? 0.1 : 0),
-  };
+  const b = 1 + num(ctl, 'exp') * 0.02 + num(ctl, 'shd') * 0.001;
+  const c =
+    (1 + num(ctl, 'con') / 200 + (num(ctl, 'wp') - num(ctl, 'bp')) * -0.004) *
+    (lk === 'Soft' ? 0.9 : lk === 'Punchy' ? 1.12 : 1);
+  const s = 1 + num(ctl, 'sat') / 100 + num(ctl, 'vib') / 200 + (lk === 'Punchy' ? 0.1 : 0);
+  if (b === 1 && c === 1 && s === 1) return '';
+  return `brightness(${b.toFixed(3)}) contrast(${c.toFixed(3)}) saturate(${s.toFixed(2)})`;
 }
 
 export function frameTransform(ctl: Record<string, string | number>) {
@@ -109,7 +115,14 @@ export function frameTransform(ctl: Record<string, string | number>) {
   return `rotate(${rot}deg) scaleX(${ctl.flip === 'Horizontal' ? -1 : 1})`;
 }
 
-export function DetailControls({ tab, roll, frame }: { tab: DetailTab; roll: Roll; frame: Frame }) {
+interface DetailControlsProps {
+  tab: DetailTab;
+  roll: RollEntry;
+  film: FilmType;
+  steps: LabCorrection;
+}
+
+export function DetailControls({ tab, roll, film, steps }: DetailControlsProps) {
   const ctl = useApp((s) => s.ctl);
   const { setCtl, toast, openExport } = useApp.getState();
   return (
@@ -117,7 +130,7 @@ export function DetailControls({ tab, roll, frame }: { tab: DetailTab; roll: Rol
       data-component="DetailControls"
       className="flex min-h-0 flex-1 flex-wrap content-start gap-x-7 gap-y-3.5 overflow-auto"
     >
-      {controlDefs(tab, roll, frame).map((c) => {
+      {controlDefs(tab, roll, film, steps).map((c) => {
         const val = 'def' in c ? (ctl[c.id] ?? c.def) : undefined;
         const changed = 'def' in c && val !== c.def;
         return (

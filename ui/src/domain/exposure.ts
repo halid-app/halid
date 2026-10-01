@@ -1,6 +1,7 @@
 // The exposure verdict, shared by the Review bar, the frame captions and the
-// Edit deck (handoff: "Exposure verdict"). It works on any histogram: faked
-// in src/mock/preview.ts today, computed in Rust from real pixels later.
+// Edit deck (handoff: "Exposure verdict"), and the histogram drawn from a
+// render's statistics (SPEC §9.4: computed in Rust, faked by the mock).
+import type { RenderStats } from '../backend/contract.gen';
 
 export interface HistogramChannel {
   label: string;
@@ -27,6 +28,28 @@ export interface Assessment {
   /** Flagged (dark, bright or clipping): shown in white rather than grey. */
   warn: boolean;
 }
+
+/** A render's histogram as SVG paths, every channel to one scale: R, G and B, or L for B&W. */
+export function histogramData(stats: RenderStats): HistogramData {
+  const labels = stats.histogram.length === 1 ? ['L'] : ['R', 'G', 'B'];
+  const max = Math.max(...stats.histogram.flat(), Number.MIN_VALUE);
+  const n = Math.max(1, (stats.histogram[0]?.length ?? 1) - 1);
+  return {
+    channels: stats.histogram.map((bins, c) => ({
+      label: labels[c] ?? String(c + 1),
+      path:
+        'M0,64 ' +
+        bins.map((v, i) => `L${((i * 192) / n).toFixed(1)},${(64 - (v / max) * 58).toFixed(1)}`).join(' ') +
+        ' L192,64 Z',
+    })),
+    lo: stats.clipLow,
+    hi: stats.clipHigh,
+    ev: stats.ev,
+  };
+}
+
+/** Before a frame's first render: flat, balanced. */
+export const EMPTY_HISTOGRAM: HistogramData = { channels: [], lo: 0, hi: 0, ev: 0 };
 
 const CLIP = 0.03;
 const EV_LIMIT = 0.7;

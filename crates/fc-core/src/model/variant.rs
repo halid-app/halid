@@ -161,6 +161,19 @@ pub struct StateCounts {
 }
 
 impl StateCounts {
+    pub fn of(states: impl IntoIterator<Item = FrameState>) -> Self {
+        let mut c = Self::default();
+        for s in states {
+            match s {
+                FrameState::Auto => c.auto += 1,
+                FrameState::Corrected => c.corrected += 1,
+                FrameState::Accepted => c.accepted += 1,
+                FrameState::Skipped => c.skipped += 1,
+            }
+        }
+        c
+    }
+
     pub fn total(&self) -> u32 {
         self.auto + self.corrected + self.accepted + self.skipped
     }
@@ -237,16 +250,7 @@ impl Variant {
     }
 
     pub fn counts(&self) -> StateCounts {
-        let mut c = StateCounts::default();
-        for f in self.frames.values() {
-            match f.state {
-                FrameState::Auto => c.auto += 1,
-                FrameState::Corrected => c.corrected += 1,
-                FrameState::Accepted => c.accepted += 1,
-                FrameState::Skipped => c.skipped += 1,
-            }
-        }
-        c
+        StateCounts::of(self.frames.values().map(|f| f.state))
     }
 
     /// Levels a frame renders with: its own locked levels, else per-frame

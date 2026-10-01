@@ -9,8 +9,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use fc_core::model::{
-    FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSummary, Stock,
-    StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
+    FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary,
+    Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
 };
 use fc_core::LabConfig;
 use serde::{Deserialize, Serialize};
@@ -36,6 +36,7 @@ pub struct Preferences {
 pub struct Init {
     pub library: LibraryFile,
     pub custom_stocks: Vec<Stock>,
+    pub setups: Vec<ScanSetup>,
     pub preferences: Preferences,
 }
 
@@ -80,6 +81,7 @@ pub struct Core {
     docs: HashMap<ScanId, ScanDocs>,
     offline: BTreeSet<ScanId>,
     custom_stocks: Vec<Stock>,
+    setups: Vec<ScanSetup>,
     prefs: Preferences,
     query: LibraryQuery,
     last_view: Option<LibraryView>,
@@ -87,6 +89,7 @@ pub struct Core {
     histories: HashMap<(ScanId, VariantId), History>,
     deleted: (Vec<Deleted>, Vec<Deleted>),
     revs: HashMap<(ScanId, VariantId, FrameId), u64>,
+    stats: HashMap<(ScanId, VariantId, FrameId), RenderStats>,
     next_rev: u64,
     seq: u64,
     ids: Box<dyn IdSource + Send>,
@@ -105,6 +108,7 @@ impl Core {
             docs: HashMap::new(),
             offline: BTreeSet::new(),
             custom_stocks: init.custom_stocks,
+            setups: init.setups,
             prefs: init.preferences,
             query: LibraryQuery::default(),
             last_view: None,
@@ -112,6 +116,7 @@ impl Core {
             histories: HashMap::new(),
             deleted: (Vec::new(), Vec::new()),
             revs: HashMap::new(),
+            stats: HashMap::new(),
             next_rev: 0,
             seq: 0,
             ids,
@@ -200,7 +205,16 @@ impl Core {
                 Ok(Reply::RollName { name, seq })
             }
             Command::UpdateRollMeta { roll, patch } => self.update_roll_meta(&roll, patch, tx),
+            Command::AddCustomStock { name, process, iso } => {
+                if name.trim().is_empty() {
+                    return Err(CommandError::EmptyName);
+                }
+                let stock = Stock::custom(&name, process, iso);
+                self.remember_stock(&stock, tx);
+                Ok(Reply::Stock { stock })
+            }
             Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
+            Command::CheckScan { .. } => Err(CommandError::ShellCommand { command: "checkScan".into() }),
             Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
             Command::CreateVariant { scan, from, name } => self.create_variant(&scan, from, name, tx),
             Command::RenameVariant { scan, variant, name } => self.rename_variant(&scan, &variant, &name, tx),
@@ -266,7 +280,12 @@ impl Core {
     }
 
     fn snapshot(&mut self, tx: &mut Tx) {
-        tx.events.push(Event::Library { rolls: self.rolls.clone(), offline: self.offline.iter().cloned().collect(), custom_stocks: self.custom_stocks.clone() });
+        tx.events.push(Event::Library {
+            rolls: self.rolls.clone(),
+            offline: self.offline.iter().cloned().collect(),
+            custom_stocks: self.custom_stocks.clone(),
+            setups: self.setups.clone(),
+        });
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
@@ -624,6 +643,7 @@ impl Core {
             rev,
             can_undo: history.is_some_and(|h| h.can_undo(frame)),
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
+            stats: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).cloned(),
         })
     }
 
@@ -712,6 +732,18 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::Import { path, files, target, scan_setup_id, scan_date } => self.import(path, files, target, scan_setup_id, scan_date, tx),
+            Fact::Rendered { scan, variant, frame, rev, stats } => {
+                let key = (scan.clone(), variant.clone(), frame.clone());
+                // A render of an older revision is superseded: a newer one is coming.
+                if self.revs.get(&key).is_some_and(|&current| rev < current) {
+                    return Ok(Reply::Done);
+                }
+                self.stats.insert(key, stats.clone());
+                if self.open.as_ref() == Some(&(scan, variant)) {
+                    tx.events.push(Event::FrameRendered { frame, rev, stats });
+                }
+                Ok(Reply::Done)
+            }
         }
     }
 

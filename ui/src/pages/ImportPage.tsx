@@ -12,28 +12,28 @@ import {
 import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
-import { MOCK_FOLDER } from '../mock/seed';
-import { useApp } from '../store/app';
+import { importFrames, useApp } from '../store/app';
+import { useRoll } from '../store/hooks';
 
 const STEPS = ['Folder', 'Roll', 'Metadata', 'Scan setup', 'Import'] as const;
 
 export function ImportPage() {
   const imp = useApp((s) => s.imp);
   const from = useApp((s) => s.from);
-  const target = useApp((s) => s.rolls.find((r) => r.id === s.imp.target));
+  const target = useRoll(imp.target);
   const { back, impSet } = useApp.getState();
   const next = keyLabel('import.next');
-  const total = MOCK_FOLDER.frameCount;
-  const importing = imp.step === 4 && imp.progress < total;
+  const total = importFrames(imp.listing);
+  const importing = imp.step === 4 && (imp.progress < total || !imp.imported);
   const nextLabel =
     imp.step === 0
-      ? imp.folder
+      ? imp.listing
         ? `Continue  ${next}`
         : 'Choose folder…'
       : imp.step === 3
         ? `Start import  ${next}`
         : imp.step === 4
-          ? imp.progress >= total
+          ? !importing
             ? imp.mode === 'new'
               ? `Open roll  ${next}`
               : `Go to roll page  ${next}`
