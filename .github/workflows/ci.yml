@@ -9,8 +9,10 @@
 #     the production build, and the Playwright end-to-end tests in Chrome,
 #     all on the mock backend: fc-state compiled to WebAssembly, which each
 #     of those scripts builds first (`npm run wasm`).
-# - Pushes to main and manual runs: also the Rust tests on macOS (Apple
-#   Silicon) and Windows.
+#   - The real app (`app/`, an `e2e` build): the keyboard and persistence
+#     tests (SPEC §12) through WebdriverIO, under Xvfb.
+# - Pushes to main and manual runs: also the Rust tests, and the real-app
+#   tests, on macOS (Apple Silicon) and Windows.
 #
 # SPEC §12 asks for macOS arm64 + x64, Windows x64 and Ubuntu LTS on every
 # change. That costs ~10x the minutes on macOS; widen the PR matrix (and add
@@ -114,3 +116,64 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Tests
         run: cargo test --workspace --locked
+
+  app-e2e:
+    name: App e2e (${{ matrix.os }})
+    # The real app, driven by key events (SPEC §12): Linux on pull requests,
+    # all three platforms on main and manual runs.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            . -> target/e2e
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Install the WebKitGTK build dependencies and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev xvfb
+      - name: Release builds have no WebDriver server
+        run: |
+          set -o pipefail
+          tree=$(cargo tree -p fc-app --locked -e normal --prefix none)
+          if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
+            echo "fc-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
+            exit 1
+          fi
+      - run: npm ci
+        working-directory: ui
+      # fc-cli makes the fixture (a 36-frame synthetic roll); the app is the e2e build.
+      - name: Build
+        run: |
+          cargo build --release --locked -p fc-cli
+          npm run app:build:e2e
+        working-directory: ui
+      - name: Real-app tests
+        working-directory: ui
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run e2e:app; else npm run e2e:app; fi
+      - name: Upload the real-app tests' logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-e2e-logs-${{ matrix.os }}
+          path: ui/logs/
+          retention-days: 7

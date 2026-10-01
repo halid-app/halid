@@ -9,7 +9,11 @@ let errors: string[] = [];
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('console', (m) => {
+    // The mock's stock photos come over the network (picsum.photos): one that
+    // fails to load is the network's error, not the app's.
+    if (m.type() === 'error' && !m.location().url.startsWith('https://picsum.photos/')) errors.push(m.text());
+  });
   await page.goto('/');
   await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
 });

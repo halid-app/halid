@@ -4,5 +4,7 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
+# The real-app tests' logs (@wdio/tauri-service writes them here).
+logs/
 # Built by scripts/build-wasm.mjs from crates/fc-wasm.
 src/backend/mock/fc_wasm.wasm

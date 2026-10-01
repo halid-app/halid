@@ -18,3 +18,11 @@ tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The real-app tests' WebDriver server and hooks (#17), behind `e2e` only.
+tauri-plugin-wdio = { version = "1.4", optional = true }
+tauri-plugin-wdio-webdriver = { version = "1.4", optional = true }
+
+[features]
+# A build for the real-app tests (ui/e2e-app): an embedded WebDriver server,
+# and a command that crashes the app. Never in a release build: CI checks.
+e2e = ["dep:tauri-plugin-wdio", "dep:tauri-plugin-wdio-webdriver"]
