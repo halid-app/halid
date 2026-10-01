@@ -1,6 +1,7 @@
 // What the UI says when the backend refuses a command. The backend says why
 // (a `CommandError`); the words are the UI's.
 import type { CommandError } from '../backend/contract.gen';
+import { baseName } from '../lib/paths';
 
 export type Messages = { [T in CommandError['type']]?: string | null };
 
@@ -18,6 +19,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   lastVariant: () => 'A scan needs at least one variant',
   emptyName: () => 'A name can’t be empty',
   emptyFolder: () => 'No RAW files in this folder',
+  unreadable: (e) => `Can’t read ${baseName(e.file)} as a RAW file`,
   alreadyInLibrary: () => 'This scan is already in the library',
   notLoaded: () => OFFLINE.edit,
   shellCommand: (e) => `${e.command} isn’t available here`,

@@ -3,15 +3,24 @@
 // fc-engine does with files: loads a scan's folder when a command needs it,
 // saves documents, lists folders to import and renders frames, the renders
 // with the fake pixels of src/mock. Everything runs at once, so a command's
-// batch, and the renders it asked for, are applied before its call returns.
+// batch, and the renders it asked for, are applied before its call returns;
+// only an import's reading of its frames takes time, as it does in the app.
 import type { Batch, Command, CommandError, Effect, Input, Reply, Response, ScanId } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
+import { fileIn } from '../../lib/paths';
 import { SETUPS, seed } from '../../mock/seed';
 import { MockDisk } from './disk';
 import { mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
 const LIBRARY_SCHEMA_VERSION = 1;
+
+/** How long the mock takes to read a frame at import: the prototype's pace. */
+export const READ_MS = 110;
+/** The film base the mock's analysis finds in a new import. */
+const SAMPLE_BASE: [number, number, number] = [0.8, 0.45, 0.25];
+/** The file the mock's file picker picks. */
+const OTHER_FLAT = '/Users/eva/Scans/Flats/2026-09 LED panel.NEF';
 
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
@@ -69,15 +78,18 @@ class MockShell implements Transport {
       case 'importScan': {
         const sample = this.disk.sample(command.path);
         if (!sample) return this.refuse({ type: 'emptyFolder' });
-        // As #14 will: the flat-field is the setup's, not a frame.
-        const files = sample.listing.files.filter((f) => f !== sample.listing.flatField);
-        const { path, target, scanSetupId, scanDate } = command;
+        const { path, target, setup, scanDate } = command;
+        // The setup's flat-field is not a frame, if it is in the folder.
+        const files = sample.listing.files.filter((f) => fileIn(path, f) !== setup?.flat);
         // The sample folder carries no state of its own yet.
         return this.run({
           kind: 'fact',
-          input: { type: 'import', path, files, target, scanSetupId, scanDate, existing: null },
+          input: { type: 'import', path, files, target, setup, scanDate, existing: null },
         });
       }
+      case 'checkFlat':
+        // The mock's flats are all good ones.
+        return this.reply({ type: 'flatChecked', warnings: [] });
       case 'checkScan': {
         const path = this.disk.pathOf(command.scan);
         if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
@@ -115,6 +127,7 @@ class MockShell implements Transport {
       if (e.type === 'write') this.disk.write(e.doc);
       else if (e.type === 'deleteVariant') this.disk.deleteVariant(e.folder, e.variant);
     }
+    for (const e of effects) if (e.type === 'analyse') this.analyse(e);
     for (const e of effects) {
       if (e.type !== 'render') continue;
       const bw = e.look.filmType === 'bw';
@@ -127,7 +140,29 @@ class MockShell implements Transport {
           });
       }
     }
-    // Analysis (base and roll levels) needs the pixels; the mock's frames keep the seed's.
+  }
+
+  /**
+   * A new import's analysis: its frames are read one by one, as the engine
+   * reports them, then its film base is found. The seed's frames keep
+   * their own base and levels: an analysis of them changes nothing.
+   */
+  private analyse(e: Extract<Effect, { type: 'analyse' }>) {
+    if (e.look.base.rgb) return;
+    e.frames.forEach((f, i) =>
+      setTimeout(
+        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } }),
+        READ_MS * (i + 1),
+      ),
+    );
+    setTimeout(
+      () =>
+        this.run({
+          kind: 'fact',
+          input: { type: 'analysed', scan: e.scan, variant: e.variant, base: SAMPLE_BASE, roll: null },
+        }),
+      READ_MS * (e.frames.length + 1),
+    );
   }
 
   /**
@@ -154,5 +189,23 @@ export async function createMockBackend(): Promise<Backend> {
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
-  return createBackend(shell, shell.previews, { chooseFolder: async () => sample?.listing.path ?? null });
+  return createBackend(shell, shell.previews, {
+    chooseFolder: async () => sample?.listing.path ?? null,
+    chooseRaw: async () => OTHER_FLAT,
+    onDropFolder(listener) {
+      if (typeof window === 'undefined') return () => {};
+      const over = (e: DragEvent) => e.preventDefault();
+      // A browser doesn't say where a dropped folder is: in the mock it's the sample.
+      const drop = (e: DragEvent) => {
+        e.preventDefault();
+        if (sample) listener(sample.listing.path);
+      };
+      window.addEventListener('dragover', over);
+      window.addEventListener('drop', drop);
+      return () => {
+        window.removeEventListener('dragover', over);
+        window.removeEventListener('drop', drop);
+      };
+    },
+  });
 }

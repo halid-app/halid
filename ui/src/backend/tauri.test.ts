@@ -20,7 +20,24 @@ vi.mock('@tauri-apps/api/core', () => ({
     return null;
   },
 }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ open: async () => '/Volumes/SCANS/roll 12' }));
+const opened: unknown[] = [];
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  open: async (options: unknown) => {
+    opened.push(options);
+    return '/Volumes/SCANS/roll 12';
+  },
+}));
+type DragDrop = { payload: { type: 'enter' | 'over' | 'drop' | 'leave'; paths?: string[] } };
+const drops: ((e: DragDrop) => void)[] = [];
+let unlistened = 0;
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: async (handler: (e: DragDrop) => void) => {
+      drops.push(handler);
+      return () => unlistened++;
+    },
+  }),
+}));
 
 describe('the desktop app backend', () => {
   it('subscribes once, then sends every command through dispatch', async () => {
@@ -33,5 +50,20 @@ describe('the desktop app backend', () => {
     expect(invoked[1]).toEqual(['dispatch', { command: { type: 'snapshot' } }]);
     expect(seen).toEqual([1]);
     await expect(b.platform.chooseFolder()).resolves.toBe('/Volumes/SCANS/roll 12');
+  });
+
+  it('picks RAW files of either case, and passes on dropped folders', async () => {
+    const { createTauriBackend } = await import('./tauri');
+    const b = await createTauriBackend();
+    await b.platform.chooseRaw(['nef', 'dng']);
+    expect(opened.at(-1)).toMatchObject({ filters: [{ extensions: ['nef', 'dng', 'NEF', 'DNG'] }] });
+    const got: string[] = [];
+    const stop = b.platform.onDropFolder((path) => got.push(path));
+    await Promise.resolve();
+    drops[0]({ payload: { type: 'over' } });
+    drops[0]({ payload: { type: 'drop', paths: ['/Volumes/SCANS/roll 13'] } });
+    expect(got).toEqual(['/Volumes/SCANS/roll 13']);
+    stop();
+    expect(unlistened).toBe(1);
   });
 });
