@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { runCommand } from '../../commands';
-import { assess, EMPTY_HISTOGRAM, histogramData } from '../../domain/exposure';
+import { assess, EMPTY_HISTOGRAM, histogramData, NOT_RENDERED } from '../../domain/exposure';
 import { countAccepted, isDone, stateCounts } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
@@ -19,11 +19,15 @@ export function stripInfo(n: number, per: number, active: number) {
 
 const { go } = useApp.getState();
 
-/** The active frame's histogram and verdict, from its latest render. */
+/** The active frame's histogram and verdict, from its latest render; no verdict before one. */
 export function useActiveHistogram() {
   const frame = useFrame(useActive().id);
   const stats = frame?.stats;
-  return useMemo(() => (stats ? histogramData(stats) : EMPTY_HISTOGRAM), [stats]);
+  return useMemo(() => {
+    if (!stats) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
+    const hist = histogramData(stats);
+    return { hist, verdict: assess(hist), rendered: true };
+  }, [stats]);
 }
 
 /** Review bottom bar (68px) and its key-hint line. */
@@ -33,10 +37,9 @@ export function ReviewBar() {
   const frame = useFrame(id);
   const states = useOpenStates();
   const reviewMode = useApp((s) => s.reviewMode);
-  const hist = useActiveHistogram();
+  const { hist, verdict } = useActiveHistogram();
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
-  const verdict = assess(hist);
   const counts = stateCounts(states);
   const done = isDone(states);
   return (
