@@ -479,6 +479,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Shortcut overlay | `?` | All |
 
 - In Review, the correction keys don't change the frame. They only show a reminder that corrections are made in Edit (`Z`, §5.1).
+- In Review and Edit, undo and redo act on the active frame's own history (FR-LAB-11). Elsewhere they act on the library's: a deleted variant comes back (§9.3).
 - In crop mode, `Enter` commits the crop instead of accepting the frame. No other key has two meanings within the same context.
 - `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, or cancels a mode. Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
 - While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
@@ -591,7 +592,9 @@ film-converter/
   - `set_library_query(query)`: filters, sort and search (FR-LIB-09, -10). The result arrives as a `library_view` event, and again whenever the library changes. This takes the place of `list_rolls(sort, filter)` and `get_roll(roll_id)`: the UI holds every roll's entry from the `library` event.
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
-  - `scan_folder(path)`, then `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`. The shell lists the folder.
+  - `add_custom_stock(name, process, iso)`: saves a custom stock for reuse and returns it, with the ID the core gives it from its name (FR-LIB-03)
+  - `scan_folder(path)`, then `import_scan(path, roll_id?, setup_id)`: a new roll, or a new scan of `roll_id`. The shell lists the folder: its RAW files in frame order, the camera, the first and last capture time, and a file that looks like a flat-field (FR-IMP-02).
+  - `check_scan(scan_id)`: the shell looks for an offline scan's folder again, at its last known path, and reports it online or still offline ("Locate…", FR-LIB-11)
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
   - `set_pick(roll_id, scan_id, variant_id)`
@@ -757,7 +760,7 @@ film-converter/
 - A variant file lists every frame of its scan under `frames`; the example shows one.
 - **IDs.** Roll and scan IDs travel with the folders (FR-LIB-12), so they carry 48 random bits: `r-` or `s-` and 12 hex digits. The examples shorten them. Variant IDs only need to be unique within their scan: `default` for a scan's first variant, `v-` and 8 hex digits for the others. A frame's ID is `f` and its 1-based file-order index (`f012`).
 - **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
-- **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, scan setup and frame count, and each variant's ID, name, film type and state counts. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
+- **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
 - Scan setups live in the app's config directory (`setups.json`), as do custom stocks (`stocks.json`). Scans reference setups by ID.
 - Migrating an M0 folder (schema v1 to v2) works like this:

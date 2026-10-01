@@ -1,9 +1,10 @@
 # film-converter UI
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
-`../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). It runs against mock data today, in a
-browser or in the desktop app's native window (`npm run app:dev`, the Tauri shell in `../app`). The Rust backend plugs
-in behind `src/store` and `src/mock` in later M1 pieces.
+`../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). Every rule is the backend's (SPEC §9.3):
+the UI sends commands and renders the events that come back. Today it runs on the mock backend, in a browser or in the
+desktop app's native window (`npm run app:dev`, the Tauri shell in `../app`): the real core, `fc-state`, compiled to
+WebAssembly (`../crates/fc-wasm`), on sample data. The Tauri backend takes its place in a later M1 piece (#7).
 
 ## Stack
 
@@ -15,6 +16,7 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 
 | Command | What it does |
 |---|---|
+| `npm run wasm` | Build the mock backend's core (`fc-wasm`) to `src/backend/mock/fc_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
 | `npm run dev` | Dev server on http://127.0.0.1:5173 |
 | `npm run build` | Typecheck and production build to `dist/` |
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
@@ -30,10 +32,14 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 
 ```
 src/
-├── domain/      pure logic: types, frame-state rules, exposure verdict, formats, stocks, dates, library, export
-├── mock/        stand-ins for the backend: seeded sample library, and the faked pipeline (CSS-filter looks,
-│                generated histograms, picsum photos). Replaced by Tauri IPC and fc://preview (SPEC §9.3–9.4)
-├── store/       zustand store (app.ts), derived-state hooks, command-palette commands, DOM focus helpers
+├── backend/     the one way to the backend: the contract generated from Rust (contract.gen.ts), the client
+│   │            (commands one at a time, each resolved once its events are applied), how frames are drawn
+│   └── mock/    the mock backend: fc-state as WebAssembly, a simulated disk and shell, fake renders
+├── mock/        the mock's data: the sample library as schema v2 files, and the faked pipeline (CSS-filter looks,
+│                generated histograms, picsum photos). Only src/backend/mock may import it (a lint rule says so)
+├── domain/      presentation: labels (states, processes, formats, filters, sorts), dates, the exposure verdict
+├── store/       data.ts, the backend's data, changed only by its events; app.ts, the UI's own state and the
+│                actions that send commands; hooks, the session, DOM focus helpers
 ├── keys/        the global key dispatcher and the key maps (matched by e.code, SPEC §7)
 ├── components/  atomic design, named after the prototype's data-component attributes
 │   ├── atoms/        Badge, Button, KeyCap, StateBadge, MeterMark, Segmented, fields, Frame, SprocketBand …
@@ -66,15 +72,26 @@ with the same keys and clicks a user would use. At the time of writing all 13 sc
 0.00%. The remainder is the notes line, which uses IBM Plex Sans's real italic where the prototype's browser
 synthesises one, and single glyphs whose hinting differs between Google Fonts' and fontsource's Plex builds.
 
+Each script takes `APP_URL` to point at another dev server than 5173 (another worktree, say).
+
 ## Deliberate differences from the prototype
 
 - **Frames per variant** (SPEC §6.12): each variant keeps its own frames, so opening "warm" shows its own
   12/36 accepted and counts are always live. The prototype kept one frame list per roll.
+- **Undo and redo per frame** (FR-LAB-11): in Review and Edit, `Ctrl Z` and `Ctrl ⇧Z` act on the active frame's
+  own history; a strip accept undoes as one change from any frame it changed. Elsewhere they bring back a deleted
+  variant. The prototype had one undo for everything.
+- **A scan reopens where it was left** (FR-DATA-04), not at its first open frame.
+- **An offline roll can't be opened** until its drive is found: its RAW files and settings are on the drive. Its
+  thumbnails and metadata stay in the library, and "Locate…" looks for the folder again.
+- **`Ctrl D` duplicates** the selected variant (FR-VER-02); a variant from auto is in the command palette.
+- **While `\` is held** the histogram keeps showing the current settings: it comes from the backend's render.
+- **Import** reads the mock's folder listing: 37 RAW files, one of them the flat-field, so 36 frames. There is
+  no leader detection (#14). A new scan is added to the roll selected in the library.
 - Dialogs use Radix (focus trap, portal, aria). Esc stays with the global dispatcher, keeping the rule
   "close the overlay first, otherwise go back to the page you came from".
 - "Today" in the date picker is the real date; the prototype fixed it to 30 Sep 2026.
 - One EV format everywhere, as the handoff's exposure rules state (`+0.8`, `−1.2`, `±0.0`). The prototype's
   verdict text still wrote `+0.0`/`−0.0` for near-zero values while its captions wrote `±0.0`.
-- A new roll's default name takes its month from the shot date; a new scan of an existing roll has that roll's
-  frame count.
+- A new roll's default name takes its month from the shot date (the backend names it).
 - With every roll removed, the roll dialogs aren't mounted (the prototype would have nothing to show).
