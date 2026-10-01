@@ -150,7 +150,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
     assert!(lab.previews.thumb("s-1", "f001", "look20", Duration::from_secs(5)).is_some());
     assert!(lab.previews.thumb("s-1", "f001", "no-such-look", Duration::from_secs(5)).is_none(), "nothing coming: no wait");
     // A synthetic DNG has no embedded preview.
-    assert!(lab.previews.embedded(&"s-1".into(), &FrameId::for_index(1)).is_none());
+    assert!(lab.previews.embedded(&"s-1".into(), &FrameId::for_index(1), Duration::ZERO).is_none());
 }
 
 #[test]

@@ -12,7 +12,7 @@ use std::time::Duration;
 use fc_engine::{Previews, Size};
 use tauri::http::{Request, Response, StatusCode};
 
-/// How long a tile or thumbnail request waits for its render.
+/// How long a request waits for a render, or an embedded preview being made.
 const WAIT: Duration = Duration::from_secs(5);
 
 pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
@@ -31,7 +31,7 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
             (jpeg, "no-store")
         }
         ["thumb", scan, frame, look] => (previews.thumb(scan, frame, look, WAIT), "max-age=31536000, immutable"),
-        ["embedded", scan, frame] => (previews.embedded(&(*scan).into(), &(*frame).into()), "no-store"),
+        ["embedded", scan, frame] => (previews.embedded(&(*scan).into(), &(*frame).into(), WAIT), "no-store"),
         _ => (None, "no-store"),
     };
     let response = Response::builder().header("Cache-Control", cache).header("Access-Control-Allow-Origin", "*");
