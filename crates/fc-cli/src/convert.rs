@@ -34,7 +34,7 @@ use fc_io::{Overwrite, RandomIds, ScanStore, TiffCompression};
 use fc_raw::{DecodeOptions, RawInfo, Resolution};
 use rayon::prelude::*;
 
-use crate::rolldir;
+use fc_io::folder;
 use crate::steps::StepSpec;
 
 /// Long edge of the analysis proxy used for statistics (the grid-tile
@@ -371,10 +371,10 @@ fn edit_mut<'a>(variant: &'a mut Variant, id: &FrameId) -> &'a mut FrameEdit {
 pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<ConvertReport> {
     let t0 = Instant::now();
     let mut warnings = Vec::new();
-    let files = rolldir::list_raw_files(&opts.scan_dir, opts.flat.as_deref())
+    let files = folder::list_raw_files(&opts.scan_dir, opts.flat.as_deref())
         .with_context(|| format!("reading roll folder {}", opts.scan_dir.display()))?;
     if files.is_empty() {
-        bail!("no RAW files ({}) in {}", rolldir::RAW_EXTENSIONS.join(", "), opts.scan_dir.display());
+        bail!("no RAW files ({}) in {}", folder::RAW_EXTENSIONS.join(", "), opts.scan_dir.display());
     }
     let State { store, scan: scan_file, mut variant, others } = load_state(opts, &files, &mut warnings, log)?;
     let scan = &scan_file.scan;

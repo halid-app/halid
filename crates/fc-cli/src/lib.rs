@@ -3,6 +3,5 @@
 
 pub mod convert;
 pub mod golden;
-pub mod rolldir;
 pub mod steps;
 pub mod synthroll;
