@@ -1,0 +1,205 @@
+//! The preview cache (§9.4), in the OS cache directory:
+//!
+//! ```text
+//! proxies/<key>/tile.fcpx     a frame's stage 1–2 output, ~1024 px
+//! proxies/<key>/detail.fcpx   the same, ~2560 px
+//! proxies/<key>/meta.json     what rendering needs from the RAW, and its base sample
+//! thumbs/<scan>/<frame>/<look>.jpg   256 px thumbnails, named by look (FR-LIB-11)
+//! ```
+//!
+//! A proxy's key is a digest of its RAW file (path, size and modification
+//! time) and its flat-field, so a changed file or flat makes new proxies.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use fc_core::LinearFrame;
+use serde::{Deserialize, Serialize};
+
+use crate::analysis::{self, AnalysisError, Flat, FrameMeta, DETAIL_LONG_EDGE};
+
+/// Bumped when proxies are made differently, so old ones are made again.
+const VERSION: u32 = 2;
+
+#[derive(Debug, thiserror::Error)]
+pub enum CacheError {
+    #[error(transparent)]
+    Analysis(#[from] AnalysisError),
+    #[error("{path}: {error}")]
+    Io { path: PathBuf, error: std::io::Error },
+}
+
+fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CacheError + '_ {
+    move |error| CacheError::Io { path: path.to_owned(), error }
+}
+
+/// What a frame's proxies come with.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyMeta {
+    version: u32,
+    pub frame: FrameMeta,
+    /// The film base sampled from the whole proxy, uncropped (FR-CONV-02).
+    pub base_sample: Option<[f32; 3]>,
+}
+
+/// A frame's proxies, just made or read back: the tile, and the meta.
+pub struct Proxies {
+    pub key: String,
+    pub meta: ProxyMeta,
+    pub tile: LinearFrame,
+    /// Only when they were just made.
+    pub detail: Option<LinearFrame>,
+}
+
+pub struct Cache {
+    root: PathBuf,
+}
+
+impl Cache {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root }
+    }
+
+    /// The key of a RAW file's proxies with this flat-field.
+    pub fn key(raw: &Path, flat: Option<&Path>) -> Result<String, CacheError> {
+        let identity = |p: &Path| -> Result<(String, u64, u128), CacheError> {
+            let m = std::fs::metadata(p).map_err(io(p))?;
+            let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+            Ok((p.display().to_string(), m.len(), modified))
+        };
+        let flat = flat.map(identity).transpose()?;
+        Ok(fc_core::digest::digest(&(VERSION, identity(raw)?, flat)))
+    }
+
+    fn dir(&self, key: &str) -> PathBuf {
+        self.root.join("proxies").join(key)
+    }
+
+    /// A frame's proxies: read from the cache, or decoded from the RAW and
+    /// cached. Both sizes are quantised as stored, so a frame renders the
+    /// same from memory as from disk.
+    pub fn proxies(&self, raw: &Path, flat: Option<(&Path, &Flat)>) -> Result<Proxies, CacheError> {
+        let key = Self::key(raw, flat.map(|(p, _)| p))?;
+        if let (Ok(meta), Ok(tile)) = (self.meta(&key), self.tile(&key)) {
+            return Ok(Proxies { key, meta, tile, detail: None });
+        }
+        let (proxy, frame) = analysis::decode(raw, flat.map(|(_, f)| f))?;
+        let base_sample = proxy.sample_base(&fc_core::Geometry::default(), fc_core::base::AutoBaseOptions::default());
+        let tile = analysis::tile(&proxy);
+        let mut detail = proxy.downsample(DETAIL_LONG_EDGE);
+        drop(proxy);
+        fc_io::proxy::quantize(&mut detail);
+        let dir = self.dir(&key);
+        std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+        let meta = ProxyMeta { version: VERSION, frame, base_sample };
+        let write = |name: &str, frame: &LinearFrame| {
+            let p = dir.join(name);
+            fc_io::proxy::write(&p, frame).map_err(io(&p))
+        };
+        write("tile.fcpx", &tile)?;
+        write("detail.fcpx", &detail)?;
+        // The meta last: it marks the entry complete.
+        let p = dir.join("meta.json");
+        let json = serde_json::to_vec(&meta).expect("serialises");
+        fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))?;
+        Ok(Proxies { key, meta, tile, detail: Some(detail) })
+    }
+
+    pub fn meta(&self, key: &str) -> Result<ProxyMeta, CacheError> {
+        let p = self.dir(key).join("meta.json");
+        let bytes = std::fs::read(&p).map_err(io(&p))?;
+        let meta: ProxyMeta = serde_json::from_slice(&bytes).map_err(|e| CacheError::Io { path: p.clone(), error: e.into() })?;
+        if meta.version != VERSION {
+            return Err(CacheError::Io { path: p, error: std::io::Error::other("made by another version") });
+        }
+        Ok(meta)
+    }
+
+    pub fn tile(&self, key: &str) -> Result<LinearFrame, CacheError> {
+        let p = self.dir(key).join("tile.fcpx");
+        fc_io::proxy::read(&p).map_err(io(&p))
+    }
+
+    pub fn detail(&self, key: &str) -> Result<LinearFrame, CacheError> {
+        let p = self.dir(key).join("detail.fcpx");
+        fc_io::proxy::read(&p).map_err(io(&p))
+    }
+
+    fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {
+        let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        (safe(scan) && safe(frame) && safe(look)).then(|| self.root.join("thumbs").join(scan).join(frame).join(format!("{look}.jpg")))
+    }
+
+    pub fn thumb(&self, scan: &str, frame: &str, look: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.thumb_path(scan, frame, look)?).ok()
+    }
+
+    pub fn has_thumb(&self, scan: &str, frame: &str, look: &str) -> bool {
+        self.thumb_path(scan, frame, look).is_some_and(|p| p.exists())
+    }
+
+    pub fn save_thumb(&self, scan: &str, frame: &str, look: &str, jpeg: &[u8]) -> Result<(), CacheError> {
+        let Some(p) = self.thumb_path(scan, frame, look) else { return Ok(()) };
+        if let Some(dir) = p.parent() {
+            std::fs::create_dir_all(dir).map_err(io(dir))?;
+        }
+        fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, jpeg)).map_err(io(&p))
+    }
+}
+
+/// A small least-recently-used cache.
+pub struct Lru<K, V> {
+    capacity: usize,
+    items: VecDeque<(K, V)>,
+}
+
+impl<K: PartialEq, V: Clone> Lru<K, V> {
+    pub fn new(capacity: usize) -> Self {
+        Self { capacity: capacity.max(1), items: VecDeque::new() }
+    }
+
+    pub fn get(&mut self, key: &K) -> Option<V> {
+        let i = self.items.iter().position(|(k, _)| k == key)?;
+        let item = self.items.remove(i).expect("found");
+        let value = item.1.clone();
+        self.items.push_back(item);
+        Some(value)
+    }
+
+    pub fn insert(&mut self, key: K, value: V) {
+        if let Some(i) = self.items.iter().position(|(k, _)| *k == key) {
+            self.items.remove(i);
+        }
+        self.items.push_back((key, value));
+        while self.items.len() > self.capacity {
+            self.items.pop_front();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_least_recently_used_goes_first() {
+        let mut l = Lru::new(2);
+        l.insert(1, "a");
+        l.insert(2, "b");
+        assert_eq!(l.get(&1), Some("a"));
+        l.insert(3, "c");
+        assert_eq!((l.get(&1), l.get(&2), l.get(&3)), (Some("a"), None, Some("c")));
+    }
+
+    #[test]
+    fn thumbs_are_named_by_look_and_only_by_safe_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Cache::new(dir.path().to_owned());
+        c.save_thumb("s-1", "f001", "abc123", b"jpeg").unwrap();
+        assert_eq!(c.thumb("s-1", "f001", "abc123").as_deref(), Some(&b"jpeg"[..]));
+        assert!(c.thumb("s-1", "f001", "other").is_none());
+        assert!(c.thumb("..", "f001", "abc123").is_none(), "no way out of the cache");
+    }
+}
