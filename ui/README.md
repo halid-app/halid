@@ -2,9 +2,10 @@
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
 `../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). Every rule is the backend's (SPEC §9.3):
-the UI sends commands and renders the events that come back. Today it runs on the mock backend, in a browser or in the
-desktop app's native window (`npm run app:dev`, the Tauri shell in `../app`): the real core, `fc-state`, compiled to
-WebAssembly (`../crates/fc-wasm`), on sample data. The Tauri backend takes its place in a later M1 piece (#7).
+the UI sends commands and renders the events that come back. In the desktop app (`npm run app:dev`, the Tauri shell in
+`../app`) the backend is the engine, `fc-engine`, on real files; frames are placeholders until previews land (#13).
+Everywhere else (`npm run dev`, the tests, the prototype comparison) it is the mock: the real core, `fc-state`, compiled
+to WebAssembly (`../crates/fc-wasm`), on sample data.
 
 ## Stack
 
@@ -33,7 +34,8 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 ```
 src/
 ├── backend/     the one way to the backend: the contract generated from Rust (contract.gen.ts), the client
-│   │            (commands one at a time, each resolved once its events are applied), how frames are drawn
+│   │            (commands one at a time, each resolved once its events are applied), how frames are drawn;
+│   │            tauri.ts, the desktop app's (Tauri commands and a channel to the engine)
 │   └── mock/    the mock backend: fc-state as WebAssembly, a simulated disk and shell, fake renders
 ├── mock/        the mock's data: the sample library as schema v2 files, and the faked pipeline (CSS-filter looks,
 │                generated histograms, picsum photos). Only src/backend/mock may import it (a lint rule says so)
