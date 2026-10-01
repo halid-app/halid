@@ -154,6 +154,71 @@ pub fn render_u8(density: &DensityImage, lut: &Lut, xf: &OutputTransform, seed: 
     out
 }
 
+/// Encoded `f32` RGB to interleaved 8-bit RGB with the same dither as
+/// [`render_u8`]: `quantize_u8(&render_encoded(..), seed)` equals
+/// `render_u8(.., seed)`.
+pub fn quantize_u8(encoded: &RgbImage, seed: u32) -> Vec<u8> {
+    let w = encoded.width;
+    let mut out = vec![0u8; encoded.len() * 3];
+    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
+        for x in 0..w {
+            let p = encoded.data[y * w + x];
+            for c in 0..3 {
+                row[x * 3 + c] = quantize_u8_dither(p[c], x as u32, y as u32, c as u32, seed);
+            }
+        }
+    });
+    out
+}
+
+/// Bins per channel in [`OutputStats::histogram`].
+pub const HISTOGRAM_BINS: usize = 64;
+
+/// What a render shows (§9.4): the histogram, the clipping and the mean
+/// tone, from its encoded output.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OutputStats {
+    /// One histogram per channel (R, G and B, or one for B&W) of the
+    /// encoded values in equal bins; clipped pixels are left out.
+    pub histogram: Vec<Vec<f32>>,
+    /// Share of pixels clipped at black and at white (a channel at 0 or 1).
+    pub clip_low: f32,
+    pub clip_high: f32,
+    /// Mean luminance relative to middle grey (18%), in EV.
+    pub ev: f32,
+}
+
+/// [`OutputStats`] of an encoded render, from every `step`th pixel in each
+/// direction (a subsample, §9.4). `mono`: one channel (B&W renders write
+/// equal R, G and B).
+pub fn output_stats(encoded: &RgbImage, space: OutputSpace, mono: bool, step: usize) -> OutputStats {
+    let channels = if mono { 1 } else { 3 };
+    let mut histogram = vec![vec![0f32; HISTOGRAM_BINS]; channels];
+    let (mut low, mut high, mut n, mut luma) = (0usize, 0usize, 0usize, 0f64);
+    let weights = [0.2126f64, 0.7152, 0.0722];
+    let step = step.max(1);
+    for y in (0..encoded.height).step_by(step) {
+        for x in (0..encoded.width).step_by(step) {
+            let p = encoded.data[y * encoded.width + x];
+            n += 1;
+            let lo = p.iter().any(|&v| v <= 0.0);
+            let hi = p.iter().any(|&v| v >= 1.0);
+            low += lo as usize;
+            high += hi as usize;
+            luma += if mono { space.decode(p[0]) as f64 } else { (0..3).map(|c| weights[c] * space.decode(p[c]) as f64).sum::<f64>() };
+            if lo || hi {
+                continue;
+            }
+            for (c, bins) in histogram.iter_mut().enumerate() {
+                bins[((p[c] * HISTOGRAM_BINS as f32) as usize).min(HISTOGRAM_BINS - 1)] += 1.0;
+            }
+        }
+    }
+    let n_f = n.max(1) as f64;
+    let mean = (luma / n_f).max(1e-6);
+    OutputStats { histogram, clip_low: (low as f64 / n_f) as f32, clip_high: (high as f64 / n_f) as f32, ev: (mean / 0.18).log2() as f32 }
+}
+
 #[inline]
 pub fn quantize_u16(v: f32) -> u16 {
     (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
@@ -234,6 +299,35 @@ mod tests {
         let mut rows = vec![0u16; 2 * 7 * 3];
         render_rows_u16(&d, &lut, &xf, 2, &mut rows);
         assert_eq!(&rows[..], &full[2 * 21..4 * 21]);
+    }
+
+    #[test]
+    fn quantising_the_encoded_render_is_render_u8() {
+        let d = DensityImage::Rgb(RgbImage::from_vec(9, 4, (0..36).map(|i| [i as f32 * 0.02, 0.4, 1.0 - i as f32 * 0.01]).collect()));
+        let lv = crate::levels::Levels { lo: [0.0; 3], hi: [1.0; 3] };
+        let lut = crate::lut::bake(&crate::lut::LutParams {
+            levels: &lv,
+            lab: &crate::lab::LabCorrection::default(),
+            lab_config: &crate::lab::LabConfig::default(),
+            print: &crate::print::PrintCurve::default(),
+            film: crate::model::FilmType::C41,
+        });
+        let xf = OutputTransform::color(&ColorParams::default(), OutputSpace::Srgb);
+        assert_eq!(quantize_u8(&render_encoded(&d, &lut, &xf), 3), render_u8(&d, &lut, &xf, 3));
+    }
+
+    #[test]
+    fn output_stats_count_clipping_and_place_middle_grey_at_zero_ev() {
+        let grey = OutputSpace::Srgb.encode(0.18);
+        // 2×2: one black, one white, two middle grey.
+        let img = RgbImage::from_vec(2, 2, vec![[0.0; 3], [1.0; 3], [grey; 3], [grey; 3]]);
+        let s = output_stats(&img, OutputSpace::Srgb, false, 1);
+        assert_eq!((s.clip_low, s.clip_high), (0.25, 0.25));
+        assert_eq!(s.histogram.len(), 3);
+        assert_eq!(s.histogram[0].iter().sum::<f32>(), 2.0, "clipped pixels are left out");
+        let all_grey = output_stats(&RgbImage::from_vec(1, 1, vec![[grey; 3]]), OutputSpace::Srgb, true, 1);
+        assert!(all_grey.ev.abs() < 1e-3, "{}", all_grey.ev);
+        assert_eq!(all_grey.histogram.len(), 1);
     }
 
     #[test]
