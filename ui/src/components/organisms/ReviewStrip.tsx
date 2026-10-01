@@ -80,7 +80,7 @@ const Label = memo(function Label({
       width={width}
       active={active}
       review
-      middle={corrections ? correctionsText(film, frame.edit.lab) : undefined}
+      middle={corrections ? correctionsText(film, frame.steps) : undefined}
     />
   );
 });

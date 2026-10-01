@@ -5,6 +5,7 @@ import { correctionCommand } from '../commands/frame';
 import type { LabControl } from '../backend/contract.gen';
 import { modifierCap } from './chord';
 import { alternates, bindingsFor, capsFor, keyLabel, keysText, type Selection } from './describe';
+import { preferences } from '../store/data';
 import { COARSE } from './keymap';
 
 export interface SheetRow {
@@ -26,18 +27,22 @@ const primary = (command: CommandId, label: string) => row([command], label, { f
 const lab = (k: LabControl, label: string) =>
   row([correctionCommand(k, 1), correctionCommand(k, -1)], label, { scopes: ['edit'] });
 
-/** The sheet's groups, resolved against the current key map. */
+/** The sheet's groups, resolved against the current key map and step convention. */
 export function shortcutSheet(): SheetGroup[] {
+  const { steps } = preferences();
   return [
     {
       title: 'CORRECTIONS · EDIT',
       rows: [
-        lab('d', 'Density + / −  (darker / lighter)'),
+        lab('d', `Density + / −  (${steps.invertDensity ? 'lighter / darker' : 'darker / lighter'})`),
         lab('c', 'Cyan + / −'),
         lab('m', 'Magenta + / −'),
         lab('y', 'Yellow + / −'),
         lab('k', 'Contrast + / −'),
-        { caps: [modifierCap(COARSE)], label: 'Hold with any of the above: ×4 steps' },
+        {
+          caps: [modifierCap(COARSE)],
+          label: `Hold with any of the above: ×${steps.coarseMultiplier} steps`,
+        },
         row(['frame.reset'], 'Reset frame to auto'),
         row(['frame.copyPrevious'], "Copy previous frame's steps"),
       ],

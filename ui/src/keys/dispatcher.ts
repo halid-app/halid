@@ -5,7 +5,7 @@
 import { isEnabled, releaseOf, runCommand, type CommandId } from '../commands';
 import { useApp } from '../store/app';
 import { chordFromEvent, sameChord, type Chord } from './chord';
-import { KEYMAP, type Binding } from './keymap';
+import { activeKeymap, type Binding } from './keymap';
 import { activeScopes, type Scope } from './scopes';
 
 /** How long a key sequence waits for its next key. */
@@ -25,7 +25,7 @@ type Resolution = { kind: 'run'; binding: Binding } | { kind: 'prefix' } | null;
 /** The first scope that binds these keys decides: an enabled binding runs, a longer binding waits. */
 export function resolve(seq: Chord[], scopes: readonly Scope[]): Resolution {
   for (const scope of scopes) {
-    const inScope = KEYMAP.filter((b) => b.scope === scope);
+    const inScope = activeKeymap().filter((b) => b.scope === scope);
     const hit = inScope.find((b) => matches(b, seq) && isEnabled(b.command, b.args));
     if (hit) return { kind: 'run', binding: hit };
     if (inScope.some((b) => extends_(b, seq))) return { kind: 'prefix' };

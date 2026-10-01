@@ -45,6 +45,14 @@ const NAMED: Record<string, string> = {
   ';': 'Semicolon',
 };
 
+/** The numeric keypad (§7.3): `Num0`…`Num9`, and these. */
+const NUMPAD: Record<string, string> = {
+  NumAdd: 'NumpadAdd',
+  NumSubtract: 'NumpadSubtract',
+  NumDecimal: 'NumpadDecimal',
+  NumEnter: 'NumpadEnter',
+};
+
 /** Shifted symbols, written as the symbol (US positions): ":" is Shift+;. */
 const SHIFTED: Record<string, string> = { ':': 'Semicolon', '?': 'Slash' };
 
@@ -62,6 +70,8 @@ function parseChord(text: string): Chord {
     code = `Key${key.toUpperCase()}`;
     if (key !== key.toUpperCase()) return { code, ctrl: mods.has('Ctrl'), shift, alt: mods.has('Alt'), lower: true };
   } else if (/^[0-9]$/.test(key)) code = `Digit${key}`;
+  else if (/^Num[0-9]$/.test(key)) code = `Numpad${key.slice(3)}`;
+  else if (NUMPAD[key]) code = NUMPAD[key];
   else if (NAMED[key]) code = NAMED[key];
   else throw new Error(`Unknown key "${key}" in "${text}"`);
   return { code, ctrl: mods.has('Ctrl'), shift, alt: mods.has('Alt') };
@@ -110,9 +120,19 @@ const GLYPHS: Record<string, string> = {
   Semicolon: ';',
 };
 const SHIFTED_GLYPHS: Record<string, string> = { Semicolon: ':', Slash: '?' };
+/** Keypad keys print as "Num 7", "Num +" (FR-KEY-03). */
+const NUMPAD_GLYPHS: Record<string, string> = {
+  NumpadAdd: '+',
+  NumpadSubtract: '−',
+  NumpadDecimal: '.',
+  NumpadEnter: 'Enter',
+};
 
 /** A modifier on its own, e.g. "⇧" for "hold Shift for ×4". */
 export const modifierCap = (m: Modifier) => MODIFIER_CAPS[m];
+
+/** Is this chord on the numeric keypad? */
+export const isKeypad = (c: Chord) => c.code.startsWith('Numpad');
 
 /** Is this chord a plain letter (a vi-style key), rather than a named key? */
 export const isLetter = (c: Chord) => c.code.startsWith('Key') && !c.ctrl && !c.alt;
@@ -121,9 +141,11 @@ export const isLetter = (c: Chord) => c.code.startsWith('Key') && !c.ctrl && !c.
 export function chordCaps(c: Chord): string[] {
   const letter = /^Key([A-Z])$/.exec(c.code)?.[1];
   const digit = /^Digit(\d)$/.exec(c.code)?.[1];
+  const keypad = /^Numpad(\d)$/.exec(c.code)?.[1] ?? NUMPAD_GLYPHS[c.code];
   let key: string;
   let shift = c.shift;
-  if (letter) {
+  if (keypad) key = `Num ${keypad}`;
+  else if (letter) {
     key = c.lower && isLetter(c) && !shift ? letter.toLowerCase() : letter;
     // A plain letter's capital shows Shift ("G"); with Ctrl it has to be written ("Ctrl ⇧Z").
     if (isLetter(c)) shift = false;
