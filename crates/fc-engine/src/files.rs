@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use fc_core::model::{IdSource, ScanFile, ScanSetup, Stock, Variant};
+use fc_core::model::{IdSource, Preferences, ScanFile, ScanSetup, Stock, Variant};
 use fc_io::{library_store, ScanStore, StoreError};
 use fc_state::Doc;
 
@@ -48,6 +48,7 @@ pub struct Saved {
     pub library: fc_core::model::LibraryFile,
     pub custom_stocks: Vec<Stock>,
     pub setups: Vec<ScanSetup>,
+    pub preferences: Preferences,
 }
 
 pub fn load(dirs: &Dirs) -> Result<Saved, StoreError> {
@@ -55,6 +56,7 @@ pub fn load(dirs: &Dirs) -> Result<Saved, StoreError> {
         library: library_store::load_library(&dirs.data)?,
         custom_stocks: library_store::load_custom_stocks(&dirs.config)?,
         setups: library_store::load_setups(&dirs.config)?,
+        preferences: library_store::load_preferences(&dirs.config)?,
     })
 }
 
@@ -64,6 +66,7 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<(), StoreError> {
         Doc::Library { file } => library_store::save_library(&dirs.data, file),
         Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks),
         Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups),
+        Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(drop),
         Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(drop),
     }

@@ -162,6 +162,25 @@ fn everything_comes_back_after_quitting() {
 }
 
 #[test]
+fn preferences_come_back_after_quitting() {
+    let lab = Lab::new();
+    let prefs = Preferences {
+        keys: KeyPreset::Numpad,
+        steps: fc_core::StepConvention { invert_density: true, ..Default::default() },
+        lab: fc_core::LabConfig { step_density: 0.04, ..Default::default() },
+    };
+    {
+        let app = lab.start();
+        app.ok(Command::SetPreferences { preferences: prefs });
+        app.engine.shutdown();
+    }
+    assert!(lab.dirs().config.join("preferences.json").is_file());
+    let app = lab.start();
+    app.ok(Command::Snapshot);
+    assert_eq!(app.last(|e| if let Event::Preferences { preferences } = e { Some(*preferences) } else { None }), Some(prefs));
+}
+
+#[test]
 fn a_save_waits_for_the_last_change() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
