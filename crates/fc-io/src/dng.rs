@@ -31,6 +31,9 @@ pub struct CfaDng<'a> {
     /// XYZ→camera, D65 (DNG `ColorMatrix1` with `CalibrationIlluminant1` =
     /// D65).
     pub color_matrix: [[f64; 3]; 3],
+    /// EXIF `DateTimeOriginal`, "YYYY:MM:DD HH:MM:SS" (TIFF/EP puts it in
+    /// IFD 0).
+    pub captured: Option<&'a str>,
 }
 
 pub const BAYER_RGGB: [u8; 4] = [0, 1, 1, 2];
@@ -130,6 +133,9 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
     if let Some(area) = d.active_area {
         entries.push((50829, Val::Long(area.to_vec())));
     }
+    if let Some(t) = d.captured {
+        entries.push((36867, Val::Ascii(t.to_string())));
+    }
     entries.sort_by_key(|(t, _)| *t);
 
     let ifd_offset = 8u32;
@@ -212,6 +218,7 @@ mod tests {
             make: "Synthetic",
             model: "Bayer",
             color_matrix: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            captured: None,
         };
         let b = encode(&d);
         assert_eq!(&b[..4], b"II*\0");

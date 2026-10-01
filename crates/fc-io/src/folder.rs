@@ -3,8 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// RAW extensions from FR-IMP-02 (plus NRW, Nikon's compact-camera NEF).
-pub const RAW_EXTENSIONS: &[&str] = &["cr2", "cr3", "nef", "nrw", "arw", "raf", "orf", "rw2", "pef", "dng"];
+pub use fc_core::model::RAW_EXTENSIONS;
 
 pub fn is_raw(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| RAW_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
@@ -14,9 +13,9 @@ pub fn is_raw(path: &Path) -> bool {
 /// (case-insensitive). `exclude` (e.g. a flat-field frame stored inside the
 /// roll folder) is left out.
 ///
-/// SPEC: FR-IMP-01 uses capture time as a fallback sort key. File names in
-/// one folder are unique, so M0 sorts by name only; capture-time ordering
-/// arrives with the import UI (M1).
+/// SPEC: FR-IMP-01's capture-time fallback, for a camera's file counter
+/// that wrapped during the roll, needs the files' metadata: the app's
+/// folder scan applies it (`fc_engine::folder`).
 pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
     let exclude = exclude.and_then(|p| p.canonicalize().ok());
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
