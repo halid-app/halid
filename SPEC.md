@@ -1032,7 +1032,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### Performance and CI
 
-- `criterion` benchmarks for tile render (NFR-PERF-01), detail render, import and export. CI fails on a regression of more than 10%.
+- `criterion` benchmarks for tile render (NFR-PERF-01), detail render, import and export. CI runs them on pushes to main, which become the baseline, and on pull requests that change them, and reports each against main's last run. It doesn't fail on a regression: on a shared runner, running the same code twice moved one benchmark by 15% (`docs/performance.md`). A gate waits for a dedicated runner, or for a regression confirmed by a second run.
 - CI matrix: macOS (arm64 and x64), Windows x64, Ubuntu LTS. It runs unit, synthetic and golden tests. The real-app end-to-end tests run on Ubuntu, under Xvfb, for every pull request, and on all three platforms for pushes to main.
 
 ## 13. Milestones

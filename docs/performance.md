@@ -100,6 +100,31 @@ On this laptop, an A/A run of the same code already differs by up to 10%
 (median 5%; the import's confidence interval reaches 13%), from thermal
 state alone.
 
+On a GitHub runner (`ubuntu-latest`, #27's run), the A/A comparison:
+
+| Benchmark | Same code, second run |
+|---|---|
+| `tile_1024/lut_bake` | +0.2% |
+| `tile_1024/stages_6_10_u8` | **−15.1%** (−19.5% to −10.5%) |
+| `tile_1024/stages_6_10_u16` | −1.9% |
+| `detail_2560/lut_bake` | −0.4% |
+| `detail_2560/stages_6_10_u8` | −0.2% |
+| `detail_2560/stages_6_10_u16` | +0.2% |
+| `prepare/stages_3_5/1024x683` | +0.4% |
+| `prepare/stages_3_5/6000x4000` | +0.1% |
+| `full_24mp/stages_6_10_u16` | −0.1% |
+| `tile_preview` | +0.0% |
+| `detail_preview` | −1.2% |
+| `import/import_6_frames` | +0.2% |
+
+Most benchmarks repeat within half a percent there, but one moved by 15% on
+the same code, with criterion calling it significant: a 10% gate would have
+failed that run by chance. So CI reports the comparison with main and does
+not fail on it (SPEC §12). A gate needs a dedicated runner, or a change
+confirmed by a second run, and it can come with one. The runner is also
+about 9× slower than the machine above (`tile_preview` 56.8 ms, the
+synthetic import 2.4 s): its numbers are for comparing runs, not targets.
+
 ## Reproducing
 
 ```sh
