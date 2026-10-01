@@ -1,0 +1,556 @@
+// The contract between the UI and the backend (SPEC §9.3), generated from the
+// Rust types in crates/fc-state and crates/fc-core. Do not edit: run
+//   FC_UPDATE_CONTRACT=1 cargo test -p fc-state --features ts --test contract
+
+/**
+ * A Lab-mode action (§5.3). The step sizes and the ×4 multiplier come from
+ * the preferences; the UI never computes a correction itself (§9.3).
+ */
+export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" };
+
+/**
+ * Detail-view adjustments (§9.6 `adjust`, FR-ADJ-01/02/04).
+ */
+export type Adjust = { 
+/**
+ * EV, applied to the positive (FR-ADJ-01).
+ */
+exposure: number, 
+/**
+ * SPEC: units for temp/tint/saturation are not specified. M0 treats them
+ * as relative sliders in −100..100 (see [`Adjust::wb_gains`] and
+ * [`Adjust::saturation_factor`]); the mapping is provisional until the
+ * detail view (M2) defines them.
+ */
+temp: number, tint: number, saturation: number, look: Look, };
+
+export type BaseMode = "auto" | "manual";
+
+export type BaseSettings = { mode: BaseMode, 
+/**
+ * The scan's base in linear camera RGB (relative to full scale, after
+ * flat-field). `None` until sampled.
+ */
+rgb: [number, number, number] | null, };
+
+/**
+ * Every event an input produced, applied by the UI as one change.
+ */
+export type Batch = { seq: number, events: Array<Event>, };
+
+/**
+ * An entry in the built-in catalog.
+ */
+export type CatalogStock = { id: string, manufacturer: string, 
+/**
+ * The full name, manufacturer included: "Kodak Portra 400".
+ */
+name: string, process: Process, iso: number, 
+/**
+ * The film sizes it is sold in.
+ */
+formats: Array<FilmSize>, };
+
+/**
+ * What the UI asks for (SPEC §9.3).
+ */
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "scanFolder", path: string, } | { "type": "importScan", path: string, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+
+/**
+ * Why a command was refused. The UI words the message.
+ */
+export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
+
+export type Direction = "increase" | "decrease";
+
+/**
+ * A document to save, with its content at the time of the change.
+ */
+export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customStocks", file: StocksFile, } | { "type": "scan", folder: string, file: ScanFile, } | { "type": "variant", folder: string, scan: ScanId, variant: Variant, };
+
+/**
+ * A side effect for the shell to carry out.
+ */
+export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, } | { "type": "render", scan: ScanId, variant: VariantId, frames: Array<FrameRev>, };
+
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, };
+
+/**
+ * The facts the shell reports: results of file I/O and background work.
+ */
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import", path: string, files: Array<string>, target: ImportTarget, scanSetupId: string | null, scanDate: IsoDate | null, };
+
+/**
+ * The film a format is shot on.
+ */
+export type FilmSize = "35mm" | "120";
+
+export type FilmType = "c41" | "bw";
+
+export type FilterValues = { 
+/**
+ * A to Z by name.
+ */
+stocks: Array<StockValue>, 
+/**
+ * A to Z.
+ */
+cameras: Array<string>, 
+/**
+ * Newest first.
+ */
+years: Array<number>, };
+
+/**
+ * One chosen option per filter; a filter left at `None` doesn't narrow the
+ * list.
+ */
+export type Filters = { process: Process | null, 
+/**
+ * The film the roll was shot on.
+ */
+format: FilmSize | null, status: Status | null, 
+/**
+ * A stock ID.
+ */
+stock: string | null, camera: string | null, 
+/**
+ * The year of the first shot date.
+ */
+year: number | null, };
+
+/**
+ * Stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`,
+ * or `{"other": n}` with the frames per strip.
+ */
+export type Format = "35mm" | "half-frame" | "6x4.5" | "6x6" | "6x7" | "6x9" | { "other": number };
+
+/**
+ * A film format and what follows from it (FR-LIB-04, §5.1).
+ */
+export type FormatInfo = { format: Format, framesPerStrip: number, filmSize: FilmSize | null, 
+/**
+ * Width over height of a frame as it lies in a horizontal strip.
+ */
+aspect: number | null, sprockets: boolean, };
+
+/**
+ * One frame's settings in a variant (§9.6 `frames`).
+ */
+export type FrameEdit = { state: FrameState, lab: LabCorrection, 
+/**
+ * `None`: follows the roll levels. `Some`: locked per-frame levels
+ * (FR-LVL-03).
+ *
+ * SPEC: FR-LVL-02 lets per-frame auto levels be chosen "per roll or per
+ * frame", but §9.6 only has `null` or stored `lo`/`hi`. Per-roll frame
+ * mode is `levels.mode = "frame"`; choosing unlocked per-frame auto
+ * levels for a single frame has no representation yet, so only the
+ * roll-wide switch and locked per-frame levels are supported.
+ */
+levels: Levels | null, geometry: Geometry, adjust: Adjust, };
+
+/**
+ * A frame, unique within its scan: `f` and its 1-based file-order
+ * index, zero-padded to 3 digits (`f012`).
+ */
+export type FrameId = string;
+
+export type FrameRev = { frame: FrameId, rev: number, };
+
+export type FrameState = "auto" | "corrected" | "accepted" | "skipped";
+
+/**
+ * One frame of the open scan, as the UI shows it.
+ */
+export type FrameView = { id: FrameId, 
+/**
+ * Frame number in file order, from 1.
+ */
+index: number, file: string, edit: FrameEdit, 
+/**
+ * Bumped on every change, so previews and memoised tiles know when to
+ * update (§9.4).
+ */
+rev: number, canUndo: boolean, canRedo: boolean, };
+
+/**
+ * Per-frame geometry, as stored in a variant file (§9.6).
+ */
+export type Geometry = { 
+/**
+ * Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
+ *
+ * SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
+ * of 90° clockwise turns (`]` adds one, `[` subtracts one).
+ */
+rotate90: number, 
+/**
+ * Horizontal flip (FR-GEO-03), applied before `rotate90`.
+ *
+ * SPEC: the order of flip and 90° rotation is not specified; we flip
+ * first, i.e. the flip mirrors the film as scanned.
+ */
+flip: boolean, 
+/**
+ * Fine rotation in degrees, positive = clockwise (FR-GEO-04, ±10°).
+ *
+ * SPEC: the sign convention is not specified; clockwise-positive matches
+ * `rotate90`.
+ */
+fineRotate: number, 
+/**
+ * Radial distortion k1 (FR-LENS-05, P1). **Not applied in M0**; a
+ * non-zero value produces a warning.
+ */
+k1: number, 
+/**
+ * Frame quadrilateral in source pixels, TL, TR, BR, BL (FR-GEO-01).
+ * `None` means the whole frame.
+ *
+ * SPEC: §9.6 does not say which coordinate frame `quad` is in. We use
+ * full-resolution source pixels (before rotation), which is what frame
+ * detection naturally produces. Until perspective correction lands
+ * (FR-LENS-04), the crop is an axis-aligned rectangle inside the quad
+ * after fine rotation about the quad's centre: x between the inner
+ * left/right corners, y between the inner top/bottom corners. That is
+ * not the largest possible rectangle; for a rotated full frame it loses
+ * about 0.1% of the area at 1° and about 12% at 10°.
+ */
+quad: [[number, number], [number, number], [number, number], [number, number]] | null, };
+
+export type ImportTarget = { "type": "newRoll", meta: RollMeta, } | { "type": "existingRoll", roll: RollId, };
+
+/**
+ * What the core starts from: the files the shell read at start-up.
+ */
+export type Init = { library: LibraryFile, customStocks: Array<Stock>, preferences: Preferences, };
+
+/**
+ * One input to the core: a command, or a fact from the shell.
+ */
+export type Input = { "kind": "command", "input": Command } | { "kind": "fact", "input": Fact };
+
+/**
+ * A valid proleptic Gregorian date. Orders chronologically.
+ */
+export type IsoDate = string;
+
+/**
+ * Step sizes and sign conventions. These are user preferences (settings,
+ * FR-DATA-06), not per-roll state.
+ */
+export type LabConfig = { 
+/**
+ * Density per D step, `s_D` (default 0.05 ≈ ⅙ stop of print exposure).
+ */
+stepDensity: number, 
+/**
+ * Density per C/M/Y step, `s_col` (default 0.025 ≈ 2.5 CC).
+ */
+stepColor: number, 
+/**
+ * Print-curve slope factor per K step (default ×1.05).
+ */
+stepContrast: number, 
+/**
+ * Multiplier for Shift+key (default ×4).
+ */
+coarseMultiplier: number, 
+/**
+ * FR-LAB-05: flip the sign of `d`.
+ */
+invertDensity: boolean, 
+/**
+ * FR-LAB-05: flip the sign of `c`, `m` and `y`.
+ */
+invertColor: boolean, };
+
+/**
+ * One of the five Lab-mode controls.
+ */
+export type LabControl = "d" | "c" | "m" | "y" | "k";
+
+/**
+ * Integer step offsets from the auto result. Step 0 means "as
+ * auto-corrected".
+ */
+export type LabCorrection = { d: number, c: number, m: number, y: number, k: number, };
+
+/**
+ * Per-channel black (`lo`) and white (`hi`) points in negative density.
+ *
+ * SPEC: §9.6 shows three-element `lo`/`hi` only; B&W rolls store their
+ * single channel's value in all three slots, keeping one schema.
+ */
+export type Levels = { lo: [number, number, number], hi: [number, number, number], };
+
+export type LevelsMode = "roll" | "frame";
+
+export type LevelsSettings = { mode: LevelsMode, clipLow: number, clipHigh: number, 
+/**
+ * Last computed roll-wide levels.
+ */
+roll: Levels | null, };
+
+/**
+ * `library.json` in the app data directory (FR-LIB-02).
+ */
+export type LibraryFile = { schemaVersion: number, rolls: Array<RollEntry>, };
+
+export type LibraryQuery = { 
+/**
+ * Every word must appear in the roll's name, stock, camera, lens or
+ * notes, ignoring case and accents.
+ */
+search: string, filters: Filters, sort: Sort, };
+
+/**
+ * The query's result, and the values the library holds for the filters
+ * whose options come from the library.
+ */
+export type LibraryView = { query: LibraryQuery, 
+/**
+ * The matching rolls, in order.
+ */
+rolls: Array<RollId>, values: FilterValues, };
+
+/**
+ * Look profiles (FR-ADJ-05, P1). M0 ships only Neutral, which is the
+ * default print curve; Soft/Punchy need real negatives to define.
+ */
+export type Look = "neutral";
+
+export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", "value": CommandError };
+
+/**
+ * What one input produced.
+ */
+export type Output = { response: Response, batch: Batch, effects: Array<Effect>, };
+
+/**
+ * The scan and variant that represent a roll (FR-VER-03).
+ */
+export type Pick = { scan: ScanId, variant: VariantId, };
+
+/**
+ * The user's preferences that change what actions do (FR-LAB-04, -05).
+ */
+export type Preferences = { lab: LabConfig, };
+
+/**
+ * How a stock is developed.
+ */
+export type Process = "c41" | "bw" | "e6" | "ecn2";
+
+export type RemoveTarget = { "type": "roll", roll: RollId, } | { "type": "scan", scan: ScanId, };
+
+export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, } | { "type": "rollName", name: string, 
+/**
+ * Its order among the rolls shot that day, when there are others.
+ */
+seq: number | null, } | { "type": "folder", path: string, files: Array<string>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
+
+/**
+ * The answer to one input.
+ */
+export type Response = { 
+/**
+ * The batch this input produced; the UI has caught up once it applied it.
+ */
+seq: number, outcome: Outcome, };
+
+/**
+ * A roll in the library. Its metadata here is the working copy: when it
+ * changes while a scan is offline, it is written back to the scan's
+ * `scan.json` when the folder returns (§9.6).
+ */
+export type RollEntry = { scans: Array<ScanEntry>, pick: Pick | null, id: RollId, 
+/**
+ * Defaults to the stock plus the shot date, e.g. "Portra 400 · Aug 2026"
+ * (FR-LIB-06); editable.
+ */
+name: string, stock: Stock | null, format: Format, shot: ShotDates, 
+/**
+ * Order among the rolls shot on the same day, from 1.
+ */
+seq?: number, 
+/**
+ * The film camera and lens (FR-LIB-06), not the scanning camera.
+ */
+camera: string, lens: string, notes: string, };
+
+/**
+ * A roll: `r-` and 12 hex digits.
+ */
+export type RollId = string;
+
+/**
+ * A roll's metadata. The library index holds the working copy, and every
+ * scan folder carries a copy in its `scan.json` (FR-LIB-12).
+ */
+export type RollMeta = { id: RollId, 
+/**
+ * Defaults to the stock plus the shot date, e.g. "Portra 400 · Aug 2026"
+ * (FR-LIB-06); editable.
+ */
+name: string, stock: Stock | null, format: Format, shot: ShotDates, 
+/**
+ * Order among the rolls shot on the same day, from 1.
+ */
+seq?: number, 
+/**
+ * The film camera and lens (FR-LIB-06), not the scanning camera.
+ */
+camera: string, lens: string, notes: string, };
+
+/**
+ * The fields of a roll's metadata to change. A field left out stays as it
+ * is; for `stock` and `seq`, `null` clears it.
+ */
+export type RollPatch = { name?: string, stock?: Stock | null, format?: Format, shot?: ShotDates, seq?: number | null, camera?: string, lens?: string, notes?: string, };
+
+export type Scan = { id: ScanId, 
+/**
+ * From the earliest capture time in the folder, editable (FR-LIB-05).
+ */
+scanDate: IsoDate | null, 
+/**
+ * The scan setup (flat-field) it was shot with (FR-IMP-06).
+ */
+scanSetupId: string | null, 
+/**
+ * In file order.
+ */
+frames: Array<ScanFrame>, };
+
+/**
+ * A scan of a roll: where its folder was last seen, and what it held then.
+ */
+export type ScanEntry = { id: ScanId, path: string, 
+/**
+ * A cache of the scan folder's files, so the library opens without
+ * reading every folder and offline scans still show their progress
+ * (FR-LIB-11). The folder stays the source of truth: the summary is
+ * rebuilt whenever its files are read.
+ */
+summary?: ScanSummary, };
+
+/**
+ * `<scan>/.filmconv/scan.json`: the scan, and a copy of its roll's
+ * metadata, so the folder describes itself (FR-LIB-12).
+ */
+export type ScanFile = { schemaVersion: number, scan: Scan, roll: RollMeta, };
+
+/**
+ * A frame of a scan: one RAW file.
+ */
+export type ScanFrame = { id: FrameId, 
+/**
+ * The RAW file's name inside the scan folder.
+ */
+file: string, 
+/**
+ * Frame number in file order, from 1.
+ */
+index: number, };
+
+/**
+ * A scan: `s-` and 12 hex digits.
+ */
+export type ScanId = string;
+
+/**
+ * The open scan, whole.
+ */
+export type ScanSnapshot = { roll: RollId, scan: Scan, variant: VariantView, 
+/**
+ * In frame order.
+ */
+frames: Array<FrameView>, 
+/**
+ * Frames per strip, from the roll's format (§5.1).
+ */
+framesPerStrip: number, offline: boolean, };
+
+export type ScanSummary = { scanDate: IsoDate | null, scanSetupId: string | null, frameCount: number, variants: Array<VariantSummary>, };
+
+/**
+ * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
+ * range. Both are optional.
+ */
+export type ShotDates = { start?: IsoDate, end?: IsoDate, };
+
+/**
+ * Every sort breaks ties by shot date, newest first, then by the order
+ * within the day, latest first.
+ */
+export type Sort = "shot" | "scan" | "stock" | "name";
+
+/**
+ * How many frames are in each state.
+ */
+export type StateCounts = { auto: number, corrected: number, accepted: number, skipped: number, };
+
+/**
+ * Status is one switch in the filter bar, but three separate questions: an
+ * offline roll is also in progress or done.
+ */
+export type Status = "inProgress" | "done" | "offline";
+
+/**
+ * A roll's stock: a copy of a catalog entry or a custom stock, so a scan
+ * folder still describes itself in another library (§9.6).
+ */
+export type Stock = { 
+/**
+ * A catalog ID (`kodak-portra-400`), or `custom-` and a slug of the name.
+ */
+id: string, name: string, process: Process, iso?: number, };
+
+export type StockValue = { id: string, name: string, };
+
+/**
+ * `stocks.json` in the app config directory: custom stocks, saved for
+ * reuse (FR-LIB-03).
+ */
+export type StocksFile = { schemaVersion: number, stocks: Array<Stock>, };
+
+/**
+ * Where the operator was, restored on reopen (FR-DATA-04).
+ */
+export type StripState = { 
+/**
+ * The active frame's number (file order, from 1).
+ */
+activeFrame: number, };
+
+export type Thing = "roll" | "scan" | "variant" | "frame";
+
+export type Variant = { variant: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, 
+/**
+ * Every frame of the scan, by ID.
+ */
+frames: { [key in FrameId]: FrameEdit }, };
+
+/**
+ * A variant, unique within its scan: `default` for a scan's first
+ * variant, `v-` and 8 hex digits for the others.
+ */
+export type VariantId = string;
+
+export type VariantMeta = { id: VariantId, name: string, 
+/**
+ * Set from the stock's process at import, changeable per variant
+ * (FR-IMP-05).
+ */
+filmType: FilmType, };
+
+export type VariantSource = { "type": "duplicate", variant: VariantId, } | { "type": "auto" };
+
+export type VariantSummary = { id: VariantId, name: string, filmType: FilmType, counts: StateCounts, };
+
+/**
+ * A variant's own settings, without its frames.
+ */
+export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, };
