@@ -65,8 +65,9 @@ little if Levels needs it, but keep the frame as large as possible.
 - **Base** (all frames):
   - Auto or Manual.
   - The base as an R · G · B density readout.
-  - "Sample region…" starts the base eyedropper (screen 4). When the base is
-    manual, say which frame it was sampled from.
+  - "Sample region…" uncrops the view and starts the base eyedropper
+    (screen 4). When the base is manual, say which frame it was sampled
+    from.
 - **Levels:**
   - This frame: follows the scan, roll levels, its own auto levels, or
     locked. A Lock action freezes its current levels; locked levels show it.
@@ -133,9 +134,18 @@ from the keyboard.
 
 ### 4. Sampling a region
 
-- **Base eyedropper:** on the whole capture (screen 3's view), drag a
-  rectangle on the rebate. Show the sampled R · G · B and confirm with "Use as
-  film base". It applies to all frames.
+- **Base eyedropper:** the film base is only visible outside the crop, so
+  starting the eyedropper **uncrops the view**:
+  - It shows the whole capture, as in screen 3: holder, rebate, sprocket
+    holes and the frame.
+  - It shows it as the negative, as captured, where the orange film base in
+    the rebate is easy to see. A toggle may switch to the converted image.
+  - The current crop is outlined, neutrally, so you can still tell where the
+    photo is. Zoom works here too, because the rebate can be a thin band.
+  - Drag a rectangle on the rebate. Show the sampled R · G · B and confirm
+    with "Use as film base". It applies to all frames.
+  - It works on any frame, a blank frame or the leader included.
+  - Confirming or cancelling returns to the cropped frame.
 - **Neutral picker:** on the photo, drag a rectangle on something that should
   be grey. Temperature and tint update.
 - Both work from the keyboard too: move the rectangle, resize it, `Enter`
