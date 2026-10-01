@@ -37,12 +37,71 @@ debug = 1
 [profile.test]
 opt-level = 2
 
-[profile.dev.package."*"]
-opt-level = 2
-
+# Dependencies the tests' hot paths run through (RAW decoding, compression,
+# TIFF and JPEG encoding, Little CMS, the thread pool) are optimised even in
+# test builds. The rest, the desktop app's several hundred among them, are
+# not: optimising every dependency more than doubled a cold build and saved
+# only a few seconds of tests (measured locally: 76 s → 33 s to build, tests
+# 7.8 s → 8.1 s).
+#
 # rawler 0.8.0's X-Trans Markesteijn demosaic calls `CFA::color_at` with
 # negative offsets cast to usize and relies on wrapping arithmetic
 # (cfa.rs:168). Release builds wrap; debug/test builds panic with
 # "attempt to add with overflow". Disable overflow checks for rawler only.
 [profile.dev.package.rawler]
+opt-level = 2
 overflow-checks = false
+
+[profile.dev.package.bitstream-io]
+opt-level = 2
+
+[profile.dev.package.byteorder]
+opt-level = 2
+
+[profile.dev.package.libflate]
+opt-level = 2
+
+[profile.dev.package.libflate_lz77]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
+[profile.dev.package.flate2]
+opt-level = 2
+
+[profile.dev.package.adler2]
+opt-level = 2
+
+[profile.dev.package.crc32fast]
+opt-level = 2
+
+[profile.dev.package.tiff]
+opt-level = 2
+
+[profile.dev.package.weezl]
+opt-level = 2
+
+[profile.dev.package.jpeg-encoder]
+opt-level = 2
+
+[profile.dev.package.rayon]
+opt-level = 2
+
+[profile.dev.package.rayon-core]
+opt-level = 2
+
+[profile.dev.package.crossbeam-deque]
+opt-level = 2
+
+[profile.dev.package.crossbeam-epoch]
+opt-level = 2
+
+[profile.dev.package.crossbeam-utils]
+opt-level = 2
+
+[profile.dev.package.lcms2]
+opt-level = 2
+
+[profile.dev.package.lcms2-sys]
+opt-level = 2
