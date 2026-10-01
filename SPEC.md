@@ -564,9 +564,9 @@ flowchart LR
 ```
 film-converter/
 ├── crates/
-│   ├── fc-core/     # pipeline stages, data model (Roll/Frame/…), stats, LUT baking — no I/O, no UI
+│   ├── fc-core/     # pipeline stages, data model (rolls, scans, variants, stocks), stats, LUT baking — no I/O, no UI
 │   ├── fc-raw/      # RAW decode + demosaic (rawler primary; LibRaw via FFI as fallback)
-│   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, roll.json persistence + migrations
+│   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, scan/variant/library files + migrations
 │   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
 ├── app/             # Tauri shell: commands, events, preview protocol, job queue
 └── ui/              # React + TypeScript + Vite frontend: library, scanning strip, detail view, key maps
@@ -739,9 +739,15 @@ film-converter/
 ```
 
 - `levels: null` means the frame follows the roll levels. A frame with locked per-frame levels (FR-LVL-03) stores its own `lo` and `hi`.
-- Scan setups live in the app's config directory. Scans reference them by ID.
+- A variant file lists every frame of its scan under `frames`; the example shows one.
+- **IDs.** Roll and scan IDs travel with the folders (FR-LIB-12), so they carry 48 random bits: `r-` or `s-` and 12 hex digits. The examples shorten them. Variant IDs only need to be unique within their scan: `default` for a scan's first variant, `v-` and 8 hex digits for the others. A frame's ID is `f` and its 1-based file-order index (`f012`).
+- **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
+- **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, scan setup and frame count, and each variant's ID, name, film type and state counts. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
+- **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
+- Scan setups live in the app's config directory (`setups.json`), as do custom stocks (`stocks.json`). Scans reference setups by ID.
 - Migrating an M0 folder (schema v1 to v2) works like this:
-  - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`.
+  - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
+  - The roll and the scan get new IDs. The variant is named `default`, and the format defaults to 35mm.
   - The v1 `stock` string is matched against the catalog by name, and becomes a custom stock if there's no match.
   - `grid.activeFrame` becomes `strip.activeFrame`. `grid.pageSize` is dropped, because the strip length now comes from the format.
   - Importing a migrated folder into the library creates its roll.
@@ -755,12 +761,12 @@ The image pipeline doesn't change: stages 1–10, levels, the lookup tables, the
   - `stock` changes from `Option<String>` to a stock record, and `format` and shot dates are added.
   - `film_type` moves to the variant.
   - `GridState { page_size, active_frame }` is replaced by strip state.
-- `crates/fc-io/src/roll_store.rs`:
-  - Raise `SCHEMA_VERSION` to 2 and add the v1→v2 migration to `MIGRATIONS`.
+- `crates/fc-io/src/roll_store.rs` becomes `scan_store.rs` and `library_store.rs`:
+  - Raise `SCHEMA_VERSION` to 2. The v1→v2 migration splits one file into several, so it runs on the folder rather than as a per-file entry in `MIGRATIONS`, which stays for later versions.
   - Read and write `scan.json` and `variants/`.
-  - Add a store for `library.json` that reuses `atomic.rs`.
+  - Add stores for `library.json`, custom stocks and scan setups, all reusing `atomic.rs`.
 - `crates/fc-raw`: expose the capture time (EXIF `DateTimeOriginal`), for the scan date (FR-LIB-05) and for the file-order fallback (FR-IMP-01).
-- `crates/fc-cli`: `convert` still takes a scan folder, and gains `--variant <id>`. The default is the pick if the scan is in a library, and otherwise `default`.
+- `crates/fc-cli`: `convert` still takes a scan folder, and gains `--variant <id>`. The default is the pick if the scan is in a library, and otherwise `default`. `--save-roll` becomes `--save`, and `--data-dir` names the library's directory.
 
 ### 9.7 Key libraries (candidates)
 
@@ -954,7 +960,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### End-to-end tests
 
-- **Keyboard end-to-end test:** Playwright/WebDriver drives the Tauri app on a 36-frame fixture roll using **only key events**. It corrects frames, carries steps over, skips, accepts and exports, then checks the saved `roll.json` and the exported files.
+- **Keyboard end-to-end test:** Playwright/WebDriver drives the Tauri app on a 36-frame fixture roll using **only key events**. It corrects frames, carries steps over, skips, accepts and exports, then checks the saved variant file and the exported files.
 - **Persistence:** kill the app in the middle of a session, reopen the roll, and check that the state matches the last autosave.
 
 ### GPU preview parity
