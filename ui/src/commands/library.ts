@@ -1,5 +1,6 @@
 // Library and sleeve-page commands.
-import type { Filters, LibView, SortKey } from '../domain/types';
+import type { FacetKey, SortKey } from '../domain/library';
+import type { LibView } from '../domain/types';
 import { libList, useApp } from '../store/app';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
@@ -53,7 +54,7 @@ export const libraryCommands = defineCommands({
   'library.setSort': { title: 'Sort library', run: (a: { sort: SortKey }) => (toLibrary(), s().setSort(a.sort)) },
   'library.filter': {
     title: 'Filter library',
-    run: (a: { key: keyof Filters; value: string }) =>
+    run: (a: { key: FacetKey; value: string }) =>
       useApp.setState((st) => ({ screen: 'library', libSel: 0, filters: { ...st.filters, [a.key]: a.value } })),
   },
   'library.clearFilters': { title: 'Clear filters', run: () => (toLibrary(), s().clearFilters()) },

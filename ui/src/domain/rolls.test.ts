@@ -2,37 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { seedRolls } from '../mock/seed';
 import { shotText } from './dates';
 import { fmt } from './formats';
-import { acceptedCount, libraryList, libraryRowInfo, pickFrames, variantAt } from './rolls';
+import { libraryList } from './library';
+import { acceptedCount, libraryRowInfo, pickFrames, variantAt } from './rolls';
 
 const rolls = seedRolls();
-const ids = (q: Parameters<typeof libraryList>[1]) => libraryList(rolls, q).map((r) => r.id);
 const base = { search: '', filters: {}, sort: 'shot' as const };
-
-describe('libraryList', () => {
-  it('sorts by shot date, newest first, with same-day rolls by seq', () => {
-    expect(ids(base)).toEqual(['cs', 'pt', 'hp2', 'hp', 'tx']);
-  });
-
-  it('sorts by scan date, stock and name', () => {
-    expect(ids({ ...base, sort: 'scan' })[0]).toBe('cs');
-    expect(ids({ ...base, sort: 'stock' })).toEqual(['cs', 'hp', 'hp2', 'pt', 'tx']);
-    expect(ids({ ...base, sort: 'name' })[0]).toBe('cs');
-  });
-
-  it('searches names, stocks, cameras and lenses', () => {
-    expect(ids({ ...base, search: 'hasselblad' })).toEqual(['hp']);
-    expect(ids({ ...base, search: 'HP5' })).toEqual(['hp2', 'hp']);
-  });
-
-  it('filters by process, format, status, camera and year', () => {
-    expect(ids({ ...base, filters: { process: 'B&W' } })).toEqual(['hp2', 'hp', 'tx']);
-    expect(ids({ ...base, filters: { format: '120' } })).toEqual(['hp2', 'hp']);
-    expect(ids({ ...base, filters: { status: 'offline' } })).toEqual(['tx']);
-    expect(ids({ ...base, filters: { status: 'progress' } })).toEqual(['cs', 'hp2']);
-    expect(ids({ ...base, filters: { camera: 'Leica M6' } })).toEqual(['cs']);
-    expect(ids({ ...base, filters: { year: '2025' } })).toEqual([]);
-  });
-});
 
 describe('libraryRowInfo', () => {
   const list = libraryList(rolls, base);

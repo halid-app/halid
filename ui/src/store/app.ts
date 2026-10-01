@@ -6,18 +6,17 @@ import { formatDay, isoDay, parseDay, addDays, addMonths } from '../domain/dates
 import { exportCount } from '../domain/exportSummary';
 import { fmt } from '../domain/formats';
 import * as F from '../domain/frames';
+import { libraryList, type FacetKey, type Filters, type SortKey } from '../domain/library';
+import { pickFrames, variantAt } from '../domain/rolls';
 import { isInactive, openState, ZERO_STEPS } from '../domain/steps';
 import { shortStock, type Stock } from '../domain/stocks';
-import { libraryList, pickFrames, variantAt } from '../domain/rolls';
 import type {
   DetailTab,
-  Filters,
   Frame,
   LibView,
   ReviewMode,
   Roll,
   Screen,
-  SortKey,
   StepKey,
   Surround,
   VariantRef,
@@ -128,7 +127,7 @@ export interface Actions {
   setLibSel(i: number): void;
   setSort(s: SortKey): void;
   setSearch(q: string): void;
-  setFilter<K extends keyof Filters>(k: K, v: Filters[K] | undefined): void;
+  setFilter(k: FacetKey, v: string | undefined): void;
   clearFilters(): void;
   openSleeve(id: string, i?: number): void;
   closeSleeve(): void;

@@ -1,6 +1,6 @@
 import { countAccepted } from './frames';
-import { is35 } from './formats';
-import type { Filters, Frame, Roll, SortKey, VariantRef } from './types';
+import type { SortKey } from './library';
+import type { Frame, Roll, VariantRef } from './types';
 
 export const variantAt = (r: Roll, ref: VariantRef) => {
   const scan = r.scans[ref.s] ?? r.scans[0];
@@ -19,56 +19,9 @@ export function isDone(r: Roll) {
   return countAccepted(frames) >= frames.length - skipped;
 }
 
-const lastScanDate = (r: Roll) =>
-  r.scans
-    .map((s) => s.dateSort)
-    .sort()
-    .pop() ?? '';
-
-export interface LibraryQuery {
-  search: string;
-  filters: Filters;
-  sort: SortKey;
-}
-
-/** Search, filter and sort the library (FR-LIB-09, FR-LIB-10). */
-export function libraryList(rolls: Roll[], q: LibraryQuery): Roll[] {
-  const needle = q.search.trim().toLowerCase();
-  const f = q.filters;
-  const list = rolls.filter((r) => {
-    if (needle && !`${r.name} ${r.stock} ${r.camera} ${r.lens}`.toLowerCase().includes(needle)) return false;
-    if (f.process && r.process !== f.process) return false;
-    if (f.format && (f.format === '35mm') !== is35(r)) return false;
-    if (f.status) {
-      const done = isDone(r);
-      if (f.status === 'progress' && done) return false;
-      if (f.status === 'done' && !done) return false;
-      if (f.status === 'offline' && !r.offline) return false;
-    }
-    if (f.camera && r.camera !== f.camera) return false;
-    if (f.year && r.shotSort.slice(0, 4) !== f.year) return false;
-    return true;
-  });
-  return [...list].sort((a, b) => {
-    switch (q.sort) {
-      case 'shot':
-        // Newest first; rolls shot on the same day follow their seq.
-        return b.shotSort.localeCompare(a.shotSort) || (b.seq ?? 0) - (a.seq ?? 0);
-      case 'scan':
-        return lastScanDate(b).localeCompare(lastScanDate(a));
-      case 'stock':
-        return a.stock.localeCompare(b.stock);
-      case 'name':
-        return a.name.localeCompare(b.name);
-    }
-  });
-}
-
 /** Rolls in `list` shot on the same day as `r`, in seq order. */
 export const sameDayRolls = (list: Roll[], r: Roll) =>
   r.from ? list.filter((x) => x.from === r.from).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
-
-export const activeFilterCount = (f: Filters) => Object.values(f).filter(Boolean).length;
 
 export interface RowInfo {
   /** Sorting by shot date and another roll shares this day. */

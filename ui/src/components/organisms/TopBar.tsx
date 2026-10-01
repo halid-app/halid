@@ -1,5 +1,5 @@
 import { runCommand } from '../../commands';
-import type { SortKey } from '../../domain/types';
+import { SORTS } from '../../domain/library';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
@@ -25,11 +25,19 @@ export function TopBar({ count }: { count: string }) {
       <Segmented options={VIEWS} value={libView} onChange={setLibView} aria-label="Library view" />
       <div className="flex items-center gap-2 text-small text-fg-muted">
         <span>Sort</span>
-        <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label="Sort">
-          <option value="shot">Shot date</option>
-          <option value="scan">Scan date</option>
-          <option value="stock">Stock</option>
-          <option value="name">Name</option>
+        <Select
+          value={sort}
+          onChange={(e) => {
+            const chosen = SORTS.find((o) => o.key === e.target.value);
+            if (chosen) setSort(chosen.key);
+          }}
+          aria-label="Sort"
+        >
+          {SORTS.map((o) => (
+            <option key={o.key} value={o.key}>
+              {o.label}
+            </option>
+          ))}
         </Select>
       </div>
       <input
