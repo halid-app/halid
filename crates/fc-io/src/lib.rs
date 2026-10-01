@@ -5,18 +5,30 @@
 //!   for golden comparisons.
 //! * [`icc`]: sRGB, Adobe RGB (1998)-compatible and ProPhoto profiles built
 //!   with Little CMS.
-//! * [`roll_store`]: `roll.json` with `schemaVersion`, migrations and the
-//!   read-only fallback (FR-DATA-02/03/05).
+//! * [`scan_store`]: a scan folder's `scan.json` and variant files, the
+//!   read-only fallback, and the migration of M0 folders (FR-DATA-02/03/05).
+//! * [`library_store`]: `library.json`, custom stocks and scan setups.
+//! * [`versioned`]: `schemaVersion`, migrations and atomic writes for every
+//!   one of those files.
+//! * [`dirs`]: the app's data, config and cache directories.
 //! * [`atomic`]: temp-file-and-rename writes.
 //! * [`dng`]: a minimal DNG writer for synthetic test fixtures.
 //!
 //! EXIF/XMP writing (FR-EXP-07) is P1 and not part of M0.
 
 pub mod atomic;
+pub mod dirs;
 pub mod dng;
 pub mod icc;
+mod ids;
 pub mod image_io;
-pub mod roll_store;
+pub mod library_store;
+mod migrate_v1;
+pub mod scan_store;
+pub mod versioned;
 
 pub use atomic::Overwrite;
+pub use ids::RandomIds;
 pub use image_io::{read_tiff16, write_jpeg, write_tiff16, Tiff16, TiffCompression};
+pub use scan_store::{LoadedScan, ScanStore};
+pub use versioned::StoreError;

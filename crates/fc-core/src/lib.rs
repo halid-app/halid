@@ -2,7 +2,8 @@
 //! model (§9.6).
 //!
 //! Pure computation: no file I/O and no UI. RAW decoding (stage 1) lives in
-//! `fc-raw`; writers, ICC profiles and `roll.json` persistence in `fc-io`.
+//! `fc-raw`; writers, ICC profiles and the persistence of the §9.6 files in
+//! `fc-io`.
 //!
 //! | Stage | Module |
 //! |---|---|
@@ -40,7 +41,7 @@ pub use image::{GrayImage, Image, Mask, PixelRect, RgbImage};
 pub use lab::{LabConfig, LabControl, LabCorrection};
 pub use levels::{ClipFractions, FrameStats, Levels};
 pub use lut::Lut;
-pub use model::{ConversionSettings, FilmType, Frame, FrameState, Roll, RollFile, ScanSetup};
+pub use model::{ConversionSettings, FilmType, FrameEdit, FrameState, ScanSetup};
 pub use pipeline::{LinearFrame, PrepareParams, PreparedFrame};
 pub use print::PrintCurve;
 pub use render::{ColorParams, OutputTransform};

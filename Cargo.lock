@@ -1103,9 +1103,11 @@ version = "0.1.0"
 dependencies = [
  "fc-core",
  "flate2",
+ "getrandom 0.4.3",
  "jpeg-encoder",
  "lcms2",
  "rayon",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

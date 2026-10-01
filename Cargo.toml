@@ -25,6 +25,7 @@ jpeg-encoder = "0.7"
 clap = { version = "4.6", features = ["derive"] }
 toml = "1.1"
 tempfile = "3"
+getrandom = "0.4"
 criterion = "0.8"
 tauri = "2.12"
 tauri-build = "2.7"

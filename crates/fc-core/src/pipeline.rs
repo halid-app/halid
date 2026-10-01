@@ -20,7 +20,7 @@ use crate::flatfield::FlatField;
 use crate::geometry::{self, Geometry};
 use crate::image::{Mask, PixelRect, RgbImage};
 use crate::levels::{levels_from_stats, roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
-use crate::model::{FilmType, Roll};
+use crate::model::FilmType;
 
 /// Stage-1 output: linear camera-native RGB with unity white balance, plus
 /// the mask of pixels clipped in the RAW.
@@ -147,21 +147,21 @@ impl PreparedFrame {
 }
 
 /// Roll-wide levels (FR-LVL-01) from cached per-frame statistics, one entry
-/// per `roll.frames` (None = not analysed), with the default outlier-frame
-/// rejection. See [`roll_levels_detailed`].
-pub fn roll_levels(roll: &Roll, stats: &[Option<FrameStats>]) -> Option<Levels> {
-    roll_levels_detailed(roll, stats, Some(OutlierRejection::default())).map(|r| r.levels)
+/// per frame in scan order (None = not analysed), with the default
+/// outlier-frame rejection. See [`roll_levels_detailed`].
+pub fn roll_levels(stats: &[Option<FrameStats>], skipped: &[bool], clip: ClipFractions) -> Option<Levels> {
+    roll_levels_detailed(stats, skipped, clip, Some(OutlierRejection::default())).map(|r| r.levels)
 }
 
 /// Roll-wide levels and the frames left out of each tail, as indices into
-/// `roll.frames`. Skipped frames are left out entirely (FR-LAB-08). The Lab
-/// steps are deliberately not an input (FR-LVL-06). `rejection: None` gives
-/// plain FR-LVL-01 pooling.
-pub fn roll_levels_detailed(roll: &Roll, stats: &[Option<FrameStats>], rejection: Option<OutlierRejection>) -> Option<RollLevels> {
-    assert_eq!(roll.frames.len(), stats.len());
-    let used: Vec<Option<&FrameStats>> =
-        roll.frames.iter().zip(stats).map(|(f, s)| if f.is_skipped() { None } else { s.as_ref() }).collect();
-    roll_levels_robust(&used, roll.levels.clip(), rejection)
+/// the frames. Frames flagged in `skipped` are left out entirely
+/// (FR-LAB-08, [`crate::model::Variant::skipped`]). The Lab steps are
+/// deliberately not an input (FR-LVL-06). `rejection: None` gives plain
+/// FR-LVL-01 pooling.
+pub fn roll_levels_detailed(stats: &[Option<FrameStats>], skipped: &[bool], clip: ClipFractions, rejection: Option<OutlierRejection>) -> Option<RollLevels> {
+    assert_eq!(skipped.len(), stats.len());
+    let used: Vec<Option<&FrameStats>> = stats.iter().zip(skipped).map(|(s, &skip)| if skip { None } else { s.as_ref() }).collect();
+    roll_levels_robust(&used, clip, rejection)
 }
 
 /// Per-frame auto levels (FR-LVL-02).
@@ -328,21 +328,24 @@ mod tests {
 
     #[test]
     fn auto_levels_are_unchanged_by_steps() {
+        use crate::model::{FrameId, FrameState, Scan, Variant, VariantId, VariantMeta};
         let files: Vec<String> = (1..=5).map(|i| format!("{i}.dng")).collect();
-        let mut roll = Roll::new("r", FilmType::C41, &files);
+        let scan = Scan::new("s-1".into(), &files);
+        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41 }, &scan);
+        let clip = variant.levels.clip();
         let stats: Vec<Option<FrameStats>> = (0..5).map(|i| Some(prepared(FilmType::C41, 10 + i).0.stats(true))).collect();
-        let before = roll_levels(&roll, &stats).unwrap();
-        let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), roll.levels.clip())).collect();
-        for (i, f) in roll.frames.iter_mut().enumerate() {
+        let before = roll_levels(&stats, &variant.skipped(&scan), clip).unwrap();
+        let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
+        for (i, f) in variant.frames.values_mut().enumerate() {
             let i = i as i32;
             f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i });
         }
-        assert_eq!(roll_levels(&roll, &stats).unwrap(), before);
-        let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), roll.levels.clip())).collect();
+        assert_eq!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
+        let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
         assert_eq!(per_frame_after, per_frame_before);
         // Skipping a frame, by contrast, is a legitimate input.
-        roll.frames[0].state = crate::model::FrameState::Skipped;
-        assert_ne!(roll_levels(&roll, &stats).unwrap(), before);
+        variant.frame_mut(&FrameId::for_index(1)).unwrap().state = FrameState::Skipped;
+        assert_ne!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
     }
 
     #[test]
@@ -481,18 +484,18 @@ mod tests {
 
     fn outlier_case(outlier: impl Fn(&mut crate::synth::SplitMix64) -> [f32; 3]) -> OutlierCase {
         let mut stats = ordinary_roll_stats();
-        let files: Vec<String> = (0..13).map(|i| format!("{i}.dng")).collect();
-        let without = roll_levels(&Roll::new("r", FilmType::C41, &files[..12]), &stats).unwrap();
+        let clip = ClipFractions::default();
+        let without = roll_levels(&stats, &[false; 12], clip).unwrap();
         let mut rng = crate::synth::SplitMix64(7);
         let outlier_stats = prep_synthetic((0..300 * 200).map(|_| outlier(&mut rng)).collect()).stats(true);
         let own = frame_levels(&outlier_stats, ClipFractions::default()).unwrap();
         stats.push(Some(outlier_stats));
-        let mut roll = Roll::new("r", FilmType::C41, &files);
-        let plain = roll_levels_detailed(&roll, &stats, None).unwrap().levels;
-        let robust = roll_levels_detailed(&roll, &stats, Some(OutlierRejection::default())).unwrap();
-        assert_eq!(roll_levels(&roll, &stats).unwrap(), robust.levels, "rejection is the default");
-        roll.frames[12].state = crate::model::FrameState::Skipped;
-        assert_eq!(roll_levels(&roll, &stats).unwrap(), without, "skipping the outlier restores the levels exactly");
+        let mut skipped = [false; 13];
+        let plain = roll_levels_detailed(&stats, &skipped, clip, None).unwrap().levels;
+        let robust = roll_levels_detailed(&stats, &skipped, clip, Some(OutlierRejection::default())).unwrap();
+        assert_eq!(roll_levels(&stats, &skipped, clip).unwrap(), robust.levels, "rejection is the default");
+        skipped[12] = true;
+        assert_eq!(roll_levels(&stats, &skipped, clip).unwrap(), without, "skipping the outlier restores the levels exactly");
         OutlierCase { without, plain, robust, own }
     }
 
@@ -531,10 +534,10 @@ mod tests {
     #[test]
     fn rejection_is_a_no_op_on_an_ordinary_roll() {
         let stats = ordinary_roll_stats();
-        let roll = Roll::new("r", FilmType::C41, &(0..12).map(|i| format!("{i}.dng")).collect::<Vec<_>>());
-        let robust = roll_levels_detailed(&roll, &stats, Some(OutlierRejection::default())).unwrap();
+        let (skipped, clip) = ([false; 12], ClipFractions::default());
+        let robust = roll_levels_detailed(&stats, &skipped, clip, Some(OutlierRejection::default())).unwrap();
         assert!(robust.excluded_low.is_empty() && robust.excluded_high.is_empty(), "{robust:?}");
-        assert_eq!(robust.levels, roll_levels_detailed(&roll, &stats, None).unwrap().levels);
+        assert_eq!(robust.levels, roll_levels_detailed(&stats, &skipped, clip, None).unwrap().levels);
     }
 
     /// §12 synthetic test: roll-wide levels barely move when an extreme

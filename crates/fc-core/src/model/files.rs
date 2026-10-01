@@ -1,0 +1,99 @@
+//! The on-disk envelopes (FR-DATA-02, §9.6), each with a `schemaVersion`.
+//! Reading, writing and migrating them is `fc-io`'s job.
+
+use serde::{Deserialize, Serialize};
+
+use super::ids::{ScanId, VariantId};
+use super::library::{RollEntry, ScanEntry};
+use super::roll::RollMeta;
+use super::scan::Scan;
+use super::setup::ScanSetup;
+use super::stock::Stock;
+use super::variant::Variant;
+
+/// Schema version of a scan folder's files, `scan.json` and
+/// `variants/<id>.json`. Version 1 was M0's single `roll.json`.
+pub const SCHEMA_VERSION: u32 = 2;
+
+/// Schema version of `library.json`.
+pub const LIBRARY_SCHEMA_VERSION: u32 = 1;
+
+/// Schema version of the config directory's `stocks.json` and `setups.json`.
+pub const CONFIG_SCHEMA_VERSION: u32 = 1;
+
+/// `<scan>/.filmconv/scan.json`: the scan, and a copy of its roll's
+/// metadata, so the folder describes itself (FR-LIB-12).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanFile {
+    pub schema_version: u32,
+    pub scan: Scan,
+    pub roll: RollMeta,
+}
+
+impl ScanFile {
+    pub fn new(scan: Scan, roll: RollMeta) -> Self {
+        Self { schema_version: SCHEMA_VERSION, scan, roll }
+    }
+}
+
+/// `<scan>/.filmconv/variants/<id>.json`: one variant's full state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VariantFile {
+    pub schema_version: u32,
+    #[serde(flatten)]
+    pub variant: Variant,
+}
+
+impl VariantFile {
+    pub fn new(variant: Variant) -> Self {
+        Self { schema_version: SCHEMA_VERSION, variant }
+    }
+}
+
+/// `library.json` in the app data directory (FR-LIB-02).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryFile {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub rolls: Vec<RollEntry>,
+}
+
+impl LibraryFile {
+    pub fn new(rolls: Vec<RollEntry>) -> Self {
+        Self { schema_version: LIBRARY_SCHEMA_VERSION, rolls }
+    }
+
+    /// The roll a scan belongs to, and the scan's entry.
+    pub fn find_scan(&self, id: &ScanId) -> Option<(&RollEntry, &ScanEntry)> {
+        self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == id).map(|s| (r, s)))
+    }
+
+    /// The variant of a scan that is its roll's pick, if the scan is in the
+    /// library and is the pick's scan (FR-VER-03).
+    pub fn picked_variant(&self, scan: &ScanId) -> Option<&VariantId> {
+        let (roll, _) = self.find_scan(scan)?;
+        roll.pick.as_ref().filter(|p| &p.scan == scan).map(|p| &p.variant)
+    }
+}
+
+/// `stocks.json` in the app config directory: custom stocks, saved for
+/// reuse (FR-LIB-03).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StocksFile {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub stocks: Vec<Stock>,
+}
+
+/// `setups.json` in the app config directory (FR-LENS-02).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupsFile {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub setups: Vec<ScanSetup>,
+}
