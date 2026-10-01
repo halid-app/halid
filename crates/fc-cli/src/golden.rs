@@ -264,7 +264,7 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
             results.push(fail(format!("fixture folder {} is missing", roll_dir.display())));
             continue;
         }
-        let raws = crate::rolldir::list_raw_files(&roll_dir, None)?;
+        let raws = fc_io::folder::list_raw_files(&roll_dir, None)?;
         if raws.iter().any(|p| is_lfs_pointer(p)) {
             results.push(fail("fixtures are Git LFS pointers; run `git lfs install && git lfs pull`".into()));
             continue;
