@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { backend } from '../../backend';
+import { shown } from '../../backend/latency';
 import { fmt } from '../../domain/formats';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useApp } from '../../store/app';
@@ -12,7 +13,9 @@ import { SURROUND_BG } from './surround';
 export function LightTable() {
   const roll = useCurRoll();
   const open = useOpen();
-  const frame = useFrame(useActive().id);
+  const { id, index } = useActive();
+  const frame = useFrame(id);
+  const next = useFrame(open?.frameIds[index + 1]);
   const before = useApp((s) => s.before);
   const surround = useApp((s) => s.surroundEdit);
   const ctl = useApp((s) => s.ctl);
@@ -21,15 +24,21 @@ export function LightTable() {
   const variant = open?.variant.meta.id;
   const picture = useMemo(() => {
     if (!scan || !variant || !frame) return { src: '' };
-    const p = backend().previews.frame(
-      { scan, variant, frame: frame.id, index: frame.index },
-      frame.rev,
-      'detail',
-      before,
-    );
+    const ref = { scan, variant, frame: frame.id, index: frame.index };
+    const previews = backend().previews;
+    // After a change the tile shows first, then the detail render (NFR-PERF-01, -02).
+    const tile = previews.frame(ref, frame.rev, 'tile', before);
+    const detail = previews.frame(ref, frame.rev, 'detail', before);
     // The Tone and Color tabs' controls, faked until they are settings (M2).
-    return { ...p, filter: [p.filter, extraFilter(ctl)].filter(Boolean).join(' ') };
+    return { ...detail, placeholder: tile.src, filter: [detail.filter, extraFilter(ctl)].filter(Boolean).join(' ') };
   }, [scan, variant, frame, before, ctl]);
+  // The next frame's detail, ahead of time.
+  useEffect(() => {
+    if (!scan || !variant || !next) return;
+    const ref = { scan, variant, frame: next.id, index: next.index };
+    const src = backend().previews.frame(ref, next.rev, 'detail', false).src;
+    if (src) new Image().src = src;
+  }, [scan, variant, next]);
   if (!roll || !frame) return null;
   const F = fmt(roll.format);
   const availH = H - 44 - 214 - 40;
@@ -46,6 +55,7 @@ export function LightTable() {
         width={w}
         height={Math.round(w / F.ar)}
         style={{ transform: frameTransform(ctl), outline: 'none' }}
+        onShown={() => shown(frame.id, 'detail')}
       />
     </div>
   );

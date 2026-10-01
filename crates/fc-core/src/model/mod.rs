@@ -34,7 +34,7 @@ pub use scan::{FrameRemap, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
-pub use variant::{Adjust, BaseMode, BaseSettings, FrameEdit, LevelsMode, LevelsSettings, Look, StateCounts, StripState, Variant, VariantMeta};
+pub use variant::{Adjust, BaseMode, BaseSettings, FrameEdit, LevelsMode, LevelsSettings, Look, StateCounts, StripState, Variant, VariantLook, VariantMeta};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

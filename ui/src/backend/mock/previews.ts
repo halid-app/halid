@@ -1,7 +1,7 @@
 // The mock's renders: placeholder photos with a faked look, and generated
 // histograms. They read the frames' settings from the mock disk, as the app's
 // renderer reads them from the engine.
-import type { FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
+import type { FormatInfo, FrameEdit, LabCorrection, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { look, mockPixels, photoUrl, stats, type MockPixels } from '../../mock/preview';
 import type { MockDisk, ScanFolder } from './disk';
@@ -53,20 +53,23 @@ export function mockRenderer(disk: MockDisk, aspects: Aspects) {
 
   const previews: Previews = {
     frame: (ref, _rev, size, before) => picture(ref, before, size === 'detail'),
+    // The mock draws every look on the fly.
     thumb: (ref) => picture(ref, false, false),
-    incoming(path, index) {
-      const sample = disk.sample(path);
-      if (!sample) return { src: '' };
-      const frames = sample.listing.files.length - (sample.listing.flatField ? 1 : 0);
-      const px = pixels.get(sample.pixels.pixels, frames, false)[index - 1];
-      return { src: photoUrl(sample.pixels.photo, index, 1.5), ...look(px.cast, null, false) };
+    // The camera's preview of the negative: the frame at auto, without film type.
+    embedded(ref) {
+      const path = disk.pathOf(ref.scan);
+      const folder = path ? disk.folder(path) : undefined;
+      if (!folder) return { src: '' };
+      const px = pixels.get(folder.pixels.pixels, folder.file.scan.frames.length, false)[ref.index - 1];
+      return px ? { src: photoUrl(folder.pixels.photo, ref.index, 1.5), ...look(px.cast, null, false) } : { src: '' };
     },
   };
 
-  /** What rendering a frame at its current settings finds. */
-  const render = (ref: FrameRef): RenderStats | undefined => {
-    const r = resolve(ref);
-    return r && stats(r.px.seed, r.px.cast, r.edit.lab, r.bw);
+  /** What rendering frame `index` of the scan in `folder` with these steps finds. */
+  const render = (folder: string, index: number, lab: LabCorrection, bw: boolean): RenderStats | undefined => {
+    const f = disk.folder(folder);
+    const px = f && pixels.get(f.pixels.pixels, f.file.scan.frames.length, bw)[index - 1];
+    return px && stats(px.seed, px.cast, lab, bw);
   };
 
   return { previews, render };

@@ -201,6 +201,7 @@ mod tests {
                     name: "default".into(),
                     film_type: FilmType::C41,
                     states: (0..of).map(|i| if i < accepted { FrameState::Accepted } else { FrameState::Auto }).collect(),
+                    looks: Vec::new(),
                 }],
             }),
         };

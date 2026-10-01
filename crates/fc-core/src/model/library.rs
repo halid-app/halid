@@ -1,7 +1,7 @@
 //! The library index (FR-LIB-02, §9.6): every roll, the scans of each with
 //! their last known folders, and each roll's pick.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,7 @@ use super::roll::{Pick, RollMeta};
 use super::scan::Scan;
 use super::variant::{StateCounts, Variant};
 use super::{FilmType, FrameState};
+use crate::lab::LabConfig;
 
 /// A roll in the library. Its metadata here is the working copy: when it
 /// changes while a scan is offline, it is written back to the scan's
@@ -62,6 +63,10 @@ pub struct VariantSummary {
     /// Each frame's state, in frame order: the library and roll page show
     /// them on strips of rolls that aren't open.
     pub states: Vec<FrameState>,
+    /// Each frame's rendered look ([`VariantLook::digest`]), in frame
+    /// order: what names its cached thumbnail, offline too (FR-LIB-11).
+    #[serde(default)]
+    pub looks: Vec<String>,
 }
 
 impl VariantSummary {
@@ -71,8 +76,9 @@ impl VariantSummary {
 }
 
 impl ScanSummary {
-    /// What a scan's files hold now.
-    pub fn of(scan: &Scan, variants: &[Variant]) -> Self {
+    /// What a scan's files hold now. A frame's look depends on the
+    /// preferences and the scan's flat-field too.
+    pub fn of(scan: &Scan, variants: &[Variant], lab_config: &LabConfig, flat: Option<&Path>) -> Self {
         Self {
             scan_date: scan.scan_date,
             scan_setup_id: scan.scan_setup_id.clone(),
@@ -84,6 +90,7 @@ impl ScanSummary {
                     name: v.meta.name.clone(),
                     film_type: v.meta.film_type,
                     states: scan.frame_ids().map(|id| v.frame(id).map_or(FrameState::Auto, |f| f.state)).collect(),
+                    looks: scan.frame_ids().map(|id| v.frame(id).map(|f| v.look().digest(f, lab_config, flat)).unwrap_or_default()).collect(),
                 })
                 .collect(),
         }

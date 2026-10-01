@@ -117,16 +117,17 @@ class MockShell implements Transport {
     }
     for (const e of effects) {
       if (e.type !== 'render') continue;
-      const index = new Map(
-        (this.disk.folder(this.disk.pathOf(e.scan) ?? '')?.file.scan.frames ?? []).map((f) => [f.id, f.index]),
-      );
-      for (const { frame, rev } of e.frames) {
-        const stats = this.renderer.render({ scan: e.scan, variant: e.variant, frame, index: index.get(frame) ?? 0 });
+      const bw = e.look.filmType === 'bw';
+      for (const f of e.frames) {
+        const stats = this.renderer.render(e.source.folder, f.index, f.edit.lab, bw);
         if (stats)
-          this.run({ kind: 'fact', input: { type: 'rendered', scan: e.scan, variant: e.variant, frame, rev, stats } });
+          this.run({
+            kind: 'fact',
+            input: { type: 'rendered', scan: e.scan, variant: e.variant, frame: f.frame, rev: f.rev, stats },
+          });
       }
     }
-    // Analysis (base and roll levels) is the engine's; the mock's frames keep the seed's.
+    // Analysis (base and roll levels) needs the pixels; the mock's frames keep the seed's.
   }
 
   /**

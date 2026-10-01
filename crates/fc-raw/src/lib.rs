@@ -167,6 +167,38 @@ pub fn probe_file(path: &Path) -> Result<RawInfo> {
     Ok(info(&raw, &layout))
 }
 
+/// A RAW file's embedded preview: the camera's own JPEG, 8-bit RGB.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preview {
+    pub width: usize,
+    pub height: usize,
+    pub rgb: Vec<u8>,
+}
+
+/// The embedded preview, at most `max_long_edge` pixels on its long edge
+/// (FR-IMP-03: what shows before a frame is converted). `None` when the
+/// file has none. It is the negative, as the camera saw it.
+pub fn embedded_preview(path: &Path, max_long_edge: u32) -> Result<Option<Preview>> {
+    let p = path.to_path_buf();
+    let decode_error = |message: String| RawError::Decode { path: path.display().to_string(), message };
+    let image = std::panic::catch_unwind(move || -> std::result::Result<Option<image::DynamicImage>, String> {
+        let source = rawler::rawsource::RawSource::new(&p).map_err(|e| e.to_string())?;
+        let decoder = rawler::get_decoder(&source).map_err(|e| e.to_string())?;
+        let params = rawler::decoders::RawDecodeParams::default();
+        match decoder.preview_image(&source, &params).map_err(|e| e.to_string())? {
+            Some(image) => Ok(Some(image)),
+            None => decoder.thumbnail_image(&source, &params).map_err(|e| e.to_string()),
+        }
+    })
+    .map_err(|panic| decode_error(panic_message(panic)))?
+    .map_err(decode_error)?;
+    Ok(image.map(|image| {
+        let small = if image.width().max(image.height()) > max_long_edge { image.thumbnail(max_long_edge, max_long_edge) } else { image };
+        let rgb = small.to_rgb8();
+        Preview { width: rgb.width() as usize, height: rgb.height() as usize, rgb: rgb.into_raw() }
+    }))
+}
+
 fn load(path: &Path) -> Result<RawImage> {
     let p = path.to_path_buf();
     // rawler panics on some malformed or unimplemented inputs; report those

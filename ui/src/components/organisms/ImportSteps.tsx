@@ -234,7 +234,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
 export function ProgressStep({ imp }: { imp: ImportState }) {
   const total = importFrames(imp.listing);
   const done = imp.progress >= total && !!imp.imported;
-  const path = imp.listing?.path ?? '';
+  const scan = imp.imported?.scan;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-baseline gap-3.5">
@@ -245,9 +245,20 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
       </div>
       <ProgressBar value={imp.progress / total} fill="bg-fg" />
       <div className="grid grid-cols-6 gap-1.5 bg-film-base p-2">
-        {Array.from({ length: Math.min(imp.progress, total) }, (_, i) => (
-          <Frame key={i} picture={backend().previews.incoming(path, i + 1)} aspect={1.5} className="w-auto" />
-        ))}
+        {scan &&
+          Array.from({ length: Math.min(imp.progress, total) }, (_, i) => (
+            <Frame
+              key={i}
+              picture={backend().previews.embedded({
+                scan,
+                variant: 'default',
+                frame: `f${String(i + 1).padStart(3, '0')}`,
+                index: i + 1,
+              })}
+              aspect={1.5}
+              className="w-auto"
+            />
+          ))}
         {Array.from({ length: total - imp.progress }, (_, i) => (
           <div key={i} className="aspect-[1.5] border border-dashed border-line-sheet" />
         ))}
