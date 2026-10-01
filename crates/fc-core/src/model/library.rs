@@ -6,11 +6,11 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::date::Date;
-use super::ids::{ScanId, VariantId};
+use super::ids::{FrameId, ScanId, VariantId};
 use super::roll::{Pick, RollMeta};
 use super::scan::Scan;
 use super::variant::{StateCounts, Variant};
-use super::FilmType;
+use super::{FilmType, FrameState};
 
 /// A roll in the library. Its metadata here is the working copy: when it
 /// changes while a scan is offline, it is written back to the scan's
@@ -47,7 +47,8 @@ pub struct ScanEntry {
 pub struct ScanSummary {
     pub scan_date: Option<Date>,
     pub scan_setup_id: Option<String>,
-    pub frame_count: u32,
+    /// The scan's frames, in order.
+    pub frames: Vec<FrameId>,
     pub variants: Vec<VariantSummary>,
 }
 
@@ -58,7 +59,15 @@ pub struct VariantSummary {
     pub id: VariantId,
     pub name: String,
     pub film_type: FilmType,
-    pub counts: StateCounts,
+    /// Each frame's state, in frame order: the library and roll page show
+    /// them on strips of rolls that aren't open.
+    pub states: Vec<FrameState>,
+}
+
+impl VariantSummary {
+    pub fn counts(&self) -> StateCounts {
+        StateCounts::of(self.states.iter().copied())
+    }
 }
 
 impl ScanSummary {
@@ -67,10 +76,15 @@ impl ScanSummary {
         Self {
             scan_date: scan.scan_date,
             scan_setup_id: scan.scan_setup_id.clone(),
-            frame_count: scan.frames.len() as u32,
+            frames: scan.frame_ids().cloned().collect(),
             variants: variants
                 .iter()
-                .map(|v| VariantSummary { id: v.meta.id.clone(), name: v.meta.name.clone(), film_type: v.meta.film_type, counts: v.counts() })
+                .map(|v| VariantSummary {
+                    id: v.meta.id.clone(),
+                    name: v.meta.name.clone(),
+                    film_type: v.meta.film_type,
+                    states: scan.frame_ids().map(|id| v.frame(id).map_or(FrameState::Auto, |f| f.state)).collect(),
+                })
                 .collect(),
         }
     }

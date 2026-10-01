@@ -90,9 +90,90 @@ impl<'de> Deserialize<'de> for Date {
     }
 }
 
+/// A local date and time to the second, as cameras record capture times
+/// (EXIF `DateTimeOriginal` has no time zone). Stored as
+/// `YYYY-MM-DDTHH:MM:SS`; orders chronologically.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "string", rename = "IsoDateTime"))]
+pub struct DateTime {
+    date: Date,
+    hour: u8,
+    minute: u8,
+    second: u8,
+}
+
+impl DateTime {
+    /// `None` unless the time is a real one (seconds 0–59).
+    pub fn new(date: Date, hour: u8, minute: u8, second: u8) -> Option<Self> {
+        (hour < 24 && minute < 60 && second < 60).then_some(Self { date, hour, minute, second })
+    }
+
+    pub fn date(self) -> Date {
+        self.date
+    }
+
+    pub fn hour(self) -> u8 {
+        self.hour
+    }
+
+    pub fn minute(self) -> u8 {
+        self.minute
+    }
+
+    pub fn second(self) -> u8 {
+        self.second
+    }
+}
+
+impl fmt::Display for DateTime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}T{:02}:{:02}:{:02}", self.date, self.hour, self.minute, self.second)
+    }
+}
+
+impl FromStr for DateTime {
+    type Err = DateError;
+
+    fn from_str(s: &str) -> Result<Self, DateError> {
+        let err = || DateError(s.to_owned());
+        let (date, time) = s.split_once('T').ok_or_else(err)?;
+        let t = time.as_bytes();
+        if t.len() != 8 || t[2] != b':' || t[5] != b':' {
+            return Err(err());
+        }
+        let num = |r: std::ops::Range<usize>| time.get(r).filter(|x| x.bytes().all(|c| c.is_ascii_digit())).and_then(|x| x.parse::<u8>().ok());
+        let (hour, minute, second) = (num(0..2).ok_or_else(err)?, num(3..5).ok_or_else(err)?, num(6..8).ok_or_else(err)?);
+        DateTime::new(date.parse().map_err(|_| err())?, hour, minute, second).ok_or_else(err)
+    }
+}
+
+impl Serialize for DateTime {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for DateTime {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        s.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_and_prints_date_times() {
+        let t: DateTime = "2026-09-22T14:02:31".parse().unwrap();
+        assert_eq!((t.date().to_string(), t.hour(), t.minute(), t.second()), ("2026-09-22".to_owned(), 14, 2, 31));
+        assert_eq!(serde_json::to_string(&t).unwrap(), "\"2026-09-22T14:02:31\"");
+        assert!(t < "2026-09-22T15:40:00".parse().unwrap());
+        for bad in ["2026-09-22", "2026-09-22T24:00:00", "2026-09-22T14:60:00", "2026-09-22T14:02", "2026-02-30T10:00:00", "2026-09-22 14:02:31"] {
+            assert!(bad.parse::<DateTime>().is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn parses_and_prints_iso_dates() {
