@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! 1. decode each frame at proxy resolution; flat-field it
-//! 2. sample its film base (uncropped); keep a ~1024 px image (the tile proxy)
+//! 2. sample its film base (outside its crop) at the detail proxy's size; keep
+//!    a ~1024 px image (the tile proxy)
 //! 3. the roll's base: the median of the samples of the frames not skipped
 //! 4. stages 3–5 on the small images → each frame's statistics → roll levels
 //! ```
@@ -106,7 +107,14 @@ pub struct FrameAnalysis {
 /// Analyse a frame decoded at proxy resolution. `geometry` decides where
 /// the base is sampled: outside a crop, when there is one.
 pub fn analyse_frame(proxy: &LinearFrame, meta: FrameMeta, geometry: &Geometry) -> FrameAnalysis {
-    FrameAnalysis { meta, small: tile(proxy), base_sample: proxy.sample_base(geometry, AutoBaseOptions::default()) }
+    FrameAnalysis { meta, small: tile(proxy), base_sample: base_sample(&proxy.downsample(DETAIL_LONG_EDGE), geometry) }
+}
+
+/// A frame's film base sample (FR-CONV-02), from its detail-size image: the
+/// size an edited frame's base is sampled at, ample for the rebate, and a
+/// quarter of the work of the whole proxy (#16).
+pub fn base_sample(detail: &LinearFrame, geometry: &Geometry) -> Option<[f32; 3]> {
+    detail.sample_base(geometry, AutoBaseOptions::default())
 }
 
 /// The tile proxy of a frame decoded at proxy resolution, its samples
