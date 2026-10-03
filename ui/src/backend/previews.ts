@@ -1,13 +1,19 @@
 // How frames are drawn. The app serves converted previews through fc://
 // (SPEC §9.4); the mock draws placeholder photos with a CSS look that fakes
 // the corrections. Components only see a `Picture`.
-import type { FrameId, ScanId, VariantId } from './contract.gen';
+import type { Crop, FrameId, ScanId, VariantId } from './contract.gen';
 
 /** An image, and in the mock the CSS filter and multiply tint that fake its look. */
 export interface Picture {
   src: string;
   filter?: string;
   tint?: string;
+  /**
+   * The mock's capture views: `src` drawn at `inset` (normalised) over this
+   * image of the capture round it.
+   */
+  backdrop?: string;
+  inset?: Crop;
   /** Shown until `src` has loaded, or if it can't (the frame's embedded preview, FR-IMP-03). */
   placeholder?: string;
 }

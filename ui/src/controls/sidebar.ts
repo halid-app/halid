@@ -1,11 +1,11 @@
 // Edit's sidebar tabs as rows (SPEC §10.2, the v6 handoff): what each tab
 // holds, from the active frame, its variant and the view. Lab is drawn by
 // its own component (the steps); every other tab is rows.
-import type { Control, FrameView, Op, VariantView } from '../backend/contract.gen';
+import type { Control, CornerOrigin, FrameView, Op, VariantView } from '../backend/contract.gen';
 import { baseText, levelsText } from '../domain/density';
 import type { DetailTab } from '../domain/types';
 import { keyLabel, keysText } from '../keys/describe';
-import type { Sampling } from '../store/app';
+import type { EditMode, ModeKind } from '../store/mode';
 import { settingControl, viewToggle, type Overrides, type Specs } from './model';
 import { controlRow, diffText, changedIn, group, note, type Row } from './rows';
 
@@ -18,7 +18,7 @@ export interface SidebarInput {
   frames: number;
   clipping: boolean;
   fineTune: boolean;
-  sampling: Sampling | null;
+  mode: EditMode | null;
 }
 
 /** What the rows do. */
@@ -26,12 +26,22 @@ export interface SidebarActions {
   control(control: Control, op: Op, drag?: boolean): void;
   setClipping(on: boolean): void;
   setFineTune(on: boolean): void;
-  startSampling(kind: Sampling['kind']): void;
-  cancelSampling(): void;
+  startMode(kind: ModeKind): void;
+  cancelMode(): void;
+  detectAgain(): void;
+  resetCrop(): void;
   openExport(): void;
 }
 
 const allFrames = (n: number) => `APPLIES TO ALL ${n} FRAMES`;
+
+/** Where the frame's corners came from (FR-GEO-01). */
+const CORNERS = {
+  detected: 'DETECTED',
+  unsure: 'DETECTED · CHECK CROP',
+  placed: 'PLACED by hand',
+  none: 'NONE · the whole capture',
+} as const satisfies Record<CornerOrigin | 'none', string>;
 
 function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[] {
   const { specs, frame, variant } = input;
@@ -53,15 +63,15 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
     case 'Base': {
       const { base } = variant;
       const manual = base.mode === 'manual';
-      const sampling = input.sampling?.kind === 'base';
+      const sampling = input.mode?.kind === 'base';
       const shown = sampling || manual ? 'manual' : 'auto';
       const spec = specs.baseMode;
       // Manual with nothing sampled yet starts the eyedropper; the backend
       // is told once there is a sample.
       const baseMode = (op: Op) => {
         const to = op.type === 'set' ? op.value : op.type === 'reset' ? 'auto' : shown === 'auto' ? 'manual' : 'auto';
-        if (to === 'manual' && !manual && base.frame == null) return act.startSampling('base');
-        if (sampling) act.cancelSampling();
+        if (to === 'manual' && !manual && base.frame == null) return act.startMode('base');
+        if (sampling) act.cancelMode();
         act.control('baseMode', op);
       };
       return [
@@ -72,7 +82,7 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
               note(
                 'sampling',
                 '',
-                `Sampling — click or drag on the unexposed film edge, then press ${keyLabel('sampling.apply')} to use it. ${keyLabel('sampling.cancel')} or another tab cancels.`,
+                `Sampling — click or drag on the unexposed film edge, then press ${keyLabel('mode.apply')} to use it. ${keyLabel('mode.cancel')} or another tab cancels.`,
                 'soft',
                 true,
               ),
@@ -92,7 +102,7 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
               {
                 type: 'buttons' as const,
                 key: 'resample',
-                buttons: [{ id: 'sampleAgain', label: 'Sample again…', run: () => act.startSampling('base') }],
+                buttons: [{ id: 'sampleAgain', label: 'Sample again…', run: () => act.startMode('base') }],
               },
             ]
           : []),
@@ -158,15 +168,34 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
       ];
     }
 
-    case 'Frame':
+    case 'Frame': {
+      const origin = frame.edit.geometry.corners?.origin;
       return [
         group('THIS FRAME ONLY'),
+        note('corners', 'Frame corners', CORNERS[origin ?? 'none'], origin === 'unsure' ? 'fg' : 'secondary'),
+        {
+          type: 'buttons',
+          key: 'corners-actions',
+          buttons: [
+            { id: 'editCorners', label: 'Edit corners…', run: () => act.startMode('corners') },
+            { id: 'detectAgain', label: 'Detect frame again', run: act.detectAgain },
+          ],
+        },
         ...setting('perspective'),
         ...setting('orientation'),
         ...setting('straighten'),
         ...setting('rotate', { keys: keysText(['edit.rotateLeft', 'edit.rotateRight']) }),
         ...setting('flip', { keys: keyLabel('edit.flip') }),
+        {
+          type: 'buttons',
+          key: 'crop-actions',
+          buttons: [
+            { id: 'editCrop', label: 'Edit crop', keys: keyLabel('edit.crop'), run: () => act.startMode('crop') },
+            { id: 'resetCrop', label: 'Reset to detected frame', run: act.resetCrop },
+          ],
+        },
       ];
+    }
 
     case 'Export':
       return [

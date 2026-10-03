@@ -17,12 +17,18 @@ export const JUMPS = [
   ['11', 'Offline roll'],
   ['12', 'Empty library'],
   ['13', 'B&W roll · HP5'],
+  ['14', 'Edit · Frame tab at defaults'],
   ['16', 'Edit · Lab with saturation'],
   ['17', 'Edit · Levels, locked frame'],
   ['18', 'Edit · Lab on B&W'],
   ['19', 'Edit · slider focused'],
+  ['20', 'Crop mode'],
+  ['21', 'Frame corners'],
   ['22', 'Base eyedropper'],
   ['23', 'Neutral picker'],
+  ['29', 'CHECK CROP in the Overview'],
+  ['30', 'CHECK CROP in Edit'],
+  ['31', 'Import · frame detection'],
   ['41', 'Preferences'],
 ];
 
@@ -62,6 +68,8 @@ const thenClick =
   };
 
 const HP5_FRAME_5 = ['KeyJ', 'KeyJ', 'KeyJ', 'KeyO', 'KeyL', 'KeyL', 'KeyL', 'KeyL'];
+/** CineStill 22, the frame detection was unsure of, in Review. */
+const CINESTILL_22 = ['KeyO', ...Array(6).fill('ArrowRight')];
 
 // Library order (shot date, newest first): CineStill, Portra, Harbour, HP5, Tri-X.
 const APP = {
@@ -95,10 +103,20 @@ const APP = {
     ...['Tab', 'Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab'],
     ...['ArrowUp', 'ArrowUp', 'ArrowUp', 'Escape'],
   ),
+  14: keys('KeyO', 'KeyZ', 'Digit4'),
   18: keys(...HP5_FRAME_5, 'KeyZ'),
   19: keys('KeyO', 'KeyZ', 'Digit4', 'Tab', 'Tab', 'Tab'), // Straighten
-  22: keys('KeyO', 'KeyZ', 'Digit2', 'Tab', 'ArrowUp', 'Shift+ArrowDown'), // Manual: onto the rebate
+  20: keys('KeyO', 'KeyZ', 'KeyC'),
+  21: thenClick('Edit corners…', ...CINESTILL_22, 'KeyZ', 'Digit4'),
+  22: keys('KeyO', 'KeyZ', 'Digit2', 'Tab', 'ArrowUp'), // Manual: starts on the rebate
   23: thenClick('Pick neutral…', 'KeyO', 'KeyZ'),
+  29: keys(...CINESTILL_22),
+  30: keys(...CINESTILL_22, 'KeyZ', 'Digit4'),
+  // An import under way: the mock reads a frame every 110 ms.
+  31: async (page) => {
+    await keys('Control+KeyI', 'Enter', 'Enter', 'Enter', 'Enter', 'Enter')(page);
+    await page.waitForTimeout(400);
+  },
   41: keys('Control+Comma'),
 };
 

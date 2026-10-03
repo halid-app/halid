@@ -1,11 +1,11 @@
 import { memo, useMemo } from 'react';
 import type { FilmType, FrameId } from '../../backend/contract.gen';
 import { assess, histogramData } from '../../domain/exposure';
-import { STATE_LABELS } from '../../domain/states';
+import { checkCrop, STATE_LABELS } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
 import { useFrame } from '../../store/hooks';
-import { MeterMark, StateBadge } from '../atoms';
+import { CheckCropNote, MeterMark, StateBadge } from '../atoms';
 
 interface FrameCaptionProps {
   id: FrameId;
@@ -37,7 +37,10 @@ const FrameCaption = memo(function FrameCaption({
   const verdict = useMemo(() => (stats ? assess(histogramData(stats)) : null), [stats]);
   if (!frame) return null;
   const corrections = correctionsText(film, frame.steps);
-  const title = [`Frame ${frame.index}`, STATE_LABELS[frame.edit.state], verdict?.text].filter(Boolean).join(' · ');
+  const check = checkCrop(frame.edit);
+  const title = [`Frame ${frame.index}`, STATE_LABELS[frame.edit.state], check && 'CHECK CROP', verdict?.text]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <div
       data-component="FrameCaption"
@@ -50,6 +53,7 @@ const FrameCaption = memo(function FrameCaption({
       style={{ width }}
     >
       <StateBadge state={frame.edit.state} />
+      {check && <CheckCropNote />}
       {layout === 'focus' && (
         // The corrections are the first to be cut off when space is tight.
         <span

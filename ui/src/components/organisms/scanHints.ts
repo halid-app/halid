@@ -1,16 +1,17 @@
 import type { LabControl } from '../../backend/contract.gen';
 import { correctionCommand } from '../../commands/frame';
-import { MOVES, resizes } from '../../commands/sampling';
+import { MOVES, resizes } from '../../commands/mode';
 import { STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
 import { screenScopes } from '../../keys/scopes';
-import type { Sampling } from '../../store/app';
+import type { ModeKind } from '../../store/mode';
 import { preferences } from '../../store/data';
 
 /** A group's correction commands in pairs, + then −, as the block lays them out. */
-const pairs = (group: readonly LabControl[]) => group.flatMap((k) => [correctionCommand(k, 1), correctionCommand(k, -1)]);
+const pairs = (group: readonly LabControl[]) =>
+  group.flatMap((k) => [correctionCommand(k, 1), correctionCommand(k, -1)]);
 
 // Accept, Prev, Skip and Auto are the frame panel's buttons in Edit.
 const edit = (): HintSpec[] => [
@@ -20,6 +21,7 @@ const edit = (): HintSpec[] => [
   act('frame.accept', 'accept'),
   act('frame.toggleAccept', 'toggle accept'),
   act('edit.focusControls', 'controls'),
+  act('edit.crop', 'crop'),
   { keys: ['edit.rotateLeft', 'edit.rotateRight'], label: 'rotate', run: 'edit.rotateRight' },
   act('edit.flip', 'flip'),
   act('edit.toggleClipping', 'clipping'),
@@ -29,21 +31,52 @@ const edit = (): HintSpec[] => [
   act('shortcuts.toggle', 'keys'),
 ];
 
-/** An open sampler's keys, in the hint line under it. */
-const sampling = (kind: Sampling['kind']): HintSpec[] => [
-  { keys: MOVES, label: 'move' },
-  { keys: resizes(true), label: 'grow' },
-  { keys: resizes(false), label: 'shrink' },
-  { modifier: 'Shift', label: '×10' },
-  ...(kind === 'base'
-    ? [
-        act('sampling.negative', 'negative / converted'),
-        { keys: ['sampling.zoomIn', 'sampling.zoomOut'], label: 'zoom', run: 'sampling.zoomIn' } satisfies HintSpec,
-        act('sampling.apply', 'use as film base'),
-      ]
-    : [act('sampling.apply', 'apply')]),
-  act('sampling.cancel', 'cancel'),
-];
+/** An open mode's keys, in the hint line under it. */
+const mode = (kind: ModeKind): HintSpec[] => {
+  const shift: HintSpec = { modifier: 'Shift', label: '×10' };
+  const apply = (label: string) => act('mode.apply', label);
+  const cancel = act('mode.cancel', 'cancel');
+  switch (kind) {
+    case 'crop':
+      return [
+        { keys: MOVES, label: 'move box' },
+        { keys: resizes(true), label: 'push edge out' },
+        { keys: resizes(false), label: 'pull edge in' },
+        shift,
+        { keys: ['mode.straighten'], label: 'straighten' },
+        act('mode.orientation', 'landscape / portrait'),
+        act('mode.reset', 'reset to detected'),
+        apply('apply'),
+        cancel,
+      ];
+    case 'corners':
+      return [
+        { keys: ['mode.nextCorner', 'mode.previousCorner'], label: 'next / previous corner' },
+        { keys: MOVES, label: 'move corner' },
+        shift,
+        act('mode.negative', 'negative / converted'),
+        act('mode.reset', 'detected corners'),
+        apply('apply'),
+        cancel,
+      ];
+    case 'base':
+    case 'neutral':
+      return [
+        { keys: MOVES, label: 'move' },
+        { keys: resizes(true), label: 'grow' },
+        { keys: resizes(false), label: 'shrink' },
+        shift,
+        ...(kind === 'base'
+          ? [
+              act('mode.negative', 'negative / converted'),
+              { keys: ['mode.zoomIn', 'mode.zoomOut'], label: 'zoom', run: 'mode.zoomIn' } satisfies HintSpec,
+              apply('use as film base'),
+            ]
+          : [apply('apply')]),
+        cancel,
+      ];
+  }
+};
 
 const review = (mode: ReviewMode): HintSpec[] => [
   { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
@@ -61,9 +94,9 @@ const review = (mode: ReviewMode): HintSpec[] => [
 ];
 
 /** The clickable key-hint line under Review and Edit: it doubles as the toolbar. */
-export const scanHints = (detail: boolean, reviewMode: ReviewMode, open: Sampling | null = null): KeyHint[] =>
+export const scanHints = (detail: boolean, reviewMode: ReviewMode, open: ModeKind | null = null): KeyHint[] =>
   open && detail
-    ? resolveHints(sampling(open.kind), ['sampling'])
+    ? resolveHints(mode(open), ['mode'])
     : detail
       ? resolveHints(edit(), screenScopes('detail'))
       : resolveHints(review(reviewMode), screenScopes('scan'));

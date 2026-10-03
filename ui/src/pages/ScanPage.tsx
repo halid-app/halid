@@ -13,15 +13,15 @@ import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 
-/** Edit's key-hint line, across the whole window: the sampler's keys while one is open. */
+/** Edit's key-hint line, across the whole window: a mode's keys while one is open. */
 function EditHints() {
-  const sampling = useApp((s) => s.sampling);
+  const mode = useApp((s) => s.mode?.kind ?? null);
   // The hints follow the step convention and the Shift multiplier.
   useData((d) => d.preferences);
   return (
     <KeyHintLine
       buttons
-      hints={scanHints(true, 'grid', sampling)}
+      hints={scanHints(true, 'grid', mode)}
       className="scrollbar-none gap-1.5 overflow-x-auto px-[18px]"
     />
   );
