@@ -319,4 +319,15 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Esc'], 'Cancel'],
     ],
   },
+  {
+    t: 'ROLL PAGE',
+    rows: [
+      [['N'], 'New variant from auto'],
+      [['Ctrl', '⇧', 'D'], 'Duplicate the variant'],
+      [['R'], 'Rename the variant (also F2)'],
+      [['U'], 'Change the scan’s setup'],
+      [['⇧', '⌫'], 'Remove the scan from the library'],
+      [['⌫'], 'Delete the variant'],
+    ],
+  },
 ];

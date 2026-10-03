@@ -1,6 +1,6 @@
 export { CommandPalette } from './CommandPalette';
 export { DetailControls } from './DetailControls';
-export { ConfirmSetupDialog, DeleteVariantDialog, ExportDialog, RemoveDialog } from './Dialogs';
+export { ConfirmSetupDialog, DeleteVariantDialog, ExportDialog, RemoveDialog, RemoveScanDialog } from './Dialogs';
 export { SetupLibrary } from './SetupLibrary';
 export { EditSidebar } from './EditSidebar';
 export { EmptyLibrary } from './EmptyLibrary';

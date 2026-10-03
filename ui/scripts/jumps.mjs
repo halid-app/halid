@@ -18,6 +18,7 @@ export const JUMPS = [
   ['12', 'Empty library'],
   ['13', 'B&W roll · HP5'],
   ['14', 'Edit · Frame tab at defaults'],
+  ['15', 'Roll page, conversion settings'],
   ['16', 'Edit · Lab with saturation'],
   ['17', 'Edit · Levels, locked frame'],
   ['18', 'Edit · Lab on B&W'],
@@ -37,6 +38,8 @@ export const JUMPS = [
   ['40', 'Setup, new flat with problems'],
   ['30', 'CHECK CROP in Edit'],
   ['31', 'Import · frame detection'],
+  ['32', 'Roll page, rename variant'],
+  ['33', 'Roll page, remove a scan'],
   ['41', 'Preferences'],
 ];
 
@@ -136,6 +139,9 @@ const APP = {
   },
   27: keys(...CINESTILL_22, 'KeyZ', 'Digit3', 'KeyP'),
   29: keys(...CINESTILL_22),
+  15: keys('Enter'), // CineStill's roll page
+  32: keys('KeyJ', 'Enter', 'KeyJ', 'KeyR'), // Portra · Scan 2 · warm
+  33: keys('KeyJ', 'Enter', 'KeyJ', 'KeyJ', 'Shift+Backspace'), // Portra · Scan 1
   // Portra's roll page: Scan 2, changed to the old light box.
   34: keys('KeyJ', 'Enter', 'KeyU', 'ArrowDown', 'ArrowDown', 'Enter'),
   35: keys('KeyJ', 'Enter'),

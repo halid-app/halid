@@ -8,6 +8,8 @@ import type { AppState } from '../store/app';
 export const SCOPES = [
   // From focus: components mark regions with data-key-scope.
   'controlField',
+  // The roll page's inline rename: its own ↵ and Esc, inside the text field's.
+  'rename',
   'textInput',
   'controls',
   'button',
@@ -23,6 +25,7 @@ export const SCOPES = [
   'dialog.delVar',
   'dialog.keys',
   'dialog.prefs',
+  'dialog.removeScan',
   'dialog.setups',
   'dialog.confirmSetup',
   'mode',

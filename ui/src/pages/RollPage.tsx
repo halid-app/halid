@@ -35,8 +35,12 @@ const SCANS: HintSpec[] = [
   act('roll.openVariant', 'open'),
   act('roll.setPick', 'set as pick'),
   act('roll.editFields', 'edit roll'),
-  act('roll.newVariant', 'new variant'),
+  act('roll.newVariantFromAuto', 'new from auto'),
+  act('roll.newVariant', 'duplicate'),
+  // R; F2 too, as the shortcut sheet says.
+  { keys: ['roll.rename'], family: 'letter', label: 'rename', run: 'roll.rename' },
   act('roll.changeSetup', 'change setup'),
+  act('roll.removeScan', 'remove scan'),
   act('roll.deleteVariant', 'delete variant'),
   act('roll.newScan', 'new scan'),
   act('export.open', 'export'),

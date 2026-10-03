@@ -34,6 +34,13 @@ export const rollCommands = defineCommands({
     run: () => onRollPage(() => void s().newVariant('auto')),
   },
   'roll.deleteVariant': { title: 'Delete variant…', run: () => onRollPage(() => s().askDelVar()) },
+  'roll.rename': { title: 'Rename the variant', run: () => onRollPage(() => s().startRename()) },
+  'rename.commit': { title: 'Save the name', run: () => void s().commitRename() },
+  'rename.cancel': { title: 'Keep the old name', run: () => s().cancelRename() },
+  'roll.removeScan': { title: 'Remove the scan from the library…', run: () => onRollPage(() => s().askRemoveScan()) },
+  'removeScan.confirm': { title: 'Remove from library', run: () => void s().removeScan() },
+  // Review and Edit: a copy of the variant on show, to work on.
+  'variant.duplicateOpen': { title: 'Duplicate variant', run: () => void s().duplicateOpen() },
   'roll.editFields': { title: 'Edit roll fields', run: () => void focusById(IDS.rollName) },
   'roll.newScan': { title: 'New scan of this roll…', run: () => s().goImport('existing', s().rollId ?? undefined) },
   'roll.edit': {

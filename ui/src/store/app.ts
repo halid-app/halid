@@ -10,6 +10,7 @@ import type {
   Action,
   Command,
   Control,
+  VariantView,
   Filters,
   FolderListing,
   Format,
@@ -51,7 +52,16 @@ import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './pers
 import { setupActions, type SetupActions, type SetupState } from './setups';
 import { zoomActions, type ZoomActions } from './zoom';
 
-export type Overlay = 'keys' | 'export' | 'remove' | 'delVar' | 'prefs' | 'setups' | 'confirmSetup' | null;
+export type Overlay =
+  | 'keys'
+  | 'export'
+  | 'remove'
+  | 'removeScan'
+  | 'delVar'
+  | 'prefs'
+  | 'setups'
+  | 'confirmSetup'
+  | null;
 export type DateTarget = 'roll' | 'imp';
 export type DateField = 'from' | 'to';
 
@@ -148,6 +158,10 @@ export interface AppState extends SetupState {
 
   /** The roll page's selected scan and variant. */
   rowSel: VariantRef | null;
+  /** The selected variant's own settings: the roll page's Conversion section (FR-LIB-13). */
+  rollVariant: VariantView | null;
+  /** A variant being renamed on the roll page, and the name so far. */
+  renaming: (VariantRef & { text: string }) | null;
   /** The roll page's Single day / Range switch, until the dates say. */
   shotMode: 'single' | 'range' | null;
   formFocus: boolean;
@@ -232,8 +246,22 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions {
   moveRow(delta: number): void;
   setPick(): Promise<void>;
   newVariant(from: 'duplicate' | 'auto'): Promise<void>;
+  /** Review and Edit's Ctrl ⇧ D: a copy of the variant on show, which is shown then. */
+  duplicateOpen(): Promise<void>;
   askDelVar(): void;
   delVar(): Promise<void>;
+  /** The selected variant's settings, read again: when the selection changes. */
+  loadRollVariant(): Promise<void>;
+  /** One of the selected variant's own settings, changed from the roll page. */
+  rollControl(control: Control, op: Op): Promise<void>;
+  /** Rename the selected variant in place (R, F2). */
+  startRename(): void;
+  setRenameText(text: string): void;
+  commitRename(): Promise<void>;
+  cancelRename(): void;
+  /** Remove the selected scan from the library (⇧⌫): asks first. */
+  askRemoveScan(): void;
+  removeScan(): Promise<void>;
   openSelVariant(): void;
   removeCur(): Promise<void>;
   setFormFocus(on: boolean): void;
@@ -445,6 +473,8 @@ export const initialState = (): AppState => ({
   setupLib: null,
   pendingSetup: null,
   rowSel: null,
+  rollVariant: null,
+  renaming: null,
   shotMode: null,
   formFocus: false,
   stock: { open: false, q: '', hi: 0, target: 'roll', custom: null },
@@ -589,6 +619,12 @@ export const useApp = create<Store>()((set, get) => {
       if (scan && variant) await get().openVariant(id, { scan: scan.id, variant: variant.id }, frame);
     },
     async openVariant(id, ref, frame) {
+      // Frames are matched across a roll's scans and variants by number
+      // (FR-VER-04): switching from the roll's open one to another keeps the
+      // frame, even by way of the roll page.
+      const was = openRef();
+      const switching = !!was && !same(was, ref) && !!data().rolls[id]?.scans.some((e) => e.id === was.scan);
+      frame ??= switching ? get().active : undefined;
       const reply = await send(
         { type: 'openScan', scan: ref.scan, variant: ref.variant },
         { offline: OFFLINE.review, notLoaded: OFFLINE.review },
@@ -926,10 +962,30 @@ export const useApp = create<Store>()((set, get) => {
         name: null,
       });
       if (reply?.type !== 'variantCreated') return;
+      const source = variantOf(rollScans(), sel).variant;
       const ref = { scan: sel.scan, variant: reply.variant };
       set({ rowSel: ref });
       const { scan, variant } = variantOf(rollScans(), ref);
-      s.toast(`Added “${variant?.name}” to ${scan?.name}`);
+      s.toast(
+        from === 'duplicate'
+          ? `Duplicated “${source?.name}” as “${variant?.name}”`
+          : `Added “${variant?.name}” to ${scan?.name}`,
+      );
+    },
+    async duplicateOpen() {
+      const s = get();
+      const open = data().open;
+      if (!open || !s.rollId) return;
+      const reply = await send({
+        type: 'createVariant',
+        scan: open.scan.id,
+        from: { type: 'duplicate', variant: open.variant.meta.id },
+        name: null,
+      });
+      if (reply?.type !== 'variantCreated') return;
+      const source = open.variant.meta.name;
+      await s.openVariant(s.rollId, { scan: open.scan.id, variant: reply.variant });
+      s.toast(`Duplicated “${source}” as “${data().open?.variant.meta.name}” — now working on the copy`);
     },
     askDelVar() {
       const s = get();
@@ -956,6 +1012,69 @@ export const useApp = create<Store>()((set, get) => {
     openSelVariant() {
       const s = get();
       if (s.rollId && s.rowSel) void s.openVariant(s.rollId, s.rowSel);
+    },
+    async loadRollVariant() {
+      const sel = get().rowSel;
+      // An offline scan has nothing to show.
+      const reply = sel ? await send({ type: 'getVariant', ...sel }, { offline: null, notLoaded: null, notFound: null }) : null;
+      if (same(get().rowSel, sel)) set({ rollVariant: reply?.type === 'variant' ? reply.variant : null });
+    },
+    async rollControl(control, op) {
+      const sel = get().rowSel;
+      if (!sel) return;
+      const reply = await send({ type: 'variantControl', ...sel, control, op });
+      if (reply?.type === 'variant' && same(get().rowSel, sel)) set({ rollVariant: reply.variant });
+    },
+    startRename() {
+      const s = get();
+      const { variant } = variantOf(rollScans(), s.rowSel);
+      if (!s.rowSel || !variant) return;
+      set({ renaming: { ...s.rowSel, text: variant.name } });
+      // The name, ready to be typed over.
+      setTimeout(() => {
+        const el = document.getElementById(IDS.renameInput);
+        if (el instanceof HTMLInputElement) {
+          el.focus();
+          el.select();
+        }
+      }, 0);
+    },
+    setRenameText(text) {
+      const r = get().renaming;
+      if (r) set({ renaming: { ...r, text } });
+    },
+    async commitRename() {
+      const r = get().renaming;
+      if (!r) return;
+      set({ renaming: null });
+      const old = variantOf(rollScans(), r).variant?.name;
+      const name = r.text.trim();
+      // An empty or unchanged name changes nothing.
+      if (!name || name === old) return;
+      if (await send({ type: 'renameVariant', scan: r.scan, variant: r.variant, name }))
+        get().toast(`Renamed “${old}” to “${name}”`);
+    },
+    cancelRename() {
+      set({ renaming: null });
+    },
+    askRemoveScan() {
+      const s = get();
+      const r = curRoll(s);
+      if (!r || !s.rowSel) return;
+      // A roll's only scan: removing it removes the roll, which asks as such.
+      set({ overlay: r.scans.length > 1 ? 'removeScan' : 'remove' });
+    },
+    async removeScan() {
+      const s = get();
+      const scans = rollScans();
+      const at = scans.findIndex((x) => x.id === s.rowSel?.scan);
+      const scan = scans[at];
+      if (!scan) return;
+      if (!(await send({ type: 'removeFromLibrary', target: { type: 'scan', scan: scan.id } }))) return;
+      const left = rollScans();
+      const next = left[Math.min(at, left.length - 1)];
+      set({ overlay: null, rowSel: next?.variants[0] ? { scan: next.id, variant: next.variants[0].id } : null });
+      s.toast(`Removed ${scan.name} from the library — its files are untouched`);
     },
     async removeCur() {
       const r = curRoll(get());
