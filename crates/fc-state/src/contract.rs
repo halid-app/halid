@@ -376,7 +376,7 @@ pub enum CommandError {
     /// No scan is open.
     #[error("no scan is open")]
     NoOpenScan,
-    /// C, M and Y do nothing on B&W (FR-LAB-13).
+    /// C, M, Y and S do nothing on B&W (FR-LAB-13).
     #[error("{control:?} is inactive on B&W")]
     Inactive { control: LabControl },
     /// A scan keeps at least one variant.

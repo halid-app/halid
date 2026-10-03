@@ -1,4 +1,5 @@
-//! Lab-mode step corrections (FR-LAB-03/04/05/13, §5.2, §8 stage 6).
+//! Lab-mode step corrections (FR-LAB-03/04/05/13, §5.2): D, C, M and Y in
+//! stage 6, K in stage 8, S in stage 9 (§8).
 
 use serde::{Deserialize, Serialize};
 
@@ -19,7 +20,7 @@ pub struct LabCorrection {
     pub s: i32,
 }
 
-/// One of the five Lab-mode controls.
+/// One of the six Lab-mode controls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
@@ -29,12 +30,13 @@ pub enum LabControl {
     M,
     Y,
     K,
+    S,
 }
 
 impl LabControl {
-    pub const ALL: [LabControl; 5] = [LabControl::D, LabControl::C, LabControl::M, LabControl::Y, LabControl::K];
+    pub const ALL: [LabControl; 6] = [LabControl::D, LabControl::C, LabControl::M, LabControl::Y, LabControl::K, LabControl::S];
 
-    /// Allowed range, §5.2: ±40 for D/C/M/Y, ±10 for K.
+    /// Allowed range, §5.2: ±40 for D/C/M/Y and S, ±10 for K.
     pub fn limit(self) -> i32 {
         match self {
             LabControl::K => 10,
@@ -46,6 +48,12 @@ impl LabControl {
         matches!(self, LabControl::C | LabControl::M | LabControl::Y)
     }
 
+    /// Whether the control does anything on this film: on B&W only D and K
+    /// do (FR-LAB-13).
+    pub fn is_active(self, film: FilmType) -> bool {
+        film == FilmType::C41 || matches!(self, LabControl::D | LabControl::K)
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "d" => Some(LabControl::D),
@@ -53,6 +61,7 @@ impl LabControl {
             "m" => Some(LabControl::M),
             "y" => Some(LabControl::Y),
             "k" => Some(LabControl::K),
+            "s" => Some(LabControl::S),
             _ => None,
         }
     }
@@ -70,11 +79,13 @@ pub struct LabConfig {
     pub step_color: f32,
     /// Print-curve slope factor per K step (default ×1.05).
     pub step_contrast: f32,
+    /// Saturation per S step, `s_S` (default 0.025, so −40 is greyscale).
+    pub step_saturation: f32,
 }
 
 impl Default for LabConfig {
     fn default() -> Self {
-        Self { step_density: 0.05, step_color: 0.025, step_contrast: 1.05 }
+        Self { step_density: 0.05, step_color: 0.025, step_contrast: 1.05, step_saturation: 0.025 }
     }
 }
 
@@ -106,7 +117,7 @@ impl StepConvention {
         let inverted = match control {
             LabControl::D => self.invert_density,
             LabControl::C | LabControl::M | LabControl::Y => self.invert_color,
-            LabControl::K => false,
+            LabControl::K | LabControl::S => false,
         };
         if inverted {
             -1
@@ -134,6 +145,7 @@ impl LabCorrection {
             LabControl::M => self.m,
             LabControl::Y => self.y,
             LabControl::K => self.k,
+            LabControl::S => self.s,
         }
     }
 
@@ -146,13 +158,14 @@ impl LabCorrection {
             LabControl::M => self.m = v,
             LabControl::Y => self.y = v,
             LabControl::K => self.k = v,
+            LabControl::S => self.s = v,
         }
     }
 
-    /// Apply `delta` steps to a control (FR-LAB-03). On B&W rolls the colour
-    /// controls do nothing (FR-LAB-13). Returns whether anything changed.
+    /// Apply `delta` steps to a control (FR-LAB-03). On B&W rolls C, M, Y
+    /// and S do nothing (FR-LAB-13). Returns whether anything changed.
     pub fn step(&mut self, control: LabControl, delta: i32, film: FilmType) -> bool {
-        if film == FilmType::Bw && control.is_color() {
+        if !control.is_active(film) {
             return false;
         }
         let before = *self;
@@ -181,14 +194,23 @@ impl LabCorrection {
         (cfg.step_contrast as f64).powi(self.k) as f32
     }
 
-    /// Readout as shown on a grid tile, e.g. `D+2 C0 M-1 Y+1 K0`. B&W rolls
-    /// show only D and K (§10.1).
+    /// Stage 9 saturation factor `1 + s_S·s` (§8), never below 0 (grey).
+    pub fn saturation_factor(&self, cfg: &LabConfig) -> f32 {
+        (1.0 + cfg.step_saturation * self.s as f32).max(0.0)
+    }
+
+    /// Readout as shown on a grid tile, e.g. `D+2 C0 M-1 Y+1 K0 S0`. B&W
+    /// rolls show only D and K (§10.1).
     pub fn readout(&self, film: FilmType) -> String {
-        let f = |name: &str, v: i32| if v == 0 { format!("{name}0") } else { format!("{name}{v:+}") };
-        match film {
-            FilmType::C41 => format!("{} {} {} {} {}", f("D", self.d), f("C", self.c), f("M", self.m), f("Y", self.y), f("K", self.k)),
-            FilmType::Bw => format!("{} {}", f("D", self.d), f("K", self.k)),
-        }
+        LabControl::ALL
+            .into_iter()
+            .filter(|c| c.is_active(film))
+            .map(|c| match self.get(c) {
+                0 => format!("{c:?}0"),
+                v => format!("{c:?}{v:+}"),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -202,6 +224,7 @@ mod tests {
         assert_eq!(cfg.step_density, 0.05);
         assert_eq!(cfg.step_color, 0.025);
         assert_eq!(cfg.step_contrast, 1.05);
+        assert_eq!(cfg.step_saturation, 0.025);
         let conv = StepConvention::default();
         assert_eq!(conv.coarse_multiplier, 4);
         assert!(!conv.invert_density && !conv.invert_color);
@@ -227,6 +250,7 @@ mod tests {
         let both = StepConvention { invert_density: true, invert_color: true, ..Default::default() };
         assert_eq!(both.read(both.read(lab)), lab, "reading and storing are the same flip");
         assert_eq!(both.sign(LabControl::K), 1, "contrast has one convention");
+        assert_eq!(both.sign(LabControl::S), 1, "and so has saturation");
         assert_eq!(StepConvention::default().read(lab), lab);
     }
 
@@ -251,6 +275,7 @@ mod tests {
         assert!(!lab.step(LabControl::C, 3, FilmType::Bw));
         assert!(!lab.step(LabControl::M, 3, FilmType::Bw));
         assert!(!lab.step(LabControl::Y, 3, FilmType::Bw));
+        assert!(!lab.step(LabControl::S, 3, FilmType::Bw), "saturation too");
         assert!(lab.step(LabControl::D, 1, FilmType::Bw));
         assert!(!lab.is_zero() && lab.c == 0 && lab.m == 0 && lab.y == 0);
         // Even if colour values are present (e.g. roll switched from C-41),
@@ -262,8 +287,22 @@ mod tests {
 
     #[test]
     fn readout_format() {
-        let lab = LabCorrection { d: 2, m: -1, y: 1, ..Default::default() };
-        assert_eq!(lab.readout(FilmType::C41), "D+2 C0 M-1 Y+1 K0");
+        let lab = LabCorrection { d: 2, m: -1, y: 1, s: 3, ..Default::default() };
+        assert_eq!(lab.readout(FilmType::C41), "D+2 C0 M-1 Y+1 K0 S+3");
         assert_eq!(lab.readout(FilmType::Bw), "D+2 K0");
+    }
+
+    #[test]
+    fn saturation_steps_scale_saturation_down_to_grey() {
+        let cfg = LabConfig::default();
+        let at = |s| LabCorrection { s, ..Default::default() }.saturation_factor(&cfg);
+        assert_eq!((at(0), at(4)), (1.0, 1.1));
+        assert_eq!(at(-40), 0.0, "−40 is greyscale");
+        assert_eq!(LabCorrection { s: -40, ..Default::default() }.saturation_factor(&LabConfig { step_saturation: 0.05, ..cfg }), 0.0, "never below grey");
+        let mut lab = LabCorrection::default();
+        for _ in 0..50 {
+            lab.step(LabControl::S, 1, FilmType::C41);
+        }
+        assert_eq!(lab.s, 40);
     }
 }

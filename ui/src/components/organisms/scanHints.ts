@@ -1,24 +1,18 @@
+import type { LabControl } from '../../backend/contract.gen';
+import { correctionCommand } from '../../commands/frame';
+import { STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
 import { screenScopes } from '../../keys/scopes';
 import { preferences } from '../../store/data';
 
-const CORRECTIONS = [
-  'lab.density.increase',
-  'lab.density.decrease',
-  'lab.cyan.increase',
-  'lab.cyan.decrease',
-  'lab.magenta.increase',
-  'lab.magenta.decrease',
-  'lab.yellow.increase',
-  'lab.yellow.decrease',
-  'lab.contrast.increase',
-  'lab.contrast.decrease',
-] as const;
+/** A group's correction commands in pairs, + then −, as the block lays them out. */
+const pairs = (group: readonly LabControl[]) => group.flatMap((k) => [correctionCommand(k, 1), correctionCommand(k, -1)]);
 
 const edit = (): HintSpec[] => [
-  { keys: CORRECTIONS, range: true, label: 'D C M Y K ±' },
+  { keys: pairs(STEP_GROUPS.tone), block: true, label: 'D K S ±' },
+  { keys: pairs(STEP_GROUPS.colour), block: true, label: 'C M Y ±' },
   { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },
   act('frame.accept', 'accept'),
   act('frame.toggleAccept', 'toggle accept'),

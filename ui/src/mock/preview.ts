@@ -35,7 +35,7 @@ export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
   });
 }
 
-const KEYS = ['d', 'c', 'm', 'y', 'k'] as const;
+const KEYS = ['d', 'c', 'm', 'y', 'k', 's'] as const;
 
 /** Deviation from neutral: the cast plus the steps (just the cast without them, before). */
 const effective = (cast: LabCorrection, lab: LabCorrection | null): LabCorrection => {
@@ -56,7 +56,9 @@ export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean
   const tint = bw
     ? '#ffffff'
     : `rgb(${Math.round((rf / mx) * 255)},${Math.round((gf / mx) * 255)},${Math.round((bf / mx) * 255)})`;
-  return { filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${bw ? ' grayscale(1)' : ''}`, tint };
+  // S: 2.5% of saturation per step, −40 grey (SPEC §5.2).
+  const sat = bw ? ' grayscale(1)' : e.s ? ` saturate(${Math.max(0, 1 + e.s * 0.025).toFixed(3)})` : '';
+  return { filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${sat}`, tint };
 }
 
 export function photoUrl(photo: string, index: number, aspect: number, big = false): string {

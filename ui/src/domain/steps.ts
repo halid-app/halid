@@ -1,7 +1,13 @@
 // The Lab steps as the UI writes them (SPEC §5.2): "D+2 M−1".
 import type { FilmType, LabControl, LabCorrection } from '../backend/contract.gen';
 
-export const STEP_KEYS = ['d', 'c', 'm', 'y', 'k'] as const satisfies readonly LabControl[];
+export const STEP_KEYS = ['d', 'c', 'm', 'y', 'k', 's'] as const satisfies readonly LabControl[];
+
+/** How the steps group, on the keys and in Edit's Lab tab (SPEC §7.2): TONE and COLOUR. */
+export const STEP_GROUPS = {
+  tone: ['d', 'k', 's'],
+  colour: ['c', 'm', 'y'],
+} as const satisfies Record<string, readonly LabControl[]>;
 
 export const STEP_NAMES = {
   d: 'Density',
@@ -9,12 +15,13 @@ export const STEP_NAMES = {
   m: 'Magenta',
   y: 'Yellow',
   k: 'Contrast',
+  s: 'Saturation',
 } as const satisfies Record<LabControl, string>;
 
 /** Signed step text with a real minus sign: "+2", "−1", "0". */
 export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
 
-/** C, M and Y do nothing on B&W (FR-LAB-13); the backend refuses them. */
+/** C, M, Y and S do nothing on B&W (FR-LAB-13); the backend refuses them. */
 export const isInactive = (film: FilmType, k: LabControl) => film === 'bw' && k !== 'd' && k !== 'k';
 
 export interface ReadoutPart {

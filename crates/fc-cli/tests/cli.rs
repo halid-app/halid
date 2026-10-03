@@ -48,7 +48,7 @@ fn exit_criterion_command_produces_tiffs() {
     let files = names(&out);
     assert_eq!(files.len(), 12, "{files:?}");
     assert!(files.iter().all(|f| f.ends_with(".tif")));
-    assert!(log.contains("f012 DSC_0012.dng [D+2 C0 M-1 Y0 K0]"), "{log}");
+    assert!(log.contains("f012 DSC_0012.dng [D+2 C0 M-1 Y0 K0 S0]"), "{log}");
     assert!(!log.contains("no flat-field"), "{log}");
 
     // 16-bit RGB with an embedded sRGB profile.
@@ -247,7 +247,7 @@ fn migrates_an_m0_folder() {
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out).arg("--data-dir").arg(d.path().join("data")));
     assert!(ok, "{log}");
     assert!(log.contains("migrated") && log.contains("roll.json.v1"), "{log}");
-    assert!(log.contains("f001 DSC_0001.dng [D+3 C0 M0 Y0 K0]"), "the M0 steps are used: {log}");
+    assert!(log.contains("f001 DSC_0001.dng [D+3 C0 M0 Y0 K0 S0]"), "the M0 steps are used: {log}");
     assert!(log.contains("f002 DSC_0002.dng: skipped"), "{log}");
     assert_eq!(names(&out), ["DSC_0001.tif", "DSC_0003.tif"]);
 

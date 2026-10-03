@@ -20,15 +20,15 @@ describe('the keyboard test', () => {
     await press('KeyZ'); // Edit
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+2 C+1, accepted.
-    await press('KeyQ', 'KeyQ', 'KeyW', 'Enter', 'ArrowRight');
+    await press('KeyW', 'KeyW', 'KeyU', 'Enter', 'ArrowRight');
     // Frame 2: frame 1's steps (=), accepted.
     await press('Equal', 'Enter', 'ArrowRight');
     // Frame 3: D−1, then onto every frame not accepted or skipped.
-    await press('KeyA', 'Ctrl+Shift+Enter', 'ArrowRight');
+    await press('KeyS', 'Ctrl+Shift+Enter', 'ArrowRight');
     // Frame 4: skipped.
     await press('KeyX', 'ArrowRight');
     // Frame 5: back to auto, undone, redone.
-    await press('KeyQ', 'Ctrl+KeyZ', 'Ctrl+Shift+KeyZ');
+    await press('KeyW', 'Ctrl+KeyZ', 'Ctrl+Shift+KeyZ');
     // Review: accept the strip (frames 1–6), and on to the next.
     await press('KeyZ', 'Shift+Enter');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('5/36 accepted'));
@@ -72,7 +72,7 @@ describe('the keyboard test', () => {
     for (let i = 0; i < 20; i++) {
       const before = await shown();
       const t = Date.now();
-      await press(i % 2 === 0 ? 'KeyQ' : 'KeyA');
+      await press(i % 2 === 0 ? 'KeyW' : 'KeyS');
       await browser.waitUntil(async () => (await shown()).some((src) => !before.includes(src)), {
         interval: 5,
         timeoutMsg: 'the new tile never showed',

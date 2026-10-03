@@ -10,10 +10,10 @@ describe('the persistence test', () => {
     await press('KeyO', 'KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+1, accepted; frame 2: D+2. Autosaved.
-    await press('KeyQ', 'Enter', 'ArrowRight', 'KeyQ', 'KeyQ');
+    await press('KeyW', 'Enter', 'ArrowRight', 'KeyW', 'KeyW');
     const saved = await waitForSave(folder, (v) => v.frames.f002?.lab.d === 2 && v.strip.activeFrame === 2);
     // C+1 on frame 2, and the app dies at once: no time for the 500 ms autosave.
-    await press('KeyW');
+    await press('KeyU');
     await crash();
     expect(savedVariant(folder)).toEqual(saved);
 
@@ -22,7 +22,7 @@ describe('the persistence test', () => {
     await press('KeyO');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('1/36 accepted'));
     // Frame 2 at D+2, without the C+1, and the app opens it where the cursor was.
-    expect(brief(savedVariant(folder)!.frames.f002)).toEqual({ state: 'corrected', d: 2, c: 0, m: 0, y: 0, k: 0 });
+    expect(brief(savedVariant(folder)!.frames.f002)).toEqual({ state: 'corrected', d: 2, c: 0, m: 0, y: 0, k: 0, s: 0 });
     await press('KeyZ');
     await browser.waitUntil(async () =>
       (
