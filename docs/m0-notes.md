@@ -123,8 +123,26 @@ stated requirement; they fill gaps with the smallest reasonable choice.
 - **FR-LENS-03 orientation.** The check compares image dimensions, so it
   can't catch the same camera turned 90° on the stand between the flat and
   the roll. The RAW orientation tag is no help: rawler reports it only for
-  DNG, and it's arbitrary with the camera pointing down. This needs a
-  content-based check (M2, scan setups).
+  DNG, and it's arbitrary with the camera pointing down. M2 (#44) looked
+  for a content-based check and didn't find a reliable one:
+  - What a flat-field holds is mostly the lens's vignetting, which is
+    centred and close to radially symmetric, so it looks the same turned.
+    Only the light source's own unevenness turns with the camera, and on
+    a good panel that is a few percent: the thing being checked for is
+    the smallest part of the signal.
+  - The scans have no clean view of the light to compare it with. The
+    light through sprocket holes and frame gaps is the only place it
+    shows, at a few spots, behind film and dust, and 120 has no sprocket
+    holes at all.
+  - A check that misfires on good flats would teach people to ignore it.
+
+  So the check stays dimensional (a flat whose size is the scans' turned
+  is flagged, "Different orientation from the scans"), and the setup
+  library makes the turned-camera case visible instead: each setup shows
+  its flat's file and how it is exposed, a new flat is checked against
+  the setup's latest scan before it's used, and every scan keeps the flat
+  it was made with, so a wrong flat is put right with Change setup… on
+  the scans it touched.
 - **Crop box.** The M0 crop inside a fine-rotated quad is not the largest
   possible one: it loses about 0.1% of the area at 1° and 12% at 10°.
   Frame detection and perspective (M2) replace it.

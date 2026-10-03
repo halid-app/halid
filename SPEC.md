@@ -637,8 +637,11 @@ film-converter/
     - Its RAW files in frame order: by file name, unless the camera's file counter wrapped during the roll (`DSC_9999`, then `DSC_0001`). Then the capture times give the name order turned round to start at a later name, and they win (FR-IMP-01).
     - The camera most of the files name, and the first and last capture time (EXIF `DateTimeOriginal`). The first is the scan date (FR-LIB-05).
     - A file that looks like a flat-field: the most even one, if it is even enough. Its luminance, averaged over a grid across the central 80%, is fitted with a smooth (quadratic) falloff; it qualifies when what's left is under 3% of its mean. A frame of film, with its picture, rebate and holder edges, leaves far more. Files without an embedded thumbnail are decoded at proxy size for this.
-  - `check_flat(flat, folder)`: the shell checks a flat-field against the folder's first frame (FR-LENS-03) and replies with what is wrong with it, if anything.
-  - `import_scan(path, target, setup, scan_date)`: a new roll, or a new scan of an existing roll. `setup` is a name and a flat-field (or none): the core reuses the setup with that name and flat, or saves a new one, which keeps the lens and magnification of the setup of that name. The setups are kept with the last used first, and the next import starts from it (FR-IMP-06). The flat-field is left out of the frames when it is in the folder. A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
+  - `check_flat(flat, folder?)`: the shell checks a flat-field (FR-LENS-03): its exposure, and against the folder's first frame when there is one: camera, size and orientation. It replies with what is wrong, the brightest channel's peak, and the frames' camera.
+  - `import_scan(path, target, setup, scan_date)`: a new roll, or a new scan of an existing roll. `setup` is a name and a flat-field (or none): the core uses the setup of that name, or saves a new one. A flat the import brings becomes that setup's flat from then on (the newest of the rig it stands for); scans made before keep theirs. The scan's copy has the import's flat, or none. The setups are kept with the last used first, and the next import starts from it (FR-IMP-06).
+  - The scan-setup library (FR-LENS-02): `create_setup(name)`, `update_setup(setup, patch)` (name, lens, magnification, k1), `set_setup_flat(setup, flat?)`, checked first with `check_flat`, and `delete_setup(setup)`. Names are unique; a new setup's is numbered ("New setup 2") and it comes last, never used. None of these changes a scan: each keeps its copy.
+  - `set_scan_setup(scan, setup)`: "Change setup…" copies the setup into the scan, which becomes the setup's last use, and analyses and renders every variant of the scan again with its flat-field and k1.
+  - `relink_flat(scan, flat)`: "Locate…" points the scan's copy to where its missing flat-field file is now, and the scan renders with it again. The flat-field is left out of the frames when it is in the folder. A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
   - `check_scan(scan_id)`: the shell looks for an offline scan's folder again, at its last known path, and reports it online or still offline ("Locate…", FR-LIB-11)
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
@@ -668,8 +671,9 @@ film-converter/
   - `gpu_fixtures()` and `report_gpu(report)`: GPU previews' self-test patches, and what the UI found (no WebGL2, the self-test's read-back pixels, a lost context); the core judges a self-test and decides where previews render (FR-VIEW-05, §9.4)
   - `export(options)`, `cancel_job(job_id)` (M3)
 - **Events:**
-  - `library`: every roll, the offline scans, the custom stocks and the scan setups
-  - `setups`: the scan setups, the last used first
+  - `library`: every roll, the offline scans, the custom stocks, the scan setups and the flat-field files as checked
+  - `setups`: the scan setups, the last used first, each with how many of the library's scans were made with it, its newest scan date, and that scan's folder (what a new flat is checked against)
+  - `flats`: flat-field files checked again: OK, warned (clipped or underexposed), or missing
   - `library_updated`: rolls changed or removed
   - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
@@ -902,7 +906,8 @@ film-converter/
 - **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
-- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy. A setup's ID is made from its name.
+- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy, which the library's summary of the scan carries too, so the roll page shows it offline. A setup's ID is made from its name.
+- **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses, once (`check_flats` effect, `flats_checked` fact): is it there, and how is it exposed? A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention and the key preset. A field the file leaves out keeps its default.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.

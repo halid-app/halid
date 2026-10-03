@@ -112,7 +112,7 @@ impl App {
         self.batches.lock().unwrap().clear();
         self.ok(Command::Snapshot);
         self.wait_for(|e| match e {
-            Event::Library { rolls, custom_stocks, setups, .. } => Some((rolls.clone(), custom_stocks.clone(), setups.clone())),
+            Event::Library { rolls, custom_stocks, setups, .. } => Some((rolls.clone(), custom_stocks.clone(), setups.iter().map(|s| s.setup.clone()).collect())),
             _ => None,
         })
     }
@@ -127,8 +127,8 @@ impl App {
 }
 
 fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, CommandError> {
-    app.send(Command::CheckFlat { flat: flat.to_owned(), folder: folder.to_owned() }).map(|r| match r {
-        Reply::FlatChecked { warnings } => warnings,
+    app.send(Command::CheckFlat { flat: flat.to_owned(), folder: Some(folder.to_owned()) }).map(|r| match r {
+        Reply::FlatChecked { warnings, .. } => warnings,
         other => panic!("{other:?}"),
     })
 }
@@ -154,6 +154,12 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     let warnings = check(&app, &other.join("dark.dng"), &folder).unwrap();
     assert!(matches!(warnings.as_slice(), [FlatWarning::Underexposed { .. }, FlatWarning::CameraMismatch { .. }]), "{warnings:?}");
     assert!(matches!(check(&app, &folder.join("notes.txt"), &folder), Err(CommandError::Unreadable { .. })));
+    // Without a folder (a setup's new flat): its exposure alone.
+    let alone = app.send(Command::CheckFlat { flat: other.join("dark.dng"), folder: None }).unwrap();
+    assert!(matches!(alone, Reply::FlatChecked { warnings, camera: None, peak } if matches!(warnings.as_slice(), [FlatWarning::Underexposed { .. }]) && peak < 0.25));
+    let Reply::FlatChecked { camera, peak, .. } = app.ok(Command::CheckFlat { flat: good.clone(), folder: Some(folder.clone()) }) else { panic!() };
+    assert_eq!(camera.as_deref(), Some("film-converter synthetic"));
+    assert!(peak > 0.25);
     assert_eq!(app.send(Command::ScanFolder { path: tmp.path().join("nowhere") }), Err(CommandError::EmptyFolder));
 }
 
@@ -204,11 +210,47 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
         assert_eq!(summary.frames.len(), 4);
         assert_eq!(summary.scan_date, Some("2026-09-22".parse().unwrap()));
     }
-    // Both scans are on the one setup with that flat; the roll without one
-    // made its own, which is now the last used.
+    // Every scan is on the one setup, which keeps its flat; the roll
+    // imported without one has a copy without it.
     assert_eq!(scans[0].1.scan_setup_id, scans[1].1.scan_setup_id);
-    assert_eq!(setups.iter().map(|s| (s.id.as_str(), s.flat_field.is_some())).collect::<Vec<_>>(), [("copy-stand-led-panel-2", false), ("copy-stand-led-panel", true)]);
+    assert_eq!(setups.iter().map(|s| (s.id.as_str(), s.flat_field.is_some())).collect::<Vec<_>>(), [("copy-stand-led-panel", true)]);
+    let other_copy = rolls.iter().find(|r| r.meta.id == other).unwrap().scans[0].summary.as_ref().unwrap().setup.clone().unwrap();
+    assert_eq!((other_copy.id.as_str(), other_copy.flat_field), ("copy-stand-led-panel", None));
     assert_eq!(stocks.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Lomo 400"]);
     let Reply::RollName { seq, .. } = app.ok(Command::SuggestRollName { stock: None, shot: meta.shot }) else { panic!() };
     assert_eq!(seq, Some(3));
+}
+
+#[test]
+fn a_scan_whose_flat_went_missing_renders_without_it_and_with_it_once_located() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&tmp.path().join("scans/lomo"), true);
+    let flats = tmp.path().join("flats");
+    std::fs::create_dir_all(&flats).unwrap();
+    std::fs::copy(folder.join("DSC_0005.dng"), flats.join("led.dng")).unwrap();
+    let app = start(tmp.path());
+    let (_, scan) = app.import(&folder, ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, Some(flats.join("led.dng")));
+    // The shell checks the setup's flat: there, and well exposed.
+    app.wait_for(|e| match e {
+        Event::Flats { flats: f } => f.iter().any(|c| c.flat == flats.join("led.dng") && c.state == FlatState::Ok).then_some(()),
+        _ => None,
+    });
+    // Moved away: missing at the next start, and the scan renders without it.
+    drop(app);
+    std::fs::create_dir_all(flats.join("moved")).unwrap();
+    std::fs::rename(flats.join("led.dng"), flats.join("moved/led.dng")).unwrap();
+    let app = start(tmp.path());
+    app.ok(Command::Snapshot);
+    app.wait_for(|e| match e {
+        Event::Flats { flats: f } => f.iter().any(|c| c.flat == flats.join("led.dng") && c.state == FlatState::Missing).then_some(()),
+        _ => None,
+    });
+    app.ok(Command::OpenScan { scan: scan.clone(), variant: "default".into() });
+    app.wait_for(|e| matches!(e, Event::FrameRendered { .. }).then_some(()));
+    // Located: the scan's copy points to it, and it is checked again.
+    app.ok(Command::RelinkFlat { scan: scan.clone(), flat: flats.join("moved/led.dng") });
+    app.wait_for(|e| match e {
+        Event::Flats { flats: f } => f.iter().any(|c| c.flat == flats.join("moved/led.dng") && c.state == FlatState::Ok).then_some(()),
+        _ => None,
+    });
 }

@@ -33,7 +33,7 @@ use fc_core::pipeline::frame_levels;
 use fc_core::geometry::{CornerOrigin, Crop, Extent, ScanOptics, Stage3};
 use fc_core::render::{negative_preview, output_stats, quantize_u8, render_encoded, ClipEnd};
 use fc_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, Levels, LinearFrame, OutputSpace, PrepareParams, PreparedFrame, RgbImage};
-use fc_state::{AnalyseFrame, Fact, RenderFrame, RenderStats, SampleJob, Source, Surface};
+use fc_state::{AnalyseFrame, Fact, FlatCheck, FlatState, RenderFrame, RenderStats, SampleJob, Source, Surface};
 
 use crate::analysis::{self, Flat, FrameMeta, StatsParams, THUMB_LONG_EDGE};
 use crate::cache::{Cache, Lru, Proxies};
@@ -355,6 +355,16 @@ impl Previews {
         Some(self.shared.jobs.lock().unwrap().get(key)?.frame.rev)
     }
 
+    /// Check flat-field files (FR-LENS-03), off this thread: are they there,
+    /// and how are they exposed? Reports [`Fact::FlatsChecked`].
+    pub fn check_flats(&self, flats: Vec<PathBuf>) {
+        let s = self.shared.clone();
+        std::thread::spawn(move || {
+            let flats = flats.into_iter().map(|flat| FlatCheck { state: flat_state(&s, &flat), flat }).collect();
+            (s.report)(Fact::FlatsChecked { flats });
+        });
+    }
+
     /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
     /// When a render that makes it is on its way, waits for it, up to
     /// `timeout`.
@@ -531,6 +541,20 @@ fn flat(s: &Shared, path: Option<&Path>) -> Result<Option<Arc<Flat>>, analysis::
     let f = Arc::new(analysis::load_flat(path)?);
     s.flats.lock().unwrap().insert(path.to_owned(), f.clone());
     Ok(Some(f))
+}
+
+/// A flat-field file as found: missing (or unreadable), or how it is exposed.
+fn flat_state(s: &Shared, path: &Path) -> FlatState {
+    if !path.is_file() {
+        return FlatState::Missing;
+    }
+    match flat(s, Some(path)) {
+        Ok(Some(f)) => match fc_core::flatfield::validate_exposure(&f.field) {
+            w if w.is_empty() => FlatState::Ok,
+            warnings => FlatState::Warned { warnings },
+        },
+        _ => FlatState::Missing,
+    }
 }
 
 /// A frame's proxies, made if need be, with its meta remembered.
