@@ -49,7 +49,7 @@ describe('the data store', () => {
           type: 'frameRendered',
           frame: 'f016',
           rev: f.rev - 1,
-          stats: { histogram: [], clipLow: 1, clipHigh: 1, ev: 9, levels: null, density: [] },
+          stats: { histogram: [], clipLow: 1, clipHigh: 1, ev: 9, levels: null, points: null, density: [] },
         },
       ],
     });

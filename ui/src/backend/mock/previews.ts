@@ -1,13 +1,16 @@
 // The mock's renders: placeholder photos with a faked look, and generated
 // histograms. They read the frames' settings from the mock disk, as the app's
 // renderer reads them from the engine.
-import type { FormatInfo, FrameEdit, LabCorrection, RenderStats } from '../contract.gen';
+import type { FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { look, mockPixels, photoUrl, stats, type MockPixels } from '../../mock/preview';
 import type { MockDisk, ScanFolder } from './disk';
 
 /** The frame aspect of a format, from the core's catalog. */
 export type Aspects = (format: FormatInfo['format']) => number;
+
+/** A C-41 negative's orange mask, multiplied over the mock's inverted photo. */
+const NEGATIVE_TINT = 'rgb(232,150,92)';
 
 export class MockPixelsCache {
   private cache = new Map<string, MockPixels[]>();
@@ -52,7 +55,11 @@ export function mockRenderer(disk: MockDisk, aspects: Aspects) {
   };
 
   const previews: Previews = {
-    frame: (ref, _rev, size, before) => picture(ref, before, size === 'detail'),
+    frame: (ref, _rev, size, before, view = 'final') => {
+      const p = picture(ref, before, size === 'detail');
+      // The mock's capture is its photo: as a negative, turned round and orange.
+      return view === 'negative' ? { src: p.src, filter: 'invert(1) contrast(0.8)', tint: NEGATIVE_TINT } : p;
+    },
     // The mock draws every look on the fly.
     thumb: (ref) => picture(ref, false, false),
     // The camera's preview of the negative: the frame at auto, without film type.
@@ -65,11 +72,11 @@ export function mockRenderer(disk: MockDisk, aspects: Aspects) {
     },
   };
 
-  /** What rendering frame `index` of the scan in `folder` with these steps finds. */
-  const render = (folder: string, index: number, lab: LabCorrection, bw: boolean): RenderStats | undefined => {
+  /** What rendering frame `index` of the scan in `folder` with these settings finds. */
+  const render = (folder: string, index: number, edit: FrameEdit, bw: boolean): RenderStats | undefined => {
     const f = disk.folder(folder);
     const px = f && pixels.get(f.pixels.pixels, f.file.scan.frames.length, bw)[index - 1];
-    return px && stats(px.seed, px.cast, lab, bw);
+    return px && stats(px.seed, px.cast, edit.lab, bw, edit.fineTune);
   };
 
   return { previews, render };

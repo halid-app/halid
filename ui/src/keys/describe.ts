@@ -1,7 +1,7 @@
 // Key labels for the UI, derived from the key map: hint lines, the shortcut
 // sheet, palette hints, key caps and button labels never spell out a key.
 import type { CommandRef } from '../commands';
-import { formatKeys, isKeypad, isLetter, keyCaps } from './chord';
+import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, type Chord } from './chord';
 import { activeKeymap, type Binding } from './keymap';
 import type { Scope } from './scopes';
 
@@ -58,10 +58,37 @@ const displayOrder = (bs: Binding[]) => [
   ...bs.filter((b) => familyOf(b) === 'letter'),
 ];
 
-/** The keys of these commands as text: "← → h l", "gg G", "Ctrl I", "1–9", "WER SDF". */
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+
+/** Single chords, all with the same modifiers; null otherwise. */
+function sameModifiers(bs: readonly Binding[]): Chord[] | null {
+  const chords: Chord[] = bs.flatMap((b) => (b.keys.length === 1 ? [b.keys[0]] : []));
+  const [c] = chords;
+  if (!c || chords.length !== bs.length) return null;
+  return chords.every((x) => x.ctrl === c.ctrl && x.alt === c.alt && x.shift === c.shift) ? chords : null;
+}
+
+/**
+ * Caps for sets of keys that read better together: the four arrows under
+ * the same modifiers ("Alt ⇧ arrows"), and symbol keys under Ctrl or Alt,
+ * the modifiers once ("Ctrl = −").
+ */
+function collapsed(bs: readonly Binding[]): string[] | null {
+  const chords = sameModifiers(bs);
+  if (!chords || chords.length < 2) return null;
+  const mods = chordCaps(chords[0]).slice(0, -1);
+  if (chords.length === 4 && ARROWS.every((code) => chords.some((x) => x.code === code))) return [...mods, 'arrows'];
+  if ((chords[0].ctrl || chords[0].alt) && chords.every((x) => !x.code.startsWith('Key')))
+    return [...mods, ...chords.map((x) => chordCaps(x).at(-1)!)];
+  return null;
+}
+
+/** The keys of these commands as text: "← → h l", "gg G", "Ctrl I", "1–9", "WER SDF", "Alt arrows". */
 export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): string {
   const bs = bindingsFor(refs, opts);
   if (!bs.length) return '';
+  const together = !opts.first && !opts.block && !opts.range && collapsed(bs);
+  if (together) return together.join(' ');
   if ((opts.range || opts.block) && bs.every((b) => b.keys.every(isKeypad))) return 'Num pad';
   if (opts.block) {
     const row = (parity: number) =>
@@ -84,6 +111,8 @@ export const keyLabel = (ref: CommandRef, scopes?: readonly Scope[]) => keysText
 export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'separator'> = {}): string[] {
   const bs = bindingsFor(refs, opts);
   if (opts.range && bs.length > 1) return [...keyCaps(bs[0].keys), '…', ...keyCaps(bs[bs.length - 1].keys)];
+  const together = !opts.first && collapsed(bs);
+  if (together) return together;
   return displayOrder(bs).flatMap((b) => keyCaps(b.keys));
 }
 

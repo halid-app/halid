@@ -3,7 +3,7 @@
 // filters (D brightness, C/M/Y a multiply tint, K contrast), and its
 // histogram is generated. Each frame has a cast: how far its auto result is
 // off, which its Lab steps can cancel.
-import type { LabCorrection, RenderStats } from '../backend/contract.gen';
+import type { FineTune, LabCorrection, RenderStats } from '../backend/contract.gen';
 import { hash, rng } from './rng';
 
 /** What a folder's RAW files look like to the mock: the photos, and the casts and histograms. */
@@ -67,7 +67,13 @@ export function photoUrl(photo: string, index: number, aspect: number, big = fal
 }
 
 /** The histogram a render would find: 64 bins per channel over the output range. */
-export function stats(seed: number, cast: LabCorrection, lab: LabCorrection | null, bw: boolean): RenderStats {
+export function stats(
+  seed: number,
+  cast: LabCorrection,
+  lab: LabCorrection | null,
+  bw: boolean,
+  fineTune: FineTune = { black: [0, 0, 0], white: [0, 0, 0], linked: true },
+): RenderStats {
   const g = rng(seed * 7 + 3);
   const peaks = [0, 1, 2].map(() => ({ m: 20 + g() * 24, s: 4 + g() * 9, w: 0.4 + g() }));
   const e = effective(cast, lab);
@@ -116,5 +122,10 @@ export function stats(seed: number, cast: LabCorrection, lab: LabCorrection | nu
     });
     return out;
   });
-  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8, levels, density };
+  // The points drawn: the levels moved by the fine-tune, as the pipeline does.
+  const points = {
+    lo: levels.lo.map((v, c) => v + fineTune.black[c]) as [number, number, number],
+    hi: levels.hi.map((v, c) => v + fineTune.white[c]) as [number, number, number],
+  };
+  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8, levels, points, density };
 }

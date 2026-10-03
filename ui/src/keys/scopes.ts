@@ -7,7 +7,9 @@ import type { AppState } from '../store/app';
 
 export const SCOPES = [
   // From focus: components mark regions with data-key-scope.
+  'controlField',
   'textInput',
+  'controls',
   'button',
   'librarySearch',
   'customStock',
@@ -20,6 +22,8 @@ export const SCOPES = [
   'dialog.remove',
   'dialog.delVar',
   'dialog.keys',
+  'dialog.prefs',
+  'sampling',
   'sleeve',
   'library',
   'roll',
@@ -53,10 +57,17 @@ export function screenScopes(screen: Screen): Scope[] {
   }
 }
 
-/** Scopes from app state: an open dialog or sleeve page shadows the page underneath. */
-export function stateScopes(st: Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen'>): Scope[] {
+type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'sampling'>;
+
+/**
+ * Scopes from app state: an open dialog or sleeve page shadows the page
+ * underneath, and so does a sampler open in Edit (↵ applies it, the
+ * correction keys are off).
+ */
+export function stateScopes(st: StateFor): Scope[] {
   if (st.overlay) return [`dialog.${st.overlay}`, 'dialog', 'global'];
   if (st.sleeveOpen && st.screen === 'library') return ['sleeve', 'global'];
+  if (st.sampling && st.screen === 'detail') return ['sampling', 'global'];
   return screenScopes(st.screen);
 }
 
@@ -79,10 +90,7 @@ export function focusScopes(target: EventTarget | null): Scope[] {
 }
 
 /** Every scope in play for a key event, in lookup order, cut at the first terminal scope. */
-export function activeScopes(
-  target: EventTarget | null,
-  st: Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen'>,
-): Scope[] {
+export function activeScopes(target: EventTarget | null, st: StateFor): Scope[] {
   const all = [...focusScopes(target), ...stateScopes(st)];
   const stop = all.findIndex((s) => TERMINAL.has(s));
   return stop < 0 ? all : all.slice(0, stop + 1);

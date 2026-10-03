@@ -1,5 +1,7 @@
 // Review and Edit view commands: layout, surround, tabs, the before view,
-// and the Edit controls that have keys (clipping, rotate, flip).
+// the sidebar, and the Edit settings that have keys (rotate, flip) and the
+// clipping view.
+import type { Direction } from '../backend/contract.gen';
 import type { DetailTab, Surround } from '../domain/types';
 import { useApp } from '../store/app';
 import { halfPage } from '../store/scroll';
@@ -7,11 +9,14 @@ import { defineCommands } from './define';
 
 const s = () => useApp.getState();
 
-const ROTATIONS = ['0°', '90°', '180°', '270°'] as const;
-const rotate = (quarterTurns: number) => {
-  const cur = ROTATIONS.indexOf((s().ctl.rot as (typeof ROTATIONS)[number]) ?? '0°');
-  s().setCtl('rot', ROTATIONS[(Math.max(0, cur) + quarterTurns + 4) % 4]);
-};
+const nudge = (control: 'rotate' | 'flip', direction: Direction) =>
+  void s().control(control, { type: 'nudge', direction, coarse: false });
+
+/** The sidebar's controls, for Tab from the image. */
+const sidebarControls = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-component="EditSidebar"] [data-ctl]')].filter(
+    (el) => el.tabIndex >= 0,
+  );
 
 export const viewCommands = defineCommands({
   'view.halfPageDown': { title: 'Scroll half a page down', run: () => halfPage(1) },
@@ -29,14 +34,21 @@ export const viewCommands = defineCommands({
     release: () => s().setBefore(false),
   },
   'edit.tab': { title: 'Edit tab', run: (a: { tab: DetailTab }) => s().setDetailTab(a.tab) },
-  'edit.toggleClipping': {
-    title: 'Clipping warnings',
-    run: () => s().setCtl('clip', s().ctl.clip === 'On' ? 'Off' : 'On'),
+  'edit.toggleSidebar': { title: 'Hide / show the sidebar', run: () => s().toggleSidebar() },
+  // Tab from the image goes into the sidebar's controls, when the tab has any.
+  'edit.focusControls': {
+    title: 'Into the sidebar’s controls',
+    enabled: () => !s().sidebar.hidden && sidebarControls().length > 0,
+    run: () => sidebarControls()[0]?.focus(),
   },
-  'edit.rotateLeft': { title: 'Rotate 90° left', run: () => rotate(-1) },
-  'edit.rotateRight': { title: 'Rotate 90° right', run: () => rotate(1) },
-  'edit.flip': {
-    title: 'Flip horizontal',
-    run: () => s().setCtl('flip', s().ctl.flip === 'Horizontal' ? 'Off' : 'Horizontal'),
+  'edit.focusControlsLast': {
+    title: 'Into the sidebar’s controls, from the end',
+    enabled: () => !s().sidebar.hidden && sidebarControls().length > 0,
+    run: () => sidebarControls().at(-1)?.focus(),
   },
+  'edit.toggleClipping': { title: 'Clipping warnings', run: () => s().setClipping(!s().clipping) },
+  'edit.resetColour': { title: 'Reset colour', run: () => s().resetColour() },
+  'edit.rotateLeft': { title: 'Rotate 90° left', run: () => nudge('rotate', 'decrease') },
+  'edit.rotateRight': { title: 'Rotate 90° right', run: () => nudge('rotate', 'increase') },
+  'edit.flip': { title: 'Flip horizontal', run: () => nudge('flip', 'increase') },
 });

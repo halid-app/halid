@@ -1,11 +1,14 @@
 // The shortcut sheet (`?`) as data: every row names commands, and its key
 // caps come from the key map. The groups and wording follow the handoff.
-import type { ArgsOf, CommandId, CommandRef } from '../commands';
+import type { CommandId, CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
+import { MOVES, resizes } from '../commands/sampling';
 import type { LabControl } from '../backend/contract.gen';
+import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
+import { DETAIL_TABS } from '../domain/types';
 import { modifierCap } from './chord';
-import { alternates, bindingsFor, capsFor, keyLabel, keysText, type Selection } from './describe';
+import { alternates, capsFor, keyLabel, keysText, type Selection } from './describe';
 import { preferences } from '../store/data';
 import { COARSE } from './keymap';
 
@@ -101,7 +104,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['focus.next'], `Focus next control · ${keyLabel('focus.blur', ['textInput'])} returns`),
         row(['view.cycleSurround'], 'Cycle surround (review and edit, each remembered)'),
         row(['view.halfPageDown', 'view.halfPageUp'], 'Scroll half a page down / up'),
-        row(['edit.tab'], `Edit tabs ${editTabs().join(' … ')}`, { range: true }),
+        row(['prefs.open'], 'Preferences'),
       ],
     },
     {
@@ -122,13 +125,41 @@ export function shortcutSheet(): SheetGroup[] {
         row(['import.back'], 'Previous step (import)'),
       ],
     },
+    {
+      title: 'EDIT · CONTROLS',
+      rows: [
+        row(['control.focusNext', 'control.focusPrevious'], 'Next / previous control in the sidebar'),
+        row(['control.increase', 'control.decrease'], 'Adjust the focused control'),
+        { caps: [modifierCap(COARSE), ...capsFor(['control.increase', 'control.decrease'])], label: 'Coarse steps' },
+        row(['control.enter'], 'Next option · type a value (sliders)'),
+        row(['control.previous'], 'Previous option'),
+        row(['control.reset'], 'Reset the control to its default'),
+        row(['control.leave'], 'Focus back to the image'),
+        row(['edit.tab'], `Tabs: ${DETAIL_TABS.join(' ')}`, { range: true }),
+      ],
+    },
+    {
+      title: 'EDIT · VIEW & GEOMETRY',
+      rows: [
+        row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
+        row(['edit.flip'], 'Flip horizontally'),
+        row(['edit.toggleClipping'], 'Clipping warnings'),
+        row(['edit.toggleSidebar'], 'Hide / show the sidebar'),
+      ],
+    },
+    {
+      title: 'SAMPLING',
+      rows: [
+        row(MOVES, `Move the patch (${modifierCap(COARSE)} ×${FAR})`),
+        row(resizes(true), `Grow the patch (${modifierCap(COARSE)} shrink)`),
+        row(['sampling.negative'], 'Negative ↔ converted'),
+        row(['sampling.zoomIn', 'sampling.zoomOut'], 'Zoom the capture (film base)'),
+        row(['sampling.apply'], 'Apply · use as film base'),
+        row(['sampling.cancel'], 'Cancel'),
+      ],
+    },
   ];
 }
 
 const named = (...commands: CommandId[]) => keysText(commands, { family: 'named' });
 
-/** The first and last Edit tab that has a key, from the bindings' arguments. */
-function editTabs() {
-  const tabs = bindingsFor(['edit.tab']).map((b) => (b.args as ArgsOf<'edit.tab'>).tab);
-  return [tabs[0], tabs[tabs.length - 1]];
-}

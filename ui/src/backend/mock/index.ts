@@ -162,7 +162,7 @@ class MockShell implements Transport {
       if (e.type !== 'render') continue;
       const bw = e.look.filmType === 'bw';
       for (const f of e.frames) {
-        const stats = this.renderer.render(e.source.folder, f.index, f.edit.lab, bw);
+        const stats = this.renderer.render(e.source.folder, f.index, f.edit, bw);
         if (stats)
           this.run({
             kind: 'fact',

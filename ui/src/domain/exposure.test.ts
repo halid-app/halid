@@ -53,6 +53,7 @@ describe('histogramData', () => {
       clipHigh: 0,
       ev: 0.5,
       levels: null,
+      points: null,
       density: [],
     });
     expect(h.channels.map((c) => c.label)).toEqual(['R', 'G', 'B']);
@@ -62,7 +63,7 @@ describe('histogramData', () => {
   });
 
   it('labels a B&W render L', () => {
-    expect(histogramData({ histogram: [[1]], clipLow: 0, clipHigh: 0, ev: 0, levels: null, density: [] }).channels.map((c) => c.label)).toEqual([
+    expect(histogramData({ histogram: [[1]], clipLow: 0, clipHigh: 0, ev: 0, levels: null, points: null, density: [] }).channels.map((c) => c.label)).toEqual([
       'L',
     ]);
   });

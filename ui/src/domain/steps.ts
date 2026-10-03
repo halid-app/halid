@@ -54,3 +54,7 @@ export const correctionsText = (film: FilmType, s: LabCorrection) =>
     .filter((p) => !p.zero && !p.inactive)
     .map((p) => p.label + p.value)
     .join(' ');
+
+/** The colour steps, zeros too: "C−1 M0 Y−1" (Pick neutral). */
+export const colourText = (s: LabCorrection) =>
+  STEP_GROUPS.colour.map((k) => `${k.toUpperCase()}${signed(s[k])}`).join(' ');
