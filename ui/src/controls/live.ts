@@ -17,8 +17,10 @@ const ACTIONS: SidebarActions = {
   control: (control, op, drag) => void app().control(control, op, drag),
   setClipping: (on) => app().setClipping(on),
   setFineTune: (on) => app().setFineTune(on),
-  startSampling: (kind) => app().startSampling(kind),
-  cancelSampling: () => app().cancelSampling(),
+  startMode: (kind) => app().startMode(kind),
+  cancelMode: () => app().cancelMode(),
+  detectAgain: () => void app().detectAgain(),
+  resetCrop: () => app().resetCrop(),
   openExport: () => app().openExport(),
 };
 
@@ -32,13 +34,13 @@ function specsOf(controls: readonly ControlSpec[]): Specs {
   return specs;
 }
 
-type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'sampling'>;
+type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'mode'>;
 
 const viewPart = (s: AppState): ViewPart => ({
   active: s.active,
   clipping: s.clipping,
   fineTune: s.fineTune,
-  sampling: s.sampling,
+  mode: s.mode,
 });
 
 /** The open scan's part: the active frame (clamped to the scan) and its variant. */
@@ -56,7 +58,7 @@ const dataPart = (d: DataState, active: number) => {
 function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInput | null {
   const { frame, variant } = data;
   if (!frame || !variant) return null;
-  return { ...data, frame, variant, clipping: view.clipping, fineTune: view.fineTune, sampling: view.sampling };
+  return { ...data, frame, variant, clipping: view.clipping, fineTune: view.fineTune, mode: view.mode };
 }
 
 /** Edit's sidebar: every tab, with its rows and changes. Null without an open frame. */

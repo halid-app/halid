@@ -32,7 +32,7 @@ const usable = () => {
 const isChoice = (c: ControlModel | undefined) => c?.kind.type === 'choice' || c?.kind.type === 'toggle';
 
 /** ↵ and Esc belong to an open sampler, even with a control focused. */
-const free = () => !s().sampling;
+const free = () => !s().mode;
 
 const nudge = (direction: Direction, coarse = false): Op => ({ type: 'nudge', direction, coarse });
 

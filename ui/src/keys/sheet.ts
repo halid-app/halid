@@ -2,7 +2,7 @@
 // caps come from the key map. The groups and wording follow the handoff.
 import type { CommandId, CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
-import { MOVES, resizes } from '../commands/sampling';
+import { MOVES, resizes } from '../commands/mode';
 import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
@@ -141,6 +141,7 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'EDIT · VIEW & GEOMETRY',
       rows: [
+        row(['edit.crop'], 'Crop mode'),
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
         row(['edit.toggleClipping'], 'Clipping warnings'),
@@ -148,14 +149,29 @@ export function shortcutSheet(): SheetGroup[] {
       ],
     },
     {
-      title: 'SAMPLING',
+      title: 'CROP MODE',
       rows: [
-        row(MOVES, `Move the patch (${modifierCap(COARSE)} ×${FAR})`),
+        row(MOVES, `Move the box (${modifierCap(COARSE)} ×${FAR})`),
+        row(resizes(true), 'Push that edge out'),
+        row(resizes(false), 'Pull that edge in'),
+        row(['mode.straighten'], `Straighten −/+ 0.1° (${modifierCap(COARSE)} 1°)`),
+        row(['mode.orientation'], 'Landscape ↔ portrait'),
+        row(['mode.reset'], 'Reset to the detected frame'),
+        row(['mode.apply'], 'Apply'),
+        row(['mode.cancel'], 'Cancel'),
+      ],
+    },
+    {
+      title: 'CORNERS · SAMPLING',
+      rows: [
+        row(['mode.nextCorner', 'mode.previousCorner'], 'Next / previous corner'),
+        row(MOVES, `Move corner or patch (${modifierCap(COARSE)} ×${FAR})`),
         row(resizes(true), `Grow the patch (${modifierCap(COARSE)} shrink)`),
-        row(['sampling.negative'], 'Negative ↔ converted'),
-        row(['sampling.zoomIn', 'sampling.zoomOut'], 'Zoom the capture (film base)'),
-        row(['sampling.apply'], 'Apply · use as film base'),
-        row(['sampling.cancel'], 'Cancel'),
+        row(['mode.negative'], 'Negative ↔ converted'),
+        row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom the capture (film base)'),
+        row(['mode.reset'], 'Back to detected corners'),
+        row(['mode.apply'], 'Apply · use as film base'),
+        row(['mode.cancel'], 'Cancel'),
       ],
     },
   ];

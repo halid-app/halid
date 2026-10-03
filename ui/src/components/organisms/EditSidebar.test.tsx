@@ -2,82 +2,13 @@
 // (NFR-KEY-01; FR-KEY-05, -07): the real app on the mock backend (the real
 // core, as WebAssembly), keys pressed on whatever has focus, as a browser
 // sends them.
-import { act, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { App } from '../../App';
-import { backend } from '../../backend';
 import { runCommand } from '../../commands';
-import { useApp } from '../../store/app';
-import { useData } from '../../store/data';
+import type { SamplingMode } from '../../store/mode';
+import { d, focusControl, focused, frame, openEdit, press, s, settle, variant } from '../../test/edit';
 
-const s = () => useApp.getState();
-const d = () => useData.getState();
-const frame = () => d().frames[d().open!.frameIds[s().active]];
-const variant = () => d().open!.variant;
-const focused = () => document.activeElement?.closest('[data-ctl]')?.getAttribute('data-ctl') ?? null;
-
-const KEYS: Record<string, string> = {
-  Enter: 'Enter',
-  Space: ' ',
-  Escape: 'Escape',
-  Backspace: 'Backspace',
-  Tab: 'Tab',
-  ArrowUp: 'ArrowUp',
-  ArrowDown: 'ArrowDown',
-  ArrowLeft: 'ArrowLeft',
-  ArrowRight: 'ArrowRight',
-  Equal: '=',
-  Comma: ',',
-  BracketRight: ']',
-};
-
-/** Until the backend is idle and the UI has applied what came back. */
-const settle = () =>
-  act(async () => {
-    await backend().idle();
-    await new Promise((r) => setTimeout(r, 0));
-  });
-
-/** Press "KeyW", "Shift+ArrowUp", "Ctrl+Comma" … on the focused element. */
-async function press(combo: string) {
-  const parts = combo.split('+');
-  const code = parts.pop()!;
-  const letter = /^Key([A-Z])$/.exec(code)?.[1];
-  const digit = /^Digit(\d)$/.exec(code)?.[1];
-  const shift = parts.includes('Shift');
-  const key = letter ? (shift ? letter : letter.toLowerCase()) : (digit ?? KEYS[code] ?? code);
-  const init = {
-    key,
-    code,
-    shiftKey: shift,
-    ctrlKey: parts.includes('Ctrl'),
-    altKey: parts.includes('Alt'),
-    bubbles: true,
-    cancelable: true,
-  };
-  const target = document.activeElement ?? document.body;
-  await act(async () => {
-    target.dispatchEvent(new KeyboardEvent('keydown', init));
-    target.dispatchEvent(new KeyboardEvent('keyup', init));
-  });
-  await settle();
-}
-
-/** CineStill frame 16 (CORRECTED D+2 M−1) in Edit, on a tab. */
-async function openEdit(tab?: string) {
-  await s().openScan('cs', 15);
-  useApp.setState({ screen: 'detail' });
-  render(<App />);
-  await settle();
-  if (tab) await press(`Digit${['Lab', 'Base', 'Levels', 'Frame', 'Export'].indexOf(tab) + 1}`);
-}
-
-/** Tab from the image to a control of the tab on show. */
-async function focusControl(id: string) {
-  await press('Tab');
-  for (let i = 0; i < 12 && focused() !== id; i++) await press('Tab');
-  expect(focused()).toBe(id);
-}
+/** The open sampler. */
+const sampler = () => s().mode as SamplingMode;
 
 describe('the sidebar’s controls', () => {
   it('Tab goes from the image into them; ↑ ↓ adjust, ⇧ for coarse steps, ⌫ resets', async () => {
@@ -189,24 +120,27 @@ describe('the samplers', () => {
     await openEdit('Base');
     await focusControl('baseMode');
     await press('ArrowUp');
-    expect(s().sampling).toMatchObject({ kind: 'base', negative: true });
+    expect(s().mode).toMatchObject({ kind: 'base', negative: true });
     expect(document.querySelector('[data-component="CaptureView"]')).not.toBeNull();
-    // It starts by the capture's edge: on the mock's holder.
-    expect(s().sampling!.probe).toMatchObject({ on: 'holder' });
+    // It starts on the rebate just outside the frame detection found.
+    expect(sampler().probe).toMatchObject({ on: 'rebate' });
+    // Up off the film, ten steps at a time: the holder isn't film base.
+    for (let i = 0; i < 3; i++) await press('Shift+ArrowUp');
+    expect(sampler().probe).toMatchObject({ on: 'holder' });
     await press('Enter');
     expect(s().toastMsg).toMatch(/sample the unexposed film edge/);
     expect(variant().base.mode).toBe('auto');
-    // Down onto the rebate, ten steps at a time; N and Ctrl = change the view.
-    await press('Shift+ArrowDown');
-    expect(s().sampling!.probe).toMatchObject({ on: 'rebate' });
+    // Back down onto the rebate; N and Ctrl = change the view.
+    for (let i = 0; i < 3; i++) await press('Shift+ArrowDown');
+    expect(sampler().probe).toMatchObject({ on: 'rebate' });
     await press('KeyN');
-    expect(s().sampling!.negative).toBe(false);
+    expect(sampler().negative).toBe(false);
     await press('Ctrl+Equal');
-    expect(s().sampling!.zoom).toBe(2);
+    expect(sampler().zoom).toBe(2);
     await press('Alt+ArrowRight');
-    expect(s().sampling!.region.w).toBeCloseTo(0.085);
+    expect(sampler().region.w).toBeCloseTo(0.085);
     await press('Enter');
-    expect(s().sampling).toBeNull();
+    expect(s().mode).toBeNull();
     expect(variant().base).toMatchObject({ mode: 'manual', frame: 16 });
     expect(s().toastMsg).toBe('Film base from frame 16’s rebate, for every frame');
   });
@@ -216,11 +150,11 @@ describe('the samplers', () => {
     await focusControl('baseMode');
     await press('ArrowUp');
     await press('Escape');
-    expect(s().sampling).toBeNull();
+    expect(s().mode).toBeNull();
     runCommand('edit.sampleBase');
-    expect(s().sampling).not.toBeNull();
+    expect(s().mode).not.toBeNull();
     await press('Digit1');
-    expect(s().sampling).toBeNull();
+    expect(s().mode).toBeNull();
   });
 
   it('Pick neutral shows the steps it would set, and ↵ sets them', async () => {
@@ -229,12 +163,12 @@ describe('the samplers', () => {
     s().setPaletteQuery('pick neutral');
     runCommand('palette.run');
     await settle();
-    expect(s().sampling).toMatchObject({ kind: 'neutral' });
-    const probe = s().sampling!.probe;
+    expect(s().mode).toMatchObject({ kind: 'neutral' });
+    const probe = sampler().probe;
     expect(probe).toMatchObject({ kind: 'neutral' });
     await press('ArrowLeft');
     await press('Enter');
-    expect(s().sampling).toBeNull();
+    expect(s().mode).toBeNull();
     expect(s().toastMsg).toMatch(/^Neutral picked: C[+−0]/);
     const { c, m, y } = frame().steps;
     expect({ c, m, y }).toEqual(probe?.kind === 'neutral' && { c: probe.steps.c, m: probe.steps.m, y: probe.steps.y });

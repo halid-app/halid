@@ -1,0 +1,136 @@
+// The Frame tab, crop mode and the frame's corners by keyboard alone
+// (NFR-KEY-01; FR-GEO-01 to -04, -07, FR-LENS-04), on the rendered app
+// and the mock backend (the real core, as WebAssembly).
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { Crop } from '../../backend/contract.gen';
+import { App } from '../../App';
+import { runCommand } from '../../commands';
+import { aspectOf } from '../../domain/crop';
+import type { CornersMode, CropMode } from '../../store/mode';
+import { useApp } from '../../store/app';
+import { focusControl, frame, openEdit, press, s, settle } from '../../test/edit';
+
+const cropMode = () => s().mode as CropMode;
+const cornersMode = () => s().mode as CornersMode;
+const layout = () => frame().layout!;
+
+const close = (a: Crop, b: Crop) =>
+  expect([a.x, a.y, a.w, a.h].map((v, i) => v - [b.x, b.y, b.w, b.h][i]).every((v) => Math.abs(v) < 1e-4)).toBe(true);
+
+describe('crop mode', () => {
+  it('C opens it on the crop; the keys move and size the box, which keeps its shape; ↵ is one change', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    expect(s().mode).toMatchObject({ kind: 'crop' });
+    expect(document.querySelector('[data-component="CropOverlay"]')).not.toBeNull();
+    const start = layout().crop;
+    close(cropMode().draft, start);
+    const size = layout().frameSize;
+    const shape = aspectOf(start, size);
+    // Pull the right edge in, then move the box left: still 3:2.
+    for (let i = 0; i < 4; i++) await press('Alt+Shift+ArrowRight');
+    await press('Shift+ArrowLeft');
+    const box = cropMode().draft;
+    expect(box.w).toBeLessThan(start.w);
+    expect(aspectOf(box, size)).toBeCloseTo(shape, 3);
+    expect(document.querySelector('[data-component="CropReadout"]')?.textContent).toMatch(
+      /px · 3:2 landscape · ±0\.0°$/,
+    );
+    // Nothing changes until ↵, which never accepts the frame.
+    expect(frame().edit.geometry.crop).toBeNull();
+    await press('Enter');
+    expect(s().mode).toBeNull();
+    close(layout().crop, box);
+    expect(frame().edit.state).not.toBe('accepted');
+    // One change: one undo.
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.geometry.crop).toBeNull();
+  });
+
+  it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    await press('Period');
+    await press('Shift+Period');
+    expect(frame().controls.straighten).toBeCloseTo(1.1);
+    await press('KeyO');
+    expect(frame().controls.orientation).toBe('portrait');
+    expect(aspectOf(cropMode().draft, layout().frameSize)).toBeCloseTo(2 / 3, 2);
+    // Esc leaves the crop as it was; the straightening stays.
+    await press('Escape');
+    expect(s().mode).toBeNull();
+    expect(frame().edit.geometry.crop).toBeNull();
+    // A crop set, then back to the detected frame with ⌫ and ↵.
+    await press('KeyC');
+    await press('Alt+Shift+ArrowDown');
+    await press('Enter');
+    expect(frame().edit.geometry.crop).not.toBeNull();
+    await press('KeyC');
+    await press('Backspace');
+    expect(cropMode().reset).toBe(true);
+    await press('Enter');
+    expect(frame().edit.geometry.crop).toBeNull();
+  });
+});
+
+describe('the frame’s corners', () => {
+  it('CHECK CROP shows where detection was unsure: Review’s captions and Edit’s frame panel', async () => {
+    await s().openScan('cs', 21);
+    render(<App />);
+    await settle();
+    expect(document.querySelectorAll('[data-component="CheckCropNote"]')).toHaveLength(1);
+    useApp.setState({ screen: 'detail' });
+    await settle();
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).not.toBeNull();
+  });
+
+  it('Tab chooses a corner and the arrows move it; ↵ places them, and CHECK CROP goes', async () => {
+    await openEdit('Frame', 21);
+    expect(frame().edit.geometry.corners?.origin).toBe('unsure');
+    runCommand('edit.corners');
+    await settle();
+    expect(s().mode).toMatchObject({ kind: 'corners', selected: 0, negative: true });
+    expect(document.querySelector('[data-component="CornersOverlay"]')).not.toBeNull();
+    expect(document.querySelector('[data-component="ModeBar"]')?.textContent).toContain('Detection was unsure');
+    await press('Tab');
+    expect(cornersMode().selected).toBe(1);
+    const before = cornersMode().draft[1];
+    await press('Shift+ArrowUp');
+    expect(cornersMode().draft[1][1]).toBeLessThan(before[1]);
+    await press('KeyN');
+    expect(cornersMode().negative).toBe(false);
+    await press('Enter');
+    expect(s().mode).toBeNull();
+    expect(frame().edit.geometry.corners?.origin).toBe('placed');
+    // ⇧: a hundredth of the capture's width, the same in pixels down it.
+    expect(layout().corners[1][1]).toBeCloseTo(before[1] - 0.015, 4);
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).toBeNull();
+  });
+
+  it('⌫ goes back to the detected corners, and ↵ detects again', async () => {
+    await openEdit('Frame', 21);
+    runCommand('edit.corners');
+    await settle();
+    await press('ArrowRight');
+    await press('Enter');
+    expect(frame().edit.geometry.corners?.origin).toBe('placed');
+    runCommand('edit.corners');
+    await settle();
+    await press('Backspace');
+    expect(cornersMode().detected).toBe(true);
+    await press('Enter');
+    expect(frame().edit.geometry.corners?.origin).toBe('unsure');
+    expect(s().toastMsg).toBe('Frame 22 back on its detected corners');
+  });
+});
+
+describe('the Frame tab', () => {
+  it('perspective, as a control (FR-LENS-04)', async () => {
+    await openEdit('Frame');
+    expect(document.querySelector('[data-component="DetailControls"]')?.textContent).toContain('DETECTED');
+    await focusControl('perspective');
+    await press('ArrowUp');
+    expect(frame().controls.perspective).toBe('off');
+  });
+});

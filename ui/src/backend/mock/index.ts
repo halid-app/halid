@@ -5,16 +5,28 @@
 // with the fake pixels of src/mock. Everything runs at once, so a command's
 // batch, and the renders it asked for, are applied before its call returns;
 // only an import's reading of its frames takes time, as it does in the app.
-import type { Batch, Command, CommandError, Effect, Input, Reply, Response, ScanId, Surface, VariantId } from '../contract.gen';
+import type {
+  Batch,
+  Command,
+  CommandError,
+  Corners,
+  Effect,
+  FormatInfo,
+  Input,
+  Reply,
+  Response,
+  ScanId,
+  Surface,
+  VariantId,
+} from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
 import { fileIn } from '../../lib/paths';
-import { seed } from '../../mock/seed';
+import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
+import { seed, UNSURE } from '../../mock/seed';
 import { MockDisk } from './disk';
-import { mockRenderer } from './previews';
+import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
-/** The mock's captures are a 24 MP camera's, 6000 × 4000. */
-const CAPTURE: [number, number] = [6000, 4000];
 
 const LIBRARY_SCHEMA_VERSION = 1;
 
@@ -28,7 +40,7 @@ const OTHER_FLAT = '/Users/eva/Scans/Flats/2026-09 LED panel.NEF';
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
   private seq = 0;
-  private aspects = new Map<string, number>();
+  private formats = new Map<string, FormatInfo>();
   /** The open scan, as the core's events say: what a sample is of. */
   private open: { scan: ScanId; variant: VariantId } | null = null;
   private renderer;
@@ -37,7 +49,7 @@ class MockShell implements Transport {
     private core: WasmCore,
     private disk: MockDisk,
   ) {
-    this.renderer = mockRenderer(disk, (format) => this.aspects.get(JSON.stringify(format)) ?? 1.5);
+    this.renderer = mockRenderer(disk, (format) => this.formats.get(JSON.stringify(format)));
   }
 
   /**
@@ -69,7 +81,7 @@ class MockShell implements Transport {
         if (!this.disk.isOnline(s.path)) this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan: s.id } });
     const catalog = this.run({ kind: 'command', input: { type: 'getCatalog' } });
     if (catalog.outcome.status === 'ok' && catalog.outcome.value.type === 'catalog')
-      for (const f of catalog.outcome.value.formats) if (f.aspect) this.aspects.set(JSON.stringify(f.format), f.aspect);
+      for (const f of catalog.outcome.value.formats) this.formats.set(JSON.stringify(f.format), f);
   }
 
   onBatch(listener: (batch: Batch) => void) {
@@ -110,9 +122,7 @@ class MockShell implements Transport {
       case 'sampleBase': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });
         const { x, y, w, h } = command.region;
-        const [cx, cy] = [x + w / 2, y + h / 2];
-        const edge = Math.min(cx, cy, 1 - cx, 1 - cy);
-        const on: Surface = edge < 0.02 ? 'holder' : edge < 0.06 ? 'rebate' : 'image';
+        const on: Surface = surfaceAt(this.capture(this.disk.pathOf(this.open.scan)), [x + w / 2, y + h / 2]);
         const base = on === 'holder' ? null : SAMPLE_BASE;
         return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply } });
       }
@@ -172,18 +182,42 @@ class MockShell implements Transport {
     }
   }
 
+  private capture(folder: string | undefined) {
+    const roll = folder ? this.disk.folder(folder)?.file.roll : undefined;
+    return captureOf((format) => this.formats.get(JSON.stringify(format)), roll?.format ?? '35mm');
+  }
+
+  /** Where the mock's detection finds frame `index` (from 1) on its capture, in its pixels. */
+  private detection(folder: string, index: number): Corners | null {
+    const f = this.disk.folder(folder);
+    if (!f) return null;
+    const unsure = UNSURE[f.pixels.pixels]?.includes(index) ?? false;
+    const points = mockCorners(this.capture(folder), unsure).map(([x, y]) => [x * CAPTURE[0], y * CAPTURE[1]]);
+    return { points: points as Corners['points'], origin: unsure ? 'unsure' : 'detected' };
+  }
+
   /**
-   * A new import's analysis: its frames are read and found on their captures
-   * one by one, as the engine reports them (the mock's fill their captures:
-   * no corners), then its film base is found. The seed's frames keep their
-   * own base and levels: an analysis of them changes nothing.
+   * A variant's analysis. A new import's frames are read and found on their
+   * captures one by one, as the engine reports them, then its film base is
+   * found. The seed's frames are found at once, as the engine finds them in
+   * its cache; their own base and levels stay.
    */
   private analyse(e: Extract<Effect, { type: 'analyse' }>) {
-    if (e.look.base.rgb) return;
+    const detected = (f: (typeof e.frames)[number]) =>
+      this.run({
+        kind: 'fact',
+        input: {
+          type: 'frameDetected',
+          scan: e.scan,
+          frame: f.frame,
+          corners: this.detection(e.source.folder, Number(f.frame.slice(1))),
+        },
+      });
+    if (e.look.base.rgb) return e.frames.forEach(detected);
     e.frames.forEach((f, i) =>
       setTimeout(() => {
         this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } });
-        this.run({ kind: 'fact', input: { type: 'frameDetected', scan: e.scan, frame: f.frame, corners: null } });
+        detected(f);
       }, READ_MS * (i + 1)),
     );
     setTimeout(
