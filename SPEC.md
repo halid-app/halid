@@ -660,6 +660,7 @@ film-converter/
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
+  - `fit_crop(frame_id, crop?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
   - `copy_settings(frame_id)` keeps a frame's settings for the session (FR-ROLL-01); `paste(frame_ids, groups)` pastes the groups chosen, or the last ones (every group at first), as one change (FR-ROLL-02).
   - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
