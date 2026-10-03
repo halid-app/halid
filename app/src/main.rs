@@ -41,6 +41,25 @@ fn e2e_crash() {
     std::process::abort();
 }
 
+/// The GPU parity tests' judge (SPEC §12): the ΔE2000 mean and max
+/// between the renderer's read-back of a frame (the raw body: 8-bit RGBA,
+/// rows top first) and the CPU's lossless render of it. The headers name
+/// the frame and the revision drawn: "stale" while the frame is at a later
+/// one. Only in `e2e` builds.
+#[cfg(feature = "e2e")]
+#[tauri::command(async)]
+fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>) -> Result<[f32; 2], String> {
+    let tauri::ipc::InvokeBody::Raw(pixels) = request.body() else { return Err("the pixels, as a raw body".into()) };
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or(format!("no {name} header"));
+    let key = (header("fc-scan")?.into(), header("fc-variant")?.into(), header("fc-frame")?.into());
+    let previews = engine.previews();
+    if previews.rev(&key).map(|r| r.to_string()).as_deref() != Some(header("fc-rev")?) {
+        return Err("stale".into());
+    }
+    let p = previews.parity(&key, pixels).ok_or("no detail render of that size")?;
+    Ok([p.mean, p.max])
+}
+
 #[cfg(not(feature = "e2e"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![subscribe, dispatch]
@@ -48,7 +67,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
 
 #[cfg(feature = "e2e")]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, e2e_crash]
+    tauri::generate_handler![subscribe, dispatch, e2e_crash, e2e_parity]
 }
 
 fn main() {

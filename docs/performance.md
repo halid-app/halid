@@ -141,3 +141,48 @@ drops the folder on the window, walks the import, presses `Q`/`A` 300 times
 in Edit and moves strips in Review, timing each change until the image has
 loaded. #17's real-app tests check the same latencies in CI, with
 thresholds sized for its runners.
+
+# M2 GPU previews (NFR-PERF-07, #43)
+
+**Question.** In GPU preview mode, does a correction keypress update the
+frame in Edit in under 20 ms (p95)? And are the GPU's frames the CPU's?
+
+**Answer.** Yes on both. A keypress is drawn in 9 ms at p95 on 20 MP
+frames, and the GPU's frames are within ΔE2000 0.24 (mean) and 1.12 (max)
+of the CPU's, against SPEC §12's 0.5 and 2.0.
+
+Measured on 2026-10-03 on the Apple M5 Pro above, in the real app (the
+`e2e` build, WKWebView), from a key event dispatched in the page to the
+frame's draw handed to the GPU (`fc-drawn`), which the browser shows at
+its next paint. 104 keypresses, D up and down:
+
+| Roll | Detail density | p50 | p95 | max |
+|---|---|---|---|---|
+| The fixture roll (36 synthetic 1200×800 frames) | 600×400 | 12 ms | 16–17 ms | 27 ms |
+| Seven 20 MP Panasonic GX9 RW2 captures of 35mm frames | 1102×735 | 6 ms | 9 ms | 14 ms |
+
+The fixture roll is slower because its tiles are still rendering on the
+CPU while the keys are pressed. The CPU path took 37 ms (p95) to the detail
+on screen in M1: the JPEG's encoding, its trip over the protocol and its
+decoding are what the GPU path skips. A keypress still renders the tile on
+the CPU, for Review and for the histogram and clipping statistics (§9.4).
+
+The self-test's draw of a 1600×1067 frame takes 1.4 ms (ANGLE on Metal, in
+Chrome).
+
+**Parity** (`e2e-app/gpu.e2e.ts`, SPEC §12): 510 renders, the fixture
+roll's 36 frames at step 0 and at D, C, M, Y and S ±40 and K ±10, and six
+frames of a B&W variant at step 0 and D, S and K at their limits. Worst
+mean ΔE2000 0.236, worst max 0.816 (frame 33 at K −10). One GX9 frame:
+mean 0.26, max 1.12.
+
+## Reproducing
+
+```sh
+cd ui
+cargo build --release -p fc-cli && npm run app:build:e2e
+FC_E2E_MAX_DRAW_MS=20 npx wdio run e2e-app/wdio.conf.ts --spec e2e-app/gpu.e2e.ts
+```
+
+CI runs the same test with a 250 ms bound: its Linux runner draws with
+Mesa's software renderer.
