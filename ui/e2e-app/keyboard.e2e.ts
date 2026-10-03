@@ -1,8 +1,24 @@
 // SPEC §12's keyboard test on the real app: a 36-frame roll corrected,
 // carried over, skipped, accepted, undone and redone with keys only, then
-// its saved variant checked on disk.
+// its saved variant checked on disk. And the roll page's scans and variants
+// by keys (FR-LIB-13, FR-VER-01 to -04).
 import { browser, expect } from '@wdio/globals';
-import { brief, dispatch, importRoll, percentile, press, text, waitForSave } from './app';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  brief,
+  dispatch,
+  importRoll,
+  importScan,
+  percentile,
+  press,
+  savedRoll,
+  savedVariants,
+  text,
+  toLibrary,
+  waitForDisk,
+  waitForSave,
+} from './app';
 
 /** CI's runners are slow and render in software: well above NFR-PERF-01's 50 ms, but still a check. */
 const MAX_KEY_MS = Number(process.env.FC_E2E_MAX_KEY_MS ?? 750);
@@ -11,7 +27,7 @@ describe('the keyboard test', () => {
   let folder = '';
 
   before(async () => {
-    folder = await importRoll('Keyboard', '2026-09-01');
+    ({ folder } = await importRoll('Keyboard', '2026-09-01'));
   });
 
   it('corrects, carries over, skips, accepts, undoes and redoes with keys only, and saves it', async () => {
@@ -100,5 +116,91 @@ describe('the keyboard test', () => {
     expect(f.fineTune.black.map((v) => v.toFixed(2))).toEqual(['0.02', '0.02', '0.02']);
     expect(f.levels!.lo.every((v, c) => v < f.levels!.hi[c])).toBe(true);
     await expect(browser.$('[data-component="LevelsHistogram"]')).toHaveText(expect.stringContaining('LOCKED'));
+  });
+});
+
+describe('the roll page by keys', () => {
+  const NAME = 'Roll page';
+  let first = '';
+  let second = '';
+
+  before(async () => {
+    // Shot last, so it's first in the library; two scans (FR-VER-01).
+    const imported = await importRoll(NAME, '2026-09-03');
+    first = imported.folder;
+    second = await importScan(imported.roll, `${NAME} 2`);
+    await waitForDisk(() => savedRoll(NAME)!.scans.length === 2, 'the second scan');
+  });
+
+  after(async () => {
+    // The other specs pick the first roll: take this one out if a test didn't.
+    const roll = savedRoll(NAME);
+    if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id } });
+  });
+
+  /** The scan's id in the saved library, by its folder. */
+  const scanOf = (folder: string) =>
+    savedRoll(NAME)!.scans.find((e) => path.basename(e.path) === path.basename(folder))!.id;
+  const names = (folder: string) => Object.keys(savedVariants(folder)).sort();
+
+  it('adds a variant from auto, duplicates it, renames the copy and makes it the pick (FR-VER-02, -03)', async () => {
+    await toLibrary();
+    await press('Enter');
+    await expect(browser.$$('[data-component="ScanCard"]')).toBeElementsArrayOfSize(2);
+    // The top row: Scan 2 · default.
+    await press('ArrowUp', 'ArrowUp', 'ArrowUp');
+    await press('KeyN');
+    await waitForDisk(() => names(second).join() === 'default,variant 2', 'the new variant');
+    await press('Ctrl+Shift+KeyD');
+    await waitForDisk(() => names(second).join() === 'default,variant 2,variant 2 copy', 'the duplicate');
+    // R: the name, selected to type over; ↵ keeps it.
+    await press('KeyR');
+    await expect(browser.$('[data-component="InlineRename"]')).toBeFocused();
+    await browser.execute(() => {
+      const input = document.activeElement as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'night');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('Enter');
+    await waitForDisk(() => names(second).join() === 'default,night,variant 2', 'the new name');
+    // P: the pick.
+    await press('KeyP');
+    const night = savedVariants(second).night.variant.id;
+    await waitForDisk(
+      () => savedRoll(NAME)!.pick?.scan === scanOf(second) && savedRoll(NAME)!.pick?.variant === night,
+      'the pick',
+    );
+  });
+
+  it('keeps the frame number when switching scans (FR-VER-04)', async () => {
+    // Scan 2 · night, on frame 5.
+    await press('Enter');
+    await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight');
+    await waitForDisk(() => savedVariants(second).night.strip.activeFrame === 5, 'frame 5');
+    // Back to the roll page, down to Scan 1 · default, and open it: frame 5.
+    await press('Escape');
+    await expect(browser.$$('[data-component="ScanCard"]')).toBeElementsArrayOfSize(2);
+    await press('ArrowDown', 'Enter');
+    await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await waitForDisk(() => savedVariants(first).default.strip.activeFrame === 5, 'frame 5 on Scan 1');
+    await press('Escape');
+  });
+
+  it('removes a scan, saying where the pick goes, then the roll with its last scan; no file is touched (FR-LIB-13)', async () => {
+    await press('ArrowUp'); // Scan 2 · night, the pick
+    await press('Shift+Backspace');
+    const dialog = await text('[role="dialog"]');
+    expect(dialog).toContain('Remove Scan 2 from the library?');
+    expect(dialog).toContain('It holds the pick — Scan 1 · default becomes the pick.');
+    await press('Enter');
+    await waitForDisk(() => savedRoll(NAME)!.scans.length === 1, 'the removal');
+    expect(savedRoll(NAME)!.pick).toEqual({ scan: scanOf(first), variant: 'default' });
+    expect(names(second)).toEqual(['default', 'night', 'variant 2']);
+    await press('Shift+Backspace');
+    expect(await text('[role="dialog"]')).toContain(`Remove ${NAME} from the library?`);
+    await press('Enter');
+    await waitForDisk(() => !savedRoll(NAME), 'the roll’s removal');
+    expect(fs.existsSync(path.join(first, '.filmconv', 'variants', 'default.json'))).toBe(true);
   });
 });
