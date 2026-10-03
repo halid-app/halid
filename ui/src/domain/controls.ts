@@ -2,7 +2,16 @@
 // (its scope, its range or choices, its paste group) comes from the
 // backend's catalog, the settings registry; its words and where it sits are
 // here, one entry per control.
-import type { Control, ControlKind, ControlValue, PasteGroup, Scope, Surface, Unit } from '../backend/contract.gen';
+import type {
+  BeforeShows,
+  Control,
+  ControlKind,
+  ControlValue,
+  PasteGroup,
+  Scope,
+  Surface,
+  Unit,
+} from '../backend/contract.gen';
 
 /**
  * Where a control sits: one of Edit's sidebar tabs, the roll page's
@@ -124,9 +133,15 @@ export const CONTROLS = {
   beforeShows: {
     label: 'Before/after shows',
     place: 'preferences',
-    choices: { auto: 'Auto', uncorrected: 'Uncorrected' },
+    choices: { auto: 'Auto · corrections off', uncorrected: 'Uncorrected · plain inversion' },
   },
 } as const satisfies Record<Control, ControlText>;
+
+/** The badge over a before (FR-VIEW-01), by what it shows. */
+export const BEFORE_BADGE = {
+  auto: 'BEFORE · AUTO',
+  uncorrected: 'BEFORE · UNCORRECTED',
+} as const satisfies Record<BeforeShows, string>;
 
 /** How a range's numbers are written: a unit before or after the number. */
 export const UNITS = {

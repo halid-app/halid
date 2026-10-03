@@ -13,6 +13,7 @@ import { checkCrop } from '../../domain/states';
 import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, CheckCropNote, StateBadge } from '../atoms';
 import { ExposureReadout, Histogram, LevelsHistogram, RollNavigator, StepReadoutLarge } from '../molecules';
+import { ClipLegend } from '../molecules/ClipOverlay';
 import { DetailControls } from './DetailControls';
 import { stripInfo, useActiveHistogram } from './ReviewBar';
 
@@ -44,23 +45,32 @@ function SidebarResizeHandle() {
   );
 }
 
-/** The histogram, or on the Levels tab the density with the points drawn on it. */
+/** The clipping legend's two lines, and the gap above them. */
+const CLIP_LEGEND = 44;
+
+/**
+ * The histogram, or on the Levels tab the density with the points drawn on
+ * it; and with the clipping warnings on, what their patterns mean.
+ */
 function SidebarHistogram({ tab }: { tab: DetailTab }) {
   const { hist } = useActiveHistogram();
   const frame = useFrame(useActive().id);
   const bw = useOpen()?.variant.meta.filmType === 'bw';
+  const clipping = useApp((s) => s.clipping && (!s.mode || s.mode.kind === 'neutral'));
   const levels = tab === 'Levels';
   return (
     <div
       data-component="SidebarHistogram"
       className="flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-[18px] py-2.5"
-      style={{ height: levels ? (bw ? 96 : 150) : 118 }}
+      // The legend takes its own room under the parade: the Levels view has it to spare.
+      style={{ height: levels ? (bw ? 96 : 150) : 118 + (clipping ? CLIP_LEGEND : 0) }}
     >
       {levels ? (
         <LevelsHistogram stats={frame?.stats} locked={!!frame?.edit.levels} />
       ) : (
         <Histogram h={hist} bw={bw} className="flex-1" />
       )}
+      {clipping && <ClipLegend lo={hist.lo} hi={hist.hi} />}
     </div>
   );
 }

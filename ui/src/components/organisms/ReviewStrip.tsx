@@ -2,7 +2,7 @@
 // subscribes to its own frame and is memoised, so a keypress re-renders only
 // the frame it changed (SPEC §9.1, NFR-PERF-01).
 import { memo, useMemo } from 'react';
-import type { FilmType, FrameId } from '../../backend/contract.gen';
+import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
 import { shown } from '../../backend/latency';
 import { correctionsText } from '../../domain/steps';
@@ -17,8 +17,8 @@ interface TileProps {
   id: FrameId;
   index: number;
   active: boolean;
-  /** Show its before (auto) look: `\` held on the active frame. */
-  before: boolean;
+  /** Its before: `\` held on the active frame. */
+  before: BeforeShows | null;
   width: number;
   height: number;
   big: boolean;
@@ -90,7 +90,8 @@ interface ReviewStripProps {
   /** The position of the first in the scan, from 0. */
   first: number;
   active: number;
-  before: boolean;
+  /** The active frame's before, while `\` is held. */
+  before: BeforeShows | null;
   film: FilmType;
   width: number;
   height: number;
@@ -130,7 +131,7 @@ export function ReviewStrip({
           id={ids[j]}
           index={first + j}
           active={first + j === active}
-          before={before && first + j === active}
+          before={first + j === active ? before : null}
           width={width}
           height={height}
           big={big}

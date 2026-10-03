@@ -26,6 +26,10 @@ export const JUMPS = [
   ['21', 'Frame corners'],
   ['22', 'Base eyedropper'],
   ['23', 'Neutral picker'],
+  ['24', 'Zoom 100%'],
+  ['25', 'Zoom 200% with the navigator'],
+  ['26', 'Before, uncorrected'],
+  ['27', 'Clipping warnings'],
   ['29', 'CHECK CROP in the Overview'],
   ['30', 'CHECK CROP in Edit'],
   ['31', 'Import · frame detection'],
@@ -110,6 +114,16 @@ const APP = {
   21: thenClick('Edit corners…', ...CINESTILL_22, 'KeyZ', 'Digit4'),
   22: keys('KeyO', 'KeyZ', 'Digit2', 'Tab', 'ArrowUp'), // Manual: starts on the rebate
   23: thenClick('Pick neutral…', 'KeyO', 'KeyZ'),
+  24: keys('KeyO', 'KeyZ', 'Control+Digit1'),
+  // v6 pans 260 px across and 120 down: Alt+arrows go 120 at a time.
+  25: keys('KeyO', 'KeyZ', 'Control+Digit1', 'Control+Equal', 'Alt+ArrowLeft', 'Alt+ArrowLeft', 'Alt+ArrowUp'),
+  // Preferences' before/after set to Uncorrected, then \ held for the shot.
+  26: async (page) => {
+    await thenClick('Uncorrected · plain inversion', 'KeyO', 'KeyZ', 'Control+Comma')(page);
+    await keys('Escape')(page);
+    await page.keyboard.down('Backslash');
+  },
+  27: keys(...CINESTILL_22, 'KeyZ', 'Digit3', 'KeyP'),
   29: keys(...CINESTILL_22),
   30: keys(...CINESTILL_22, 'KeyZ', 'Digit4'),
   // An import under way: the mock reads a frame every 110 ms.

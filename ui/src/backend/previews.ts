@@ -1,7 +1,7 @@
 // How frames are drawn. The app serves converted previews through fc://
 // (SPEC §9.4); the mock draws placeholder photos with a CSS look that fakes
 // the corrections. Components only see a `Picture`.
-import type { Crop, FrameId, ScanId, VariantId } from './contract.gen';
+import type { BeforeShows, Crop, FrameId, ScanId, VariantId } from './contract.gen';
 
 /** An image, and in the mock the CSS filter and multiply tint that fake its look. */
 export interface Picture {
@@ -33,12 +33,23 @@ export interface FrameRef {
  */
 export type PreviewView = 'final' | 'frame' | 'negative' | 'capture';
 
+/** A clipping mask's end (FR-VIEW-04). */
+export type ClipEnd = 'shadows' | 'highlights';
+
 export interface Previews {
   /**
    * A frame of the open scan at render revision `rev`: a ~1024 px tile, or
-   * a ~2560 px detail preview for Edit. `before` is its auto result (`\`).
+   * a ~2560 px detail preview for Edit. `before` (`\` held) is its auto
+   * result or its plain inversion (FR-VIEW-01).
    */
-  frame(ref: FrameRef, rev: number, size: 'tile' | 'detail', before: boolean, view?: PreviewView): Picture;
+  frame(ref: FrameRef, rev: number, size: 'tile' | 'detail', before: BeforeShows | null, view?: PreviewView): Picture;
+  /**
+   * Part of the frame's final view at full resolution (FR-VIEW-03): `rect`
+   * normalised to the view, `scale` output pixels per full-resolution pixel.
+   */
+  region(ref: FrameRef, rev: number, rect: Crop, scale: number, before: BeforeShows | null): Picture;
+  /** Where the detail render clips at one end, as a mask image (FR-VIEW-04). */
+  clipMask(ref: FrameRef, rev: number, end: ClipEnd): string;
   /**
    * A small thumbnail of any variant's frame, by its look (the summary's
    * `looks`): the library, the roll page and the sleeves, offline too.

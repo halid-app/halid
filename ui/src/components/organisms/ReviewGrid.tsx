@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { fmt } from '../../domain/formats';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useApp } from '../../store/app';
-import { useCurRoll, useOpen } from '../../store/hooks';
+import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../atoms';
 import { ReviewStrip } from './ReviewStrip';
 import { SURROUND_BG } from './surround';
@@ -36,7 +36,7 @@ export function ReviewGrid() {
   const roll = useCurRoll();
   const open = useOpen();
   const active = useApp((s) => s.active);
-  const before = useApp((s) => s.before);
+  const before = useBefore();
   const surround = useApp((s) => s.surroundReview);
   const { w: W } = useWindowSize();
   const scroller = useRef<HTMLDivElement>(null);
@@ -57,7 +57,7 @@ export function ReviewGrid() {
       className="relative min-h-0 flex-1 overflow-auto"
       style={{ background: SURROUND_BG[surround] }}
     >
-      {before && <BeforeBadge className="sticky top-3 left-4 z-2 -mb-5 w-max" />}
+      {before && <BeforeBadge shows={before} className="sticky top-3 left-4 z-2 -mb-5 w-max" />}
       {open.offline && (
         <div className="flex justify-center pt-3">
           <div className="flex h-[30px] items-center gap-3 rounded-control border border-line-strong bg-app pr-1.5 pl-3 text-small text-fg-secondary">

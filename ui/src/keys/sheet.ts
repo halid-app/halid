@@ -3,6 +3,7 @@
 import type { CommandId, CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
 import { MOVES, resizes } from '../commands/mode';
+import { PANS } from '../commands/view';
 import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
@@ -145,7 +146,11 @@ export function shortcutSheet(): SheetGroup[] {
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
         row(['edit.toggleClipping'], 'Clipping warnings'),
+        row(['view.zoomIn', 'view.zoomOut'], 'Zoom in / out'),
+        row(['view.zoomFit'], 'Zoom to fit'),
+        row(['view.zoom100'], 'Zoom 100%'),
         row(['edit.toggleSidebar'], 'Hide / show the sidebar'),
+        row(PANS, `Pan when zoomed (${modifierCap(COARSE)} further)`),
       ],
     },
     {
@@ -168,7 +173,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(MOVES, `Move corner or patch (${modifierCap(COARSE)} ×${FAR})`),
         row(resizes(true), `Grow the patch (${modifierCap(COARSE)} shrink)`),
         row(['mode.negative'], 'Negative ↔ converted'),
-        row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom the capture (film base)'),
+        row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom in / out'),
         row(['mode.reset'], 'Back to detected corners'),
         row(['mode.apply'], 'Apply · use as film base'),
         row(['mode.cancel'], 'Cancel'),

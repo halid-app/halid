@@ -1,10 +1,10 @@
 // The mock's renders: placeholder photos with a faked look, and generated
 // histograms. They read the frames' settings from the mock disk, as the app's
 // renderer reads them from the engine.
-import type { FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
+import type { BeforeShows, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { captureBackdrop, mockCapture } from '../../mock/capture';
-import { look, mockPixels, photoUrl, stats, type MockPixels } from '../../mock/preview';
+import { clipMaskUrl, look, mockPixels, photoUrl, plainInversion, stats, type MockPixels } from '../../mock/preview';
 import type { MockDisk, ScanFolder } from './disk';
 
 /** A format as the core's catalog has it. */
@@ -51,13 +51,15 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
     return px && { folder, edit, bw, px };
   };
 
-  const picture = (ref: FrameRef, before: boolean, big: boolean): Picture => {
+  const picture = (ref: FrameRef, before: BeforeShows | null, big: boolean): Picture => {
     const r = resolve(ref);
     if (!r) return { src: '' };
     const aspect = formats(r.folder.file.roll.format)?.aspect ?? 1.5;
     return {
       src: photoUrl(r.folder.pixels.photo, ref.index, aspect, big),
-      ...look(r.px.cast, before ? null : r.edit.lab, r.bw, r.px.night),
+      ...(before === 'uncorrected'
+        ? plainInversion(r.bw)
+        : look(r.px.cast, before ? null : r.edit.lab, r.bw, r.px.night)),
     };
   };
 
@@ -80,8 +82,18 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
       const film = negative ? { filter: 'invert(1) contrast(0.8)', tint: r.bw ? undefined : NEGATIVE_TINT } : p;
       return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
+    // The detail's photo, drawn so the region fills the picture.
+    region: (ref, _rev, rect, _scale, before) => ({
+      ...picture(ref, before, true),
+      inset: { x: -rect.x / rect.w, y: -rect.y / rect.h, w: 1 / rect.w, h: 1 / rect.h },
+    }),
+    clipMask(ref, _rev, end) {
+      const r = resolve(ref);
+      const s = r && stats(r.px.seed, r.px.cast, r.edit.lab, r.bw, r.edit.fineTune, r.px.night);
+      return s ? clipMaskUrl(r.px.seed, end === 'shadows' ? s.clipLow : s.clipHigh, end) : '';
+    },
     // The mock draws every look on the fly.
-    thumb: (ref) => picture(ref, false, false),
+    thumb: (ref) => picture(ref, null, false),
     // The camera's preview of the negative: the frame at auto, without film type.
     embedded(ref) {
       const path = disk.pathOf(ref.scan);

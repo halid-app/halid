@@ -17,13 +17,15 @@ interface FrameProps {
    */
   active?: boolean;
   lazy?: boolean;
+  /** What it is where it's one of several (`data-role`): "full-res", a tile of Edit's zoomed frame. */
+  dataRole?: string;
   title?: string;
   className?: string;
   style?: CSSProperties;
   onClick?: MouseEventHandler;
   onDoubleClick?: MouseEventHandler;
   /** Its image has been decoded. */
-  onShown?: () => void;
+  onShown?: (img: HTMLImageElement) => void;
 }
 
 /** Where a picture's image sits: all of the frame, or the part the mock's capture puts it in. */
@@ -44,6 +46,7 @@ export const Frame = memo(function Frame({
   aspect,
   active = false,
   lazy = false,
+  dataRole,
   title,
   className,
   style,
@@ -54,6 +57,7 @@ export const Frame = memo(function Frame({
   return (
     <div
       data-component="Frame"
+      data-role={dataRole}
       title={title}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
@@ -92,7 +96,7 @@ export const Frame = memo(function Frame({
         onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
         onLoad={(e) => {
           e.currentTarget.style.visibility = 'visible';
-          onShown?.();
+          onShown?.(e.currentTarget);
         }}
         className="absolute inset-0 size-full object-cover"
         style={{ filter: picture.filter, opacity: dim ? 0.28 : 1, ...at(picture.inset) }}

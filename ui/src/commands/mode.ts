@@ -60,8 +60,17 @@ export const modeCommands = defineCommands({
   'mode.nextCorner': { title: 'Next corner', enabled: kind('corners'), run: () => s().modeNextCorner(1) },
   'mode.previousCorner': { title: 'Previous corner', enabled: kind('corners'), run: () => s().modeNextCorner(-1) },
   'mode.negative': { title: 'Negative ↔ converted', enabled: kind('base', 'corners'), run: () => s().toggleNegative() },
-  'mode.zoomIn': { title: 'Zoom in', enabled: kind('base'), run: () => s().zoomMode(true) },
-  'mode.zoomOut': { title: 'Zoom out', enabled: kind('base'), run: () => s().zoomMode(false) },
+  // The base eyedropper zooms the capture; Pick neutral, the frame.
+  'mode.zoomIn': {
+    title: 'Zoom in',
+    enabled: kind('base', 'neutral'),
+    run: () => (s().mode?.kind === 'base' ? s().zoomMode(true) : s().zoomStep(true)),
+  },
+  'mode.zoomOut': {
+    title: 'Zoom out',
+    enabled: kind('base', 'neutral'),
+    run: () => (s().mode?.kind === 'base' ? s().zoomMode(false) : s().zoomStep(false)),
+  },
   'mode.straighten': {
     title: 'Straighten',
     enabled: kind('crop'),

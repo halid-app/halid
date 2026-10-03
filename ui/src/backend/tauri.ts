@@ -16,10 +16,17 @@ const BASE =
 
 const embedded = (ref: FrameRef) => `${BASE}embedded/${ref.scan}/${ref.frame}`;
 
+/** A frame of a variant's route. */
+const frameUrl = (route: string, ref: FrameRef) => `${BASE}${route}/${ref.scan}/${ref.variant}/${ref.frame}`;
+
 const previews: Previews = {
   frame: (ref, rev, size, before, view = 'final') => ({
-    src: `${BASE}preview/${ref.scan}/${ref.variant}/${ref.frame}?size=${size}&rev=${rev}${before ? '&before=1' : ''}${view === 'final' ? '' : `&view=${view}`}`,
+    src: `${frameUrl('preview', ref)}?size=${size}&rev=${rev}${before ? `&before=${before}` : ''}${view === 'final' ? '' : `&view=${view}`}`,
   }),
+  region: (ref, rev, { x, y, w, h }, scale, before) => ({
+    src: `${frameUrl('region', ref)}?rev=${rev}&rect=${[x, y, w, h].map((v) => v.toFixed(5)).join(',')}&scale=${scale}${before ? `&before=${before}` : ''}`,
+  }),
+  clipMask: (ref, rev, end) => `${frameUrl('clip', ref)}?rev=${rev}&end=${end}`,
   thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, placeholder: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
 };
