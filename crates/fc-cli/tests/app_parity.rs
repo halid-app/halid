@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use fc_cli::convert::{convert, ConvertOptions, OutputFormat, OutputSize};
 use fc_cli::synthroll::{self, SynthSpec};
-use fc_core::model::{FrameId, VariantId, VariantLook};
+use fc_core::geometry::{ScanOptics, Stage3};
+use fc_core::model::{Format, FrameId, VariantId, VariantLook};
 use fc_core::{FrameEdit, LabConfig, PrepareParams};
 use fc_engine::analysis;
-use fc_engine::previews::{render_frame, Size};
+use fc_engine::previews::{render_frame, Size, View};
 use fc_engine::{Dirs, Engine};
 use fc_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, VariantView};
 
@@ -60,18 +61,20 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     // A frame rendered with each side's settings, on the same tile proxy.
     let frame = FrameId::for_index(1);
     let look = VariantLook { film_type: app.meta.film_type, bw_source: app.meta.bw_source, base: app.base, levels: app.levels };
-    let app_settings = look.conversion_settings(&FrameEdit::default(), None, LabConfig::default()).unwrap();
-    let cli_settings = report.variant.conversion_settings(&frame, None, LabConfig::default()).unwrap();
+    // The synthetic roll is 35mm, without a setup.
+    let optics = ScanOptics { k1: 0.0, aspect: Format::Mm35.aspect() };
+    let app_settings = look.conversion_settings(&FrameEdit::default(), None, LabConfig::default(), optics).unwrap();
+    let cli_settings = report.variant.conversion_settings(&frame, None, LabConfig::default(), optics).unwrap();
     let (proxy, meta) = analysis::decode(&roll.files[0], None).unwrap();
     let tile = analysis::tile(&proxy);
     let render = |s: &fc_core::ConversionSettings| {
-        let prepared = tile.prepare(&PrepareParams { geometry: &s.geometry, base: s.base, film: s.film, bw_source: s.bw_source, luma: meta.luma });
+        let prepared = tile.prepare(&PrepareParams { stage3: Stage3::cropped(&s.geometry, s.optics), base: s.base, film: s.film, bw_source: s.bw_source, luma: meta.luma });
         render_frame(&prepared, &meta, s, 1).rgb
     };
     assert_eq!(app_settings, cli_settings);
     assert_eq!(render(&app_settings), render(&cli_settings));
 
     // And the app served it.
-    let tile = engine.previews().frame(&(scan, VariantId::first(), frame), Size::Tile, 0, false, Duration::from_secs(30));
+    let tile = engine.previews().frame(&(scan, VariantId::first(), frame), Size::Tile, 0, false, View::Final, Duration::from_secs(30));
     assert!(tile.is_some_and(|jpeg| jpeg.starts_with(&[0xFF, 0xD8])));
 }

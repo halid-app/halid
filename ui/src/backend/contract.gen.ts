@@ -111,7 +111,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, };
 
 /**
  * The film a format is shot on.
@@ -239,6 +239,35 @@ fineTune: FineTune, geometry: Geometry, };
  */
 export type FrameId = string;
 
+/**
+ * Where a frame's overlays sit in the images the UI shows (§9.4 views), in
+ * normalised 0–1 coordinates of each image.
+ */
+export type FrameLayout = { 
+/**
+ * The capture view (the RAW as captured): the frame's corners, TL, TR,
+ * BR, BL.
+ */
+corners: [[number, number], [number, number], [number, number], [number, number]], 
+/**
+ * The frame view (the straightened frame, uncropped, turned and
+ * flipped as the output is): its size in full-resolution pixels.
+ */
+frameSize: [number, number], 
+/**
+ * The crop, in the frame view.
+ */
+crop: Crop, 
+/**
+ * The picture's outline in the frame view, TL, TR, BR, BL of the frame
+ * as straightened: a crop stays inside it.
+ */
+picture: [[number, number], [number, number], [number, number], [number, number]], 
+/**
+ * The output's size in full-resolution pixels.
+ */
+outputSize: [number, number], };
+
 export type FrameState = "auto" | "corrected" | "accepted" | "skipped";
 
 /**
@@ -263,7 +292,12 @@ rev: number, canUndo: boolean, canRedo: boolean,
 /**
  * From the latest render, when there has been one.
  */
-stats: RenderStats | null, };
+stats: RenderStats | null, 
+/**
+ * Where its overlays sit in the views the UI shows (crop mode, the
+ * corners), once a render has said how big its capture is.
+ */
+layout: FrameLayout | null, };
 
 /**
  * Per-frame geometry, as stored in a variant file (§9.6, schema v3).
@@ -617,6 +651,24 @@ index: number, };
 export type ScanId = string;
 
 /**
+ * What stage 3 needs from the scan rather than the frame: the lens's
+ * distortion and the format's aspect.
+ */
+export type ScanOptics = { 
+/**
+ * The lens's radial distortion, from the scan's copy of its setup
+ * (FR-LENS-05): a point at radius `r` from the capture's centre (as a
+ * fraction of its half-diagonal) is captured at `r·(1 + k1·r²)`.
+ * Positive is pincushion, negative barrel.
+ */
+k1: number, 
+/**
+ * The format's frame, width over height as it lies in the strip
+ * (FR-LIB-04). `None` for other formats: the frame's own.
+ */
+aspect: number | null, };
+
+/**
  * A reusable scanning setup, stored in the app config directory; scans
  * reference it by `id` (§9.6).
  */
@@ -673,13 +725,18 @@ export type ShotDates = { start?: IsoDate, end?: IsoDate, };
 export type Sort = "shot" | "scan" | "stock" | "name";
 
 /**
- * The files a scan's frames are rendered from.
+ * What a scan's frames are rendered from: its files, and its lens and
+ * format.
  */
 export type Source = { folder: string, 
 /**
  * The scan setup's flat-field frame, if it has one.
  */
-flat: string | null, };
+flat: string | null, 
+/**
+ * The scan setup's k1 and the roll's format, for stage 3.
+ */
+optics: ScanOptics, };
 
 /**
  * Status is one switch in the filter bar, but three separate questions: an

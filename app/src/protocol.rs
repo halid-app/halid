@@ -2,14 +2,14 @@
 //! the same paths as `http://fc.localhost/…`.
 //!
 //! ```text
-//! /preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=1]
+//! /preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=1][&view=frame|negative|capture]
 //! /thumb/{scan}/{frame}/{look}        named by its look, so it never changes
 //! /embedded/{scan}/{frame}            the RAW's own preview, before conversion
 //! ```
 
 use std::time::Duration;
 
-use fc_engine::{Previews, Size};
+use fc_engine::{Previews, Size, View};
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
@@ -26,8 +26,16 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
                 _ => Size::Tile,
             };
             let rev = query("rev").and_then(|r| r.parse().ok()).unwrap_or(0);
+            // §9.4's views: the frame uncropped, or the whole capture as the
+            // negative or converted.
+            let view = match query("view") {
+                Some("frame") => View::Frame,
+                Some("negative") => View::CaptureNegative,
+                Some("capture") => View::CaptureConverted,
+                _ => View::Final,
+            };
             let key = ((*scan).into(), (*variant).into(), (*frame).into());
-            let jpeg = previews.frame(&key, size, rev, query("before") == Some("1"), WAIT).map(|j| j.as_ref().clone());
+            let jpeg = previews.frame(&key, size, rev, query("before") == Some("1"), view, WAIT).map(|j| j.as_ref().clone());
             (jpeg, "no-store")
         }
         ["thumb", scan, frame, look] => (previews.thumb(scan, frame, look, WAIT), "max-age=31536000, immutable"),

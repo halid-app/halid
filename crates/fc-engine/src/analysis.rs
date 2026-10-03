@@ -15,6 +15,7 @@ use fc_core::base::AutoBaseOptions;
 use fc_core::color::Mat3;
 use fc_core::levels::{OutlierRejection, RollLevels};
 use fc_core::pipeline::roll_levels_detailed;
+use fc_core::geometry::Stage3;
 use fc_core::{BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, Geometry, LinearFrame, PrepareParams, SourceInfo};
 use fc_raw::{DecodeOptions, RawInfo};
 use serde::{Deserialize, Serialize};
@@ -145,9 +146,10 @@ pub struct StatsParams {
     pub rejection: Option<OutlierRejection>,
 }
 
-/// One frame's statistics, from its small image after stages 3–5.
-pub fn frame_stats(small: &LinearFrame, meta: &FrameMeta, geometry: &Geometry, p: &StatsParams) -> FrameStats {
-    small.prepare(&PrepareParams { geometry, base: p.base, film: p.film, bw_source: p.bw_source, luma: meta.luma }).stats(p.has_flat)
+/// One frame's statistics, from its small image after stages 3–5: inside
+/// its crop (FR-LVL-05).
+pub fn frame_stats(small: &LinearFrame, meta: &FrameMeta, stage3: Stage3, p: &StatsParams) -> FrameStats {
+    small.prepare(&PrepareParams { stage3, base: p.base, film: p.film, bw_source: p.bw_source, luma: meta.luma }).stats(p.has_flat)
 }
 
 /// The roll's levels from each frame's statistics; skipped frames are left
