@@ -3,7 +3,7 @@ import { browser } from '@wdio/globals';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Command, FrameEdit, ImportTarget, Reply } from '../src/backend/contract.gen';
+import type { Command, FrameEdit, ImportTarget, Pick, Reply, RollId } from '../src/backend/contract.gen';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
@@ -27,18 +27,35 @@ export async function dispatch(command: Command): Promise<Reply> {
  * when it's the latest. WebDriver can't drive the native folder picker, so
  * this is the one step that goes straight to the engine.
  */
-export async function importRoll(name: string, shot: string): Promise<string> {
-  const folder = path.join(fixture(), '..', 'scans', name);
-  fs.cpSync(path.join(fixture(), 'c41-bayer', 'roll'), folder, { recursive: true });
-  const target: ImportTarget = {
+export async function importRoll(name: string, shot: string) {
+  const imported = await importCopy(name, {
     type: 'newRoll',
     meta: { id: '', name, stock: null, format: '35mm', shot: { start: shot }, camera: '', lens: '', notes: '' },
-  };
-  const flat = path.join(fixture(), 'c41-bayer', 'flat.dng');
-  await dispatch({ type: 'importScan', path: folder, target, setup: { name: 'e2e', flat }, scanDate: null });
+  });
   await toLibrary();
   await browser.waitUntil(async () => (await text('[data-component="LibraryRollRow"]')).includes(name));
-  return folder;
+  return imported;
+}
+
+/** Another copy, imported as a new scan of `roll` (FR-VER-01). */
+export async function importScan(roll: RollId, name: string) {
+  return (await importCopy(name, { type: 'existingRoll', roll })).folder;
+}
+
+/** A copy of the fixture's roll in `scans/<name>`, imported with its flat-field. */
+async function importCopy(name: string, target: ImportTarget) {
+  const folder = path.join(fixture(), '..', 'scans', name);
+  fs.cpSync(path.join(fixture(), 'c41-bayer', 'roll'), folder, { recursive: true });
+  const flat = path.join(fixture(), 'c41-bayer', 'flat.dng');
+  const reply = await dispatch({
+    type: 'importScan',
+    path: folder,
+    target,
+    setup: { name: 'e2e', flat },
+    scanDate: null,
+  });
+  if (reply.type !== 'imported') throw new Error(`not imported: ${JSON.stringify(reply)}`);
+  return { folder, roll: reply.roll };
 }
 
 /** The library, with its first roll selected. */
@@ -48,14 +65,16 @@ export async function toLibrary() {
   await press('KeyG', 'KeyG');
 }
 
-const NAMED: Record<string, string> = { Equal: '=' };
+const NAMED: Record<string, string> = { Equal: '=', Space: ' ' };
 
 /**
  * Press keys by physical code, e.g. "KeyQ", "Shift+Enter", "Ctrl+Shift+KeyZ".
  *
  * The embedded WebDriver sends key events from JavaScript too, but gives
  * punctuation the key as its `code` ("=" for Equal), and the app matches
- * codes (FR-KEY-01). So the tests send the same events, with the right code.
+ * codes (FR-KEY-01). So the tests send the same events, with the right code,
+ * and do what a browser does with a real key that no binding took: a focused
+ * button's Enter (and Space, on its way up) clicks it.
  */
 export async function press(...combos: string[]) {
   for (const combo of combos) {
@@ -68,10 +87,13 @@ export async function press(...combos: string[]) {
     await browser.execute(
       (key, code, shiftKey, ctrlKey) => {
         const target = document.activeElement ?? document.body;
-        for (const type of ['keydown', 'keyup'])
-          target.dispatchEvent(
-            new KeyboardEvent(type, { key, code, shiftKey, ctrlKey, bubbles: true, cancelable: true }),
-          );
+        const init = { key, code, shiftKey, ctrlKey, bubbles: true, cancelable: true };
+        const button = target instanceof HTMLButtonElement && !ctrlKey ? target : null;
+        const down = new KeyboardEvent('keydown', init);
+        target.dispatchEvent(down);
+        if (button && key === 'Enter' && !down.defaultPrevented) button.click();
+        target.dispatchEvent(new KeyboardEvent('keyup', init));
+        if (button && key === ' ' && !down.defaultPrevented) button.click();
       },
       key,
       code,
@@ -79,6 +101,16 @@ export async function press(...combos: string[]) {
       ctrl,
     );
   }
+}
+
+/** The frames Edit's light table shows, whichever draws them: the CPU's tiles or the GPU's canvas. */
+export async function shownInEdit(): Promise<string[]> {
+  return browser.execute(() => {
+    const table = document.querySelector('[data-component="LightTable"]');
+    const tiles = [...(table?.querySelectorAll('img') ?? [])].map((im) => /\/(f\d+)\?/.exec(im.src)?.[1]);
+    const gpu = table?.querySelector<HTMLCanvasElement>('canvas[data-component="GpuFrame"]')?.dataset.frame;
+    return [...tiles, gpu].filter((f): f is string => !!f);
+  });
 }
 
 /** Kill the app at once, as a crash would, with no chance to save (an `e2e` build's command). */
@@ -121,6 +153,7 @@ export async function relaunch() {
 export const text = async (selector: string) => (await browser.$(selector)).getText();
 
 interface VariantFile {
+  variant: { id: string; name: string };
   frames: Record<string, FrameEdit>;
   strip: { activeFrame: number };
 }
@@ -134,6 +167,47 @@ export function savedVariant(folder: string): VariantFile | null {
   } catch {
     return null;
   }
+}
+
+/** Every variant of a scan as saved in its folder, by name. */
+export function savedVariants(folder: string): Record<string, VariantFile> {
+  const dir = path.join(folder, '.filmconv', 'variants');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  const variants = files.map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) as VariantFile);
+  return Object.fromEntries(variants.map((v) => [v.variant.name, v]));
+}
+
+interface SavedRoll {
+  id: RollId;
+  name: string;
+  scans: { id: string; path: string }[];
+  pick?: Pick;
+}
+
+/** A roll as the library saved it, by name (SPEC §9.6), or `undefined` once it's removed. */
+export function savedRoll(name: string): SavedRoll | undefined {
+  try {
+    const library = JSON.parse(
+      fs.readFileSync(path.join(process.env.FILM_CONVERTER_DIR!, 'data', 'library.json'), 'utf8'),
+    ) as { rolls: SavedRoll[] };
+    return library.rolls.find((r) => r.name === name);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Wait until `ok` holds of what's on disk, re-reading it every poll. */
+export async function waitForDisk(ok: () => boolean, what: string) {
+  await browser.waitUntil(
+    async () => {
+      try {
+        return ok();
+      } catch {
+        return false;
+      }
+    },
+    { timeout: 10_000, timeoutMsg: `${what} was never saved` },
+  );
 }
 
 /** Wait until the saved variant passes `ok`: autosave writes 500 ms after the last change (FR-DATA-03). */
