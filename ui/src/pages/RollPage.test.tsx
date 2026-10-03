@@ -57,6 +57,23 @@ describe('the roll page', () => {
     expect(document.querySelector('[data-component="RollConversion"] [data-ctl]')).toBeNull();
   });
 
+  it('takes auto levels from the whole roll or each frame (FR-LVL-02)', async () => {
+    await portra();
+    act(() => (document.querySelector('[data-ctl="levelsFrom"]') as HTMLElement).focus());
+    expect(s().rollVariant?.levels.mode).toBe('roll');
+    await press('ArrowDown');
+    expect(s().rollVariant?.levels.mode).toBe('frame');
+    await press('ArrowUp');
+    expect(s().rollVariant?.levels.mode).toBe('roll');
+  });
+
+  it('Ctrl I imports another folder as a new scan of this roll (FR-VER-01)', async () => {
+    await portra();
+    await press('Ctrl+KeyI');
+    expect(s().screen).toBe('import');
+    expect([s().imp.mode, s().imp.target]).toEqual(['existing', 'pt']);
+  });
+
   it('N adds a variant from auto, Ctrl ⇧D duplicates, R renames in place', async () => {
     await portra();
     await press('KeyN');

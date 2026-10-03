@@ -2,8 +2,10 @@
 // (NFR-KEY-01; FR-KEY-05, -07): the real app on the mock backend (the real
 // core, as WebAssembly), keys pressed on whatever has focus, as a browser
 // sends them.
+import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '../../commands';
+import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
 import { d, focusControl, focused, frame, openEdit, press, s, settle, variant } from '../../test/edit';
 
@@ -190,5 +192,26 @@ describe('the Preferences sheet', () => {
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.05);
     await press('Escape');
     expect(s().overlay).toBeNull();
+  });
+});
+
+describe('the histogram (FR-VIEW-02)', () => {
+  const parade = () => document.querySelector('[data-component="SidebarHistogram"] [data-component="Histogram"]');
+  it('draws R, G and B under the controls, and B&W’s one channel', async () => {
+    await openEdit('Lab');
+    expect(parade()?.textContent).toContain('HISTOGRAM');
+    expect(parade()?.textContent).toContain('R · G · B');
+    expect(frame().stats?.histogram).toHaveLength(3);
+    // The Levels tab has its own, with the levels on it.
+    await press('Digit3');
+    expect(document.querySelector('[data-component="SidebarHistogram"] [data-component="LevelsHistogram"]')).not.toBeNull();
+    await press('Digit1');
+    await act(async () => {
+      await s().openScan('hp', 0); // HP5
+      useApp.setState({ screen: 'detail' });
+    });
+    await settle();
+    expect(parade()?.textContent).toContain('LUMINANCE');
+    expect(frame().stats?.histogram).toHaveLength(1);
   });
 });

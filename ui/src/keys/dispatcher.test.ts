@@ -541,6 +541,17 @@ describe('Import', () => {
     expect(d().order[0]).toBe(roll.id);
   });
 
+  it('dates the scan by its files’ first capture (FR-LIB-05)', async () => {
+    vi.useFakeTimers();
+    await press('Ctrl+KeyI');
+    await press('Enter'); // the sample folder, captured from 22 Sep 2026 14:02
+    expect(s().imp.scanDate).toBe('22 Sep 2026');
+    for (let i = 0; i < 4; i++) await press('Enter'); // through to the import
+    await vi.advanceTimersByTimeAsync(READ_MS * 40);
+    const scan = d().rolls[d().order[0]].scans[0];
+    expect(scan.summary?.scanDate).toBe('2026-09-22');
+  });
+
   /** From the library to the scan setup step of the sample folder. */
   async function toSetup() {
     await press('Ctrl+KeyI');
