@@ -5,6 +5,8 @@
 //! It does no I/O. Commands validate before they change anything, so a
 //! refused command leaves the state as it was.
 
+mod setups;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
@@ -100,6 +102,8 @@ struct Tx {
     /// have when the input is done.
     analyses: BTreeSet<(ScanId, VariantId)>,
     renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
+    /// The setups changed.
+    setups: bool,
 }
 
 impl Tx {
@@ -154,6 +158,11 @@ pub struct Core {
     importing: BTreeMap<ScanId, Importing>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
+    /// The flat-field files the shell has checked, and those it is checking.
+    flats: BTreeMap<PathBuf, FlatState>,
+    checking: BTreeSet<PathBuf>,
+    /// The setups as the UI was last told of them.
+    last_setups: Vec<SetupView>,
     next_rev: u64,
     seq: u64,
     ids: Box<dyn IdSource + Send>,
@@ -198,6 +207,9 @@ impl Core {
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
             gpu: GpuStatus::Untested,
+            flats: BTreeMap::new(),
+            checking: BTreeSet::new(),
+            last_setups: Vec::new(),
             next_rev: 0,
             seq: 0,
             ids,
@@ -212,7 +224,9 @@ impl Core {
             Command::OpenScan { scan, .. }
             | Command::CreateVariant { scan, .. }
             | Command::RenameVariant { scan, .. }
-            | Command::DeleteVariant { scan, .. } => scan,
+            | Command::DeleteVariant { scan, .. }
+            | Command::SetScanSetup { scan, .. }
+            | Command::RelinkFlat { scan, .. } => scan,
             _ => return Vec::new(),
         };
         if self.docs.contains_key(scan) {
@@ -305,6 +319,12 @@ impl Core {
                 self.snapshot(tx);
                 Ok(Reply::Done)
             }
+            Command::CreateSetup { name } => self.create_setup(&name, tx),
+            Command::UpdateSetup { setup, patch } => self.update_setup(&setup, patch, tx),
+            Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
+            Command::DeleteSetup { setup } => self.delete_setup(&setup, tx),
+            Command::SetScanSetup { scan, setup } => self.set_scan_setup(&scan, &setup, tx),
+            Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
             Command::GpuFixtures => {
                 let [c41, bw] = preview::fixtures();
                 Ok(Reply::GpuFixtures { c41, bw })
@@ -438,11 +458,13 @@ impl Core {
     }
 
     fn snapshot(&mut self, tx: &mut Tx) {
+        self.last_setups = self.setup_views();
         tx.events.push(Event::Library {
             rolls: self.rolls.clone(),
             offline: self.offline.iter().cloned().collect(),
             custom_stocks: self.custom_stocks.clone(),
-            setups: self.setups.clone(),
+            setups: self.last_setups.clone(),
+            flats: self.flat_checks(),
         });
         tx.events.push(Event::Preferences { preferences: self.prefs, controls: controls::preference_values(&self.prefs) });
         tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
@@ -551,10 +573,11 @@ impl Core {
         tx.events.push(Event::CustomStocks { stocks: self.custom_stocks.clone() });
     }
 
-    /// The setup an import asks for (FR-IMP-06): the one with this name and
-    /// flat-field, or a new one, which keeps the lens, magnification and k1
-    /// of the last setup of that name. Either way it becomes the last used,
-    /// first in the list. A draft with no name and no flat is no setup.
+    /// The setup an import asks for (FR-IMP-06): the setup of that name, its
+    /// flat-field replaced by a new one the import brings (the newest of the
+    /// rig it stands for), or a new setup. Either way it becomes the last
+    /// used, first in the list. The scan's copy has the import's flat, or
+    /// none. A draft with no name and no flat is no setup.
     fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
         let name = match draft.name.split_whitespace().collect::<Vec<_>>().join(" ") {
@@ -562,21 +585,21 @@ impl Core {
             _ if flat.is_some() => "Scan setup".to_owned(),
             _ => return None,
         };
-        let setup = match self.setups.iter().position(|s| s.name == name && s.flat_field == flat) {
-            Some(0) => return Some(self.setups[0].clone()),
+        let found = self.setups.iter().position(|s| s.name == name);
+        let mut setup = match found {
             Some(i) => self.setups.remove(i),
-            None => {
-                let mut setup = ScanSetup::new(&name, flat, &self.setups);
-                if let Some(same) = self.setups.iter().find(|s| s.name == name) {
-                    (setup.lens, setup.magnification, setup.k1) = (same.lens.clone(), same.magnification, same.k1);
-                }
-                setup
-            }
+            None => ScanSetup::new(&name, flat.clone(), &self.setups),
         };
+        let was = setup.clone();
+        if flat.is_some() {
+            setup.flat_field = flat.clone();
+        }
         self.setups.insert(0, setup.clone());
-        tx.dirty.insert(DocRef::Setups);
-        tx.events.push(Event::Setups { setups: self.setups.clone() });
-        Some(setup)
+        if found != Some(0) || setup != was {
+            tx.dirty.insert(DocRef::Setups);
+            tx.setups = true;
+        }
+        Some(ScanSetup { flat_field: flat, ..setup })
     }
 
     /// Count an imported scan's frames as they are read (FR-IMP-04).
@@ -1096,10 +1119,12 @@ impl Core {
 
     /// What a scan renders from: its folder, and the flat-field and k1 of
     /// its own copy of its setup, and its roll's format.
+    /// What a scan renders from. A flat-field file that is missing is left
+    /// out until it is found again.
     fn source(&self, scan: &ScanId) -> Option<Source> {
         let docs = self.docs.get(scan)?;
         let setup = docs.file.scan.setup.as_ref();
-        let flat = setup.and_then(|s| s.flat_field.clone()).map(PathBuf::from);
+        let flat = setup.and_then(|s| s.flat_field.clone()).map(PathBuf::from).filter(|f| !self.flat_missing(f));
         let optics = ScanOptics { k1: setup.map_or(0.0, |s| s.k1), aspect: docs.file.roll.format.aspect() };
         Some(Source { folder: self.folder(scan)?, flat, optics })
     }
@@ -1173,6 +1198,10 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::Import(f) => self.import(*f, tx),
+            Fact::FlatsChecked { flats } => {
+                self.flats_checked(flats, tx);
+                Ok(Reply::Done)
+            }
             Fact::SaveFailed { doc, error } => {
                 tx.events.push(Event::SaveFailed { doc, error });
                 Ok(Reply::Done)
@@ -1464,6 +1493,15 @@ impl Core {
         for ((scan, variant), frames) in std::mem::take(&mut tx.renders) {
             tx.effects.extend(self.render_effect(&scan, &variant, &frames));
         }
+        // The setups, and how much they're used, as the library now has them.
+        if tx.setups || !tx.rolls.is_empty() {
+            let views = self.setup_views();
+            if views != self.last_setups {
+                self.last_setups = views.clone();
+                tx.events.push(Event::Setups { setups: views });
+            }
+        }
+        self.check_new_flats(tx);
     }
 
     /// A document's current content.

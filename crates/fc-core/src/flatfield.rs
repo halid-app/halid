@@ -285,6 +285,20 @@ pub const FLAT_MIN_PEAK: f32 = 0.25;
 /// above 0.1% of pixels, which tolerates a few hot pixels.
 pub const FLAT_MAX_CLIPPED: f32 = 0.001;
 
+/// A flat-field's exposure alone (FR-LENS-03): clipped, or underexposed.
+/// What a setup's flat is checked for without a roll to match.
+pub fn validate_exposure(flat: &FlatField) -> Vec<FlatWarning> {
+    let mut out = Vec::new();
+    if flat.stats.clipped_fraction > FLAT_MAX_CLIPPED {
+        out.push(FlatWarning::Clipped { fraction: flat.stats.clipped_fraction });
+    }
+    let brightest = flat.stats.peak.iter().copied().fold(0.0, f32::max);
+    if brightest < FLAT_MIN_PEAK {
+        out.push(FlatWarning::Underexposed { brightest });
+    }
+    out
+}
+
 /// FR-LENS-03 checks: clipping, underexposure, camera, and image size or
 /// orientation.
 ///
@@ -298,14 +312,7 @@ pub const FLAT_MAX_CLIPPED: f32 = 0.001;
 /// would need content (the falloff pattern of the roll itself), which is
 /// left for the scan-setup work in M2.
 pub fn validate_flat(flat: &FlatField, flat_info: &SourceInfo, roll_info: &SourceInfo) -> Vec<FlatWarning> {
-    let mut out = Vec::new();
-    if flat.stats.clipped_fraction > FLAT_MAX_CLIPPED {
-        out.push(FlatWarning::Clipped { fraction: flat.stats.clipped_fraction });
-    }
-    let brightest = flat.stats.peak.iter().copied().fold(0.0, f32::max);
-    if brightest < FLAT_MIN_PEAK {
-        out.push(FlatWarning::Underexposed { brightest });
-    }
+    let mut out = validate_exposure(flat);
     let norm = |s: &str| s.trim().to_ascii_lowercase();
     if norm(&flat_info.make) != norm(&roll_info.make) || norm(&flat_info.model) != norm(&roll_info.model) {
         out.push(FlatWarning::CameraMismatch {
