@@ -11,12 +11,26 @@ import { dispatch, percentile, press, toLibrary } from './app';
 const timed = (steps: readonly string[], mode: 'gpu' | 'cpu') =>
   browser.executeAsync(
     (steps: string[], mode: string, done: (ms: number) => void) => {
+      // A frame newer than the one on show: closing a mode (crop) redraws the one before first.
       const table = document.querySelector('[data-component="LightTable"]')!;
-      const details = () => [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=detail'));
-      const before = new Set(details().map((im) => im.src));
-      const canvas = document.querySelector('[data-component="GpuFrame"]');
-      const drawn = mode === 'gpu' ? new Promise((r) => canvas!.addEventListener('fc-drawn', r, { once: true })) : null;
-      const shown = () => details().some((im) => !before.has(im.src) && im.complete && im.naturalWidth > 0);
+      const revOf = (src: string) => Number(/[?&]rev=(\d+)/.exec(src)?.[1] ?? -1);
+      const details = () =>
+        [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=detail') && !im.src.includes('view='));
+      const before = Math.max(-1, ...details().map((im) => revOf(im.src)));
+      const shown = () => details().some((im) => revOf(im.src) > before && im.complete && im.naturalWidth > 0);
+      // Crop mode isn't the GPU's: the canvas is back on the page by the draw.
+      const drawnRev = (window as unknown as { filmConverterGpu: { drawnRev(): number } }).filmConverterGpu.drawnRev();
+      const drawn =
+        mode === 'gpu'
+          ? new Promise<void>((resolve) => {
+              const on = (e: Event) => {
+                if ((e as CustomEvent<{ rev: number }>).detail.rev <= drawnRev) return;
+                document.removeEventListener('fc-drawn', on);
+                resolve();
+              };
+              document.addEventListener('fc-drawn', on);
+            })
+          : null;
       const t = performance.now();
       for (const step of steps) {
         const target = document.activeElement ?? document.body;
