@@ -4,7 +4,10 @@
 import { browser, expect } from '@wdio/globals';
 import { clipboard, dispatch, importRoll, press, savedRoll, toLibrary, typeText, waitForSave } from './app';
 
-describe('Edit by keyboard (M2)', () => {
+describe('Edit by keyboard (M2)', function () {
+  // An import and its renders: past mocha's two minutes on a runner that draws in software.
+  this.timeout(10 * 60_000);
+
   const NAME = 'Edit';
   let folder = '';
 
