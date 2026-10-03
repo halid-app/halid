@@ -145,6 +145,12 @@ impl FineTune {
     pub fn is_zero(&self) -> bool {
         self.black == [0.0; 3] && self.white == [0.0; 3]
     }
+
+    /// Levels with the points moved: `Lo` by the black offsets and `Hi` by
+    /// the white, per channel (FR-ADJ-03).
+    pub fn apply(&self, levels: Levels) -> Levels {
+        Levels { lo: std::array::from_fn(|c| levels.lo[c] + self.black[c]), hi: std::array::from_fn(|c| levels.hi[c] + self.white[c]) }
+    }
 }
 
 impl FrameEdit {
@@ -335,8 +341,10 @@ pub struct VariantLook {
 }
 
 impl VariantLook {
-    /// Levels a frame renders with: its own locked levels, else per-frame
-    /// auto levels when the variant is in frame mode, else the roll levels.
+    /// The levels a frame uses (FR-LVL-03): its own locked levels, else
+    /// per-frame auto levels when the variant is in frame mode, else the
+    /// roll levels. The fine-tune goes on top of them (see
+    /// [`Self::conversion_settings`]); locking takes them as they are.
     pub fn levels_for(&self, frame: &FrameEdit, auto_frame_levels: Option<Levels>) -> Option<Levels> {
         frame.levels.or(match self.levels.mode {
             LevelsMode::Frame => auto_frame_levels.or(self.levels.roll),
@@ -350,7 +358,7 @@ impl VariantLook {
         Some(ConversionSettings {
             film: self.film_type,
             base: self.base.rgb?,
-            levels: self.levels_for(edit, auto_frame_levels)?,
+            levels: edit.fine_tune.apply(self.levels_for(edit, auto_frame_levels)?),
             lab: edit.lab,
             lab_config,
             print: PrintCurve::default(),
@@ -379,6 +387,16 @@ mod tests {
 
     fn variant(scan: &Scan) -> Variant {
         Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: BwSource::default() }, scan)
+    }
+
+    #[test]
+    fn the_fine_tune_moves_lo_and_hi_by_exactly_its_offsets() {
+        let roll = Levels { lo: [0.1, 0.2, 0.3], hi: [1.1, 1.2, 1.3] };
+        let look = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.4, 0.2]), ..Default::default() }, levels: LevelsSettings { roll: Some(roll), ..Default::default() }, ..Default::default() };
+        let edit = FrameEdit { fine_tune: FineTune { black: [0.05, -0.02, 0.0], white: [-0.1, 0.0, 0.25], linked: false }, ..Default::default() };
+        let s = look.conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default()).unwrap();
+        assert_eq!(s.levels, Levels { lo: [0.15, 0.18, 0.3], hi: [1.0, 1.2, 1.55] });
+        assert_eq!(look.levels_for(&edit, None), Some(roll), "the levels in use, which a lock takes, are without it");
     }
 
     #[test]

@@ -20,6 +20,17 @@ use fc_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot
 fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(4, 600, 400) }).unwrap();
+    // The folder carries its state: frame 1 has its black and white points
+    // moved by hand (FR-ADJ-03), which both sides read.
+    {
+        let names: Vec<String> = roll.files.iter().map(|f| f.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let file = fc_core::model::ScanFile::new(fc_core::model::Scan::new("s-parity".into(), &names), fc_core::model::RollMeta::new("r-parity".into(), "parity"));
+        let mut variant = fc_core::model::Variant::new(fc_core::model::VariantMeta { id: VariantId::first(), name: "default".into(), film_type: fc_core::FilmType::C41, bw_source: Default::default() }, &file.scan);
+        variant.frame_mut(&FrameId::for_index(1)).unwrap().fine_tune = fc_core::model::FineTune { black: [0.02, 0.0, -0.03], white: [-0.05, 0.04, 0.0], linked: false };
+        let store = fc_io::ScanStore::new(&roll.roll_dir, None);
+        store.save_scan(&file).unwrap();
+        store.save_variant(&variant).unwrap();
+    }
 
     // The CLI, at proxy size, without a flat-field (an import without a setup has none).
     let mut opts = ConvertOptions::new(&roll.roll_dir, d.path().join("out"));
@@ -62,6 +73,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     // each side's settings on the same tile proxy.
     let frame = FrameId::for_index(1);
     assert_eq!(app_frame.geometry.corners, report.variant.frames[&frame].geometry.corners);
+    assert!(!app_frame.fine_tune.is_zero() && app_frame.fine_tune == report.variant.frames[&frame].fine_tune, "the frame's own points, on both sides");
     assert!(app_frame.geometry.corners.is_some());
     let look = VariantLook { film_type: app.meta.film_type, bw_source: app.meta.bw_source, base: app.base, levels: app.levels };
     // The synthetic roll is 35mm, without a setup.

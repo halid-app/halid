@@ -214,6 +214,69 @@ pub fn inset(quad: [[f32; 2]; 4]) -> [[f32; 2]; 4] {
     corners_of(&q.lines.map(|l| l.moved(INSET * short)))
 }
 
+/// What a region of a capture lies on (FR-GEO-05; the base eyedropper,
+/// FR-CONV-03).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Surface {
+    /// The unexposed film around the frame: the film base.
+    Rebate,
+    /// The frame's picture.
+    Image,
+    /// A sprocket hole, or other light.
+    Hole,
+    /// The film holder.
+    Holder,
+}
+
+/// The base eyedropper's sample of a region of a capture (`[x, y, w, h]`,
+/// full-resolution pixels) whose frame lies inside `quad` (or fills the
+/// capture): what the region lies on (the holder or light when most of it
+/// is, else the rebate outside the frame or the picture inside it), and
+/// the base there as [`base_outside`] takes it, when there is film.
+pub fn sample_region(frame: &LinearFrame, quad: Option<[[f32; 2]; 4]>, region: [f32; 4]) -> Option<(Surface, Option<[f32; 3]>)> {
+    let plane = Plane::new(frame)?;
+    let s = frame.scale;
+    let img = &frame.image;
+    let [x, y, w, h] = region.map(|v| v * s);
+    let (x0, y0) = ((x.max(0.0)) as usize, (y.max(0.0)) as usize);
+    let (x1, y1) = (((x + w).ceil() as usize).min(img.width), ((y + h).ceil() as usize).min(img.height));
+    let (mut holder, mut light, mut film) = (0, 0, Vec::new());
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let i = py * img.width + px;
+            let l = log_density(img.data[i]);
+            match plane.levels.class(l, frame.clipped.data[i]) {
+                Class::Holder => holder += 1,
+                Class::Light => light += 1,
+                _ => film.push((l, img.data[i])),
+            }
+        }
+    }
+    let total = holder + light + film.len();
+    if total == 0 {
+        return None;
+    }
+    let centre = [(x + w / 2.0), (y + h / 2.0)];
+    let inside = quad.is_none_or(|q| Quad::lines_of(q.map(|p| [p[0] * s, p[1] * s])).iter().all(|l| l.inside(centre) >= 0.0));
+    let on = if holder * 2 > total {
+        Surface::Holder
+    } else if light * 2 > total {
+        Surface::Hole
+    } else if inside {
+        Surface::Image
+    } else {
+        Surface::Rebate
+    };
+    // The base: the region's most common film density, as a rebate's.
+    let base = mode(&film.iter().map(|f| f.0).collect::<Vec<_>>()).and_then(|m| {
+        let at_base: Vec<[f32; 3]> = film.iter().filter(|f| (f.0 - m).abs() <= AT_BASE).map(|f| f.1).collect();
+        median_rgb(&at_base)
+    });
+    Some((on, base))
+}
+
 /// A frame's film base sample from outside `quad` (full-resolution
 /// pixels): its corners placed by hand, say.
 pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]> {
@@ -1277,6 +1340,28 @@ mod tests {
         let quad = truth.corners.map(|p| [p[0] * 2.0, p[1] * 2.0]);
         let base = base_outside(&frame, quad).expect("a base");
         assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.005), "{base:?} vs {:?}", truth.base);
+    }
+
+    #[test]
+    fn the_eyedropper_tells_what_its_region_lies_on() {
+        let film = SyntheticFilm::c41();
+        let spec = CaptureSpec { holder_mm: Some([41.0, 34.0]), ..CaptureSpec::mm35(1260, 900) };
+        let (frame, truth) = proxy(&spec, &film);
+        let quad = Some(truth.corners.map(|p| [p[0] * 2.0, p[1] * 2.0]));
+        // Full-resolution pixels: the capture is this proxy at twice the size.
+        let at = |mm: [f32; 2]| {
+            let ppm = spec.px_per_mm * 2.0;
+            [1260.0 + mm[0] * ppm - 20.0, 900.0 + mm[1] * ppm - 20.0, 40.0, 40.0]
+        };
+        let (on, base) = sample_region(&frame, quad, at([0.0, -12.7])).unwrap();
+        assert_eq!(on, Surface::Rebate);
+        let base = base.expect("film there");
+        assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.005), "{base:?} vs {:?}", truth.base);
+        assert_eq!(sample_region(&frame, quad, at([5.0, 3.0])).unwrap().0, Surface::Image);
+        // The holder shows past the strip's ends (its opening is 41 mm long).
+        assert_eq!(sample_region(&frame, quad, at([20.8, 0.0])).unwrap().0, Surface::Holder);
+        // A hole, 2.01 mm in from the film's edge, centred on a 4.75 mm pitch.
+        assert_eq!(sample_region(&frame, quad, [1260.0 - 30.0 + 4.75 * spec.px_per_mm * 2.0, 900.0 + 14.5 * spec.px_per_mm * 2.0 - 15.0, 30.0, 30.0]).map(|s| s.0), Some(Surface::Hole));
     }
 
     #[test]

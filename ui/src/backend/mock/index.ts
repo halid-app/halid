@@ -113,7 +113,8 @@ class MockShell implements Transport {
         const [cx, cy] = [x + w / 2, y + h / 2];
         const edge = Math.min(cx, cy, 1 - cx, 1 - cy);
         const on: Surface = edge < 0.02 ? 'holder' : edge < 0.06 ? 'rebate' : 'image';
-        return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, base: SAMPLE_BASE, on } });
+        const base = on === 'holder' ? null : SAMPLE_BASE;
+        return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base } });
       }
       case 'checkScan': {
         const path = this.disk.pathOf(command.scan);

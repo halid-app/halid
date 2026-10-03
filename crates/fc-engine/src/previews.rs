@@ -30,10 +30,10 @@ use fc_core::detect::{Detection, Prior};
 use fc_core::levels::OutlierRejection;
 use fc_core::model::{BaseMode, FrameId, ScanId, VariantId, VariantLook};
 use fc_core::pipeline::frame_levels;
-use fc_core::geometry::{Extent, ScanOptics, Stage3};
+use fc_core::geometry::{CornerOrigin, Crop, Extent, ScanOptics, Stage3};
 use fc_core::render::{negative_preview, output_stats, quantize_u8, render_encoded};
-use fc_core::{BwSource, ConversionSettings, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, LinearFrame, OutputSpace, PrepareParams, PreparedFrame};
-use fc_state::{AnalyseFrame, Fact, RenderFrame, RenderStats, Source};
+use fc_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, Levels, LinearFrame, OutputSpace, PrepareParams, PreparedFrame};
+use fc_state::{AnalyseFrame, Fact, RenderFrame, RenderStats, SampleJob, Source, Surface};
 
 use crate::analysis::{self, Flat, FrameMeta, StatsParams, THUMB_LONG_EDGE};
 use crate::cache::{Cache, Lru, Proxies};
@@ -82,6 +82,13 @@ struct Job {
     look: VariantLook,
     lab: LabConfig,
     frame: RenderFrame,
+}
+
+impl Job {
+    /// A frame to sample, as one to render.
+    fn of(job: &SampleJob) -> Self {
+        Self { raw: job.source.folder.join(&job.frame.file), flat: job.source.flat.clone(), optics: job.source.optics, look: job.look, lab: job.lab, frame: job.frame.clone() }
+    }
 }
 
 struct AnalyseJob {
@@ -134,6 +141,9 @@ struct Shared {
     densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
     /// Frame statistics, by proxy and by what they depend on.
     stats: Mutex<HashMap<(String, String), FrameStats>>,
+    /// Base samples from outside corners placed by hand, by proxy and by
+    /// the corners: analysing again doesn't read the detail proxy again.
+    bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
     flats: Mutex<HashMap<PathBuf, Arc<Flat>>>,
     /// Where each frame's RAW file is, for its embedded preview.
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
@@ -175,6 +185,7 @@ impl Previews {
             linear: Mutex::new(Lru::new(6)),
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
             stats: Mutex::default(),
+            bases: Mutex::default(),
             flats: Mutex::default(),
             files: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
@@ -322,6 +333,57 @@ impl Previews {
     }
 
     /// Stop the workers; jobs still waiting are dropped.
+    /// Pick neutral's sample (FR-LAB-18): a region of a frame's final view,
+    /// normalised, as its mean `N` per channel with the frame's levels and
+    /// no Lab steps (stage 5's density, before stage 6), and each channel's
+    /// levels span.
+    pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<([f32; 3], [f32; 3]), String> {
+        let s = &self.shared;
+        let job = Job::of(job);
+        let p = proxies(s, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
+        let meta = &p.meta.frame;
+        let (settings, _) = conversion(s, &job, &p.key, meta).map_err(|e| e.to_string())?;
+        let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
+        let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, settings.film, settings.bw_source).map_err(|e| e.to_string())?;
+        let (w, h) = prepared.density.dims();
+        let (x0, y0) = ((region.x.clamp(0.0, 1.0) * w as f32) as usize, (region.y.clamp(0.0, 1.0) * h as f32) as usize);
+        let (x1, y1) = ((((region.x + region.w) * w as f32).ceil() as usize).min(w), (((region.y + region.h) * h as f32).ceil() as usize).min(h));
+        let (mut sum, mut n) = ([0f64; 3], 0usize);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = y * w + x;
+                if prepared.excluded.data[i] {
+                    continue;
+                }
+                let d = match &prepared.density {
+                    DensityImage::Rgb(img) => img.data[i],
+                    DensityImage::Gray(img) => [img.data[i]; 3],
+                };
+                (0..3).for_each(|c| sum[c] += d[c] as f64);
+                n += 1;
+            }
+        }
+        if n == 0 {
+            return Err("the region has no pixels to sample".into());
+        }
+        let l = settings.levels;
+        let span: [f32; 3] = std::array::from_fn(|c| l.hi[c] - l.lo[c]);
+        Ok((std::array::from_fn(|c| ((sum[c] / n as f64) as f32 - l.lo[c]) / span[c]), span))
+    }
+
+    /// The base eyedropper's sample (FR-CONV-03): a region of a frame's
+    /// capture, normalised, on its detail proxy: what it lies on, and its
+    /// base when there is film.
+    pub fn sample_base(&self, job: &SampleJob, region: Crop) -> Result<(Surface, Option<[f32; 3]>), String> {
+        let s = &self.shared;
+        let job = Job::of(job);
+        let p = proxies(s, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
+        let detail = linear(s, &p.key, Size::Detail).map_err(|e| e.to_string())?;
+        let [w, h] = capture_of(&p.meta.frame).map(|v| v as f32);
+        let px = [region.x * w, region.y * h, region.w * w, region.h * h];
+        fc_core::detect::sample_region(&detail, job.frame.edit.geometry.quad(), px).ok_or_else(|| "the region has no pixels to sample".into())
+    }
+
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);
         self.shared.wake.notify_all();
@@ -517,6 +579,22 @@ fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -
     d
 }
 
+/// A proxy's key, and a digest of the corners placed on it.
+type PlacedKey = (String, String);
+
+/// A frame's base sample (see [`analysis::base_sample`]). One from outside
+/// corners placed by hand is kept by them.
+fn base_sample(s: &Shared, key: &str, geometry: &Geometry, detection: &Detection) -> Option<[f32; 3]> {
+    let Some(placed) = geometry.corners.filter(|c| c.origin == CornerOrigin::Placed) else { return detection.base };
+    let k = (key.to_owned(), fc_core::digest::digest(&placed.points));
+    if let Some(&b) = s.bases.lock().unwrap().get(&k) {
+        return b;
+    }
+    let b = analysis::base_sample(geometry, detection, || linear(s, key, Size::Detail).ok());
+    s.bases.lock().unwrap().insert(k, b);
+    b
+}
+
 fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
@@ -564,7 +642,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .zip(&geometries)
         .map(|((p, d), g)| {
             let (p, _) = p.as_ref()?;
-            analysis::base_sample(g, d.as_ref()?, || linear(s, &p.key, Size::Detail).ok())
+            base_sample(s, &p.key, g, d.as_ref()?)
         })
         .collect();
     let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
@@ -599,16 +677,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
         let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None };
         return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta) });
     }
-    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
-    let geometry = &f.edit.geometry;
-    let auto_frame = match job.look.levels.mode {
-        fc_core::model::LevelsMode::Frame => {
-            let params = stats_params(&job.look, base, job.flat.is_some());
-            frame_stats(s, &p.key, meta, Stage3::cropped(geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
-        }
-        fc_core::model::LevelsMode::Roll => None,
-    };
-    let settings = job.look.conversion_settings(&f.edit, auto_frame, job.lab, job.optics).ok_or(RenderError::NotAnalysed)?;
+    let (settings, in_use) = conversion(s, job, &p.key, meta)?;
     // The capture as captured: no corners, turns or lens correction.
     let whole = Geometry::default();
     let stage3 = match view {
@@ -616,10 +685,29 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
         View::Frame => Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Frame },
         View::CaptureConverted => Stage3::cropped(&whole, ScanOptics::default()),
     };
-    let prepared = density(s, &p.key, size, meta, stage3, base, job.look.film_type, settings.bw_source)?;
-    let r = render_frame(&prepared, meta, &settings, f.index);
+    let prepared = density(s, &p.key, size, meta, stage3, settings.base, job.look.film_type, settings.bw_source)?;
+    let mut r = render_frame(&prepared, meta, &settings, f.index);
+    r.stats.levels = Some(in_use);
     let jpeg = fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?;
     Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta) })
+}
+
+/// What a frame renders with, and the levels in use without the fine-tune
+/// on top (what locking takes): its own locked levels, its auto levels in
+/// frame mode (from its statistics inside its crop), or the roll's.
+fn conversion(s: &Shared, job: &Job, key: &str, meta: &FrameMeta) -> Result<(ConversionSettings, Levels), RenderError> {
+    let f = &job.frame;
+    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
+    let auto_frame = match job.look.levels.mode {
+        fc_core::model::LevelsMode::Frame => {
+            let params = stats_params(&job.look, base, job.flat.is_some());
+            frame_stats(s, key, meta, Stage3::cropped(&f.edit.geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
+        }
+        fc_core::model::LevelsMode::Roll => None,
+    };
+    let settings = job.look.conversion_settings(&f.edit, auto_frame, job.lab, job.optics).ok_or(RenderError::NotAnalysed)?;
+    let in_use = job.look.levels_for(&f.edit, auto_frame).ok_or(RenderError::NotAnalysed)?;
+    Ok((settings, in_use))
 }
 
 /// A render: the JPEG, the 8-bit RGB it encodes, its statistics, and the
@@ -651,7 +739,7 @@ pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &Conve
     let encoded = render_encoded(&prepared.density, &lut, &xf);
     let st = output_stats(&encoded, OutputSpace::Srgb, settings.film == FilmType::Bw, 2);
     let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, seed) };
-    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: Some(settings.levels) } }
+    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None } }
 }
 
 /// Stage 5 of a frame (cached for the current strip and the next).
