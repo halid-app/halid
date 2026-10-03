@@ -8,6 +8,8 @@ import {
   PreferencesSheet,
   SetupLibrary,
   RemoveDialog,
+  RelinkErrorDialog,
+  RelinkNoticeDialog,
   RemoveScanDialog,
   ShortcutSheet,
   SleeveOverlay,
@@ -47,6 +49,8 @@ export function App() {
           <DeleteVariantDialog />
           <RemoveDialog />
           <RemoveScanDialog />
+          <RelinkNoticeDialog />
+          <RelinkErrorDialog />
           <CommandPalette />
         </>
       )}

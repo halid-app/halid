@@ -23,7 +23,7 @@ import type {
   VariantId,
 } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
-import { fileIn } from '../../lib/paths';
+import { baseName, fileIn } from '../../lib/paths';
 import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
 import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
 import { MockDisk } from './disk';
@@ -50,6 +50,8 @@ class MockShell implements Transport {
   private formats = new Map<string, FormatInfo>();
   /** The open scan, as the core's events say: what a sample is of. */
   private open: { scan: ScanId; variant: VariantId } | null = null;
+  /** The offline scans, as the core's events say. */
+  private offline = new Set<ScanId>();
   private renderer;
 
   constructor(
@@ -153,12 +155,24 @@ class MockShell implements Transport {
         const base = on === 'holder' ? null : SAMPLE_BASE;
         return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply } });
       }
-      case 'checkScan': {
-        const path = this.disk.pathOf(command.scan);
-        if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
-        // "Locate…": in the mock, the drive is plugged in.
-        this.disk.connect(path);
-        return this.load(command.scan, path);
+      case 'checkScans': {
+        // Folders gone and come back: the mock's core has every scan's files.
+        for (const r of this.disk.library)
+          for (const s of r.scans) {
+            const there = this.disk.exists(s.path);
+            if (there && this.offline.has(s.id)) this.run({ kind: 'fact', input: { type: 'scanAvailable', scan: s.id } });
+            else if (!there && !this.offline.has(s.id))
+              this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan: s.id } });
+          }
+        return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
+      }
+      case 'relinkScan': {
+        const others = this.core
+          .relinkCandidates(command.scan, command.path)
+          .filter((c) => this.disk.exists(c.path))
+          .map((c) => ({ scan: c.scan, folder: this.disk.found(c.path) }));
+        const chosen = this.disk.found(command.path);
+        return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
       }
       default:
         for (const { scan, folder } of this.core.needs(command)) this.load(scan, folder);
@@ -182,6 +196,10 @@ class MockShell implements Transport {
     for (const e of out.batch.events) {
       if (e.type === 'scanOpened') this.open = { scan: e.snapshot.variant.scan, variant: e.snapshot.variant.meta.id };
       else if (e.type === 'scanClosed') this.open = null;
+      else if (e.type === 'scanStatus') {
+        if (e.offline) this.offline.add(e.scan);
+        else this.offline.delete(e.scan);
+      }
     }
     for (const listener of this.listeners) listener(out.batch);
     this.carryOut(out.effects);
@@ -289,6 +307,23 @@ class MockShell implements Transport {
 }
 
 /** A mock backend on a fresh copy of the sample disk. */
+/**
+ * Where "Locate…" finds a scan last seen at `lastSeen`, in the mock (v6's
+ * four): a folder that holds another scan; its drive, renamed; a copy of
+ * its RAW files without its saved state; and its drive, reconnected.
+ */
+function locations(disk: MockDisk, lastSeen: string): { path: string; go?: () => void }[] {
+  const renamed = lastSeen.replace(/^\/Volumes\/[^/]+/, RENAMED_DRIVE);
+  const copy = `/Volumes/USB-COPY/${baseName(lastSeen)}`;
+  return [
+    { path: '/Users/eva/Scans/2026-07 hp5 a' },
+    { path: renamed, go: () => disk.renameDrive(lastSeen, RENAMED_DRIVE) },
+    { path: copy, go: () => disk.copyRawFiles(lastSeen, copy) },
+    { path: lastSeen, go: () => disk.connect(lastSeen) },
+  ];
+}
+const RENAMED_DRIVE = '/Volumes/ARCHIVE-2026';
+
 /** `?rolls=500` in the browser build: the sample library, then older rolls up to that many (NFR-PERF-08). */
 const rollsAsked = () =>
   typeof location === 'undefined' ? undefined : Number(new URLSearchParams(location.search).get('rolls')) || undefined;
@@ -299,8 +334,15 @@ export async function createMockBackend(): Promise<Backend> {
   shell.start();
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
   let picks = 0;
+  let located = 0;
   return createBackend(shell, shell.previews, {
-    chooseFolder: async () => sample?.listing.path ?? null,
+    async chooseFolder(locate) {
+      if (!locate) return sample?.listing.path ?? null;
+      // "Locate…": v6's places in turn, as if the user went there.
+      const place = locations(disk, locate.lastSeen)[located++ % 4];
+      place.go?.();
+      return place.path;
+    },
     // The sample flats in turn: one with problems, then a good one.
     chooseRaw: async () => PICKED_FLATS[picks++ % PICKED_FLATS.length],
     onDropFolder(listener) {
@@ -317,6 +359,11 @@ export async function createMockBackend(): Promise<Backend> {
         window.removeEventListener('dragover', over);
         window.removeEventListener('drop', drop);
       };
+    },
+    onFocus(listener) {
+      if (typeof window === 'undefined') return () => {};
+      window.addEventListener('focus', listener);
+      return () => window.removeEventListener('focus', listener);
     },
   });
 }

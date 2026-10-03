@@ -182,6 +182,8 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('dialog.setups', 'Enter', 'setups.enter'),
   bind('dialog.setups', 'N', 'setups.new'),
   bind('dialog.confirmSetup', 'Enter', 'setup.apply'),
+  bind('dialog.relinkNotice', 'Enter', 'relink.ok'),
+  bind('dialog.relinkError', 'Enter', 'relink.another'),
 
   bind('sleeve', 'Enter', 'sleeve.openScan'),
   bind('sleeve', 'E', 'sleeve.openRoll'),

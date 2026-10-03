@@ -4,6 +4,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
+import { parentOf } from '../lib/paths';
 import { createBackend, type Backend } from './client';
 import type { Batch, Command, Response } from './contract.gen';
 import type { FrameRef, Previews } from './previews';
@@ -59,8 +60,12 @@ export async function createTauriBackend(): Promise<Backend> {
     },
     previews,
     {
-      async chooseFolder() {
-        const path = await open({ directory: true, title: 'Choose a folder of RAW files' });
+      async chooseFolder(locate) {
+        const path = await open({
+          directory: true,
+          title: locate ? `Locate ${locate.name}` : 'Choose a folder of RAW files',
+          defaultPath: locate && parentOf(locate.lastSeen),
+        });
         return typeof path === 'string' ? path : null;
       },
       async chooseRaw(extensions) {
@@ -84,6 +89,11 @@ export async function createTauriBackend(): Promise<Backend> {
           stopped = true;
           stop?.();
         };
+      },
+      onFocus(listener) {
+        // The webview's window gets focus as the app's does.
+        window.addEventListener('focus', listener);
+        return () => window.removeEventListener('focus', listener);
       },
     },
   );
