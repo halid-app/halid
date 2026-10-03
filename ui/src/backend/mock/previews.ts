@@ -57,7 +57,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
     const aspect = formats(r.folder.file.roll.format)?.aspect ?? 1.5;
     return {
       src: photoUrl(r.folder.pixels.photo, ref.index, aspect, big),
-      ...look(r.px.cast, before ? null : r.edit.lab, r.bw),
+      ...look(r.px.cast, before ? null : r.edit.lab, r.bw, r.px.night),
     };
   };
 
@@ -96,7 +96,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
   const render = (folder: string, index: number, edit: FrameEdit, bw: boolean): RenderStats | undefined => {
     const f = disk.folder(folder);
     const px = f && pixels.get(f.pixels.pixels, f.file.scan.frames.length, bw)[index - 1];
-    return px && stats(px.seed, px.cast, edit.lab, bw, edit.fineTune);
+    return px && stats(px.seed, px.cast, edit.lab, bw, edit.fineTune, px.night);
   };
 
   return { previews, render };
