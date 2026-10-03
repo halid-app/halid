@@ -67,36 +67,54 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
 
 async function judgeFrames(count: number, controls: readonly Step[0][], label: string): Promise<Judged[]> {
   const out: Judged[] = [];
+  const start = Date.now();
   for (let i = 0; i < count; i++) {
     if (i > 0) await press('ArrowRight');
+    await onGpu();
     for (const s of states(controls)) {
       const state = s.length ? `${s[0][0].toUpperCase()}${s[0][1] === 'increase' ? '+' : '−'}` : 'step 0';
       const r = await judge(s);
       if (typeof r === 'string') throw new Error(`${label} frame ${i + 1}, ${state}: ${r}`);
       out.push({ frame: `${label} ${i + 1}`, state, mean: r[0], max: r[1] });
     }
+    const worst = Math.max(...out.slice(-states(controls).length).map((r) => r.max));
+    console.log(`${label} frame ${i + 1}: worst max ΔE ${worst.toFixed(3)} · ${((Date.now() - start) / 1000).toFixed(0)} s`);
   }
   await judge([]);
   return out;
 }
 
+/** Edit drawn on the GPU, or why not: Preferences' self-test line. */
+async function onGpu() {
+  const drawn = () => browser.execute(() => !!document.querySelector('[data-component="GpuFrame"]'));
+  if (await browser.waitUntil(drawn, { timeout: 30_000 }).catch(() => false)) return;
+  await press('Ctrl+Comma');
+  const why = await text('[data-component="PreferencesSheet"]');
+  await press('Escape');
+  throw new Error(`Edit isn’t drawn on the GPU: ${why}`);
+}
+
 describe('GPU previews', () => {
   before(async () => {
     await importRoll('Gpu', '2026-09-02');
-    await press('KeyO', 'KeyZ');
+    await press('KeyO');
+    await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await press('KeyZ');
+    await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
   });
 
   it('draw Edit’s frame once the self-test has passed', async () => {
-    const onGpu = () => browser.execute(() => !!(window as unknown as { filmConverterGpu: { readBack(): unknown } }).filmConverterGpu.readBack());
-    const ok = await browser.waitUntil(onGpu, { timeout: 60_000 }).catch(() => false);
-    if (!ok) {
-      await press('Ctrl+Comma');
-      throw new Error(`Edit isn’t drawn on the GPU: ${await text('[data-component="PreferencesSheet"]')}`);
-    }
+    await onGpu();
+    await browser.waitUntil(() => browser.execute(() => !!(window as unknown as { filmConverterGpu: { readBack(): unknown } }).filmConverterGpu.readBack()), {
+      timeout: 60_000,
+      timeoutMsg: 'the GPU never drew a frame',
+    });
     await expect(browser.$('[data-component="CpuPreviewBadge"]')).not.toBeExisting();
   });
 
-  it('draws every frame as the CPU does, at step 0 and at the extremes (SPEC §12)', async () => {
+  it('draws every frame as the CPU does, at step 0 and at the extremes (SPEC §12)', async function () {
+    // 510 renders: minutes on a runner that draws in software.
+    this.timeout(30 * 60_000);
     const colour = await judgeFrames(36, ['d', 'c', 'm', 'y', 's', 'k'], 'C-41');
     // A B&W variant: one channel, no matrix.
     await browser.execute(async () => {
@@ -119,6 +137,7 @@ describe('GPU previews', () => {
   });
 
   it(`draws a correction keypress within ${MAX_DRAW_MS} ms (NFR-PERF-07)`, async () => {
+    await onGpu();
     // In batches, each well within WebDriver's script timeout. A hidden test
     // window pauses animation frames, so this times the draw itself: the
     // frame's commands handed to the GPU, which the browser shows at its
@@ -149,6 +168,7 @@ describe('GPU previews', () => {
   });
 
   it('falls back to the CPU when the context is lost, and comes back after the self-test passes again', async () => {
+    await onGpu();
     await browser.execute(() => {
       const canvas = document.querySelector<HTMLCanvasElement>('[data-component="GpuFrame"]')!;
       canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext();
