@@ -9,6 +9,7 @@ use super::date::Date;
 use super::ids::{FrameId, ScanId, VariantId};
 use super::roll::{Pick, RollMeta};
 use super::scan::Scan;
+use super::setup::ScanSetup;
 use super::variant::{StateCounts, Variant};
 use super::{FilmType, FrameState};
 use crate::geometry::ScanOptics;
@@ -43,12 +44,17 @@ pub struct ScanEntry {
     pub summary: Option<ScanSummary>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ScanSummary {
     pub scan_date: Option<Date>,
     pub scan_setup_id: Option<String>,
+    /// The scan's own copy of its setup (FR-LENS-02): what the roll page
+    /// shows, offline too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub setup: Option<ScanSetup>,
     /// The scan's frames, in order.
     pub frames: Vec<FrameId>,
     pub variants: Vec<VariantSummary>,
@@ -83,6 +89,7 @@ impl ScanSummary {
         Self {
             scan_date: scan.scan_date,
             scan_setup_id: scan.scan_setup_id.clone(),
+            setup: scan.setup.clone(),
             frames: scan.frame_ids().cloned().collect(),
             variants: variants
                 .iter()

@@ -195,6 +195,7 @@ mod tests {
             summary: Some(ScanSummary {
                 scan_date: Some(scan_date.parse().unwrap()),
                 scan_setup_id: None,
+                setup: None,
                 frames: (1..=of).map(FrameId::for_index).collect(),
                 variants: vec![VariantSummary {
                     id: "default".into(),

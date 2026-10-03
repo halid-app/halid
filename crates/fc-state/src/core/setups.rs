@@ -1,0 +1,214 @@
+//! The scan-setup library (FR-LENS-02) and the flat-field files (FR-LENS-03).
+//!
+//! A setup in the library is a template: each scan keeps its own copy of
+//! the setup it was made with, so editing or deleting a setup never changes
+//! a scan. "Change setup…" copies another one into a scan and renders it
+//! again. The setups are kept with the last used first.
+//!
+//! The shell checks every flat-field file a setup or a scan uses, once
+//! ([`Effect::CheckFlats`]); a scan whose flat-field file is missing renders
+//! without it until "Locate…" points its copy to where the file is now.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use fc_core::model::{ScanId, ScanSetup};
+
+use super::{not_found, Core, Result, Tx};
+use crate::contract::*;
+
+/// A setup's name, tidied: single spaces, no ends.
+fn tidy(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+impl Core {
+    /// The library's setups, in order, with how each has been used.
+    pub(super) fn setup_views(&self) -> Vec<SetupView> {
+        self.setups
+            .iter()
+            .map(|s| {
+                let scans: Vec<_> = self
+                    .rolls
+                    .iter()
+                    .flat_map(|r| &r.scans)
+                    .filter(|e| e.summary.as_ref().and_then(|x| x.scan_setup_id.as_deref()) == Some(s.id.as_str()))
+                    .collect();
+                let newest = scans.iter().max_by_key(|e| e.summary.as_ref().and_then(|x| x.scan_date));
+                SetupView {
+                    setup: s.clone(),
+                    scans: scans.len() as u32,
+                    last_used: newest.and_then(|e| e.summary.as_ref()?.scan_date),
+                    folder: newest.map(|e| e.path.clone()),
+                }
+            })
+            .collect()
+    }
+
+    /// The flat-field files checked so far, in path order.
+    pub(super) fn flat_checks(&self) -> Vec<FlatCheck> {
+        self.flats.iter().map(|(flat, state)| FlatCheck { flat: flat.clone(), state: state.clone() }).collect()
+    }
+
+    /// Whether a flat-field file is missing, as far as the shell has said.
+    pub(super) fn flat_missing(&self, flat: &std::path::Path) -> bool {
+        self.flats.get(flat) == Some(&FlatState::Missing)
+    }
+
+    /// Every flat-field file a setup or a scan's copy uses.
+    fn flat_files(&self) -> BTreeSet<PathBuf> {
+        let copies = self.rolls.iter().flat_map(|r| &r.scans).filter_map(|e| e.summary.as_ref()?.setup.as_ref());
+        let loaded = self.docs.values().filter_map(|d| d.file.scan.setup.as_ref());
+        self.setups.iter().chain(copies).chain(loaded).filter_map(|s| s.flat_field.as_ref().map(PathBuf::from)).collect()
+    }
+
+    /// Ask the shell about the flat-field files it hasn't checked yet.
+    pub(super) fn check_new_flats(&mut self, tx: &mut Tx) {
+        let new: Vec<PathBuf> = self.flat_files().into_iter().filter(|f| !self.flats.contains_key(f) && !self.checking.contains(f)).collect();
+        if !new.is_empty() {
+            self.checking.extend(new.iter().cloned());
+            tx.effects.push(Effect::CheckFlats { flats: new });
+        }
+    }
+
+    /// The shell checked flat-field files. A loaded scan whose file went
+    /// missing, or came back, renders again.
+    pub(super) fn flats_checked(&mut self, flats: Vec<FlatCheck>, tx: &mut Tx) {
+        let mut changed = BTreeSet::new();
+        for FlatCheck { flat, state } in flats {
+            self.checking.remove(&flat);
+            let was = self.flat_missing(&flat);
+            if self.flats.get(&flat) != Some(&state) {
+                self.flats.insert(flat.clone(), state);
+                if was != self.flat_missing(&flat) {
+                    changed.insert(flat);
+                }
+            }
+        }
+        tx.events.push(Event::Flats { flats: self.flat_checks() });
+        let affected: Vec<ScanId> = self
+            .docs
+            .iter()
+            .filter(|(_, d)| d.file.scan.setup.as_ref().and_then(|s| s.flat_field.as_ref()).is_some_and(|f| changed.contains(&PathBuf::from(f))))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for scan in affected {
+            self.render_scan_again(&scan, tx);
+        }
+    }
+
+    /// Every variant of a scan analysed and rendered again: its source changed.
+    fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let variants: Vec<_> = self.docs.get(scan).map(|d| d.variants.iter().map(|v| v.meta.id.clone()).collect()).unwrap_or_default();
+        for v in &variants {
+            tx.analyse(scan, v);
+        }
+        self.refresh_summary(scan, tx);
+    }
+
+    fn setup_index(&self, id: &str) -> Result<usize> {
+        self.setups.iter().position(|s| s.id == id).ok_or_else(|| not_found(Thing::Setup, id))
+    }
+
+    /// The setups changed: saved, and the UI told.
+    fn setups_changed(&mut self, tx: &mut Tx) {
+        tx.dirty.insert(DocRef::Setups);
+        tx.setups = true;
+    }
+
+    /// A new setup, last (it hasn't been used), its name made unique.
+    pub(super) fn create_setup(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
+        let base = tidy(name);
+        if base.is_empty() {
+            return Err(CommandError::EmptyName);
+        }
+        let name = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") }).find(|n| !self.setups.iter().any(|s| &s.name == n)).expect("unbounded");
+        let setup = ScanSetup::new(&name, None, &self.setups);
+        self.setups.push(setup.clone());
+        self.setups_changed(tx);
+        Ok(Reply::Setup { setup })
+    }
+
+    /// A setup's fields. Its scans keep their copies.
+    pub(super) fn update_setup(&mut self, id: &str, patch: SetupPatch, tx: &mut Tx) -> Result<Reply> {
+        let i = self.setup_index(id)?;
+        let mut s = self.setups[i].clone();
+        if let Some(name) = patch.name {
+            let name = tidy(&name);
+            if name.is_empty() {
+                return Err(CommandError::EmptyName);
+            }
+            if self.setups.iter().any(|o| o.id != id && o.name == name) {
+                return Err(CommandError::NameTaken { name });
+            }
+            s.name = name;
+        }
+        if let Some(lens) = patch.lens {
+            s.lens = Some(tidy(&lens)).filter(|l| !l.is_empty());
+        }
+        if let Some(m) = patch.magnification {
+            s.magnification = (m > 0.0).then_some(m);
+        }
+        if let Some(k1) = patch.k1 {
+            s.k1 = k1;
+        }
+        if s != self.setups[i] {
+            self.setups[i] = s;
+            self.setups_changed(tx);
+        }
+        Ok(Reply::Done)
+    }
+
+    /// A setup's flat-field, checked by the UI first (FR-LENS-03).
+    pub(super) fn set_setup_flat(&mut self, id: &str, flat: Option<PathBuf>, tx: &mut Tx) -> Result<Reply> {
+        let i = self.setup_index(id)?;
+        let flat = flat.map(|f| f.display().to_string());
+        if self.setups[i].flat_field != flat {
+            self.setups[i].flat_field = flat;
+            self.setups_changed(tx);
+        }
+        Ok(Reply::Done)
+    }
+
+    /// A setup gone from the library; its scans keep their copies.
+    pub(super) fn delete_setup(&mut self, id: &str, tx: &mut Tx) -> Result<Reply> {
+        let i = self.setup_index(id)?;
+        self.setups.remove(i);
+        self.setups_changed(tx);
+        Ok(Reply::Done)
+    }
+
+    /// "Change setup…": a copy of the setup into the scan, which renders
+    /// again with its flat-field and k1. The setup becomes the last used.
+    pub(super) fn set_scan_setup(&mut self, scan: &ScanId, id: &str, tx: &mut Tx) -> Result<Reply> {
+        let i = self.setup_index(id)?;
+        self.docs(scan)?;
+        let setup = self.setups.remove(i);
+        self.setups.insert(0, setup.clone());
+        self.setups_changed(tx);
+        let docs = self.docs.get_mut(scan).expect("checked above");
+        if docs.file.scan.setup.as_ref() == Some(&setup) && docs.file.scan.scan_setup_id.as_deref() == Some(id) {
+            return Ok(Reply::Done);
+        }
+        docs.file.scan.scan_setup_id = Some(setup.id.clone());
+        docs.file.scan.setup = Some(setup);
+        tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        self.render_scan_again(scan, tx);
+        Ok(Reply::Done)
+    }
+
+    /// "Locate…": the scan's copy of its setup points to where its flat-field
+    /// file is now, and the scan renders with it again.
+    pub(super) fn relink_flat(&mut self, scan: &ScanId, flat: PathBuf, tx: &mut Tx) -> Result<Reply> {
+        let docs = self.docs.get_mut(scan).ok_or_else(|| CommandError::NotLoaded { scan: scan.clone() })?;
+        let Some(setup) = docs.file.scan.setup.as_mut() else { return Err(not_found(Thing::Setup, format!("{scan}'s setup"))) };
+        let flat = flat.display().to_string();
+        if setup.flat_field.as_deref() == Some(flat.as_str()) {
+            return Ok(Reply::Done);
+        }
+        setup.flat_field = Some(flat);
+        tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        self.render_scan_again(scan, tx);
+        Ok(Reply::Done)
+    }
+}
