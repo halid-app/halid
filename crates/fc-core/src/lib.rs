@@ -17,6 +17,7 @@
 //! | 8 print curve | [`print`](mod@print) |
 //! | 6–8 baked | [`lut`] |
 //! | 9–10 colour, output transform | [`render`], [`color`] |
+//! | 6–10 on the GPU: what it's sent, how it's judged | [`gpu`] |
 //! | orchestration | [`pipeline`] |
 
 pub mod base;
@@ -26,6 +27,7 @@ pub mod detect;
 pub mod digest;
 pub mod flatfield;
 pub mod geometry;
+pub mod gpu;
 pub mod image;
 pub mod lab;
 pub mod levels;

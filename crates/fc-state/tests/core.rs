@@ -815,12 +815,41 @@ fn a_snapshot_has_everything() {
         .map(|e| match e {
             Event::Library { .. } => "library",
             Event::Preferences { .. } => "preferences",
+            Event::PreviewMode { .. } => "previews",
             Event::LibraryView { .. } => "view",
             Event::ScanOpened { .. } => "scan",
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["library", "preferences", "scan", "view"]);
+    assert_eq!(kinds, ["library", "preferences", "previews", "scan", "view"]);
+}
+
+#[test]
+fn the_preview_mode_follows_the_gpu_reports_and_the_preference() {
+    let mut core = opened(1);
+    let modes = |out: &Output| -> Vec<PreviewMode> {
+        out.batch.events.iter().filter_map(|e| if let Event::PreviewMode { mode } = e { Some(mode.clone()) } else { None }).collect()
+    };
+    // Untested: the CPU, without the badge.
+    let snap = ok(command(&mut core, Command::Snapshot));
+    assert_eq!(modes(&snap), [PreviewMode { gpu: false, fallback: false, status: GpuStatus::Untested }]);
+    // The fixtures, read back exactly as the CPU renders them: passed.
+    let Outcome::Ok(Reply::GpuFixtures { c41, bw }) = command(&mut core, Command::GpuFixtures).response.outcome else { panic!() };
+    assert_eq!((&c41.density[..4], &bw.look[..4]), (&b"FCDN"[..], &b"FCLK"[..]));
+    let read_back = |film| {
+        let cpu = fc_core::gpu::Fixture::new(film).render();
+        cpu.data.iter().flat_map(|p| [p[0], p[1], p[2]].map(|v| (v * 255.0).round() as u8).into_iter().chain([255])).collect::<Vec<u8>>()
+    };
+    let report = GpuReport::SelfTest { renderer: "test".into(), ms: 3.0, c41: read_back(FilmType::C41), bw: read_back(FilmType::Bw) };
+    let out = ok(command(&mut core, Command::ReportGpu { report }));
+    assert!(modes(&out)[0].gpu);
+    // Forced to the CPU, then back to Auto.
+    let cpu = ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Set { value: ControlValue::Choice("cpu".into()) } }));
+    assert_eq!(modes(&cpu).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, false)]);
+    ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Reset }));
+    // A lost context: the CPU, with the badge.
+    let lost = ok(command(&mut core, Command::ReportGpu { report: GpuReport::Lost }));
+    assert_eq!(modes(&lost).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, true)]);
 }
 
 #[test]

@@ -375,6 +375,14 @@ impl VariantLook {
     pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>, optics: &ScanOptics) -> String {
         crate::digest::digest(&(self, edit, lab_config, flat, optics))
     }
+
+    /// A frame's stage 5 density, as a digest: it changes whenever the
+    /// density would (the frame's geometry, the film base, the film type and
+    /// B&W source, the flat-field and the optics), so GPU previews fetch it
+    /// again only then (§9.4).
+    pub fn density_digest(&self, edit: &FrameEdit, flat: Option<&std::path::Path>, optics: &ScanOptics) -> String {
+        crate::digest::digest(&(&edit.geometry, self.base.rgb, self.film_type, self.bw_source, flat, optics))
+    }
 }
 
 #[cfg(test)]
@@ -387,6 +395,22 @@ mod tests {
 
     fn variant(scan: &Scan) -> Variant {
         Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: BwSource::default() }, scan)
+    }
+
+    #[test]
+    fn the_density_digest_follows_stage_5_alone() {
+        let look = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.4, 0.2]), ..Default::default() }, ..Default::default() };
+        let edit = FrameEdit::default();
+        let key = |look: &VariantLook, edit: &FrameEdit| look.density_digest(edit, None, &ScanOptics::default());
+        let k = key(&look, &edit);
+        // The Lab steps, levels and fine-tune are the look's, not the density's.
+        let stepped = FrameEdit { lab: LabCorrection { d: 3, ..Default::default() }, fine_tune: FineTune { black: [0.1; 3], ..Default::default() }, ..Default::default() };
+        assert_eq!(key(&look, &stepped), k);
+        let rotated = FrameEdit { geometry: Geometry { rotate90: 1, ..Default::default() }, ..Default::default() };
+        assert_ne!(key(&look, &rotated), k);
+        let based = VariantLook { base: BaseSettings { rgb: Some([0.7, 0.4, 0.2]), ..look.base }, ..look };
+        assert_ne!(key(&based, &edit), k);
+        assert_ne!(look.density_digest(&edit, Some(std::path::Path::new("flat.dng")), &ScanOptics::default()), k);
     }
 
     #[test]
