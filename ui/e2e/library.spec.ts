@@ -27,7 +27,8 @@ test.beforeEach(async ({ page }) => {
     r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
   );
   await page.goto('/?rolls=500');
-  await expect(page.locator('[data-component="TopBar"]')).toContainText('500 rolls');
+  // The mock reads every scan's files to start: slow on a CI runner, and not what's measured here.
+  await expect(page.locator('[data-component="TopBar"]')).toContainText('500 rolls', { timeout: 60_000 });
 });
 
 test.afterEach(() => expect(errors).toEqual([]));
