@@ -31,6 +31,10 @@ export const JUMPS = [
   ['26', 'Before, uncorrected'],
   ['27', 'Clipping warnings'],
   ['29', 'CHECK CROP in the Overview'],
+  ['34', 'Change setup, confirm'],
+  ['35', 'Flat-field missing (Portra)'],
+  ['39', 'Setup library'],
+  ['40', 'Setup, new flat with problems'],
   ['30', 'CHECK CROP in Edit'],
   ['31', 'Import · frame detection'],
   ['41', 'Preferences'],
@@ -72,6 +76,13 @@ const thenClick =
   };
 
 const HP5_FRAME_5 = ['KeyJ', 'KeyJ', 'KeyJ', 'KeyO', 'KeyL', 'KeyL', 'KeyL', 'KeyL'];
+
+/** The scan-setup library, from the palette. */
+const SETUPS = async (page) => {
+  await keys('Shift+Semicolon')(page);
+  await page.keyboard.type('scan-setup');
+  await keys('Enter')(page);
+};
 /** CineStill 22, the frame detection was unsure of, in Review. */
 const CINESTILL_22 = ['KeyO', ...Array(6).fill('ArrowRight')];
 
@@ -125,6 +136,14 @@ const APP = {
   },
   27: keys(...CINESTILL_22, 'KeyZ', 'Digit3', 'KeyP'),
   29: keys(...CINESTILL_22),
+  // Portra's roll page: Scan 2, changed to the old light box.
+  34: keys('KeyJ', 'Enter', 'KeyU', 'ArrowDown', 'ArrowDown', 'Enter'),
+  35: keys('KeyJ', 'Enter'),
+  39: SETUPS,
+  40: async (page) => {
+    await SETUPS(page);
+    await thenClick('Replace flat…')(page);
+  },
   30: keys(...CINESTILL_22, 'KeyZ', 'Digit4'),
   // An import under way: the mock reads a frame every 110 ms.
   31: async (page) => {

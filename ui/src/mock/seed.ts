@@ -4,6 +4,7 @@
 // runs the same rules as the app. Only src/backend/mock imports this folder.
 import type {
   FilmType,
+  FlatWarning,
   FolderListing,
   FrameEdit,
   FrameState,
@@ -43,21 +44,57 @@ const rawFile = (index: number) => `DSC_${String(index).padStart(4, '0')}.NEF`;
 
 const stock = (id: string, name: string, process: Stock['process']): Stock => ({ id, name, process, iso: 400 });
 
-/** The scan setups, the last used first. */
+/** Where the sample flat-fields are. */
+const FLATS = '/Users/eva/Scans/flats';
+
+/** The scan setups, the last used first: the handoff's (v6). */
 export const SETUPS: ScanSetup[] = [
-  { id: 'copy-led', name: 'Copy stand · LED panel', flatField: 'flat.NEF', lens: null, magnification: null, k1: 0 },
-  { id: 'copy-phone', name: 'Copy stand · phone light', flatField: null, lens: null, magnification: null, k1: 0 },
-  { id: 'first-window', name: 'First setup · window light', flatField: 'flat.NEF', lens: null, magnification: null, k1: 0 },
   {
-    id: 'macro-new-flat',
-    name: 'Macro 100 · LED panel · new flat',
-    flatField: 'flat.NEF',
-    lens: null,
-    magnification: null,
-    k1: 0,
+    id: 'led',
+    name: 'Copy stand · LED panel · 60mm macro 1:1',
+    flatField: `${FLATS}/flat_2026-08.NEF`,
+    lens: 'Nikkor 60mm f/2.8 Micro',
+    magnification: 1,
+    k1: 0.004,
   },
-  { id: 'macro-panel', name: 'Macro 100 · LED panel', flatField: 'flat.NEF', lens: null, magnification: null, k1: 0 },
+  { id: 'valoi', name: 'Copy stand · Valoi', flatField: null, lens: 'Sigma 70mm f/2.8 Macro', magnification: 0.9, k1: -0.002 },
+  {
+    id: 'old',
+    name: 'Old light box',
+    flatField: `${FLATS}/flat_old.NEF`,
+    lens: 'Nikkor 55mm f/3.5 Micro',
+    magnification: 0.8,
+    k1: 0.011,
+  },
 ];
+
+/** A flat-field file on the sample disk: how it's exposed, and what else is wrong with it against the scans. */
+export interface MockFlat {
+  peak: number;
+  warnings: FlatWarning[];
+}
+
+/** The sample flat-field files; any other RAW file is a good one, and one is missing. */
+export const FLAT_FILES: Readonly<Record<string, MockFlat | 'missing'>> = {
+  [`${FLATS}/flat_2026-08.NEF`]: { peak: 0.72, warnings: [] },
+  [`${FLATS}/flat_old.NEF`]: { peak: 1, warnings: [{ type: 'clipped', fraction: 0.031 }] },
+  // Portra's first scan was made with this one, since moved.
+  [`${FLATS}/flat_2026-08-21.NEF`]: 'missing',
+  [`${FLATS}/flat_2026-10-02.NEF`]: {
+    peak: 0.41,
+    warnings: [
+      { type: 'underexposed', brightest: 0.41 },
+      { type: 'orientationMismatch', flat: [4024, 6048], roll: [6048, 4024] },
+    ],
+  },
+  [`${FLATS}/flat_2026-10-02b.NEF`]: { peak: 0.72, warnings: [] },
+};
+
+/** What the sample file picker offers, in turn: a flat with problems, then a good one. */
+export const PICKED_FLATS = [`${FLATS}/flat_2026-10-02.NEF`, `${FLATS}/flat_2026-10-02b.NEF`];
+
+/** The camera the sample scans were made with. */
+export const SCAN_CAMERA = 'Nikon Z 6II';
 
 /** A scan folder: its `.filmconv` files, and what its RAW files look like to the mock. */
 export interface SeedFolder {
@@ -86,6 +123,8 @@ interface ScanSpec {
   path: string;
   date: string;
   setup: string;
+  /** Its copy of the setup has this flat-field instead (one since moved). */
+  flat?: string;
   frames: number;
   pixels: PixelKeys;
   /** Each variant's ID, name, and which frames are accepted ([from, to), from 0). */
@@ -125,7 +164,7 @@ const ROLLS: RollSpec[] = [
         id: 'cs-1',
         path: '/Users/eva/Scans/2026-09 cinestill',
         date: '2026-09-24',
-        setup: 'copy-phone',
+        setup: 'valoi',
         frames: 36,
         pixels: keys('cs'),
         // Frames 1–15 accepted but for 3 (skipped), 16 corrected: see `cineStill`.
@@ -149,7 +188,8 @@ const ROLLS: RollSpec[] = [
         id: 'pt-1',
         path: '/Users/eva/Scans/2026-08 portra/first scan',
         date: '2026-08-21',
-        setup: 'first-window',
+        setup: 'old',
+        flat: `${FLATS}/flat_2026-08-21.NEF`,
         frames: 36,
         pixels: keys('pt', 'pt-scan1'),
         variants: [{ id: 'default', name: 'default', accepted: [0, 36], activeFrame: 1 }],
@@ -158,7 +198,7 @@ const ROLLS: RollSpec[] = [
         id: 'pt-2',
         path: '/Users/eva/Scans/2026-08 portra',
         date: '2026-09-02',
-        setup: 'macro-new-flat',
+        setup: 'led',
         frames: 36,
         pixels: keys('pt'),
         variants: [
@@ -185,7 +225,7 @@ const ROLLS: RollSpec[] = [
         id: 'hp-1',
         path: '/Users/eva/Scans/2026-07 hp5 a',
         date: '2026-07-08',
-        setup: 'macro-panel',
+        setup: 'led',
         frames: 12,
         pixels: keys('hp'),
         variants: [{ id: 'default', name: 'default', accepted: [0, 12], activeFrame: 1 }],
@@ -209,7 +249,7 @@ const ROLLS: RollSpec[] = [
         id: 'hp2-1',
         path: '/Users/eva/Scans/2026-07 hp5 b',
         date: '2026-07-09',
-        setup: 'macro-panel',
+        setup: 'led',
         frames: 12,
         pixels: keys('hp2'),
         variants: [{ id: 'default', name: 'default', accepted: [0, 8], activeFrame: 9 }],
@@ -232,7 +272,7 @@ const ROLLS: RollSpec[] = [
         id: 'tx-1',
         path: '/Volumes/ARCHIVE-02/2026/trix-june',
         date: '2026-06-10',
-        setup: 'copy-led',
+        setup: 'led',
         frames: 36,
         pixels: keys('tx'),
         variants: [{ id: 'default', name: 'default', accepted: [0, 36], activeFrame: 1 }],
@@ -296,12 +336,18 @@ function folder(roll: RollSpec, s: ScanSpec): SeedFolder {
     file: {
       schemaVersion: 3,
       // Each scan keeps a copy of the setup it was made with (FR-LENS-02).
-      scan: { id: s.id, scanDate: s.date, scanSetupId: s.setup, setup: SETUPS.find((x) => x.id === s.setup) ?? null, frames },
+      scan: { id: s.id, scanDate: s.date, scanSetupId: s.setup, setup: copyOf(s), frames },
       roll: rollMeta(roll),
     },
     variants,
     pixels: s.pixels,
   };
+}
+
+/** A scan's own copy of the setup it was made with. */
+function copyOf(s: ScanSpec): ScanSetup | null {
+  const setup = SETUPS.find((x) => x.id === s.setup);
+  return setup ? { ...setup, flatField: s.flat ?? setup.flatField } : null;
 }
 
 /** The sample disk, fresh. */
@@ -319,7 +365,7 @@ export function seed(): Seed {
         listing: {
           path: '/Users/eva/Scans/2026-09-22 ektar',
           files: Array.from({ length: 37 }, (_, i) => rawFile(i + 1)),
-          camera: 'Nikon Z 6II',
+          camera: SCAN_CAMERA,
           captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
           flatField: rawFile(1),
         },

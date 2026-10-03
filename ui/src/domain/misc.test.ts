@@ -16,7 +16,7 @@ describe('frameRanges', () => {
 describe('exportSummary', () => {
   it('reports what is not accepted, and what is skipped', () => {
     const d = useData.getState();
-    const { scan, variant } = variantOf(scansOf(d.rolls.cs, d.setups), d.rolls.cs.pick);
+    const { scan, variant } = variantOf(scansOf(d.rolls.cs, d.setups, d.flats), d.rolls.cs.pick);
     const states = summaryFrames(scan, variant).map((f) => f.state);
     expect(exportSummary(states)).toMatchObject({
       accepted: 14,

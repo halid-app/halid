@@ -8,6 +8,7 @@ import { paletteCommands } from './palette';
 import { pickerCommands } from './pickers';
 import { prefsCommands } from './prefs';
 import { rollCommands } from './roll';
+import { setupCommands } from './setups';
 import { modeCommands } from './mode';
 import { viewCommands } from './view';
 
@@ -17,6 +18,7 @@ export const COMMANDS = {
   ...viewCommands,
   ...libraryCommands,
   ...rollCommands,
+  ...setupCommands,
   ...pickerCommands,
   ...paletteCommands,
   ...prefsCommands,

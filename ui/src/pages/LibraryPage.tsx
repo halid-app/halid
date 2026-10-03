@@ -30,6 +30,7 @@ export function LibraryPage() {
   const list = useLibList();
   const isEmpty = useData((d) => d.order.length === 0);
   const setups = useData((d) => d.setups);
+  const flats = useData((d) => d.flats);
   const offline = useData((d) => d.offline);
   const libView = useApp((s) => s.libView);
   const libSel = useApp((s) => s.libSel);
@@ -41,7 +42,7 @@ export function LibraryPage() {
   const rows = useMemo(
     () =>
       list.map((roll, i) => {
-        const { scan, variant } = variantOf(scansOf(roll, setups), roll.pick);
+        const { scan, variant } = variantOf(scansOf(roll, setups, flats), roll.pick);
         return {
           roll,
           scan,
@@ -51,7 +52,7 @@ export function LibraryPage() {
           info: libraryRowInfo(list, roll, i, sort, fmt(roll.format).label, shotText(roll.shot)),
         };
       }),
-    [list, sort, setups, offline],
+    [list, sort, setups, flats, offline],
   );
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
   const hints: HintSpec[] = [
