@@ -1362,3 +1362,50 @@ fn setup_names_stay_unique_and_new_setups_come_last() {
     let a = setup_views(&mut core).into_iter().find(|s| s.setup.id == a.id).unwrap();
     assert_eq!((a.setup.lens, a.setup.magnification), (None, None));
 }
+
+// ---- the roll page's Conversion section (FR-LIB-13) ----
+
+#[test]
+fn the_roll_page_reads_and_changes_any_variant() {
+    let mut core = opened(2);
+    let Outcome::Ok(Reply::VariantCreated { variant }) =
+        command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None }).response.outcome
+    else {
+        panic!()
+    };
+    let Outcome::Ok(Reply::Variant { variant: v }) = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: variant.clone() }).response.outcome else { panic!() };
+    assert_eq!(v.controls.get(&Control::Process), Some(&ControlValue::Choice("c41".into())));
+    // Not the open variant: it changes, is saved and analysed, and says so.
+    let set = |control, value: &str| Command::VariantControl { scan: SCAN.into(), variant: variant.clone(), control, op: Op::Set { value: ControlValue::Choice(value.into()) } };
+    let out = ok(command(&mut core, set(Control::Process, "bw")));
+    let Outcome::Ok(Reply::Variant { variant: v }) = &out.response.outcome else { panic!() };
+    assert_eq!(v.meta.film_type, FilmType::Bw);
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: variant.clone() }));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { variant: w, .. } if w == &variant)));
+    ok(command(&mut core, set(Control::LevelsFrom, "frame")));
+    // A frame's setting isn't the roll page's.
+    let frame_control = Command::VariantControl { scan: SCAN.into(), variant: variant.clone(), control: Control::Rotate, op: Op::Reset };
+    assert!(matches!(err(&command(&mut core, frame_control)), CommandError::WrongScope { .. }));
+    // The open variant is as it was.
+    let Outcome::Ok(Reply::Variant { variant: open }) = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: VariantId::first() }).response.outcome else { panic!() };
+    assert_eq!(open.meta.film_type, FilmType::C41);
+    // Offline, its files are out of reach.
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert_eq!(err(&command(&mut core, set(Control::Process, "c41"))), &CommandError::Offline { scan: SCAN.into() });
+}
+
+#[test]
+fn a_duplicate_is_named_after_its_source() {
+    let mut core = opened(1);
+    let dup = |core: &mut Core| {
+        let Outcome::Ok(Reply::VariantCreated { variant }) =
+            command(core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Duplicate { variant: VariantId::first() }, name: None }).response.outcome
+        else {
+            panic!()
+        };
+        let Outcome::Ok(Reply::Variant { variant: v }) = command(core, Command::GetVariant { scan: SCAN.into(), variant }).response.outcome else { panic!() };
+        v.meta.name
+    };
+    assert_eq!(dup(&mut core), "default copy");
+    assert_eq!(dup(&mut core), "default copy 2");
+}
