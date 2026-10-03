@@ -10,6 +10,8 @@
 //!   IDs then count up from `idSeed`, so the mock's IDs are deterministic.
 //! * `handle(ptr, len)`: one `Input`; the result is its `Output`.
 //! * `needs(ptr, len)`: a `Command`; the result is the scans to load first.
+//! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
+//!   a `write` effect, as the core has it now, or null once it's gone.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -20,7 +22,7 @@
 use std::cell::RefCell;
 
 use fc_core::model::CountingIds;
-use fc_state::{Command, Core, Init, Input};
+use fc_state::{Command, Core, DocRef, Init, Input};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -77,6 +79,13 @@ pub fn needs_json(input: &[u8]) -> Vec<u8> {
     }))
 }
 
+/// A document to write, as the core has it now.
+pub fn document_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<DocRef>(input).map_err(|e| e.to_string()).and_then(|d| {
+        with_core(|core| serde_json::to_value(core.document(&d)).map_err(|e| e.to_string()))
+    }))
+}
+
 fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|o| *o.borrow_mut() = bytes);
 }
@@ -127,6 +136,13 @@ pub unsafe extern "C" fn needs(ptr: *const u8, len: usize) {
     set_output(needs_json(unsafe { input(ptr, len) }));
 }
 
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn document(ptr: *const u8, len: usize) {
+    set_output(document_json(unsafe { input(ptr, len) }));
+}
+
 #[no_mangle]
 pub extern "C" fn output_ptr() -> *const u8 {
     OUTPUT.with(|o| o.borrow().as_ptr())
@@ -157,6 +173,8 @@ mod tests {
         assert_eq!(out["ok"]["response"]["outcome"]["value"]["formats"][0]["framesPerStrip"], 6);
         assert!(parse(handle_json(b"not json"))["error"].is_string());
         assert_eq!(parse(needs_json(br#"{"type":"openScan","scan":"s-1","variant":"default"}"#)), json!({ "ok": [] }));
+        assert_eq!(parse(document_json(br#"{"type":"library"}"#))["ok"]["type"], "library");
+        assert_eq!(parse(document_json(br#"{"type":"scan","scan":"s-1"}"#)), json!({ "ok": null }));
     }
 
     #[test]
