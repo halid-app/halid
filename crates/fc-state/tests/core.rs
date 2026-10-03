@@ -963,7 +963,7 @@ fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
 fn the_base_eyedropper_takes_the_rebate_only() {
     let mut core = opened(3);
     let sampled = |core: &mut Core, on| {
-        core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(2), base: [0.8, 0.45, 0.25], on }))
+        core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(2), on, base: Some([0.8, 0.45, 0.25]) }))
     };
     assert_eq!(err(&sampled(&mut core, Surface::Image)), &CommandError::NotOnRebate { on: Surface::Image });
     let out = ok(sampled(&mut core, Surface::Rebate));

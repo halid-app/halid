@@ -633,6 +633,17 @@ pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEd
     }
 }
 
+/// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
+/// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
+/// keeping its density. Stage 6 takes `s_col·k` off a channel's density,
+/// which moves its `N` by that over its levels span, so the region's
+/// channels meet at the span-weighted mean of their `N`s.
+pub fn neutral(lab: fc_core::LabCorrection, n: [f32; 3], span: [f32; 3], cfg: &fc_core::LabConfig) -> fc_core::LabCorrection {
+    let target = (0..3).map(|c| n[c] * span[c]).sum::<f32>() / span.iter().sum::<f32>();
+    let k = |c: usize| ((n[c] - target) * span[c] / cfg.step_color).round() as i32;
+    fc_core::LabCorrection { c: k(0), m: k(1), y: k(2), ..lab }
+}
+
 #[cfg(test)]
 mod tests {
     use fc_core::density::BwSource;

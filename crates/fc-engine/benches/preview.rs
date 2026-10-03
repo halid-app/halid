@@ -7,9 +7,14 @@
 //! * `detail_preview`: the same for Edit's ~2560 px detail (NFR-PERF-02).
 //! * `import_6_frames`: an import's analysis of six 24 MP frames from a cold
 //!   cache (NFR-PERF-04): each frame decoded, its proxies made and written,
-//!   then the roll's base and levels. The frames are the RAW file in
-//!   `FC_BENCH_RAW` if set (e.g. a real 24 MP NEF), otherwise a synthetic
-//!   6000×4000 Bayer DNG, which decodes faster than a compressed RAW.
+//!   its frame found, then the roll's base and levels. The frames are the
+//!   RAW file in `FC_BENCH_RAW` if set (e.g. a real 24 MP NEF), otherwise a
+//!   synthetic 6000×4000 Bayer DNG, which decodes faster than a compressed
+//!   RAW.
+//! * `reanalysis_6_frames`: the same roll analysed again after one frame's
+//!   crop changed (FR-LVL-06): its statistics anew, the others' cached.
+//! * `crop_commit`: the detail of a frame whose crop just changed
+//!   (NFR-PERF-02): stages 3–5 at ~2560 px, then 6–10 and its JPEG.
 //!
 //! `examples/perf.rs` measures a whole 36-frame import on real files.
 
@@ -24,7 +29,7 @@ use fc_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLoo
 use fc_core::synth::{textured_scene, SyntheticFilm};
 use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
 use fc_engine::analysis::FrameMeta;
-use fc_engine::previews::{render_frame, Previews, JPEG_QUALITY};
+use fc_engine::previews::{render_frame, Previews, Size, View, JPEG_QUALITY};
 use fc_state::{AnalyseFrame, Fact, Source};
 
 fn look(base: Option<[f32; 3]>) -> VariantLook {
@@ -146,8 +151,73 @@ fn import(c: &mut Criterion) {
             BatchSize::PerIteration,
         )
     });
+    // Analysed again after a crop change, on a warm cache.
+    let cache = tempfile::tempdir().unwrap();
+    let (tx, rx) = mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
+        let _ = tx.lock().unwrap().send(f);
+    });
+    let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
+    let analysed = |frames: Vec<AnalyseFrame>| {
+        previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), frames);
+        loop {
+            if let Fact::Analysed { .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+                break;
+            }
+        }
+    };
+    analysed(frames.clone());
+    let mut n = 0;
+    g.bench_function("reanalysis_6_frames", |b| {
+        b.iter(|| {
+            n += 1;
+            let mut frames = frames.clone();
+            frames[0].geometry.crop = Some(fc_core::geometry::Crop { x: 0.0, y: 0.0, w: 0.5 + 0.0001 * (n % 1000) as f32, h: 0.5 });
+            analysed(frames);
+        })
+    });
+    previews.stop();
     g.finish();
 }
 
-criterion_group!(benches, previews, import);
+/// A crop change's detail render, through the previews' own queue.
+fn crop_commit(c: &mut Criterion) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("roll");
+    std::fs::create_dir_all(&folder).unwrap();
+    synthetic_raw(&folder.join("DSC_0001.dng"));
+    let (tx, rx) = mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
+        let _ = tx.lock().unwrap().send(f);
+    });
+    let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
+    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false };
+    previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), vec![frame]);
+    let (base, roll) = loop {
+        if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+            break (base, roll);
+        }
+    };
+    let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..look(None) };
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    let mut rev = 0;
+    let mut g = c.benchmark_group("crop");
+    g.sample_size(20);
+    g.bench_function("crop_commit", |b| {
+        b.iter(|| {
+            rev += 1;
+            let mut edit = FrameEdit::default();
+            edit.geometry.crop = Some(fc_core::geometry::Crop { x: 0.0, y: 0.0, w: 0.6 + 0.0001 * (rev % 1000) as f32, h: 0.6 });
+            let job = fc_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev, edit, look: format!("look{rev}") };
+            previews.render("s-1".into(), "default".into(), source.clone(), look, LabConfig::default(), vec![job]);
+            previews.frame(&key, Size::Detail, rev, false, View::Final, Duration::from_secs(10)).expect("the detail")
+        })
+    });
+    g.finish();
+    previews.stop();
+}
+
+criterion_group!(benches, previews, import, crop_commit);
 criterion_main!(benches);

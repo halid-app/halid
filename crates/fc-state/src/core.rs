@@ -13,7 +13,7 @@ use fc_core::model::{
     BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
 };
-use fc_core::{LabControl, LabCorrection};
+use fc_core::LabControl;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Context};
@@ -148,6 +148,17 @@ pub struct Core {
 
 type Result<T> = std::result::Result<T, CommandError>;
 
+/// A frame of the open scan to sample, with what renders it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SampleJob {
+    pub scan: ScanId,
+    pub variant: VariantId,
+    pub source: Source,
+    pub look: VariantLook,
+    pub lab: fc_core::LabConfig,
+    pub frame: RenderFrame,
+}
+
 fn not_found(what: Thing, id: impl ToString) -> CommandError {
     CommandError::NotFound { what, id: id.to_string() }
 }
@@ -200,6 +211,22 @@ impl Core {
     /// which changes nothing, has caught up with.
     pub fn seq(&self) -> u64 {
         self.seq
+    }
+
+    /// What the shell samples a frame of the open scan with (pick neutral,
+    /// the base eyedropper, §9.3): its render's inputs.
+    pub fn sample_job(&self, frame: &FrameId) -> Result<SampleJob> {
+        let (scan, variant, docs) = self.open_docs()?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        if !docs.file.scan.frame_ids().any(|id| id == frame) {
+            return Err(not_found(Thing::Frame, frame));
+        }
+        let Some(Effect::Render { source, look, lab, mut frames, .. }) = self.render_effect(scan, variant, &BTreeSet::from([frame.clone()])) else {
+            return Err(not_found(Thing::Frame, frame));
+        };
+        Ok(SampleJob { scan: scan.clone(), variant: variant.clone(), source, look, lab, frame: frames.remove(0) })
     }
 
     /// Where a scan's folder was last seen.
@@ -1123,14 +1150,12 @@ impl Core {
                 }
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
                 let mut next = edit.clone();
-                next.set_lab(neutral(edit.lab, n, span, &self.prefs.lab));
+                next.set_lab(controls::neutral(edit.lab, n, span, &self.prefs.lab));
                 let changes = if next == edit { Vec::new() } else { vec![(frame.clone(), next)] };
                 Ok(Reply::Changed { frames: self.change_frames(&scan, &variant, changes, Some((frame, edit)), tx) })
             }
-            Fact::BaseSampled { scan, variant, frame, base, on } => {
-                if on != Surface::Rebate {
-                    return Err(CommandError::NotOnRebate { on });
-                }
+            Fact::BaseSampled { scan, variant, frame, on, base } => {
+                let (Surface::Rebate, Some(base)) = (on, base) else { return Err(CommandError::NotOnRebate { on }) };
                 let docs = self.docs.get(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;
                 let v = docs.variants.iter().find(|v| v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
@@ -1384,15 +1409,4 @@ fn order_variants(mut variants: Vec<Variant>, summary: Option<&ScanSummary>) -> 
     let known: BTreeMap<VariantId, usize> = summary.map(|s| s.variants.iter().enumerate().map(|(i, v)| (v.id.clone(), i)).collect()).unwrap_or_default();
     variants.sort_by_key(|v| (known.get(&v.meta.id).copied().unwrap_or(usize::MAX), v.meta.id != VariantId::first(), v.meta.id.clone()));
     variants
-}
-
-/// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
-/// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
-/// keeping its density. Stage 6 takes `s_col·k` off a channel's density,
-/// which moves its `N` by that over its levels span, so the region's
-/// channels meet at the span-weighted mean of their `N`s.
-fn neutral(lab: LabCorrection, n: [f32; 3], span: [f32; 3], cfg: &fc_core::LabConfig) -> LabCorrection {
-    let target = (0..3).map(|c| n[c] * span[c]).sum::<f32>() / span.iter().sum::<f32>();
-    let k = |c: usize| ((n[c] - target) * span[c] / cfg.step_color).round() as i32;
-    LabCorrection { c: k(0), m: k(1), y: k(2), ..lab }
 }
