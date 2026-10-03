@@ -38,6 +38,7 @@ import { driveOf, isOffline, scansOf, summaryFrames, variantOf } from '../domain
 import { nextOpen } from '../domain/states';
 import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
 import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
+import type { Zoom } from '../domain/zoom';
 import { keyLabel } from '../keys/describe';
 import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
@@ -45,6 +46,7 @@ import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
 import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
+import { zoomActions, type ZoomActions } from './zoom';
 
 export type Overlay = 'keys' | 'export' | 'remove' | 'delVar' | 'prefs' | null;
 export type DateTarget = 'roll' | 'imp';
@@ -137,6 +139,9 @@ export interface AppState {
   fineTune: boolean;
   /** A mode open in Edit: a sampler, crop mode or the frame's corners. */
   mode: EditMode | null;
+  /** Edit's zoom (FR-VIEW-03): fit or a scale, and the view's centre on the frame. */
+  zoom: Zoom;
+  centre: [number, number];
 
   /** The roll page's selected scan and variant. */
   rowSel: VariantRef | null;
@@ -152,7 +157,7 @@ export interface AppState {
   toastMsg: string | null;
 }
 
-export interface Actions extends ModeActions {
+export interface Actions extends ModeActions, ZoomActions {
   toast(msg: string): void;
 
   // navigation
@@ -430,6 +435,8 @@ export const initialState = (): AppState => ({
   clipping: false,
   fineTune: false,
   mode: null,
+  zoom: 'fit',
+  centre: [0.5, 0.5],
   rowSel: null,
   shotMode: null,
   formFocus: false,
@@ -783,11 +790,17 @@ export const useApp = create<Store>()((set, get) => {
       );
     },
 
+    // ---- Edit's zoom ------------------------------------------------------------
+
+    ...zoomActions({ state: () => get(), set: (p) => set(p) }),
+
     // ---- Edit's modes ----------------------------------------------------------
 
     ...modeActions({
       mode: () => get().mode,
-      setMode: (mode, also) => set({ mode, ...also }),
+      // A mode opens on the whole frame: the view fits.
+      setMode: (mode, also) =>
+        set({ mode, ...(mode && !get().mode ? { zoom: 'fit' as const, centre: [0.5, 0.5] as [number, number] } : {}), ...also }),
       frame: () => activeFrame(get()),
       send,
       act,

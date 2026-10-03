@@ -66,6 +66,28 @@ export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean
   return { filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${sat}`, tint };
 }
 
+/** The plain inversion a before can show (FR-VIEW-01): flat, cool and pale, as the prototype draws it. */
+export const plainInversion = (bw: boolean) => ({
+  filter: `brightness(1.12) contrast(0.6) saturate(0.6)${bw ? ' grayscale(1)' : ''}`,
+  tint: bw ? '#ffffff' : 'rgb(150,188,255)',
+});
+
+/**
+ * Where a render clips at one end, as an SVG mask: a few blobs, as much of
+ * the frame as the statistics say clips there.
+ */
+export function clipMaskUrl(seed: number, fraction: number, end: 'shadows' | 'highlights'): string {
+  const g = rng(seed * 13 + (end === 'shadows' ? 1 : 2));
+  const n = 3 + Math.floor(g() * 4);
+  const r = Math.sqrt((fraction * 10000) / n / Math.PI);
+  const blobs = Array.from(
+    { length: fraction > 0 ? n : 0 },
+    () => `<circle cx="${(10 + g() * 80).toFixed(1)}" cy="${(10 + g() * 80).toFixed(1)}" r="${r.toFixed(2)}"/>`,
+  );
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">${blobs.join('')}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 export function photoUrl(photo: string, index: number, aspect: number, big = false): string {
   const w = big ? 1600 : 720;
   return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}`;

@@ -25,4 +25,4 @@ export async function startBackend(make: () => Promise<Backend> = forHere): Prom
 }
 
 export { CommandFailure, type Backend } from './client';
-export type { FrameRef, Picture, PreviewView, Previews } from './previews';
+export type { ClipEnd, FrameRef, Picture, PreviewView, Previews } from './previews';

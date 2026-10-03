@@ -1,7 +1,7 @@
 import { fmt } from '../../domain/formats';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { reviewCount, useApp } from '../../store/app';
-import { useCurRoll, useOpen } from '../../store/hooks';
+import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../atoms';
 import { ReviewStrip } from './ReviewStrip';
 import { SURROUND_BG } from './surround';
@@ -17,7 +17,7 @@ export function ReviewFocus() {
   const roll = useCurRoll();
   const open = useOpen();
   const active = useApp((s) => s.active);
-  const before = useApp((s) => s.before);
+  const before = useBefore();
   const surround = useApp((s) => s.surroundReview);
   const single = useApp((s) => s.reviewMode === 'single');
   const count = useApp(reviewCount);
@@ -35,7 +35,7 @@ export function ReviewFocus() {
       className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden"
       style={{ background: SURROUND_BG[surround] }}
     >
-      {before && <BeforeBadge className="absolute top-3 left-4" />}
+      {before && <BeforeBadge shows={before} className="absolute top-3 left-4" />}
       <ReviewStrip
         ids={open.frameIds.slice(start, start + count)}
         first={start}

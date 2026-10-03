@@ -3,10 +3,10 @@
 // slices here, or selected with `useShallow`.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
+import type { BeforeShows, FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
 import { scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import { useApp } from './app';
-import { useData } from './data';
+import { preferences, useData } from './data';
 
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const useCurRoll = (): RollEntry | undefined => {
@@ -39,6 +39,13 @@ export function useLibList(): RollEntry[] {
 }
 
 export const useOpen = () => useData((d) => d.open);
+
+/** What the active frame shows while `\` is held, as Preferences says (FR-VIEW-01); null when it isn't. */
+export const useBefore = (): BeforeShows | null => {
+  const held = useApp((s) => s.before);
+  const shows = useData((d) => preferences(d).before);
+  return held ? shows : null;
+};
 
 /** One frame of the open scan: a tile subscribes to its own frame only. */
 export const useFrame = (id: FrameId | undefined) => useData((d) => (id ? d.frames[id] : undefined));
