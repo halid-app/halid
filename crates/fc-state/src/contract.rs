@@ -64,10 +64,16 @@ pub enum Command {
     SetPreference { control: Control, op: Op },
     /// List a folder before importing it. Handled by the shell (file I/O).
     ScanFolder { path: PathBuf },
-    /// Look for an offline scan's folder again, at its last known path
-    /// (FR-LIB-11, "Locate…"). Handled by the shell, which reads it and
-    /// reports [`Fact::ScanLoaded`] or [`Fact::ScanUnavailable`].
-    CheckScan { scan: ScanId },
+    /// Look for every scan's folder again (FR-LIB-11): when the window gets
+    /// focus. Handled by the shell, which reports the scans whose folders
+    /// went ([`Fact::ScanUnavailable`]) or came back ([`Fact::ScanLoaded`],
+    /// or [`Fact::ScanAvailable`] when the core has its files already).
+    CheckScans,
+    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. Handled by the
+    /// shell, which reads that folder, and where the other offline scans
+    /// would be if they moved with it ([`crate::Core::relink_candidates`]),
+    /// and reports [`Fact::Relink`]: the core decides.
+    RelinkScan { scan: ScanId, path: PathBuf },
     /// Import a folder as a new roll or a new scan of an existing roll
     /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). Handled by
     /// the shell, which lists the folder, leaves the setup's flat-field out
@@ -282,6 +288,12 @@ pub enum Fact {
     ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant> },
     /// A scan's folder is missing or unreadable (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
+    /// An offline scan's folder is there again, and the core has its files
+    /// already: they're newer than the folder's, and are written back.
+    ScanAvailable { scan: ScanId },
+    /// "Locate…": the folder chosen for `scan`, and the folders the other
+    /// offline scans would be at if they moved with it.
+    Relink { scan: ScanId, chosen: Box<FoundFolder>, others: Vec<FoundScan> },
     /// A folder to import, listed by the shell.
     Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4), from a capture of this
@@ -493,6 +505,26 @@ pub struct ExistingScan {
     pub variants: Vec<Variant>,
 }
 
+/// A folder as the shell found it for a relink: its RAW files in frame
+/// order, and the state it carries, if any.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundFolder {
+    pub path: PathBuf,
+    pub files: Vec<String>,
+    pub existing: Option<ExistingScan>,
+}
+
+/// Where another offline scan would be, and what's there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundScan {
+    pub scan: ScanId,
+    pub folder: FoundFolder,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -564,6 +596,10 @@ pub enum Reply {
     /// against a folder, the camera of its frames.
     FlatChecked { warnings: Vec<FlatWarning>, peak: f32, camera: Option<String> },
     Imported { roll: RollId, scan: ScanId },
+    /// "Locate…" found the scan, and these other offline scans where they
+    /// moved with it. `wrote_state`: the folder had its RAW files but not
+    /// its saved state, which was written there.
+    Relinked { scan: ScanId, others: Vec<ScanId>, wrote_state: bool },
     /// Pick neutral, not applied: the steps it would set, as the user reads
     /// them (FR-LAB-05).
     NeutralPicked { steps: LabCorrection },
@@ -676,6 +712,28 @@ pub enum CommandError {
     /// A frame whose capture's size isn't known yet: it hasn't rendered.
     #[error("the frame's capture hasn't rendered yet")]
     NoCapture,
+    /// "Locate…" chose a folder that holds another scan, or RAW files that
+    /// aren't this scan's.
+    #[error("the folder holds a different scan")]
+    NotThisScan { expected: Box<ScanBrief>, found: Box<ScanBrief> },
+    /// "Locate…" chose a folder with this scan's RAW files but not its saved
+    /// state, which the core hasn't loaded either: its corrections would be
+    /// lost.
+    #[error("the folder has scan {scan}'s RAW files but not its saved state")]
+    NoSavedState { scan: ScanId },
+}
+
+/// A scan as "Locate…" tells it apart: its roll, its frames and when it
+/// was scanned. A folder of RAW files without saved state has only its
+/// files' count.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScanBrief {
+    pub roll: Option<String>,
+    pub scan: Option<ScanId>,
+    pub files: u32,
+    pub scanned: Option<Date>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

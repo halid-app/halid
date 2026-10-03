@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use fc_io::{RandomIds, StoreError};
 use fc_state::{
-    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, Init, Input, Outcome, Reply, Response, Thing,
+    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FoundFolder, FoundScan, Init, Input, Outcome, Reply, Response,
 };
 
 use crate::autosave::Autosave;
@@ -104,11 +104,45 @@ impl Shell {
                     Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }
-            Command::CheckScan { scan } => match self.core.folder_of(&scan) {
-                Some(folder) => self.load(scan, folder),
-                None => self.refuse(CommandError::NotFound { what: Thing::Scan, id: scan.to_string() }),
-            },
+            // Folders gone and come back (FR-LIB-11): a scan whose files the
+            // core has keeps them, newer than the folder's.
+            Command::CheckScans => {
+                for (scan, folder) in self.core.scans() {
+                    match (folder.is_dir(), self.core.is_offline(&scan)) {
+                        (true, true) if self.core.is_loaded(&scan) => {
+                            self.run(Input::Fact(Fact::ScanAvailable { scan }));
+                        }
+                        (true, true) => {
+                            self.load(scan, folder);
+                        }
+                        (false, false) => {
+                            self.run(Input::Fact(Fact::ScanUnavailable { scan }));
+                        }
+                        _ => {}
+                    }
+                }
+                self.reply(Reply::Done)
+            }
+            // "Locate…": the chosen folder, and those the other offline scans
+            // would be at if they moved with it; the core decides.
+            Command::RelinkScan { scan, path } => {
+                let others = self
+                    .core
+                    .relink_candidates(&scan, &path)
+                    .into_iter()
+                    .filter(|(_, p)| p.is_dir())
+                    .map(|(scan, p)| FoundScan { scan, folder: self.found(p) })
+                    .collect();
+                let chosen = Box::new(self.found(path));
+                self.run(Input::Fact(Fact::Relink { scan, chosen, others }))
+            }
             command => {
+                // A folder gone since it was last looked at: offline before it opens.
+                if let Command::OpenScan { scan, .. } = &command {
+                    if self.core.folder_of(scan).is_some_and(|f| !f.is_dir()) && !self.core.is_offline(scan) {
+                        self.run(Input::Fact(Fact::ScanUnavailable { scan: scan.clone() }));
+                    }
+                }
                 // Removed from the library, a scan is forgotten: what it has still to save goes first.
                 if matches!(command, Command::RemoveFromLibrary { .. }) {
                     self.save_all();
@@ -125,6 +159,21 @@ impl Shell {
                 response
             }
         }
+    }
+
+    /// A folder for a relink: its RAW files by name, and its saved state.
+    fn found(&mut self, path: PathBuf) -> FoundFolder {
+        let files = fc_io::folder::list_raw_files(&path, None)
+            .map(|fs| fs.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect())
+            .unwrap_or_default();
+        let existing = match files::read_scan(&self.dirs, &path, &mut self.ids) {
+            Ok(e) => e.map(|(file, variants)| ExistingScan { file, variants }),
+            Err(e) => {
+                log(&format!("couldn't read {}: {e}", path.display()));
+                None
+            }
+        };
+        FoundFolder { path, files, existing }
     }
 
     /// Read a scan's folder and tell the core what was found.
