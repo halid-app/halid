@@ -236,7 +236,9 @@ enum Size {
 enum GoldenCommand {
     /// Write synthetic negative rolls (DNG) with flats, for demos, manual
     /// runs and the real-app tests: c41-bayer (12 frames, or `--frames`),
-    /// c41-xtrans (4), bw-bayer (4).
+    /// c41-xtrans (4), bw-bayer (4). With `--capture`, rolls of whole
+    /// captures instead (FR-GEO-01): each frame in its holder, with the
+    /// true corners and base in `truth.json`.
     Synth {
         #[arg(long)]
         out: PathBuf,
@@ -244,9 +246,13 @@ enum GoldenCommand {
         width: usize,
         #[arg(long, default_value_t = 2000)]
         height: usize,
-        /// Frames of the c41-bayer roll (36 for a whole roll).
+        /// Frames of the c41-bayer roll (36 for a whole roll), or of each
+        /// capture roll.
         #[arg(long, default_value_t = 12)]
         frames: usize,
+        /// Whole captures: 35mm, 35mm with its holes in view, 6×6 and 6×7.
+        #[arg(long)]
+        capture: bool,
     },
     /// Run golden comparisons. Exits non-zero on any failure.
     Check {
@@ -443,10 +449,16 @@ fn run() -> Result<bool> {
             Ok(all_ok)
         }
         Command::Golden { command } => match command {
-            GoldenCommand::Synth { out, width, height, frames } => {
+            GoldenCommand::Synth { out, width, height, frames, capture: false } => {
                 let rolls = synthroll::write_fixture_set(&out, width, height, frames)?;
                 for (name, r) in rolls {
                     println!("{name}: {} frames in {}, flat {}", r.files.len(), r.roll_dir.display(), r.flat.display());
+                }
+                Ok(true)
+            }
+            GoldenCommand::Synth { out, width, height, frames, capture: true } => {
+                for (name, r) in synthroll::write_capture_set(&out, width, height, frames)? {
+                    println!("{name}: {} captures in {}, truth in truth.json", r.frames.len(), r.roll_dir.display());
                 }
                 Ok(true)
             }

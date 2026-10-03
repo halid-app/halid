@@ -75,8 +75,10 @@ fn main() {
         .collect();
     let shown = embedded.into_iter().map(|h| h.join().unwrap_or(false)).filter(|&ok| ok).count();
     println!("embedded previews           {:>8.0} ms  ({shown} of {n} have one)", ms(t0.elapsed()));
-    wait("the frames read", &|ev| ev.iter().any(|(_, e)| matches!(e, Event::ImportProgress { done, total, .. } if done == total)));
+    wait("the frames read", &|ev| ev.iter().any(|(_, e)| matches!(e, Event::ImportProgress { read, total, .. } if read == total)));
     println!("frames read                 {:>8.0} ms", ms(t0.elapsed()));
+    wait("the frames found", &|ev| ev.iter().any(|(_, e)| matches!(e, Event::ImportProgress { detected, total, .. } if detected == total)));
+    println!("frames found on captures    {:>8.0} ms", ms(t0.elapsed()));
     send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
     println!("import, analysis and tiles  {:>8.0} ms", ms(t0.elapsed()));

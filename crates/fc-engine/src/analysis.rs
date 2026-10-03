@@ -3,19 +3,24 @@
 //!
 //! ```text
 //! 1. decode each frame at proxy resolution; flat-field it
-//! 2. sample its film base (outside its crop) at the detail proxy's size; keep
-//!    a ~1024 px image (the tile proxy)
-//! 3. the roll's base: the median of the samples of the frames not skipped
-//! 4. stages 3–5 on the small images → each frame's statistics → roll levels
+//! 2. find the frame on its detail-size image (FR-GEO-01), with its film
+//!    base; keep a ~1024 px image (the tile proxy)
+//! 3. once the sure frames agree on the frame's size, find the others again
+//!    with it (the roll's second look)
+//! 4. each frame's base sample: its detection's, from its rebate, or from
+//!    outside its corners when they were placed by hand
+//! 5. the roll's base: the median of the samples of the frames not skipped
+//! 6. stages 3–5 on the small images, inside each frame's crop → each
+//!    frame's statistics → roll levels
 //! ```
 
 use std::path::Path;
 
-use fc_core::base::AutoBaseOptions;
 use fc_core::color::Mat3;
+use fc_core::detect::{self, Detection, Prior};
+use fc_core::geometry::{CornerOrigin, Stage3};
 use fc_core::levels::{OutlierRejection, RollLevels};
 use fc_core::pipeline::roll_levels_detailed;
-use fc_core::geometry::Stage3;
 use fc_core::{BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, Geometry, LinearFrame, PrepareParams, SourceInfo};
 use fc_raw::{DecodeOptions, RawInfo};
 use serde::{Deserialize, Serialize};
@@ -95,27 +100,76 @@ pub fn decode(path: &Path, flat: Option<&Flat>) -> Result<(LinearFrame, FrameMet
     Ok((d.frame, FrameMeta::of(&d.info)))
 }
 
-/// One frame's part in the roll's analysis.
+/// One frame's part in the roll's analysis, all in memory (the CLI's).
 #[derive(Clone, Debug)]
 pub struct FrameAnalysis {
     pub meta: FrameMeta,
     /// The ~1024 px image the statistics come from: the tile proxy.
     pub small: LinearFrame,
-    /// Its film base sample, from the whole proxy (uncropped, FR-CONV-02).
+    /// Where its frame is (FR-GEO-01), and its film base.
+    pub detection: Detection,
+    /// Its film base sample (see [`base_sample`]).
     pub base_sample: Option<[f32; 3]>,
+    /// Its detail-size image, kept while detection isn't sure of the frame:
+    /// the roll's second look finds it again on it.
+    pub detail: Option<LinearFrame>,
 }
 
-/// Analyse a frame decoded at proxy resolution. `geometry` decides where
-/// the base is sampled: outside a crop, when there is one.
-pub fn analyse_frame(proxy: &LinearFrame, meta: FrameMeta, geometry: &Geometry) -> FrameAnalysis {
-    FrameAnalysis { meta, small: tile(proxy), base_sample: base_sample(&proxy.downsample(DETAIL_LONG_EDGE), geometry) }
+impl FrameAnalysis {
+    /// Analyse a frame decoded at proxy resolution, with `geometry` its
+    /// stored geometry (corners placed by hand stay).
+    pub fn of(proxy: &LinearFrame, meta: FrameMeta, geometry: &Geometry, prior: Prior) -> Self {
+        let detail = detail(proxy);
+        let detection = detect::detect(&detail, prior);
+        let base_sample = base_sample(geometry, &detection, || Some(&detail));
+        let sure = detection.corners.is_some_and(|c| c.origin == CornerOrigin::Detected);
+        Self { meta, small: tile(proxy), detection, base_sample, detail: (!sure).then_some(detail) }
+    }
+
+    /// Find the frame again on its detail-size image, with what the roll
+    /// has told of it.
+    pub fn find_again(&mut self, detail: &LinearFrame, geometry: &Geometry, prior: Prior) {
+        self.detection = detect::detect(detail, prior);
+        self.base_sample = base_sample(geometry, &self.detection, || Some(detail));
+    }
 }
 
-/// A frame's film base sample (FR-CONV-02), from its detail-size image: the
-/// size an edited frame's base is sampled at, ample for the rebate, and a
-/// quarter of the work of the whole proxy (#16).
-pub fn base_sample(detail: &LinearFrame, geometry: &Geometry) -> Option<[f32; 3]> {
-    detail.sample_base(geometry, AutoBaseOptions::default())
+/// A frame's film base sample (FR-CONV-02): its detection's, from its
+/// rebate; or from outside its corners, on its detail-size image, when they
+/// were placed by hand.
+pub fn base_sample<D: std::ops::Deref<Target = LinearFrame>>(geometry: &Geometry, detection: &Detection, detail: impl FnOnce() -> Option<D>) -> Option<[f32; 3]> {
+    match geometry.corners {
+        Some(c) if c.origin == CornerOrigin::Placed => detect::base_outside(&*detail()?, c.points),
+        _ => detection.base,
+    }
+}
+
+/// A frame's geometry with its detection taken: what the core writes
+/// (FR-GEO-01), so the statistics are taken inside the same crop.
+pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> Geometry {
+    let mut g = geometry.clone();
+    if let Some(d) = detection {
+        g.take_detected(d.corners);
+    }
+    g
+}
+
+/// The roll's second look (FR-GEO-01): once its sure frames agree on the
+/// frame's size, the frames to find again with it (detection was unsure of
+/// them, or found another size), and the prior to do it with.
+pub fn second_look(detections: &[Option<&Detection>], prior: Prior) -> Option<(Prior, Vec<usize>)> {
+    let size = detect::roll_size(detections.iter().flatten().copied())?;
+    let again: Vec<usize> = detections.iter().enumerate().filter(|(_, d)| d.is_some_and(|d| d.needs_size(size))).map(|(i, _)| i).collect();
+    (!again.is_empty()).then_some((Prior { size: Some(size), ..prior }, again))
+}
+
+/// The detail proxy of a frame decoded at proxy resolution, its samples
+/// rounded as the cache stores them: the frame is found on the same image
+/// in the app and in the CLI.
+pub fn detail(proxy: &LinearFrame) -> LinearFrame {
+    let mut d = proxy.downsample(DETAIL_LONG_EDGE);
+    fc_io::proxy::quantize(&mut d);
+    d
 }
 
 /// The tile proxy of a frame decoded at proxy resolution, its samples

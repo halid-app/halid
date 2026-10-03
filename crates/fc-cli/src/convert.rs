@@ -4,7 +4,9 @@
 //! 1. list RAW files; load the scan folder's state (.filmconv/scan.json and
 //!    the variant), migrating an M0 roll.json, or start fresh
 //! 2. flat-field: decode, low-pass, validate (FR-LENS-01/03); optional
-//! 3. analysis on proxies: decode → flat → sample base (uncropped)
+//! 3. analysis on proxies: decode → flat → find the frame and its base
+//!    (FR-GEO-01), then the roll's second look at the frames detection
+//!    wasn't sure of; the frames without placed corners take the detected
 //! 4. base = per-channel median of the frame samples (FR-CONV-02)
 //! 5. stages 3–5 on ~1024 px analysis images → masked stats → roll levels
 //!    (steps 3–5 are `fc_engine::analysis`, which the app uses too)
@@ -28,7 +30,8 @@ use fc_core::levels::OutlierRejection;
 use fc_core::model::{
     BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
-use fc_core::geometry::{Geometry, Orientation, Perspective, ScanOptics, Stage3};
+use fc_core::detect::Prior;
+use fc_core::geometry::{CornerOrigin, Geometry, Orientation, Perspective, ScanOptics, Stage3};
 use fc_core::pipeline::frame_levels;
 use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
 use fc_engine::analysis::{self, FrameAnalysis, StatsParams};
@@ -330,7 +333,7 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(b) };
     }
     if let Some([x0, y0, x1, y1]) = opts.crop {
-        for f in variant.frames.values_mut().filter(|f| f.geometry.corners.is_none()) {
+        for f in variant.frames.values_mut().filter(|f| f.geometry.corners.is_none_or(|c| c.origin != CornerOrigin::Placed)) {
             f.geometry.corners = Some(Geometry::placed_rect(x0, y0, x1, y1));
         }
     }
@@ -441,6 +444,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     // Analysis pass on proxies.
     let skipped = variant.skipped(scan);
     let geometries: Vec<_> = scan.frames.iter().map(|f| edit(&variant, &f.id).geometry.clone()).collect();
+    let prior = Prior::of(optics);
     let region_frame = match &opts.base_region {
         Some(r) => Some(scan.find_frame(&r.frame).with_context(|| format!("--base-region: no frame '{}' in this roll", r.frame))?),
         None => None,
@@ -456,7 +460,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             }
             _ => None,
         };
-        Ok(Analysis { frame: analysis::analyse_frame(&proxy, meta, &geometries[i]), region_sample })
+        Ok(Analysis { frame: FrameAnalysis::of(&proxy, meta, &geometries[i], prior), region_sample })
     };
     let indexed: Vec<(usize, &PathBuf)> = files.iter().enumerate().collect();
     // The first frame alone tells us the sensor size.
@@ -481,6 +485,42 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             warnings.push(format!("{} {}: {n}", m.make, m.model));
         }
     }
+
+    // The roll's second look (FR-GEO-01): the frames detection wasn't sure
+    // of, found again with the frame size the others agree on.
+    let detections: Vec<_> = analyses.iter().map(|a| Some(&a.frame.detection)).collect();
+    if let Some((again, frames)) = analysis::second_look(&detections, prior) {
+        let found: Vec<(usize, Result<FrameAnalysis>)> = frames
+            .par_iter()
+            .map(|&i| {
+                let mut frame = analyses[i].frame.clone();
+                let detail = match frame.detail.take() {
+                    Some(d) => Ok(d),
+                    None => analysis::decode(&files[i], flat.as_ref()).map(|(p, _)| analysis::detail(&p)).with_context(|| format!("decoding {}", files[i].display())),
+                };
+                (i, detail.map(|d| {
+                    frame.find_again(&d, &geometries[i], again);
+                    frame
+                }))
+            })
+            .collect();
+        for (i, frame) in found {
+            analyses[i].frame = frame?;
+        }
+    }
+    // Frames without placed corners take the detected ones, as in the app.
+    for (f, a) in scan.frames.iter().zip(&analyses) {
+        let corners = a.frame.detection.corners;
+        edit_mut(&mut variant, &f.id).geometry.take_detected(corners);
+        let placed = edit(&variant, &f.id).geometry.corners.is_some_and(|c| c.origin == CornerOrigin::Placed);
+        match corners {
+            _ if placed => {}
+            None => log(&format!("{} {}: no film found; the whole capture is used", f.id, f.file)),
+            Some(c) if c.origin == CornerOrigin::Unsure => log(&format!("{} {}: frame found, but check its crop (detection wasn't sure)", f.id, f.file)),
+            Some(_) => {}
+        }
+    }
+    let geometries: Vec<_> = scan.frames.iter().map(|f| edit(&variant, &f.id).geometry.clone()).collect();
 
     // Film base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
     if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {

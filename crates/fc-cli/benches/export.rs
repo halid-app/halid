@@ -51,7 +51,7 @@ fn export(c: &mut Criterion) {
 
     // Levels and base as the CLI would get them from the proxy analysis.
     let proxy = fc_raw::decode_file(&fx.raw, &DecodeOptions::proxy()).unwrap();
-    let base = proxy.frame.sample_base(&geometry, Default::default()).unwrap();
+    let base = fc_core::detect::detect(&proxy.frame.downsample(fc_engine::analysis::DETAIL_LONG_EDGE), Default::default()).base.unwrap();
     let params = PrepareParams { stage3: Stage3::cropped(&geometry, ScanOptics::default()), base, film: FilmType::C41, bw_source: BwSource::Luminance, luma: proxy.info.luma_weights() };
     let levels = frame_levels(&proxy.frame.downsample(1024).prepare(&params).stats(false), ClipFractions::default()).unwrap();
     let settings = fc_core::ConversionSettings {

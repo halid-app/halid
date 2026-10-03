@@ -18,7 +18,7 @@ use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
-use fc_core::geometry::{FrameLayout, ScanOptics};
+use fc_core::geometry::{Corners, FrameLayout, ScanOptics};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
@@ -89,6 +89,10 @@ pub enum Command {
     CloseScan,
     /// A Lab-mode action on a frame of the open scan (§5.3).
     ApplyAction { frame: FrameId, action: Action },
+    /// Put frames of the open variant back on the corners detection found
+    /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
+    /// change, undone on all of them.
+    DetectAgain { frames: Vec<FrameId> },
     /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
     /// several frames at once is undone on all of them.
     Undo { frame: FrameId },
@@ -129,6 +133,11 @@ pub enum Fact {
     /// in the cache, or the file couldn't be read (`error`). What an
     /// import's progress counts (FR-IMP-04).
     FrameRead { scan: ScanId, frame: FrameId, error: Option<String> },
+    /// An analysis found a frame on its capture (FR-GEO-01): its corners,
+    /// `Unsure` when it needs a check, or `None` when there was no film.
+    /// The core writes them into the frame in every variant, except over
+    /// corners placed by hand.
+    FrameDetected { scan: ScanId, frame: FrameId, corners: Option<Corners> },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -442,9 +451,12 @@ pub enum Event {
     Setups { setups: Vec<ScanSetup> },
     /// The user's preferences: at start-up, and whenever they change.
     Preferences { preferences: Preferences },
-    /// An import's frames being read (FR-IMP-04): `done` of `total`, and
-    /// the files that couldn't be. It is done when `done` reaches `total`.
-    ImportProgress { scan: ScanId, done: u32, total: u32, failed: Vec<String> },
+    /// An import's progress (FR-IMP-04), by stage: of its `total` frames,
+    /// how many were read, found on their captures (`check` has those
+    /// detection was unsure of, FR-GEO-01) and rendered. The files that
+    /// couldn't be read (`failed`) count in every stage. It is done when
+    /// every frame is rendered.
+    ImportProgress { scan: ScanId, total: u32, read: u32, detected: u32, rendered: u32, failed: Vec<String>, check: Vec<FrameId> },
     /// The library query's result.
     LibraryView { view: LibraryView },
     /// A scan was opened: its full state.

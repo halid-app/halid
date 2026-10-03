@@ -647,6 +647,7 @@ film-converter/
   - `apply_action(frame_id, action)`
   - `undo(frame_id)` / `redo(frame_id)`: per frame (FR-LAB-11)
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
+  - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
   - `set_settings(frame_ids, patch)` (M2)
   - `export(options)`, `cancel_job(job_id)` (M3)
 - **Events:**
@@ -659,13 +660,17 @@ film-converter/
   - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline), in normalised coordinates: the UI does no geometry maths
   - `preferences`: the user's preferences, at start-up and when they change
   - `variant_updated`: the open variant's own settings
-  - `import_progress { scan_id, done, total, failed }`: an import's frames being read, counted as the analysis reports each one read (its proxies made or found in the cache), with the files that couldn't be (FR-IMP-04)
+  - `import_progress { scan_id, total, read, detected, rendered, failed, check }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage, and the import is done when every frame is rendered.
   - `frame_rendered`, `roll_stats_updated`, `export_progress`
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
   - Save a document, with its content (the shell debounces, FR-DATA-03).
   - Delete a variant's file.
-  - Analyse a variant: its folder and flat-field, its look, and each frame's file, crop and whether it is skipped. The shell reports each frame as it reads it, then the film base and the roll levels (FR-CONV-02), and the core renders every frame again if they changed. Every import is analysed, a folder that carries its state too, so its frames are read and counted.
+  - Analyse a variant: its folder and flat-field, its look, and each frame's file, geometry and whether it is skipped. The shell reports each frame as it reads it, and the frame it finds on each capture (FR-GEO-01), then the film base and the roll levels (FR-CONV-02); the core renders every frame again if they changed. Every import is analysed, a folder that carries its state too, so its frames are read and counted.
+    - **Frame detection** runs on each frame's detail proxy, once per proxy (it is cached with it). It finds the holder (dense, from the border in), light (clipped, or well below the base) and the film; the angle that makes the film's density profiles sharpest; and the frame's four edges, each from the evidence along it: a step from thinner film outside (the rebate or a gap) to denser inside, or the film starting there. The roll's format is the prior, either way up. Each edge is then found again at full detail size and a robust line fitted through it, and the corners sit just inside the edges. A frame is sure when every edge has evidence and the aspect fits; otherwise it is unsure, and its crop is to be checked.
+    - **The roll's second look:** one setup photographs the whole scan, so its frames are the same size on their captures. Once the sure frames agree on that size, the frames detection was unsure of (or found at another size) are found again with it: their clear edges place the faint ones.
+    - **The frame's corners:** the core writes each detection into the frame in every variant, except over corners placed by hand. They are derived, like the roll levels: not a change to undo, and an undo never brings back an older detection. A change of a frame's corners analyses its variant again.
+    - **The base sample** of each frame (FR-CONV-02) is the film's just outside its corners: the most common density there is the base's, whatever edge print, light or neighbouring frame is there too. With no film outside the frame in view, it is the film's thinnest common density. A frame with nothing around it (the film reaching the capture's border on every side) and no clear edge is the whole capture, unsure.
   - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, and the core drops a report older than the frame's revision.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
@@ -680,11 +685,12 @@ film-converter/
 
     ```
     proxies/<key>/tile.fcpx, detail.fcpx   the two proxies
-    proxies/<key>/meta.json                what rendering needs from the RAW, and its film base sample (taken at the detail proxy's size)
+    proxies/<key>/meta.json                what rendering needs from the RAW
+    proxies/<key>/detect-<prior>.json      the frame found on it, with its film base sample
     thumbs/<scan>/<frame>/<look>.jpg       the thumbnails
     ```
 
-    A proxy's key is a digest of its RAW file (path, size and modification time) and its flat-field, so a changed file or flat makes new proxies.
+    A proxy's key is a digest of its RAW file (path, size and modification time) and its flat-field, so a changed file or flat makes new proxies. A detection is named by what it knew of the roll (its format, and the frame size of the second look) and by the detection's version.
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
 - **A correction keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on that frame only: at tile size first, then at detail size for Edit. Targets: under 50 ms for the tile (NFR-PERF-01), under 100 ms for the detail (NFR-PERF-02).
 - **Coalescing:** each frame has a render revision number. A frame has at most one render waiting; a newer revision replaces it, so holding a key never builds a backlog. An analysis goes ahead of the renders.

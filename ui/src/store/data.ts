@@ -40,13 +40,12 @@ export interface Catalog {
   rawExtensions: string[];
 }
 
-/** An import's frames being read (FR-IMP-04). */
-export interface ImportProgress {
-  done: number;
-  total: number;
-  /** The files that couldn't be read. */
-  failed: string[];
-}
+/**
+ * An import's progress by stage (FR-IMP-04): of its frames, how many were
+ * read, found on their captures (`check`: those detection was unsure of,
+ * FR-GEO-01) and rendered; and the files that couldn't be read.
+ */
+export type ImportProgress = Omit<Extract<Event, { type: 'importProgress' }>, 'type' | 'scan'>;
 
 export interface DataState {
   rolls: Record<RollId, RollEntry>;
@@ -122,8 +121,10 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, setups: e.setups };
     case 'preferences':
       return { ...s, preferences: e.preferences };
-    case 'importProgress':
-      return { ...s, imports: { ...s.imports, [e.scan]: { done: e.done, total: e.total, failed: e.failed } } };
+    case 'importProgress': {
+      const { total, read, detected, rendered, failed, check } = e;
+      return { ...s, imports: { ...s.imports, [e.scan]: { total, read, detected, rendered, failed, check } } };
+    }
     case 'libraryView':
       return { ...s, view: e.view };
     case 'scanOpened': {

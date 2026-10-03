@@ -69,10 +69,13 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
 - `--invert-density`, `--invert-color`: read `--steps` and the readouts the
   other way round (FR-LAB-05). Steps are saved in print density either way.
 - `--step-density`, `--step-color`: step sizes.
-- `--crop x0,y0,x1,y1` places the frame's corners (full-resolution pixels,
-  every frame without corners yet), and `--rotate FRAME:turns` turns a frame
-  (quarter turns clockwise): manual geometry until frame detection lands.
-  The crop inside the corners keeps the format's aspect (3:2 on 35mm).
+- Each frame is found on its capture (FR-GEO-01): its corners, inside the
+  holder and the rebate, and its film base from the rebate. A frame
+  detection was unsure of is logged, to check. `--crop x0,y0,x1,y1` places
+  the corners by hand instead (full-resolution pixels, every frame whose
+  corners weren't placed yet), and `--rotate FRAME:turns` turns a frame
+  (quarter turns clockwise). The crop inside the corners keeps the format's
+  aspect (3:2 on 35mm).
 - `--straighten FRAME:degrees` (clockwise, ±10), `--orient
   landscape|portrait` (the crop's), `--perspective auto|off` (rectify the
   frame from its corners, or only turn it), and `--k1 v` (the lens's
@@ -97,7 +100,12 @@ To try it without negatives:
 fc-cli golden synth --out /tmp/synth       # 12-frame C-41 roll, X-Trans and B&W rolls, flats
 fc-cli convert /tmp/synth/c41-bayer/roll --film c41 --flat /tmp/synth/c41-bayer/flat.dng \
   --steps f012:d=2,m=-1 --out /tmp/synth/out
+fc-cli golden synth --capture --out /tmp/captures   # whole captures in their holders, with truth.json
+fc-cli convert /tmp/captures/35mm/roll --out /tmp/captures/out
 ```
+
+The synthetic charts fill their captures, with nothing around them, so
+their frames come out whole and marked to check.
 
 ## Tests and benchmarks
 
