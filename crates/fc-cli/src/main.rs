@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use fc_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
-use fc_cli::{golden, steps, synthroll};
+use fc_cli::{golden, steps, synthlib, synthroll};
 use fc_core::geometry::{Orientation, Perspective};
 use fc_core::model::LevelsMode;
 use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, StepConvention};
@@ -254,6 +254,15 @@ enum GoldenCommand {
         #[arg(long)]
         capture: bool,
     },
+    /// Write a library of `--rolls` rolls for trying the app at scale
+    /// (NFR-PERF-08): its `library.json`, scan folders and cached
+    /// thumbnails. Start the app with `FILM_CONVERTER_DIR=<out>/app`.
+    Library {
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long, default_value_t = 500)]
+        rolls: usize,
+    },
     /// Run golden comparisons. Exits non-zero on any failure.
     Check {
         /// Run the synthetic cases (known expected positive).
@@ -460,6 +469,17 @@ fn run() -> Result<bool> {
                 for (name, r) in synthroll::write_capture_set(&out, width, height, frames)? {
                     println!("{name}: {} captures in {}, truth in truth.json", r.frames.len(), r.roll_dir.display());
                 }
+                Ok(true)
+            }
+            GoldenCommand::Library { out, rolls } => {
+                let lib = synthlib::write_library(&out, rolls)?;
+                println!(
+                    "{} rolls, {} offline, {} frames with their thumbnails: FILM_CONVERTER_DIR={}",
+                    lib.rolls,
+                    lib.offline,
+                    lib.frames,
+                    lib.app_dir.display()
+                );
                 Ok(true)
             }
             GoldenCommand::Check { synthetic, manifest, work, width, height, space } => {

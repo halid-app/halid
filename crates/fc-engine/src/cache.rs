@@ -147,7 +147,9 @@ impl Cache {
         fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))
     }
 
-    fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {
+    /// Where a frame's thumbnail is kept, by its look: `None` for a name that
+    /// could reach outside the cache.
+    pub fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {
         let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         (safe(scan) && safe(frame) && safe(look)).then(|| self.root.join("thumbs").join(scan).join(frame).join(format!("{look}.jpg")))
     }
