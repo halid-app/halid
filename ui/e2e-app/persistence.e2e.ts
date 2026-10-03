@@ -25,7 +25,7 @@ describe('the persistence test', () => {
     await press('KeyO');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('1/36 accepted'));
     // Frame 2 at D+2, without the C+1, and the app opens it where the cursor was.
-    expect(brief(savedVariant(folder)!.frames.f002)).toEqual({ state: 'corrected', d: 2, c: 0, m: 0, y: 0, k: 0 });
+    expect(brief(savedVariant(folder)!.frames.f002)).toEqual({ state: 'corrected', d: 2, c: 0, m: 0, y: 0, k: 0, s: 0 });
     await press('KeyZ');
     await browser.waitUntil(async () =>
       (
