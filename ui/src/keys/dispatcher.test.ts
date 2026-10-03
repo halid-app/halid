@@ -476,10 +476,10 @@ describe('Roll page', () => {
     await press('KeyJ'); // warm: 12 accepted
     await press('Ctrl+Shift+KeyD');
     const v = d().rolls.pt.scans.find((x) => x.id === 'pt-2')!.summary!.variants[2];
-    expect(v.name).toBe('variant 3');
+    expect(v.name).toBe('warm copy');
     expect(v.states.filter((st) => st === 'accepted')).toHaveLength(12);
     expect(s().rowSel).toEqual({ scan: 'pt-2', variant: v.id });
-    expect(s().toastMsg).toBe('Added “variant 3” to Scan 2');
+    expect(s().toastMsg).toBe('Duplicated “warm” as “warm copy”');
   });
 
   it('a new variant from auto starts with every frame at auto', async () => {

@@ -20,6 +20,8 @@ const option = cva('rounded-[2px] border-0', {
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  /** Shown but not offered (struck through): why not. */
+  why?: string;
 }
 
 interface SegmentedProps<T extends string> extends VariantProps<typeof option> {
@@ -74,6 +76,8 @@ export function Segmented<T extends string>({
             key={o.value}
             type="button"
             aria-pressed={on}
+            aria-disabled={o.why ? true : undefined}
+            title={o.why}
             tabIndex={control ? -1 : undefined}
             disabled={control?.disabled}
             onClick={() => onChange(o.value)}
@@ -81,6 +85,7 @@ export function Segmented<T extends string>({
               option({ size }),
               on ? 'bg-selected' : 'bg-transparent',
               on ? (accentSelected?.(o.value) ? 'text-accent' : 'text-fg') : 'text-fg-muted',
+              o.why && 'text-[#55554f] line-through',
               optionClassName,
             )}
           >

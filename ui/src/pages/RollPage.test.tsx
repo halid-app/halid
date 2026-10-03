@@ -1,0 +1,125 @@
+// The roll page by keyboard (FR-LIB-13, FR-VER-01 to -04): its Conversion
+// section, the variant actions and removing a scan, on the rendered app and
+// the mock backend (the real core, as WebAssembly).
+import { act, fireEvent, render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../App';
+import { d, focused, press, s, settle } from '../test/edit';
+
+const variants = (scan: string) =>
+  Object.values(d().rolls)
+    .flatMap((r) => r.scans)
+    .find((e) => e.id === scan)!
+    .summary!.variants.map((v) => v.name);
+const dialog = () => document.querySelector('[data-component="Dialog"]')?.textContent ?? '';
+
+/** Portra's roll page: Scan 2 (neutral, warm) and Scan 1 (default). */
+async function portra() {
+  render(<App />);
+  await settle();
+  await press('KeyJ');
+  await press('Enter');
+  expect(s().screen).toBe('roll');
+}
+
+describe('the roll page', () => {
+  it('shows the selected variant’s conversion settings, and its keys change them', async () => {
+    await portra();
+    const section = () => document.querySelector('[data-component="RollConversion"]')?.textContent ?? '';
+    expect(section()).toContain('CONVERSION · APPLIES TO ALL 36 FRAMES');
+    expect(section()).toContain('E-6 · not supported yet');
+    expect(section()).not.toContain('B&W made from');
+    // Process: ↑ to B&W, and the B&W source shows with what it does.
+    act(() => (document.querySelector('[data-ctl="process"]') as HTMLElement).focus());
+    await press('ArrowUp');
+    expect(s().rollVariant?.meta.filmType).toBe('bw');
+    expect(section()).toContain('B&W made from');
+    expect(section()).toContain('All three camera channels, weighted like the eye — the most natural grey.');
+    // E-6 is shown, not offered.
+    fireEvent.click(document.querySelector('[data-ctl="process"] button[aria-disabled="true"]')!);
+    expect(s().toastMsg).toBe('E-6 slide film is not supported yet');
+    expect(s().rollVariant?.meta.filmType).toBe('bw');
+    // Another variant shows its own.
+    await press('Escape');
+    await press('KeyJ'); // warm
+    expect(s().rollVariant?.meta.name).toBe('warm');
+    expect(section()).not.toContain('B&W made from');
+  });
+
+  it('an offline scan’s settings stay in its folder', async () => {
+    render(<App />);
+    await settle();
+    await press('Shift+KeyG'); // Tri-X, offline
+    await press('Enter');
+    const section = document.querySelector('[data-component="RollConversion"]')?.textContent;
+    expect(section).toContain('CONVERSION · APPLIES TO ALL 36 FRAMES');
+    expect(section).toContain('Kept in the scan’s folder — connect its drive to see and change them.');
+    expect(document.querySelector('[data-component="RollConversion"] [data-ctl]')).toBeNull();
+  });
+
+  it('N adds a variant from auto, Ctrl ⇧D duplicates, R renames in place', async () => {
+    await portra();
+    await press('KeyN');
+    expect(variants('pt-2')).toEqual(['neutral', 'warm', 'variant 3']);
+    expect(s().toastMsg).toBe('Added “variant 3” to Scan 2');
+    await press('Ctrl+Shift+KeyD');
+    expect(variants('pt-2')).toEqual(['neutral', 'warm', 'variant 3', 'variant 3 copy']);
+    // R: the name, selected to type over; ↵ keeps it.
+    await press('KeyR');
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    const input = document.activeElement as HTMLInputElement;
+    expect(input.dataset.component).toBe('InlineRename');
+    expect(input.value).toBe('variant 3 copy');
+    fireEvent.change(input, { target: { value: 'night' } });
+    await press('Enter');
+    expect(variants('pt-2')[3]).toBe('night');
+    expect(s().toastMsg).toBe('Renamed “variant 3 copy” to “night”');
+    // F2, then Esc: unchanged.
+    await press('F2');
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    fireEvent.change(document.activeElement!, { target: { value: 'day' } });
+    await press('Escape');
+    expect(variants('pt-2')[3]).toBe('night');
+    expect(document.querySelector('[data-component="InlineRename"]')).toBeNull();
+  });
+
+  it('⇧⌫ removes a scan from the library, saying where the pick goes; a roll’s only scan removes the roll', async () => {
+    await portra();
+    await press('Shift+Backspace'); // Scan 2: it holds the pick
+    expect(dialog()).toContain('Remove Scan 2 from the library?');
+    expect(dialog()).toContain('Nothing is deleted.');
+    expect(dialog()).toContain('It holds the pick — Scan 1 · default becomes the pick.');
+    await press('Enter');
+    expect(d().rolls.pt.scans.map((e) => e.id)).toEqual(['pt-1']);
+    expect(d().rolls.pt.pick).toEqual({ scan: 'pt-1', variant: 'default' });
+    expect(s().toastMsg).toBe('Removed Scan 2 from the library — its files are untouched');
+    // The last one asks as the roll does.
+    await press('Shift+Backspace');
+    expect(s().overlay).toBe('remove');
+  });
+});
+
+describe('scans and variants elsewhere', () => {
+  it('switching scans keeps the frame number (FR-VER-04)', async () => {
+    await portra();
+    await press('Enter'); // Scan 2 · neutral, in Review
+    act(() => s().go(11)); // frame 12
+    await press('Escape'); // back to the roll page
+    await press('KeyJ');
+    await press('KeyJ'); // Scan 1 · default
+    await press('Enter');
+    expect(s().view).toEqual({ scan: 'pt-1', variant: 'default' });
+    expect(s().active).toBe(11);
+  });
+
+  it('Ctrl ⇧D in Review duplicates the variant on show, and goes on with the copy', async () => {
+    await portra();
+    await press('Enter');
+    act(() => s().go(4));
+    await press('Ctrl+Shift+KeyD');
+    expect(d().open?.variant.meta.name).toBe('neutral copy');
+    expect(s().active).toBe(4);
+    expect(s().toastMsg).toBe('Duplicated “neutral” as “neutral copy” — now working on the copy');
+    expect(focused()).toBeNull();
+  });
+});

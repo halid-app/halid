@@ -643,11 +643,12 @@ film-converter/
   - `set_scan_setup(scan, setup)`: "Change setup…" copies the setup into the scan, which becomes the setup's last use, and analyses and renders every variant of the scan again with its flat-field and k1.
   - `relink_flat(scan, flat)`: "Locate…" points the scan's copy to where its missing flat-field file is now, and the scan renders with it again. The flat-field is left out of the frames when it is in the folder. A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
   - `check_scan(scan_id)`: the shell looks for an offline scan's folder again, at its last known path, and reports it online or still offline ("Locate…", FR-LIB-11)
-  - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`
+  - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`. Unnamed, a duplicate is named after its source ("warm copy", then "warm copy 2"), and one from auto by its place ("variant 3").
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
+  - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
   - `set_pick(roll_id, scan_id, variant_id)`
   - `relink_scan(scan_id, path)` (M2)
-  - `remove_from_library(roll_id | scan_id)`, which never deletes files
+  - `remove_from_library(roll_id | scan_id)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll.
 - **The settings registry:** every setting besides the Lab steps is declared once, in `fc-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit) or its choices and default. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
   - **The variant's** (every frame shares them): the process (the film type; E-6 isn't converted), the B&W source (B&W only), the base mode, auto levels from the whole roll or each frame, and the clip points.
   - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, orientation, straighten, rotate and flip.
@@ -1079,7 +1080,11 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ### 10.4 Roll page (FR-LIB-13)
 
-The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls), and whether its auto levels come from the whole roll or each frame.
+The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls, with a line on what each does), and whether its auto levels come from the whole roll or each frame. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so.
+
+- **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't).
+- **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it.
+- **Switching scans** keeps the frame number (FR-VER-04): opening another scan or variant of the roll opens it on the frame last shown, by way of the roll page too.
 
 ```
 +--------------------------------------------------------------------------------------------+

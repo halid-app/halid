@@ -8,6 +8,7 @@ import {
   PreferencesSheet,
   SetupLibrary,
   RemoveDialog,
+  RemoveScanDialog,
   ShortcutSheet,
   SleeveOverlay,
 } from './components/organisms';
@@ -45,6 +46,7 @@ export function App() {
           <ExportDialog />
           <DeleteVariantDialog />
           <RemoveDialog />
+          <RemoveScanDialog />
           <CommandPalette />
         </>
       )}
