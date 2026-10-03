@@ -1,6 +1,7 @@
-// The 13 design-review states of the Claude Design prototype ("SCREENS" tab),
-// and how to reach each one. The prototype jumps with its own panel; the app
-// has no test UI, so it gets there the way a user would, with keys and clicks.
+// The design-review states of the Claude Design prototype ("SCREENS" tab):
+// v6's 13 base states and the M2 ones the app has so far, and how to reach
+// each one. The prototype jumps with its own panel; the app has no test UI,
+// so it gets there the way a user would, with keys and clicks.
 
 export const JUMPS = [
   ['01', 'Library · strips'],
@@ -10,16 +11,24 @@ export const JUMPS = [
   ['05', 'Import'],
   ['06', 'Review · CineStill'],
   ['07', 'Edit frame · Lab (Z)'],
-  ['08', 'Edit frame · Tone tab'],
+  ['08', 'Edit frame · Frame tab'],
   ['09', 'Shortcut sheet (?)'],
   ['10', 'Export dialog'],
   ['11', 'Offline roll'],
   ['12', 'Empty library'],
   ['13', 'B&W roll · HP5'],
+  ['16', 'Edit · Lab with saturation'],
+  ['17', 'Edit · Levels, locked frame'],
+  ['18', 'Edit · Lab on B&W'],
+  ['19', 'Edit · slider focused'],
+  ['22', 'Base eyedropper'],
+  ['23', 'Neutral picker'],
+  ['41', 'Preferences'],
 ];
 
 export const URLS = {
-  proto: 'http://127.0.0.1:8765/' + encodeURIComponent('Film Converter v3.dc.html'),
+  // PROTO_URL serves the handoff from elsewhere (a worktree's copy, say).
+  proto: process.env.PROTO_URL ?? 'http://127.0.0.1:8765/' + encodeURIComponent('Film Converter v6.dc.html'),
   // APP_URL points the scripts at another dev server (another worktree, say).
   app: process.env.APP_URL ?? 'http://127.0.0.1:5173/',
 };
@@ -39,6 +48,21 @@ const keys =
     }
   };
 
+/** Keys, then a click on a button by its text; an app without it (a baseline) is shot as it is. */
+const thenClick =
+  (text, ...ks) =>
+  async (page) => {
+    await keys(...ks)(page);
+    await page
+      .getByRole('button', { name: text })
+      .first()
+      .click({ timeout: 3000 })
+      .catch(() => console.log(`no "${text}" button`));
+    await page.waitForTimeout(120);
+  };
+
+const HP5_FRAME_5 = ['KeyJ', 'KeyJ', 'KeyJ', 'KeyO', 'KeyL', 'KeyL', 'KeyL', 'KeyL'];
+
 // Library order (shot date, newest first): CineStill, Portra, Harbour, HP5, Tri-X.
 const APP = {
   '01': keys(),
@@ -48,7 +72,7 @@ const APP = {
   '05': keys('Control+KeyI'),
   '06': keys('KeyO'), // opens at the first open frame: CineStill 16
   '07': keys('KeyO', 'KeyZ'),
-  '08': keys('KeyO', 'KeyZ', 'Digit5'),
+  '08': keys('KeyO', 'KeyZ', 'Digit4'),
   '09': keys('KeyO', 'Shift+Slash'),
   10: keys('KeyO', 'Control+KeyE'),
   11: keys('Shift+KeyG', 'Enter'), // Tri-X, the offline roll
@@ -63,7 +87,19 @@ const APP = {
     }
     await page.waitForTimeout(2500); // let the last "Removed" toast fade
   },
-  13: keys('KeyJ', 'KeyJ', 'KeyJ', 'KeyO', 'KeyL', 'KeyL', 'KeyL', 'KeyL'), // HP5, frame 5
+  13: keys(...HP5_FRAME_5),
+  16: keys('KeyO', 'KeyZ', 'KeyE', 'KeyR', 'KeyR'), // K+1 S+2 on frame 16
+  // Levels: Lock, then Fine-tune on and the black point +0.03, and back to the image.
+  17: keys(
+    ...['KeyO', 'KeyZ', 'Digit3', 'Tab', 'Enter'],
+    ...['Tab', 'Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab'],
+    ...['ArrowUp', 'ArrowUp', 'ArrowUp', 'Escape'],
+  ),
+  18: keys(...HP5_FRAME_5, 'KeyZ'),
+  19: keys('KeyO', 'KeyZ', 'Digit4', 'Tab', 'Tab', 'Tab'), // Straighten
+  22: keys('KeyO', 'KeyZ', 'Digit2', 'Tab', 'ArrowUp', 'Shift+ArrowDown'), // Manual: onto the rebate
+  23: thenClick('Pick neutral…', 'KeyO', 'KeyZ'),
+  41: keys('Control+Comma'),
 };
 
 /** Load a fresh page and bring it to design-review state `n`. */

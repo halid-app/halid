@@ -17,8 +17,8 @@ const BASE =
 const embedded = (ref: FrameRef) => `${BASE}embedded/${ref.scan}/${ref.frame}`;
 
 const previews: Previews = {
-  frame: (ref, rev, size, before) => ({
-    src: `${BASE}preview/${ref.scan}/${ref.variant}/${ref.frame}?size=${size}&rev=${rev}${before ? '&before=1' : ''}`,
+  frame: (ref, rev, size, before, view = 'final') => ({
+    src: `${BASE}preview/${ref.scan}/${ref.variant}/${ref.frame}?size=${size}&rev=${rev}${before ? '&before=1' : ''}${view === 'final' ? '' : `&view=${view}`}`,
   }),
   thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, placeholder: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),

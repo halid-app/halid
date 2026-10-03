@@ -1,5 +1,6 @@
 // The command registry: every user action in one table.
 import { appCommands } from './app';
+import { controlCommands } from './controls';
 import type { CommandContext, CommandSpec } from './define';
 import { frameCommands } from './frame';
 import { libraryCommands } from './library';
@@ -7,6 +8,7 @@ import { paletteCommands } from './palette';
 import { pickerCommands } from './pickers';
 import { prefsCommands } from './prefs';
 import { rollCommands } from './roll';
+import { samplingCommands } from './sampling';
 import { viewCommands } from './view';
 
 export const COMMANDS = {
@@ -18,6 +20,8 @@ export const COMMANDS = {
   ...pickerCommands,
   ...paletteCommands,
   ...prefsCommands,
+  ...controlCommands,
+  ...samplingCommands,
 };
 
 export type CommandId = keyof typeof COMMANDS;
@@ -31,7 +35,7 @@ export type ArgsTuple<C extends CommandId> = undefined extends ArgsOf<C> ? [args
 /** A command, or one invocation of it with arguments (e.g. one Edit tab). */
 export type CommandRef = CommandId | { command: CommandId; args?: unknown };
 
-/** A typed invocation: `invocation('edit.tab', { tab: 'Tone' })`. */
+/** A typed invocation: `invocation('edit.tab', { tab: 'Levels' })`. */
 export const invocation = <C extends CommandId>(command: C, ...args: ArgsTuple<C>): CommandRef => ({
   command,
   args: args[0],

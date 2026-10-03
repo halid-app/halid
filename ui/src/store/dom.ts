@@ -19,5 +19,11 @@ export const IDS = {
   rollName: 'roll-name',
   paletteInput: 'palette-input',
   dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
-  dialogPrimary: { delVar: 'dlg-delvar', remove: 'dlg-remove', export: 'dlg-export', keys: 'dlg-keys' },
+  dialogPrimary: {
+    delVar: 'dlg-delvar',
+    remove: 'dlg-remove',
+    export: 'dlg-export',
+    keys: 'dlg-keys',
+    prefs: 'dlg-prefs',
+  },
 } as const;

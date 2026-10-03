@@ -8,9 +8,10 @@ interface DialogShellProps {
   onClose: () => void;
   /** Accessible title; also rendered unless `children` render their own. */
   title: string;
-  /** Element to focus on open: the main button (handoff: dialogs). */
+  /** Element to focus on open: the main button (handoff: dialogs), by id or by a selector inside it. */
   focusId: string;
-  component?: 'Dialog' | 'ShortcutSheet' | 'CommandPalette';
+  focusSelector?: string;
+  component?: 'Dialog' | 'ShortcutSheet' | 'CommandPalette' | 'PreferencesSheet';
   /** Key bindings that apply while focus is inside (the palette's own keys). */
   keyScope?: Scope;
   screenLabel?: string;
@@ -31,6 +32,7 @@ export function DialogShell({
   onClose,
   title,
   focusId,
+  focusSelector,
   component = 'Dialog',
   keyScope,
   screenLabel,
@@ -59,7 +61,9 @@ export function DialogShell({
             onEscapeKeyDown={(e) => e.preventDefault()}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
-              document.getElementById(focusId)?.focus();
+              const inside =
+                focusSelector && e.currentTarget instanceof Element && e.currentTarget.querySelector(focusSelector);
+              (inside instanceof HTMLElement ? inside : document.getElementById(focusId))?.focus();
             }}
             className={cn('max-h-full text-body text-fg outline-none', className)}
           >

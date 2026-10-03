@@ -7,7 +7,9 @@ import { create } from 'zustand';
 import type {
   Batch,
   CatalogStock,
+  Control,
   ControlSpec,
+  ControlValue,
   Event,
   FormatInfo,
   FrameId,
@@ -62,6 +64,8 @@ export interface DataState {
   imports: Record<ScanId, ImportProgress>;
   /** The user's preferences: step sizes, the step convention, the key preset. Null until the backend sends them. */
   preferences: Preferences | null;
+  /** The preferences as their controls read them (the Preferences sheet). */
+  preferenceValues: Values;
   /** The library query's result. */
   view: LibraryView | null;
   open: OpenScan | null;
@@ -69,6 +73,9 @@ export interface DataState {
   frames: Record<FrameId, FrameView>;
   catalog: Catalog;
 }
+
+/** Settings by control, as the registry reads them. */
+export type Values = { [key in Control]?: ControlValue };
 
 export const emptyData = (): DataState => ({
   rolls: {},
@@ -78,6 +85,7 @@ export const emptyData = (): DataState => ({
   setups: [],
   imports: {},
   preferences: null,
+  preferenceValues: {},
   view: null,
   open: null,
   frames: {},
@@ -123,7 +131,7 @@ function apply(s: DataState, e: Event): DataState {
     case 'setups':
       return { ...s, setups: e.setups };
     case 'preferences':
-      return { ...s, preferences: e.preferences };
+      return { ...s, preferences: e.preferences, preferenceValues: e.controls };
     case 'importProgress': {
       const { total, read, detected, rendered, failed, check } = e;
       return { ...s, imports: { ...s.imports, [e.scan]: { total, read, detected, rendered, failed, check } } };

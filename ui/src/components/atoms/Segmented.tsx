@@ -31,6 +31,12 @@ interface SegmentedProps<T extends string> extends VariantProps<typeof option> {
   optionClassName?: string;
   className?: string;
   'aria-label'?: string;
+  /**
+   * A setting's control (Edit's sidebar, Preferences): focusable as one,
+   * with the keys of the key map's `controls` scope; its options aren't
+   * Tab stops.
+   */
+  control?: { id: string; disabled?: boolean };
 }
 
 export function Segmented<T extends string>({
@@ -42,13 +48,24 @@ export function Segmented<T extends string>({
   optionClassName,
   className,
   'aria-label': ariaLabel,
+  control,
 }: SegmentedProps<T>) {
   return (
     <div
       data-component="Segmented"
       role="group"
       aria-label={ariaLabel}
-      className={cn('flex gap-0.5 rounded-control border border-line p-0.5', className)}
+      {...(control && {
+        'data-ctl': control.id,
+        'data-key-scope': 'controls',
+        tabIndex: control.disabled ? -1 : 0,
+        'aria-disabled': control.disabled,
+      })}
+      className={cn(
+        'flex gap-0.5 rounded-control border border-line p-0.5',
+        control && 'focus:outline focus:outline-offset-2 focus:outline-accent',
+        className,
+      )}
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -57,6 +74,8 @@ export function Segmented<T extends string>({
             key={o.value}
             type="button"
             aria-pressed={on}
+            tabIndex={control ? -1 : undefined}
+            disabled={control?.disabled}
             onClick={() => onChange(o.value)}
             className={cn(
               option({ size }),

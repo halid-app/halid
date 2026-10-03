@@ -43,6 +43,8 @@ const NAMED: Record<string, string> = {
   '-': 'Minus',
   '/': 'Slash',
   ';': 'Semicolon',
+  ',': 'Comma',
+  '.': 'Period',
 };
 
 /** The numeric keypad (§7.3): `Num0`…`Num9`, and these. */
@@ -120,6 +122,8 @@ const GLYPHS: Record<string, string> = {
   Minus: '−',
   Slash: '/',
   Semicolon: ';',
+  Comma: ',',
+  Period: '.',
 };
 const SHIFTED_GLYPHS: Record<string, string> = { Semicolon: ':', Slash: '?' };
 /** Keypad keys print as "Num 7", "Num +" (FR-KEY-03). */

@@ -29,19 +29,24 @@ export interface Assessment {
   warn: boolean;
 }
 
-/** A render's histogram as SVG paths, every channel to one scale: R, G and B, or L for B&W. */
+/** Histograms as SVG paths in a 192×64 viewBox, every channel to one scale: R, G and B, or L for one. */
+export function channelPaths(histogram: readonly (readonly number[])[]): HistogramChannel[] {
+  const labels = histogram.length === 1 ? ['L'] : ['R', 'G', 'B'];
+  const max = Math.max(...histogram.flat(), Number.MIN_VALUE);
+  const n = Math.max(1, (histogram[0]?.length ?? 1) - 1);
+  return histogram.map((bins, c) => ({
+    label: labels[c] ?? String(c + 1),
+    path:
+      'M0,64 ' +
+      bins.map((v, i) => `L${((i * 192) / n).toFixed(1)},${(64 - (v / max) * 58).toFixed(1)}`).join(' ') +
+      ' L192,64 Z',
+  }));
+}
+
+/** A render's histogram as SVG paths. */
 export function histogramData(stats: RenderStats): HistogramData {
-  const labels = stats.histogram.length === 1 ? ['L'] : ['R', 'G', 'B'];
-  const max = Math.max(...stats.histogram.flat(), Number.MIN_VALUE);
-  const n = Math.max(1, (stats.histogram[0]?.length ?? 1) - 1);
   return {
-    channels: stats.histogram.map((bins, c) => ({
-      label: labels[c] ?? String(c + 1),
-      path:
-        'M0,64 ' +
-        bins.map((v, i) => `L${((i * 192) / n).toFixed(1)},${(64 - (v / max) * 58).toFixed(1)}`).join(' ') +
-        ' L192,64 Z',
-    })),
+    channels: channelPaths(stats.histogram),
     lo: stats.clipLow,
     hi: stats.clipHigh,
     ev: stats.ev,

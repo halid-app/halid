@@ -2,7 +2,7 @@
 // (its scope, its range or choices, its paste group) comes from the
 // backend's catalog, the settings registry; its words and where it sits are
 // here, one entry per control.
-import type { Control, PasteGroup, Scope, Surface, Unit } from '../backend/contract.gen';
+import type { Control, ControlKind, ControlValue, PasteGroup, Scope, Surface, Unit } from '../backend/contract.gen';
 
 /**
  * Where a control sits: one of Edit's sidebar tabs, the roll page's
@@ -10,55 +10,131 @@ import type { Control, PasteGroup, Scope, Surface, Unit } from '../backend/contr
  */
 export type Place = 'base' | 'levels' | 'frame' | 'conversion' | 'preferences';
 
-interface ControlText {
+/** Words that depend on the value: by choice name, or `on` and `off` for a toggle. */
+type ByValue = Readonly<Record<string, string>>;
+
+export interface ControlText {
   label: string;
   place: Place;
+  /**
+   * How the tab row's list of changes (`TabDiff`) names it, before its
+   * value: "LV Locked". Empty for the value alone; none to leave it out.
+   */
+  short?: string;
+  /** What it does, on its label (`LabelTip`); by value where that changes it. */
+  tip?: string | ByValue;
   /** A choice's words, by its name in the catalog. */
-  choices?: Readonly<Record<string, string>>;
+  choices?: ByValue;
   /** A toggle's words when on and off, where On/Off won't do. */
   toggle?: { on: string; off: string };
 }
 
 const POINT = { place: 'levels' } as const;
 
+const CLIP_TIP = (end: string, to: string) =>
+  `How much of the ${end} detail may turn pure ${to}, on every frame. Higher is punchier.`;
+
 export const CONTROLS = {
   process: { label: 'Process', place: 'conversion', choices: { c41: 'C-41', bw: 'B&W' } },
-  bwSource: { label: 'B&W made from', place: 'conversion', choices: { luminance: 'Luminance', r: 'Red', g: 'Green', b: 'Blue' } },
-  baseMode: { label: 'Film base', place: 'base', choices: { auto: 'Auto', manual: 'Manual' } },
+  bwSource: {
+    label: 'B&W made from',
+    place: 'conversion',
+    choices: { luminance: 'Luminance', r: 'Red', g: 'Green', b: 'Blue' },
+  },
+  baseMode: {
+    label: 'Film base',
+    place: 'base',
+    short: 'BASE',
+    choices: { auto: 'Auto', manual: 'Manual' },
+    tip: {
+      auto: 'Measured from the unexposed edge of every frame. Choose Manual to pick a patch yourself.',
+      manual: 'Measured from a patch of unexposed film you picked. Applies to every frame.',
+    },
+  },
   levelsFrom: { label: 'Auto levels from', place: 'conversion', choices: { roll: 'Whole roll', frame: 'Each frame' } },
-  clipLow: { label: 'Shadows', place: 'levels' },
-  clipHigh: { label: 'Highlights', place: 'levels' },
-  levels: { label: 'Black & white', place: 'levels', choices: { auto: 'Auto', locked: 'Locked' } },
-  blackR: { label: 'Black R', ...POINT },
-  blackG: { label: 'Black G', ...POINT },
-  blackB: { label: 'Black B', ...POINT },
-  whiteR: { label: 'White R', ...POINT },
-  whiteG: { label: 'White G', ...POINT },
-  whiteB: { label: 'White B', ...POINT },
-  fineTuneLinked: { label: 'Channels', place: 'levels', toggle: { on: 'Linked', off: 'Separate' } },
-  perspective: { label: 'Perspective', place: 'frame', choices: { auto: 'Auto', off: 'Off' } },
+  clipLow: { label: 'Shadows', place: 'levels', short: 'CLIP LO', tip: CLIP_TIP('darkest', 'black') },
+  clipHigh: { label: 'Highlights', place: 'levels', short: 'CLIP HI', tip: CLIP_TIP('brightest', 'white') },
+  levels: {
+    label: 'Black & white',
+    place: 'levels',
+    short: 'LV',
+    choices: { auto: 'Auto', locked: 'Locked' },
+    tip: {
+      auto: 'Found automatically, from the whole roll or from this frame as the roll page says. Lock to freeze them.',
+      locked: 'Frozen at the values shown: the roll’s levels changing won’t move them.',
+    },
+  },
+  blackR: { label: 'Black R', short: 'BKR', ...POINT },
+  blackG: { label: 'Black G', short: 'BKG', ...POINT },
+  blackB: { label: 'Black B', short: 'BKB', ...POINT },
+  whiteR: { label: 'White R', short: 'WHR', ...POINT },
+  whiteG: { label: 'White G', short: 'WHG', ...POINT },
+  whiteB: { label: 'White B', short: 'WHB', ...POINT },
+  fineTuneLinked: { label: 'Channels', place: 'levels', short: '', toggle: { on: 'Linked', off: 'Separate' } },
+  perspective: {
+    label: 'Perspective',
+    place: 'frame',
+    short: 'PERSP',
+    choices: { auto: 'Auto · from corners', off: 'Off' },
+  },
   orientation: {
     label: 'Orientation',
     place: 'frame',
+    short: '',
     choices: { format: 'Format', landscape: 'Landscape', portrait: 'Portrait' },
   },
-  straighten: { label: 'Straighten', place: 'frame' },
-  rotate: { label: 'Rotate', place: 'frame', choices: { '0': '0°', '90': '90°', '180': '180°', '270': '270°' } },
-  flip: { label: 'Flip', place: 'frame' },
-  stepDensity: { label: 'Density step', place: 'preferences' },
-  stepColor: { label: 'Colour step', place: 'preferences' },
-  stepContrast: { label: 'Contrast step', place: 'preferences' },
-  stepSaturation: { label: 'Saturation step', place: 'preferences' },
-  coarseMultiplier: { label: 'Shift multiplier', place: 'preferences', choices: { '2': '×2', '4': '×4', '8': '×8', '10': '×10' } },
+  straighten: { label: 'Straighten', place: 'frame', short: 'STR' },
+  rotate: {
+    label: 'Rotate',
+    place: 'frame',
+    short: 'ROT',
+    choices: { '0': '0°', '90': '90°', '180': '180°', '270': '270°' },
+  },
+  flip: { label: 'Flip', place: 'frame', short: 'FLIP' },
+  stepDensity: { label: 'Density step', place: 'preferences', tip: 'What one D step changes: print density.' },
+  stepColor: {
+    label: 'Colour step',
+    place: 'preferences',
+    tip: 'What one C, M or Y step changes: print density in that colour.',
+  },
+  stepContrast: {
+    label: 'Contrast step',
+    place: 'preferences',
+    tip: 'What one K step multiplies the print curve’s slope by.',
+  },
+  stepSaturation: {
+    label: 'Saturation step',
+    place: 'preferences',
+    tip: 'What one S step adds to or takes from saturation.',
+  },
+  coarseMultiplier: {
+    label: 'Shift multiplier',
+    place: 'preferences',
+    choices: { '2': '×2', '4': '×4', '8': '×8', '10': '×10' },
+    tip: 'How many steps a correction key takes with Shift held.',
+  },
   invertDensity: { label: 'Invert density', place: 'preferences' },
   invertColor: { label: 'Invert colour', place: 'preferences' },
-  keyPreset: { label: 'Correction keys', place: 'preferences', choices: { letters: 'Letters', numpad: 'Numpad' } },
-  previewRendering: { label: 'Preview rendering', place: 'preferences', choices: { auto: 'Auto', gpu: 'GPU', cpu: 'CPU' } },
-  beforeShows: { label: 'Before/after shows', place: 'preferences', choices: { auto: 'Auto', uncorrected: 'Uncorrected' } },
+  keyPreset: { label: 'Key preset', place: 'preferences', choices: { letters: 'Letters', numpad: 'Numpad' } },
+  previewRendering: {
+    label: 'Preview rendering',
+    place: 'preferences',
+    choices: { auto: 'Auto', gpu: 'GPU', cpu: 'CPU' },
+  },
+  beforeShows: {
+    label: 'Before/after shows',
+    place: 'preferences',
+    choices: { auto: 'Auto', uncorrected: 'Uncorrected' },
+  },
 } as const satisfies Record<Control, ControlText>;
 
-/** How a range's numbers are written after the value. */
-export const UNITS = { density: 'D', percent: '%', degrees: '°', times: '×' } as const satisfies Record<Unit, string>;
+/** How a range's numbers are written: a unit before or after the number. */
+export const UNITS = {
+  density: { after: ' D' },
+  percent: { after: '%' },
+  degrees: { after: '°' },
+  times: { before: '×' },
+} as const satisfies Record<Unit, { before?: string; after?: string }>;
 
 /** Where each scope's settings are changed, for "set it there" messages. */
 export const SCOPES = {
@@ -82,8 +158,73 @@ export const SURFACES = {
   holder: 'Holder',
 } as const satisfies Record<Surface, string>;
 
+const text = (control: Control): ControlText => CONTROLS[control];
+
 /** A choice's words; every choice in the catalog has some (checked in the tests). */
-export function choiceLabel(control: Control, choice: string): string | undefined {
-  const text: ControlText = CONTROLS[control];
-  return text.choices?.[choice];
+export const choiceLabel = (control: Control, choice: string): string | undefined => text(control).choices?.[choice];
+
+/** A toggle's words: "Linked", or "On". */
+export const toggleLabel = (control: Control, on: boolean) =>
+  text(control).toggle?.[on ? 'on' : 'off'] ?? (on ? 'On' : 'Off');
+
+/** The key a value's words are filed under: a choice's name, or `on`/`off`. */
+const valueKey = (value: ControlValue) => (typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value));
+
+/** What a control does, at this value. */
+export function tipOf(control: Control, value: ControlValue): string | undefined {
+  const tip = text(control).tip;
+  return typeof tip === 'string' ? tip : tip?.[valueKey(value)];
+}
+
+/**
+ * Decimal places a range shows: its step's. The step comes from an f32,
+ * so 0.05 may arrive as 0.0500000007: the fewest places that write it.
+ */
+const decimals = (step: number) => {
+  let d = 0;
+  while (d < 6 && Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) > 1e-4) d++;
+  return d;
+};
+
+type Range = Extract<ControlKind, { type: 'range' }>;
+
+/** A number as a range writes it: "+0.03 D", "0.10%", "−1.5°", "×1.05". Signed when the range is. */
+export function formatNumber(kind: Range, value: number): string {
+  const unit: { before?: string; after?: string } = UNITS[kind.unit];
+  const shown = Math.abs(value).toFixed(decimals(kind.step));
+  const zero = Number(shown) === 0;
+  const sign = kind.min < 0 && !zero ? (value > 0 ? '+' : '−') : '';
+  return `${sign}${unit.before ?? ''}${shown}${unit.after ?? ''}`;
+}
+
+/** A number typed into a value field: "−0.05", "+2", "0.1%"; null when there is none. */
+export function parseNumber(typed: string): number | null {
+  const n = Number.parseFloat(typed.replace(/[−–]/g, '-').replace(/[^0-9.+-]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Whether a value is the kind's default (a range's within half a step of it). */
+export function isDefault(kind: ControlKind, value: ControlValue): boolean {
+  if (kind.type === 'range') return typeof value === 'number' && Math.abs(value - kind.default) < kind.step / 2;
+  return value === kind.default;
+}
+
+/** A control's value in words: "+0.03 D", "Locked", "Linked". */
+export function valueText(control: Control, kind: ControlKind, value: ControlValue): string {
+  if (kind.type === 'range') return formatNumber(kind, typeof value === 'number' ? value : kind.default);
+  if (kind.type === 'toggle') return toggleLabel(control, value === true);
+  return choiceLabel(control, String(value)) ?? String(value);
+}
+
+export interface ControlOption {
+  value: ControlValue;
+  label: string;
+}
+
+/** A choice's or toggle's options, as a segmented control lists them: a toggle's default first. */
+export function optionsOf(control: Control, kind: ControlKind): ControlOption[] {
+  if (kind.type === 'choice') return kind.choices.map((c) => ({ value: c, label: choiceLabel(control, c) ?? c }));
+  if (kind.type === 'toggle')
+    return [kind.default, !kind.default].map((on) => ({ value: on, label: toggleLabel(control, on) }));
+  return [];
 }

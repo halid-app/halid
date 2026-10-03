@@ -82,4 +82,18 @@ describe('the keyboard test', () => {
     console.log(`keypress to tile on screen: p50 ${percentile(times, 50)} ms, p95 ${percentile(times, 95)} ms`);
     expect(percentile(times, 95)).toBeLessThan(MAX_KEY_MS);
   });
+
+  it("locks frame 7's levels and fine-tunes its black point in the sidebar, keys only, and saves them", async () => {
+    // Levels: Tab into its controls, Lock (↵), then on to Fine-tune.
+    await press('Digit3', 'Tab', 'Enter');
+    await expect(browser.$('[data-component="TabDiff"]')).toHaveText(expect.stringContaining('LV Locked'));
+    await press('Tab', 'Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab');
+    // The black point, two steps up, all channels linked; Esc back to the image.
+    await press('ArrowUp', 'ArrowUp', 'Escape');
+    const saved = await waitForSave(folder, (v) => !!v.frames.f007?.levels && v.frames.f007.fineTune?.black[0] > 0.015);
+    const f = saved.frames.f007;
+    expect(f.fineTune.black.map((v) => v.toFixed(2))).toEqual(['0.02', '0.02', '0.02']);
+    expect(f.levels!.lo.every((v, c) => v < f.levels!.hi[c])).toBe(true);
+    await expect(browser.$('[data-component="LevelsHistogram"]')).toHaveText(expect.stringContaining('LOCKED'));
+  });
 });

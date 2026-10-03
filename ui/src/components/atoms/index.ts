@@ -8,3 +8,6 @@ export { SprocketBand } from './SprocketBand';
 export { StateBadge } from './StateBadge';
 export { BeforeBadge, Pipe, ProgressBar, RadioDot, SectionLabel, SelectionMarker, VDivider } from './Text';
 export { MeterMark } from './MeterMark';
+export { ColourHint } from './ColourHint';
+export { ScopeTag } from './ScopeTag';
+export { Slider } from './Slider';

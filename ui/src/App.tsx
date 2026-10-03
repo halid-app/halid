@@ -1,9 +1,10 @@
 import { Fragment, useEffect } from 'react';
-import { Toast } from './components/molecules';
+import { InfoTipPopover, Toast } from './components/molecules';
 import {
   CommandPalette,
   DeleteVariantDialog,
   ExportDialog,
+  PreferencesSheet,
   RemoveDialog,
   ShortcutSheet,
   SleeveOverlay,
@@ -34,6 +35,7 @@ export function App() {
         {screen === 'library' && <SleeveOverlay />}
       </div>
       <ShortcutSheet />
+      <PreferencesSheet />
       {hasRolls && (
         <>
           <ExportDialog />
@@ -43,6 +45,7 @@ export function App() {
         </>
       )}
       <Toast />
+      <InfoTipPopover />
     </Fragment>
   );
 }
