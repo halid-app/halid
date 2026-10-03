@@ -23,6 +23,8 @@ export const SCOPES = [
   'dialog.delVar',
   'dialog.keys',
   'dialog.prefs',
+  'dialog.setups',
+  'dialog.confirmSetup',
   'mode',
   'sleeve',
   'library',

@@ -48,9 +48,10 @@ import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
 import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
+import { setupActions, type SetupActions, type SetupState } from './setups';
 import { zoomActions, type ZoomActions } from './zoom';
 
-export type Overlay = 'keys' | 'export' | 'remove' | 'delVar' | 'prefs' | null;
+export type Overlay = 'keys' | 'export' | 'remove' | 'delVar' | 'prefs' | 'setups' | 'confirmSetup' | null;
 export type DateTarget = 'roll' | 'imp';
 export type DateField = 'from' | 'to';
 
@@ -111,7 +112,7 @@ export interface ImportState {
   imported: { roll: RollId; scan: ScanId } | null;
 }
 
-export interface AppState {
+export interface AppState extends SetupState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
   from: Screen;
@@ -159,7 +160,7 @@ export interface AppState {
   toastMsg: string | null;
 }
 
-export interface Actions extends ModeActions, ZoomActions {
+export interface Actions extends ModeActions, ZoomActions, SetupActions {
   toast(msg: string): void;
 
   // navigation
@@ -338,7 +339,7 @@ export function exportTarget(s: AppState) {
   if (onScan(s) && d.open) return { states: openStates(), path: pathOf(d.open.scan.id) };
   const r = curRoll(s);
   if (!r) return null;
-  const { scan, variant } = variantOf(scansOf(r, d.setups), r.pick);
+  const { scan, variant } = variantOf(scansOf(r, d.setups, d.flats), r.pick);
   return { states: summaryFrames(scan, variant).map((f) => f.state), path: scan?.entry.path };
 }
 
@@ -441,6 +442,8 @@ export const initialState = (): AppState => ({
   mode: null,
   zoom: 'fit',
   centre: [0.5, 0.5],
+  setupLib: null,
+  pendingSetup: null,
   rowSel: null,
   shotMode: null,
   formFocus: false,
@@ -489,7 +492,7 @@ export const useApp = create<Store>()((set, get) => {
 
   const rollScans = () => {
     const r = curRoll(get());
-    return r ? scansOf(r, data().setups) : [];
+    return r ? scansOf(r, data().setups, data().flats) : [];
   };
 
   const query = (q: Partial<LibraryQuery>) => {
@@ -582,7 +585,7 @@ export const useApp = create<Store>()((set, get) => {
     async openScan(id, frame) {
       const r = data().rolls[id];
       if (!r) return;
-      const { scan, variant } = variantOf(scansOf(r, data().setups), r.pick);
+      const { scan, variant } = variantOf(scansOf(r, data().setups, data().flats), r.pick);
       if (scan && variant) await get().openVariant(id, { scan: scan.id, variant: variant.id }, frame);
     },
     async openVariant(id, ref, frame) {
@@ -607,7 +610,7 @@ export const useApp = create<Store>()((set, get) => {
     openRoll(id) {
       const r = data().rolls[id];
       if (!r) return;
-      const scans = scansOf(r, data().setups);
+      const scans = scansOf(r, data().setups, data().flats);
       const { scan, variant } = variantOf(scans, r.pick);
       set({
         screen: 'roll',
@@ -797,6 +800,22 @@ export const useApp = create<Store>()((set, get) => {
     // ---- Edit's zoom ------------------------------------------------------------
 
     ...zoomActions({ state: () => get(), set: (p) => set(p) }),
+
+    // ---- the scan-setup library -----------------------------------------------
+
+    ...setupActions({
+      state: () => get(),
+      set: (p) => set(p),
+      send,
+      toast: (msg) => get().toast(msg),
+      impSet: (p) => get().impSet(p),
+      scan(scan) {
+        const roll = Object.values(data().rolls).find((r) => r.scans.some((e) => e.id === scan));
+        const entry = roll?.scans.find((e) => e.id === scan);
+        if (!entry) return null;
+        return { folder: entry.path, frames: entry.summary?.frames.length ?? 0, variants: entry.summary?.variants.length ?? 1 };
+      },
+    }),
 
     // ---- Edit's modes ----------------------------------------------------------
 
@@ -1116,7 +1135,8 @@ export const useApp = create<Store>()((set, get) => {
     // ---- overlays ------------------------------------------------------------
 
     setOverlay(overlay) {
-      set({ overlay });
+      // Closing the library or its confirmation forgets what they were doing.
+      set({ overlay, ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }) });
     },
     openExport() {
       const s = get();

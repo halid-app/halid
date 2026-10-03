@@ -8,10 +8,12 @@ import type {
   ScanEntry,
   ScanId,
   ScanSetup,
+  SetupView,
   Sort,
   VariantSummary,
 } from '../backend/contract.gen';
 import { showDay } from './dates';
+import { flatStatus, type Flats } from './setups';
 
 export interface ScanInfo {
   id: ScanId;
@@ -20,28 +22,34 @@ export interface ScanInfo {
   name: string;
   /** "2 Sep 2026". */
   date: string;
-  setup: string;
-  flat: boolean;
+  /** Its own copy of the setup it was made with (FR-LENS-02). */
+  setup: ScanSetup | null;
+  /** That setup is no longer in the library: the scan keeps its copy. */
+  removed: boolean;
+  /** Its flat-field: there (as far as is known), missing, or none. */
+  flat: 'flat' | 'missing' | 'none';
   /** Frame IDs in order, as last seen. */
   frames: FrameId[];
   variants: VariantSummary[];
 }
 
 /** A roll's scans, newest first, numbered from the oldest. */
-export function scansOf(roll: RollEntry, setups: readonly ScanSetup[]): ScanInfo[] {
+export function scansOf(roll: RollEntry, setups: readonly SetupView[], flats: Flats): ScanInfo[] {
   const dated = roll.scans
     .map((entry, i) => ({ entry, i, date: entry.summary?.scanDate ?? '' }))
     .sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0) || a.i - b.i);
   return dated
-    .map(({ entry }, n) => {
-      const setup = setups.find((s) => s.id === entry.summary?.scanSetupId);
+    .map(({ entry }, n): ScanInfo => {
+      const setup = entry.summary?.setup ?? null;
+      const status = flatStatus(setup?.flatField, flats);
       return {
         id: entry.id,
         entry,
         name: `Scan ${n + 1}`,
         date: showDay(entry.summary?.scanDate),
-        setup: setup?.name ?? '',
-        flat: !!setup?.flatField,
+        setup,
+        removed: !!setup && !setups.some((s) => s.id === setup.id),
+        flat: status === 'NONE' ? 'none' : status === 'MISSING' ? 'missing' : 'flat',
         frames: entry.summary?.frames ?? [],
         variants: entry.summary?.variants ?? [],
       };

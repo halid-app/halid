@@ -11,6 +11,8 @@ import type {
   CommandError,
   Corners,
   Effect,
+  FlatCheck,
+  FlatWarning,
   FormatInfo,
   Input,
   Reply,
@@ -22,7 +24,7 @@ import type {
 import { createBackend, type Backend, type Transport } from '../client';
 import { fileIn } from '../../lib/paths';
 import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
-import { seed, UNSURE } from '../../mock/seed';
+import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
 import { MockDisk } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
@@ -30,12 +32,16 @@ import { loadCore, type WasmCore } from './wasm';
 
 const LIBRARY_SCHEMA_VERSION = 1;
 
+/** Any other RAW file, as a flat-field: a good one. */
+const GOOD_FLAT: MockFlat = { peak: 0.72, warnings: [] };
+
+/** A warning about a flat's exposure, not about how it matches the scans. */
+const exposure = (w: FlatWarning) => w.type === 'clipped' || w.type === 'underexposed';
+
 /** How long the mock takes to read a frame at import: the prototype's pace. */
 export const READ_MS = 110;
 /** The film base the mock's analysis finds in a new import. */
 const SAMPLE_BASE: [number, number, number] = [0.8, 0.45, 0.25];
-/** The file the mock's file picker picks. */
-const OTHER_FLAT = '/Users/eva/Scans/Flats/2026-09 LED panel.NEF';
 
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
@@ -108,9 +114,13 @@ class MockShell implements Transport {
           input: { type: 'import', path, files, target, setup, scanDate, existing: null },
         });
       }
-      case 'checkFlat':
-        // The mock's flats are all good ones.
-        return this.reply({ type: 'flatChecked', warnings: [] });
+      case 'checkFlat': {
+        const flat = FLAT_FILES[command.flat] ?? GOOD_FLAT;
+        if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, error: 'No such file' });
+        // Without a folder, its exposure alone.
+        const warnings = command.folder ? flat.warnings : flat.warnings.filter(exposure);
+        return this.reply({ type: 'flatChecked', warnings, peak: flat.peak, camera: command.folder ? SCAN_CAMERA : null });
+      }
       // The samplers read the frame's pixels in the app (#39); the mock's
       // frames lean a touch red, and sit in a holder with a band of rebate
       // round them.
@@ -168,6 +178,7 @@ class MockShell implements Transport {
       else if (e.type === 'deleteVariant') this.disk.deleteVariant(e.folder, e.variant);
     }
     for (const e of effects) if (e.type === 'analyse') this.analyse(e);
+    for (const e of effects) if (e.type === 'checkFlats') this.checkFlats(e.flats);
     for (const e of effects) {
       if (e.type !== 'render') continue;
       const bw = e.look.filmType === 'bw';
@@ -180,6 +191,17 @@ class MockShell implements Transport {
           });
       }
     }
+  }
+
+  /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */
+  private checkFlats(paths: string[]) {
+    const flats: FlatCheck[] = paths.map((flat) => {
+      const f = FLAT_FILES[flat] ?? GOOD_FLAT;
+      if (f === 'missing') return { flat, state: { type: 'missing' } };
+      const warnings = f.warnings.filter(exposure);
+      return { flat, state: warnings.length ? { type: 'warned', warnings } : { type: 'ok' } };
+    });
+    this.run({ kind: 'fact', input: { type: 'flatsChecked', flats } });
   }
 
   private capture(folder: string | undefined) {
@@ -254,9 +276,11 @@ export async function createMockBackend(): Promise<Backend> {
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
+  let picks = 0;
   return createBackend(shell, shell.previews, {
     chooseFolder: async () => sample?.listing.path ?? null,
-    chooseRaw: async () => OTHER_FLAT,
+    // The sample flats in turn: one with problems, then a good one.
+    chooseRaw: async () => PICKED_FLATS[picks++ % PICKED_FLATS.length],
     onDropFolder(listener) {
       if (typeof window === 'undefined') return () => {};
       const over = (e: DragEvent) => e.preventDefault();

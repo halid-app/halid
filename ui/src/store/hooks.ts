@@ -19,7 +19,8 @@ export const useRoll = (id: RollId | null | undefined) => useData((d) => (id ? d
 /** A roll's scans (newest first), as the roll page lists them. */
 export const useScans = (roll: RollEntry | undefined) => {
   const setups = useData((d) => d.setups);
-  return useMemo(() => (roll ? scansOf(roll, setups) : []), [roll, setups]);
+  const flats = useData((d) => d.flats);
+  return useMemo(() => (roll ? scansOf(roll, setups, flats) : []), [roll, setups, flats]);
 };
 
 /** A roll's pick, and its frames as last summarised. */

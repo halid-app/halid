@@ -1,6 +1,7 @@
 import { runCommand } from '../../commands';
 import { exportSummary } from '../../domain/exportSummary';
 import { variantOf } from '../../domain/rolls';
+import { flatStatus } from '../../domain/setups';
 import { keyLabel } from '../../keys/describe';
 import { exportTarget, useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -133,6 +134,63 @@ export function DeleteVariantDialog() {
           onClick={() => runCommand('variant.deleteConfirm')}
         >
           Delete variant {keyLabel('variant.deleteConfirm')}
+        </Button>
+      </DialogActions>
+    </DialogShell>
+  );
+}
+
+/** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02). */
+export function ConfirmSetupDialog() {
+  const open = useApp((s) => s.overlay === 'confirmSetup');
+  const pending = useApp((s) => s.pendingSetup);
+  const setup = useData((d) => d.setups.find((s) => s.id === pending?.setup));
+  const flats = useData((d) => d.flats);
+  const roll = useData((d) => Object.values(d.rolls).find((r) => r.scans.some((e) => e.id === pending?.scan)));
+  const entry = roll?.scans.find((e) => e.id === pending?.scan);
+  const variants = entry?.summary?.variants ?? [];
+  const status = flatStatus(setup?.flatField, flats);
+  const close = () => runCommand('dialog.close');
+  const back = () => pending && useApp.getState().openSetups({ scan: pending.scan, name: pending.name });
+  return (
+    <DialogShell
+      open={open && !!pending && !!setup}
+      onClose={close}
+      title={`Change ${pending?.name} to ${setup?.name}`}
+      focusId={IDS.dialogPrimary.confirmSetup}
+      className={`w-[500px] ${confirmPanel}`}
+    >
+      <span className="text-[16px] font-semibold">
+        Change {pending?.name} to “{setup?.name}”?
+      </span>
+      <span className="leading-[1.55] text-pretty text-fg-secondary">
+        Every variant of {pending?.name} is rendered again with this setup's flat-field and distortion:{' '}
+        {variants.map((v) => v.name).join(', ')}. Corrections, accepted states and crops are kept.
+      </span>
+      <span className="font-mono text-small text-fg-muted">
+        {roll?.name} · {entry?.summary?.frames.length ?? 0} frames × {variants.length} variant
+        {variants.length === 1 ? '' : 's'}
+      </span>
+      {status !== 'OK' && (
+        <span className="text-[12.5px]">
+          {status === 'NONE' ? 'This setup has no flat-field — edge falloff stays in the scans.' : `Its flat-field is ${status}.`}
+        </span>
+      )}
+      <DialogActions className="pt-1.5">
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={back}>
+          Back to setups
+        </Button>
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+          Cancel {keyLabel('dialog.close')}
+        </Button>
+        <Button
+          id={IDS.dialogPrimary.confirmSetup}
+          variant="primary"
+          size="lg"
+          className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+          onClick={() => runCommand('setup.apply')}
+        >
+          Render again {keyLabel('setup.apply')}
         </Button>
       </DialogActions>
     </DialogShell>
