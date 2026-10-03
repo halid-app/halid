@@ -10,6 +10,7 @@ import type {
   Command,
   CommandError,
   Corners,
+  DocRef,
   Effect,
   FlatCheck,
   FlatWarning,
@@ -64,6 +65,8 @@ class MockShell implements Transport {
    * drives are gone marked offline.
    */
   start() {
+    // The library is written once, when every scan is in.
+    this.deferWrites = true;
     this.core.init({
       library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
       setups: this.disk.setups,
@@ -76,6 +79,8 @@ class MockShell implements Transport {
           input: { type: 'scanLoaded', scan: s.id, file: folder.file, variants: [...folder.variants.values()] },
         });
       }
+    this.deferWrites = false;
+    this.writeDue();
     this.core.init({
       library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
       customStocks: this.disk.customStocks,
@@ -88,6 +93,18 @@ class MockShell implements Transport {
     const catalog = this.run({ kind: 'command', input: { type: 'getCatalog' } });
     if (catalog.outcome.status === 'ok' && catalog.outcome.value.type === 'catalog')
       for (const f of catalog.outcome.value.formats) this.formats.set(JSON.stringify(f.format), f);
+  }
+
+  /** Documents to write, as the core has them then (the app debounces; the mock writes at once). */
+  private due = new Map<string, DocRef>();
+  private deferWrites = false;
+
+  private writeDue() {
+    for (const ref of this.due.values()) {
+      const doc = this.core.document(ref);
+      if (doc) this.disk.write(doc);
+    }
+    this.due.clear();
   }
 
   onBatch(listener: (batch: Batch) => void) {
@@ -174,9 +191,10 @@ class MockShell implements Transport {
   /** Saves first, so renders see the settings they were asked for. */
   private carryOut(effects: Effect[]) {
     for (const e of effects) {
-      if (e.type === 'write') this.disk.write(e.doc);
+      if (e.type === 'write') this.due.set(JSON.stringify(e.doc), e.doc);
       else if (e.type === 'deleteVariant') this.disk.deleteVariant(e.folder, e.variant);
     }
+    if (!this.deferWrites) this.writeDue();
     for (const e of effects) if (e.type === 'analyse') this.analyse(e);
     for (const e of effects) if (e.type === 'checkFlats') this.checkFlats(e.flats);
     for (const e of effects) {
