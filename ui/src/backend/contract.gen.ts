@@ -3,10 +3,11 @@
 //   FC_UPDATE_CONTRACT=1 cargo test -p fc-state --features ts --test contract
 
 /**
- * A Lab-mode action (§5.3). The step sizes and the ×4 multiplier come from
- * the preferences; the UI never computes a correction itself (§9.3).
+ * An action on a frame of the open scan (§5.3, §9.3). The step sizes and
+ * the ×4 multiplier come from the preferences; the UI never computes a
+ * correction itself.
  */
-export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" };
+export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, } | { "type": "resetCorrections" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], };
 
 /**
  * A frame to analyse: its file, and what decides its part in the roll's
@@ -25,12 +26,22 @@ export type BaseSettings = { mode: BaseMode,
  * The scan's base in linear camera RGB (relative to full scale, after
  * flat-field). `None` until sampled.
  */
-rgb: [number, number, number] | null, };
+rgb: [number, number, number] | null, 
+/**
+ * The frame a manual base was sampled from with the eyedropper, by its
+ * number (FR-CONV-03).
+ */
+frame?: number | null, };
 
 /**
  * Every event an input produced, applied by the UI as one change.
  */
 export type Batch = { seq: number, events: Array<Event>, };
+
+/**
+ * What holding `\` shows (FR-VIEW-01).
+ */
+export type BeforeShows = "auto" | "uncorrected";
 
 /**
  * B&W source channel (FR-CONV-05).
@@ -55,12 +66,33 @@ formats: Array<FilmSize>, };
 /**
  * What the UI asks for (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "pickNeutral", frame: FrameId, region: Crop, } | { "type": "sampleBase", frame: FrameId, region: Crop, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
 
 /**
  * Why a command was refused. The UI words the message.
  */
-export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, error: string, } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
+export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, error: string, } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, } | { "type": "badValue", control: Control, } | { "type": "wrongScope", control: Control, scope: Scope, } | { "type": "inactiveControl", control: Control, } | { "type": "notRendered" } | { "type": "notOnRebate", on: Surface, } | { "type": "nothingCopied" } | { "type": "noCapture" };
+
+/**
+ * A setting a control changes.
+ */
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "orientation" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows";
+
+/**
+ * A control's values.
+ */
+export type ControlKind = { "type": "range", min: number, max: number, step: number, coarse: number, default: number, unit: Unit, } | { "type": "choice", choices: Array<string>, default: string, } | { "type": "toggle", default: boolean, };
+
+/**
+ * A control as the UI builds it (the catalog carries them all).
+ */
+export type ControlSpec = { control: Control, scope: Scope, group: PasteGroup | null, kind: ControlKind, };
+
+/**
+ * A setting's value: a number, a choice (named as in the contract) or a
+ * toggle.
+ */
+export type ControlValue = boolean | number | string;
 
 /**
  * Where a frame's corners came from.
@@ -111,7 +143,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], span: [number, number, number], } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, base: [number, number, number], on: Surface, };
 
 /**
  * The film a format is shot on.
@@ -449,6 +481,11 @@ export type LibraryView = { query: LibraryQuery,
 rolls: Array<RollId>, values: FilterValues, };
 
 /**
+ * What a control does.
+ */
+export type Op = { "type": "set", value: ControlValue, } | { "type": "nudge", direction: Direction, coarse: boolean, } | { "type": "reset" };
+
+/**
  * A crop's orientation at the format's aspect (FR-GEO-02).
  */
 export type Orientation = "landscape" | "portrait";
@@ -459,6 +496,12 @@ export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", 
  * What one input produced.
  */
 export type Output = { response: Response, batch: Batch, effects: Array<Effect>, };
+
+/**
+ * What pasting copies, in groups (FR-ROLL-02). The crop and the corners
+ * are never pasted.
+ */
+export type PasteGroup = "lab" | "levels" | "geometry";
 
 /**
  * Whether a frame is rectified from its corners (FR-LENS-04).
@@ -479,12 +522,17 @@ lab: LabConfig,
  * How keys and readouts express steps: Shift's multiplier and the
  * sign conventions (FR-LAB-04, -05).
  */
-steps: StepConvention, keys: KeyPreset, };
+steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, };
 
 /**
  * `preferences.json`.
  */
 export type PreferencesFile = { schemaVersion: number, preferences: Preferences, };
+
+/**
+ * How previews are rendered (FR-VIEW-05).
+ */
+export type PreviewRendering = "auto" | "gpu" | "cpu";
 
 /**
  * How a stock is developed.
@@ -525,9 +573,14 @@ clipLow: number, clipHigh: number,
 /**
  * Mean tone relative to middle grey, in EV.
  */
-ev: number, };
+ev: number, 
+/**
+ * The levels the render used (stage 7), which locking a frame's
+ * levels takes (FR-LVL-03). None for the negative view.
+ */
+levels: Levels | null, };
 
-export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, } | { "type": "rollName", name: string, 
+export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, controls: Array<ControlSpec>, } | { "type": "rollName", name: string, 
 /**
  * Its order among the rolls shot that day, when there are others.
  */
@@ -702,6 +755,11 @@ export type ScanSummary = { scanDate: IsoDate | null, scanSetupId: string | null
 frames: Array<FrameId>, variants: Array<VariantSummary>, };
 
 /**
+ * Whose setting a control changes.
+ */
+export type Scope = "variant" | "frame" | "preferences";
+
+/**
  * The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
  * reuses the setup with this name and flat-field, or saves a new one.
  */
@@ -791,7 +849,17 @@ export type StripState = {
  */
 activeFrame: number, };
 
+/**
+ * What a region of a capture lies on (§9.3's samplers, FR-GEO-05).
+ */
+export type Surface = "rebate" | "image" | "hole" | "holder";
+
 export type Thing = "roll" | "scan" | "variant" | "frame";
+
+/**
+ * How a range's numbers read.
+ */
+export type Unit = "density" | "percent" | "degrees" | "times";
 
 export type Variant = { variant: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, 
 /**

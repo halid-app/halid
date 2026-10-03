@@ -1,34 +1,68 @@
-//! Undo and redo for frames (FR-LAB-11, §9.6): one history per frame, kept
-//! in memory for the session.
+//! Undo and redo (FR-LAB-11, §9.6): one history per frame and one for the
+//! variant's own settings, kept in memory for the session.
 //!
-//! Every change records the frame's settings before and after. A change
-//! made to several frames at once (accept strip, apply to remaining) is one
-//! batch: undoing it on any of those frames undoes it on every frame where
-//! it is still the latest change, and redo works the same way.
+//! Every change records the settings before and after. A change made to
+//! several frames at once (accept strip, apply to remaining) is one batch:
+//! undoing it on any of those frames undoes it on every frame where it is
+//! still the latest change, and redo works the same way.
+//!
+//! A variant's change touches every frame: undo on a frame undoes the
+//! newest change that touched it, its own or its variant's, and redo
+//! redoes the one undone last.
 
 use std::collections::HashMap;
 
-use fc_core::model::{FrameEdit, FrameId};
+use fc_core::model::{FrameEdit, FrameId, VariantLook};
 
 #[derive(Clone, Debug, PartialEq)]
-struct Entry {
+struct Entry<T> {
     batch: u64,
-    before: FrameEdit,
-    after: FrameEdit,
+    before: T,
+    after: T,
 }
 
-#[derive(Clone, Debug, Default)]
-struct Stacks {
-    undo: Vec<Entry>,
-    redo: Vec<Entry>,
+#[derive(Clone, Debug)]
+struct Stacks<T> {
+    undo: Vec<Entry<T>>,
+    redo: Vec<Entry<T>>,
 }
 
-/// Most entries kept per frame; the oldest go first.
+impl<T> Default for Stacks<T> {
+    fn default() -> Self {
+        Self { undo: Vec::new(), redo: Vec::new() }
+    }
+}
+
+impl<T> Stacks<T> {
+    fn push(&mut self, entry: Entry<T>) {
+        self.undo.push(entry);
+        if self.undo.len() > DEPTH {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+
+    fn top(&self, undo: bool) -> Option<u64> {
+        if undo { self.undo.last() } else { self.redo.last() }.map(|e| e.batch)
+    }
+}
+
+/// Most entries kept per frame, and for the variant; the oldest go first.
 const DEPTH: usize = 500;
+
+/// What an undo or redo restores.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    /// Frames' settings.
+    Frames(Vec<(FrameId, FrameEdit)>),
+    /// The variant's own settings.
+    Variant(VariantLook),
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct History {
-    frames: HashMap<FrameId, Stacks>,
+    frames: HashMap<FrameId, Stacks<FrameEdit>>,
+    variant: Stacks<VariantLook>,
     next_batch: u64,
 }
 
@@ -47,41 +81,62 @@ impl History {
         self.next_batch += 1;
         let source = from.filter(|(id, _)| changes.iter().all(|(c, _, _)| c != *id)).map(|(id, edit)| (id.clone(), edit.clone(), edit.clone()));
         for (id, before, after) in changes.iter().chain(source.as_ref()) {
-            let stacks = self.frames.entry(id.clone()).or_default();
-            stacks.undo.push(Entry { batch: self.next_batch, before: before.clone(), after: after.clone() });
-            if stacks.undo.len() > DEPTH {
-                stacks.undo.remove(0);
-            }
-            stacks.redo.clear();
+            self.frames.entry(id.clone()).or_default().push(Entry { batch: self.next_batch, before: before.clone(), after: after.clone() });
         }
     }
 
+    /// Record a change to the variant's own settings.
+    pub fn record_variant(&mut self, before: VariantLook, after: VariantLook) {
+        self.next_batch += 1;
+        self.variant.push(Entry { batch: self.next_batch, before, after });
+    }
+
     pub fn can_undo(&self, frame: &FrameId) -> bool {
-        self.frames.get(frame).is_some_and(|s| !s.undo.is_empty())
+        self.next(frame, true).is_some()
     }
 
     pub fn can_redo(&self, frame: &FrameId) -> bool {
-        self.frames.get(frame).is_some_and(|s| !s.redo.is_empty())
+        self.next(frame, false).is_some()
     }
 
-    /// Undo the latest change to `frame`: the settings to restore, for every
-    /// frame of its batch where it is still the latest change.
-    pub fn undo(&mut self, frame: &FrameId) -> Vec<(FrameId, FrameEdit)> {
+    /// The batch an undo (or redo) on `frame` would step, and whether it is
+    /// the variant's: the newest change touching it, or the one undone last.
+    fn next(&self, frame: &FrameId, undo: bool) -> Option<(u64, bool)> {
+        let own = self.frames.get(frame).and_then(|s| s.top(undo)).map(|b| (b, false));
+        let variant = self.variant.top(undo).map(|b| (b, true));
+        let pick = |a: (u64, bool), b: (u64, bool)| if (a.0 > b.0) == undo { a } else { b };
+        match (own, variant) {
+            (Some(a), Some(b)) => Some(pick(a, b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Undo the latest change touching `frame`: the frames' settings to
+    /// restore, for every frame of its batch where it is still the latest
+    /// change; or the variant's.
+    pub fn undo(&mut self, frame: &FrameId) -> Option<Step> {
         self.step(frame, true)
     }
 
     /// Redo the change last undone on `frame`, on every frame of its batch
-    /// where it was undone and nothing has changed since.
-    pub fn redo(&mut self, frame: &FrameId) -> Vec<(FrameId, FrameEdit)> {
+    /// where it was undone and nothing has changed since; or the variant's.
+    pub fn redo(&mut self, frame: &FrameId) -> Option<Step> {
         self.step(frame, false)
     }
 
-    fn step(&mut self, frame: &FrameId, undo: bool) -> Vec<(FrameId, FrameEdit)> {
-        let top = |s: &Stacks| if undo { s.undo.last() } else { s.redo.last() }.map(|e| e.batch);
-        let Some(batch) = self.frames.get(frame).and_then(top) else { return Vec::new() };
+    fn step(&mut self, frame: &FrameId, undo: bool) -> Option<Step> {
+        let (batch, variant) = self.next(frame, undo)?;
+        if variant {
+            let s = &mut self.variant;
+            let (from, to) = if undo { (&mut s.undo, &mut s.redo) } else { (&mut s.redo, &mut s.undo) };
+            let entry = from.pop().expect("the top entry exists");
+            let look = if undo { entry.before } else { entry.after };
+            to.push(entry);
+            return Some(Step::Variant(look));
+        }
         let mut out = Vec::new();
         for (id, stacks) in &mut self.frames {
-            if top(stacks) != Some(batch) {
+            if stacks.top(undo) != Some(batch) {
                 continue;
             }
             let (from, to) = if undo { (&mut stacks.undo, &mut stacks.redo) } else { (&mut stacks.redo, &mut stacks.undo) };
@@ -93,7 +148,7 @@ impl History {
             to.push(entry);
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
-        out
+        Some(Step::Frames(out))
     }
 }
 
@@ -113,16 +168,25 @@ mod tests {
         FrameId::for_index(n)
     }
 
+    /// The frames an undo or redo restores.
+    fn frames(step: Option<Step>) -> Vec<(FrameId, FrameEdit)> {
+        match step {
+            Some(Step::Frames(f)) => f,
+            Some(Step::Variant(_)) => panic!("a variant step"),
+            None => Vec::new(),
+        }
+    }
+
     #[test]
     fn undo_and_redo_one_frame() {
         let mut h = History::default();
-        assert!(!h.can_undo(&id(1)) && h.undo(&id(1)).is_empty());
+        assert!(!h.can_undo(&id(1)) && h.undo(&id(1)).is_none());
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record(None, &[(id(1), steps(1), steps(2))]);
-        assert_eq!(h.undo(&id(1)), [(id(1), steps(1))]);
-        assert_eq!(h.undo(&id(1)), [(id(1), steps(0))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(1))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(0))]);
         assert!(!h.can_undo(&id(1)) && h.can_redo(&id(1)));
-        assert_eq!(h.redo(&id(1)), [(id(1), steps(1))]);
+        assert_eq!(frames(h.redo(&id(1))), [(id(1), steps(1))]);
         // A new change clears the redo.
         h.record(None, &[(id(1), steps(1), steps(5))]);
         assert!(!h.can_redo(&id(1)));
@@ -134,7 +198,7 @@ mod tests {
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record(None, &[(id(2), steps(0), steps(3))]);
         // Undoing on frame 1 leaves frame 2's later change alone.
-        assert_eq!(h.undo(&id(1)), [(id(1), steps(0))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(0))]);
         assert!(h.can_undo(&id(2)));
     }
 
@@ -144,10 +208,10 @@ mod tests {
         h.record(None, &[(id(1), steps(0), steps(2)), (id(2), steps(0), steps(2)), (id(3), steps(0), steps(2))]);
         // Frame 3 changed again since.
         h.record(None, &[(id(3), steps(2), steps(4))]);
-        assert_eq!(h.undo(&id(1)), [(id(1), steps(0)), (id(2), steps(0))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(0)), (id(2), steps(0))]);
         assert!(h.can_undo(&id(3)), "frame 3's own change is left");
         // Redo brings the batch back on the frames it was undone on.
-        assert_eq!(h.redo(&id(2)), [(id(1), steps(2)), (id(2), steps(2))]);
+        assert_eq!(frames(h.redo(&id(2))), [(id(1), steps(2)), (id(2), steps(2))]);
     }
 
     /// Apply to remaining, run from frame 1: frame 1 itself doesn't change,
@@ -158,8 +222,26 @@ mod tests {
         let source = steps(3);
         h.record(Some((&id(1), &source)), &[(id(2), steps(0), steps(3)), (id(3), steps(0), steps(3))]);
         assert!(h.can_undo(&id(1)));
-        assert_eq!(h.undo(&id(1)), [(id(2), steps(0)), (id(3), steps(0))], "frame 1 itself has nothing to restore");
-        assert_eq!(h.redo(&id(1)), [(id(2), steps(3)), (id(3), steps(3))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(2), steps(0)), (id(3), steps(0))], "frame 1 itself has nothing to restore");
+        assert_eq!(frames(h.redo(&id(1))), [(id(2), steps(3)), (id(3), steps(3))]);
+    }
+
+    #[test]
+    fn a_frame_undoes_the_newest_change_that_touched_it_its_own_or_its_variants() {
+        let mut h = History::default();
+        let look = |d: f32| VariantLook { levels: fc_core::model::LevelsSettings { clip_low: d, ..Default::default() }, ..Default::default() };
+        h.record(None, &[(id(1), steps(0), steps(1))]);
+        h.record_variant(look(0.1), look(0.2));
+        h.record(None, &[(id(2), steps(0), steps(2))]);
+        // Frame 2's own change is its newest; frame 1's is the variant's.
+        assert_eq!(frames(h.undo(&id(2))), [(id(2), steps(0))]);
+        assert_eq!(h.undo(&id(1)), Some(Step::Variant(look(0.1))));
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(0))]);
+        assert!(!h.can_undo(&id(1)) && !h.can_undo(&id(2)));
+        // Redo: the one undone last first.
+        assert_eq!(frames(h.redo(&id(1))), [(id(1), steps(1))]);
+        assert_eq!(h.redo(&id(1)), Some(Step::Variant(look(0.2))));
+        assert_eq!(frames(h.redo(&id(2))), [(id(2), steps(2))]);
     }
 
     #[test]
@@ -169,7 +251,7 @@ mod tests {
             h.record(None, &[(id(1), steps(d), steps(d + 1))]);
         }
         let mut n = 0;
-        while !h.undo(&id(1)).is_empty() {
+        while h.undo(&id(1)).is_some() {
             n += 1;
         }
         assert_eq!(n, DEPTH);

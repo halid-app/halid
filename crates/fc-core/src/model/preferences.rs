@@ -15,6 +15,30 @@ pub enum KeyPreset {
     Numpad,
 }
 
+/// How previews are rendered (FR-VIEW-05).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum PreviewRendering {
+    /// The GPU when its self-test passed, else the CPU.
+    #[default]
+    Auto,
+    Gpu,
+    Cpu,
+}
+
+/// What holding `\` shows (FR-VIEW-01).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum BeforeShows {
+    /// The auto result: every correction off, the geometry kept.
+    #[default]
+    Auto,
+    /// The uncorrected inversion.
+    Uncorrected,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -25,6 +49,8 @@ pub struct Preferences {
     /// sign conventions (FR-LAB-04, -05).
     pub steps: StepConvention,
     pub keys: KeyPreset,
+    pub preview: PreviewRendering,
+    pub before: BeforeShows,
 }
 
 /// `preferences.json`.

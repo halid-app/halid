@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import type {
   Batch,
   CatalogStock,
+  ControlSpec,
   Event,
   FormatInfo,
   FrameId,
@@ -38,6 +39,8 @@ export interface Catalog {
   stocks: CatalogStock[];
   /** The RAW file types the backend imports. */
   rawExtensions: string[];
+  /** Every setting's control: the settings registry (SPEC §9.3). */
+  controls: ControlSpec[];
 }
 
 /**
@@ -78,7 +81,7 @@ export const emptyData = (): DataState => ({
   view: null,
   open: null,
   frames: {},
-  catalog: { formats: [], stocks: [], rawExtensions: [] },
+  catalog: { formats: [], stocks: [], rawExtensions: [], controls: [] },
 });
 
 export const useData = create<DataState>()(emptyData);

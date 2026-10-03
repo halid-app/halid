@@ -6,6 +6,8 @@
 //!   an [`Output`]: the [`Response`], the [`Batch`] of events for the UI,
 //!   and the [`Effect`]s for the shell to carry out.
 //! * [`actions`]: what each Lab-mode action does to the frames (§5.3).
+//! * [`controls`]: the settings registry: every setting besides the Lab
+//!   steps, declared once, and the rules for changing them.
 //! * [`history`]: per-frame undo and redo (FR-LAB-11).
 //! * [`query`]: the library's filters, sorts and search (FR-LIB-09, -10).
 //! * [`names`]: default roll names (FR-LIB-06).
@@ -16,11 +18,13 @@
 
 pub mod actions;
 pub mod contract;
+pub mod controls;
 mod core;
 pub mod history;
 pub mod names;
 pub mod query;
 
 pub use contract::*;
+pub use controls::{Control, ControlKind, ControlSpec, ControlValue, Op, PasteGroup, Scope, Unit};
 pub use core::{Core, Init};
 pub use fc_core::model::{KeyPreset, Preferences};
