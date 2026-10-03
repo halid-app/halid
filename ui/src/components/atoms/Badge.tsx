@@ -9,6 +9,8 @@ const badge = cva(
       tone: {
         /** OFFLINE, NO FLAT-FIELD: a status that needs attention. */
         alert: 'border border-line-emphasis text-fg',
+        /** CPU PREVIEW: something fell back. */
+        fallback: 'border border-dashed border-fg text-fg',
         /** FLAT-FIELD, NOT SUPPORTED YET: plain information. */
         info: 'border border-line-strong text-fg-secondary',
         /** PICK, NOT ACCEPTED: a light fill. */

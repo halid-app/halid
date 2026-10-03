@@ -6,9 +6,11 @@ import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
 import { zoomOrigin } from '../../domain/region';
 import { roomOf } from '../../domain/zoom';
+import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
 import { tableSize } from '../../store/zoom';
 import { BeforeBadge, Frame } from '../atoms';
@@ -139,13 +141,15 @@ export function LightTable() {
     () => (scan && variant && frame ? { scan, variant, frame: frame.id, index: frame.index } : null),
     [scan, variant, frame],
   );
-  // The next frame's detail, ahead of time.
+  // The next frame's detail, or on the GPU its density, ahead of time.
+  const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   useEffect(() => {
     if (!scan || !variant || !next) return;
     const nextRef = { scan, variant, frame: next.id, index: next.index };
+    if (onGpu) return gpuFrame().prefetch(nextRef, next.density);
     const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
-  }, [scan, variant, next]);
+  }, [scan, variant, next, onGpu]);
   if (!roll || !frame || !ref) return null;
   const kind = mode?.kind;
   return (

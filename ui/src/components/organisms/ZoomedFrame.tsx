@@ -12,11 +12,13 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { useBefore } from '../../store/hooks';
 import { Frame } from '../atoms';
 import { ClipOverlay } from '../molecules/ClipOverlay';
 import { RegionTool } from '../molecules/RegionTool';
 import { ZoomNavigator } from '../molecules/ZoomNavigator';
+import { GpuFrame } from './GpuFrame';
 
 const app = () => useApp.getState();
 
@@ -79,6 +81,8 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const mode = useApp((s) => s.mode);
   const clipping = useApp((s) => s.clipping);
   const before = useBefore();
+  // The GPU draws the frame where previews are on it and the backend sends what it needs.
+  const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   // The detail's width in pixels, once it has loaded.
   const [detailWidth, setDetailWidth] = useState<number | null>(null);
   // Each tile's last image shown, which stays until its next one has loaded.
@@ -93,12 +97,12 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const density = layout && detailWidth ? detailWidth / output.w : null;
   const rev = frame.rev;
 
-  const picture = useMemo(() => {
+  const { picture, tile } = useMemo(() => {
     const previews = backend().previews;
     // After a change the tile shows first, then the detail render (NFR-PERF-01, -02).
     const tile = previews.frame(frameRef, rev, 'tile', before);
     const detail = previews.frame(frameRef, rev, 'detail', before);
-    return { ...detail, placeholder: tile.src };
+    return { picture: { ...detail, placeholder: tile.src }, tile };
   }, [frameRef, rev, before]);
 
   const scale = zoom !== 'fit' && density ? tileScale(view.zoom, density) : null;
@@ -133,16 +137,28 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   return (
     <div className="absolute inset-0" onMouseDown={pan} style={{ cursor: pans ? 'grab' : undefined }}>
       <div className="absolute overflow-hidden" style={{ left: x.at, top: y.at, width: x.size, height: y.size }}>
-        <Frame
-          picture={picture}
-          width={x.size}
-          height={y.size}
-          style={{ outline: 'none' }}
-          onShown={(img) => {
-            shown(frame.id, 'detail');
-            setDetailWidth(img.naturalWidth);
-          }}
-        />
+        {onGpu ? (
+          <GpuFrame
+            frame={frame}
+            frameRef={frameRef}
+            before={before}
+            width={x.size}
+            height={y.size}
+            placeholder={tile}
+            onShown={setDetailWidth}
+          />
+        ) : (
+          <Frame
+            picture={picture}
+            width={x.size}
+            height={y.size}
+            style={{ outline: 'none' }}
+            onShown={(img) => {
+              shown(frame.id, 'detail');
+              setDetailWidth(img.naturalWidth);
+            }}
+          />
+        )}
         {tilePictures.map(({ key, rect, picture: p }) => {
           const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
           const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
@@ -170,7 +186,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
       {onPhoto && <ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />}
       {onPhoto && zoom !== 'fit' && view.overflows && (
         <ZoomNavigator
-          picture={picture}
+          picture={tile}
           aspect={output.w / output.h}
           visible={view.visible}
           onCentre={(c) => app().setCentre(c)}

@@ -4,6 +4,7 @@ import { PROCESS_LABELS } from '../../domain/stocks';
 import type { ReviewMode, Surround } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { surroundOf, useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { useCurRoll, useOpen, useOpenStates, useScans } from '../../store/hooks';
 import { Badge, Pipe, Segmented } from '../atoms';
 
@@ -28,6 +29,7 @@ const LEVELS = { roll: 'Roll', frame: 'Frame' } as const;
 export function ScanHeader() {
   const roll = useCurRoll();
   const open = useOpen();
+  const cpuFallback = useData((d) => d.preview.fallback);
   const scans = useScans(roll);
   const states = useOpenStates();
   const screen = useApp((s) => s.screen);
@@ -58,6 +60,16 @@ export function ScanHeader() {
       </span>
       {!scan.flat && <Badge size="md">NO FLAT-FIELD</Badge>}
       {open.offline && <Badge size="md">OFFLINE</Badge>}
+      {cpuFallback && (
+        <Badge
+          data-component="CpuPreviewBadge"
+          tone="fallback"
+          size="md"
+          title="The GPU self-test failed — previews render on the CPU and are slower. See Preferences."
+        >
+          CPU PREVIEW
+        </Badge>
+      )}
       <div className="flex-1" />
       <Segmented
         size="xs"
