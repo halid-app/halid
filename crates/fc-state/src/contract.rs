@@ -191,6 +191,10 @@ pub struct RenderStats {
     /// The levels the render used (stage 7), which locking a frame's
     /// levels takes (FR-LVL-03). None for the negative view.
     pub levels: Option<Levels>,
+    /// Where the render put black and white: the levels in use with the
+    /// fine-tune on top, which Edit's levels view marks. None for the
+    /// negative view.
+    pub points: Option<Levels>,
     /// A histogram per channel of the frame's uncorrected density, 0 to
     /// 2.2 D in equal bins: what Edit's levels view draws its points on.
     /// Empty for the negative view.

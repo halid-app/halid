@@ -1039,7 +1039,7 @@ fn the_samplers_can_look_without_changing_anything() {
 // ---- renders ----------------------------------------------------------------------------------
 
 fn stats(ev: f32) -> RenderStats {
-    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None, density: Vec::new() }
+    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None, points: None, density: Vec::new() }
 }
 
 #[test]
