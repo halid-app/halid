@@ -9,6 +9,8 @@
 //!   plain, and `warped` at the detail size with perspective, straighten and
 //!   k1, what a geometry change in Edit costs before stages 6–10
 //!   (NFR-PERF-02).
+//! * `detect`: frame detection (FR-GEO-01) on a capture's detail proxy, as
+//!   an import runs it on every frame (NFR-PERF-04).
 
 use std::hint::black_box;
 
@@ -17,7 +19,8 @@ use fc_core::color::{self, OutputSpace};
 use fc_core::lut::{self, LutParams};
 use fc_core::pipeline::{frame_levels, LinearFrame, PrepareParams};
 use fc_core::render::{self, ColorParams, OutputTransform};
-use fc_core::synth::{textured_scene, SyntheticFilm};
+use fc_core::detect::{self, Prior};
+use fc_core::synth::{textured_scene, CaptureSpec, SyntheticFilm};
 use fc_core::geometry::{CornerOrigin, Corners, ScanOptics, Stage3};
 use fc_core::{BwSource, ClipFractions, FilmType, Geometry, LabConfig, LabCorrection, PrintCurve};
 
@@ -121,5 +124,15 @@ fn full_res(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, keypress, stages_3_5, full_res);
+/// A 35mm frame in its holder, turned and keystoned a little, at the detail size.
+fn detection(c: &mut Criterion) {
+    let capture = CaptureSpec { angle: 1.2, keystone: 0.01, ..CaptureSpec::mm35(2560, 1707) }.render(&SyntheticFilm::c41());
+    let frame = LinearFrame::new(capture.image, Some(capture.clipped), 0.5);
+    let mut g = c.benchmark_group("detect");
+    g.sample_size(20);
+    g.bench_function("frame/2560x1707", |b| b.iter(|| black_box(detect::detect(black_box(&frame), Prior { aspect: Some(1.5), size: None }))));
+    g.finish();
+}
+
+criterion_group!(benches, keypress, stages_3_5, full_res, detection);
 criterion_main!(benches);
