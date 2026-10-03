@@ -90,6 +90,6 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     assert_eq!(render(&app_settings), render(&cli_settings));
 
     // And the app served it.
-    let tile = engine.previews().frame(&(scan, VariantId::first(), frame), Size::Tile, 0, false, View::Final, Duration::from_secs(30));
+    let tile = engine.previews().frame(&(scan, VariantId::first(), frame), Size::Tile, 0, None, View::Final, Duration::from_secs(30));
     assert!(tile.is_some_and(|jpeg| jpeg.starts_with(&[0xFF, 0xD8])));
 }

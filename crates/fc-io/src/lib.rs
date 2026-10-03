@@ -34,6 +34,6 @@ pub mod versioned;
 
 pub use atomic::Overwrite;
 pub use ids::RandomIds;
-pub use image_io::{encode_jpeg, read_tiff16, write_jpeg, write_tiff16, Tiff16, TiffCompression};
+pub use image_io::{encode_jpeg, encode_png_mask, read_tiff16, write_jpeg, write_tiff16, Tiff16, TiffCompression};
 pub use scan_store::{LoadedScan, ScanStore};
 pub use versioned::StoreError;

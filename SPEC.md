@@ -718,15 +718,23 @@ film-converter/
 - **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space.
 
   ```
-  fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=1][&view=frame|negative|capture]
+  fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
+  fc://localhost/region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&scale=s[&before=auto|uncorrected]
+  fc://localhost/clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights
   fc://localhost/thumb/{scan}/{frame}/{look}
   fc://localhost/embedded/{scan}/{frame}
   ```
 
-  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and `before=1` (the auto result, `\`), are rendered on request, as are the other views:
+  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and a before (`\`, FR-VIEW-01), are rendered on request, as are the other views:
+    - `before=auto`: the auto result, every correction off (the Lab steps, locked levels and the fine-tune), the geometry kept.
+    - `before=uncorrected`: the plain inversion: as `auto`, but between fixed levels (0 to 1.5 D on every channel) instead of the frame's or the roll's auto levels, so the film's own colour and contrast show.
     - `view=frame`: the straightened frame, uncropped, turned and flipped as the output is (crop mode, FR-GEO-02).
     - `view=negative`: the whole capture as the negative it is, stage 2 balanced on its brightest light, nothing inverted (the frame's corners and the base eyedropper, FR-LENS-04, FR-CONV-03).
     - `view=capture`: the whole capture, converted.
+  - `region`: part of the frame's final view at full resolution, for Edit's zoom (FR-VIEW-03). `rect` is normalised to the final view as shown (turned and flipped), and `scale` is output pixels per full-resolution pixel, at most 1. Edit asks for 512 px tiles of what it shows, and half a tile round it, once the screen shows more pixels than the detail preview has (2560 px across the capture): at 100% and above, and at 50% for captures over 5120 px across. 100% is one full-resolution pixel per screen pixel.
+    - The frame is decoded once at full resolution with the export's demosaic, and stages 3–5 and 6–10 run on the region alone. One decoded frame is kept, the one last zoomed into; the one before is dropped before the next is decoded.
+    - Measured with `fc-engine`'s `region` example: on a 20 MP RW2, the first region (with the decode) takes 73 ms, then a 1060 × 780 view 11 ms and a quarter of it 5 ms, at 645 MB peak resident memory. On a synthetic 60 MP DNG: 133 ms, 24 ms and 8 ms, at 1.7 GB (NFR-MEM-01).
+  - `clip`: where the detail render clips at one end (a channel at 0 or at 1, as the statistics count it), as a PNG mask: opaque where it clips. Edit lays the clipping warnings' patterns through it (FR-VIEW-04).
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
   - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03). An analysis makes them first for the frames it reads for the first time, all of them before any proxy, and a request waits for one being made: an import's grid fills at once (NFR-PERF-04).
 - **Prefetch:** every tile of a scan is rendered when it opens, so the next strip is already there when you move to it (NFR-PERF-03). Edit loads the next frame's detail preview.

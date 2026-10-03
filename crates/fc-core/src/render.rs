@@ -208,6 +208,33 @@ pub struct OutputStats {
     pub ev: f32,
 }
 
+/// Whether an encoded pixel clips at black and at white: a channel at 0 or
+/// at 1. What the statistics count and the clipping warnings mark.
+#[inline]
+pub fn clips(p: [f32; 3]) -> (bool, bool) {
+    (p.iter().any(|&v| v <= 0.0), p.iter().any(|&v| v >= 1.0))
+}
+
+/// Which end a clipping mask marks (FR-VIEW-04).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ClipEnd {
+    Shadows,
+    Highlights,
+}
+
+/// A mask of the pixels that clip at one end, one byte per pixel: 255
+/// where they clip, 0 elsewhere.
+pub fn clip_mask(encoded: &RgbImage, end: ClipEnd) -> Vec<u8> {
+    encoded
+        .data
+        .iter()
+        .map(|&p| {
+            let (lo, hi) = clips(p);
+            if (end == ClipEnd::Shadows && lo) || (end == ClipEnd::Highlights && hi) { 255 } else { 0 }
+        })
+        .collect()
+}
+
 /// [`OutputStats`] of an encoded render, from every `step`th pixel in each
 /// direction (a subsample, §9.4). `mono`: one channel (B&W renders write
 /// equal R, G and B).
@@ -221,8 +248,7 @@ pub fn output_stats(encoded: &RgbImage, space: OutputSpace, mono: bool, step: us
         for x in (0..encoded.width).step_by(step) {
             let p = encoded.data[y * encoded.width + x];
             n += 1;
-            let lo = p.iter().any(|&v| v <= 0.0);
-            let hi = p.iter().any(|&v| v >= 1.0);
+            let (lo, hi) = clips(p);
             low += lo as usize;
             high += hi as usize;
             luma += if mono { space.decode(p[0]) as f64 } else { (0..3).map(|c| weights[c] * space.decode(p[c]) as f64).sum::<f64>() };
