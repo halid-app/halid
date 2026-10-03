@@ -103,7 +103,7 @@ const APP = {
     ...['Tab', 'Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab'],
     ...['ArrowUp', 'ArrowUp', 'ArrowUp', 'Escape'],
   ),
-  14: keys('KeyO', 'KeyZ', 'Digit4'),
+  14: keys('KeyO', 'ArrowRight', 'KeyZ', 'Digit4'), // frame 17
   18: keys(...HP5_FRAME_5, 'KeyZ'),
   19: keys('KeyO', 'KeyZ', 'Digit4', 'Tab', 'Tab', 'Tab'), // Straighten
   20: keys('KeyO', 'KeyZ', 'KeyC'),

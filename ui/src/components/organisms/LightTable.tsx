@@ -19,6 +19,8 @@ import { SURROUND_BG } from './surround';
 const HEADER = 44;
 const HINT_LINE = 32;
 const MODE_BAR = 44;
+/** Crop mode's readout, over the frame view. */
+const READOUT = 40;
 /** Room round the photo: 24px each side, 14px above and below. */
 const PAD = { x: 48, y: 28 };
 
@@ -107,21 +109,21 @@ function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef })
   const layout = frame.layout;
   if (mode?.kind !== 'crop' || !layout) return null;
   const size = layout.frameSize;
-  // The readout above the frame takes a line.
-  const box = fit(size[0] / size[1], { w: room.w, h: room.h - 40 });
+  // Room round the box for its handles, and above it for the readout.
+  const box = fit(size[0] / size[1], { w: room.w - 32, h: room.h - READOUT });
   return (
-    <div className="flex flex-col items-center gap-3">
+    <>
       <div
         data-component="CropReadout"
-        className="h-[22px] rounded-control border border-line-strong bg-app px-2.5 font-mono text-small leading-5 font-medium text-fg tabular-nums"
+        className="absolute top-3 left-1/2 z-[3] h-[22px] -translate-x-1/2 rounded-control border border-line-strong bg-app px-2.5 font-mono text-small leading-5 font-medium whitespace-nowrap text-fg tabular-nums"
       >
         {cropReadout(mode.draft, size, Number(frame.controls.straighten ?? 0))}
       </div>
-      <div className="relative overflow-hidden" style={{ width: box.w, height: box.h }}>
+      <div className="relative overflow-hidden" style={{ width: box.w, height: box.h, marginTop: READOUT }}>
         <Frame picture={picture} width={box.w} height={box.h} />
         <CropOverlay draft={mode.draft} size={size} onSet={(c) => app().setCropDraft(c)} />
       </div>
-    </div>
+    </>
   );
 }
 
