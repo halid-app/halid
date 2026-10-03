@@ -2,7 +2,7 @@
 // saved variant: the S step and v6's keys, the clip points, pick neutral, a
 // crop, and copy and paste between frames.
 import { browser, expect } from '@wdio/globals';
-import { clipboard, dispatch, importRoll, press, savedRoll, typeText, waitForSave } from './app';
+import { clipboard, dispatch, importRoll, press, savedRoll, toLibrary, typeText, waitForSave } from './app';
 
 describe('Edit by keyboard (M2)', () => {
   const NAME = 'Edit';
@@ -18,7 +18,8 @@ describe('Edit by keyboard (M2)', () => {
   });
 
   after(async () => {
-    // The persistence test picks the first roll: take this one out.
+    // The persistence test picks the first roll: take this one out, from the library, as a user would.
+    await toLibrary();
     const roll = savedRoll(NAME);
     if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id } });
   });
