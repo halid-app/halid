@@ -280,7 +280,7 @@ fn renders_the_picked_or_named_variant() {
     // A second variant, "warm", with frame 1 skipped, as the roll's pick.
     let store = ScanStore::new(&roll.roll_dir, Some(&data));
     let scan = store.load_scan(&mut CountingIds::default()).unwrap().unwrap().file;
-    let mut warm = Variant::new(VariantMeta { id: "v-0000beef".into(), name: "warm".into(), film_type: fc_core::FilmType::C41 }, &scan.scan);
+    let mut warm = Variant::new(VariantMeta { id: "v-0000beef".into(), name: "warm".into(), film_type: fc_core::FilmType::C41, bw_source: Default::default() }, &scan.scan);
     warm.frames.get_mut(&"f001".into()).unwrap().state = FrameState::Skipped;
     store.save_variant(&warm).unwrap();
     let library = LibraryFile::new(vec![RollEntry {

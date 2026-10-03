@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use fc_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
 
 use crate::migrate_v1::{self, RollFileV1};
+use crate::migrate_v2;
 use crate::versioned::{self, is_read_only, Migration, StoreError};
 
 pub const STATE_DIR: &str = ".filmconv";
@@ -27,11 +28,13 @@ pub const VARIANTS_DIR: &str = "variants";
 pub const V1_FILE: &str = "roll.json";
 pub const V1_KEPT: &str = "roll.json.v1";
 
-/// Per-file migrations of `scan.json` and variant files, `(from_version,
-/// migration)`. Version 2 is the first version of these files (v1→v2 splits
-/// M0's `roll.json`, see [`ScanStore::load_scan`]), so there is nothing here
-/// yet; add `(2, migrate_v2_to_v3)` when the schema changes.
-pub const MIGRATIONS: &[(u64, Migration)] = &[];
+/// Per-file migrations of `scan.json`, `(from_version, migration)`.
+/// Version 2 is the first version of these files: v1→v2 splits M0's
+/// `roll.json` (see [`ScanStore::load_scan`]).
+pub const SCAN_MIGRATIONS: &[(u64, Migration)] = &[(2, migrate_v2::scan_v2_to_v3)];
+
+/// Per-file migrations of the variant files, as [`SCAN_MIGRATIONS`].
+pub const VARIANT_MIGRATIONS: &[(u64, Migration)] = &[(2, migrate_v2::variant_v2_to_v3)];
 
 /// The state of one scan folder.
 #[derive(Clone, Debug)]
@@ -86,7 +89,7 @@ impl ScanStore {
     /// folder has no state yet.
     pub fn load_scan(&self, ids: &mut dyn IdSource) -> Result<Option<LoadedScan>, StoreError> {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
-            let file = read_file(&path)?;
+            let file = read_file(&path, SCAN_MIGRATIONS)?;
             // A migration interrupted after its commit point leaves roll.json behind.
             self.retire_v1();
             return Ok(Some(LoadedScan { file, path, migrated_from: None }));
@@ -134,7 +137,7 @@ impl ScanStore {
     pub fn load_variant(&self, id: &VariantId) -> Result<Option<Variant>, StoreError> {
         let rel = variant_path(id)?;
         let Some(path) = self.locate(&rel)? else { return Ok(None) };
-        let file: VariantFile = read_file(&path)?;
+        let file: VariantFile = read_file(&path, VARIANT_MIGRATIONS)?;
         if &file.variant.meta.id != id {
             return Err(StoreError::Invalid { path, message: format!("holds variant '{}', not '{id}'", file.variant.meta.id) });
         }
@@ -222,9 +225,9 @@ impl ScanStore {
     }
 }
 
-fn read_file<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, StoreError> {
+fn read_file<T: serde::de::DeserializeOwned>(path: &Path, migrations: &[(u64, Migration)]) -> Result<T, StoreError> {
     let bytes = std::fs::read(path).map_err(|e| StoreError::io(path, e))?;
-    versioned::parse(&bytes, path, MIGRATIONS, SCHEMA_VERSION)
+    versioned::parse(&bytes, path, migrations, SCHEMA_VERSION)
 }
 
 /// The most recently written of `candidates`. On a tie, the later candidate
@@ -285,7 +288,7 @@ mod tests {
     fn sample(folder: &Path) -> (ScanFile, Variant) {
         let files: Vec<String> = (1..=3).map(|i| format!("DSC_{i:04}.NEF")).collect();
         let scan = Scan::new("s-000000000001".into(), &files);
-        let mut v = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41 }, &scan);
+        let mut v = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: Default::default() }, &scan);
         v.base.rgb = Some([0.842, 0.463, 0.271]);
         v.frame_mut(&"f002".into()).unwrap().set_lab(LabCorrection { d: 2, m: -1, ..Default::default() });
         let roll = RollMeta::new(RollId::from("r-000000000002"), folder.file_name().unwrap().to_string_lossy());
@@ -300,7 +303,7 @@ mod tests {
         assert_eq!(store.save_scan(&file).unwrap(), dir.path().join(".filmconv/scan.json"));
         assert_eq!(store.save_variant(&v).unwrap(), dir.path().join(".filmconv/variants/default.json"));
         let text = std::fs::read_to_string(dir.path().join(".filmconv/scan.json")).unwrap();
-        assert!(text.contains("\"schemaVersion\": 2"), "{text}");
+        assert!(text.contains("\"schemaVersion\": 3"), "{text}");
         let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
         assert_eq!((loaded.file, loaded.migrated_from), (file, None));
         assert_eq!(store.variant_ids().unwrap(), [VariantId::first()]);
@@ -323,7 +326,7 @@ mod tests {
         let (file, mut v) = sample(dir.path());
         store.save_scan(&file).unwrap();
         store.save_variant(&v).unwrap();
-        v.meta = VariantMeta { id: "v-0000abcd".into(), name: "warm".into(), film_type: FilmType::C41 };
+        v.meta = VariantMeta { id: "v-0000abcd".into(), name: "warm".into(), film_type: FilmType::C41, bw_source: Default::default() };
         store.save_variant(&v).unwrap();
         // Temporary files from an interrupted write are not variants.
         std::fs::write(dir.path().join(".filmconv/variants/.default.json.x1.tmp"), b"{").unwrap();
@@ -349,8 +352,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ScanStore::new(dir.path(), None);
         std::fs::create_dir_all(dir.path().join(".filmconv")).unwrap();
-        std::fs::write(dir.path().join(".filmconv/scan.json"), br#"{"schemaVersion": 3}"#).unwrap();
-        assert!(matches!(store.load_scan(&mut CountingIds::default()), Err(StoreError::TooNew { found: 3, supported: 2, .. })));
+        std::fs::write(dir.path().join(".filmconv/scan.json"), br#"{"schemaVersion": 4}"#).unwrap();
+        assert!(matches!(store.load_scan(&mut CountingIds::default()), Err(StoreError::TooNew { found: 4, supported: 3, .. })));
     }
 
     #[test]

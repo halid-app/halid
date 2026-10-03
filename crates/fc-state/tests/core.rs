@@ -31,7 +31,7 @@ fn scan_file(frames: u32) -> ScanFile {
 }
 
 fn variant(id: &str, file: &ScanFile) -> Variant {
-    Variant::new(VariantMeta { id: id.into(), name: id.into(), film_type: FilmType::C41 }, &file.scan)
+    Variant::new(VariantMeta { id: id.into(), name: id.into(), film_type: FilmType::C41, bw_source: Default::default() }, &file.scan)
 }
 
 /// A core with one roll of `frames` frames, loaded, its `default` variant open.
@@ -560,6 +560,48 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
 }
 
 #[test]
+fn a_scan_keeps_a_copy_of_its_setup() {
+    let mut core = opened(1);
+    let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));
+    let copy = out
+        .effects
+        .iter()
+        .find_map(|e| if let Effect::Write { doc } = e { if let Doc::Scan { file, .. } = doc.as_ref() { file.scan.setup.clone() } else { None } } else { None })
+        .expect("the scan's copy of its setup, saved with it (FR-LENS-02)");
+    assert_eq!((copy.id.as_str(), copy.flat_field.as_deref()), ("copy-stand-led-panel", Some("/flats/a.NEF")));
+}
+
+#[test]
+fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() {
+    let setup = fc_core::model::ScanSetup { flat_field: Some("/flats/m1.NEF".into()), k1: 0.002, ..fc_core::model::ScanSetup::new("M1 stand", None, &[]) };
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+            }]),
+            setups: vec![setup.clone()],
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let mut file = scan_file(2);
+    file.scan.scan_setup_id = Some(setup.id.clone());
+    let v = variant("default", &file);
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    let saved = out
+        .effects
+        .iter()
+        .find_map(|e| if let Effect::Write { doc } = e { if let Doc::Scan { file, .. } = doc.as_ref() { Some(file.scan.setup.clone()) } else { None } } else { None })
+        .expect("scan.json is written again with its copy");
+    assert_eq!(saved, Some(setup));
+    let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let source = out.effects.iter().find_map(|e| if let Effect::Render { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
+    assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/m1.NEF")), "the copy's flat-field");
+}
+
+#[test]
 fn an_imports_progress_counts_its_frames_as_they_are_read() {
     let mut core = opened(1);
     let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
@@ -593,7 +635,7 @@ fn carried() -> ExistingScan {
     let mut meta = RollMeta::new("r-00000000ccc1".into(), "Gold 200 · May 2026");
     meta.stock = Some(Stock::custom("Gold 200 (expired)", Process::C41, Some(200)));
     let file = ScanFile::new(Scan::new("s-00000000ccc2".into(), &["A.NEF".into(), "B.NEF".into()]), meta);
-    let mut v = Variant::new(VariantMeta { id: "v-0000ccc3".into(), name: "warm".into(), film_type: FilmType::C41 }, &file.scan);
+    let mut v = Variant::new(VariantMeta { id: "v-0000ccc3".into(), name: "warm".into(), film_type: FilmType::C41, bw_source: Default::default() }, &file.scan);
     v.frame_mut(&FrameId::for_index(2)).unwrap().state = FrameState::Accepted;
     ExistingScan { file, variants: vec![v] }
 }

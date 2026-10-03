@@ -29,6 +29,7 @@ export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
       m: bw ? 0 : ri(-3, 3),
       y: bw ? 0 : ri(-3, 3),
       k: ri(-1, 1),
+      s: 0,
     };
     return { cast, seed: ri(1, 99999) };
   });
@@ -38,7 +39,7 @@ const KEYS = ['d', 'c', 'm', 'y', 'k'] as const;
 
 /** Deviation from neutral: the cast plus the steps (just the cast without them, before). */
 const effective = (cast: LabCorrection, lab: LabCorrection | null): LabCorrection => {
-  const e = { d: 0, c: 0, m: 0, y: 0, k: 0 };
+  const e = { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 };
   for (const k of KEYS) e[k] = cast[k] + (lab ? lab[k] : 0);
   return e;
 };

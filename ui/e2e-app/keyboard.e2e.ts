@@ -37,7 +37,7 @@ describe('the keyboard test', () => {
       folder,
       (v) => v.frames.f007?.state === 'corrected' && v.frames.f006?.state === 'accepted',
     );
-    const zero = { d: 0, c: 0, m: 0, y: 0, k: 0 };
+    const zero = { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 };
     const expected: Record<string, ReturnType<typeof brief>> = {
       f001: { state: 'accepted', ...zero, d: 2, c: 1 },
       f002: { state: 'accepted', ...zero, d: 2, c: 1 },

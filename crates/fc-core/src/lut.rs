@@ -122,9 +122,9 @@ mod tests {
         let print = PrintCurve::default();
         for lab in [
             LabCorrection::default(),
-            LabCorrection { d: 40, c: -40, m: 40, y: -40, k: 10 },
-            LabCorrection { d: -40, c: 40, m: -40, y: 40, k: -10 },
-            LabCorrection { d: 3, c: 1, m: -2, y: 0, k: 2 },
+            LabCorrection { d: 40, c: -40, m: 40, y: -40, k: 10, s: 0 },
+            LabCorrection { d: -40, c: 40, m: -40, y: 40, k: -10, s: 0 },
+            LabCorrection { d: 3, c: 1, m: -2, y: 0, k: 2, s: 0 },
         ] {
             let p = LutParams { levels: &lv, lab: &lab, lab_config: &cfg, print: &print, film: FilmType::C41 };
             let lut = bake(&p);

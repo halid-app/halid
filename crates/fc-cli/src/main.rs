@@ -123,9 +123,10 @@ enum Command {
         /// `FRAME:x,y,w,h` in full-resolution pixels (e.g. the rebate).
         #[arg(long, value_name = "FRAME:X,Y,W,H")]
         base_region: Option<convert::BaseRegion>,
-        /// B&W source channel.
-        #[arg(long, value_enum, default_value = "luminance")]
-        bw_source: BwChannel,
+        /// B&W source channel. Default: the variant's (luminance for a new
+        /// one).
+        #[arg(long, value_enum)]
+        bw_source: Option<BwChannel>,
         /// Low clip fraction for auto levels (default 0.001 = 0.1%).
         #[arg(long)]
         clip_low: Option<f32>,
@@ -151,8 +152,8 @@ enum Command {
         /// (plain FR-LVL-01; by default outliers are left out).
         #[arg(long)]
         no_outlier_rejection: bool,
-        /// Crop every frame to `x0,y0,x1,y1` (full-resolution pixels), for
-        /// frames that have no crop in the variant yet.
+        /// Place every frame's corners at `x0,y0,x1,y1` (full-resolution
+        /// pixels), for frames that have no corners in the variant yet.
         #[arg(long, value_name = "X0,Y0,X1,Y1")]
         crop: Option<String>,
         /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
@@ -327,12 +328,12 @@ fn run() -> Result<bool> {
             };
             opts.base = base.as_deref().map(parse_base).transpose()?;
             opts.base_region = base_region;
-            opts.bw_source = match bw_source {
+            opts.bw_source = bw_source.map(|c| match c {
                 BwChannel::Luminance => BwSource::Luminance,
                 BwChannel::R => BwSource::R,
                 BwChannel::G => BwSource::G,
                 BwChannel::B => BwSource::B,
-            };
+            });
             let d = LabConfig::default();
             opts.lab_config = LabConfig { step_density: step_density.unwrap_or(d.step_density), step_color: step_color.unwrap_or(d.step_color), ..d };
             opts.convention = StepConvention { invert_density, invert_color, ..StepConvention::default() };

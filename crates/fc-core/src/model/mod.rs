@@ -36,7 +36,7 @@ pub use scan::{FrameRemap, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
-pub use variant::{Adjust, BaseMode, BaseSettings, FrameEdit, LevelsMode, LevelsSettings, Look, StateCounts, StripState, Variant, VariantLook, VariantMeta};
+pub use variant::{BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, StateCounts, StripState, Variant, VariantLook, VariantMeta};
 
 /// The RAW file types the app reads, by extension: FR-IMP-02's, plus NRW,
 /// Nikon's compact-camera NEF.
@@ -113,11 +113,19 @@ mod tests {
     }"#;
 
     const SCAN_EXAMPLE: &str = r#"{
-      "schemaVersion": 2,
+      "schemaVersion": 3,
       "scan": {
         "id": "s-a41b77",
         "scanDate": "2026-09-02",
         "scanSetupId": "macro100-1to1-panel",
+        "setup": {
+          "id": "macro100-1to1-panel",
+          "name": "Macro 100 · 1:1 · panel",
+          "flatField": "/Volumes/Film/flats/flat-2026-09.NEF",
+          "lens": "100mm f/2.8 Macro",
+          "magnification": 1.0,
+          "k1": 0.0
+        },
         "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
       },
       "roll": {
@@ -130,8 +138,8 @@ mod tests {
     }"#;
 
     const VARIANT_EXAMPLE: &str = r#"{
-      "schemaVersion": 2,
-      "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41" },
+      "schemaVersion": 3,
+      "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
       "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
       "levels": {
         "mode": "roll",
@@ -143,16 +151,18 @@ mod tests {
       "frames": {
         "f012": {
           "state": "accepted",
-          "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0 },
+          "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0, "s": 3 },
           "levels": null,
+          "fineTune": { "black": [0.0, 0.0, 0.0], "white": [0.0, 0.0, 0.0], "linked": true },
           "geometry": {
+            "corners": { "points": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]], "origin": "detected" },
+            "perspective": "auto",
+            "straighten": -0.4,
+            "crop": null,
+            "orientation": null,
             "rotate90": 0,
-            "flip": false,
-            "fineRotate": -0.4,
-            "k1": 0.0,
-            "quad": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]]
-          },
-          "adjust": { "exposure": 0.0, "temp": 0, "tint": 0, "saturation": 0, "look": "neutral" }
+            "flip": false
+          }
         }
       }
     }"#;
@@ -181,8 +191,10 @@ mod tests {
     #[test]
     fn scan_example() {
         let (file, _): (ScanFile, _) = round_trips(SCAN_EXAMPLE);
-        assert_eq!(file.schema_version, 2);
+        assert_eq!(file.schema_version, 3);
         assert_eq!(file.scan.frames[0].id, FrameId::for_index(12));
+        let setup = file.scan.setup.as_ref().unwrap();
+        assert_eq!((setup.id.as_str(), setup.magnification, setup.k1), ("macro100-1to1-panel", Some(1.0), 0.0));
         assert_eq!(file.scan.scan_date.unwrap().to_string(), "2026-09-02");
         assert_eq!(file.roll.id.as_str(), "r-81d0e4");
         assert_eq!(file.roll.camera, "", "fields the example leaves out default");
@@ -198,10 +210,23 @@ mod tests {
         assert_eq!(v.strip.active_frame, 14);
         let f = v.frame(&FrameId::for_index(12)).unwrap();
         assert_eq!(f.state, FrameState::Accepted);
-        assert_eq!(f.lab, LabCorrection { d: 2, c: 0, m: -1, y: 1, k: 0 });
-        assert_eq!(f.geometry.fine_rotate, -0.4);
+        assert_eq!(f.lab, LabCorrection { d: 2, c: 0, m: -1, y: 1, k: 0, s: 3 });
+        assert_eq!(f.geometry.straighten, -0.4);
+        assert_eq!(f.geometry.corners.unwrap().origin, crate::geometry::CornerOrigin::Detected);
+        assert!(f.fine_tune.is_zero() && f.fine_tune.linked);
         // Key names on disk match the spec.
-        for key in ["\"schemaVersion\": 2", "\"variant\": {", "\"filmType\"", "\"clipLow\"", "\"activeFrame\"", "\"fineRotate\"", "\"levels\": null"] {
+        for key in [
+            "\"schemaVersion\": 3",
+            "\"variant\": {",
+            "\"filmType\"",
+            "\"bwSource\"",
+            "\"clipLow\"",
+            "\"activeFrame\"",
+            "\"fineTune\"",
+            "\"straighten\"",
+            "\"origin\": \"detected\"",
+            "\"levels\": null",
+        ] {
             assert!(json.contains(key), "missing {key} in\n{json}");
         }
     }

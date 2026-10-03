@@ -27,6 +27,7 @@ mod ids;
 pub mod image_io;
 pub mod library_store;
 mod migrate_v1;
+mod migrate_v2;
 pub mod proxy;
 pub mod scan_store;
 pub mod versioned;
