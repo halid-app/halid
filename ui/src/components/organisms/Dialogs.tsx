@@ -1,7 +1,10 @@
 import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
 import { exportSummary } from '../../domain/exportSummary';
+import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
+import { clipboardLabel } from '../../keys/clipboardKeys';
+import { cn } from '../../lib/cn';
 import { variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
 import { keyLabel } from '../../keys/describe';
@@ -9,7 +12,7 @@ import { exportTarget, useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { useCurRoll, useScans } from '../../store/hooks';
-import { Badge, Button } from '../atoms';
+import { Badge, Button, KeyCap } from '../atoms';
 import { DialogActions, DialogShell } from './Dialog';
 
 const panel = 'w-[540px] max-w-full rounded-dialog border border-line bg-panel';
@@ -393,6 +396,85 @@ export function RelinkErrorDialog() {
             onClick={() => runCommand('relink.another')}
           >
             Choose another folder… {keyLabel('relink.another')}
+          </Button>
+        </DialogActions>
+      </div>
+    </DialogShell>
+  );
+}
+
+/** Paste, choosing what (FR-ROLL-02): the groups, with what was copied in each. */
+export function PasteDialog() {
+  const open = useApp((s) => s.overlay === 'paste');
+  const choice = useApp((s) => s.pasteChoice) ?? [];
+  const active = useApp((s) => s.active);
+  const copied = useData((d) => d.clipboard);
+  const film = useData((d) => d.open?.variant.meta.filmType ?? 'c41');
+  const from = useData((d) => d.open?.variant.levels.mode ?? 'roll');
+  const close = () => runCommand('dialog.close');
+  return (
+    <DialogShell
+      open={open}
+      onClose={close}
+      title="Paste settings"
+      focusId={IDS.dialogPrimary.paste}
+      className={`w-[600px] ${confirmPanel}`}
+    >
+      <div data-component="PasteDialog" className="flex flex-col gap-3">
+        <span className="flex flex-col gap-1">
+          <span className="text-[16px] font-semibold">Paste settings to frame {active + 1}</span>
+          <span className="font-mono text-[12px] text-fg-tertiary">Copied from frame {copied?.index ?? '—'}</span>
+        </span>
+        {!copied && <span className="text-[12.5px]">Nothing copied yet — press {clipboardLabel('copy')} on a frame first.</span>}
+        <div className="flex flex-col gap-0.5">
+          {PASTE_GROUPS.map(({ group, label, value }, i) => {
+            const on = choice.includes(group);
+            return (
+              <button
+                key={group}
+                type="button"
+                onClick={() => runCommand('paste.toggle', { group })}
+                className="grid h-[34px] grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
+              >
+                <KeyCap>{String(i + 1)}</KeyCap>
+                <span
+                  className={cn(
+                    'flex size-4 items-center justify-center rounded-[2px] border font-mono text-[11px] leading-none font-semibold',
+                    on ? 'border-highlight' : 'border-line-emphasis',
+                  )}
+                >
+                  {on ? '✓' : ''}
+                </span>
+                <span className="text-[13px]">{label}</span>
+                <span className="truncate font-mono text-[11.5px] text-fg-tertiary">
+                  {copied ? value(copied, film, from) : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex gap-2.5 rounded-control border border-dashed border-line-strong px-3 py-2.5 text-[12px] leading-normal text-fg-secondary">
+          <span className="flex-none font-mono text-[9.5px] leading-[18px] font-semibold tracking-[.08em] text-fg">
+            NEVER PASTED
+          </span>
+          <span>Crop and frame corners — each frame sits in its own place on the film.</span>
+        </div>
+        <DialogActions className="pt-1">
+          <span className="font-mono text-[10.5px] text-fg-muted">
+            1–{PASTE_GROUPS.length} toggle · {clipboardLabel('paste')} reuses this selection
+          </span>
+          <div className="flex-1" />
+          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+            Cancel {keyLabel('dialog.close')}
+          </Button>
+          <Button
+            id={IDS.dialogPrimary.paste}
+            variant="primary"
+            size="lg"
+            className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+            onClick={() => runCommand('paste.confirm')}
+          >
+            Paste {keyLabel('paste.confirm')}
           </Button>
         </DialogActions>
       </div>

@@ -30,6 +30,7 @@ export const SCOPES = [
   'dialog.confirmSetup',
   'dialog.relinkNotice',
   'dialog.relinkError',
+  'dialog.paste',
   'mode',
   'sleeve',
   'library',

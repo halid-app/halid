@@ -4,6 +4,7 @@ export {
   ConfirmSetupDialog,
   DeleteVariantDialog,
   ExportDialog,
+  PasteDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveDialog,

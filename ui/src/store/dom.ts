@@ -34,5 +34,6 @@ export const IDS = {
     removeScan: 'dlg-rmscan',
     relinkNotice: 'dlg-relink-ok',
     relinkError: 'dlg-relink-another',
+    paste: 'dlg-paste',
   },
 } as const;

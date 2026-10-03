@@ -31,6 +31,7 @@ export const JUMPS = [
   ['25', 'Zoom 200% with the navigator'],
   ['26', 'Before, uncorrected'],
   ['27', 'Clipping warnings'],
+  ['28', 'Paste dialog'],
   ['29', 'CHECK CROP in the Overview'],
   ['34', 'Change setup, confirm'],
   ['35', 'Flat-field missing (Portra)'],
@@ -141,6 +142,12 @@ const APP = {
     await page.keyboard.down('Backslash');
   },
   27: keys(...CINESTILL_22, 'KeyZ', 'Digit3', 'KeyP'),
+  // Copy frame 16 (the clipboard's Copy, as the menu sends it), then Ctrl ⇧ V on 17.
+  28: async (page) => {
+    await keys('KeyO', 'KeyZ')(page);
+    await page.evaluate(() => document.body.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true })));
+    await keys('ArrowRight', 'Control+Shift+KeyV')(page);
+  },
   29: keys(...CINESTILL_22),
   15: keys('Enter'), // CineStill's roll page
   32: keys('KeyJ', 'Enter', 'KeyJ', 'KeyR'), // Portra · Scan 2 · warm

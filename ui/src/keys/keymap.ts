@@ -6,6 +6,7 @@
 // display: the first binding of a command is its primary key. Letters match
 // either case and print as written: vi-style motions in lower case (`j k`).
 import type { KeyPreset } from '../backend/contract.gen';
+import { PASTE_GROUPS } from '../domain/paste';
 import { STEP_NAMES } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
@@ -184,6 +185,8 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('dialog.confirmSetup', 'Enter', 'setup.apply'),
   bind('dialog.relinkNotice', 'Enter', 'relink.ok'),
   bind('dialog.relinkError', 'Enter', 'relink.another'),
+  ...PASTE_GROUPS.map(({ group }, i) => bind('dialog.paste', String(i + 1), 'paste.toggle', { group })),
+  bind('dialog.paste', 'Enter', 'paste.confirm'),
 
   bind('sleeve', 'Enter', 'sleeve.openScan'),
   bind('sleeve', 'E', 'sleeve.openRoll'),
@@ -257,6 +260,8 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('scan', 'X', 'frame.skip'),
   bind('scan', '=', 'frame.copyPrevious'),
   bind('scan', 'Backspace', 'frame.reset'),
+  bind('scan', 'Ctrl+Backspace', 'frame.resetCorrections'),
+  bind('scan', 'Ctrl+Shift+V', 'frame.pasteChoose'),
   bind('scan', 'Z', 'view.toggleEdit'),
   bind('scan', 'B', 'view.cycleSurround'),
   bind('scan', '\\', 'view.before'),
