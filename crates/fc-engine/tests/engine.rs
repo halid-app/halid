@@ -168,6 +168,8 @@ fn preferences_come_back_after_quitting() {
         keys: KeyPreset::Numpad,
         steps: fc_core::StepConvention { invert_density: true, ..Default::default() },
         lab: fc_core::LabConfig { step_density: 0.04, ..Default::default() },
+        preview: fc_core::model::PreviewRendering::Cpu,
+        before: fc_core::model::BeforeShows::Uncorrected,
     };
     {
         let app = lab.start();

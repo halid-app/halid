@@ -1,6 +1,7 @@
 // What the UI says when the backend refuses a command. The backend says why
 // (a `CommandError`); the words are the UI's.
 import type { CommandError } from '../backend/contract.gen';
+import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { baseName } from '../lib/paths';
 
 export type Messages = { [T in CommandError['type']]?: string | null };
@@ -23,6 +24,13 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   alreadyInLibrary: () => 'This scan is already in the library',
   notLoaded: () => OFFLINE.edit,
   shellCommand: (e) => `${e.command} isn’t available here`,
+  badValue: (e) => `${CONTROLS[e.control].label} doesn’t take that value`,
+  wrongScope: (e) => `${CONTROLS[e.control].label} is set ${SCOPES[e.scope]}`,
+  inactiveControl: (e) => `${CONTROLS[e.control].label} only applies to B&W rolls`,
+  notRendered: () => 'Wait for the frame to render, then lock its levels',
+  notOnRebate: (e) => `That’s the ${SURFACES[e.on].toLowerCase()}: sample the unexposed film edge`,
+  nothingCopied: () => 'Copy a frame’s settings first (Ctrl C)',
+  noCapture: () => 'Wait for the frame to render',
 };
 
 /** The message for `error`: from `overrides` when it has one (`null` says nothing), else the default. */

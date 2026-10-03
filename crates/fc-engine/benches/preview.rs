@@ -31,7 +31,7 @@ fn look(base: Option<[f32; 3]>) -> VariantLook {
     VariantLook {
         film_type: FilmType::C41,
         bw_source: Default::default(),
-        base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base },
+        base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base, frame: None },
         levels: LevelsSettings { roll: Some(Levels { lo: [0.1; 3], hi: [1.4; 3] }), ..Default::default() },
     }
 }

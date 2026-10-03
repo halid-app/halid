@@ -18,10 +18,11 @@ use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
-use fc_core::geometry::{Corners, FrameLayout, ScanOptics};
+use fc_core::geometry::{Corners, Crop, FrameLayout, ScanOptics};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
+use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope};
 use crate::query::{LibraryQuery, LibraryView};
 
 #[cfg(feature = "ts")]
@@ -89,6 +90,25 @@ pub enum Command {
     CloseScan,
     /// A Lab-mode action on a frame of the open scan (§5.3).
     ApplyAction { frame: FrameId, action: Action },
+    /// Keep a frame's settings to paste (FR-ROLL-01), for the session.
+    CopySettings { frame: FrameId },
+    /// Paste the kept settings onto frames of the open variant (FR-ROLL-02):
+    /// the groups given, or the last ones (every group at first). The crop
+    /// and the corners are never pasted. One change, undone on all of them.
+    Paste {
+        frames: Vec<FrameId>,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups: Option<Vec<PasteGroup>>,
+    },
+    /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
+    /// final view. Handled by the shell, which samples it and reports
+    /// [`Fact::NeutralSampled`]; the reply is the core's to that.
+    PickNeutral { frame: FrameId, region: Crop },
+    /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
+    /// normalised. Handled by the shell, which samples it and reports
+    /// [`Fact::BaseSampled`]; the reply is the core's to that.
+    SampleBase { frame: FrameId, region: Crop },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
@@ -138,6 +158,28 @@ pub enum Fact {
     /// The core writes them into the frame in every variant, except over
     /// corners placed by hand.
     FrameDetected { scan: ScanId, frame: FrameId, corners: Option<Corners> },
+    /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
+    /// channel with the frame's levels and no Lab steps, and each channel's
+    /// levels span (`hi − lo`).
+    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], span: [f32; 3] },
+    /// The base eyedropper's sample of a region (FR-CONV-03): its base, and
+    /// what it lies on.
+    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, base: [f32; 3], on: Surface },
+}
+
+/// What a region of a capture lies on (§9.3's samplers, FR-GEO-05).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Surface {
+    /// The unexposed film around the frame: the film base.
+    Rebate,
+    /// The frame's picture.
+    Image,
+    /// A sprocket hole, or other light.
+    Hole,
+    /// The film holder.
+    Holder,
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -155,6 +197,9 @@ pub struct RenderStats {
     pub clip_high: f32,
     /// Mean tone relative to middle grey, in EV.
     pub ev: f32,
+    /// The levels the render used (stage 7), which locking a frame's
+    /// levels takes (FR-LVL-03). None for the negative view.
+    pub levels: Option<Levels>,
 }
 
 /// One input to the core: a command, or a fact from the shell.
@@ -166,9 +211,10 @@ pub enum Input {
     Fact(Fact),
 }
 
-/// A Lab-mode action (§5.3). The step sizes and the ×4 multiplier come from
-/// the preferences; the UI never computes a correction itself (§9.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// An action on a frame of the open scan (§5.3, §9.3). The step sizes and
+/// the ×4 multiplier come from the preferences; the UI never computes a
+/// correction itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Action {
@@ -189,6 +235,21 @@ pub enum Action {
     /// The frame's steps on every other frame that isn't accepted or skipped
     /// (FR-LAB-09).
     ApplyToRemaining,
+    /// A setting changed with its control (the registry, [`crate::controls`]):
+    /// set, nudged or reset. A variant's setting changes the variant, every
+    /// frame's; a preference is `set_preferences`'.
+    Control { control: Control, op: Op },
+    /// `Ctrl+⌫`: every correction off but the geometry: the Lab steps, the
+    /// levels back to auto, the fine-tune gone.
+    ResetCorrections,
+    /// The crop, normalised in the frame view (`view=frame`, §9.4), kept at
+    /// the format's aspect inside the picture (FR-GEO-02).
+    SetCrop { crop: Crop },
+    /// The largest crop again.
+    ResetCrop,
+    /// The frame's corners placed by hand, TL, TR, BR, BL, normalised in
+    /// the capture view (FR-GEO-01, FR-LENS-04).
+    PlaceCorners { corners: [[f32; 2]; 4] },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -329,7 +390,9 @@ pub enum Reply {
     Done,
     /// What the app knows about film and files: the formats, the stock
     /// catalog, and the RAW file types it imports (FR-IMP-02).
-    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String> },
+    /// The formats, the stocks, the RAW extensions, and every control the
+    /// UI builds (the settings registry).
+    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String>, controls: Vec<ControlSpec> },
     RollName {
         name: String,
         /// Its order among the rolls shot that day, when there are others.
@@ -412,6 +475,30 @@ pub enum CommandError {
     /// A command the shell handles, sent to the core.
     #[error("the shell handles {command}")]
     ShellCommand { command: String },
+    /// A value a control doesn't take: out of its choices, or of the wrong
+    /// kind.
+    #[error("{control:?} doesn't take that value")]
+    BadValue { control: Control },
+    /// A control another scope's command changes (preferences go through
+    /// `set_preferences`).
+    #[error("{control:?} is a {scope:?} setting")]
+    WrongScope { control: Control, scope: Scope },
+    /// A control that does nothing here: the B&W source on C-41.
+    #[error("{control:?} does nothing here")]
+    InactiveControl { control: Control },
+    /// Locking levels takes those of the frame's last render, and it hasn't
+    /// rendered yet.
+    #[error("the frame hasn't rendered yet")]
+    NotRendered,
+    /// The base eyedropper's region isn't on the rebate (FR-CONV-03).
+    #[error("the region is on the {on:?}, not the rebate")]
+    NotOnRebate { on: Surface },
+    /// No settings were copied to paste.
+    #[error("nothing is copied")]
+    NothingCopied,
+    /// A frame whose capture's size isn't known yet: it hasn't rendered.
+    #[error("the frame's capture hasn't rendered yet")]
+    NoCapture,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
