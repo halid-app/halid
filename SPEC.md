@@ -494,7 +494,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Go to the library | `Ctrl+L` | All |
 | Leave a text field, close a picker or overlay, or cancel a mode; otherwise go back to the previous page | `Esc` | All |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
-| Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Review, Edit |
+| Copy / paste settings (the clipboard's keys: the native menu's Copy and Paste on macOS; text fields keep theirs) | `Ctrl+C` / `Ctrl+V` | Review, Edit |
 | Paste settings, choosing what (`1`–`3` toggle the groups) | `Ctrl+Shift+V` | Review, Edit |
 | Shortcut overlay | `?` | All |
 
@@ -688,6 +688,7 @@ film-converter/
   - `preferences`: the user's preferences, at start-up and when they change
   - `preview_mode`: where previews render (the GPU or the CPU), whether that fell back, and what the GPU's self-test found: at start-up and when it changes
   - `variant_updated`: the open variant's own settings
+  - `clipboard`: what "Copy" kept (the frame, its settings, and its steps as the user reads them) and the groups a plain paste takes: when a frame is copied, and when a paste chooses other groups (FR-ROLL-01, -02)
   - `import_progress { scan_id, total, read, detected, rendered, failed, check }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage, and the import is done when every frame is rendered.
   - `frame_rendered`, `roll_stats_updated`, `export_progress`
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved

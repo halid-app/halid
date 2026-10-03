@@ -2,6 +2,7 @@
 // (a `CommandError`); the words are the UI's.
 import type { CommandError } from '../backend/contract.gen';
 import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
+import { clipboardLabel } from '../keys/clipboardKeys';
 import { baseName } from '../lib/paths';
 
 export type Messages = { [T in CommandError['type']]?: string | null };
@@ -30,7 +31,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   inactiveControl: (e) => `${CONTROLS[e.control].label} only applies to B&W rolls`,
   notRendered: () => 'Wait for the frame to render, then lock its levels',
   notOnRebate: (e) => `That’s the ${SURFACES[e.on].toLowerCase()}: sample the unexposed film edge`,
-  nothingCopied: () => 'Copy a frame’s settings first (Ctrl C)',
+  nothingCopied: () => `Nothing copied yet — ${clipboardLabel('copy')} copies the active frame’s settings`,
   noCapture: () => 'Wait for the frame to render',
   notThisScan: () => 'That folder holds a different scan',
   noSavedState: () =>

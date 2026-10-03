@@ -9,6 +9,7 @@ import type {
   CatalogStock,
   Control,
   ControlSpec,
+  Copied,
   ControlValue,
   Event,
   FlatCheck,
@@ -78,6 +79,8 @@ export interface DataState {
   open: OpenScan | null;
   /** The open scan's frames. */
   frames: Record<FrameId, FrameView>;
+  /** What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01, -02). */
+  clipboard: Copied | null;
   catalog: Catalog;
 }
 
@@ -98,6 +101,7 @@ export const emptyData = (): DataState => ({
   view: null,
   open: null,
   frames: {},
+  clipboard: null,
   catalog: { formats: [], stocks: [], rawExtensions: [], controls: [] },
 });
 
@@ -176,6 +180,8 @@ function apply(s: DataState, e: Event): DataState {
     // Not data: the session tells the user (store/session.ts).
     case 'saveFailed':
       return s;
+    case 'clipboard':
+      return { ...s, clipboard: e.copied };
     case 'previewMode':
       return { ...s, preview: e.mode };
     case 'frameRendered': {

@@ -154,7 +154,8 @@ pub struct Core {
     detections: HashMap<(ScanId, FrameId), Option<Corners>>,
     /// The settings copied to paste (FR-ROLL-01), and the groups the last
     /// paste chose.
-    clipboard: Option<FrameEdit>,
+    /// The frame "Copy" kept, its number, and its settings then (FR-ROLL-01).
+    clipboard: Option<(FrameId, u32, FrameEdit)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
@@ -441,7 +442,10 @@ impl Core {
             Command::CopySettings { frame } => {
                 let (_, variant, docs) = self.open_docs()?;
                 let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
-                self.clipboard = Some(v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone());
+                let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
+                let index = docs.file.scan.frames.iter().find(|f| f.id == frame).map_or(0, |f| f.index);
+                self.clipboard = Some((frame, index, edit));
+                tx.events.extend(self.clipboard_event());
                 Ok(Reply::Done)
             }
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
@@ -479,6 +483,21 @@ impl Core {
         if let Some(snapshot) = self.scan_snapshot() {
             tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
         }
+        tx.events.extend(self.clipboard_event());
+    }
+
+    /// What "Copy" kept, as the UI shows it.
+    fn clipboard_event(&self) -> Option<Event> {
+        let (frame, index, edit) = self.clipboard.as_ref()?;
+        Some(Event::Clipboard {
+            copied: Box::new(Copied {
+                frame: frame.clone(),
+                index: *index,
+                edit: edit.clone(),
+                steps: self.prefs.steps.read(edit.lab),
+                groups: self.paste_groups.clone(),
+            }),
+        })
     }
 
     fn update_roll_meta(&mut self, roll: &RollId, patch: RollPatch, tx: &mut Tx) -> Result<Reply> {
@@ -943,7 +962,7 @@ impl Core {
     /// The copied settings pasted onto frames of the open variant
     /// (FR-ROLL-02), in the groups given or the last ones.
     fn paste(&mut self, frames: &[FrameId], groups: Option<Vec<PasteGroup>>, tx: &mut Tx) -> Result<Reply> {
-        let from = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
+        let (_, _, from) = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
         let (scan, variant, docs) = self.open_docs()?;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
@@ -960,7 +979,10 @@ impl Core {
         }
         let record = frames.first().map_or(Record::Not, |id| Record::From((id.clone(), v.frame(id).expect("found above").clone())));
         let (scan, variant) = (scan.clone(), variant.clone());
-        self.paste_groups = groups;
+        if self.paste_groups != groups {
+            self.paste_groups = groups;
+            tx.events.extend(self.clipboard_event());
+        }
         let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
     }

@@ -1055,10 +1055,15 @@ fn copy_and_paste_by_group() {
     assert_eq!(err(&command(&mut core, Command::Paste { frames: vec![FrameId::for_index(2)], groups: None })), &CommandError::NothingCopied);
     ok(act(&mut core, 1, step(LabControl::Y, true)));
     ok(act(&mut core, 1, control(Control::Straighten, nudge(true))));
-    ok(command(&mut core, Command::CopySettings { frame: FrameId::for_index(1) }));
+    let copied = |out: &Output| {
+        out.batch.events.iter().find_map(|e| if let Event::Clipboard { copied } = e { Some((copied.index, copied.steps.y, copied.groups.clone())) } else { None })
+    };
+    let out = ok(command(&mut core, Command::CopySettings { frame: FrameId::for_index(1) }));
+    assert_eq!(copied(&out), Some((1, 1, PasteGroup::ALL.to_vec())), "what the paste dialog shows");
     let two_three = vec![FrameId::for_index(2), FrameId::for_index(3)];
     let out = ok(command(&mut core, Command::Paste { frames: two_three.clone(), groups: Some(vec![PasteGroup::Lab]) }));
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 2 }));
+    assert_eq!(copied(&out), Some((1, 1, vec![PasteGroup::Lab])), "the groups a plain paste takes now");
     let f = frames(&mut core);
     assert_eq!((f[1].lab.y, f[1].geometry.straighten), (1, 0.0), "the Lab steps only");
     // The next paste takes the last choice of groups; undo takes it back from both.
