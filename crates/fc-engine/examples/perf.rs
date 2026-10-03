@@ -134,7 +134,7 @@ fn main() {
         send(Command::ApplyAction { frame: FrameId::for_index(f), action: Action::Step { control: LabControl::D, direction, coarse: true } });
     }
     let crop = |i: usize| fc_core::geometry::Crop { x: 0.05 + 0.002 * (i % 2) as f32, y: 0.05, w: 0.8, h: 0.8 };
-    let kinds: [(&str, &dyn Fn(usize) -> Vec<Command>); 6] = [
+    let kinds: [(&str, Change); 6] = [
         ("level lock", &|_| vec![control(Control::Levels, true)]),
         ("fine-tune", &|i| vec![control(Control::BlackR, i % 2 == 0)]),
         ("crop commit", &|i| vec![act(Action::SetCrop { crop: crop(i) })]),
@@ -173,6 +173,9 @@ fn main() {
 
 /// Every event so far, with when it came.
 type Seen = Vec<(Instant, Event)>;
+
+/// A kind of change in Edit: the commands for its `i`th time, the last one the change.
+type Change<'a> = &'a dyn Fn(usize) -> Vec<Command>;
 
 /// `n` copies of one RAW file, named as a camera names them.
 fn roll(raw: &Path, dir: &Path, n: u32) -> PathBuf {
