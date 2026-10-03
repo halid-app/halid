@@ -282,8 +282,12 @@ export type FrameId = string;
  */
 export type FrameLayout = { 
 /**
- * The capture view (the RAW as captured): the frame's corners, TL, TR,
- * BR, BL.
+ * The capture view (the RAW as captured): its size in full-resolution
+ * pixels.
+ */
+captureSize: [number, number], 
+/**
+ * The frame's corners in the capture view, TL, TR, BR, BL.
  */
 corners: [[number, number], [number, number], [number, number], [number, number]], 
 /**
@@ -588,6 +592,12 @@ ev: number,
  * levels takes (FR-LVL-03). None for the negative view.
  */
 levels: Levels | null, 
+/**
+ * Where the render put black and white: the levels in use with the
+ * fine-tune on top, which Edit's levels view marks. None for the
+ * negative view.
+ */
+points: Levels | null, 
 /**
  * A histogram per channel of the frame's uncorrected density, 0 to
  * 2.2 D in equal bins: what Edit's levels view draws its points on.

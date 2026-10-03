@@ -541,7 +541,14 @@ impl Resolved {
         });
         let crop = Self::bounds(Self::corners_of(self.crop()).map(|p| self.orient(p)));
         let [cw, ch] = turn([self.crop[2], self.crop[3]]);
-        FrameLayout { corners, frame_size: turn(self.frame).map(|v| v as f32), crop, picture, output_size: [cw as f32, ch as f32] }
+        FrameLayout {
+            capture_size: self.capture.map(|v| v as f32),
+            corners,
+            frame_size: turn(self.frame).map(|v| v as f32),
+            crop,
+            picture,
+            output_size: [cw as f32, ch as f32],
+        }
     }
 
     /// A crop drawn in the frame view, as stored: un-turned and clamped.
@@ -576,8 +583,10 @@ impl Resolved {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FrameLayout {
-    /// The capture view (the RAW as captured): the frame's corners, TL, TR,
-    /// BR, BL.
+    /// The capture view (the RAW as captured): its size in full-resolution
+    /// pixels.
+    pub capture_size: [f32; 2],
+    /// The frame's corners in the capture view, TL, TR, BR, BL.
     pub corners: [[f32; 2]; 4],
     /// The frame view (the straightened frame, uncropped, turned and
     /// flipped as the output is): its size in full-resolution pixels.
