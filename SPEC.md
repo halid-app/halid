@@ -1051,6 +1051,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (`h` `l` on the selected roll, a sideways swipe or Shift and the wheel on any), and rolls stack vertically.
 
 - **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit. Clear comes first, after FILTER: greyed out with no filters, otherwise with their count in the accent ("Clear 2"); it clears the search too.
+- **Offline rolls** (FR-LIB-11) show their cached thumbnails, and "Locate…" (on the row, and on the roll page's banner) opens the system's folder picker at where the roll was last seen. Then: a toast when it's back; **RELINKED**, listing the other offline scans found where they moved with it; **NOT THIS SCAN**, with the scan expected and what the folder holds, "Import as a new scan instead" and "Choose another folder… ↵"; or a toast when its RAW files got its saved state.
 - **At scale** (NFR-PERF-08): both views draw only the rolls near the screen, placed by one layout of the whole list, so keys move to any roll and scroll it into view. Thumbnails come from the cache, by look; a frame's embedded preview is fetched only where there is no thumbnail yet; and rolls that come into view while the list is flung past draw plain frames until it settles.
 
 ```

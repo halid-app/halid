@@ -4,6 +4,7 @@
 import type {
   Doc,
   FolderListing,
+  FoundFolder,
   Preferences,
   RollEntry,
   ScanFile,
@@ -31,6 +32,8 @@ export class MockDisk {
   private folders = new Map<string, ScanFolder>();
   /** Folders of RAW files that haven't been imported. */
   private samples = new Map<string, { listing: FolderListing; pixels: PixelKeys }>();
+  /** Copies of scans' RAW files without their saved state. */
+  private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
 
   constructor(seed: Seed) {
@@ -58,6 +61,36 @@ export class MockDisk {
   connect(path: string) {
     const d = this.drive(path);
     if (d) this.disconnected.delete(d);
+  }
+
+  /** The drive holding `path`, plugged in under another name: its folders move to `to`. */
+  renameDrive(path: string, to: string) {
+    const d = this.drive(path);
+    if (!d) return;
+    this.disconnected.delete(d);
+    for (const [p, f] of [...this.folders]) {
+      if (!p.startsWith(`${d}/`)) continue;
+      this.folders.delete(p);
+      this.folders.set(`${to}${p.slice(d.length)}`, f);
+    }
+  }
+
+  /** A copy of the folder at `from`'s RAW files, without its saved state, at `to`. */
+  copyRawFiles(from: string, to: string) {
+    const files = this.folders.get(from)?.file.scan.frames.map((x) => x.file);
+    if (files) this.rawOnly.set(to, files);
+  }
+
+  /** A folder as the shell reads it for a relink: its RAW files and its saved state. */
+  found(path: string): FoundFolder {
+    const f = this.read(path);
+    const files = f ? f.file.scan.frames.map((x) => x.file) : (this.rawOnly.get(path) ?? []);
+    return { path, files, existing: f ? { file: f.file, variants: [...f.variants.values()] } : null };
+  }
+
+  /** Whether there's a folder at `path` now. */
+  exists(path: string) {
+    return !!this.read(path) || this.rawOnly.has(path);
   }
 
   /** A scan folder's documents, whether or not its drive is connected (as cached). */
@@ -96,7 +129,8 @@ export class MockDisk {
         this.preferences = doc.file.preferences;
         break;
       case 'scan': {
-        const known = this.folders.get(doc.folder);
+        this.rawOnly.delete(doc.folder);
+        const known = this.folders.get(doc.folder) ?? this.copied(doc.file.scan.id);
         const pixels = known?.pixels ?? this.samples.get(doc.folder)?.pixels ?? { photo: '', pixels: '' };
         this.folders.set(doc.folder, { file: doc.file, variants: known?.variants ?? new Map(), pixels });
         break;
@@ -105,6 +139,12 @@ export class MockDisk {
         this.folders.get(doc.folder)?.variants.set(doc.variant.variant.id, doc.variant);
         break;
     }
+  }
+
+  /** The scan's folder anywhere: its pixels, for a copy of its RAW files that gets its state. */
+  private copied(scan: ScanId): ScanFolder | undefined {
+    const f = [...this.folders.values()].find((x) => x.file.scan.id === scan);
+    return f && { ...f, variants: new Map() };
   }
 
   deleteVariant(folder: string, variant: string) {

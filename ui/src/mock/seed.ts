@@ -280,6 +280,30 @@ const ROLLS: RollSpec[] = [
       },
     ],
   },
+  {
+    // On the same drive as Tri-X: "Locate…" finds it too once the drive is.
+    id: 'gd',
+    name: 'Gold 200 · May 2026',
+    stock: { ...stock('kodak-gold-200', 'Kodak Gold 200', 'c41'), iso: 200 },
+    film: 'c41',
+    format: '35mm',
+    shot: { start: '2026-05-14', end: '2026-05-16' },
+    camera: 'Nikon FM2',
+    lens: 'Nikkor 50mm f/1.8',
+    notes: '',
+    pick: ['gd-1', 'default'],
+    scans: [
+      {
+        id: 'gd-1',
+        path: '/Volumes/ARCHIVE-02/2026/gold-may',
+        date: '2026-05-20',
+        setup: 'led',
+        frames: 36,
+        pixels: keys('gd'),
+        variants: [{ id: 'default', name: 'default', accepted: [0, 36], activeFrame: 1 }],
+      },
+    ],
+  },
 ];
 
 /** CineStill, as the prototype left it: 1–15 accepted but 3 skipped, 16 corrected D+2 M−1. */

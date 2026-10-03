@@ -1,5 +1,7 @@
+import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
 import { exportSummary } from '../../domain/exportSummary';
+import { briefText, foundText, scanName } from '../../domain/relink';
 import { variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
 import { keyLabel } from '../../keys/describe';
@@ -281,6 +283,119 @@ export function RemoveDialog() {
           Remove from library
         </Button>
       </DialogActions>
+    </DialogShell>
+  );
+}
+
+/** The scans' names, "Roll · Scan N", as the library has them now. */
+function useScanNames() {
+  const rolls = useData((d) => d.rolls);
+  const setups = useData((d) => d.setups);
+  const flats = useData((d) => d.flats);
+  return (scan: ScanId) => scanName(Object.values(rolls), scan, setups, flats);
+}
+
+/** "Locate…" found the scan, and other offline scans where they moved with it (FR-LIB-11). */
+export function RelinkNoticeDialog() {
+  const open = useApp((s) => s.overlay === 'relinkNotice');
+  const relink = useApp((s) => s.relink);
+  const rolls = useData((d) => d.rolls);
+  const named = useScanNames();
+  const close = () => runCommand('dialog.close');
+  const pathOf = (scan: ScanId) =>
+    Object.values(rolls)
+      .flatMap((r) => r.scans)
+      .find((s) => s.id === scan)?.path;
+  return (
+    <DialogShell
+      open={open && !!relink}
+      onClose={close}
+      title="Relinked"
+      focusId={IDS.dialogPrimary.relinkNotice}
+      className={`w-[520px] ${confirmPanel}`}
+    >
+      <div data-component="RelinkNotice" className="flex flex-col gap-3">
+        <span className="flex items-center gap-2.5">
+          <Badge tone="bright" size="md">
+            RELINKED
+          </Badge>
+          <span className="text-[16px] font-semibold">{relink && rolls[relink.roll]?.name} is back online</span>
+        </span>
+        <span className="leading-[1.55] text-fg-secondary">{foundText(relink?.others.length ?? 0)}</span>
+        <div className="flex flex-col gap-1.5 rounded-control border border-line-card px-3 py-2.5">
+          {relink?.others.map((scan) => (
+            <div key={scan} className="flex flex-col gap-0.5">
+              <span className="text-[13px]">{named(scan)}</span>
+              <span className="font-mono text-[11.5px] text-fg-tertiary">{pathOf(scan)}</span>
+            </div>
+          ))}
+        </div>
+        <DialogActions>
+          <Button
+            id={IDS.dialogPrimary.relinkNotice}
+            variant="primary"
+            size="lg"
+            className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+            onClick={close}
+          >
+            OK {keyLabel('relink.ok')}
+          </Button>
+        </DialogActions>
+      </div>
+    </DialogShell>
+  );
+}
+
+/** "Locate…" chose a folder that isn't this scan's: what was expected, and what it holds. */
+export function RelinkErrorDialog() {
+  const open = useApp((s) => s.overlay === 'relinkError');
+  const relink = useApp((s) => s.relink);
+  const named = useScanNames();
+  const close = () => runCommand('dialog.close');
+  const refused = relink?.refused;
+  return (
+    <DialogShell
+      open={open && !!refused}
+      onClose={close}
+      title="Not this scan"
+      focusId={IDS.dialogPrimary.relinkError}
+      className={`w-[560px] ${confirmPanel}`}
+    >
+      <div data-component="RelinkError" className="flex flex-col gap-3">
+        <span className="flex items-center gap-2.5">
+          <Badge tone="fallback" size="md">
+            NOT THIS SCAN
+          </Badge>
+          <span className="text-[16px] font-semibold">This folder holds a different scan</span>
+        </span>
+        {refused && (
+          <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] leading-normal">
+            <span className="text-fg-tertiary">Expected</span>
+            <span>{briefText(refused.expected, named)}</span>
+            <span className="text-fg-tertiary">Found</span>
+            <span>{briefText(refused.found, named)}</span>
+            <span className="text-fg-tertiary">Folder</span>
+            <span className="font-mono text-fg-secondary">{relink.path}</span>
+          </div>
+        )}
+        <DialogActions className="pt-1">
+          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+            Cancel {keyLabel('dialog.close')}
+          </Button>
+          <Button size="lg" className="text-[12.5px]" onClick={() => runCommand('relink.importInstead')}>
+            Import as a new scan instead
+          </Button>
+          <Button
+            id={IDS.dialogPrimary.relinkError}
+            variant="primary"
+            size="lg"
+            className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+            onClick={() => runCommand('relink.another')}
+          >
+            Choose another folder… {keyLabel('relink.another')}
+          </Button>
+        </DialogActions>
+      </div>
     </DialogShell>
   );
 }

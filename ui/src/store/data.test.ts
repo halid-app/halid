@@ -6,9 +6,9 @@ const d = () => useData.getState();
 
 describe('the data store', () => {
   it('holds what the snapshot sent: every roll, the offline scans and the query result', () => {
-    expect(d().order).toEqual(['cs', 'pt', 'hp', 'hp2', 'tx']);
-    expect(Object.keys(d().offline)).toEqual(['tx-1']);
-    expect(d().view?.rolls).toEqual(['cs', 'pt', 'hp2', 'hp', 'tx']);
+    expect(d().order).toEqual(['cs', 'pt', 'hp', 'hp2', 'tx', 'gd']);
+    expect(Object.keys(d().offline).sort()).toEqual(['gd-1', 'tx-1']);
+    expect(d().view?.rolls).toEqual(['cs', 'pt', 'hp2', 'hp', 'tx', 'gd']);
     expect(d().catalog.stocks.length).toBeGreaterThan(30);
   });
 
@@ -35,7 +35,7 @@ describe('the data store', () => {
     });
     stop();
     expect(changes).toBe(1);
-    expect(d().offline).toEqual({});
+    expect(d().offline).toEqual({ 'gd-1': true });
     expect(d().order).not.toContain('hp');
   });
 

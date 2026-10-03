@@ -35,7 +35,7 @@ import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } fro
 import { exportCount } from '../domain/exportSummary';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
-import { driveOf, isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
 import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
@@ -49,6 +49,7 @@ import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
 import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
+import { relinkActions, type RelinkActions, type RelinkState } from './relink';
 import { setupActions, type SetupActions, type SetupState } from './setups';
 import { zoomActions, type ZoomActions } from './zoom';
 
@@ -61,6 +62,8 @@ export type Overlay =
   | 'prefs'
   | 'setups'
   | 'confirmSetup'
+  | 'relinkNotice'
+  | 'relinkError'
   | null;
 export type DateTarget = 'roll' | 'imp';
 export type DateField = 'from' | 'to';
@@ -122,7 +125,7 @@ export interface ImportState {
   imported: { roll: RollId; scan: ScanId } | null;
 }
 
-export interface AppState extends SetupState {
+export interface AppState extends SetupState, RelinkState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
   from: Screen;
@@ -176,7 +179,7 @@ export interface AppState extends SetupState {
   toastMsg: string | null;
 }
 
-export interface Actions extends ModeActions, ZoomActions, SetupActions {
+export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkActions {
   toast(msg: string): void;
 
   // navigation
@@ -237,7 +240,6 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions {
   clearFilters(): void;
   openSleeve(id: RollId, i?: number): void;
   closeSleeve(): void;
-  locate(id: RollId): Promise<void>;
   libraryUndo(): Promise<void>;
   libraryRedo(): Promise<void>;
 
@@ -475,6 +477,7 @@ export const initialState = (): AppState => ({
   zoom: 'fit',
   centre: [0.5, 0.5],
   setupLib: null,
+  relink: null,
   pendingSetup: null,
   rowSel: null,
   rollVariant: null,
@@ -857,6 +860,16 @@ export const useApp = create<Store>()((set, get) => {
       },
     }),
 
+    ...relinkActions({
+      state: () => get(),
+      set: (p) => set(p),
+      toast: (msg) => get().toast(msg),
+      importInto(roll, path) {
+        get().goImport('existing', roll);
+        void readFolder(path);
+      },
+    }),
+
     // ---- Edit's modes ----------------------------------------------------------
 
     ...modeActions({
@@ -900,16 +913,6 @@ export const useApp = create<Store>()((set, get) => {
     },
     closeSleeve() {
       set({ sleeveOpen: null });
-    },
-    async locate(id) {
-      const r = data().rolls[id];
-      if (!r) return;
-      const missing = r.scans.filter((s) => data().offline[s.id]);
-      for (const s of missing) await send({ type: 'checkScan', scan: s.id });
-      const drives = [...new Set(missing.map((s) => driveOf(s.path)))].join(', ');
-      const roll = data().rolls[id];
-      if (roll && !isOffline(roll, data().offline)) get().toast(`Found ${drives} — roll is online`);
-      else get().toast(`${drives} is still not connected`);
     },
     async libraryUndo() {
       const reply = await send({ type: 'libraryUndo' });

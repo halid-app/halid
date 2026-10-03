@@ -58,6 +58,10 @@ export const rollCommands = defineCommands({
     },
   },
   'roll.locate': { title: 'Locate drive…', run: (a: { id: RollId }) => void s().locate(a.id) },
+  // FR-LIB-11: what "Locate…" found.
+  'relink.ok': { title: 'OK', run: () => s().setOverlay(null) },
+  'relink.another': { title: 'Choose another folder…', run: () => void s().locateAgain() },
+  'relink.importInstead': { title: 'Import as a new scan instead', run: () => s().importInstead() },
 
   'import.next': { title: 'Continue', run: () => void s().impNext() },
   'import.back': {
