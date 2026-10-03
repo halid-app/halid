@@ -201,7 +201,7 @@ fn a_strip_accept_undoes_as_one() {
 }
 
 fn control(control: Control, op: Op) -> Action {
-    Action::Control { control, op }
+    Action::Control { control, op, drag: false }
 }
 
 fn nudge(up: bool) -> Op {
@@ -868,6 +868,26 @@ fn a_variants_setting_renders_every_frame_and_keeps_their_states() {
     // Any frame undoes it: it touched them all.
     ok(command(&mut core, Command::Undo { frame: FrameId::for_index(3) }));
     assert!((variant_view(&mut core).levels.clip_high - 0.001).abs() < 1e-7);
+}
+
+#[test]
+fn a_drag_is_one_step_to_undo() {
+    let mut core = opened(2);
+    let set = |x: f32| Op::Set { value: ControlValue::Number(x) };
+    let drag = |control: Control, op: Op| Action::Control { control, op, drag: true };
+    // A frame's black point dragged: its first step, then the rest.
+    ok(act(&mut core, 1, control(Control::BlackR, set(0.02))));
+    for x in [0.04, 0.06, 0.08] {
+        ok(act(&mut core, 1, drag(Control::BlackR, set(x))));
+    }
+    assert!((frames(&mut core)[0].fine_tune.black[0] - 0.08).abs() < 1e-6);
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].fine_tune.black, [0.0; 3], "the whole drag undone");
+    // The variant's clip point dragged.
+    ok(act(&mut core, 1, control(Control::ClipLow, set(0.5))));
+    ok(act(&mut core, 2, drag(Control::ClipLow, set(1.0))));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert!((variant_view(&mut core).levels.clip_low - 0.001).abs() < 1e-7);
 }
 
 #[test]
