@@ -22,6 +22,13 @@ pub struct Levels {
     pub hi: [f32; 3],
 }
 
+impl Levels {
+    /// The plain inversion's (FR-VIEW-01, before · uncorrected): black at
+    /// the film base and the same density range in every channel, so the
+    /// negative's own colour shows.
+    pub const PLAIN: Levels = Levels { lo: [0.0; 3], hi: [1.5; 3] };
+}
+
 /// Clip percentages as fractions (FR-LVL-04: 0.1% each by default).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

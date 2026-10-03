@@ -99,9 +99,9 @@ fn main() {
             .iter()
             .find_map(|(_, e)| if let Event::FramesChanged { frames } = e { frames.first().map(|f| f.rev) } else { None })
             .expect("the step changed the frame");
-        previews.frame(&key, Size::Tile, rev, false, View::Final, Duration::from_secs(5)).expect("its tile");
+        previews.frame(&key, Size::Tile, rev, None, View::Final, Duration::from_secs(5)).expect("its tile");
         tile.push(ms(t.elapsed()));
-        previews.frame(&key, Size::Detail, rev, false, View::Final, Duration::from_secs(5)).expect("its detail");
+        previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(5)).expect("its detail");
         detail.push(ms(t.elapsed()));
     }
     println!("keypress → tile JPEG        p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&tile, 50.0), pct(&tile, 95.0), pct(&tile, 100.0));
@@ -111,7 +111,7 @@ fn main() {
     let t = Instant::now();
     for f in &frames[6..12.min(frames.len())] {
         let k = (scan.clone(), VariantId::first(), f.clone());
-        previews.frame(&k, Size::Tile, 0, false, View::Final, Duration::from_secs(5)).expect("a tile");
+        previews.frame(&k, Size::Tile, 0, None, View::Final, Duration::from_secs(5)).expect("a tile");
     }
     println!("next strip's 6 tiles        {:>8.1} ms", ms(t.elapsed()));
     engine.shutdown();

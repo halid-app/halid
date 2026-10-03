@@ -100,6 +100,16 @@ pub fn decode(path: &Path, flat: Option<&Flat>) -> Result<(LinearFrame, FrameMet
     Ok((d.frame, FrameMeta::of(&d.info)))
 }
 
+/// Stages 1–2 of a RAW file at full resolution, with the export's demosaic
+/// (§9.5): what zoomed views render from (FR-VIEW-03).
+pub fn decode_full(path: &Path, flat: Option<&Flat>) -> Result<LinearFrame, AnalysisError> {
+    let mut d = fc_raw::decode_file(path, &DecodeOptions::full())?;
+    if let Some(flat) = flat {
+        d.frame.apply_flat(&flat.field);
+    }
+    Ok(d.frame)
+}
+
 /// One frame's part in the roll's analysis, all in memory (the CLI's).
 #[derive(Clone, Debug)]
 pub struct FrameAnalysis {

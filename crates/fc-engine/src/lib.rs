@@ -35,6 +35,8 @@ pub use fc_io::StoreError;
 use fc_state::{Batch, Command, Fact, Response};
 pub use files::{Dirs, DIR_VAR};
 pub use previews::{Previews, Size, View};
+/// What the previews' requests name: a before, a region, a clipping mask's end.
+pub use fc_core::{geometry::Crop, model::BeforeShows, render::ClipEnd};
 use shell::Shell;
 
 enum Msg {

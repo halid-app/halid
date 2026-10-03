@@ -150,13 +150,16 @@ pub struct ScanOptics {
 }
 
 /// How much of the straightened frame an image shows (§9.4 views).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Extent {
     /// The crop: what a frame renders as.
     #[default]
     Crop,
     /// The whole straightened frame, uncropped: crop mode's view.
     Frame,
+    /// Part of the crop, as the final view shows it (turned and flipped),
+    /// normalised to it: a zoomed view's region at full resolution.
+    Region(Crop),
 }
 
 /// Everything stage 3 does to one frame.
@@ -569,6 +572,15 @@ impl Resolved {
         r.view_crop()
     }
 
+    /// A region of the final view (normalised to the crop as shown, turned
+    /// and flipped) in the straightened frame, in pixels: x, y, w, h.
+    fn region(&self, view: Crop) -> [f64; 4] {
+        let [x, y, w, h] = self.crop;
+        let r = Self::bounds(Self::corners_of(view).map(|p| self.unorient(p)));
+        let [rx, ry, rw, rh] = [r.x, r.y, r.w, r.h].map(|v| (v as f64).clamp(0.0, 1.0));
+        [x + rx * w, y + ry * h, rw.min(1.0 - rx) * w, rh.min(1.0 - ry) * h]
+    }
+
     /// A crop drawn in the frame view, as stored: un-turned and clamped.
     pub fn crop_from_view(&self, view: Crop) -> Crop {
         self.clamp(Self::bounds(Self::corners_of(view).map(|p| self.unorient(p))))
@@ -581,9 +593,13 @@ impl Resolved {
         let [x, y, w, h] = match extent {
             Extent::Crop => self.crop,
             Extent::Frame => [0.0, 0.0, self.frame[0], self.frame[1]],
+            Extent::Region(view) => self.region(view),
         };
-        let out_w = (w * scale).floor().max(1.0) as usize;
-        let out_h = (h * scale).floor().max(1.0) as usize;
+        // A region is asked for in whole pixels (a 512 px tile) through
+        // normalised coordinates, which round: the nearest size, not one short.
+        let whole = |v: f64| if matches!(extent, Extent::Region(_)) { v.round() } else { v.floor() };
+        let out_w = whole(w * scale).max(1.0) as usize;
+        let out_h = whole(h * scale).max(1.0) as usize;
         // A crop that is only a shift by whole image pixels copies them.
         let exact = (self.lens.is_none() && self.sin == 0.0 && self.cos == 1.0)
             .then(|| self.placement.translation(self.frame))
@@ -651,11 +667,21 @@ impl InverseMap {
 /// Output pixels whose source position falls outside the image, or whose
 /// bilinear footprint touches an excluded pixel, are excluded.
 pub fn apply(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32) -> (RgbImage, Mask) {
+    apply_at(stage, img, excluded, scale, scale)
+}
+
+/// [`apply`] with the output at `out_scale` output pixels per
+/// full-resolution pixel, for an image at `scale` image pixels per
+/// full-resolution pixel.
+pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out_scale: f32) -> (RgbImage, Mask) {
     let capture = [img.width as f64 / scale as f64, img.height as f64 / scale as f64];
     let resolved = stage.geometry.resolve(capture, stage.optics);
-    let map = resolved.inverse_map(scale, stage.extent);
+    let map = resolved.inverse_map(out_scale, stage.extent);
     let (w, h) = (map.out_w, map.out_h);
-    let (out, mask) = if let Some((ox, oy)) = map.exact.filter(|&(ox, oy)| ox < img.width && oy < img.height) {
+    // Output to image pixels, when the two scales differ.
+    let to_image = scale as f64 / out_scale as f64;
+    let exact = map.exact.filter(|_| scale == out_scale);
+    let (out, mask) = if let Some((ox, oy)) = exact.filter(|&(ox, oy)| ox < img.width && oy < img.height) {
         let w = w.min(img.width - ox);
         let h = h.min(img.height - oy);
         let mut data = Vec::with_capacity(w * h);
@@ -674,7 +700,7 @@ pub fn apply(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32) -> (Rg
                 let mut mrow = Vec::with_capacity(w);
                 for x in 0..w {
                     let [sx, sy] = map.source_of(x, y);
-                    let (p, m) = sample_bilinear(img, excluded, sx, sy);
+                    let (p, m) = sample_bilinear(img, excluded, sx * to_image, sy * to_image);
                     row.push(p);
                     mrow.push(m);
                 }
@@ -1125,6 +1151,40 @@ mod tests {
                 let default = Geometry { crop: None, ..g.clone() }.resolve([3200.0, 2200.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
                 assert_eq!(r.fit_view_crop(None), default.layout(None).crop);
             }
+        }
+    }
+
+    #[test]
+    fn a_region_is_that_part_of_the_final_view_at_every_turn_and_flip() {
+        let (w, h) = (64usize, 48usize);
+        let img = RgbImage::from_vec(w, h, (0..w * h).map(|i| [(i % w) as f32, (i / w) as f32, 0.0]).collect());
+        let excluded = Mask::from_vec(w, h, vec![false; w * h]);
+        let view = Crop { x: 0.5, y: 0.25, w: 0.5, h: 0.5 };
+        for rotate90 in 0..4 {
+            for flip in [false, true] {
+                let g = Geometry { rotate90, flip, ..Default::default() };
+                let (whole, _) = apply(&Stage3::cropped(&g, NONE), &img, &excluded, 1.0);
+                let (part, _) = apply(&Stage3 { geometry: &g, optics: NONE, extent: Extent::Region(view) }, &img, &excluded, 1.0);
+                let (x0, y0) = ((view.x * whole.width as f32) as usize, (view.y * whole.height as f32) as usize);
+                assert_eq!((part.width, part.height), (whole.width / 2, whole.height / 2), "rot {rotate90} flip {flip}");
+                for y in 0..part.height {
+                    for x in 0..part.width {
+                        assert_eq!(part.data[y * part.width + x], whole.data[(y0 + y) * whole.width + x0 + x], "rot {rotate90} flip {flip} at {x},{y}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_region_asked_for_in_whole_pixels_has_them() {
+        let r = Geometry::default().resolve([6000.0, 4000.0], NONE);
+        // A 512 px tile of a 3600 × 2400 output, as the UI writes it: five decimals.
+        let tile = |v: f64| format!("{:.5}", v).parse::<f32>().unwrap();
+        for (i, j) in [(0, 0), (3, 2), (6, 4)] {
+            let view = Crop { x: tile(i as f64 * 512.0 / 6000.0), y: tile(j as f64 * 512.0 / 4000.0), w: tile(512.0 / 6000.0), h: tile(512.0 / 4000.0) };
+            let m = r.inverse_map(1.0, Extent::Region(view));
+            assert_eq!((m.out_w, m.out_h), (512, 512), "tile {i},{j}");
         }
     }
 

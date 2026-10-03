@@ -1188,6 +1188,7 @@ dependencies = [
  "fc-io",
  "fc-raw",
  "fc-state",
+ "flate2",
  "rayon",
  "serde",
  "serde_json",
