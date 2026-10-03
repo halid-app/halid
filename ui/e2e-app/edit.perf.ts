@@ -83,6 +83,8 @@ function report(mode: string, name: string, times: number[]) {
 describe('every change in Edit at full detail (NFR-PERF-02)', function () {
   this.timeout(30 * 60_000);
   const N = 20;
+  /** From the import's command to its first screen of converted thumbnails in the library (NFR-PERF-04). */
+  let imported = 0;
 
   before(async () => {
     const meta = {
@@ -96,14 +98,99 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
       notes: '',
     };
     const target = { type: 'newRoll', meta } as ImportTarget;
+    const t = Date.now();
     await dispatch({ type: 'importScan', path: process.env.FC_PERF_ROLL!, target, setup: null, scanDate: null });
     await toLibrary();
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const row = document.querySelector('[data-component="LibraryRollRow"]');
+          const strip = row?.querySelector('[data-strip]')?.getBoundingClientRect();
+          const shown = [...(row?.querySelectorAll('img') ?? [])].filter((im) => {
+            const r = im.getBoundingClientRect();
+            return strip && r.right > strip.left && r.left < strip.right;
+          });
+          return (
+            shown.length > 0 && shown.every((im) => im.src.includes('/thumb/') && im.complete && im.naturalWidth > 0)
+          );
+        }),
+      { interval: 20, timeout: 60_000, timeoutMsg: 'the converted thumbnails never showed' },
+    );
+    imported = Date.now() - t;
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     await press('KeyZ');
     for (let i = 0; i < 6; i++) await press('ArrowRight'); // frame 7
     // Every frame rendered: the roll analysed, nothing else in the queue.
     await browser.pause(15_000);
+  });
+
+  it('meets M1’s targets again: the import, a keypress’s tile, the next strip', async () => {
+    console.log(`import → converted thumbnails on screen: ${imported} ms`);
+    await dispatch({ type: 'setPreference', control: 'previewRendering', op: { type: 'set', value: 'cpu' } });
+    await settle();
+    // NFR-PERF-01: a step to its tile on screen (the CPU's; the GPU draws the detail itself).
+    const tile = (key: string) =>
+      browser.executeAsync((key: string, done: (ms: number) => void) => {
+        const table = document.querySelector('[data-component="LightTable"]')!;
+        const tiles = () => [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=tile'));
+        const before = new Set(tiles().map((im) => im.src));
+        const t = performance.now();
+        const check = () => {
+          if (!tiles().some((im) => !before.has(im.src) && im.complete && im.naturalWidth > 0)) return;
+          observer.disconnect();
+          table.removeEventListener('load', check, true);
+          done(performance.now() - t);
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(table, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+        table.addEventListener('load', check, true);
+        const target = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup'])
+          target.dispatchEvent(
+            new KeyboardEvent(type, { key: key.slice(3).toLowerCase(), code: key, bubbles: true, cancelable: true }),
+          );
+      }, key);
+    await press('Digit1');
+    const tiles: number[] = [];
+    for (let i = 0; i < N; i++) {
+      tiles.push(await tile(i % 2 ? 'KeyS' : 'KeyW'));
+      await settle();
+    }
+    report('cpu', 'step → tile', tiles);
+    // NFR-PERF-03: Review's strip layout, the next strip's frames on screen.
+    await press('KeyZ', 'KeyV');
+    await expect(browser.$('[data-component="ReviewFocus"]')).toBeExisting();
+    await press('KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK');
+    await settle();
+    const strips: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      strips.push(
+        await browser.executeAsync((done: (ms: number) => void) => {
+          const view = document.querySelector('[data-component="ReviewFocus"]')!;
+          const imgs = () => [...view.querySelectorAll('img')];
+          const before = new Set(imgs().map((im) => im.src));
+          const t = performance.now();
+          const check = () => {
+            const now = imgs();
+            if (!now.length || now.some((im) => before.has(im.src) || !im.complete || im.naturalWidth === 0)) return;
+            observer.disconnect();
+            view.removeEventListener('load', check, true);
+            done(performance.now() - t);
+          };
+          const observer = new MutationObserver(check);
+          observer.observe(view, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+          view.addEventListener('load', check, true);
+          const target = document.activeElement ?? document.body;
+          for (const type of ['keydown', 'keyup'])
+            target.dispatchEvent(new KeyboardEvent(type, { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }));
+        }),
+      );
+      await settle();
+    }
+    report('cpu', 'next strip', strips);
+    await press('KeyV', 'KeyV', 'KeyZ'); // back to Edit
+    expect(imported).toBeGreaterThan(0);
   });
 
   for (const mode of ['gpu', 'cpu'] as const) {
