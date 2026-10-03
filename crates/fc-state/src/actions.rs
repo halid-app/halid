@@ -92,6 +92,12 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
             one(controls::apply_frame(control, &op, frame, &rules)?)
         }
         Action::ResetCorrections => one(controls::reset_corrections(frame)),
+        Action::ResetColour => one(with(open(&LabCorrection { c: 0, m: 0, y: 0, ..frame.lab }), LabCorrection { c: 0, m: 0, y: 0, ..frame.lab })),
+        Action::ResetFineTune => {
+            let mut next = frame.clone();
+            (next.fine_tune.black, next.fine_tune.white) = ([0.0; 3], [0.0; 3]);
+            one(if next == *frame { next } else { next.reopen() })
+        }
         Action::SetCrop { crop } => {
             let capture = ctx.capture.ok_or(CommandError::NoCapture)?;
             let resolved = frame.geometry.resolve([capture[0] as f64, capture[1] as f64], ctx.optics);

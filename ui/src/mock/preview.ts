@@ -104,7 +104,17 @@ export function stats(seed: number, cast: LabCorrection, lab: LabCorrection | nu
     return { bins, mean: sw ? si / sw : 32 };
   });
   const mean = data.reduce((t, d) => t + d.mean, 0) / data.length;
-  // The mock's frames are already positives: their levels are the full range.
-  const levels = { lo: [0, 0, 0] as [number, number, number], hi: [1, 1, 1] as [number, number, number] };
-  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8, levels };
+  // The mock's frames are positives already: their negative's density is
+  // made up, the output turned round (dense highlights) between levels like
+  // a C-41 roll's.
+  const levels = { lo: [0.16, 0.19, 0.22] as [number, number, number], hi: [1.86, 1.81, 1.76] as [number, number, number] };
+  const density = data.map((d, c) => {
+    const out = new Array<number>(64).fill(0);
+    d.bins.forEach((v, i) => {
+      const dn = levels.lo[c] + (1 - i / 63) * (levels.hi[c] - levels.lo[c]);
+      out[Math.min(63, Math.max(0, Math.round((dn / 2.2) * 63)))] += v;
+    });
+    return out;
+  });
+  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8, levels, density };
 }

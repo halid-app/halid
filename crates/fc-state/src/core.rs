@@ -319,6 +319,11 @@ impl Core {
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }
+            Command::SetPreference { control, op } => {
+                let preferences = controls::apply_preferences(control, &op, &self.prefs)?;
+                self.set_preferences(preferences, tx);
+                Ok(Reply::Done)
+            }
             Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
             Command::CheckScan { .. } => Err(CommandError::ShellCommand { command: "checkScan".into() }),
             Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
@@ -402,7 +407,7 @@ impl Core {
             custom_stocks: self.custom_stocks.clone(),
             setups: self.setups.clone(),
         });
-        tx.events.push(Event::Preferences { preferences: self.prefs });
+        tx.events.push(Event::Preferences { preferences: self.prefs, controls: controls::preference_values(&self.prefs) });
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
@@ -466,7 +471,7 @@ impl Core {
         let reads = preferences.steps != self.prefs.steps;
         self.prefs = preferences;
         tx.dirty.insert(DocRef::Preferences);
-        tx.events.push(Event::Preferences { preferences });
+        tx.events.push(Event::Preferences { preferences, controls: controls::preference_values(&preferences) });
         // The open frames' readouts, in the new convention.
         if reads && !renders {
             if let Some(snapshot) = self.scan_snapshot() {
@@ -962,6 +967,7 @@ impl Core {
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
         let edit = docs.variants.iter().find(|v| &v.meta.id == variant)?.frame(frame)?.clone();
         let edit_geometry = edit.geometry.clone();
+        let controls = controls::frame_values(&edit);
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -973,6 +979,7 @@ impl Core {
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
             stats: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).cloned(),
             layout: self.layout(scan, frame, &edit_geometry),
+            controls,
         })
     }
 
@@ -1143,18 +1150,25 @@ impl Core {
                 self.detected(scan, frame, corners, tx);
                 Ok(Reply::Done)
             }
-            Fact::NeutralSampled { scan, variant, frame, n, span } => {
+            Fact::NeutralSampled { scan, variant, frame, n, span, apply } => {
                 let v = self.variant_mut(&scan, &variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
                 if v.meta.film_type == FilmType::Bw {
                     return Err(CommandError::Inactive { control: LabControl::C });
                 }
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
+                let lab = controls::neutral(edit.lab, n, span, &self.prefs.lab);
+                if !apply {
+                    return Ok(Reply::NeutralPicked { steps: self.prefs.steps.read(lab) });
+                }
                 let mut next = edit.clone();
-                next.set_lab(controls::neutral(edit.lab, n, span, &self.prefs.lab));
+                next.set_lab(lab);
                 let changes = if next == edit { Vec::new() } else { vec![(frame.clone(), next)] };
                 Ok(Reply::Changed { frames: self.change_frames(&scan, &variant, changes, Some((frame, edit)), tx) })
             }
-            Fact::BaseSampled { scan, variant, frame, on, base } => {
+            Fact::BaseSampled { scan, variant, frame, on, base, apply } => {
+                if !apply {
+                    return Ok(Reply::BaseProbed { on, base });
+                }
                 let (Surface::Rebate, Some(base)) = (on, base) else { return Err(CommandError::NotOnRebate { on }) };
                 let docs = self.docs.get(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;

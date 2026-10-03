@@ -105,7 +105,7 @@ class MockShell implements Transport {
       case 'pickNeutral': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });
         const sample = { n: [0.52, 0.5, 0.48] as [number, number, number], span: [1, 1, 1] as [number, number, number] };
-        return this.run({ kind: 'fact', input: { type: 'neutralSampled', ...this.open, frame: command.frame, ...sample } });
+        return this.run({ kind: 'fact', input: { type: 'neutralSampled', ...this.open, frame: command.frame, ...sample, apply: command.apply } });
       }
       case 'sampleBase': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });
@@ -114,7 +114,7 @@ class MockShell implements Transport {
         const edge = Math.min(cx, cy, 1 - cx, 1 - cy);
         const on: Surface = edge < 0.02 ? 'holder' : edge < 0.06 ? 'rebate' : 'image';
         const base = on === 'holder' ? null : SAMPLE_BASE;
-        return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base } });
+        return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply } });
       }
       case 'checkScan': {
         const path = this.disk.pathOf(command.scan);
