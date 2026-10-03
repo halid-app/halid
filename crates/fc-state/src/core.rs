@@ -5,6 +5,7 @@
 //! It does no I/O. Commands validate before they change anything, so a
 //! refused command leaves the state as it was.
 
+mod relink;
 mod setups;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -376,7 +377,8 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
-            Command::CheckScan { .. } => Err(CommandError::ShellCommand { command: "checkScan".into() }),
+            Command::CheckScans => Err(CommandError::ShellCommand { command: "checkScans".into() }),
+            Command::RelinkScan { .. } => Err(CommandError::ShellCommand { command: "relinkScan".into() }),
             Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
             Command::CheckFlat { .. } => Err(CommandError::ShellCommand { command: "checkFlat".into() }),
             Command::CreateVariant { scan, from, name } => self.create_variant(&scan, from, name, tx),
@@ -1223,6 +1225,12 @@ impl Core {
                 self.load(&scan, *file, variants, tx);
                 Ok(Reply::Done)
             }
+            Fact::ScanAvailable { scan } => {
+                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                self.scan_available(&scan, tx);
+                Ok(Reply::Done)
+            }
+            Fact::Relink { scan, chosen, others } => self.relink(&scan, *chosen, others, tx),
             Fact::ScanUnavailable { scan } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 if self.offline.insert(scan.clone()) {
