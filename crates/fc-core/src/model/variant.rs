@@ -11,7 +11,7 @@ use super::scan::{FrameRemap, Scan};
 use super::settings::ConversionSettings;
 use super::{FilmType, FrameState};
 use crate::density::BwSource;
-use crate::geometry::Geometry;
+use crate::geometry::{Geometry, ScanOptics};
 use crate::lab::{LabConfig, LabCorrection};
 use crate::levels::{ClipFractions, Levels};
 use crate::print::PrintCurve;
@@ -286,9 +286,10 @@ impl Variant {
         self.look().levels_for(frame, auto_frame_levels)
     }
 
-    /// Resolve everything needed to render one frame.
-    pub fn conversion_settings(&self, frame: &FrameId, auto_frame_levels: Option<Levels>, lab_config: LabConfig) -> Option<ConversionSettings> {
-        self.look().conversion_settings(self.frame(frame)?, auto_frame_levels, lab_config)
+    /// Resolve everything needed to render one frame of a scan with these
+    /// optics.
+    pub fn conversion_settings(&self, frame: &FrameId, auto_frame_levels: Option<Levels>, lab_config: LabConfig, optics: ScanOptics) -> Option<ConversionSettings> {
+        self.look().conversion_settings(self.frame(frame)?, auto_frame_levels, lab_config, optics)
     }
 }
 
@@ -318,7 +319,7 @@ impl VariantLook {
 
     /// Resolve everything needed to render one frame. `None` until the
     /// variant has a base and levels (its analysis has run).
-    pub fn conversion_settings(&self, edit: &FrameEdit, auto_frame_levels: Option<Levels>, lab_config: LabConfig) -> Option<ConversionSettings> {
+    pub fn conversion_settings(&self, edit: &FrameEdit, auto_frame_levels: Option<Levels>, lab_config: LabConfig, optics: ScanOptics) -> Option<ConversionSettings> {
         Some(ConversionSettings {
             film: self.film_type,
             base: self.base.rgb?,
@@ -327,15 +328,17 @@ impl VariantLook {
             lab_config,
             print: PrintCurve::default(),
             geometry: edit.geometry.clone(),
+            optics,
             bw_source: self.bw_source,
         })
     }
 
     /// A frame's rendered look, as a digest: it changes whenever the
     /// frame's render would, so cached renders can be named by it (§9.4).
-    /// `flat` is the scan's flat-field file, if it has one.
-    pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>) -> String {
-        crate::digest::digest(&(self, edit, lab_config, flat))
+    /// `flat` is the scan's flat-field file, if it has one, and `optics` its
+    /// lens and format.
+    pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>, optics: &ScanOptics) -> String {
+        crate::digest::digest(&(self, edit, lab_config, flat, optics))
     }
 }
 

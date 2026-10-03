@@ -5,7 +5,10 @@
 //! * `detail_2560`: the same on the detail-view proxy (NFR-PERF-02,
 //!   < 100 ms).
 //! * `full_24mp`: stages 6–10 at 6000×4000 to 16-bit.
-//! * `prepare`: stages 3–5 (cached per frame, not on the keypress path).
+//! * `prepare`: stages 3–5 (cached per frame, not on the keypress path):
+//!   plain, and `warped` at the detail size with perspective, straighten and
+//!   k1, what a geometry change in Edit costs before stages 6–10
+//!   (NFR-PERF-02).
 
 use std::hint::black_box;
 
@@ -15,6 +18,7 @@ use fc_core::lut::{self, LutParams};
 use fc_core::pipeline::{frame_levels, LinearFrame, PrepareParams};
 use fc_core::render::{self, ColorParams, OutputTransform};
 use fc_core::synth::{textured_scene, SyntheticFilm};
+use fc_core::geometry::{CornerOrigin, Corners, ScanOptics, Stage3};
 use fc_core::{BwSource, ClipFractions, FilmType, Geometry, LabConfig, LabCorrection, PrintCurve};
 
 fn cam() -> color::Mat3 {
@@ -34,13 +38,25 @@ fn linear(w: usize, h: usize) -> LinearFrame {
 
 fn params(film: FilmType) -> PrepareParams<'static> {
     static GEOMETRY: std::sync::OnceLock<Geometry> = std::sync::OnceLock::new();
+    with(film, GEOMETRY.get_or_init(Geometry::default), ScanOptics::default())
+}
+
+fn with(film: FilmType, geometry: &Geometry, optics: ScanOptics) -> PrepareParams<'_> {
     PrepareParams {
-        geometry: GEOMETRY.get_or_init(Geometry::default),
+        stage3: Stage3::cropped(geometry, optics),
         base: SyntheticFilm::c41().base,
         film,
         bw_source: BwSource::Luminance,
         luma: color::camera_luma_weights(&cam()),
     }
+}
+
+/// A frame keystoned and turned by 1.5° on its capture, straightened by
+/// 0.8°, through a lens with some distortion.
+fn warped() -> (Geometry, ScanOptics) {
+    let points = [[120.0, 90.0], [2470.0, 140.0], [2440.0, 1660.0], [95.0, 1610.0]];
+    let geometry = Geometry { corners: Some(Corners { points, origin: CornerOrigin::Detected }), straighten: 0.8, ..Default::default() };
+    (geometry, ScanOptics { k1: 0.01, aspect: Some(1.5) })
 }
 
 fn keypress(c: &mut Criterion) {
@@ -79,6 +95,9 @@ fn stages_3_5(c: &mut Criterion) {
             b.iter(|| black_box(lin.prepare(&params(FilmType::C41))))
         });
     }
+    let (geometry, optics) = warped();
+    let lin = linear(2560, 1707);
+    g.bench_function("warped/2560x1707", |b| b.iter(|| black_box(lin.prepare(&with(FilmType::C41, &geometry, optics)))));
     g.finish();
 }
 

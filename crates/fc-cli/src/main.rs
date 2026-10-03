@@ -18,6 +18,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use fc_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
 use fc_cli::{golden, steps, synthroll};
+use fc_core::geometry::{Orientation, Perspective};
 use fc_core::model::LevelsMode;
 use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, StepConvention};
 use fc_io::TiffCompression;
@@ -59,6 +60,18 @@ impl From<Space> for OutputSpace {
             Space::Prophoto => OutputSpace::ProPhoto,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum PerspectiveArg {
+    Auto,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum OrientArg {
+    Landscape,
+    Portrait,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -159,6 +172,22 @@ enum Command {
         /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
         #[arg(long, value_name = "FRAME:TURNS")]
         rotate: Vec<String>,
+        /// Straighten a frame by degrees, clockwise positive, e.g. `f003:-0.8`
+        /// (FR-GEO-04, ±10).
+        #[arg(long, value_name = "FRAME:DEGREES")]
+        straighten: Vec<String>,
+        /// Rectify every frame from its corners (`auto`, the default) or only
+        /// turn it (`off`) (FR-LENS-04).
+        #[arg(long, value_enum)]
+        perspective: Option<PerspectiveArg>,
+        /// Every frame's crop orientation at the format's aspect. Default: the
+        /// frame's own.
+        #[arg(long, value_enum)]
+        orient: Option<OrientArg>,
+        /// The lens's radial distortion k1, instead of the scan's setup's
+        /// (FR-LENS-05).
+        #[arg(long, allow_hyphen_values = true)]
+        k1: Option<f32>,
         /// Print-curve slope γ (default 4), for tuning.
         #[arg(long)]
         print_gamma: Option<f32>,
@@ -284,6 +313,10 @@ fn run() -> Result<bool> {
             no_outlier_rejection,
             crop,
             rotate,
+            straighten,
+            perspective,
+            orient,
+            k1,
             print_gamma,
             print_n0,
             print_range,
@@ -348,6 +381,21 @@ fn run() -> Result<bool> {
                 let (frame, turns) = r.split_once(':').context("--rotate: expected FRAME:TURNS")?;
                 opts.rotate.push((frame.to_string(), turns.trim().parse().context("--rotate: TURNS must be an integer")?));
             }
+            for s in &straighten {
+                let (frame, degrees) = s.split_once(':').context("--straighten: expected FRAME:DEGREES")?;
+                let degrees: f32 = degrees.trim().parse().context("--straighten: DEGREES must be a number")?;
+                anyhow::ensure!(degrees.abs() <= 10.0, "--straighten: at most 10° either way");
+                opts.straighten.push((frame.to_string(), degrees));
+            }
+            opts.perspective = perspective.map(|p| match p {
+                PerspectiveArg::Auto => Perspective::Auto,
+                PerspectiveArg::Off => Perspective::Off,
+            });
+            opts.orient = orient.map(|o| match o {
+                OrientArg::Landscape => Orientation::Landscape,
+                OrientArg::Portrait => Orientation::Portrait,
+            });
+            opts.k1 = k1;
             if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {
                 let d = fc_core::PrintCurve::default();
                 opts.print = Some(fc_core::PrintCurve {

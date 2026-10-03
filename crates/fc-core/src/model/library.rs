@@ -11,6 +11,7 @@ use super::roll::{Pick, RollMeta};
 use super::scan::Scan;
 use super::variant::{StateCounts, Variant};
 use super::{FilmType, FrameState};
+use crate::geometry::ScanOptics;
 use crate::lab::LabConfig;
 
 /// A roll in the library. Its metadata here is the working copy: when it
@@ -78,7 +79,7 @@ impl VariantSummary {
 impl ScanSummary {
     /// What a scan's files hold now. A frame's look depends on the
     /// preferences and the scan's flat-field too.
-    pub fn of(scan: &Scan, variants: &[Variant], lab_config: &LabConfig, flat: Option<&Path>) -> Self {
+    pub fn of(scan: &Scan, variants: &[Variant], lab_config: &LabConfig, flat: Option<&Path>, optics: &ScanOptics) -> Self {
         Self {
             scan_date: scan.scan_date,
             scan_setup_id: scan.scan_setup_id.clone(),
@@ -90,7 +91,7 @@ impl ScanSummary {
                     name: v.meta.name.clone(),
                     film_type: v.meta.film_type,
                     states: scan.frame_ids().map(|id| v.frame(id).map_or(FrameState::Auto, |f| f.state)).collect(),
-                    looks: scan.frame_ids().map(|id| v.frame(id).map(|f| v.look().digest(f, lab_config, flat)).unwrap_or_default()).collect(),
+                    looks: scan.frame_ids().map(|id| v.frame(id).map(|f| v.look().digest(f, lab_config, flat, optics)).unwrap_or_default()).collect(),
                 })
                 .collect(),
         }

@@ -18,6 +18,7 @@ use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
+use fc_core::geometry::{FrameLayout, ScanOptics};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
@@ -108,7 +109,8 @@ pub enum Fact {
     ScanUnavailable { scan: ScanId },
     /// A folder to import, listed by the shell.
     Import(Box<FolderImport>),
-    /// A frame was rendered at this revision (§9.4).
+    /// A frame was rendered at this revision (§9.4), from a capture of this
+    /// full-resolution size.
     Rendered {
         scan: ScanId,
         variant: VariantId,
@@ -116,6 +118,7 @@ pub enum Fact {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         rev: u64,
         stats: RenderStats,
+        capture: [u32; 2],
     },
     /// Saving a document failed (a full disk, a folder that went away).
     SaveFailed { doc: DocRef, error: String },
@@ -518,6 +521,9 @@ pub struct FrameView {
     pub can_redo: bool,
     /// From the latest render, when there has been one.
     pub stats: Option<RenderStats>,
+    /// Where its overlays sit in the views the UI shows (crop mode, the
+    /// corners), once a render has said how big its capture is.
+    pub layout: Option<FrameLayout>,
 }
 
 /// A film format and what follows from it (FR-LIB-04, §5.1).
@@ -604,14 +610,17 @@ pub enum Effect {
     Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
 }
 
-/// The files a scan's frames are rendered from.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What a scan's frames are rendered from: its files, and its lens and
+/// format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
     pub folder: PathBuf,
     /// The scan setup's flat-field frame, if it has one.
     pub flat: Option<PathBuf>,
+    /// The scan setup's k1 and the roll's format, for stage 3.
+    pub optics: ScanOptics,
 }
 
 /// A frame to analyse: its file, and what decides its part in the roll's

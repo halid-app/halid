@@ -3,7 +3,7 @@
 use super::FilmType;
 use crate::color::{Mat3, OutputSpace};
 use crate::density::BwSource;
-use crate::geometry::Geometry;
+use crate::geometry::{Geometry, ScanOptics};
 use crate::lab::{LabConfig, LabCorrection};
 use crate::levels::Levels;
 use crate::lut::{self, Lut, LutParams};
@@ -21,6 +21,8 @@ pub struct ConversionSettings {
     pub lab_config: LabConfig,
     pub print: PrintCurve,
     pub geometry: Geometry,
+    /// The scan's lens and format, for stage 3.
+    pub optics: ScanOptics,
     pub bw_source: BwSource,
 }
 

@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use fc_cli::synthroll::{self, SynthSpec};
+use fc_core::geometry::{ScanOptics, Stage3};
 use fc_core::pipeline::{frame_levels, PrepareParams};
 use fc_core::{render, BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, Geometry, LabConfig, LabCorrection, OutputSpace};
 use fc_io::TiffCompression;
@@ -51,7 +52,7 @@ fn export(c: &mut Criterion) {
     // Levels and base as the CLI would get them from the proxy analysis.
     let proxy = fc_raw::decode_file(&fx.raw, &DecodeOptions::proxy()).unwrap();
     let base = proxy.frame.sample_base(&geometry, Default::default()).unwrap();
-    let params = PrepareParams { geometry: &geometry, base, film: FilmType::C41, bw_source: BwSource::Luminance, luma: proxy.info.luma_weights() };
+    let params = PrepareParams { stage3: Stage3::cropped(&geometry, ScanOptics::default()), base, film: FilmType::C41, bw_source: BwSource::Luminance, luma: proxy.info.luma_weights() };
     let levels = frame_levels(&proxy.frame.downsample(1024).prepare(&params).stats(false), ClipFractions::default()).unwrap();
     let settings = fc_core::ConversionSettings {
         film: FilmType::C41,
@@ -61,6 +62,7 @@ fn export(c: &mut Criterion) {
         lab_config: LabConfig::default(),
         print: Default::default(),
         geometry: geometry.clone(),
+        optics: ScanOptics::default(),
         bw_source: BwSource::Luminance,
     };
 
