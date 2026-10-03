@@ -966,6 +966,14 @@ fn frame_views(core: &mut Core) -> Vec<FrameView> {
 }
 
 #[test]
+fn opening_a_scan_finds_its_frames_again() {
+    let mut core = opened(2);
+    ok(command(&mut core, Command::CloseScan));
+    let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "detection again, from the cache");
+}
+
+#[test]
 fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     let mut core = opened(1);
     let fit = |core: &mut Core, crop| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop }).response.outcome {
