@@ -54,6 +54,36 @@
   --color-state-skipped-bg: transparent;
   --color-state-skipped-border: #3a3a3a;
 
+  /* On a photo: crop box, handles, corners, sample rectangles (neutral, never orange) */
+  --color-on-photo: #f2f2f2;
+  --color-on-photo-outline: rgba(0,0,0,0.7);
+  --color-crop-dim: rgba(0,0,0,0.6);
+  --color-thirds: rgba(255,255,255,0.45);
+  --color-region-fill: rgba(255,255,255,0.08);
+
+  /* The capture as a negative: holder, rebate, sprocket light, edge print */
+  --color-capture-holder: #060606;
+  --color-capture-rebate-c41-negative: #d98a4b;
+  --color-capture-rebate-bwnegative: #d4cec2;
+  --color-capture-sprocket-light: #f4f1ea;
+  --color-capture-edge-print-negative: #6e2c0d;
+
+  /* Colour hints: the dots on the Lab buttons (never next to a photo) */
+  --color-hint-cyan: oklch(0.72 0.11 215);
+  --color-hint-red: oklch(0.66 0.11 25);
+  --color-hint-magenta: oklch(0.72 0.11 345);
+  --color-hint-green: oklch(0.66 0.11 145);
+  --color-hint-yellow: oklch(0.72 0.11 95);
+  --color-hint-blue: oklch(0.66 0.11 262);
+
+  /* Scope tags (ALL), tooltips, the frame panel */
+  --color-scope-tag: #c9c9c6;
+  --color-scope-tag-border: #5a5a58;
+  --color-tooltip-bg: #161616;
+  --color-tooltip-border: #3a3a3a;
+  --color-tooltip-underline: #5a5a58;
+  --color-frame-panel: #0d0d0d;
+
   /* Fonts: font-sans, font-mono */
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -90,7 +120,7 @@
   --radius-control: 3px;
   --radius-dialog: 4px;
 
-  /* Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-deck-a, h-hint-line … */
+  /* Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default … */
   --spacing-header: 44px;
   --spacing-top-bar: 48px;
   --spacing-control: 28px;
@@ -99,4 +129,19 @@
   --spacing-deck-a: 214px;
   --spacing-deck-b: 246px;
   --spacing-hint-line: 32px;
+  --spacing-deck-levels: 272px;
+  --spacing-mode-bar: 44px;
+  --spacing-slider-track: 2px;
+  --spacing-slider-thumb-w: 5px;
+  --spacing-slider-thumb-h: 14px;
+  --spacing-slider-value-field: 64px;
+  --spacing-loupe: 176px;
+  --spacing-zoom-navigator-max: 150px;
+  --spacing-sidebar-default: 380px;
+  --spacing-sidebar-min: 320px;
+  --spacing-sidebar-max: 560px;
+  --spacing-tab: 24px;
+  --spacing-step-button: 24px;
+  --spacing-step-value: 19px;
+  --spacing-tooltip-w: 240px;
 }
