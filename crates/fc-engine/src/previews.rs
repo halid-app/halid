@@ -674,7 +674,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
         let st = output_stats(&encoded, OutputSpace::Srgb, false, 2);
         let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
         let jpeg = fc_io::encode_jpeg(rgb.width as u32, rgb.height as u32, &rgb.data, JPEG_QUALITY, None)?;
-        let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None };
+        let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, density: Vec::new() };
         return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta) });
     }
     let (settings, in_use) = conversion(s, job, &p.key, meta)?;
@@ -688,6 +688,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
     let prepared = density(s, &p.key, size, meta, stage3, settings.base, job.look.film_type, settings.bw_source)?;
     let mut r = render_frame(&prepared, meta, &settings, f.index);
     r.stats.levels = Some(in_use);
+    r.stats.density = fc_core::render::density_histogram(&prepared.density, &prepared.excluded, 2);
     let jpeg = fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?;
     Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta) })
 }
@@ -739,7 +740,7 @@ pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &Conve
     let encoded = render_encoded(&prepared.density, &lut, &xf);
     let st = output_stats(&encoded, OutputSpace::Srgb, settings.film == FilmType::Bw, 2);
     let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, seed) };
-    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None } }
+    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, density: Vec::new() } }
 }
 
 /// Stage 5 of a frame (cached for the current strip and the next).

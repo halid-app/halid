@@ -239,6 +239,33 @@ pub fn output_stats(encoded: &RgbImage, space: OutputSpace, mono: bool, step: us
     OutputStats { histogram, clip_low: (low as f64 / n_f) as f32, clip_high: (high as f64 / n_f) as f32, ev: (mean / 0.18).log2() as f32 }
 }
 
+/// The densities a levels view draws (§9.4): 0 to this, above the base.
+pub const DENSITY_HISTOGRAM_MAX: f32 = 2.2;
+
+/// A histogram per channel of a frame's stage-5 density (its uncorrected
+/// `D`, what levels are taken from), from every `step`th pixel in each
+/// direction, leaving out excluded pixels: `HISTOGRAM_BINS` bins from 0 to
+/// [`DENSITY_HISTOGRAM_MAX`], the ends taking what lies beyond.
+pub fn density_histogram(density: &DensityImage, excluded: &crate::image::Mask, step: usize) -> Vec<Vec<f32>> {
+    let (w, h) = density.dims();
+    let channels = density.channels();
+    let mut out = vec![vec![0f32; HISTOGRAM_BINS]; channels];
+    let bin = |d: f32| ((d / DENSITY_HISTOGRAM_MAX * HISTOGRAM_BINS as f32).max(0.0) as usize).min(HISTOGRAM_BINS - 1);
+    for y in (0..h).step_by(step.max(1)) {
+        for x in (0..w).step_by(step.max(1)) {
+            let i = y * w + x;
+            if excluded.data[i] {
+                continue;
+            }
+            match density {
+                DensityImage::Rgb(img) => (0..3).for_each(|c| out[c][bin(img.data[i][c])] += 1.0),
+                DensityImage::Gray(img) => out[0][bin(img.data[i])] += 1.0,
+            }
+        }
+    }
+    out
+}
+
 #[inline]
 pub fn quantize_u16(v: f32) -> u16 {
     (v.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
