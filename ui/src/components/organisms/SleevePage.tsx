@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
+import { SLEEVES } from '../../domain/libraryLayout';
 import type { FrameSummary } from '../../domain/rolls';
 import { countAccepted } from '../../domain/states';
 import { cn } from '../../lib/cn';
@@ -18,8 +19,6 @@ export function sleeveRows(frames: readonly FrameSummary[], per: number) {
   return rows;
 }
 
-const PAGE_AR = 1.2;
-
 interface SleevePageProps {
   roll: RollEntry;
   scan: ScanId | undefined;
@@ -29,6 +28,8 @@ interface SleevePageProps {
   idx: number;
   selected: boolean;
   seqText: string;
+  /** False while the list flings past: its thumbnails wait. */
+  still?: boolean;
 }
 
 /**
@@ -44,25 +45,30 @@ export const SleevePage = memo(function SleevePage({
   idx,
   selected,
   seqText,
+  still = true,
 }: SleevePageProps) {
   const openSleeve = useApp.getState().openSleeve;
   const F = fmt(roll.format);
   const rows = sleeveRows(frames, F.per);
   // Film width as a share of the page, so tall and wide formats both fit.
   const cr = (F.per * F.ar) / (rows.length * 1.08);
-  const width = `${Math.min(94, (cr / PAGE_AR) * 90).toFixed(1)}%`;
+  const width = `${Math.min(94, (cr / SLEEVES.aspect) * 90).toFixed(1)}%`;
+  // Its height is the library layout's: the page at its aspect, then the caption.
   return (
     <div
       data-component="SleevePage"
       data-roll-row={idx}
+      aria-current={selected || undefined}
       onClick={() => openSleeve(roll.id, idx)}
-      className="flex cursor-pointer flex-col gap-2.5"
+      className="flex cursor-pointer flex-col"
+      style={{ gap: SLEEVES.captionGap }}
     >
       <div
         className={cn(
-          'flex aspect-[1.2] min-h-0 items-center justify-center overflow-hidden border bg-raised p-2.5',
+          'flex min-h-0 items-center justify-center overflow-hidden border bg-raised p-2.5',
           selected ? 'border-line-emphasis' : 'border-line-page hover:border-line-strong',
         )}
+        style={{ aspectRatio: SLEEVES.aspect }}
       >
         <div className="flex flex-col gap-[7px]" style={{ width }}>
           {rows.map((row, r) => (
@@ -70,7 +76,16 @@ export const SleevePage = memo(function SleevePage({
               {scan &&
                 variant &&
                 row.frames.map(({ f }) => (
-                  <Thumb key={f.id} scan={scan} variant={variant} frame={f} aspect={F.ar} lazy className="flex-1" />
+                  <Thumb
+                    key={f.id}
+                    scan={scan}
+                    variant={variant}
+                    frame={f}
+                    aspect={F.ar}
+                    lazy
+                    still={still}
+                    className="flex-1"
+                  />
                 ))}
               {Array.from({ length: row.pads }, (_, z) => (
                 <div key={`pad${z}`} className="flex-1" style={{ aspectRatio: F.ar }} />
@@ -79,7 +94,7 @@ export const SleevePage = memo(function SleevePage({
           ))}
         </div>
       </div>
-      <div className="flex min-w-0 items-baseline gap-2">
+      <div className="flex min-w-0 items-baseline gap-2" style={{ height: SLEEVES.caption }}>
         <SelectionMarker on={selected} className="w-auto" />
         <span className={cn('font-semibold whitespace-nowrap', selected ? 'text-fg' : 'text-fg-soft')}>
           {roll.name}

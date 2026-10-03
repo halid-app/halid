@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
+import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { FrameSummary, RowInfo } from '../../domain/rolls';
 import { countAccepted } from '../../domain/states';
 import { cn } from '../../lib/cn';
@@ -19,6 +20,8 @@ interface LibraryRollRowProps {
   idx: number;
   selected: boolean;
   info: RowInfo;
+  /** False while the list flings past: its thumbnails wait. */
+  still?: boolean;
 }
 
 /** One roll in the strips view: its header line and a sideways-scrolling strip. */
@@ -31,23 +34,25 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   idx,
   selected,
   info,
+  still = true,
 }: LibraryRollRowProps) {
   const { setLibSel, openRoll, openScan, locate } = useApp.getState();
   const F = fmt(roll.format);
-  const th = F.sp ? 84 : 112;
-  const tw = Math.round(th * F.ar);
-  const gap = F.sp ? 8 : 12;
+  const thumb = stripThumb(F);
+  // The heights the library's layout gives it (domain/libraryLayout).
+  const parts = stripRowParts({ format: F, dayHeading: !!info.dayHeading, grouped: info.grouped });
   const note = roll.notes.split('\n')[0];
   return (
     <>
-      {info.dayHeading && <DayHeading>{info.dayHeading}</DayHeading>}
+      {info.dayHeading && <DayHeading height={parts.heading}>{info.dayHeading}</DayHeading>}
       <div
         data-roll-row={idx}
         data-component="LibraryRollRow"
+        aria-current={selected || undefined}
         onClick={() => setLibSel(idx)}
-        style={{ padding: `${info.grouped && !info.dayHeading ? 8 : 18}px 0 4px` }}
+        style={{ paddingTop: parts.gap, paddingBottom: parts.below }}
       >
-        <div className="flex min-w-0 items-baseline gap-3 pr-6 pb-2.5 pl-3">
+        <div className="flex min-w-0 items-baseline gap-3 pr-6 pl-3" style={{ height: parts.header }}>
           <SelectionMarker on={selected} />
           <button
             type="button"
@@ -88,16 +93,23 @@ export const LibraryRollRow = memo(function LibraryRollRow({
             {countAccepted(frames.map((f) => f.state))}/{frames.length} accepted
           </span>
         </div>
-        <div data-strip={roll.id} className="overflow-x-auto px-6 pb-2.5">
+        {/* It scrolls sideways by keys and the library's wheel, not as a scroller of its own (LibraryPage). */}
+        <div
+          data-strip={roll.id}
+          className="overflow-hidden px-6"
+          style={{ height: parts.lead + parts.strip, paddingTop: parts.lead }}
+        >
           {scan && variant && (
             <ThumbStrip
               scan={scan}
               variant={variant}
               frames={frames}
               format={F}
-              width={tw}
-              height={th}
-              gap={gap}
+              width={thumb.width}
+              height={thumb.height}
+              gap={thumb.gap}
+              still={still}
+              className="align-top"
               onFrameClick={(i) => void openScan(roll.id, i)}
             />
           )}

@@ -1,5 +1,6 @@
 // Library and sleeve-page commands.
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
+import { sleeveColumns } from '../domain/libraryLayout';
 import type { LibView } from '../domain/types';
 import { libList, useApp } from '../store/app';
 import { focusById, IDS } from '../store/dom';
@@ -11,14 +12,9 @@ const hasRolls = () => list().length > 0;
 const selected = () => list()[Math.min(s().libSel, list().length - 1)];
 const select = (i: number) => s().setLibSel(Math.max(0, Math.min(list().length - 1, i)));
 
-/** Sleeve pages flow in a grid (minmax(340px, 1fr), 28px gaps, 24px padding): rows of this many. */
-const SLEEVE_MIN = 340;
-const SLEEVE_GAP = 28;
-const sleeveColumns = () => Math.max(1, Math.floor((window.innerWidth - 48 + SLEEVE_GAP) / (SLEEVE_MIN + SLEEVE_GAP)));
-
 /** j/k move by roll, or by grid row in the sleeves view. */
 const vertical = (direction: 1 | -1) =>
-  select(s().libSel + direction * (s().libView === 'sleeve' ? sleeveColumns() : 1));
+  select(s().libSel + direction * (s().libView === 'sleeve' ? sleeveColumns(s().libWidth) : 1));
 
 /** h/l: the previous or next page in sleeves; in strips, scroll the selected roll's strip. */
 const horizontal = (direction: 1 | -1) => {

@@ -289,8 +289,12 @@ class MockShell implements Transport {
 }
 
 /** A mock backend on a fresh copy of the sample disk. */
+/** `?rolls=500` in the browser build: the sample library, then older rolls up to that many (NFR-PERF-08). */
+const rollsAsked = () =>
+  typeof location === 'undefined' ? undefined : Number(new URLSearchParams(location.search).get('rolls')) || undefined;
+
 export async function createMockBackend(): Promise<Backend> {
-  const disk = new MockDisk(seed());
+  const disk = new MockDisk(seed(rollsAsked()));
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
