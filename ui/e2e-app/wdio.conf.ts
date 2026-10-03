@@ -1,8 +1,9 @@
 // The real-app tests (SPEC §12, #17): the desktop app itself, driven by key
 // events through WebdriverIO, with its saved state read back from disk.
 //
-//   npm run app:build:e2e     the app with its embedded WebDriver server
-//   npm run e2e:app           these tests (they make their fixture with fc-cli)
+//   npm run app:build:e2e     the app's e2e build (its WebDriver server, but on Windows)
+//   npm run e2e:app           these tests (they make their fixture with fc-cli;
+//                             on Windows, the service installs tauri-driver with cargo)
 //
 // The app runs once for the whole run, on a scratch library
 // (FILM_CONVERTER_DIR); the persistence test kills it and starts it again.
@@ -11,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DRIVER } from './driver';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const exe = process.platform === 'win32' ? '.exe' : '';
@@ -45,7 +47,9 @@ export const config: WebdriverIO.Config = {
   specs: ['./keyboard.e2e.ts', './gpu.e2e.ts', './edit.e2e.ts', './relink.e2e.ts', './persistence.e2e.ts'],
   maxInstances: 1,
   capabilities: [tauri],
-  services: [['@wdio/tauri-service', { driverProvider: 'embedded', captureBackendLogs: true }]],
+  services: [
+    ['@wdio/tauri-service', { driverProvider: DRIVER, autoInstallTauriDriver: true, captureBackendLogs: true }],
+  ],
   framework: 'mocha',
   reporters: ['spec'],
   mochaOpts: { timeout: 120_000 },
