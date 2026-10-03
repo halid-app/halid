@@ -1,7 +1,7 @@
 // The key map is the single source of every key label: these tests pin the
-// derived hint lines and the shortcut sheet to the handoff's copy (except
-// that ↵ accepts in place rather than moving on), and check the map itself
-// for conflicts.
+// derived hint lines and the shortcut sheet to the v6 handoff's copy, for the
+// keys the app has so far (and ↵ accepts in place rather than moving on), and
+// check the map itself for conflicts.
 import { describe, expect, it } from 'vitest';
 import { formatKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
@@ -66,7 +66,8 @@ describe('hint lines match the handoff', () => {
 
   it('Edit', () => {
     expect(keysOf(scanHints(true, 'grid'))).toEqual([
-      'Q–G',
+      'WER SDF',
+      'UIO JKL',
       '⇧',
       '↵',
       'Space',
@@ -109,70 +110,64 @@ const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.m
 
 describe('shortcut sheet', () => {
   it('matches the handoff, row for row', () => {
-    expect(sheetRows()).toEqual(HANDOFF_SHEET);
+    expect(sheetRows()).toEqual(V6_SHEET);
   });
 
   it('with the Numpad preset, has §7.3’s keys and every other key as in Letters', () => {
     prefer((p) => ({ ...p, keys: 'numpad' }));
     const [corrections, accept, ...rest] = sheetRows();
     expect(corrections.rows).toEqual([
-      [['Num +', 'Num −'], 'Density + / −  (darker / lighter)'],
-      [['Num 7', 'Num 4'], 'Cyan + / −'],
-      [['Num 8', 'Num 5'], 'Magenta + / −'],
-      [['Num 9', 'Num 6'], 'Yellow + / −'],
-      [['Num 3', 'Num 1'], 'Contrast + / −'],
+      [['Num 7', 'Num 4'], 'Density + / −  (darker / lighter)'],
+      [['Num *', 'Num /'], 'Contrast + / −'],
+      [['Num .', 'Num 0'], 'Saturation + / −'],
+      [['Num 8', 'Num 5'], 'Cyan + / −'],
+      [['Num 9', 'Num 6'], 'Magenta + / −'],
+      [['Num +', 'Num −'], 'Yellow + / −'],
       [['⇧'], 'Hold with any of the above: ×4 steps'],
-      [['Num 0', '⌫'], 'Reset frame to auto'],
+      [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame']);
-    expect(accept.rows[4]).toEqual([['Num .', 'X'], 'Skip / unskip frame']);
-    expect(accept.rows.filter((_, i) => i !== 0 && i !== 4)).toEqual(
-      HANDOFF_SHEET[1].rows.filter((_, i) => i !== 0 && i !== 4),
-    );
-    expect(rest).toEqual(HANDOFF_SHEET.slice(2));
+    expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
+    expect(rest).toEqual(V6_SHEET.slice(2));
   });
 
   it('says what the step convention and multiplier make the keys do', () => {
     prefer((p) => ({ ...p, steps: { ...p.steps, invertDensity: true, coarseMultiplier: 5 } }));
     const [corrections] = sheetRows();
     expect(corrections.rows[0][1]).toBe('Density + / −  (lighter / darker)');
-    expect(corrections.rows[5][1]).toBe('Hold with any of the above: ×5 steps');
+    expect(corrections.rows[6][1]).toBe('Hold with any of the above: ×5 steps');
   });
 });
 
 describe('Numpad hint lines', () => {
   it('Edit and Review show the keypad', () => {
     prefer((p) => ({ ...p, keys: 'numpad' }));
-    expect(keysOf(scanHints(true, 'grid')).slice(0, 7)).toEqual([
+    expect(keysOf(scanHints(true, 'grid')).slice(0, 8)).toEqual([
+      'Num pad',
       'Num pad',
       '⇧',
       'Num Enter ↵',
       'Space',
       '=',
-      'Num . X',
-      'Num 0 ⌫',
+      'X',
+      '⌫',
     ]);
-    expect(keysOf(scanHints(false, 'grid')).slice(2, 8)).toEqual([
-      'Num Enter ↵',
-      'Space',
-      '⇧↵',
-      'Num . X',
-      '=',
-      'Num 0 ⌫',
-    ]);
+    expect(keysOf(scanHints(false, 'grid')).slice(2, 8)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', '=', '⌫']);
   });
 });
 
-const HANDOFF_SHEET: { t: string; rows: [string[], string][] }[] = [
+/** v6's sheet, for the keys the app has so far. */
+const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'CORRECTIONS · EDIT',
     rows: [
-      [['Q', 'A'], 'Density + / −  (darker / lighter)'],
-      [['W', 'S'], 'Cyan + / −'],
-      [['E', 'D'], 'Magenta + / −'],
-      [['R', 'F'], 'Yellow + / −'],
-      [['T', 'G'], 'Contrast + / −'],
+      [['W', 'S'], 'Density + / −  (darker / lighter)'],
+      [['E', 'D'], 'Contrast + / −'],
+      [['R', 'F'], 'Saturation + / −'],
+      [['U', 'J'], 'Cyan + / −'],
+      [['I', 'K'], 'Magenta + / −'],
+      [['O', 'L'], 'Yellow + / −'],
       [['⇧'], 'Hold with any of the above: ×4 steps'],
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
@@ -230,7 +225,8 @@ const HANDOFF_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', 'J'], 'Next item in palette (also Ctrl N, ↓)'],
       [['Ctrl', 'K'], 'Previous item (in palette; also Ctrl P, ↑)'],
       [['Tab'], 'Focus next control · Esc returns'],
-      [['B'], 'Cycle surround (scanning, detail)'],
+      [['B'], 'Cycle surround (review and edit, each remembered)'],
+      [['Ctrl', 'D', 'Ctrl', 'U'], 'Scroll half a page down / up'],
       [['1', '…', '9'], 'Edit tabs Lab … Export'],
     ],
   },

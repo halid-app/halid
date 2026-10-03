@@ -209,7 +209,7 @@ mod tests {
         let lut = lut::bake(&LutParams { levels: lv, lab: &lab, lab_config: &cfg, print: &PrintCurve::default(), film });
         let xf = match film {
             FilmType::C41 => OutputTransform::color(
-                &render::ColorParams { cam_to_2020: cam_matrix(), ..Default::default() },
+                &render::ColorParams { cam_to_2020: cam_matrix(), saturation: lab.saturation_factor(&cfg) },
                 OutputSpace::Srgb,
             ),
             FilmType::Bw => OutputTransform::mono(OutputSpace::Srgb),
@@ -304,13 +304,43 @@ mod tests {
         }
     }
 
+    /// §12: "+S raises chroma at mid-grey, and S at −40 gives greyscale".
+    #[test]
+    fn saturation_steps_raise_chroma_and_minus_40_is_grey() {
+        let (p, lv) = prepared(FilmType::C41, 4);
+        let cfg = LabConfig::default();
+        // Mean distance of each pixel from its own grey, in linear light.
+        let chroma = |out: &[u16]| {
+            let px = out.as_chunks::<3>().0;
+            px.iter()
+                .map(|q| {
+                    let v = q.map(|c| OutputSpace::Srgb.decode(c as f32 / 65535.0) as f64);
+                    let y = luminance(v);
+                    v.iter().map(|c| (c - y).abs()).sum::<f64>()
+                })
+                .sum::<f64>()
+                / px.len() as f64
+        };
+        let c0 = chroma(&render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41));
+        let up = chroma(&render_u16(&p, &lv, with(LabControl::S, 4), cfg, FilmType::C41));
+        let down = chroma(&render_u16(&p, &lv, with(LabControl::S, -4), cfg, FilmType::C41));
+        assert!(up > c0 && down < c0, "+S more saturated, −S less: {down} {c0} {up}");
+        let grey = render_u16(&p, &lv, with(LabControl::S, -40), cfg, FilmType::C41);
+        for px in grey.as_chunks::<3>().0 {
+            assert!(px[0].abs_diff(px[1]) <= 2 && px[1].abs_diff(px[2]) <= 2, "{px:?}");
+        }
+        // Luminance stays put: saturation pivots on each pixel's own grey.
+        let (y0, y1) = (luminance(mean_linear(&render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41))), luminance(mean_linear(&grey)));
+        assert!((y1 / y0 - 1.0).abs() < 0.02, "{y0} {y1}");
+    }
+
     #[test]
     fn plus_n_then_minus_n_is_bit_identical() {
         let (p, lv) = prepared(FilmType::C41, 3);
         let cfg = LabConfig::default();
         let reference = render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41);
         let mut lab = LabCorrection::default();
-        let seq = [(LabControl::D, 3), (LabControl::C, -2), (LabControl::K, 4), (LabControl::Y, 7), (LabControl::M, -40)];
+        let seq = [(LabControl::D, 3), (LabControl::C, -2), (LabControl::K, 4), (LabControl::Y, 7), (LabControl::M, -40), (LabControl::S, 9)];
         for &(c, n) in &seq {
             lab.step(c, n, FilmType::C41);
         }
@@ -338,7 +368,7 @@ mod tests {
         let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
         for (i, f) in variant.frames.values_mut().enumerate() {
             let i = i as i32;
-            f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i, s: 0 });
+            f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i, s: 13 - 9 * i });
         }
         assert_eq!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
         let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
@@ -349,12 +379,12 @@ mod tests {
     }
 
     #[test]
-    fn bw_ignores_cmy_and_honours_d_and_k() {
+    fn bw_ignores_cmy_and_s_and_honours_d_and_k() {
         let (p, lv) = prepared(FilmType::Bw, 5);
         assert!(matches!(p.density, DensityImage::Gray(_)));
         let cfg = LabConfig::default();
         let reference = render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::Bw);
-        let cmy = LabCorrection { c: 9, m: -13, y: 40, ..Default::default() };
+        let cmy = LabCorrection { c: 9, m: -13, y: 40, s: 25, ..Default::default() };
         assert_eq!(render_u16(&p, &lv, cmy, cfg, FilmType::Bw), reference);
         assert_ne!(render_u16(&p, &lv, with(LabControl::D, 1), cfg, FilmType::Bw), reference);
         assert_ne!(render_u16(&p, &lv, with(LabControl::K, 1), cfg, FilmType::Bw), reference);

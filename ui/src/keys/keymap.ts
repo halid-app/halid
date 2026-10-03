@@ -6,10 +6,11 @@
 // display: the first binding of a command is its primary key. Letters match
 // either case and print as written: vi-style motions in lower case (`j k`).
 import type { KeyPreset } from '../backend/contract.gen';
+import { STEP_NAMES } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
 import { preferences } from '../store/data';
-import { parseKeys, type KeySequence, type Modifier } from './chord';
+import { parseKeys, sameChord, type KeySequence, type Modifier } from './chord';
 import type { Scope } from './scopes';
 
 export interface Binding {
@@ -32,27 +33,34 @@ const bind = <C extends CommandId>(scope: Scope, keys: string, command: C, ...ar
 /** Held with a correction key: ×4 steps (SPEC §5.2). */
 export const COARSE: Modifier = 'Shift';
 
-/** A working alternate that isn't advertised (PageUp for ↑, Shift+Q for ×4 …). */
+/** A working alternate that isn't advertised (PageUp for ↑, Shift+W for ×4 …). */
 const quiet = (b: Binding): Binding => ({ ...b, hint: false });
 
-type CorrectionRows = readonly (readonly ['density' | 'cyan' | 'magenta' | 'yellow' | 'contrast', string, string])[];
+type StepName = Lowercase<(typeof STEP_NAMES)[keyof typeof STEP_NAMES]>;
+type CorrectionRows = readonly (readonly [StepName, string, string])[];
 
-/** Letters' correction block: + on the top row, − on the home row (SPEC §7.2). */
+/**
+ * Letters' correction block: + on the top row, − on the home row, TONE under
+ * the left hand and COLOUR under the right, as Edit's Lab tab lays them out
+ * (SPEC §7.2).
+ */
 const LETTER_ROWS: CorrectionRows = [
-  ['density', 'Q', 'A'],
-  ['cyan', 'W', 'S'],
-  ['magenta', 'E', 'D'],
-  ['yellow', 'R', 'F'],
-  ['contrast', 'T', 'G'],
+  ['density', 'W', 'S'],
+  ['contrast', 'E', 'D'],
+  ['saturation', 'R', 'F'],
+  ['cyan', 'U', 'J'],
+  ['magenta', 'I', 'K'],
+  ['yellow', 'O', 'L'],
 ];
 
 /** Numpad's: one hand on the keypad, + above − (SPEC §7.3). */
 const NUMPAD_ROWS: CorrectionRows = [
-  ['density', 'NumAdd', 'NumSubtract'],
-  ['cyan', 'Num7', 'Num4'],
-  ['magenta', 'Num8', 'Num5'],
-  ['yellow', 'Num9', 'Num6'],
-  ['contrast', 'Num3', 'Num1'],
+  ['density', 'Num7', 'Num4'],
+  ['contrast', 'NumMultiply', 'NumDivide'],
+  ['saturation', 'NumDecimal', 'Num0'],
+  ['cyan', 'Num8', 'Num5'],
+  ['magenta', 'Num9', 'Num6'],
+  ['yellow', 'NumAdd', 'NumSubtract'],
 ];
 
 const corrections = (rows: CorrectionRows): Binding[] =>
@@ -63,11 +71,29 @@ const corrections = (rows: CorrectionRows): Binding[] =>
     quiet(bind('edit', `${COARSE}+${down}`, `lab.${name}.decrease`, { coarse: true })),
   ]);
 
-/** In Review the same keys don't edit: they say where editing happens. */
-const correctionsInReview = (rows: CorrectionRows): Binding[] =>
-  rows.flatMap(([, up, down]) =>
-    [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`].map((k) => quiet(bind('review', k, 'review.pointToEdit'))),
-  );
+/**
+ * In Review the same keys don't edit: they say where editing happens. Keys
+ * Review already uses to move (`j`, `k`, `l`) keep moving.
+ */
+const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): Binding[] =>
+  rows
+    .flatMap(([, up, down]) => [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`])
+    .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
+    .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
+
+/** Review's own keys: moving by frame and strip, accepting a strip, its layouts. */
+const REVIEW: readonly Binding[] = [
+  bind('review', 'h', 'frame.previous'),
+  bind('review', 'l', 'frame.next'),
+  bind('review', 'Up', 'strip.previous'),
+  bind('review', 'Down', 'strip.next'),
+  bind('review', 'j', 'strip.next'),
+  bind('review', 'k', 'strip.previous'),
+  quiet(bind('review', 'PageUp', 'strip.previous')),
+  quiet(bind('review', 'PageDown', 'strip.next')),
+  bind('review', 'Shift+Enter', 'strip.accept'),
+  bind('review', 'V', 'review.cycleLayout'),
+];
 
 /**
  * A preset: its correction block, and its own keys for the frame (first, so
@@ -155,7 +181,7 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('roll', 'P', 'roll.setPick'),
   bind('roll', 'i', 'roll.editFields'),
   quiet(bind('roll', 'E', 'roll.editFields')),
-  bind('roll', 'Ctrl+D', 'roll.newVariant'),
+  bind('roll', 'Ctrl+Shift+D', 'roll.newVariant'),
   bind('roll', 'Backspace', 'roll.deleteVariant'),
   quiet(bind('roll', 'Delete', 'roll.deleteVariant')),
   bind('roll', 'Ctrl+I', 'roll.newScan'),
@@ -187,22 +213,13 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('scan', 'Ctrl+Z', 'frame.undo'),
   bind('scan', 'Ctrl+Shift+Z', 'frame.redo'),
 
-  bind('review', 'h', 'frame.previous'),
-  bind('review', 'l', 'frame.next'),
-  bind('review', 'Up', 'strip.previous'),
-  bind('review', 'Down', 'strip.next'),
-  bind('review', 'j', 'strip.next'),
-  bind('review', 'k', 'strip.previous'),
-  quiet(bind('review', 'PageUp', 'strip.previous')),
-  quiet(bind('review', 'PageDown', 'strip.next')),
-  bind('review', 'Shift+Enter', 'strip.accept'),
-  bind('review', 'V', 'review.cycleLayout'),
-  ...correctionsInReview(rows),
+  ...REVIEW,
+  ...correctionsInReview(rows, REVIEW),
 
   ...corrections(rows),
   quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
-  bind('edit', 'J', 'edit.toggleClipping'),
+  bind('edit', 'P', 'edit.toggleClipping'),
   bind('edit', '[', 'edit.rotateLeft'),
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
@@ -220,16 +237,14 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('global', 'Ctrl+Shift+Z', 'library.redo'),
   bind('global', 'Tab', 'focus.next'),
   bind('global', 'Shift+Tab', 'focus.previous'),
+  bind('global', 'Ctrl+D', 'view.halfPageDown'),
+  bind('global', 'Ctrl+U', 'view.halfPageUp'),
 ];
 
 export const LETTERS = preset(LETTER_ROWS, []);
 
-/** Letters with the correction block on the keypad, and Num 0, Num Enter and Num . for the frame (§7.3). */
-export const NUMPAD = preset(NUMPAD_ROWS, [
-  bind('scan', 'NumEnter', 'frame.accept'),
-  bind('scan', 'NumDecimal', 'frame.skip'),
-  bind('scan', 'Num0', 'frame.reset'),
-]);
+/** Letters with the correction block on the keypad, and Num Enter to accept (§7.3). */
+export const NUMPAD = preset(NUMPAD_ROWS, [bind('scan', 'NumEnter', 'frame.accept')]);
 
 export const KEYMAPS = { letters: LETTERS, numpad: NUMPAD } as const satisfies Record<KeyPreset, readonly Binding[]>;
 

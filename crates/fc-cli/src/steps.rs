@@ -36,7 +36,7 @@ fn parse_one(s: &str) -> Result<StepSpec, String> {
     let mut values = Vec::new();
     for kv in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let (k, v) = kv.split_once('=').ok_or_else(|| format!("'{kv}': expected k=v"))?;
-        let control = LabControl::parse(k).ok_or_else(|| format!("'{k}': unknown control (use d, c, m, y or k)"))?;
+        let control = LabControl::parse(k).ok_or_else(|| format!("'{k}': unknown control (use d, c, m, y, k or s)"))?;
         let v = v.trim().strip_prefix('+').unwrap_or(v.trim());
         let n: i32 = v.parse().map_err(|_| format!("'{kv}': value must be an integer"))?;
         if n.abs() > control.limit() {
@@ -67,8 +67,9 @@ mod tests {
 
     #[test]
     fn several_frames_and_signs() {
-        let s = parse("f001:c=+3; 7:K=-2 ;*:y=1").unwrap();
+        let s = parse("f001:c=+3; 7:K=-2 ;*:y=1,s=-5").unwrap();
         assert_eq!(s.len(), 3);
+        assert_eq!(s[2].values, vec![(LabControl::Y, 1), (LabControl::S, -5)], "saturation too");
         assert_eq!(s[1].frame, "7");
         assert_eq!(s[1].values, vec![(LabControl::K, -2)]);
         assert_eq!(s[0].values, vec![(LabControl::C, 3)]);
@@ -76,7 +77,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_input() {
-        for bad in ["f012", "f012:", "f012:x=1", "f012:d=two", ":d=1", "f1:k=11", "f1:d=41"] {
+        for bad in ["f012", "f012:", "f012:x=1", "f012:d=two", ":d=1", "f1:k=11", "f1:d=41", "f1:s=41"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
     }
