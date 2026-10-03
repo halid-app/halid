@@ -158,18 +158,18 @@ fn brief_of(file: &fc_core::model::ScanFile) -> ScanBrief {
 mod tests {
     use super::*;
 
-    fn moved_str(a: &str, b: &str) -> (String, String) {
-        let (x, y) = moved(Path::new(a), Path::new(b));
-        (x.to_string_lossy().into_owned(), y.to_string_lossy().into_owned())
+    /// `moved` from `a` to `b`, compared as paths (Windows writes them with `\`).
+    fn moves(a: &str, b: &str, from: &str, to: &str) {
+        assert_eq!(moved(Path::new(a), Path::new(b)), (PathBuf::from(from), PathBuf::from(to)), "{a} → {b}");
     }
 
     #[test]
     fn a_folder_moves_with_what_it_ends_with() {
-        assert_eq!(moved_str("/Volumes/A/2026/x", "/Volumes/B/2026/x"), ("/Volumes/A".into(), "/Volumes/B".into()));
-        assert_eq!(moved_str("/scans/2026/x", "/archive/scans/2026/x"), ("/".into(), "/archive".into()));
+        moves("/Volumes/A/2026/x", "/Volumes/B/2026/x", "/Volumes/A", "/Volumes/B");
+        moves("/scans/2026/x", "/archive/scans/2026/x", "/", "/archive");
         // Renamed too: it moved with its parent.
-        assert_eq!(moved_str("/a/b/x", "/c/d/y"), ("/a/b".into(), "/c/d".into()));
+        moves("/a/b/x", "/c/d/y", "/a/b", "/c/d");
         // The same place: everything is where it was.
-        assert_eq!(moved_str("/a/b/x", "/a/b/x"), ("".into(), "".into()));
+        moves("/a/b/x", "/a/b/x", "", "");
     }
 }
