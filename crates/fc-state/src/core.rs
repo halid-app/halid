@@ -374,6 +374,9 @@ impl Core {
                 self.open = Some((scan.clone(), variant.clone()));
                 let snapshot = self.scan_snapshot().expect("just opened");
                 tx.render(&scan, &variant, snapshot.frames.iter().map(|f| f.id.clone()));
+                // Detection again, from the engine's cache: where each frame
+                // was found, which corners placed by hand can go back to.
+                tx.analyse(&scan, &variant);
                 tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
                 Ok(Reply::Done)
             }
