@@ -7,7 +7,10 @@ import { brief, crash, importRoll, press, relaunch, savedVariant, toLibrary, wai
 describe('the persistence test', () => {
   it('comes back to the last autosave after a crash', async () => {
     const folder = await importRoll('Persistence', '2026-09-02');
-    await press('KeyO', 'KeyZ');
+    // Open scanning, and wait for it: Z only switches to Edit once Review is up.
+    await press('KeyO');
+    await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
+    await press('KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+1, accepted; frame 2: D+2. Autosaved.
     await press('KeyQ', 'Enter', 'ArrowRight', 'KeyQ', 'KeyQ');
