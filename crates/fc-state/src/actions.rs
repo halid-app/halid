@@ -87,7 +87,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
                 .filter(|(j, next)| next != frames[*j])
                 .collect()
         }
-        Action::Control { control, op } => {
+        Action::Control { control, op, .. } => {
             let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels };
             one(controls::apply_frame(control, &op, frame, &rules)?)
         }

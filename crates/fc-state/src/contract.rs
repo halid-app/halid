@@ -233,7 +233,15 @@ pub enum Action {
     /// A setting changed with its control (the registry, [`crate::controls`]):
     /// set, nudged or reset. A variant's setting changes the variant, every
     /// frame's; a preference is `set_preferences`'.
-    Control { control: Control, op: Op },
+    Control {
+        control: Control,
+        op: Op,
+        /// A step of a drag after its first: it amends the change the drag
+        /// began with, so a whole drag is one step to undo.
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        drag: bool,
+    },
     /// `Ctrl+⌫`: every correction off but the geometry: the Lab steps, the
     /// levels back to auto, the fine-tune gone.
     ResetCorrections,

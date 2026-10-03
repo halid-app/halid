@@ -7,7 +7,12 @@
  * the ×4 multiplier come from the preferences; the UI never computes a
  * correction itself.
  */
-export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { "type": "resetFineTune" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], };
+export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
+/**
+ * A step of a drag after its first: it amends the change the drag
+ * began with, so a whole drag is one step to undo.
+ */
+drag?: boolean, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { "type": "resetFineTune" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], };
 
 /**
  * A frame to analyse: its file, and what decides its part in the roll's

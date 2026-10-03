@@ -654,7 +654,7 @@ film-converter/
   - `open_scan(scan_id, variant_id)` and `close_scan()`
   - `apply_action(frame_id, action)`, where an action is:
     - a Lab step, accept, skip, copy previous, reset, accept strip or apply to remaining (§5.3);
-    - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted;
+    - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted. A drag sends its steps after the first with `drag`: they amend the change the drag began with, so a whole drag is one step to undo;
     - `reset_corrections`: `Ctrl+⌫`, every correction off but the geometry (the Lab steps, the levels back to auto, the fine-tune gone);
     - `set_crop(crop)` in the frame view, kept at the format's aspect inside the picture; `reset_crop`; and `place_corners(corners)` in the capture view, which makes the frame's largest crop the crop again.
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
