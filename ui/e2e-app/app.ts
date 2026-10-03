@@ -3,7 +3,15 @@ import { browser } from '@wdio/globals';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Command, FrameEdit, ImportTarget, Pick, Reply, RollId } from '../src/backend/contract.gen';
+import type {
+  Command,
+  FrameEdit,
+  ImportTarget,
+  LevelsSettings,
+  Pick,
+  Reply,
+  RollId,
+} from '../src/backend/contract.gen';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
@@ -152,11 +160,28 @@ export async function relaunch() {
   return started;
 }
 
+/** Type into the focused text field, as a user's typing changes it. */
+export async function typeText(text: string) {
+  await browser.execute((t) => {
+    const input = document.activeElement as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, t);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, text);
+}
+
+/** The clipboard's Copy or Paste, as the menu (or Ctrl C, Ctrl V) sends it to the page. */
+export async function clipboard(type: 'copy' | 'paste') {
+  await browser.execute((t) => {
+    (document.activeElement ?? document.body).dispatchEvent(new Event(t, { bubbles: true, cancelable: true }));
+  }, type);
+}
+
 /** The text of an element, once it exists. */
 export const text = async (selector: string) => (await browser.$(selector)).getText();
 
 interface VariantFile {
   variant: { id: string; name: string };
+  levels: LevelsSettings;
   frames: Record<string, FrameEdit>;
   strip: { activeFrame: number };
 }
