@@ -120,11 +120,12 @@ jobs:
   app-e2e:
     name: App e2e (${{ matrix.os }})
     # The real app, driven by key events (SPEC §12): Linux on pull requests,
-    # all three platforms on main and manual runs.
+    # Linux and macOS on main and manual runs. Windows joins when its driver
+    # opens a session (#65).
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -168,28 +169,6 @@ jobs:
           cargo build --release --locked -p fc-cli
           npm run app:build:e2e
         working-directory: ui
-      # Temporary: why msedgedriver finds no DevTools port in the app on Windows.
-      - name: Diagnose the app under WebView2's driver (temporary)
-        if: runner.os == 'Windows'
-        working-directory: ui
-        run: |
-          set +e
-          export FILM_CONVERTER_DIR="$RUNNER_TEMP/fc-diag" TAURI_WEBVIEW_AUTOMATION=true
-          export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222
-          ../target/e2e/release/fc-app.exe > "$RUNNER_TEMP/app.out" 2> "$RUNNER_TEMP/app.err" &
-          pid=$!
-          sleep 20
-          echo "== DevTools on 9222:"; curl -s -m 5 http://127.0.0.1:9222/json/version; echo
-          if kill -0 $pid 2>/dev/null; then echo "== the app is running"; else wait $pid; echo "== the app exited: $?"; fi
-          echo "== its output:"; cat "$RUNNER_TEMP/app.out" "$RUNNER_TEMP/app.err"
-          local=$(cygpath "$LOCALAPPDATA")
-          echo "== WebView2's folders:"; find "$local" -maxdepth 4 -iname '*EBWebView*' 2>/dev/null | head
-          find "$local" -maxdepth 6 -name DevToolsActivePort 2>/dev/null | head
-          echo "== WebView2 runtime, Edge:"
-          reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' //v pv
-          reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' //v pv
-          taskkill //F //IM fc-app.exe
-          exit 0
       - name: Real-app tests
         timeout-minutes: 25
         working-directory: ui
