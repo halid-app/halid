@@ -35,10 +35,12 @@ import { exportCount } from '../domain/exportSummary';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import { driveOf, isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
 import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
 import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
 import type { Zoom } from '../domain/zoom';
+import { selfTest } from '../gpu/selftest';
 import { keyLabel } from '../keys/describe';
 import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
@@ -271,6 +273,8 @@ export interface Actions extends ModeActions, ZoomActions {
 
   /** Change a preference with its control (FR-DATA-06); the backend saves them. */
   setPreference(control: Control, op: Op): Promise<void>;
+  /** Run the GPU self-test and report it (FR-VIEW-05); `announce` says how it went. */
+  selfTest(announce?: boolean): Promise<void>;
 
   // overlays
   setOverlay(o: Overlay): void;
@@ -1099,6 +1103,12 @@ export const useApp = create<Store>()((set, get) => {
       if (im.step > 0 && im.step < 4) get().impSet({ step: im.step - 1 });
     },
 
+    async selfTest(announce = false) {
+      const patches = await send({ type: 'gpuFixtures' });
+      if (patches?.type !== 'gpuFixtures') return;
+      await send({ type: 'reportGpu', report: selfTest(patches) });
+      if (announce) get().toast(selfTestToast(useData.getState().preview));
+    },
     async setPreference(control, op) {
       await send({ type: 'setPreference', control, op });
     },

@@ -57,4 +57,14 @@ export interface Previews {
   thumb(ref: FrameRef, look: string): Picture;
   /** A frame's embedded RAW preview, before it is converted (FR-IMP-03). */
   embedded(ref: FrameRef): Picture;
+  /** What GPU previews draw from (§9.4), where frames have it: the app's, not the mock's. */
+  gpu?: GpuSource;
+}
+
+/** GPU previews' inputs, in `fc_core::gpu`'s formats (gpu/format.ts). */
+export interface GpuSource {
+  /** A frame's stage 5 density at detail size; `key` is its `FrameView.density`. */
+  density(ref: FrameRef, key: string): Promise<ArrayBuffer>;
+  /** A frame's look at revision `rev`, or a before's. */
+  look(ref: FrameRef, rev: number, before: BeforeShows | null): Promise<ArrayBuffer>;
 }
