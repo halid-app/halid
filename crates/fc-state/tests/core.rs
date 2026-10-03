@@ -959,6 +959,45 @@ fn the_crop_and_the_corners_are_set_in_their_views() {
     assert_eq!(g.crop, None, "a new frame: its largest crop");
 }
 
+/// The open scan's frames as the UI gets them.
+fn frame_views(core: &mut Core) -> Vec<FrameView> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.into_iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.frames) } else { None }).expect("a scan is open")
+}
+
+#[test]
+fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
+    let mut core = opened(1);
+    let fit = |core: &mut Core, crop| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop }).response.outcome {
+        Outcome::Ok(Reply::Crop { crop }) => crop,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(err(&command(&mut core, Command::FitCrop { frame: FrameId::for_index(1), crop: None })), &CommandError::NoCapture);
+    let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
+    // Detection: the layout says where it found the frame.
+    let found = Corners { points: [[300.0, 200.0], [5700.0, 200.0], [5700.0, 3800.0], [300.0, 3800.0]], origin: CornerOrigin::Detected };
+    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), frame: FrameId::for_index(1), corners: Some(found) })));
+    let layout = frame_views(&mut core)[0].layout.clone().expect("rendered");
+    assert_eq!(layout.detected, Some([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]));
+    assert_eq!(fit(&mut core, None), layout.crop, "none: the largest, as the frame has it");
+    // A draft drawn in the frame view, fitted and set, is where the view shows the crop.
+    let draft = fit(&mut core, Some(Crop { x: 0.3, y: 0.2, w: 0.45, h: 0.3 }));
+    ok(act(&mut core, 1, Action::SetCrop { crop: draft }));
+    let shown = frame_views(&mut core)[0].layout.clone().expect("rendered").crop;
+    for (a, b) in [(draft.x, shown.x), (draft.y, shown.y), (draft.w, shown.w), (draft.h, shown.h)] {
+        assert!((a - b).abs() < 1e-5, "{draft:?} vs {shown:?}");
+    }
+    // Corners placed in the capture view are where it shows them; detection is still known.
+    let placed = [[0.1, 0.12], [0.88, 0.1], [0.9, 0.9], [0.11, 0.87]];
+    ok(act(&mut core, 1, Action::PlaceCorners { corners: placed }));
+    let layout = frame_views(&mut core)[0].layout.clone().expect("rendered");
+    for (a, b) in layout.corners.iter().flatten().zip(placed.iter().flatten()) {
+        assert!((a - b).abs() < 1e-6, "{:?} vs {placed:?}", layout.corners);
+    }
+    assert!(layout.detected.is_some());
+}
+
 #[test]
 fn copy_and_paste_by_group() {
     let mut core = opened(3);

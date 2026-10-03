@@ -385,6 +385,13 @@ impl Core {
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
+            Command::FitCrop { frame, crop } => {
+                let (scan, variant, docs) = self.open_docs()?;
+                let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+                let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
+                let resolved = self.resolve(scan, &frame, &edit.geometry).ok_or(CommandError::NoCapture)?;
+                Ok(Reply::Crop { crop: resolved.fit_view_crop(crop) })
+            }
             Command::CopySettings { frame } => {
                 let (_, variant, docs) = self.open_docs()?;
                 let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
@@ -1004,8 +1011,15 @@ impl Core {
 
     /// A frame's layout, once its capture's size is known.
     fn layout(&self, scan: &ScanId, frame: &FrameId, geometry: &fc_core::Geometry) -> Option<fc_core::geometry::FrameLayout> {
+        let key = (scan.clone(), frame.clone());
+        let detected = self.detections.get(&key).copied().flatten();
+        Some(self.resolve(scan, frame, geometry)?.layout(detected.as_ref()))
+    }
+
+    /// A frame's geometry resolved against its capture, once its size is known.
+    fn resolve(&self, scan: &ScanId, frame: &FrameId, geometry: &fc_core::Geometry) -> Option<fc_core::geometry::Resolved> {
         let [w, h] = *self.captures.get(&(scan.clone(), frame.clone()))?;
-        Some(geometry.resolve([w as f64, h as f64], self.source(scan)?.optics).layout())
+        Some(geometry.resolve([w as f64, h as f64], self.source(scan)?.optics))
     }
 
     fn scan_snapshot(&mut self) -> Option<ScanSnapshot> {
