@@ -10,11 +10,11 @@ use fc_cli::convert::{convert, ConvertOptions, OutputFormat, OutputSize};
 use fc_cli::synthroll::{self, SynthSpec};
 use fc_core::geometry::{ScanOptics, Stage3};
 use fc_core::model::{Format, FrameId, VariantId, VariantLook};
-use fc_core::{FrameEdit, LabConfig, PrepareParams};
+use fc_core::{LabConfig, PrepareParams};
 use fc_engine::analysis;
 use fc_engine::previews::{render_frame, Size, View};
 use fc_engine::{Dirs, Engine};
-use fc_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, VariantView};
+use fc_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot};
 
 #[test]
 fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
@@ -40,15 +40,15 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     };
     let target = ImportTarget::NewRoll { meta: fc_core::model::RollMeta::new("".into(), "") };
     let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.roll_dir.clone(), target, setup: None, scan_date: None }) else { panic!() };
-    let analysed = || -> Option<VariantView> {
+    let analysed = || -> Option<ScanSnapshot> {
         send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
         let b = batches.lock().unwrap();
-        b.iter().rev().flat_map(|b| b.events.iter()).find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.variant.clone()) } else { None }).filter(|v| v.base.rgb.is_some())
+        b.iter().rev().flat_map(|b| b.events.iter()).find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.as_ref().clone()) } else { None }).filter(|s| s.variant.base.rgb.is_some())
     };
     let deadline = Instant::now() + Duration::from_secs(60);
-    let app = loop {
-        if let Some(v) = analysed() {
-            break v;
+    let (app, app_frame) = loop {
+        if let Some(s) = analysed() {
+            break (s.variant, s.frames[0].edit.clone());
         }
         assert!(Instant::now() < deadline, "the analysis didn't finish");
         std::thread::sleep(Duration::from_millis(100));
@@ -58,12 +58,15 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     assert_eq!(app.base.rgb, Some(cli_base));
     assert_eq!(app.levels.roll, Some(cli_levels));
 
-    // A frame rendered with each side's settings, on the same tile proxy.
+    // The same frame found on its capture (FR-GEO-01), and rendered with
+    // each side's settings on the same tile proxy.
     let frame = FrameId::for_index(1);
+    assert_eq!(app_frame.geometry.corners, report.variant.frames[&frame].geometry.corners);
+    assert!(app_frame.geometry.corners.is_some());
     let look = VariantLook { film_type: app.meta.film_type, bw_source: app.meta.bw_source, base: app.base, levels: app.levels };
     // The synthetic roll is 35mm, without a setup.
     let optics = ScanOptics { k1: 0.0, aspect: Format::Mm35.aspect() };
-    let app_settings = look.conversion_settings(&FrameEdit::default(), None, LabConfig::default(), optics).unwrap();
+    let app_settings = look.conversion_settings(&app_frame, None, LabConfig::default(), optics).unwrap();
     let cli_settings = report.variant.conversion_settings(&frame, None, LabConfig::default(), optics).unwrap();
     let (proxy, meta) = analysis::decode(&roll.files[0], None).unwrap();
     let tile = analysis::tile(&proxy);

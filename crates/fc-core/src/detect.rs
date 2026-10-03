@@ -1,0 +1,1293 @@
+//! Frame detection (FR-GEO-01, -05, -06; FR-CONV-02): where a frame lies on
+//! its capture, and its film base, from the flat-fielded detail proxy.
+//!
+//! A capture shows the frame with whatever is around it: the holder,
+//! opaque; light through sprocket holes and past the film's edge; the
+//! rebate and the gaps between frames, film with no picture, at its base;
+//! and slivers of the neighbouring frames. Detection reads the capture as
+//! log density, `L = −log10(mean RGB)`:
+//!
+//! ```text
+//! 1. classes    the holder (dense, from the border in), light (clipped,
+//!               or well below the base) and film, on a ~640 px image; the
+//!               base is the thinnest of the film's common densities
+//! 2. angle      the turn that makes the density profiles sharpest
+//! 3. rectangle  four edges, each from the evidence along it: a step from
+//!               thinner film outside to denser inside, or the film starting
+//!               there; the format's aspect is the prior, and the scan's
+//!               frame size once its other frames have told it
+//! 4. refine     each edge at detail size: its step found along it, and a
+//!               robust line through those; the corners where lines meet
+//! ```
+//!
+//! An edge's evidence is the t-statistic of the steps along it: a faint
+//! edge that holds along the whole side (an underexposed frame) counts for
+//! more than a strong one along part of it (the picture's own). The frame
+//! is sure when every edge has evidence and the aspect fits; otherwise it
+//! is unsure, and needs a check (CHECK CROP).
+//!
+//! One setup photographs a whole scan, so its frames are all the same size
+//! on their captures ([`roll_size`]). A frame whose edges are hard to see (a
+//! night frame) is found again with that size ([`Detection::needs_size`]):
+//! its clear edges then place the faint ones.
+//!
+//! The base is sampled from the film just outside the frame: the most
+//! common density there is the base's, whatever edge print, light or
+//! neighbouring frame is there too. With no film outside the frame in view,
+//! it is the film's thinnest common density, or failing that its thinnest
+//! half percent, on the work image. (M0's heuristic, the brightest film,
+//! followed the grain and any scratch.)
+
+use serde::{Deserialize, Serialize};
+
+use crate::geometry::{CornerOrigin, Corners, ScanOptics};
+use crate::image::median_rgb;
+use crate::pipeline::LinearFrame;
+
+/// Bumped when detection changes, so cached detections are made again.
+pub const VERSION: u32 = 1;
+
+/// Long edge of the image the frame is searched on.
+const WORK_LONG_EDGE: usize = 640;
+/// The turns searched, degrees either way.
+const MAX_ANGLE: f32 = 4.0;
+/// Light is at least this much thinner than the base (density). Light a
+/// B&W base's 0.1 or so thinner is left as film: it makes no edge a frame's.
+const LIGHT_BELOW_BASE: f32 = 0.15;
+/// A holder is at least this much denser than the middle of the capture.
+const HOLDER_ABOVE_FILM: f32 = 1.0;
+/// What the film's starting counts for in the angle search, against
+/// density steps.
+const COVER_WEIGHT: f64 = 0.1;
+/// Pixels either side of an edge its step is taken over, on the work image.
+const STEP: usize = 2;
+/// The t-statistic of an edge's steps that counts as full evidence.
+const T_FULL: f64 = 12.0;
+/// Density noise below which steps are not told apart (keeps the
+/// t-statistic finite on clean edges).
+const NOISE: f64 = 0.003;
+/// How much evidence the film starting at an edge is worth: a little less
+/// than a step, which is the frame's own edge.
+const BOUNDARY: f32 = 0.9;
+/// Film outside an edge this much denser than the base is a picture, not
+/// the rebate or a gap: no edge (the band to `OUTSIDE_LIMIT` fades it out).
+/// Generous: unclipped light can pass for the base, 0.3 below the rebate.
+const OUTSIDE_EXCESS: f32 = 0.3;
+const OUTSIDE_LIMIT: f32 = 0.4;
+/// Film outside an edge with densities spread wider than this (between
+/// its quartiles) is a picture: no edge (fading out to `OUTSIDE_SPREAD_LIMIT`).
+const OUTSIDE_SPREAD: f32 = 0.08;
+const OUTSIDE_SPREAD_LIMIT: f32 = 0.15;
+/// The thinnest common density is the base when it is within this of the
+/// film's thinnest half percent.
+const THIN_END: f32 = 0.05;
+/// Pixels within this of the base's density are sampled for its colour.
+const AT_BASE: f32 = 0.02;
+/// Film within this of the base, and as even, is the rebate.
+const REBATE: f32 = 0.05;
+/// What film starting at an edge is worth when the rebate is inside it:
+/// below sure, for that is the rebate's edge (or a frame with no picture).
+const REBATE_BOUNDARY: f32 = 0.5;
+/// Evidence below which an edge is not a candidate, and below which a
+/// frame's edge is unsure.
+const CANDIDATE: f32 = 0.2;
+const SURE: f32 = 0.5;
+/// An edge's steps are at least this many times those a little either side.
+const PROMINENCE: f32 = 2.0;
+/// Edge positions kept per side.
+const CANDIDATES: usize = 6;
+/// The aspect error a format's frames stay within (gates differ a little).
+const ASPECT_TOLERANCE: f32 = 0.03;
+/// Score lost per unit of aspect error beyond the tolerance.
+const ASPECT_WEIGHT: f32 = 25.0;
+/// The size error a scan's frames stay within (they agree to 0.1% or so),
+/// and the score lost per unit beyond it.
+const SIZE_TOLERANCE: f32 = 0.01;
+const SIZE_WEIGHT: f32 = 50.0;
+/// How far the corners sit inside the frame's edges, as a fraction of its
+/// short side: the crop never shows the edge.
+pub const INSET: f32 = 0.003;
+
+/// What detection knows of a frame's roll.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Prior {
+    /// The format's aspect, width over height of a frame in a horizontal
+    /// strip (FR-LIB-04). A frame may lie either way on its capture.
+    pub aspect: Option<f32>,
+    /// The frame's size on the capture, long side and short, in
+    /// full-resolution pixels: the same for every frame of a scan, for one
+    /// setup photographs them all (see [`roll_size`]).
+    pub size: Option<[f32; 2]>,
+}
+
+impl Prior {
+    pub fn of(optics: ScanOptics) -> Self {
+        Self { aspect: optics.aspect, size: None }
+    }
+}
+
+/// A capture's detection.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detection {
+    /// The frame's corners on the capture, inset a little from its edges:
+    /// `Detected`, or `Unsure` when an edge had little evidence or the
+    /// aspect didn't fit. `None` when no film was found, or when the frame
+    /// fills the capture.
+    pub corners: Option<Corners>,
+    /// The frame's film base sample (FR-CONV-02).
+    pub base: Option<[f32; 3]>,
+}
+
+impl Detection {
+    /// The frame's size, long side and short, edge to edge (its corners'
+    /// inset added back), in full-resolution pixels.
+    pub fn size(&self) -> Option<[f32; 2]> {
+        let c = self.corners?.points;
+        let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+        let (w, h) = ((len(c[0], c[1]) + len(c[3], c[2])) / 2.0, (len(c[0], c[3]) + len(c[1], c[2])) / 2.0);
+        let short = w.min(h) / (1.0 - 2.0 * INSET);
+        Some([w.max(h) + 2.0 * INSET * short, short])
+    }
+
+    /// Whether the frame is to be found again with its roll's frame size:
+    /// detection was unsure, or found a frame of another size.
+    pub fn needs_size(&self, size: [f32; 2]) -> bool {
+        match (self.corners, self.size()) {
+            (Some(c), Some(own)) => c.origin != CornerOrigin::Detected || size_error(own, size) > SIZE_TOLERANCE,
+            _ => true,
+        }
+    }
+}
+
+/// A scan's frame size, from its sure detections: the median of their
+/// sides, to the pixel, once at least two agree on it.
+pub fn roll_size<'a>(detections: impl IntoIterator<Item = &'a Detection>) -> Option<[f32; 2]> {
+    let sizes: Vec<[f32; 2]> = detections.into_iter().filter(|d| d.corners.is_some_and(|c| c.origin == CornerOrigin::Detected)).filter_map(Detection::size).collect();
+    if sizes.len() < 2 {
+        return None;
+    }
+    let median = |i: usize| crate::image::median_in_place(&mut sizes.iter().map(|s| s[i]).collect::<Vec<_>>()).map(f32::round);
+    Some([median(0)?, median(1)?])
+}
+
+/// How far a frame's size (long, short) is from another's, as the larger
+/// of the log ratios of their sides.
+fn size_error(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] / b[0]).ln().abs().max((a[1] / b[1]).ln().abs())
+}
+
+/// Detect the frame on a capture (its flat-fielded proxy, ideally the
+/// detail one).
+pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
+    let Some(plane) = Plane::new(frame) else { return Detection { corners: None, base: None } };
+    let Some(found) = plane.find(prior) else { return Detection { corners: None, base: plane.levels.thinnest(frame) } };
+    let quad = refine(frame, &plane, &found);
+    let base = rebate_base(frame, &plane.levels, &quad.lines).or_else(|| plane.levels.thinnest(frame));
+    let sure = found.sure && quad.refined;
+    let whole = |origin| {
+        let [w, h] = [frame.image.width as f32 / frame.scale, frame.image.height as f32 / frame.scale];
+        Some(Corners { points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], origin })
+    };
+    if quad.border.iter().all(|&b| b) {
+        // The frame fills the capture: no corners when sure of it.
+        return Detection { corners: if sure { None } else { whole(CornerOrigin::Unsure) }, base };
+    }
+    if !sure && found.film_to_border {
+        // With nothing around the frame, an unsure guess inside the capture
+        // could cut the picture; the whole capture can't.
+        return Detection { corners: whole(CornerOrigin::Unsure), base: plane.levels.thinnest(frame).or(base) };
+    }
+    let short = quad.short_side();
+    let inset: [Line; 4] = std::array::from_fn(|i| if quad.border[i] { quad.lines[i] } else { quad.lines[i].moved(INSET * short) });
+    let points = corners_of(&inset).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
+    let origin = if sure { CornerOrigin::Detected } else { CornerOrigin::Unsure };
+    Detection { corners: Some(Corners { points, origin }), base }
+}
+
+/// The corners detection reports for a frame whose edges meet at `quad`
+/// (TL, TR, BR, BL): inset by [`INSET`] of its short side.
+pub fn inset(quad: [[f32; 2]; 4]) -> [[f32; 2]; 4] {
+    let q = Quad { lines: Quad::lines_of(quad), border: [false; 4], refined: true };
+    let short = q.short_side();
+    corners_of(&q.lines.map(|l| l.moved(INSET * short)))
+}
+
+/// A frame's film base sample from outside `quad` (full-resolution
+/// pixels): its corners placed by hand, say.
+pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]> {
+    let plane = Plane::new(frame)?;
+    let q = quad.map(|p| [p[0] * frame.scale, p[1] * frame.scale]);
+    let lines = Quad::lines_of(q);
+    rebate_base(frame, &plane.levels, &lines).or_else(|| plane.levels.thinnest(frame))
+}
+
+// ---- levels and classes ----------------------------------------------------
+
+#[inline]
+fn log_density(p: [f32; 3]) -> f32 {
+    -((p[0] + p[1] + p[2]) / 3.0).max(1e-6).log10()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Class {
+    Film,
+    Holder,
+    Light,
+    /// Outside the capture.
+    Outside,
+}
+
+/// The densities that tell the classes apart.
+#[derive(Clone, Copy, Debug)]
+struct Levels {
+    /// The film base's log density: the thinnest common density, when that
+    /// is the film's thin end; with no film at its base in view, the
+    /// film's thinnest half percent.
+    base: f32,
+    /// The holder is at least this dense (infinite when none is in view).
+    holder: f32,
+}
+
+impl Levels {
+    /// From a capture's log densities: a holder is the densest side of the
+    /// border, when it is far denser than the middle of the capture; the
+    /// base is the thinnest density common on the film, which the rebate,
+    /// the gaps and the picture's deepest shadows share.
+    fn of(l: &[f32], clipped: &[bool], w: usize, h: usize) -> Option<Self> {
+        let median = |pixels: &mut dyn Iterator<Item = usize>| -> Option<f32> {
+            let mut v: Vec<f32> = pixels.filter(|&i| !clipped[i]).map(|i| l[i]).collect();
+            crate::image::median_in_place(&mut v)
+        };
+        let ring = (w.min(h) / 50).max(1);
+        let sides = [
+            median(&mut (0..ring * w)),
+            median(&mut ((h - ring) * w..h * w)),
+            median(&mut (0..h).flat_map(|y| (0..ring).map(move |x| y * w + x))),
+            median(&mut (0..h).flat_map(|y| (w - ring..w).map(move |x| y * w + x))),
+        ];
+        let border = sides.into_iter().flatten().fold(f32::NEG_INFINITY, f32::max);
+        let middle = median(&mut (h / 4..h * 3 / 4).flat_map(|y| (w / 4..w * 3 / 4).map(move |x| y * w + x)))?;
+        let holder = if border >= middle + HOLDER_ABOVE_FILM { middle + 0.8f32.max(0.5 * (border - middle)) } else { f32::INFINITY };
+        let mut film: Vec<f32> = l.iter().zip(clipped).filter(|&(&v, &c)| !c && v < holder).map(|(&v, _)| v).collect();
+        let common = thinnest_mode(&film)?;
+        // The thinnest common density is the base when it is the film's thin
+        // end (the rebate, or a frame with nothing on it); otherwise no base
+        // is in view, and the film's thinnest half percent (on the work
+        // image, where the grain is averaged out) stands for it.
+        let k = film.len() / 200;
+        let thin = *film.select_nth_unstable_by(k, f32::total_cmp).1;
+        Some(Self { base: if common - thin <= THIN_END { common } else { thin }, holder })
+    }
+
+    /// A pixel's class by its density alone (the holder is also found from
+    /// the border in, on the work image).
+    fn class(&self, l: f32, clipped: bool) -> Class {
+        if clipped || l < self.base - LIGHT_BELOW_BASE {
+            Class::Light
+        } else if l >= self.holder {
+            Class::Holder
+        } else {
+            Class::Film
+        }
+    }
+
+    /// The base for a frame with no film outside it in view: the median
+    /// colour of the film at the base's density (see [`Levels::of`]).
+    /// Unlike the brightest film's, it holds however grainy the film, and
+    /// whatever scratches let light through.
+    fn thinnest(&self, frame: &LinearFrame) -> Option<[f32; 3]> {
+        let img = &frame.image;
+        let stride = ((img.width * img.height) as f32 / 1_500_000.0).sqrt().floor().max(1.0) as usize;
+        let at_base: Vec<[f32; 3]> = (0..img.height)
+            .step_by(stride)
+            .flat_map(|y| (0..img.width).step_by(stride).map(move |x| y * img.width + x))
+            .filter(|&i| !frame.clipped.data[i] && (log_density(img.data[i]) - self.base).abs() <= AT_BASE)
+            .map(|i| img.data[i])
+            .collect();
+        median_rgb(&at_base)
+    }
+}
+
+/// A smoothed histogram of densities, 0.01 to a bin: its lowest value and
+/// its counts.
+fn histogram(values: &[f32]) -> Option<(f32, Vec<f32>)> {
+    let lo = values.iter().copied().filter(|v| v.is_finite()).fold(f32::INFINITY, f32::min);
+    let hi = values.iter().copied().filter(|v| v.is_finite()).fold(f32::NEG_INFINITY, f32::max);
+    if lo > hi {
+        return None;
+    }
+    let n = (((hi - lo) / BIN) as usize + 1).min(4000);
+    let mut hist = vec![0f32; n];
+    for &v in values.iter().filter(|v| v.is_finite()) {
+        hist[(((v - lo) / BIN) as usize).min(n - 1)] += 1.0;
+    }
+    let kernel = [1.0, 2.0, 3.0, 2.0, 1.0];
+    Some((lo, (0..n).map(|i| (0..5).map(|k| (i + k).checked_sub(2).and_then(|j| hist.get(j)).map_or(0.0, |&c| c * kernel[k])).sum()).collect()))
+}
+
+const BIN: f32 = 0.01;
+
+/// A histogram peak's density, between bins by a parabola through it and
+/// its neighbours.
+fn peak_at(lo: f32, smooth: &[f32], i: usize) -> f32 {
+    let n = smooth.len();
+    let (a, b, c) = (smooth[i.saturating_sub(1)], smooth[i], smooth[(i + 1).min(n - 1)]);
+    let den = a - 2.0 * b + c;
+    let shift = if i > 0 && i + 1 < n && den < 0.0 { (0.5 * (a - c) / den).clamp(-0.5, 0.5) } else { 0.0 };
+    lo + (i as f32 + 0.5 + shift) * BIN
+}
+
+/// The most common value, to 0.01 (densities).
+fn mode(values: &[f32]) -> Option<f32> {
+    let (lo, smooth) = histogram(values)?;
+    let i = (0..smooth.len()).max_by(|&a, &b| smooth[a].total_cmp(&smooth[b]))?;
+    Some(peak_at(lo, &smooth, i))
+}
+
+/// The thinnest common value: the lowest peak holding at least 3% of the
+/// values within 0.03 of it.
+fn thinnest_mode(values: &[f32]) -> Option<f32> {
+    let (lo, smooth) = histogram(values)?;
+    let n = smooth.len();
+    let total: f32 = smooth.iter().sum();
+    let mass = |i: usize| smooth[i.saturating_sub(3)..(i + 4).min(n)].iter().sum::<f32>();
+    (0..n)
+        .find(|&i| smooth[i] > 0.0 && smooth[i.saturating_sub(1)] <= smooth[i] && smooth[(i + 1).min(n - 1)] <= smooth[i] && mass(i) >= 0.03 * total)
+        .or_else(|| (0..n).max_by(|&a, &b| smooth[a].total_cmp(&smooth[b])))
+        .map(|i| peak_at(lo, &smooth, i))
+}
+
+// ---- the work image ----------------------------------------------------------
+
+/// The capture as log density at the size the frame is searched at, each
+/// pixel classed.
+struct Plane {
+    w: usize,
+    h: usize,
+    /// Detail pixels per work pixel.
+    k: f32,
+    /// Work pixels per full-resolution pixel.
+    scale: f32,
+    l: Vec<f32>,
+    class: Vec<Class>,
+    levels: Levels,
+}
+
+impl Plane {
+    fn new(frame: &LinearFrame) -> Option<Self> {
+        let small = frame.downsample(WORK_LONG_EDGE);
+        let factor = frame.image.width.max(frame.image.height).div_ceil(WORK_LONG_EDGE).max(1);
+        let (w, h) = (small.image.width, small.image.height);
+        if w < 16 || h < 16 {
+            return None;
+        }
+        let l: Vec<f32> = small.image.data.iter().map(|&p| log_density(p)).collect();
+        let levels = Levels::of(&l, &small.clipped.data, w, h)?;
+        let mut class: Vec<Class> = l.iter().zip(&small.clipped.data).map(|(&v, &c)| if levels.class(v, c) == Class::Light { Class::Light } else { Class::Film }).collect();
+        // The holder: dense, and reaching the border.
+        if levels.holder.is_finite() {
+            let dense = |i: usize| l[i] >= levels.holder;
+            let mut stack: Vec<usize> = (0..w).flat_map(|x| [x, (h - 1) * w + x]).chain((0..h).flat_map(|y| [y * w, y * w + w - 1])).filter(|&i| dense(i)).collect();
+            while let Some(i) = stack.pop() {
+                if class[i] == Class::Holder {
+                    continue;
+                }
+                class[i] = Class::Holder;
+                let (x, y) = (i % w, i / w);
+                let next = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < h).then(|| i + w)];
+                stack.extend(next.into_iter().flatten().filter(|&j| class[j] != Class::Holder && dense(j)));
+            }
+        }
+        Some(Self { w, h, k: factor as f32, scale: frame.scale / factor as f32, l, class, levels })
+    }
+
+    /// How sharp the film's density profiles are with the capture turned
+    /// back by `theta`: square steps summed across both axes.
+    fn sharpness(&self, theta: f32) -> f64 {
+        let (sin, cos) = theta.to_radians().sin_cos();
+        let (cx, cy) = (self.w as f32 / 2.0, self.h as f32 / 2.0);
+        let reach = ((self.w * self.w + self.h * self.h) as f32).sqrt() as usize / 2 + 2;
+        let n = 2 * reach;
+        let (mut su, mut nu, mut sv, mut nv) = (vec![0f64; n], vec![0u32; n], vec![0f64; n], vec![0u32; n]);
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let i = y * self.w + x;
+                if self.class[i] != Class::Film {
+                    continue;
+                }
+                let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                let u = (dx * cos + dy * sin + reach as f32) as usize;
+                let v = (-dx * sin + dy * cos + reach as f32) as usize;
+                su[u] += self.l[i] as f64;
+                nu[u] += 1;
+                sv[v] += self.l[i] as f64;
+                nv[v] += 1;
+            }
+        }
+        // Each density step weighed by how fully film covers its bins, so
+        // the bins the holder's edge cuts across don't count; and the steps
+        // in that cover, where the film starts (a holder tight on the frame).
+        let score = |s: &[f64], c: &[u32]| {
+            let full = c.iter().copied().max().unwrap_or(0).max(1) as f64;
+            let p: Vec<f64> = s.iter().zip(c).map(|(&s, &c)| if c > 0 { s / c as f64 } else { 0.0 }).collect();
+            let density: f64 = (STEP..p.len() - STEP).map(|i| (c[i + STEP].min(c[i - STEP]) as f64 / full) * (p[i + STEP] - p[i - STEP]).powi(2)).sum();
+            let cover: f64 = (STEP..c.len() - STEP).map(|i| ((c[i + STEP] as f64 - c[i - STEP] as f64) / full).powi(2)).sum();
+            density + COVER_WEIGHT * cover
+        };
+        score(&su, &nu) + score(&sv, &nv)
+    }
+
+    /// The turn that makes the profiles sharpest, degrees.
+    fn angle(&self) -> f32 {
+        let best = |from: f32, to: f32, step: f32| {
+            let n = ((to - from) / step).round() as i32;
+            (0..=n).map(|i| from + i as f32 * step).map(|a| (a, self.sharpness(a))).max_by(|a, b| a.1.total_cmp(&b.1)).map_or(0.0, |(a, _)| a)
+        };
+        let coarse = best(-MAX_ANGLE, MAX_ANGLE, 0.5);
+        let fine = best(coarse - 0.5, coarse + 0.5, 0.1);
+        best(fine - 0.1, fine + 0.1, 0.02)
+    }
+
+    /// The best rectangle on the capture turned back by its angle.
+    fn find(&self, prior: Prior) -> Option<Found> {
+        if !self.class.contains(&Class::Film) {
+            return None;
+        }
+        let theta = self.angle();
+        let r = Raster::new(self, theta);
+        let vertical = Evidence::new(r.w, r.h, |e, a| r.at(e, a), self.levels.base);
+        let horizontal = Evidence::new(r.h, r.w, |e, a| r.at(a, e), self.levels.base);
+        // Candidates from the middle of the capture, where the frame is.
+        let band = |len: usize| ((len as f32 * 0.3) as usize, (len as f32 * 0.7) as usize);
+        let (rows, cols) = (band(r.h), band(r.w));
+        let mut left = vertical.candidates(0, r.w / 2, rows, 1);
+        let mut right = vertical.candidates(r.w / 2, r.w, rows, -1);
+        let mut top = horizontal.candidates(0, r.h / 2, cols, 1);
+        let mut bottom = horizontal.candidates(r.h / 2, r.h, cols, -1);
+        // With the frame's size known, each side's best edges say where the
+        // opposite one is, however faint.
+        let size = prior.size.map(|s| s.map(|v| v * self.scale));
+        if let Some([long, short]) = size {
+            let implied = |from: &[Candidate], ev: &Evidence, to: &[Candidate], band, inside: i8| -> Vec<Candidate> {
+                from.iter()
+                    .take(3)
+                    .flat_map(|c| [long, short].map(|d| c.e as f32 - inside as f32 * d))
+                    .filter(|&e| e >= 0.0 && e <= ev.across as f32)
+                    .map(|e| e.round() as usize)
+                    .filter(|&e| !to.iter().any(|c| c.e.abs_diff(e) <= 2))
+                    .map(|e| ev.candidate(e, band, inside))
+                    .collect()
+            };
+            let (l, rt, t, b) = (implied(&right, &vertical, &left, rows, 1), implied(&left, &vertical, &right, rows, -1), implied(&bottom, &horizontal, &top, cols, 1), implied(&top, &horizontal, &bottom, cols, -1));
+            left.extend(l);
+            right.extend(rt);
+            top.extend(t);
+            bottom.extend(b);
+        }
+        let min_size = (self.w.min(self.h) as f32 * 0.25) as usize;
+        let mut best: Option<Found> = None;
+        for l in &left {
+            for rt in &right {
+                for t in &top {
+                    for b in &bottom {
+                        let (width, height) = (rt.e.saturating_sub(l.e), b.e.saturating_sub(t.e));
+                        if width < min_size || height < min_size {
+                            continue;
+                        }
+                        let trim = |a: usize, b: usize| {
+                            let m = (b - a) / 20 + STEP;
+                            (a + m, b.saturating_sub(m).max(a + m + 1))
+                        };
+                        let (span_v, span_h) = (trim(t.e, b.e), trim(l.e, rt.e));
+                        let ev = [
+                            vertical.at(l, span_v, 1),
+                            horizontal.at(t, span_h, 1),
+                            vertical.at(rt, span_v, -1),
+                            horizontal.at(b, span_h, -1),
+                        ];
+                        // A frame cut by the capture's border shows less of
+                        // itself across that way, never more.
+                        let cut = |a: &Candidate, b: &Candidate| [a, b].iter().any(|c| c.border > c.step.max(c.boundary));
+                        let shown = Shown { w: width as f32, h: height as f32, cut_w: cut(l, rt), cut_h: cut(t, b) };
+                        let aspect_error = prior.aspect.map(|a| shown.aspect_error(a));
+                        let size_error = size.map(|s| shown.size_error(s));
+                        let penalty = aspect_error.map_or(0.0, |e| (e - ASPECT_TOLERANCE).max(0.0) * ASPECT_WEIGHT)
+                            + size_error.map_or(0.0, |e| (e - SIZE_TOLERANCE).max(0.0) * SIZE_WEIGHT);
+                        let score = ev.iter().sum::<f32>() - penalty;
+                        if best.as_ref().is_none_or(|f| score > f.score) {
+                            let sure = ev.iter().all(|&e| e >= SURE) && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE) && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
+                            let kinds = [l, t, rt, b].map(|c| {
+                                if c.border > c.step.max(c.boundary) {
+                                    Kind::Border
+                                } else if c.boundary > c.step {
+                                    Kind::Boundary
+                                } else {
+                                    Kind::Step
+                                }
+                            });
+                            let rect = [l.e, t.e, rt.e, b.e].map(|e| e as f32);
+                            best = Some(Found { score, sure, kinds, corners: r.corners(rect), film_to_border: false });
+                        }
+                    }
+                }
+            }
+        }
+        // Whether the film reaches the capture's border on every side (along
+        // at least half of it, the rebate inside or not).
+        let film_to_border = [&left, &top, &right, &bottom].iter().all(|side| side.iter().any(|c| c.border >= 0.5 * BOUNDARY * REBATE_BOUNDARY));
+        best.map(|f| Found { film_to_border, ..f })
+    }
+}
+
+/// How much of a frame a rectangle shows: its size, and whether the
+/// capture's border cuts it across (`cut_w`) or down (`cut_h`).
+struct Shown {
+    w: f32,
+    h: f32,
+    cut_w: bool,
+    cut_h: bool,
+}
+
+impl Shown {
+    /// How far `shown` is from `expected` (log ratio): a cut side may come
+    /// up short, but never over.
+    fn side_error(shown: f32, expected: f32, cut: bool) -> f32 {
+        let e = (shown / expected).ln();
+        if cut {
+            e.max(0.0)
+        } else {
+            e.abs()
+        }
+    }
+
+    /// How far it is from a format's aspect, either way up.
+    fn aspect_error(&self, format: f32) -> f32 {
+        let fit = |aspect: f32| match (self.cut_w, self.cut_h) {
+            (false, false) => (self.w / self.h / aspect).ln().abs(),
+            (true, false) => Self::side_error(self.w, aspect * self.h, true),
+            (false, true) => Self::side_error(self.h, self.w / aspect, true),
+            (true, true) => 0.0,
+        };
+        fit(format).min(fit(1.0 / format))
+    }
+
+    /// How far it is from a frame size (long side and short), either way up.
+    fn size_error(&self, [long, short]: [f32; 2]) -> f32 {
+        let fit = |w: f32, h: f32| Self::side_error(self.w, w, self.cut_w).max(Self::side_error(self.h, h, self.cut_h));
+        fit(long, short).min(fit(short, long))
+    }
+}
+
+/// The work image turned back by an angle, so the frame's edges run along
+/// its rows and columns. Large enough to hold the whole capture.
+struct Raster {
+    w: usize,
+    h: usize,
+    l: Vec<f32>,
+    class: Vec<Class>,
+    /// Raster to work coordinates: about the centres, by the angle.
+    sin: f32,
+    cos: f32,
+    centre: [f32; 2],
+    work_centre: [f32; 2],
+    k: f32,
+}
+
+impl Raster {
+    fn new(p: &Plane, theta: f32) -> Self {
+        let (sin, cos) = theta.to_radians().sin_cos();
+        let (pw, ph) = (p.w as f32, p.h as f32);
+        let w = (pw * cos.abs() + ph * sin.abs()).ceil() as usize;
+        let h = (pw * sin.abs() + ph * cos.abs()).ceil() as usize;
+        let mut r = Self { w, h, l: vec![f32::NAN; w * h], class: vec![Class::Outside; w * h], sin, cos, centre: [w as f32 / 2.0, h as f32 / 2.0], work_centre: [pw / 2.0, ph / 2.0], k: p.k };
+        for v in 0..h {
+            for u in 0..w {
+                let [x, y] = r.to_work([u as f32 + 0.5, v as f32 + 0.5]);
+                let (fx, fy) = (x - 0.5, y - 0.5);
+                if fx < 0.0 || fy < 0.0 || fx > pw - 1.0 || fy > ph - 1.0 {
+                    continue;
+                }
+                let (x0, y0) = (fx as usize, fy as usize);
+                let (x1, y1) = ((x0 + 1).min(p.w - 1), (y0 + 1).min(p.h - 1));
+                let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+                let at = |x: usize, y: usize| y * p.w + x;
+                let near = at(if ax < 0.5 { x0 } else { x1 }, if ay < 0.5 { y0 } else { y1 });
+                let i = v * w + u;
+                r.class[i] = p.class[near];
+                let four = [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
+                if r.class[i] == Class::Film && four.iter().all(|&j| p.class[j] == Class::Film) {
+                    let [a, b, c, d] = four.map(|j| p.l[j]);
+                    r.l[i] = (a * (1.0 - ax) + b * ax) * (1.0 - ay) + (c * (1.0 - ax) + d * ax) * ay;
+                } else if r.class[i] == Class::Film {
+                    r.l[i] = p.l[near];
+                }
+            }
+        }
+        r
+    }
+
+    /// A raster point on the work image.
+    fn to_work(&self, p: [f32; 2]) -> [f32; 2] {
+        let (du, dv) = (p[0] - self.centre[0], p[1] - self.centre[1]);
+        [self.work_centre[0] + du * self.cos - dv * self.sin, self.work_centre[1] + du * self.sin + dv * self.cos]
+    }
+
+    fn at(&self, u: usize, v: usize) -> (f32, Class) {
+        let i = v * self.w + u;
+        (self.l[i], self.class[i])
+    }
+
+    /// A rectangle's corners (left, top, right, bottom edges), TL, TR, BR,
+    /// BL, in detail pixels.
+    fn corners(&self, [l, t, r, b]: [f32; 4]) -> [[f32; 2]; 4] {
+        [[l, t], [r, t], [r, b], [l, b]].map(|p| self.to_work(p).map(|v| v * self.k))
+    }
+}
+
+/// What makes an edge an edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// A step from thinner film outside to denser inside.
+    Step,
+    /// The film starts there: the holder or light is outside.
+    Boundary,
+    /// The film goes on past the capture's border: the frame's edge is out
+    /// of view, and the capture's border is the frame's.
+    Border,
+}
+
+/// The best rectangle: its corners in detail pixels, TL, TR, BR, BL.
+struct Found {
+    score: f32,
+    sure: bool,
+    /// Left, top, right, bottom.
+    kinds: [Kind; 4],
+    corners: [[f32; 2]; 4],
+    /// The film reaches the capture's border on every side: nothing around
+    /// the frame tells its edges.
+    film_to_border: bool,
+}
+
+/// An edge position worth trying, with its evidence across the middle band.
+#[derive(Clone, Copy, Debug)]
+struct Candidate {
+    e: usize,
+    step: f32,
+    boundary: f32,
+    /// The film starts at the capture's border: the frame goes on past it.
+    border: f32,
+    /// How much the film outside looks like the rebate or a gap (0–1).
+    outside: f32,
+    /// Film starts here (or at the capture's border), with rebate a little
+    /// inside.
+    rebate_inside: bool,
+}
+
+/// The evidence for edges across one axis of a raster: at each position
+/// `e` across (an edge between pixels `e − 1` and `e`), sums along it, so
+/// any stretch of an edge is read at once.
+struct Evidence {
+    across: usize,
+    along: usize,
+    /// Per position, prefix sums along: the step (denser at higher `e`),
+    /// its square, how many steps, and film starting there going up (`up`)
+    /// or down (`down`) from the holder or light, or from the capture's
+    /// border (`up_border`, `down_border`).
+    s1: Vec<f64>,
+    s2: Vec<f64>,
+    n: Vec<u32>,
+    up: Vec<u32>,
+    down: Vec<u32>,
+    up_border: Vec<u32>,
+    down_border: Vec<u32>,
+    /// The base's density, which the rebate and the gaps are at.
+    base: f32,
+    /// The raster, across by along.
+    pixel: Vec<(f32, Class)>,
+}
+
+impl Evidence {
+    fn new(across: usize, along: usize, at: impl Fn(usize, usize) -> (f32, Class), base: f32) -> Self {
+        let stride = along + 1;
+        let size = (across + 1) * stride;
+        let (mut s1, mut s2, mut n) = (vec![0f64; size], vec![0f64; size], vec![0u32; size]);
+        let [mut up, mut down, mut up_border, mut down_border] = [(); 4].map(|_| vec![0u32; size]);
+        let mut pixel = vec![(f32::NAN, Class::Outside); across * along];
+        for a in 0..along {
+            for e in 0..across {
+                pixel[e * along + a] = at(e, a);
+            }
+        }
+        let film = |e: usize, a: usize| pixel[e * along + a].1 == Class::Film;
+        let border = |e: Option<usize>, a: usize| e.is_none_or(|e| e >= across || pixel[e * along + a].1 == Class::Outside);
+        // The step at each position: the mean of the `STEP` pixels after it
+        // less the mean of those before, all film.
+        let raw: Vec<Option<f64>> = (0..=across)
+            .flat_map(|e| (0..along).map(move |a| (e, a)))
+            .map(|(e, a)| {
+                (e >= STEP && e + STEP <= across && (e - STEP..e + STEP).all(|x| film(x, a))).then(|| {
+                    let mean = |r: std::ops::Range<usize>| r.map(|x| pixel[x * along + a].0 as f64).sum::<f64>() / STEP as f64;
+                    mean(e..e + STEP) - mean(e - STEP..e)
+                })
+            })
+            .collect();
+        for e in 0..=across {
+            for a in 0..along {
+                let i = e * stride + a;
+                let (mut d, mut c) = (0.0, 0);
+                if let Some(step) = raw[e * along + a] {
+                    d = step;
+                    c = 1;
+                }
+                let starts_up = (e == 0 || !film(e - 1, a)) && e + STEP <= across && (e..e + STEP).all(|x| film(x, a));
+                let starts_down = (e == across || !film(e, a)) && e >= STEP && (e - STEP..e).all(|x| film(x, a));
+                let (border_up, border_down) = (border(e.checked_sub(1), a), border(Some(e), a));
+                s1[i + 1] = s1[i] + d;
+                s2[i + 1] = s2[i] + d * d;
+                n[i + 1] = n[i] + c;
+                up[i + 1] = up[i] + (starts_up && !border_up) as u32;
+                down[i + 1] = down[i] + (starts_down && !border_down) as u32;
+                up_border[i + 1] = up_border[i] + (starts_up && border_up) as u32;
+                down_border[i + 1] = down_border[i] + (starts_down && border_down) as u32;
+            }
+        }
+        Self { across, along, s1, s2, n, up, down, up_border, down_border, base, pixel }
+    }
+
+    /// The t-statistic of the steps at `e` over `a0..a1`, positive when the
+    /// side `inside` (+1: higher `e`) is denser.
+    fn t(&self, e: usize, (a0, a1): (usize, usize), inside: i8) -> f32 {
+        let (i0, i1) = (e * (self.along + 1) + a0, e * (self.along + 1) + a1);
+        let n = (self.n[i1] - self.n[i0]) as f64;
+        if n < 0.25 * (a1 - a0) as f64 || n < 4.0 {
+            return 0.0;
+        }
+        let m = (self.s1[i1] - self.s1[i0]) / n;
+        let var = ((self.s2[i1] - self.s2[i0]) / n - m * m).max(0.0);
+        (inside as f64 * m * n.sqrt() / (var + NOISE * NOISE).sqrt()) as f32
+    }
+
+    /// How much of `a0..a1` the film starts at `e` (give or take a pixel)
+    /// going towards `inside`: from the holder or light, or (`border`) from
+    /// the capture's border.
+    fn starts(&self, e: usize, (a0, a1): (usize, usize), inside: i8, border: bool) -> f32 {
+        let counts = match (inside > 0, border) {
+            (true, false) => &self.up,
+            (false, false) => &self.down,
+            (true, true) => &self.up_border,
+            (false, true) => &self.down_border,
+        };
+        let stride = self.along + 1;
+        let near = e.saturating_sub(1)..=(e + 1).min(self.across);
+        let c: u32 = near.map(|x| counts[x * stride + a1] - counts[x * stride + a0]).sum();
+        (c as f32 / (a1 - a0) as f32).min(1.0)
+    }
+
+    /// The film's densities in a strip along `e` over the band: `WIDTH`
+    /// pixels from `gap` pixels out of the frame (`outward`) or into it.
+    fn strip(&self, e: usize, (a0, a1): (usize, usize), inside: i8, outward: bool, gap: usize) -> Vec<f32> {
+        const WIDTH: usize = 4;
+        let up = (inside > 0) != outward;
+        let range = if up { (e + gap).min(self.across)..(e + gap + WIDTH).min(self.across) } else { e.saturating_sub(gap + WIDTH)..e.saturating_sub(gap) };
+        range.flat_map(|x| (a0..a1).map(move |a| (x, a))).map(|(x, a)| self.pixel[x * self.along + a]).filter(|p| p.1 == Class::Film).map(|p| p.0).collect()
+    }
+
+    /// How much the film just outside `e` looks like the rebate or a gap
+    /// (0–1): near the base, and even.
+    fn outside(&self, e: usize, band: (usize, usize), inside: i8) -> f32 {
+        let Some((median, spread)) = quartiles(self.strip(e, band, inside, true, STEP)) else { return 1.0 };
+        let level = ((OUTSIDE_LIMIT - (median - self.base)) / (OUTSIDE_LIMIT - OUTSIDE_EXCESS)).clamp(0.0, 1.0);
+        let even = ((OUTSIDE_SPREAD_LIMIT - spread) / (OUTSIDE_SPREAD_LIMIT - OUTSIDE_SPREAD)).clamp(0.0, 1.0);
+        level * even
+    }
+
+    /// Whether there is rebate a little inside `e`, all along the band: film
+    /// at the base, and even (the rebate, or the gap past a sliver of the
+    /// next frame). Film starting at `e` is then not the frame's edge (or
+    /// the frame has nothing on it there).
+    fn rebate_inside(&self, e: usize, band: (usize, usize), inside: i8) -> bool {
+        // From past the holder's edge, blurred by the scanning lens, to an
+        // eighth of the way across.
+        let reach = self.across / 8;
+        (2 * STEP + 1..reach).step_by(2).any(|gap| quartiles(self.strip(e, band, inside, false, gap)).is_some_and(|(median, spread)| median <= self.base + REBATE && spread <= REBATE))
+    }
+
+    /// The best edge positions in `from..to`, for a frame on side `inside`.
+    fn candidates(&self, from: usize, to: usize, band: (usize, usize), inside: i8) -> Vec<Candidate> {
+        let all: Vec<Candidate> = (from..=to.min(self.across)).map(|e| self.candidate(e, band, inside)).collect();
+        let ev = |c: &Candidate| c.step.max(c.boundary).max(c.border);
+        // A step, not a slope: its steps stand out from those a little either
+        // side, where shading (the picture's, or the light's falloff) would
+        // step as much.
+        let t = |e: usize| self.t(e, band, inside).max(0.0);
+        let sharp = |c: &Candidate| c.step <= c.boundary.max(c.border) || t(c.e) >= PROMINENCE * t(c.e.saturating_sub(3 * STEP)).max(t((c.e + 3 * STEP).min(self.across)));
+        let mut peaks: Vec<Candidate> = all
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| ev(c) >= CANDIDATE && all[i.saturating_sub(2)..(i + 3).min(all.len())].iter().all(|o| ev(o) <= ev(c)) && sharp(c))
+            .map(|(_, c)| *c)
+            .collect();
+        peaks.sort_by(|a, b| ev(b).total_cmp(&ev(a)));
+        peaks.dedup_by(|a, b| a.e.abs_diff(b.e) <= 2);
+        // Where the film starts always stays a candidate.
+        let start = peaks.iter().filter(|c| c.boundary.max(c.border) > c.step).max_by(|a, b| a.boundary.max(a.border).total_cmp(&b.boundary.max(b.border))).copied();
+        peaks.truncate(CANDIDATES);
+        if let Some(start) = start.filter(|s| !peaks.iter().any(|c| c.e == s.e)) {
+            peaks.push(start);
+        }
+        if peaks.is_empty() {
+            // No edge at all: the far end, for an unsure frame.
+            let e = if inside > 0 { from } else { to.min(self.across) };
+            peaks.push(Candidate { e, step: 0.0, boundary: 0.0, border: 0.0, outside: 0.0, rebate_inside: false });
+        }
+        peaks
+    }
+
+    /// An edge at `e`, read across the band.
+    fn candidate(&self, e: usize, band: (usize, usize), inside: i8) -> Candidate {
+        let outside = self.outside(e, band, inside);
+        let step = (self.t(e, band, inside) as f64 / T_FULL).clamp(0.0, 1.0) as f32 * outside;
+        let (starts, border) = (self.starts(e, band, inside, false), self.starts(e, band, inside, true));
+        let rebate_inside = starts.max(border) > 0.0 && self.rebate_inside(e, band, inside);
+        let weight = BOUNDARY * if rebate_inside { REBATE_BOUNDARY } else { 1.0 };
+        Candidate { e, step, boundary: weight * starts, border: weight * border, outside, rebate_inside }
+    }
+
+    /// A candidate's evidence along `span`: its steps there (as far as the
+    /// film outside it, across the band, is the rebate's or a gap's), or
+    /// the film starting there.
+    fn at(&self, c: &Candidate, span: (usize, usize), inside: i8) -> f32 {
+        let step = (self.t(c.e, span, inside) as f64 / T_FULL).clamp(0.0, 1.0) as f32 * c.outside;
+        let weight = BOUNDARY * if c.rebate_inside { REBATE_BOUNDARY } else { 1.0 };
+        step.max(weight * self.starts(c.e, span, inside, false).max(self.starts(c.e, span, inside, true)))
+    }
+
+}
+
+/// The median and the spread between the quartiles.
+fn quartiles(mut v: Vec<f32>) -> Option<(f32, f32)> {
+    if v.len() < 8 {
+        return None;
+    }
+    v.sort_by(f32::total_cmp);
+    let at = |q: f32| v[((v.len() - 1) as f32 * q).round() as usize];
+    Some((at(0.5), at(0.75) - at(0.25)))
+}
+
+// ---- refinement at detail size -------------------------------------------------
+
+/// A line `{p : n · p = d}`, its normal `n` pointing into the frame.
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    n: [f32; 2],
+    d: f32,
+}
+
+impl Line {
+    /// Through `a` and `b`, with the frame on the side of `inside`.
+    fn through(a: [f32; 2], b: [f32; 2], inside: [f32; 2]) -> Self {
+        let (tx, ty) = (b[0] - a[0], b[1] - a[1]);
+        let len = (tx * tx + ty * ty).sqrt().max(1e-6);
+        let mut n = [-ty / len, tx / len];
+        if n[0] * (inside[0] - a[0]) + n[1] * (inside[1] - a[1]) < 0.0 {
+            n = [-n[0], -n[1]];
+        }
+        Self { n, d: n[0] * a[0] + n[1] * a[1] }
+    }
+
+    /// How far `p` is inside.
+    fn inside(&self, p: [f32; 2]) -> f32 {
+        self.n[0] * p[0] + self.n[1] * p[1] - self.d
+    }
+
+    /// Moved inwards by `by`.
+    fn moved(self, by: f32) -> Self {
+        Self { d: self.d + by, ..self }
+    }
+}
+
+fn intersect(a: Line, b: Line) -> [f32; 2] {
+    let det = a.n[0] * b.n[1] - a.n[1] * b.n[0];
+    if det.abs() < 1e-9 {
+        return [f32::NAN; 2];
+    }
+    [(a.d * b.n[1] - b.d * a.n[1]) / det, (a.n[0] * b.d - b.n[0] * a.d) / det]
+}
+
+/// TL, TR, BR, BL from the top, right, bottom and left lines.
+fn corners_of(lines: &[Line; 4]) -> [[f32; 2]; 4] {
+    let [top, right, bottom, left] = *lines;
+    [intersect(left, top), intersect(top, right), intersect(right, bottom), intersect(bottom, left)]
+}
+
+/// A frame's four edges in detail pixels: top, right, bottom, left.
+struct Quad {
+    lines: [Line; 4],
+    /// Which are the capture's border: the frame goes on past it.
+    border: [bool; 4],
+    /// Every edge's step was found along it.
+    refined: bool,
+}
+
+impl Quad {
+    fn lines_of(q: [[f32; 2]; 4]) -> [Line; 4] {
+        let centre = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0];
+        [Line::through(q[0], q[1], centre), Line::through(q[1], q[2], centre), Line::through(q[2], q[3], centre), Line::through(q[3], q[0], centre)]
+    }
+
+    fn short_side(&self) -> f32 {
+        let c = corners_of(&self.lines);
+        let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+        (0..4).map(|i| len(c[i], c[(i + 1) % 4])).fold(f32::INFINITY, f32::min)
+    }
+}
+
+/// The detail image's log density at a point (bilinear), when it is film.
+fn sample(frame: &LinearFrame, levels: &Levels, p: [f32; 2]) -> Option<f32> {
+    let img = &frame.image;
+    let (fx, fy) = (p[0] - 0.5, p[1] - 0.5);
+    if fx < 0.0 || fy < 0.0 || fx > (img.width - 1) as f32 || fy > (img.height - 1) as f32 {
+        return None;
+    }
+    let (x0, y0) = (fx as usize, fy as usize);
+    let (x1, y1) = ((x0 + 1).min(img.width - 1), (y0 + 1).min(img.height - 1));
+    let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+    let four = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+    if four.iter().any(|&(x, y)| frame.clipped.data[y * img.width + x]) {
+        return None;
+    }
+    let [a, b, c, d] = four.map(|(x, y)| {
+        let p = img.data[y * img.width + x];
+        (p[0] + p[1] + p[2]) / 3.0
+    });
+    let l = log_density([(a * (1.0 - ax) + b * ax) * (1.0 - ay) + (c * (1.0 - ax) + d * ax) * ay; 3]);
+    (levels.class(l, false) == Class::Film).then_some(l)
+}
+
+/// Each edge found again at detail size: along it, in segments, the step
+/// (or the film's start) nearest the coarse edge, and a robust line
+/// through them.
+fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad {
+    let c = found.corners;
+    let coarse = Quad::lines_of(c);
+    // Top, right, bottom, left, from corner to corner; `found.kinds` is
+    // left, top, right, bottom.
+    let sides = [(c[0], c[1], found.kinds[1]), (c[1], c[2], found.kinds[2]), (c[2], c[3], found.kinds[3]), (c[3], c[0], found.kinds[0])];
+    let reach = ((STEP + 3) as f32 * plane.k).ceil() as i32;
+    let (w, h) = (frame.image.width as f32, frame.image.height as f32);
+    // The capture's own border: top, right, bottom, left.
+    let capture = [Line { n: [0.0, 1.0], d: 0.0 }, Line { n: [-1.0, 0.0], d: -w }, Line { n: [0.0, -1.0], d: -h }, Line { n: [1.0, 0.0], d: 0.0 }];
+    let mut refined = true;
+    let lines = std::array::from_fn(|i| {
+        let (a, b, kind) = sides[i];
+        if kind == Kind::Border {
+            return capture[i];
+        }
+        match refine_edge(frame, &plane.levels, a, b, coarse[i], kind, reach) {
+            Some(line) => line,
+            None => {
+                refined = false;
+                coarse[i]
+            }
+        }
+    });
+    Quad { lines, border: std::array::from_fn(|i| sides[i].2 == Kind::Border), refined }
+}
+
+/// One edge from `a` to `b` found again, or `None` when too little of it
+/// could be.
+fn refine_edge(frame: &LinearFrame, levels: &Levels, a: [f32; 2], b: [f32; 2], line: Line, kind: Kind, reach: i32) -> Option<Line> {
+    const SEGMENT: f32 = 24.0;
+    const HALF: usize = 3;
+    let (tx, ty) = (b[0] - a[0], b[1] - a[1]);
+    let len = (tx * tx + ty * ty).sqrt();
+    let t = [tx / len, ty / len];
+    let n = line.n;
+    let segments = ((len * 0.84) / SEGMENT).floor().max(1.0) as usize;
+    let offsets: Vec<f32> = (-reach..=reach).map(|d| d as f32).collect();
+    let mut points: Vec<(f32, f32)> = Vec::new();
+    for s in 0..segments {
+        let s0 = len * 0.08 + s as f32 * SEGMENT;
+        // The profile across the edge, averaged along the segment.
+        let profile: Vec<Option<f32>> = offsets
+            .iter()
+            .map(|&d| {
+                let (mut sum, mut count, mut total) = (0.0, 0, 0);
+                let mut along = 0.0;
+                while along < SEGMENT {
+                    let s = s0 + along;
+                    let p = [a[0] + t[0] * s + n[0] * d, a[1] + t[1] * s + n[1] * d];
+                    total += 1;
+                    if let Some(l) = sample(frame, levels, p) {
+                        sum += l;
+                        count += 1;
+                    }
+                    along += 2.0;
+                }
+                (count * 2 > total).then(|| sum / count as f32)
+            })
+            .collect();
+        let found = match kind {
+            // Film starting: the first film going inwards.
+            Kind::Boundary => (1..profile.len()).find(|&j| profile[j - 1].is_none() && profile[j..(j + HALF).min(profile.len())].iter().all(Option::is_some)).map(|j| offsets[j] - 0.5),
+            Kind::Border => unreachable!("the capture's border needs no finding"),
+            Kind::Step => {
+                let steps: Vec<(usize, f32)> = (HALF..=profile.len() - HALF)
+                    .filter_map(|j| {
+                        let inner: Option<f32> = profile[j..j + HALF].iter().copied().sum();
+                        let outer: Option<f32> = profile[j - HALF..j].iter().copied().sum();
+                        Some((j, (inner? - outer?) / HALF as f32))
+                    })
+                    .collect();
+                let &(j, best) = steps.iter().max_by(|x, y| x.1.total_cmp(&y.1))?;
+                // A clear step only, placed between samples by a parabola.
+                let around = |k: usize| steps.iter().find(|s| s.0 == k).map(|s| s.1);
+                (best > 2.0 * NOISE as f32).then(|| {
+                    let shift = match (j.checked_sub(1).and_then(around), around(j + 1)) {
+                        (Some(l), Some(r)) if l - 2.0 * best + r < 0.0 => (0.5 * (l - r) / (l - 2.0 * best + r)).clamp(-0.5, 0.5),
+                        _ => 0.0,
+                    };
+                    offsets[j] - 0.5 + shift
+                })
+            }
+        };
+        if let Some(d) = found {
+            points.push((s0 + SEGMENT / 2.0, d));
+        }
+    }
+    let (c0, c1, inliers) = robust_line(&points)?;
+    (inliers * 10 >= segments * 4).then(|| {
+        let p0 = [a[0] + n[0] * c0, a[1] + n[1] * c0];
+        let p1 = [a[0] + t[0] * len + n[0] * (c0 + c1 * len), a[1] + t[1] * len + n[1] * (c0 + c1 * len)];
+        let centre_side = [p0[0] + n[0], p0[1] + n[1]];
+        Line::through(p0, p1, centre_side)
+    })
+}
+
+/// `d = c0 + c1·s` through points, reweighted (Tukey's biweight) so stray
+/// points don't pull it; and how many lie within 1.5 pixels.
+fn robust_line(points: &[(f32, f32)]) -> Option<(f32, f32, usize)> {
+    if points.len() < 4 {
+        return None;
+    }
+    let mut w = vec![1f32; points.len()];
+    let (mut c0, mut c1) = (0.0, 0.0);
+    for _ in 0..12 {
+        let sw: f32 = w.iter().sum();
+        if sw <= 0.0 {
+            return None;
+        }
+        let ms = points.iter().zip(&w).map(|(p, w)| p.0 * w).sum::<f32>() / sw;
+        let md = points.iter().zip(&w).map(|(p, w)| p.1 * w).sum::<f32>() / sw;
+        let sxx: f32 = points.iter().zip(&w).map(|(p, w)| w * (p.0 - ms).powi(2)).sum();
+        let sxy: f32 = points.iter().zip(&w).map(|(p, w)| w * (p.0 - ms) * (p.1 - md)).sum();
+        c1 = if sxx > 0.0 { sxy / sxx } else { 0.0 };
+        c0 = md - c1 * ms;
+        let mut r: Vec<f32> = points.iter().map(|p| (p.1 - c0 - c1 * p.0).abs()).collect();
+        let scale = (1.4826 * crate::image::median_in_place(&mut r.clone())?).max(0.5);
+        let c = 4.685 * scale;
+        for (wi, ri) in w.iter_mut().zip(r.drain(..)) {
+            *wi = if ri < c { (1.0 - (ri / c).powi(2)).powi(2) } else { 0.0 };
+        }
+    }
+    let inliers = points.iter().filter(|p| (p.1 - c0 - c1 * p.0).abs() <= 1.5).count();
+    Some((c0, c1, inliers))
+}
+
+// ---- the base ------------------------------------------------------------------
+
+/// The base from the film just outside a frame's edges (detail pixels): the
+/// most common density there, and the median colour of the pixels at it.
+fn rebate_base(frame: &LinearFrame, levels: &Levels, lines: &[Line; 4]) -> Option<[f32; 3]> {
+    let quad = Quad { lines: *lines, border: [false; 4], refined: true };
+    let short = quad.short_side();
+    if !short.is_finite() {
+        return None;
+    }
+    let (near, far) = (0.01 * short + 2.0, 0.12 * short);
+    let img = &frame.image;
+    let stride = ((img.width * img.height) as f32 / 1_500_000.0).sqrt().floor().max(1.0) as usize;
+    let mut found: Vec<(f32, [f32; 3])> = Vec::new();
+    for y in (0..img.height).step_by(stride) {
+        for x in (0..img.width).step_by(stride) {
+            let p = [x as f32 + 0.5, y as f32 + 0.5];
+            let out = lines.iter().map(|l| -l.inside(p)).fold(f32::NEG_INFINITY, f32::max);
+            if !(near..=far).contains(&out) {
+                continue;
+            }
+            let i = y * img.width + x;
+            let l = log_density(img.data[i]);
+            if levels.class(l, frame.clipped.data[i]) == Class::Film {
+                found.push((l, img.data[i]));
+            }
+        }
+    }
+    if found.len() < 64 {
+        return None;
+    }
+    let m = mode(&found.iter().map(|f| f.0).collect::<Vec<_>>())?;
+    let at_base: Vec<[f32; 3]> = found.iter().filter(|f| (f.0 - m).abs() <= AT_BASE).map(|f| f.1).collect();
+    if at_base.len() < 32 {
+        return None;
+    }
+    median_rgb(&at_base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::synth::{CaptureSpec, SyntheticFilm};
+
+    /// A synthetic capture as a detail proxy of a capture twice its size.
+    fn proxy(spec: &CaptureSpec, film: &SyntheticFilm) -> (LinearFrame, crate::synth::SynthCapture) {
+        let c = spec.render(film);
+        (LinearFrame::new(c.image.clone(), Some(c.clipped.clone()), 0.5), c)
+    }
+
+    /// The true corners, inset as detection insets its own, in detail pixels.
+    fn inset_truth(c: &crate::synth::SynthCapture) -> [[f32; 2]; 4] {
+        inset(c.corners)
+    }
+
+    fn worst_corner(d: &Detection, c: &crate::synth::SynthCapture) -> f32 {
+        let found = d.corners.expect("corners").points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
+        found.iter().zip(inset_truth(c)).map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()).fold(0.0, f32::max)
+    }
+
+    fn assert_found(spec: CaptureSpec, aspect: f32) {
+        assert_found_with(spec, aspect, true);
+    }
+
+    fn assert_found_with(spec: CaptureSpec, aspect: f32, base_in_view: bool) {
+        let film = SyntheticFilm::c41();
+        let (frame, truth) = proxy(&spec, &film);
+        let spec = &spec;
+        let d = detect(&frame, Prior { aspect: Some(aspect), size: None });
+        let worst = worst_corner(&d, &truth);
+        assert!(worst <= 2.0, "corners off by {worst:.2} px: {:?} vs {:?}", d.corners, truth.corners);
+        assert_eq!(d.corners.unwrap().origin, CornerOrigin::Detected, "sure");
+        let base = d.base.expect("a base");
+        if base_in_view {
+            assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.005), "{base:?} vs {:?}", truth.base);
+        } else {
+            // The thinnest film: the picture's deepest shadows.
+            let shadow = SyntheticFilm::c41().signal([spec.n_centre - spec.n_spread; 3], spec.light);
+            assert!((log_density(base) - log_density(shadow)).abs() < 0.08, "{base:?} vs {shadow:?}");
+        }
+    }
+
+    #[test]
+    fn a_35mm_frame_in_its_holder() {
+        assert_found(CaptureSpec::mm35(1260, 900), 1.5);
+    }
+
+    #[test]
+    fn a_turned_keystoned_35mm_frame() {
+        assert_found(CaptureSpec { angle: 1.7, keystone: 0.015, offset: [12.0, -9.0], ..CaptureSpec::mm35(1260, 900) }, 1.5);
+        assert_found(CaptureSpec { angle: -2.0, ..CaptureSpec::mm35(1260, 900) }, 1.5);
+    }
+
+    #[test]
+    fn a_35mm_strip_down_the_capture_with_its_holes_in_view() {
+        let spec = CaptureSpec { vertical: true, holder_mm: Some([41.0, 34.0]), px_per_mm: 900.0 / 42.0, ..CaptureSpec::mm35(900, 1260) };
+        assert_found(spec, 1.5);
+    }
+
+    #[test]
+    fn medium_format_frames() {
+        assert_found(CaptureSpec { angle: 0.8, ..CaptureSpec::mm120(1100, 1100, [56.0, 56.0]) }, 1.0);
+        assert_found(CaptureSpec { angle: -1.2, keystone: 0.01, ..CaptureSpec::mm120(1300, 1040, [69.5, 56.0]) }, 69.5 / 56.0);
+    }
+
+    #[test]
+    fn a_holder_tight_on_the_frame() {
+        // (A picture dark and even all along an edge would be unsure: it
+        // can't be told from the rebate.)
+        let spec = CaptureSpec { holder_mm: Some([36.0, 24.0]), n_centre: 0.6, ..CaptureSpec::mm35(1260, 900) };
+        assert_found_with(spec, 1.5, false);
+    }
+
+    #[test]
+    fn a_thin_dark_frame_with_faint_edges() {
+        // Shadows 0.03 above the base, and a picture barely above that.
+        let film = SyntheticFilm { lo: [0.03; 3], ..SyntheticFilm::c41() };
+        let spec = CaptureSpec { n_centre: 0.05, n_spread: 0.05, ..CaptureSpec::mm35(1260, 900) };
+        let (frame, truth) = proxy(&spec, &film);
+        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
+        assert!(worst_corner(&d, &truth) <= 2.0, "{:?} vs {:?}", d.corners, truth.corners);
+    }
+
+    #[test]
+    fn a_night_frame_with_no_edge_needs_a_check() {
+        let film = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
+        let spec = CaptureSpec { n_centre: 0.0, n_spread: 0.0, ..CaptureSpec::mm35(1260, 900) };
+        let (frame, truth) = proxy(&spec, &film);
+        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
+        assert_eq!(d.corners.expect("still corners: the film").origin, CornerOrigin::Unsure);
+        let base = d.base.expect("a base");
+        assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.01), "{base:?} vs {:?}", truth.base);
+    }
+
+    #[test]
+    fn a_frame_with_two_blank_edges_is_found_from_its_rolls_frame_size() {
+        // A night frame whose left part has nothing on it: on its own, the
+        // gap and the sliver beside it pass for the frame.
+        let film = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
+        let roll: Vec<CaptureSpec> = (0..4).map(|i| CaptureSpec { seed: 7 + i, offset: [i as f32 * 9.0 - 12.0, 4.0 - i as f32 * 3.0], ..CaptureSpec::mm35(1260, 900) }).collect();
+        let night = CaptureSpec { blank: 0.4, n_centre: 0.15, n_spread: 0.15, ..roll[1].clone() };
+        let prior = Prior { aspect: Some(1.5), size: None };
+        let found: Vec<Detection> = roll.iter().map(|spec| detect(&proxy(spec, &film).0, prior)).collect();
+        let size = roll_size(&found).expect("the roll's sure frames agree");
+        let (frame, truth) = proxy(&night, &film);
+        let alone = detect(&frame, prior);
+        assert!(alone.needs_size(size), "{alone:?}");
+        let again = detect(&frame, Prior { size: Some(size), ..prior });
+        // Its blank edge is placed by the size alone: to within a work pixel.
+        assert!(worst_corner(&again, &truth) <= 4.0, "{:?} vs {:?}", again.corners, truth.corners);
+        assert!(!again.needs_size(size) || again.corners.unwrap().origin == CornerOrigin::Unsure);
+    }
+
+    #[test]
+    fn a_frame_that_fills_the_capture_is_the_whole_capture() {
+        let spec = CaptureSpec { holder_mm: None, px_per_mm: 1260.0 / 32.0, ..CaptureSpec::mm35(1260, 900) };
+        let d = detect(&proxy(&spec, &SyntheticFilm::c41()).0, Prior { aspect: Some(1.5), size: None });
+        assert_eq!(d.corners, None);
+        assert!(d.base.is_some());
+    }
+
+    #[test]
+    fn a_frame_cut_by_the_capture_keeps_the_captures_border() {
+        // 34 mm of the frame's 36 across, with the rebate above and below.
+        let spec = CaptureSpec { px_per_mm: 1260.0 / 34.0, ..CaptureSpec::mm35(1260, 900) };
+        let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
+        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
+        let c = d.corners.expect("corners").points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
+        let inset = inset_truth(&truth);
+        assert!(c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99), "the capture's sides: {c:?}");
+        assert!((c[0][1] - inset[0][1]).abs() <= 2.0 && (c[2][1] - inset[2][1]).abs() <= 2.0, "the frame's top and bottom: {c:?} vs {inset:?}");
+    }
+
+    #[test]
+    fn a_placed_frames_base_comes_from_outside_it() {
+        let film = SyntheticFilm::c41();
+        let spec = CaptureSpec::mm35(1260, 900);
+        let (frame, truth) = proxy(&spec, &film);
+        let quad = truth.corners.map(|p| [p[0] * 2.0, p[1] * 2.0]);
+        let base = base_outside(&frame, quad).expect("a base");
+        assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.005), "{base:?} vs {:?}", truth.base);
+    }
+
+    #[test]
+    fn modes_and_aspects() {
+        let v: Vec<f32> = (0..1000).map(|i| if i % 3 == 0 { 2.0 + i as f32 * 1e-4 } else { 1.0 }).collect();
+        assert!((mode(&v).unwrap() - 1.0).abs() < 0.01);
+        let whole = |w, h| Shown { w, h, cut_w: false, cut_h: false };
+        assert!(whole(2.0, 3.0).aspect_error(1.5) < 1e-6, "either way up");
+        assert!((whole(1.6, 1.0).aspect_error(1.5) - (1.6f32 / 1.5).ln()).abs() < 1e-6);
+        let cut = Shown { cut_w: true, ..whole(1.2, 1.0) };
+        assert_eq!(cut.aspect_error(1.5), 0.0, "cut short across");
+        assert!((Shown { cut_w: true, ..whole(1.8, 1.0) }.aspect_error(1.5) - 0.2f32.ln_1p()).abs() < 1e-6, "but never longer");
+    }
+}

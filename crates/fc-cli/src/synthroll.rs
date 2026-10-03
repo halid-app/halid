@@ -17,7 +17,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use fc_core::color::{mat_vec, OutputSpace};
-use fc_core::synth::{SplitMix64, SyntheticFilm};
+use fc_core::model::{Format, RollId, RollMeta, Scan, ScanFile, ScanId};
+use fc_core::synth::{CaptureSpec, SplitMix64, SyntheticFilm};
 use fc_core::{FilmType, LabConfig, LabCorrection, PrintCurve};
 use fc_io::dng::{self, CfaDng};
 use fc_io::Overwrite;
@@ -215,6 +216,71 @@ pub fn write_roll(dir: &Path, spec: &SynthSpec) -> Result<SynthRoll> {
     let flat = dir.join("flat.dng");
     write_dng(&flat, &flat_img, spec.cfa, model)?;
     Ok(SynthRoll { roll_dir, flat, film: spec.film, synthetic_film: film, charts, files })
+}
+
+/// A roll of synthetic captures (FR-GEO-01 fixtures), with what detection
+/// should find on each.
+#[derive(Clone, Debug)]
+pub struct CaptureRoll {
+    pub roll_dir: PathBuf,
+    pub format: Format,
+    pub frames: Vec<CaptureTruth>,
+}
+
+/// A capture's frame: its corners (TL, TR, BR, BL, full-resolution pixels)
+/// and its film base's signal.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct CaptureTruth {
+    pub file: String,
+    pub corners: [[f32; 2]; 4],
+    pub base: [f32; 3],
+}
+
+/// Write a roll of `frames` captures laid out as `spec`, each shifted and
+/// turned a little (by up to `spec.angle`, which stays within 2°): the
+/// DNGs, the roll's format in `.filmconv/scan.json`, and `truth.json`.
+pub fn write_capture_roll(dir: &Path, format: Format, spec: &CaptureSpec, frames: usize) -> Result<CaptureRoll> {
+    let roll_dir = dir.join("roll");
+    std::fs::create_dir_all(&roll_dir)?;
+    let film = SyntheticFilm::c41();
+    let spec = CaptureSpec { width: spec.width / 6 * 6, height: spec.height / 6 * 6, ..spec.clone() };
+    let mut truth = Vec::with_capacity(frames);
+    for i in 0..frames {
+        let k = i as f32 - (frames as f32 - 1.0) / 2.0;
+        let each = CaptureSpec {
+            seed: spec.seed + i as u64,
+            offset: [spec.offset[0] + 7.0 * k, spec.offset[1] - 5.0 * k],
+            angle: spec.angle * (1.0 - 0.3 * (i % 3) as f32),
+            ..spec.clone()
+        };
+        let capture = each.render(&film);
+        let file = format!("CAP_{:04}.dng", i + 1);
+        write_dng(&roll_dir.join(&file), &capture.image, Cfa::Bayer, "synthetic capture")?;
+        truth.push(CaptureTruth { file, corners: capture.corners, base: capture.base });
+    }
+    let names: Vec<String> = truth.iter().map(|t| t.file.clone()).collect();
+    let mut meta = RollMeta::new(RollId::from("r-synthcapture"), "synthetic captures");
+    meta.format = format;
+    fc_io::ScanStore::new(&roll_dir, None).save_scan(&ScanFile::new(Scan::new(ScanId::from("s-synthcapture"), &names), meta))?;
+    std::fs::write(roll_dir.join("truth.json"), serde_json::to_vec_pretty(&truth)?)?;
+    Ok(CaptureRoll { roll_dir, format, frames: truth })
+}
+
+/// The capture fixtures: 35mm in a holder that shows a little rebate and
+/// the neighbouring frames; a 35mm strip down the capture with its holes in
+/// view; 6×6; and 6×7, keystoned.
+pub fn write_capture_set(dir: &Path, width: usize, height: usize, frames: usize) -> Result<Vec<(String, CaptureRoll)>> {
+    let square = width.min(height);
+    let specs = [
+        ("35mm", Format::Mm35, CaptureSpec { angle: 1.2, keystone: 0.01, ..CaptureSpec::mm35(width, height) }),
+        ("35mm-sprockets", Format::Mm35, CaptureSpec { vertical: true, holder_mm: Some([41.0, 34.0]), angle: -0.8, px_per_mm: height as f32 / 42.0, ..CaptureSpec::mm35(height, width) }),
+        ("6x6", Format::M66, CaptureSpec { angle: 0.6, ..CaptureSpec::mm120(square, square, [56.0, 56.0]) }),
+        ("6x7", Format::M67, CaptureSpec { angle: -1.5, keystone: 0.012, ..CaptureSpec::mm120(width, height, [69.5, 56.0]) }),
+    ];
+    specs
+        .into_iter()
+        .map(|(name, format, spec)| Ok((name.to_string(), write_capture_roll(&dir.join(name), format, &spec, frames)?)))
+        .collect()
 }
 
 /// SPEC §8 stage 8 in `f64`, written out independently of `fc-core`.

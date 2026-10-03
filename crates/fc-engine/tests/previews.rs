@@ -188,6 +188,25 @@ fn the_frame_and_capture_views_render_on_request() {
 }
 
 #[test]
+fn each_frame_is_found_once_and_reported_to_every_analysis() {
+    let lab = lab(2);
+    let frames: Vec<AnalyseFrame> =
+        (1..=2).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false }).collect();
+    let detections = |lab: &Lab| {
+        lab.previews.analyse("s-1".into(), "default".into(), source(lab), look(None, None), frames.clone());
+        collect(lab, |f| matches!(f, Fact::Analysed { .. })).into_iter().filter(|f| matches!(f, Fact::FrameDetected { .. })).count()
+    };
+    let cached = |lab: &Lab| {
+        let proxies = lab._dir.path().join("cache/proxies");
+        std::fs::read_dir(proxies).unwrap().flat_map(|d| std::fs::read_dir(d.unwrap().path()).unwrap()).filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().starts_with("detect-")).count()
+    };
+    assert_eq!(detections(&lab), 2, "each frame's detection is reported");
+    assert_eq!(cached(&lab), 2, "and kept with its proxies");
+    assert_eq!(detections(&lab), 2, "reported again by the next analysis");
+    assert_eq!(cached(&lab), 2, "from the cache: detection ran once per proxy");
+}
+
+#[test]
 fn a_frame_without_a_base_waits_for_the_analysis() {
     let lab = lab(1);
     lab.previews.render("s-1".into(), "default".into(), source(&lab), look(None, None), LabConfig::default(), vec![job(1, 1, 0)]);

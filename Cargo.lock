@@ -1162,6 +1162,7 @@ dependencies = [
  "fc-state",
  "rayon",
  "serde",
+ "serde_json",
  "tempfile",
  "toml 1.1.6+spec-1.1.0",
 ]

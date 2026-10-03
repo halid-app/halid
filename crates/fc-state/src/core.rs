@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use fc_core::geometry::ScanOptics;
+use fc_core::geometry::{CornerOrigin, Corners, ScanOptics};
 use fc_core::model::{
     BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile,
     ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
@@ -54,8 +54,33 @@ struct Deleted {
 struct Importing {
     frames: BTreeSet<FrameId>,
     read: BTreeSet<FrameId>,
-    /// The files that couldn't be read.
+    detected: BTreeSet<FrameId>,
+    rendered: BTreeSet<FrameId>,
+    /// The frames whose files couldn't be read, which count in every stage,
+    /// and the files.
+    unreadable: BTreeSet<FrameId>,
     failed: Vec<String>,
+    /// The frames detection was unsure of.
+    check: BTreeSet<FrameId>,
+}
+
+impl Importing {
+    /// Its progress (FR-IMP-04), and whether it is done: every frame
+    /// rendered.
+    fn progress(&self, scan: &ScanId) -> (Event, bool) {
+        let count = |stage: &BTreeSet<FrameId>| self.frames.iter().filter(|f| stage.contains(*f) || self.unreadable.contains(*f)).count() as u32;
+        let (total, rendered) = (self.frames.len() as u32, count(&self.rendered));
+        let event = Event::ImportProgress {
+            scan: scan.clone(),
+            total,
+            read: count(&self.read),
+            detected: count(&self.detected),
+            rendered,
+            failed: self.failed.clone(),
+            check: self.check.iter().cloned().collect(),
+        };
+        (event, rendered == total)
+    }
 }
 
 /// What one input changed, collected until [`Core::finish`].
@@ -106,6 +131,9 @@ pub struct Core {
     /// Each frame's capture size, from its renders: what lays out its
     /// overlays.
     captures: HashMap<(ScanId, FrameId), [u32; 2]>,
+    /// Each frame's latest detection (FR-GEO-01): the corners its frames
+    /// have unless placed by hand.
+    detections: HashMap<(ScanId, FrameId), Option<Corners>>,
     importing: BTreeMap<ScanId, Importing>,
     next_rev: u64,
     seq: u64,
@@ -135,6 +163,7 @@ impl Core {
             revs: HashMap::new(),
             stats: HashMap::new(),
             captures: HashMap::new(),
+            detections: HashMap::new(),
             importing: BTreeMap::new(),
             next_rev: 0,
             seq: 0,
@@ -304,6 +333,7 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
+            Command::DetectAgain { frames } => self.detect_again(&frames, tx),
             Command::Undo { frame } => self.undo(&frame, true, tx),
             Command::Redo { frame } => self.undo(&frame, false, tx),
             Command::SetActiveFrame { frame } => {
@@ -458,9 +488,19 @@ impl Core {
     /// Count an imported scan's frames as they are read (FR-IMP-04).
     fn track_import(&mut self, scan: &ScanId, tx: &mut Tx) {
         let frames: BTreeSet<FrameId> = self.docs.get(scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
-        let total = frames.len() as u32;
         self.importing.insert(scan.clone(), Importing { frames, ..Default::default() });
-        tx.events.push(Event::ImportProgress { scan: scan.clone(), done: 0, total, failed: Vec::new() });
+        self.import_progress(scan, tx);
+    }
+
+    /// An import's progress, after a stage moved on; a finished import is
+    /// no longer tracked.
+    fn import_progress(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let Some(imp) = self.importing.get(scan) else { return };
+        let (event, done) = imp.progress(scan);
+        tx.events.push(event);
+        if done {
+            self.importing.remove(scan);
+        }
     }
 
     /// Bring a loaded scan's copy of its roll's metadata up to the library's,
@@ -664,6 +704,7 @@ impl Core {
             self.docs.remove(scan);
             self.offline.remove(scan);
             self.importing.remove(scan);
+            self.detections.retain(|(s, _), _| s != scan);
             self.histories.retain(|(s, _), _| s != scan);
             self.deleted.0.retain(|d| &d.scan != scan);
             self.deleted.1.retain(|d| &d.scan != scan);
@@ -694,6 +735,29 @@ impl Core {
         Ok(Reply::Changed { frames: n })
     }
 
+    /// Frames of the open variant back on their detected corners (FR-GEO-01):
+    /// placed corners go, and `change_frames` gives them the detection's.
+    fn detect_again(&mut self, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
+        let (scan, variant, docs) = self.open_docs()?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+        let mut changes = Vec::new();
+        for id in frames {
+            let edit = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
+            if edit.geometry.corners.is_some_and(|c| c.origin == CornerOrigin::Placed) {
+                let mut next = edit.clone();
+                next.geometry.corners = None;
+                changes.push((id.clone(), next));
+            }
+        }
+        let record = changes.first().map(|(id, _)| (id.clone(), v.frame(id).expect("found above").clone()));
+        let (scan, variant) = (scan.clone(), variant.clone());
+        let n = self.change_frames(&scan, &variant, changes, record, tx);
+        Ok(Reply::Changed { frames: n })
+    }
+
     fn undo(&mut self, frame: &FrameId, undo: bool, tx: &mut Tx) -> Result<Reply> {
         let (scan, variant, docs) = self.open_docs()?;
         if self.offline.contains(scan) {
@@ -720,12 +784,24 @@ impl Core {
         if changes.is_empty() {
             return 0;
         }
+        // Corners not placed by hand are the detection's, whatever an undo
+        // brings back (FR-GEO-01).
+        let changes: Vec<(FrameId, FrameEdit)> = changes
+            .into_iter()
+            .map(|(id, mut edit)| {
+                if let Some(&corners) = self.detections.get(&(scan.clone(), id.clone())) {
+                    edit.geometry.take_detected(corners);
+                }
+                (id, edit)
+            })
+            .collect();
         let v = self.variant_mut(scan, variant).expect("open");
         let mut recorded = Vec::with_capacity(changes.len());
-        let mut skips_changed = false;
+        // Skipping, and the corners, change the base and the roll levels.
+        let mut reanalyse = false;
         for (id, edit) in changes {
             let slot = v.frame_mut(&id).expect("conformed");
-            skips_changed |= slot.is_skipped() != edit.is_skipped();
+            reanalyse |= slot.is_skipped() != edit.is_skipped() || slot.geometry.corners != edit.geometry.corners;
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
         if let Some((from, edit)) = &record {
@@ -739,7 +815,7 @@ impl Core {
         }
         tx.events.push(Event::FramesChanged { frames: views });
         tx.render(scan, variant, recorded.iter().map(|(id, _, _)| id.clone()));
-        if skips_changed {
+        if reanalyse {
             tx.analyse(scan, variant);
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
@@ -938,15 +1014,21 @@ impl Core {
                 if error.is_some() {
                     let file = self.docs.get(&scan).and_then(|d| d.file.scan.frames.iter().find(|f| f.id == frame)).map(|f| f.file.clone());
                     imp.failed.push(file.unwrap_or_else(|| frame.to_string()));
+                    imp.unreadable.insert(frame);
                 }
-                let (done, total, failed) = (imp.read.len() as u32, imp.frames.len() as u32, imp.failed.clone());
-                if done == total {
-                    self.importing.remove(&scan);
-                }
-                tx.events.push(Event::ImportProgress { scan, done, total, failed });
+                self.import_progress(&scan, tx);
+                Ok(Reply::Done)
+            }
+            Fact::FrameDetected { scan, frame, corners } => {
+                self.detected(scan, frame, corners, tx);
                 Ok(Reply::Done)
             }
             Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
+                if let Some(imp) = self.importing.get_mut(&scan) {
+                    if imp.frames.contains(&frame) && imp.rendered.insert(frame.clone()) {
+                        self.import_progress(&scan, tx);
+                    }
+                }
                 let key = (scan.clone(), variant.clone(), frame.clone());
                 let new_capture = self.captures.insert((scan.clone(), frame.clone()), capture) != Some(capture);
                 // A render of an older revision is superseded: a newer one is coming.
@@ -965,6 +1047,40 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
+        }
+    }
+
+    /// A frame found on its capture (FR-GEO-01): remembered, and written
+    /// into the frame in every variant, except over corners placed by hand.
+    /// Like the roll levels, it is not a change to undo.
+    fn detected(&mut self, scan: ScanId, frame: FrameId, corners: Option<Corners>, tx: &mut Tx) {
+        let Some(docs) = self.docs.get_mut(&scan) else { return };
+        self.detections.insert((scan.clone(), frame.clone()), corners);
+        let mut changed = Vec::new();
+        for v in &mut docs.variants {
+            if v.frame_mut(&frame).is_some_and(|edit| edit.geometry.take_detected(corners)) {
+                changed.push(v.meta.id.clone());
+            }
+        }
+        for variant in changed {
+            self.next_rev += 1;
+            self.revs.insert((scan.clone(), variant.clone(), frame.clone()), self.next_rev);
+            if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+                let view = self.frame_view(&scan, &variant, &frame).expect("exists");
+                tx.events.push(Event::FramesChanged { frames: vec![view] });
+            }
+            tx.render(&scan, &variant, [frame.clone()]);
+            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant });
+            self.refresh_summary(&scan, tx);
+        }
+        if let Some(imp) = self.importing.get_mut(&scan).filter(|imp| imp.frames.contains(&frame)) {
+            imp.detected.insert(frame.clone());
+            if corners.is_some_and(|c| c.origin == CornerOrigin::Unsure) {
+                imp.check.insert(frame);
+            } else {
+                imp.check.remove(&frame);
+            }
+            self.import_progress(&scan, tx);
         }
     }
 

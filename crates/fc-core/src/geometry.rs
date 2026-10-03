@@ -305,6 +305,17 @@ impl Geometry {
         self.corners.map(|c| c.points)
     }
 
+    /// Take a detection's corners (FR-GEO-01): corners placed by hand stay,
+    /// and any others follow the detection. Whether they changed.
+    pub fn take_detected(&mut self, corners: Option<Corners>) -> bool {
+        debug_assert!(corners.is_none_or(|c| c.origin != CornerOrigin::Placed), "detection never places corners");
+        if self.corners.is_some_and(|c| c.origin == CornerOrigin::Placed) || self.corners == corners {
+            return false;
+        }
+        self.corners = corners;
+        true
+    }
+
     /// Corners placed by hand (or with `fc-cli --crop`) at an axis-aligned
     /// rectangle `x0,y0`–`x1,y1`.
     pub fn placed_rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Corners {
@@ -1071,6 +1082,18 @@ mod tests {
                 assert_eq!(g.resolve([300.0, 200.0], NONE).crop(), crop);
             }
         }
+    }
+
+    #[test]
+    fn detection_never_moves_placed_corners() {
+        let detected = |x: f32, origin| Some(Corners { points: [[x, 0.0], [10.0, 0.0], [10.0, 10.0], [x, 10.0]], origin });
+        let mut g = Geometry::default();
+        assert!(g.take_detected(detected(1.0, CornerOrigin::Unsure)));
+        assert!(!g.take_detected(detected(1.0, CornerOrigin::Unsure)), "the same: no change");
+        assert!(g.take_detected(detected(2.0, CornerOrigin::Detected)), "detected corners follow the detection");
+        g.corners = Some(Geometry::placed_rect(3.0, 0.0, 10.0, 10.0));
+        assert!(!g.take_detected(detected(2.0, CornerOrigin::Detected)));
+        assert_eq!(g.corners.unwrap().origin, CornerOrigin::Placed);
     }
 
     #[test]
