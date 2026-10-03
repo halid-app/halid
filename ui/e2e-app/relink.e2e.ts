@@ -6,7 +6,11 @@ import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
 import { dispatch, importRoll, press, savedRoll, savedVariant, toLibrary, waitForDisk, waitForSave } from './app';
 
-describe('relinking (FR-LIB-11)', () => {
+describe('relinking (FR-LIB-11)', function () {
+  // An import, renders and a relaunch: past mocha's two minutes on a slow runner,
+  // which draws in software. (WebdriverIO's wrapper ignores a test's own this.timeout.)
+  this.timeout(10 * 60_000);
+
   const NAME = 'Relink';
   let folder = '';
 
