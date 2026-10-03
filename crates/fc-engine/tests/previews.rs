@@ -410,3 +410,23 @@ fn the_clipping_masks_agree_with_the_statistics() {
     let low = coverage(&lab.previews.clip_mask(&key, ClipEnd::Shadows).expect("a mask"));
     assert!((low - stats.clip_low).abs() < 0.03, "mask {low} vs statistics {}", stats.clip_low);
 }
+
+#[test]
+fn the_gpus_density_and_look_render_the_detail_as_the_cpu_does() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let mut edit = FrameEdit::default();
+    (edit.lab.d, edit.lab.c, edit.lab.s) = (3, -2, 5);
+    edit.geometry.rotate90 = 1;
+    tile_with(&lab, look(base, roll), 1, edit, None);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    let density = fc_core::gpu::decode_density(&lab.previews.density(&key).expect("a density")).unwrap();
+    let (lut, xf) = fc_core::gpu::decode_look(&lab.previews.look(&key, None).expect("a look")).unwrap();
+    let cpu = lab.previews.detail_encoded(&key).expect("the detail");
+    assert_eq!(density.dims(), (cpu.width, cpu.height));
+    assert!(cpu.width < cpu.height, "turned a quarter");
+    assert_eq!(fc_core::render::render_encoded(&density, &lut, &xf).data, cpu.data);
+    // A before's look is another look of the same density.
+    let (auto, _) = fc_core::gpu::decode_look(&lab.previews.look(&key, Some(BeforeShows::Auto)).unwrap()).unwrap();
+    assert_ne!(auto, lut);
+}
