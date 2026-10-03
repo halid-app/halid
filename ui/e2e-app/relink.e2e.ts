@@ -4,7 +4,7 @@
 // relink goes straight to the engine.
 import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
-import { dispatch, importRoll, press, savedRoll, savedVariant, waitForDisk, waitForSave } from './app';
+import { dispatch, importRoll, press, savedRoll, savedVariant, toLibrary, waitForDisk, waitForSave } from './app';
 
 describe('relinking (FR-LIB-11)', () => {
   const NAME = 'Relink';
@@ -16,7 +16,8 @@ describe('relinking (FR-LIB-11)', () => {
   });
 
   after(async () => {
-    // The persistence test picks the first roll: take this one out.
+    // The persistence test picks the first roll: take this one out, from the library, as a user would.
+    await toLibrary();
     const roll = savedRoll(NAME);
     if (roll) await dispatch({ type: 'removeFromLibrary', target: { type: 'roll', roll: roll.id } });
   });
