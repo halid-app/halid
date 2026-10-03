@@ -28,6 +28,7 @@ use fc_core::levels::OutlierRejection;
 use fc_core::model::{
     BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
+use fc_core::geometry::Geometry;
 use fc_core::pipeline::frame_levels;
 use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
 use fc_engine::analysis::{self, FrameAnalysis, StatsParams};
@@ -113,8 +114,8 @@ pub struct ConvertOptions {
     /// Eyedropper (FR-CONV-03): sample the base from a region of one frame,
     /// in full-resolution source pixels (uncropped, before rotation).
     pub base_region: Option<BaseRegion>,
-    /// B&W source channel (FR-CONV-05).
-    pub bw_source: BwSource,
+    /// B&W source channel (FR-CONV-05); `None` keeps the variant's.
+    pub bw_source: Option<BwSource>,
     pub lab_config: LabConfig,
     /// How `--steps` and the readouts express steps (FR-LAB-05).
     pub convention: StepConvention,
@@ -155,7 +156,7 @@ impl ConvertOptions {
             size: OutputSize::Full,
             base: None,
             base_region: None,
-            bw_source: BwSource::Luminance,
+            bw_source: None,
             lab_config: LabConfig::default(),
             convention: StepConvention::default(),
             save: false,
@@ -277,7 +278,7 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         Some(v) => v,
         None if variant_id == VariantId::first() => {
             let film = scan.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
-            Variant::new(VariantMeta { id: variant_id, name: "default".into(), film_type: film }, &scan.scan)
+            Variant::new(VariantMeta { id: variant_id, name: "default".into(), film_type: film, bw_source: Default::default() }, &scan.scan)
         }
         None => {
             let known: Vec<String> = store.variant_ids()?.iter().map(|id| id.to_string()).collect();
@@ -303,6 +304,9 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
     if let Some(film) = opts.film {
         variant.meta.film_type = film;
     }
+    if let Some(source) = opts.bw_source {
+        variant.meta.bw_source = source;
+    }
     if let Some(mode) = opts.levels {
         variant.levels.mode = mode;
     }
@@ -314,8 +318,8 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(b) };
     }
     if let Some([x0, y0, x1, y1]) = opts.crop {
-        for f in variant.frames.values_mut().filter(|f| f.geometry.quad.is_none()) {
-            f.geometry.quad = Some([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+        for f in variant.frames.values_mut().filter(|f| f.geometry.corners.is_none()) {
+            f.geometry.corners = Some(Geometry::placed_rect(x0, y0, x1, y1));
         }
     }
     let frame_id = |key: &str, flag: &str| -> Result<FrameId> {
@@ -450,11 +454,6 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             warnings.push(format!("{} {}: {n}", m.make, m.model));
         }
     }
-    for f in &scan.frames {
-        for w in edit(&variant, &f.id).geometry.warnings() {
-            warnings.push(format!("{}: {w}", f.id));
-        }
-    }
 
     // Film base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
     if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {
@@ -471,7 +470,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     let params = StatsParams {
         base,
         film,
-        bw_source: opts.bw_source,
+        bw_source: variant.meta.bw_source,
         has_flat: flat.is_some(),
         clip: variant.levels.clip(),
         rejection: opts.outlier_rejection.then(OutlierRejection::default),
@@ -526,7 +525,6 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         let mut settings = variant
             .conversion_settings(&frame.id, auto_frame, opts.lab_config)
             .with_context(|| format!("{}: no levels could be computed", frame.id))?;
-        settings.bw_source = opts.bw_source;
         if let Some(print) = opts.print {
             settings.print = print;
         }

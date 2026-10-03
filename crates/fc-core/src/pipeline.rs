@@ -99,10 +99,11 @@ impl LinearFrame {
         flat.apply(&mut self.image);
     }
 
-    /// Automatic film-base sample for this frame (uncropped). With a crop
-    /// quad, only the region outside its bounding box (the rebate) is used.
+    /// Automatic film-base sample for this frame (uncropped). When the frame
+    /// has corners, only the region outside their bounding box (the rebate)
+    /// is used.
     pub fn sample_base(&self, geometry: &Geometry, opts: AutoBaseOptions) -> Option<[f32; 3]> {
-        let rebate = geometry.quad.map(|q| {
+        let rebate = geometry.quad().map(|q| {
             let s = self.scale;
             let xs = q.map(|p| p[0] * s);
             let ys = q.map(|p| p[1] * s);
@@ -175,7 +176,6 @@ mod tests {
     use crate::color::{self, OutputSpace};
     use crate::lab::{LabConfig, LabControl, LabCorrection};
     use crate::lut::{self, LutParams};
-    use crate::model::Adjust;
     use crate::print::PrintCurve;
     use crate::render::{self, OutputTransform};
     use crate::synth::{textured_scene, SyntheticFilm};
@@ -212,7 +212,7 @@ mod tests {
                 &render::ColorParams { cam_to_2020: cam_matrix(), ..Default::default() },
                 OutputSpace::Srgb,
             ),
-            FilmType::Bw => OutputTransform::mono(0.0, OutputSpace::Srgb),
+            FilmType::Bw => OutputTransform::mono(OutputSpace::Srgb),
         };
         render::render_u16(&p.density, &lut, &xf)
     }
@@ -331,14 +331,14 @@ mod tests {
         use crate::model::{FrameId, FrameState, Scan, Variant, VariantId, VariantMeta};
         let files: Vec<String> = (1..=5).map(|i| format!("{i}.dng")).collect();
         let scan = Scan::new("s-1".into(), &files);
-        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41 }, &scan);
+        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: Default::default() }, &scan);
         let clip = variant.levels.clip();
         let stats: Vec<Option<FrameStats>> = (0..5).map(|i| Some(prepared(FilmType::C41, 10 + i).0.stats(true))).collect();
         let before = roll_levels(&stats, &variant.skipped(&scan), clip).unwrap();
         let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
         for (i, f) in variant.frames.values_mut().enumerate() {
             let i = i as i32;
-            f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i });
+            f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i, s: 0 });
         }
         assert_eq!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
         let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
@@ -362,9 +362,8 @@ mod tests {
         for px in reference.as_chunks::<3>().0 {
             assert!(px[0] == px[1] && px[1] == px[2]);
         }
-        // B&W also ignores temp/tint/saturation (stage 9 skipped except
-        // exposure).
-        let settings_xf = |adjust: Adjust| crate::model::ConversionSettings {
+        // B&W skips stage 9: the camera matrix doesn't apply.
+        let settings = crate::model::ConversionSettings {
             film: FilmType::Bw,
             base: [1.0; 3],
             levels: lv,
@@ -372,14 +371,9 @@ mod tests {
             lab_config: cfg,
             print: PrintCurve::default(),
             geometry: Geometry::default(),
-            adjust,
             bw_source: BwSource::Luminance,
-        }
-        .output_transform(&cam_matrix(), OutputSpace::Srgb);
-        assert_eq!(
-            settings_xf(Adjust { temp: 50.0, tint: -20.0, saturation: 80.0, ..Default::default() }),
-            settings_xf(Adjust::default())
-        );
+        };
+        assert_eq!(settings.output_transform(&cam_matrix(), OutputSpace::Srgb), settings.output_transform(&color::IDENTITY, OutputSpace::Srgb));
     }
 
     #[test]
@@ -565,7 +559,7 @@ mod tests {
         }
         let film0 = SyntheticFilm { lo: [0.0; 3], ..film };
         let lin = LinearFrame::new(film0.expose(&scene, w, h, 1.0, 0.0), None, 1.0);
-        let g = Geometry { quad: Some([[0.0, 20.0], [300.0, 20.0], [300.0, 200.0], [0.0, 200.0]]), ..Default::default() };
+        let g = Geometry { corners: Some(Geometry::placed_rect(0.0, 20.0, 300.0, 200.0)), ..Default::default() };
         let b = lin.sample_base(&g, AutoBaseOptions::default()).unwrap();
         for c in 0..3 {
             assert!((b[c] - film.base[c]).abs() < 1e-4, "{b:?}");

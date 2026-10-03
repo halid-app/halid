@@ -14,6 +14,9 @@ pub struct LabCorrection {
     pub m: i32,
     pub y: i32,
     pub k: i32,
+    /// Saturation (§5.2, schema v3). Files from before it have none: 0.
+    #[serde(default)]
+    pub s: i32,
 }
 
 /// One of the five Lab-mode controls.
@@ -207,7 +210,7 @@ mod tests {
     #[test]
     fn offsets_follow_print_density_convention() {
         let cfg = LabConfig::default();
-        let lab = LabCorrection { d: 2, c: 1, m: -1, y: 0, k: 0 };
+        let lab = LabCorrection { d: 2, c: 1, m: -1, ..Default::default() };
         let o = lab.density_offsets(&cfg, FilmType::C41);
         assert!((o[0] - (0.10 + 0.025)).abs() < 1e-6);
         assert!((o[1] - (0.10 - 0.025)).abs() < 1e-6);
@@ -216,7 +219,7 @@ mod tests {
 
     #[test]
     fn a_convention_reads_only_its_group_the_other_way_and_never_renders() {
-        let lab = LabCorrection { d: 3, c: 2, m: -1, y: 4, k: 2 };
+        let lab = LabCorrection { d: 3, c: 2, m: -1, y: 4, k: 2, s: 0 };
         let inv_d = StepConvention { invert_density: true, ..Default::default() };
         let inv_c = StepConvention { invert_color: true, ..Default::default() };
         assert_eq!(inv_d.read(lab), LabCorrection { d: -3, ..lab });
@@ -252,14 +255,14 @@ mod tests {
         assert!(!lab.is_zero() && lab.c == 0 && lab.m == 0 && lab.y == 0);
         // Even if colour values are present (e.g. roll switched from C-41),
         // the B&W offsets ignore them.
-        let lab = LabCorrection { d: 1, c: 9, m: -9, y: 5, k: 0 };
+        let lab = LabCorrection { d: 1, c: 9, m: -9, y: 5, ..Default::default() };
         let o = lab.density_offsets(&LabConfig::default(), FilmType::Bw);
         assert_eq!(o, [0.05; 3]);
     }
 
     #[test]
     fn readout_format() {
-        let lab = LabCorrection { d: 2, c: 0, m: -1, y: 1, k: 0 };
+        let lab = LabCorrection { d: 2, m: -1, y: 1, ..Default::default() };
         assert_eq!(lab.readout(FilmType::C41), "D+2 C0 M-1 Y+1 K0");
         assert_eq!(lab.readout(FilmType::Bw), "D+2 K0");
     }

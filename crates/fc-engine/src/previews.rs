@@ -408,13 +408,13 @@ fn linear(s: &Shared, key: &str, size: Size) -> Result<Arc<LinearFrame>, RenderE
 }
 
 /// What statistics and stages 3–5 depend on.
-fn prepare_key(geometry: &Geometry, base: [f32; 3], film: FilmType) -> String {
-    fc_core::digest::digest(&(geometry, base, film))
+fn prepare_key(geometry: &Geometry, base: [f32; 3], film: FilmType, bw_source: BwSource) -> String {
+    fc_core::digest::digest(&(geometry, base, film, bw_source))
 }
 
 /// A frame's statistics with this base, from its tile proxy (cached).
 fn frame_stats(s: &Shared, key: &str, meta: &FrameMeta, geometry: &Geometry, p: &StatsParams) -> Result<FrameStats, RenderError> {
-    let k = (key.to_owned(), fc_core::digest::digest(&(prepare_key(geometry, p.base, p.film), p.has_flat)));
+    let k = (key.to_owned(), fc_core::digest::digest(&(prepare_key(geometry, p.base, p.film, p.bw_source), p.has_flat)));
     if let Some(st) = s.stats.lock().unwrap().get(&k) {
         return Ok(st.clone());
     }
@@ -428,7 +428,7 @@ fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -> StatsPara
     StatsParams {
         base,
         film: look.film_type,
-        bw_source: BwSource::default(),
+        bw_source: look.bw_source,
         has_flat,
         clip: look.levels.clip(),
         rejection: Some(OutlierRejection::default()),
@@ -492,7 +492,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .zip(&made)
         .map(|(f, p)| {
             let p = p.as_ref()?;
-            match f.geometry.quad {
+            match f.geometry.quad() {
                 None => p.meta.base_sample,
                 Some(_) => analysis::base_sample(&*linear(s, &p.key, Size::Detail).ok()?, &f.geometry),
             }
@@ -567,7 +567,7 @@ fn density(
     film: FilmType,
     bw_source: BwSource,
 ) -> Result<Arc<PreparedFrame>, RenderError> {
-    let k = (key.to_owned(), size, prepare_key(geometry, base, film));
+    let k = (key.to_owned(), size, prepare_key(geometry, base, film, bw_source));
     if let Some(d) = s.densities.lock().unwrap().get(&k) {
         return Ok(d);
     }

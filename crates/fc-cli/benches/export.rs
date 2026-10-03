@@ -61,7 +61,6 @@ fn export(c: &mut Criterion) {
         lab_config: LabConfig::default(),
         print: Default::default(),
         geometry: geometry.clone(),
-        adjust: Default::default(),
         bw_source: BwSource::Luminance,
     };
 

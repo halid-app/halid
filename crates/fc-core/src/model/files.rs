@@ -12,8 +12,9 @@ use super::stock::Stock;
 use super::variant::Variant;
 
 /// Schema version of a scan folder's files, `scan.json` and
-/// `variants/<id>.json`. Version 1 was M0's single `roll.json`.
-pub const SCHEMA_VERSION: u32 = 2;
+/// `variants/<id>.json`. Version 1 was M0's single `roll.json`; version 2
+/// was M1's.
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Schema version of `library.json`.
 pub const LIBRARY_SCHEMA_VERSION: u32 = 1;

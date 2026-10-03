@@ -39,6 +39,7 @@ impl DensityImage {
 
 /// B&W source channel (FR-CONV-05).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum BwSource {
     #[default]

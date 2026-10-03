@@ -17,7 +17,7 @@ import type {
 } from '../backend/contract.gen';
 import { mockPixels, type PixelKeys } from './preview';
 
-const ZERO: LabCorrection = { d: 0, c: 0, m: 0, y: 0, k: 0 };
+const ZERO: LabCorrection = { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 };
 
 /** Steps that exactly cancel a frame's cast: what an operator would have dialled in. */
 // `0 - x`, not `-x`: negating a zero would store -0.
@@ -27,14 +27,15 @@ const neutralise = (c: LabCorrection): LabCorrection => ({
   m: 0 - c.m,
   y: 0 - c.y,
   k: 0 - c.k,
+  s: 0 - c.s,
 });
 
 const edit = (state: FrameState, lab: LabCorrection = ZERO): FrameEdit => ({
   state,
   lab,
   levels: null,
-  geometry: { rotate90: 0, flip: false, fineRotate: 0, k1: 0, quad: null },
-  adjust: { exposure: 0, temp: 0, tint: 0, saturation: 0, look: 'neutral' },
+  fineTune: { black: [0, 0, 0], white: [0, 0, 0], linked: true },
+  geometry: { corners: null, perspective: 'auto', straighten: 0, crop: null, orientation: null, rotate90: 0, flip: false },
 });
 
 const frameId = (index: number) => `f${String(index).padStart(3, '0')}`;
@@ -44,17 +45,18 @@ const stock = (id: string, name: string, process: Stock['process']): Stock => ({
 
 /** The scan setups, the last used first. */
 export const SETUPS: ScanSetup[] = [
-  { id: 'copy-led', name: 'Copy stand · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
-  { id: 'copy-phone', name: 'Copy stand · phone light', flatField: null, lens: null, magnification: null },
-  { id: 'first-window', name: 'First setup · window light', flatField: 'flat.NEF', lens: null, magnification: null },
+  { id: 'copy-led', name: 'Copy stand · LED panel', flatField: 'flat.NEF', lens: null, magnification: null, k1: 0 },
+  { id: 'copy-phone', name: 'Copy stand · phone light', flatField: null, lens: null, magnification: null, k1: 0 },
+  { id: 'first-window', name: 'First setup · window light', flatField: 'flat.NEF', lens: null, magnification: null, k1: 0 },
   {
     id: 'macro-new-flat',
     name: 'Macro 100 · LED panel · new flat',
     flatField: 'flat.NEF',
     lens: null,
     magnification: null,
+    k1: 0,
   },
-  { id: 'macro-panel', name: 'Macro 100 · LED panel', flatField: 'flat.NEF', lens: null, magnification: null },
+  { id: 'macro-panel', name: 'Macro 100 · LED panel', flatField: 'flat.NEF', lens: null, magnification: null, k1: 0 },
 ];
 
 /** A scan folder: its `.filmconv` files, and what its RAW files look like to the mock. */
@@ -239,7 +241,7 @@ const cineStill = (i: number, cast: LabCorrection): FrameEdit =>
     : i < 15
       ? edit('accepted', neutralise(cast))
       : i === 15
-        ? edit('corrected', { d: 2, c: 0, m: -1, y: 0, k: 0 })
+        ? edit('corrected', { d: 2, c: 0, m: -1, y: 0, k: 0, s: 0 })
         : edit('auto');
 
 /** A roll's metadata, without the library's view of it. */
@@ -269,7 +271,7 @@ function folder(roll: RollSpec, s: ScanSpec): SeedFolder {
       roll.id === 'cs' ? cineStill(i, cast) : i >= from && i < to ? edit('accepted', neutralise(cast)) : edit('auto'),
     );
     return {
-      variant: { id: v.id, name: v.name, filmType: film },
+      variant: { id: v.id, name: v.name, filmType: film, bwSource: 'luminance' },
       base: { mode: 'auto', rgb: [0.842, 0.463, 0.271] },
       levels: {
         mode: 'roll',
@@ -285,8 +287,9 @@ function folder(roll: RollSpec, s: ScanSpec): SeedFolder {
     path: s.path,
     // Every scan folder carries a copy of its roll's metadata (FR-LIB-12).
     file: {
-      schemaVersion: 2,
-      scan: { id: s.id, scanDate: s.date, scanSetupId: s.setup, frames },
+      schemaVersion: 3,
+      // Each scan keeps a copy of the setup it was made with (FR-LENS-02).
+      scan: { id: s.id, scanDate: s.date, scanSetupId: s.setup, setup: SETUPS.find((x) => x.id === s.setup) ?? null, frames },
       roll: rollMeta(roll),
     },
     variants,

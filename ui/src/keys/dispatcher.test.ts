@@ -201,7 +201,7 @@ describe('Edit', () => {
     await press('Shift+KeyW');
     await press('KeyD');
     await press('KeyT');
-    expect(frame().edit.lab).toEqual({ d: 3, c: 4, m: -2, y: 0, k: 1 });
+    expect(frame().edit.lab).toEqual({ d: 3, c: 4, m: -2, y: 0, k: 1, s: 0 });
     expect(frame().edit.state).toBe('corrected');
   });
 
@@ -264,7 +264,7 @@ describe('the Numpad preset (§7.3)', () => {
     await openCineStill('detail');
     for (const k of ['NumpadAdd', 'Numpad7', 'Numpad7', 'Numpad5', 'Numpad9', 'Numpad6', 'Numpad3']) await press(k);
     // From D+2 M−1: D+1, C+2, M−1, Y+1−1, K+1.
-    expect(frame().edit.lab).toEqual({ d: 3, c: 2, m: -2, y: 0, k: 1 });
+    expect(frame().edit.lab).toEqual({ d: 3, c: 2, m: -2, y: 0, k: 1, s: 0 });
     await press('Shift+Numpad1');
     expect(frame().edit.lab.k).toBe(-3);
     // The letters are free again; the keys outside the block are as in Letters.

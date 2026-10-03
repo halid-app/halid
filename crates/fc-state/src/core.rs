@@ -289,7 +289,7 @@ impl Core {
                 self.open = Some((scan.clone(), variant.clone()));
                 let snapshot = self.scan_snapshot().expect("just opened");
                 tx.render(&scan, &variant, snapshot.frames.iter().map(|f| f.id.clone()));
-                tx.events.push(Event::ScanOpened { snapshot });
+                tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
                 Ok(Reply::Done)
             }
             Command::CloseScan => {
@@ -326,7 +326,7 @@ impl Core {
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
-            tx.events.push(Event::ScanOpened { snapshot });
+            tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
         }
     }
 
@@ -423,10 +423,10 @@ impl Core {
     }
 
     /// The setup an import asks for (FR-IMP-06): the one with this name and
-    /// flat-field, or a new one, which keeps the lens and magnification of
-    /// the last setup of that name. Either way it becomes the last used,
+    /// flat-field, or a new one, which keeps the lens, magnification and k1
+    /// of the last setup of that name. Either way it becomes the last used,
     /// first in the list. A draft with no name and no flat is no setup.
-    fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<String> {
+    fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
         let name = match draft.name.split_whitespace().collect::<Vec<_>>().join(" ") {
             n if !n.is_empty() => n,
@@ -434,21 +434,20 @@ impl Core {
             _ => return None,
         };
         let setup = match self.setups.iter().position(|s| s.name == name && s.flat_field == flat) {
-            Some(0) => return Some(self.setups[0].id.clone()),
+            Some(0) => return Some(self.setups[0].clone()),
             Some(i) => self.setups.remove(i),
             None => {
                 let mut setup = ScanSetup::new(&name, flat, &self.setups);
                 if let Some(same) = self.setups.iter().find(|s| s.name == name) {
-                    (setup.lens, setup.magnification) = (same.lens.clone(), same.magnification);
+                    (setup.lens, setup.magnification, setup.k1) = (same.lens.clone(), same.magnification, same.k1);
                 }
                 setup
             }
         };
-        let id = setup.id.clone();
-        self.setups.insert(0, setup);
+        self.setups.insert(0, setup.clone());
         tx.dirty.insert(DocRef::Setups);
         tx.events.push(Event::Setups { setups: self.setups.clone() });
-        Some(id)
+        Some(setup)
     }
 
     /// Count an imported scan's frames as they are read (FR-IMP-04).
@@ -513,13 +512,13 @@ impl Core {
                 break id;
             }
         };
-        let meta = VariantMeta { id: id.clone(), name, film_type: template.meta.film_type };
+        let meta = VariantMeta { id: id.clone(), name, ..template.meta.clone() };
         let variant = match from {
             VariantSource::Duplicate { .. } => Variant { meta, ..template },
             VariantSource::Auto => {
                 // From auto: every frame at auto, on the scan's film base and
                 // levels until the analysis has run for it.
-                let mut v = Variant::new(meta, &scan_frames);
+                let mut v = Variant::new(VariantMeta { bw_source: Default::default(), ..meta }, &scan_frames);
                 v.meta.film_type = stock_film.unwrap_or(template.meta.film_type);
                 v.base = template.base;
                 v.levels = template.levels;
@@ -801,11 +800,12 @@ impl Core {
         tx.render(scan, variant, ids);
     }
 
-    /// The files a scan renders from: its folder, and its setup's flat-field.
+    /// The files a scan renders from: its folder, and the flat-field of its
+    /// own copy of its setup.
     fn source(&self, scan: &ScanId) -> Option<Source> {
         let docs = self.docs.get(scan)?;
-        let setup = docs.file.scan.scan_setup_id.as_ref().and_then(|id| self.setups.iter().find(|s| &s.id == id));
-        Some(Source { folder: self.folder(scan)?, flat: setup.and_then(|s| s.flat_field.clone()).map(PathBuf::from) })
+        let flat = docs.file.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from);
+        Some(Source { folder: self.folder(scan)?, flat })
     }
 
     fn analyse_effect(&self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
@@ -949,7 +949,11 @@ impl Core {
         let scan_id = ScanId::generate(self.ids.as_mut());
         let mut scan = Scan::new(scan_id.clone(), &files);
         scan.scan_date = scan_date;
-        scan.scan_setup_id = setup.and_then(|d| self.use_setup(d, tx));
+        // The scan keeps its own copy of its setup (FR-LENS-02).
+        if let Some(setup) = setup.and_then(|d| self.use_setup(d, tx)) {
+            scan.scan_setup_id = Some(setup.id.clone());
+            scan.setup = Some(setup);
+        }
         let entry = ScanEntry { id: scan_id.clone(), path, summary: None };
         let meta = match (target, existing) {
             (ImportTarget::NewRoll { mut meta }, _) => {
@@ -973,7 +977,7 @@ impl Core {
             (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked above"),
         };
         let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
-        let variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film }, &scan);
+        let variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
         let roll = meta.id.clone();
         self.docs.insert(scan_id.clone(), ScanDocs { file: ScanFile::new(scan, meta), variants: vec![variant] });
         tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });
@@ -1026,11 +1030,19 @@ impl Core {
 
     /// Take a scan's files as read from its folder: its variants in display
     /// order, conformed to its frames, with a first one if it has none.
-    fn load(&mut self, scan: &ScanId, file: ScanFile, variants: Vec<Variant>, tx: &mut Tx) {
+    fn load(&mut self, scan: &ScanId, mut file: ScanFile, variants: Vec<Variant>, tx: &mut Tx) {
+        // A scan from before schema v3 has no copy of its setup: it takes the
+        // library's setup of that ID, as it is now.
+        if file.scan.setup.is_none() {
+            if let Some(setup) = file.scan.scan_setup_id.as_ref().and_then(|id| self.setups.iter().find(|s| &s.id == id)) {
+                file.scan.setup = Some(setup.clone());
+                tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+            }
+        }
         let mut variants = order_variants(variants, self.scan_entry(scan).and_then(|(_, e)| e.summary.as_ref()));
         if variants.is_empty() {
             let film = file.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
-            variants.push(Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film }, &file.scan));
+            variants.push(Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &file.scan));
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: VariantId::first() });
         }
         for v in &mut variants {
@@ -1091,7 +1103,7 @@ impl Core {
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
             DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: CONFIG_SCHEMA_VERSION, preferences: self.prefs } },
-            DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: self.docs.get(scan)?.file.clone() },
+            DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: Box::new(self.docs.get(scan)?.file.clone()) },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,
                 scan: scan.clone(),

@@ -10,7 +10,6 @@ use super::ids::{FrameId, VariantId};
 use super::scan::{FrameRemap, Scan};
 use super::settings::ConversionSettings;
 use super::{FilmType, FrameState};
-use crate::color;
 use crate::density::BwSource;
 use crate::geometry::Geometry;
 use crate::lab::{LabConfig, LabCorrection};
@@ -27,6 +26,9 @@ pub struct VariantMeta {
     /// (FR-IMP-05).
     #[serde(default)]
     pub film_type: FilmType,
+    /// The channel a B&W frame is made from (FR-CONV-05).
+    #[serde(default)]
+    pub bw_source: BwSource,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,17 +109,38 @@ impl Default for StripState {
 pub struct FrameEdit {
     pub state: FrameState,
     pub lab: LabCorrection,
-    /// `None`: follows the roll levels. `Some`: locked per-frame levels
-    /// (FR-LVL-03).
-    ///
-    /// SPEC: FR-LVL-02 lets per-frame auto levels be chosen "per roll or per
-    /// frame", but §9.6 only has `null` or stored `lo`/`hi`. Per-roll frame
-    /// mode is `levels.mode = "frame"`; choosing unlocked per-frame auto
-    /// levels for a single frame has no representation yet, so only the
-    /// roll-wide switch and locked per-frame levels are supported.
+    /// The frame's levels (FR-LVL-03): `None` is Auto, from the whole roll
+    /// or from this frame as the variant's levels mode says (FR-LVL-02);
+    /// `Some` is Locked at these.
     pub levels: Option<Levels>,
+    /// Black and white points set by hand, on top of the levels (FR-ADJ-03).
+    pub fine_tune: FineTune,
     pub geometry: Geometry,
-    pub adjust: Adjust,
+}
+
+/// The black and white points set by hand (FR-ADJ-03, Edit's Levels tab):
+/// density offsets per channel (R, G, B) added to the frame's Lo and Hi.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct FineTune {
+    pub black: [f32; 3],
+    pub white: [f32; 3],
+    /// The three channels move together.
+    pub linked: bool,
+}
+
+impl Default for FineTune {
+    fn default() -> Self {
+        Self { black: [0.0; 3], white: [0.0; 3], linked: true }
+    }
+}
+
+impl FineTune {
+    /// No offsets: the fine-tune is off.
+    pub fn is_zero(&self) -> bool {
+        self.black == [0.0; 3] && self.white == [0.0; 3]
+    }
 }
 
 impl FrameEdit {
@@ -255,7 +278,7 @@ impl Variant {
 
     /// What the variant's own settings bring to every frame's render.
     pub fn look(&self) -> VariantLook {
-        VariantLook { film_type: self.meta.film_type, base: self.base, levels: self.levels }
+        VariantLook { film_type: self.meta.film_type, bw_source: self.meta.bw_source, base: self.base, levels: self.levels }
     }
 
     /// Levels a frame renders with; see [`VariantLook::levels_for`].
@@ -269,14 +292,16 @@ impl Variant {
     }
 }
 
-/// A variant's settings that apply to every frame: its film type, base and
-/// levels. With a frame's own settings, they are everything its render
-/// depends on (besides the source files and the preferences).
+/// A variant's settings that apply to every frame: its film type, B&W
+/// source, base and levels. With a frame's own settings, they are
+/// everything its render depends on (besides the source files and the
+/// preferences).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantLook {
     pub film_type: FilmType,
+    pub bw_source: BwSource,
     pub base: BaseSettings,
     pub levels: LevelsSettings,
 }
@@ -300,10 +325,9 @@ impl VariantLook {
             levels: self.levels_for(edit, auto_frame_levels)?,
             lab: edit.lab,
             lab_config,
-            print: edit.adjust.look.print_curve(),
+            print: PrintCurve::default(),
             geometry: edit.geometry.clone(),
-            adjust: edit.adjust,
-            bw_source: BwSource::default(),
+            bw_source: self.bw_source,
         })
     }
 
@@ -312,61 +336,6 @@ impl VariantLook {
     /// `flat` is the scan's flat-field file, if it has one.
     pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>) -> String {
         crate::digest::digest(&(self, edit, lab_config, flat))
-    }
-}
-
-/// Detail-view adjustments (§9.6 `adjust`, FR-ADJ-01/02/04).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase", default)]
-pub struct Adjust {
-    /// EV, applied to the positive (FR-ADJ-01).
-    pub exposure: f32,
-    /// SPEC: units for temp/tint/saturation are not specified. M0 treats them
-    /// as relative sliders in −100..100 (see [`Adjust::wb_gains`] and
-    /// [`Adjust::saturation_factor`]); the mapping is provisional until the
-    /// detail view (M2) defines them.
-    pub temp: f32,
-    pub tint: f32,
-    pub saturation: f32,
-    pub look: Look,
-}
-
-impl Adjust {
-    /// Provisional temp/tint → working-space gains. ±100 temp moves red and
-    /// blue by ∓0.25 EV in opposite directions (warmer = more red); ±100
-    /// tint moves green by ∓0.25 EV (positive = magenta). Gains are
-    /// normalised to keep Rec.2020 luminance.
-    pub fn wb_gains(&self) -> [f32; 3] {
-        let a = self.temp / 100.0 * 0.25;
-        let g = self.tint / 100.0 * 0.25;
-        let gains = [2f32.powf(a), 2f32.powf(-g), 2f32.powf(-a)];
-        let luma = color::rec2020_luma();
-        let y: f32 = gains.iter().zip(luma).map(|(g, l)| g * l).sum();
-        gains.map(|v| v / y)
-    }
-
-    /// −100 → 0 (greyscale), 0 → 1, +100 → 2.
-    pub fn saturation_factor(&self) -> f32 {
-        (1.0 + self.saturation / 100.0).max(0.0)
-    }
-}
-
-/// Look profiles (FR-ADJ-05, P1). M0 ships only Neutral, which is the
-/// default print curve; Soft/Punchy need real negatives to define.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "lowercase")]
-pub enum Look {
-    #[default]
-    Neutral,
-}
-
-impl Look {
-    pub fn print_curve(self) -> PrintCurve {
-        match self {
-            Look::Neutral => PrintCurve::default(),
-        }
     }
 }
 
@@ -379,7 +348,7 @@ mod tests {
     }
 
     fn variant(scan: &Scan) -> Variant {
-        Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41 }, scan)
+        Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: BwSource::default() }, scan)
     }
 
     #[test]
@@ -457,14 +426,5 @@ mod tests {
         assert_eq!(v.skipped(&s), [false, true, false, false]);
         assert_eq!(v.counts(), StateCounts { auto: 2, corrected: 0, accepted: 1, skipped: 1 });
         assert_eq!(v.counts().total(), 4);
-    }
-
-    #[test]
-    fn wb_gains_neutral_by_default_and_preserve_luminance() {
-        assert_eq!(Adjust::default().wb_gains().map(|g| (g * 1e4).round() / 1e4), [1.0, 1.0, 1.0]);
-        let warm = Adjust { temp: 50.0, ..Default::default() }.wb_gains();
-        assert!(warm[0] > 1.0 && warm[2] < 1.0);
-        let y: f32 = warm.iter().zip(color::rec2020_luma()).map(|(a, b)| a * b).sum();
-        assert!((y - 1.0).abs() < 1e-5);
     }
 }

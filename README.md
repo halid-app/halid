@@ -69,9 +69,11 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
 - `--invert-density`, `--invert-color`: read `--steps` and the readouts the
   other way round (FR-LAB-05). Steps are saved in print density either way.
 - `--step-density`, `--step-color`: step sizes.
-- `--crop x0,y0,x1,y1` (full-resolution pixels, every frame without a crop
-  yet) and `--rotate FRAME:turns` (quarter turns clockwise): manual geometry
-  until frame detection lands.
+- `--crop x0,y0,x1,y1` places the frame's corners (full-resolution pixels,
+  every frame without corners yet), and `--rotate FRAME:turns` turns a frame
+  (quarter turns clockwise): manual geometry until frame detection lands.
+- `--bw-source luminance|r|g|b`: the channel a B&W frame is made from.
+  Default: the variant's.
 - `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
   tuning.
 - `--save`: write the scan's state to `<scan>/.filmconv/` (`scan.json` and

@@ -1,31 +1,50 @@
 //! Stage 3: geometry (§8, FR-GEO-*).
 //!
-//! M0 implements fine rotation, crop, 90° rotation and horizontal flip as a
-//! single resample on linear data. The inverse mapping is written as a chain
-//! of steps, output → source:
+//! The frame's corners, straightening, 90° rotation and horizontal flip are
+//! applied as a single resample on linear data. The inverse mapping is
+//! written as a chain of steps, output → source:
 //!
 //! ```text
-//! output pixel → crop offset → fine rotation → perspective → distortion → source
+//! output pixel → crop offset → straighten → perspective → distortion → source
 //! ```
 //!
-//! Perspective (FR-LENS-04, P1) and radial distortion (FR-LENS-05, P1) are
-//! identity hooks in [`InverseMap`] for now, and auto frame detection
-//! (FR-GEO-01) will supply `quad`.
+//! Schema v3 stores everything stage 3 needs ([`Geometry`]), but this module
+//! still resamples as M0 did: the crop is the box inside the corners after
+//! straightening. Perspective (FR-LENS-04), the crop at the format's aspect
+//! (FR-GEO-02, [`Geometry::crop`], [`Geometry::orientation`]) and radial
+//! distortion (FR-LENS-05, the scan setup's k1) are hooks in [`InverseMap`]
+//! until stage 3 is completed (#36).
 //!
-//! Coordinates in [`Geometry`] are **full-resolution source pixels**
-//! (uncropped, as decoded). A proxy passes its `scale` (proxy pixels per
-//! full-resolution pixel) and everything is scaled on the fly.
+//! The corners are in **full-resolution source pixels** (uncropped, as
+//! decoded). A proxy passes its `scale` (proxy pixels per full-resolution
+//! pixel) and everything is scaled on the fly.
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::image::{Image, Mask, RgbImage};
 
-/// Per-frame geometry, as stored in a variant file (§9.6).
+/// Per-frame geometry, as stored in a variant file (§9.6, schema v3).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Geometry {
+    /// Where the frame lies on the capture (FR-GEO-01). `None` until it has
+    /// been detected or placed: the whole capture.
+    pub corners: Option<Corners>,
+    /// Rectify the frame from its corners (FR-LENS-04).
+    pub perspective: Perspective,
+    /// Degrees, clockwise positive, ±10 (FR-GEO-04). Schema v2 called it
+    /// `fineRotate`.
+    ///
+    /// SPEC: the sign convention is not specified; clockwise-positive matches
+    /// `rotate90`.
+    pub straighten: f32,
+    /// The crop in the straightened frame (FR-GEO-02). `None`: the largest
+    /// one at the format's aspect.
+    pub crop: Option<Crop>,
+    /// The crop's orientation. `None`: the format's own.
+    pub orientation: Option<Orientation>,
     /// Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
     ///
     /// SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
@@ -36,42 +55,64 @@ pub struct Geometry {
     /// SPEC: the order of flip and 90° rotation is not specified; we flip
     /// first, i.e. the flip mirrors the film as scanned.
     pub flip: bool,
-    /// Fine rotation in degrees, positive = clockwise (FR-GEO-04, ±10°).
-    ///
-    /// SPEC: the sign convention is not specified; clockwise-positive matches
-    /// `rotate90`.
-    pub fine_rotate: f32,
-    /// Radial distortion k1 (FR-LENS-05, P1). **Not applied in M0**; a
-    /// non-zero value produces a warning.
-    pub k1: f32,
-    /// Frame quadrilateral in source pixels, TL, TR, BR, BL (FR-GEO-01).
-    /// `None` means the whole frame.
-    ///
-    /// SPEC: §9.6 does not say which coordinate frame `quad` is in. We use
-    /// full-resolution source pixels (before rotation), which is what frame
-    /// detection naturally produces. Until perspective correction lands
-    /// (FR-LENS-04), the crop is an axis-aligned rectangle inside the quad
-    /// after fine rotation about the quad's centre: x between the inner
-    /// left/right corners, y between the inner top/bottom corners. That is
-    /// not the largest possible rectangle; for a rotated full frame it loses
-    /// about 0.1% of the area at 1° and about 12% at 10°.
-    pub quad: Option<[[f32; 2]; 4]>,
 }
 
-/// Things M0 cannot apply yet; reported, never silently dropped.
-#[derive(Clone, Debug, PartialEq)]
-pub enum GeometryWarning {
-    DistortionNotImplemented { k1: f32 },
+/// A frame's four corners on its capture.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Corners {
+    /// TL, TR, BR, BL as captured, in full-resolution source pixels.
+    pub points: [[f32; 2]; 4],
+    pub origin: CornerOrigin,
 }
 
-impl std::fmt::Display for GeometryWarning {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            GeometryWarning::DistortionNotImplemented { k1 } => {
-                write!(f, "radial distortion k1 = {k1} is not implemented in M0 and was ignored")
-            }
-        }
-    }
+/// Where a frame's corners came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum CornerOrigin {
+    /// Found by frame detection (FR-GEO-01).
+    Detected,
+    /// Found by frame detection, which wasn't sure of them: the frame's crop
+    /// needs a check (CHECK CROP).
+    Unsure,
+    /// Placed by hand, or set with `fc-cli --crop`. Detection never replaces
+    /// them unless asked to.
+    Placed,
+}
+
+/// Whether a frame is rectified from its corners (FR-LENS-04).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Perspective {
+    /// The corners are mapped to a rectangle: keystone and rotation both
+    /// corrected.
+    #[default]
+    Auto,
+    /// The best-fitting rotated rectangle: rotation corrected, keystone kept.
+    Off,
+}
+
+/// A crop rectangle, normalised to the straightened frame: `x` and `y` are
+/// its top-left corner, `w` and `h` its size, all in 0–1.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Crop {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// A crop's orientation at the format's aspect (FR-GEO-02).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    Landscape,
+    Portrait,
 }
 
 /// The resolved inverse map for one image size.
@@ -110,17 +151,20 @@ impl InverseMap {
 }
 
 impl Geometry {
-    pub fn warnings(&self) -> Vec<GeometryWarning> {
-        let mut w = Vec::new();
-        if self.k1 != 0.0 {
-            w.push(GeometryWarning::DistortionNotImplemented { k1: self.k1 });
-        }
-        w
+    /// The frame's corners in source pixels, when it has any.
+    pub fn quad(&self) -> Option<[[f32; 2]; 4]> {
+        self.corners.map(|c| c.points)
+    }
+
+    /// Corners placed by hand (or with `fc-cli --crop`) at an axis-aligned
+    /// rectangle `x0,y0`–`x1,y1`.
+    pub fn placed_rect(x0: f32, y0: f32, x1: f32, y1: f32) -> Corners {
+        Corners { points: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], origin: CornerOrigin::Placed }
     }
 
     /// Quad in working pixels, defaulting to the whole image.
     fn quad_scaled(&self, src_w: usize, src_h: usize, scale: f64) -> [[f64; 2]; 4] {
-        match self.quad {
+        match self.quad() {
             Some(q) => q.map(|p| [p[0] as f64 * scale, p[1] as f64 * scale]),
             None => {
                 let (w, h) = (src_w as f64, src_h as f64);
@@ -138,7 +182,7 @@ impl Geometry {
         // The flip is applied to the resampled image, and mirroring reverses
         // the direction of a rotation. Resampling with −θ when flipped makes
         // "flip, then rotate clockwise by θ" hold as documented.
-        let angle = if self.flip { -self.fine_rotate } else { self.fine_rotate };
+        let angle = if self.flip { -self.straighten } else { self.straighten };
         let theta = (angle as f64).to_radians();
         let (sin, cos) = theta.sin_cos();
         // Rotate the quad corners clockwise by θ about the centre (image
@@ -321,7 +365,7 @@ mod tests {
         let ptr = img.data.as_ptr();
         let (out, _) = apply_owned(&Geometry::default(), img, Mask::none(40, 30), 1.0);
         assert_eq!(out.data.as_ptr(), ptr, "no copy");
-        let g = Geometry { rotate90: 1, quad: Some([[5.0, 4.0], [25.0, 4.0], [25.0, 20.0], [5.0, 20.0]]), ..Default::default() };
+        let g = Geometry { rotate90: 1, corners: Some(Geometry::placed_rect(5.0, 4.0, 25.0, 20.0)), ..Default::default() };
         let img = gradient(40, 30);
         assert_eq!(apply_owned(&g, img.clone(), Mask::none(40, 30), 1.0), apply(&g, &img, &Mask::none(40, 30), 1.0));
     }
@@ -329,7 +373,7 @@ mod tests {
     #[test]
     fn integer_quad_crops_exactly() {
         let img = gradient(40, 30);
-        let g = Geometry { quad: Some([[5.0, 4.0], [25.0, 4.0], [25.0, 20.0], [5.0, 20.0]]), ..Default::default() };
+        let g = Geometry { corners: Some(Geometry::placed_rect(5.0, 4.0, 25.0, 20.0)), ..Default::default() };
         let (out, _) = apply(&g, &img, &Mask::none(40, 30), 1.0);
         assert_eq!((out.width, out.height), (20, 16));
         assert_eq!(out.get(0, 0), &[5.0, 4.0, 1.0]);
@@ -339,7 +383,7 @@ mod tests {
     #[test]
     fn quad_scales_to_proxy() {
         let img = gradient(20, 15);
-        let g = Geometry { quad: Some([[10.0, 8.0], [30.0, 8.0], [30.0, 24.0], [10.0, 24.0]]), ..Default::default() };
+        let g = Geometry { corners: Some(Geometry::placed_rect(10.0, 8.0, 30.0, 24.0)), ..Default::default() };
         let (out, _) = apply(&g, &img, &Mask::none(20, 15), 0.5);
         assert_eq!((out.width, out.height), (10, 8));
         assert_eq!(out.get(0, 0), &[5.0, 4.0, 1.0]);
@@ -388,7 +432,7 @@ mod tests {
         // Rotating clockwise by 2° straightens a 2° counter-clockwise tilt.
         let img = ccw_tilted_band();
         let (w, h) = (img.width, img.height);
-        let g = Geometry { fine_rotate: 2.0, ..Default::default() };
+        let g = Geometry { straighten: 2.0, ..Default::default() };
         let (out, mask) = apply(&g, &img, &Mask::none(w, h), 1.0);
         assert!(out.width < w && out.height < h);
         assert_eq!(mask.count(), 0, "the inscribed crop never samples outside the source");
@@ -401,24 +445,21 @@ mod tests {
         // counter-clockwise tilt, so the same +2° (clockwise, as seen)
         // straightens it.
         let img = flip_h(&ccw_tilted_band());
-        let g = Geometry { flip: true, fine_rotate: 2.0, ..Default::default() };
+        let g = Geometry { flip: true, straighten: 2.0, ..Default::default() };
         let (out, _) = apply(&g, &img, &Mask::none(img.width, img.height), 1.0);
         assert_band_is_level(&out);
     }
 
     #[test]
-    fn warns_on_k1() {
-        let g = Geometry { k1: 0.02, ..Default::default() };
-        assert_eq!(g.warnings().len(), 1);
-        assert!(Geometry::default().warnings().is_empty());
-    }
-
-    #[test]
     fn serde_matches_spec_example() {
-        let json = r#"{ "rotate90": 0, "flip": false, "fineRotate": -0.4, "k1": 0.0,
-                        "quad": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]] }"#;
+        let json = r#"{ "corners": { "points": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]], "origin": "detected" },
+                        "perspective": "auto", "straighten": -0.4, "crop": null, "orientation": null, "rotate90": 0, "flip": false }"#;
         let g: Geometry = serde_json::from_str(json).unwrap();
-        assert_eq!(g.fine_rotate, -0.4);
-        assert_eq!(g.quad.unwrap()[2], [5886.0, 3930.0]);
+        assert_eq!(g.straighten, -0.4);
+        assert_eq!(g.corners.unwrap().origin, CornerOrigin::Detected);
+        assert_eq!(g.quad().unwrap()[2], [5886.0, 3930.0]);
+        let crop: Geometry = serde_json::from_str(r#"{ "crop": { "x": 0.1, "y": 0.05, "w": 0.8, "h": 0.9 }, "orientation": "portrait" }"#).unwrap();
+        assert_eq!((crop.crop.unwrap().w, crop.orientation), (0.8, Some(Orientation::Portrait)));
+        assert_eq!(crop.perspective, Perspective::Auto, "fields left out take their defaults");
     }
 }
