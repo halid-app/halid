@@ -94,7 +94,12 @@ async function onGpu() {
   throw new Error(`Edit isn’t drawn on the GPU: ${why}`);
 }
 
-describe('GPU previews', () => {
+describe('GPU previews', function () {
+  // The parity pass's 510 renders take minutes on a runner that draws in
+  // software: past mocha's two-minute default. (WebdriverIO's wrapper
+  // ignores a test's own this.timeout.)
+  this.timeout(30 * 60_000);
+
   before(async () => {
     await importRoll('Gpu', '2026-09-02');
     await press('KeyO');
@@ -112,9 +117,7 @@ describe('GPU previews', () => {
     await expect(browser.$('[data-component="CpuPreviewBadge"]')).not.toBeExisting();
   });
 
-  it('draws every frame as the CPU does, at step 0 and at the extremes (SPEC §12)', async function () {
-    // 510 renders: minutes on a runner that draws in software.
-    this.timeout(30 * 60_000);
+  it('draws every frame as the CPU does, at step 0 and at the extremes (SPEC §12)', async () => {
     const colour = await judgeFrames(36, ['d', 'c', 'm', 'y', 's', 'k'], 'C-41');
     // A B&W variant: one channel, no matrix.
     await browser.execute(async () => {
