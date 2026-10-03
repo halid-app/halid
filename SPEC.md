@@ -1043,7 +1043,10 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 ### 10.3 Library
 
-The **strips view** (FR-LIB-07): each roll's strip scrolls sideways, and rolls stack vertically.
+The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (`h` `l` on the selected roll, a sideways swipe or Shift and the wheel on any), and rolls stack vertically.
+
+- **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit. Clear comes first, after FILTER: greyed out with no filters, otherwise with their count in the accent ("Clear 2"); it clears the search too.
+- **At scale** (NFR-PERF-08): both views draw only the rolls near the screen, placed by one layout of the whole list, so keys move to any roll and scroll it into view. Thumbnails come from the cache, by look; a frame's embedded preview is fetched only where there is no thumbnail yet; and rolls that come into view while the list is flung past draw plain frames until it settles.
 
 ```
 +--------------------------------------------------------------------------------------------+

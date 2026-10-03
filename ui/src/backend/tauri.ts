@@ -38,7 +38,7 @@ const previews: Previews = {
     density: (ref, key) => bytes(`${frameUrl('density', ref)}?key=${key}`),
     look: (ref, rev, before) => bytes(`${frameUrl('look', ref)}?rev=${rev}${before ? `&before=${before}` : ''}`),
   },
-  thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, placeholder: embedded(ref) }),
+  thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, fallback: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
 };
 
