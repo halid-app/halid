@@ -35,16 +35,18 @@ export function pushEdge(c: Crop, edge: Edge, by: number, size: readonly [number
 /** A moved box keeps its size: at the picture's edge it stops and slides. */
 export const MOVED: CropHold = { type: 'size' };
 
-/** An edge pushed or pulled holds the middle of the opposite one. */
+/** The picture changed under the box (straightened, turned): it shrinks about its centre as little as it takes. */
+export const REFITTED: CropHold = { type: 'centre' };
+
+/** An edge pushed or pulled holds the opposite side on its line: the box grows from it, sliding along it if it must. */
 export function edgeHold(c: Crop, edge: Edge): CropHold {
-  const [midX, midY] = [c.x + c.w / 2, c.y + c.h / 2];
-  const opposite: Record<Edge, [number, number]> = {
-    right: [c.x, midY],
-    left: [c.x + c.w, midY],
-    down: [midX, c.y],
-    up: [midX, c.y + c.h],
+  const opposite: Record<Edge, CropHold> = {
+    right: { type: 'side', side: 'left', at: c.x },
+    left: { type: 'side', side: 'right', at: c.x + c.w },
+    down: { type: 'side', side: 'top', at: c.y },
+    up: { type: 'side', side: 'bottom', at: c.y + c.h },
   };
-  return { type: 'point', at: opposite[edge] };
+  return opposite[edge];
 }
 
 /** The corner opposite this one: where a corner's drag holds the box. */

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Crop } from '../../backend/contract.gen';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
-import { aspectOf } from '../../domain/crop';
+import { aspectOf, MOVED } from '../../domain/crop';
 import type { CornersMode, CropMode } from '../../store/mode';
 import { useApp } from '../../store/app';
 import { focusControl, frame, openEdit, press, s, settle } from '../../test/edit';
@@ -66,6 +66,35 @@ describe('crop mode', () => {
     const grown = cropMode().draft;
     expect(grown.w).toBeGreaterThan(moved.w);
     expect(grown.x + grown.w).toBeCloseTo(1, 4);
+  });
+
+  it('the box only ever shows as the frame keeps it: never past the picture’s edge, even for a moment', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    const small = cropMode().draft;
+    // Dragged far past the right edge: what the hand did isn't drawn, only what comes back fitted.
+    s().setCropDraft({ ...small, x: small.x + 0.5 }, MOVED);
+    expect(cropMode().draft).toBe(small);
+    await settle();
+    const fitted = cropMode().draft;
+    expect(fitted.w).toBeCloseTo(small.w, 4);
+    expect(fitted.x + fitted.w).toBeCloseTo(1, 4);
+  });
+
+  it('an edge pushed out grows the box from the opposite side, sliding along it to reach the picture’s edge', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    const start = layout().crop;
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    // Up against the top: growing about its middle, it couldn't grow at all.
+    await press('Shift+ArrowUp');
+    const high = cropMode().draft;
+    expect(high.y).toBeCloseTo(0, 4);
+    for (let i = 0; i < 8; i++) await press('Alt+ArrowRight');
+    const grown = cropMode().draft;
+    expect(grown.x).toBeCloseTo(high.x, 4);
+    expect(grown.w).toBeCloseTo(start.w, 3);
   });
 
   it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {
