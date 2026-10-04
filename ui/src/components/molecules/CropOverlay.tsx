@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent } from 'react';
 import type { Crop, CropHold } from '../../backend/contract.gen';
-import { anchorOf, aspectOf, edgeHold, fromCorner, MOVED, pushEdge, type Corner } from '../../domain/crop';
+import { anchorOf, aspectOf, dragCorner, edgeHold, MOVED, pushEdge, type Corner } from '../../domain/crop';
 import type { Edge } from '../../domain/region';
 
 const CORNERS: Corner[] = ['tl', 'tr', 'br', 'bl'];
@@ -82,7 +82,7 @@ export function CropOverlay({ draft, size, onSet }: CropOverlayProps) {
         onSet(pushEdge(box, what, what === 'up' ? -dy : dy, size), edgeHold(box, what));
       else if (what === 'left' || what === 'right')
         onSet(pushEdge(box, what, what === 'left' ? -dx : dx, size), edgeHold(box, what));
-      else onSet(fromCorner(anchorOf(box, what), p, aspect, size), { type: 'point', at: anchorOf(box, what) });
+      else onSet(dragCorner(box, what, p, aspect, size), { type: 'point', at: anchorOf(box, what) });
     };
     const up = () => {
       setDragging(false);
