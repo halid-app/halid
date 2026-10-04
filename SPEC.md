@@ -261,7 +261,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
-| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. There are no other aspect ratios: other crops are creative work (§2). | P0 |
+| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. At the picture's edge the box stops: moved, it keeps its size and slides along the edge; with an edge or corner dragged, the opposite one stays where it is. There are no other aspect ratios: other crops are creative work (§2). | P0 |
 | FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. | P0 |
 | FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
@@ -671,7 +671,7 @@ film-converter/
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
-  - `fit_crop(frame_id, crop?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
+  - `fit_crop(frame_id, crop?, hold)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). `hold` says what the hand did: a moved box keeps its size and stops at the picture's edge, sliding along it; a dragged edge or corner holds the opposite edge's middle or the opposite corner, and the box stops growing at the edge. A box that can't fit at its size, and a crop set from outside, shrink about their centre. It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
   - `copy_settings(frame_id)` keeps a frame's settings for the session (FR-ROLL-01); `paste(frame_ids, groups)` pastes the groups chosen, or the last ones (every group at first), as one change (FR-ROLL-02).
   - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
