@@ -128,7 +128,7 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
             let interiors = chart.interiors(chart.width / 150 + 4);
             let mut inside = vec![false; chart.width * chart.height];
             for p in &interiors {
-                let e = synthroll::expected_encoded(p.n, &roll.synthetic_film, spec.film, &lab, &LabConfig::default(), space);
+                let e = synthroll::expected_encoded(p.n, spec.film, &lab, &LabConfig::default(), space);
                 let q = e.map(fc_core::render::quantize_u16);
                 for y in p.y0..p.y1 {
                     for x in p.x0..p.x1 {

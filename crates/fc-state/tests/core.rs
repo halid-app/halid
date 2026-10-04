@@ -1076,14 +1076,14 @@ fn copy_and_paste_by_group() {
 #[test]
 fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
     let mut core = opened(1);
-    // Red reads 0.1 above the others, with even spans: −C to bring it down.
+    // Red reads 0.1 above the others: +C to bring it down.
     let sampled = |core: &mut Core| {
-        core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], span: [1.0; 3], apply: true }))
+        core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], apply: true }))
     };
     ok(sampled(&mut core));
     let lab = frames(&mut core)[0].lab;
-    // Δ = (n − mean)·span: +0.067 on red, −0.033 on green and blue; steps of 0.025.
-    assert_eq!((lab.c, lab.m, lab.y, lab.d), (3, -1, -1, 0));
+    // n − mean: +0.067 on red, −0.033 on green and blue; a step moves N by 0.02/g = 0.0064.
+    assert_eq!((lab.c, lab.m, lab.y, lab.d), (10, -5, -5, 0));
     ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
     assert_eq!(frames(&mut core)[0].lab, LabCorrection::default(), "one undo");
     ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(stock("ilford-hp5-plus"))), ..Default::default() } }));
@@ -1122,8 +1122,8 @@ fn the_views_carry_each_controls_value() {
 fn the_samplers_can_look_without_changing_anything() {
     let mut core = opened(1);
     let before = frames(&mut core);
-    let out = ok(core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], span: [1.0; 3], apply: false })));
-    assert_eq!(out.response.outcome, Outcome::Ok(Reply::NeutralPicked { steps: LabCorrection { c: 3, m: -1, y: -1, ..Default::default() } }));
+    let out = ok(core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], apply: false })));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::NeutralPicked { steps: LabCorrection { c: 10, m: -5, y: -5, ..Default::default() } }));
     let out = ok(core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), on: Surface::Image, base: Some([0.5; 3]), apply: false })));
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::BaseProbed { on: Surface::Image, base: Some([0.5; 3]) }), "not used: no refusal");
     assert!(out.effects.is_empty());
