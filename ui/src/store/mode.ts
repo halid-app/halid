@@ -15,7 +15,7 @@ import type {
 } from '../backend/contract.gen';
 import * as latency from '../backend/latency';
 import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, type Quad } from '../domain/region';
-import { edgeHold, MOVED, pushEdge } from '../domain/crop';
+import { edgeHold, MOVED, pushEdge, REFITTED } from '../domain/crop';
 import { colourText } from '../domain/steps';
 import type { DetailTab } from '../domain/types';
 import { useData } from './data';
@@ -155,34 +155,34 @@ export function modeActions(host: ModeHost): ModeActions {
   };
 
   /**
-   * The crop box as the frame would keep it (`fit_crop`). The box shows at
-   * once; the fitted one replaces it when it comes back, the latest asked
-   * about when one is out.
+   * The crop box as the frame would keep it (`fit_crop`). It only ever
+   * shows fitted: drawn where the hand alone put it, past the picture's
+   * edge, it would jump back and forth as the fits came in. One fit is out
+   * at a time; every reply shows, and the latest box asked for meanwhile
+   * goes next.
    */
-  let fitting = false;
-  let pending: [Crop | null, CropHold] | undefined;
-  const fit = async (crop: Crop | null, hold: CropHold = MOVED) => {
-    const frame = host.frame();
-    if (!frame) return;
-    if (fitting) return void (pending = [crop, hold]);
-    fitting = true;
-    const reply = await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}), hold }, QUIET);
-    fitting = false;
-    const now = mode();
-    if (pending !== undefined) {
-      const next = pending;
-      pending = undefined;
-      return void fit(...next);
-    }
-    if (now?.kind === 'crop' && reply?.type === 'crop')
-      host.setMode({ ...now, draft: reply.crop, reset: crop === null });
+  let fitting: Promise<void> | null = null;
+  let wanted: [Crop | null, CropHold] | undefined;
+  const fit = (crop: Crop | null, hold: CropHold) => {
+    wanted = [crop, hold];
+    fitting ??= (async () => {
+      while (wanted) {
+        const [crop, hold] = wanted;
+        wanted = undefined;
+        const frame = host.frame();
+        if (!frame) break;
+        const reply = await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}), hold }, QUIET);
+        const now = mode();
+        if (now?.kind === 'crop' && reply?.type === 'crop')
+          host.setMode({ ...now, draft: reply.crop, reset: crop === null });
+      }
+      fitting = null;
+    })();
+    return fitting;
   };
 
   const withCrop = (draft: Crop, hold: CropHold) => {
-    const m = mode();
-    if (m?.kind !== 'crop') return;
-    host.setMode({ ...m, draft, reset: false });
-    void fit(draft, hold);
+    if (mode()?.kind === 'crop') void fit(draft, hold);
   };
 
   const withCorner = (i: number, p: [number, number]) => {
@@ -240,7 +240,7 @@ export function modeActions(host: ModeHost): ModeActions {
     },
     modeReset() {
       const m = mode();
-      if (m?.kind === 'crop') void fit(null);
+      if (m?.kind === 'crop') void fit(null, REFITTED);
       else if (m?.kind === 'corners') {
         const detected = view(host.frame())?.layout?.detected;
         if (detected) host.setMode({ ...m, draft: detected, detected: true });
@@ -268,7 +268,7 @@ export function modeActions(host: ModeHost): ModeActions {
       });
       // The picture turned under the box: the box as the frame keeps it now.
       const m = mode();
-      if (m?.kind === 'crop') void fit(m.reset ? null : m.draft);
+      if (m?.kind === 'crop') void fit(m.reset ? null : m.draft, REFITTED);
     },
     async swapOrientation() {
       const m = mode();
@@ -281,7 +281,7 @@ export function modeActions(host: ModeHost): ModeActions {
         op: { type: 'set', value: landscape ? 'portrait' : 'landscape' },
       });
       const now = mode();
-      if (now?.kind === 'crop') void fit(now.reset ? null : now.draft);
+      if (now?.kind === 'crop') void fit(now.reset ? null : now.draft, REFITTED);
     },
     async applyMode() {
       const m = mode();
@@ -300,12 +300,16 @@ export function modeActions(host: ModeHost): ModeActions {
           return;
         }
         case 'crop': {
+          // The box as last fitted: a fit still out lands first.
+          await fitting;
+          const now = mode();
+          if (now?.kind !== 'crop') return;
           const kept = frame.layout?.crop;
-          const ok = m.reset
+          const ok = now.reset
             ? await host.act({ type: 'resetCrop' })
-            : kept && sameCrop(m.draft, kept)
+            : kept && sameCrop(now.draft, kept)
               ? true
-              : await host.act({ type: 'setCrop', crop: m.draft });
+              : await host.act({ type: 'setCrop', crop: now.draft });
           if (ok) host.setMode(null);
           return;
         }

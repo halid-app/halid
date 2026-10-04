@@ -141,7 +141,12 @@ export type Crop = { x: number, y: number, w: number, h: number, };
  * What a crop drawn by hand holds on to as it is fitted inside the
  * picture at its aspect (FR-GEO-02, crop mode).
  */
-export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "point", at: [number, number], };
+export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "side", side: CropSide, at: number, } | { "type": "point", at: [number, number], };
+
+/**
+ * A side of a crop box, as the frame view shows it.
+ */
+export type CropSide = "left" | "right" | "top" | "bottom";
 
 export type Direction = "increase" | "decrease";
 
