@@ -90,7 +90,7 @@ impl Shell {
                     Err(e) => return self.refuse(e),
                 };
                 match self.previews.sample_neutral(&job, region) {
-                    Ok((n, span)) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, span, apply })),
+                    Ok(n) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })),
                     Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }

@@ -21,10 +21,26 @@ pub struct PrintCurve {
     pub dp_range: f32,
 }
 
+/// The print's mid-grey: 18% reflectance, where a Lab step's size is
+/// defined (§5.2).
+pub const MID_GREY: f64 = 0.18;
+
 impl PrintCurve {
     /// The starting point from §8 (γ = 4, N₀ = 0.5, Dp_range = 2.1), before
     /// M0 tuning.
     pub const SPEC_INITIAL: PrintCurve = PrintCurve { gamma: 4.0, n0: 0.5, dp_range: 2.1 };
+
+    /// `g`, how fast print density falls as `N` rises at mid-grey, on this
+    /// curve with no K. A Lab step of `s` moves `N` by `s / g`, so it moves
+    /// mid-grey on the print by `s` in print density, whatever the roll's
+    /// levels (§8, stage 7).
+    pub fn mid_grey_gain(&self) -> f64 {
+        let c = self.eval_prepared(1.0);
+        // D_p = Dp_range·(1 − S), S = (L − l0)·inv_span, dL/dN = g·L·(1 − L).
+        let s = 1.0 + MID_GREY.log10() / c.dp_range;
+        let l = s / c.inv_span + c.l0;
+        c.dp_range * c.g * l * (1.0 - l) * c.inv_span
+    }
 }
 
 impl Default for PrintCurve {
@@ -185,6 +201,23 @@ mod tests {
             let p = c.eval_prepared(1.05f32.powi(k));
             assert!(p.s(0.0).abs() < 1e-12 && (p.s(1.0) - 1.0).abs() < 1e-12);
         }
+    }
+
+    #[test]
+    fn the_mid_grey_gain_is_the_print_density_slope_at_mid_grey() {
+        for c in [PrintCurve::default(), PrintCurve::SPEC_INITIAL] {
+            let p = c.eval_prepared(1.0);
+            // N at mid-grey, by bisection: print density falls as N rises.
+            let (mut lo, mut hi) = (-1.0, 2.0);
+            for _ in 0..100 {
+                let n = 0.5 * (lo + hi);
+                if p.positive(n) < MID_GREY { lo = n } else { hi = n }
+            }
+            let (n, h) = (0.5 * (lo + hi), 1e-6);
+            let slope = (p.print_density(n - h) - p.print_density(n + h)) / (2.0 * h);
+            assert!((c.mid_grey_gain() / slope - 1.0).abs() < 1e-6, "{c:?}: {} vs {slope}", c.mid_grey_gain());
+        }
+        assert!((PrintCurve::default().mid_grey_gain() - 3.13).abs() < 0.01);
     }
 
     #[test]

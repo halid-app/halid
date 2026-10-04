@@ -295,11 +295,12 @@ fn print_positive(n: f64, print: &PrintCurve, gamma_scale: f64) -> f64 {
 /// Expected encoded output for scene value `n` (stages 6–10 with auto
 /// levels landing exactly on N = 0 and N = 1, identity camera matrix and
 /// neutral adjustments).
-pub fn expected_encoded(n: [f32; 3], film: &SyntheticFilm, film_type: FilmType, lab: &LabCorrection, cfg: &LabConfig, space: OutputSpace) -> [f32; 3] {
+pub fn expected_encoded(n: [f32; 3], film_type: FilmType, lab: &LabCorrection, cfg: &LabConfig, space: OutputSpace) -> [f32; 3] {
     let print = PrintCurve::default();
-    // Stage 6 written out from §8 rather than taken from fc-core, so a sign
-    // error there can't cancel out here: Δ_c = s_D·d + s_col·k_c with
-    // k_R = c, k_G = m, k_B = y; B&W uses d only. D' = D − Δ.
+    // Stages 6–7 written out from §8 rather than taken from fc-core, so a
+    // sign error there can't cancel out here: Δ_c = s_D·d + s_col·k_c with
+    // k_R = c, k_G = m, k_B = y (B&W uses d only), in print density at
+    // mid-grey, so N' = N − Δ/g with g the curve's slope there.
     let sd = cfg.step_density as f64 * lab.d as f64;
     let sc = cfg.step_color as f64;
     let delta: [f64; 3] = match film_type {
@@ -307,7 +308,8 @@ pub fn expected_encoded(n: [f32; 3], film: &SyntheticFilm, film_type: FilmType, 
         FilmType::Bw => [sd; 3],
     };
     let gamma_scale = (cfg.step_contrast as f64).powi(lab.k);
-    let n_prime = |c: usize| n[c] as f64 - delta[c] / (film.hi[c] - film.lo[c]) as f64;
+    let gain = mid_grey_gain(&print);
+    let n_prime = |c: usize| n[c] as f64 - delta[c] / gain;
     match film_type {
         FilmType::C41 => {
             let p = [0, 1, 2].map(|c| print_positive(n_prime(c), &print, gamma_scale));
@@ -320,6 +322,19 @@ pub fn expected_encoded(n: [f32; 3], film: &SyntheticFilm, film_type: FilmType, 
             [space.encode(p as f32); 3]
         }
     }
+}
+
+/// The print curve's slope at mid-grey, `−dD_p/dN` where `P = 0.18`: found
+/// numerically, apart from fc-core's closed form.
+fn mid_grey_gain(print: &PrintCurve) -> f64 {
+    let density = |n: f64| -print_positive(n, print, 1.0).log10();
+    let (mut lo, mut hi) = (-1.0, 2.0);
+    for _ in 0..100 {
+        let n = 0.5 * (lo + hi);
+        if density(n) > -0.18f64.log10() { lo = n } else { hi = n }
+    }
+    let (n, h) = (0.5 * (lo + hi), 1e-6);
+    (density(n - h) - density(n + h)) / (2.0 * h)
 }
 
 /// Write the whole synthetic fixture set used by `golden synth` and the
@@ -365,13 +380,12 @@ mod tests {
 
     #[test]
     fn expected_matches_spec_anchors() {
-        let film = SyntheticFilm::c41();
         let cfg = LabConfig::default();
         let zero = LabCorrection::default();
         // N = 1 → paper white; N = 0 → D_p = Dp_range.
-        let white = expected_encoded([1.0; 3], &film, FilmType::C41, &zero, &cfg, OutputSpace::Srgb);
+        let white = expected_encoded([1.0; 3], FilmType::C41, &zero, &cfg, OutputSpace::Srgb);
         assert!(white.iter().all(|v| (v - 1.0).abs() < 1e-5), "{white:?}");
-        let black = expected_encoded([0.0; 3], &film, FilmType::C41, &zero, &cfg, OutputSpace::Srgb);
+        let black = expected_encoded([0.0; 3], FilmType::C41, &zero, &cfg, OutputSpace::Srgb);
         let lin = OutputSpace::Srgb.decode(black[1]);
         assert!((lin - 10f32.powf(-PrintCurve::default().dp_range)).abs() < 1e-5);
     }

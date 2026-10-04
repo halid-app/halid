@@ -238,38 +238,44 @@ mod tests {
         assert!(y1 < y0 && ym > y0, "+D darkens, −D lightens: {ym} {y0} {y1}");
     }
 
-    /// §12: "+D lowers mean luminance, by roughly the configured step at
-    /// mid-grey".
-    ///
-    /// SPEC: a D step is `s_D` of *negative* density, i.e. ≈ ⅙ stop of print
-    /// exposure. What the viewer sees is that exposure change times the
-    /// print curve's local slope, `dD_p/dD = Dp_range·S'(N)/(Hi − Lo)`. With
-    /// the tuned defaults and `Hi − Lo ≈ 1.1` that slope is ≈ 2.7 at N = 0.5,
-    /// so one D step changes mid-grey by ≈ 0.13 print density (≈ 0.45 stop),
-    /// not ⅙ stop. We test the relationship "one step = s_D of print
-    /// exposure", which is what the spec's table describes, taking the slope
-    /// at the middle of the step so the curve's bend doesn't matter.
+    /// §5.2: a step moves mid-grey on the print by its size, in print
+    /// density, in every channel and whatever the levels: here three
+    /// channels with different density ranges, as a real roll has. Measured
+    /// from −1 to +1 step: the curve's bend makes one side a little more
+    /// than the other (±2.4% for a D step).
     #[test]
-    fn one_d_step_is_one_step_of_print_exposure_at_mid_grey() {
-        let lv = Levels { lo: [0.1; 3], hi: [1.2; 3] };
-        let mid = 0.5 * (0.1 + 1.2);
+    fn a_step_moves_mid_grey_on_the_print_by_its_size_in_every_channel() {
+        let lv = Levels { lo: [0.1, 0.3, 0.5], hi: [0.8, 1.14, 1.5] };
         let cfg = LabConfig::default();
         let print = PrintCurve::default();
-        let p_at = |lab: LabCorrection| {
-            let lut = lut::bake(&LutParams { levels: &lv, lab: &lab, lab_config: &cfg, print: &print, film: FilmType::C41 });
-            lut.channels[1].eval(mid) as f64
-        };
-        let p0 = p_at(LabCorrection::default());
-        let p1 = p_at(with(LabControl::D, 1));
-        let measured = (p0 / p1).log10(); // print density added by one step
         let curve = print.eval_prepared(1.0);
-        let h = 1e-4;
-        // One step moves N from 0.5 down by s_D / (Hi − Lo); slope at the
-        // middle of that interval.
-        let n = 0.5 - 0.5 * cfg.step_density as f64 / (1.2 - 0.1);
-        let slope = (curve.print_density(n - h) - curve.print_density(n + h)) / (2.0 * h) / (1.2 - 0.1);
-        let expected = slope * cfg.step_density as f64;
-        assert!((measured / expected - 1.0).abs() < 0.02, "measured {measured}, expected {expected}");
+        // Each channel's negative density that prints as mid-grey.
+        let (mut a, mut b) = (-1.0, 2.0);
+        for _ in 0..100 {
+            let n = 0.5 * (a + b);
+            if curve.positive(n) < crate::print::MID_GREY { a = n } else { b = n }
+        }
+        let mid = |c: usize| lv.lo[c] + (0.5 * (a + b)) as f32 * (lv.hi[c] - lv.lo[c]);
+        // Print density added in each channel by `lab`, against none.
+        let added = |lab: LabCorrection| -> [f64; 3] {
+            let at = |lab: &LabCorrection| lut::bake(&LutParams { levels: &lv, lab, lab_config: &cfg, print: &print, film: FilmType::C41 });
+            let (zero, with) = (at(&LabCorrection::default()), at(&lab));
+            std::array::from_fn(|c| (zero.channels[c].eval(mid(c)) as f64 / with.channels[c].eval(mid(c)) as f64).log10())
+        };
+        let step = |control, size: f32, expected: [f32; 3]| {
+            let (up, down) = (added(with(control, 1)), added(with(control, -1)));
+            for c in 0..3 {
+                let measured = (up[c] - down[c]) / 2.0;
+                let want = (size * expected[c]) as f64;
+                assert!((measured - want).abs() < 0.005 * size as f64, "{control:?}, channel {c}: {measured} vs {want}");
+            }
+        };
+        // D moves every channel alike: no colour shift, whatever their ranges.
+        step(LabControl::D, cfg.step_density, [1.0; 3]);
+        // C, M and Y move their own channel only.
+        step(LabControl::C, cfg.step_color, [1.0, 0.0, 0.0]);
+        step(LabControl::M, cfg.step_color, [0.0, 1.0, 0.0]);
+        step(LabControl::Y, cfg.step_color, [0.0, 0.0, 1.0]);
     }
 
     #[test]

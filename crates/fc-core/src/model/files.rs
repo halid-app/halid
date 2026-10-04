@@ -22,6 +22,10 @@ pub const LIBRARY_SCHEMA_VERSION: u32 = 1;
 /// Schema version of the config directory's `stocks.json` and `setups.json`.
 pub const CONFIG_SCHEMA_VERSION: u32 = 1;
 
+/// Schema version of `preferences.json`. Version 1's D and C/M/Y step sizes
+/// were negative density; version 2's are print density at mid-grey (§5.2).
+pub const PREFERENCES_SCHEMA_VERSION: u32 = 2;
+
 /// `<scan>/.filmconv/scan.json`: the scan, and a copy of its roll's
 /// metadata, so the folder describes itself (FR-LIB-12).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
