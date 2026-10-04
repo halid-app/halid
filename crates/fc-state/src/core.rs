@@ -433,12 +433,12 @@ impl Core {
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
-            Command::FitCrop { frame, crop } => {
+            Command::FitCrop { frame, crop, hold } => {
                 let (scan, variant, docs) = self.open_docs()?;
                 let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
                 let resolved = self.resolve(scan, &frame, &edit.geometry).ok_or(CommandError::NoCapture)?;
-                Ok(Reply::Crop { crop: resolved.fit_view_crop(crop) })
+                Ok(Reply::Crop { crop: resolved.fit_view_crop(crop, hold) })
             }
             Command::CopySettings { frame } => {
                 let (_, variant, docs) = self.open_docs()?;

@@ -1,9 +1,9 @@
 // Crop mode's box as the user moves it (SPEC §10.2): its edges and corners
 // dragged, keeping its shape in pixels. What the frame keeps of it (the
 // format's aspect, inside the picture) is the backend's `fit_crop`; these
-// only say where the hand put it. Boxes are normalised in the frame view,
-// whose size in pixels is `size`.
-import type { Crop } from '../backend/contract.gen';
+// only say where the hand put it, and what it held on to. Boxes are
+// normalised in the frame view, whose size in pixels is `size`.
+import type { Crop, CropHold } from '../backend/contract.gen';
 import type { Edge } from './region';
 
 export type Corner = 'tl' | 'tr' | 'br' | 'bl';
@@ -30,6 +30,21 @@ export function pushEdge(c: Crop, edge: Edge, by: number, size: readonly [number
       return { x: c.x + (c.w - w) / 2, y: edge === 'up' ? c.y + c.h - h : c.y, w, h };
     }
   }
+}
+
+/** A moved box keeps its size: at the picture's edge it stops and slides. */
+export const MOVED: CropHold = { type: 'size' };
+
+/** An edge pushed or pulled holds the middle of the opposite one. */
+export function edgeHold(c: Crop, edge: Edge): CropHold {
+  const [midX, midY] = [c.x + c.w / 2, c.y + c.h / 2];
+  const opposite: Record<Edge, [number, number]> = {
+    right: [c.x, midY],
+    left: [c.x + c.w, midY],
+    down: [midX, c.y],
+    up: [midX, c.y + c.h],
+  };
+  return { type: 'point', at: opposite[edge] };
 }
 
 /** The corner opposite this one: where a corner's drag holds the box. */

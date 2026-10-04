@@ -48,6 +48,26 @@ describe('crop mode', () => {
     expect(frame().edit.geometry.crop).toBeNull();
   });
 
+  it('the box keeps its size at the picture’s edge: moved, it stops there; an edge pushed, the opposite one stays', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    const small = cropMode().draft;
+    // Moved right, well past the edge: the same size, stopped at it.
+    for (let i = 0; i < 12; i++) await press('Shift+ArrowRight');
+    const moved = cropMode().draft;
+    expect([moved.w, moved.h].map((v, i) => v - [small.w, small.h][i]).every((v) => Math.abs(v) < 1e-4)).toBe(true);
+    expect(moved.x + moved.w).toBeCloseTo(1, 4);
+    // The right edge pushed out there: nothing moves.
+    await press('Alt+ArrowRight');
+    close(cropMode().draft, moved);
+    // The left edge pushed out: the right edge stays, the box grows.
+    for (let i = 0; i < 3; i++) await press('Alt+ArrowLeft');
+    const grown = cropMode().draft;
+    expect(grown.w).toBeGreaterThan(moved.w);
+    expect(grown.x + grown.w).toBeCloseTo(1, 4);
+  });
+
   it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {
     await openEdit('Frame');
     await press('KeyC');
