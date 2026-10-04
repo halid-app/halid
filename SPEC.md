@@ -261,7 +261,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
-| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is. The box only ever shows as the frame keeps it. There are no other aspect ratios: other crops are creative work (§2). | P0 |
+| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is, and the box stays on its side of it. The box only ever shows as the frame keeps it. There are no other aspect ratios: other crops are creative work (§2). | P0 |
 | FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. | P0 |
 | FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
