@@ -3,10 +3,19 @@
 // a draft the keys and the mouse change: ↵ applies it, Esc cancels it, and
 // the correction keys are off. The drafts are the UI's; what they may be is
 // the backend's, which the samplers' dry runs and `fit_crop` ask.
-import type { Action, Command, Crop, FrameView, LabCorrection, Reply, Surface } from '../backend/contract.gen';
+import type {
+  Action,
+  Command,
+  Crop,
+  CropHold,
+  FrameView,
+  LabCorrection,
+  Reply,
+  Surface,
+} from '../backend/contract.gen';
 import * as latency from '../backend/latency';
 import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, type Quad } from '../domain/region';
-import { pushEdge } from '../domain/crop';
+import { edgeHold, MOVED, pushEdge } from '../domain/crop';
 import { colourText } from '../domain/steps';
 import type { DetailTab } from '../domain/types';
 import { useData } from './data';
@@ -66,8 +75,8 @@ export interface ModeActions {
   startMode(kind: ModeKind): void;
   /** A rectangle drawn or dragged with the mouse. */
   setRegion(region: Crop): void;
-  /** A crop box dragged with the mouse: fitted by the backend. */
-  setCropDraft(crop: Crop): void;
+  /** A crop box dragged with the mouse, holding what the hand did: fitted by the backend. */
+  setCropDraft(crop: Crop, hold: CropHold): void;
   /** A corner dragged with the mouse, which it also selects. */
   setCorner(i: number, p: [number, number]): void;
   /** The arrows: the rectangle, the box or the selected corner (⇧: ten times as far). */
@@ -151,29 +160,29 @@ export function modeActions(host: ModeHost): ModeActions {
    * about when one is out.
    */
   let fitting = false;
-  let pending: Crop | null | undefined;
-  const fit = async (crop: Crop | null) => {
+  let pending: [Crop | null, CropHold] | undefined;
+  const fit = async (crop: Crop | null, hold: CropHold = MOVED) => {
     const frame = host.frame();
     if (!frame) return;
-    if (fitting) return void (pending = crop);
+    if (fitting) return void (pending = [crop, hold]);
     fitting = true;
-    const reply = await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}) }, QUIET);
+    const reply = await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}), hold }, QUIET);
     fitting = false;
     const now = mode();
     if (pending !== undefined) {
       const next = pending;
       pending = undefined;
-      return void fit(next);
+      return void fit(...next);
     }
     if (now?.kind === 'crop' && reply?.type === 'crop')
       host.setMode({ ...now, draft: reply.crop, reset: crop === null });
   };
 
-  const withCrop = (draft: Crop) => {
+  const withCrop = (draft: Crop, hold: CropHold) => {
     const m = mode();
     if (m?.kind !== 'crop') return;
     host.setMode({ ...m, draft, reset: false });
-    void fit(draft);
+    void fit(draft, hold);
   };
 
   const withCorner = (i: number, p: [number, number]) => {
@@ -211,7 +220,7 @@ export function modeActions(host: ModeHost): ModeActions {
       const m = mode();
       const by = KEY_STEP * (far ? FAR : 1);
       if (m?.kind === 'base' || m?.kind === 'neutral') withRegion(moved(m.region, dx * by, dy * by));
-      else if (m?.kind === 'crop') withCrop({ ...m.draft, x: m.draft.x + dx * by, y: m.draft.y + dy * by });
+      else if (m?.kind === 'crop') withCrop({ ...m.draft, x: m.draft.x + dx * by, y: m.draft.y + dy * by }, MOVED);
       else if (m?.kind === 'corners') {
         // A tenth of a key's step for a corner, the same in pixels across and down.
         const size = view(host.frame())?.layout?.captureSize ?? [3, 2];
@@ -226,7 +235,7 @@ export function modeActions(host: ModeHost): ModeActions {
       if (m?.kind === 'base' || m?.kind === 'neutral') withRegion(resized(m.region, edge, by));
       else if (m?.kind === 'crop') {
         const size = view(host.frame())?.layout?.frameSize;
-        if (size) withCrop(pushEdge(m.draft, edge, by, size));
+        if (size) withCrop(pushEdge(m.draft, edge, by, size), edgeHold(m.draft, edge));
       }
     },
     modeReset() {

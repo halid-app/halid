@@ -19,7 +19,7 @@ use fc_core::model::{
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
 pub use fc_core::detect::Surface;
-use fc_core::geometry::{Corners, Crop, FrameLayout, ScanOptics};
+use fc_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
@@ -141,14 +141,17 @@ pub enum Command {
     /// [`Fact::BaseSampled`]; the reply is the core's to that. Without
     /// `apply`, nothing changes: the reply says what the region lies on.
     SampleBase { frame: FrameId, region: Crop, apply: bool },
-    /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view as
-    /// `set_crop` would keep it, at the format's aspect inside the picture;
-    /// without one, the largest, which resetting gives. Nothing changes.
+    /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view,
+    /// at the format's aspect inside the picture, holding what the hand did:
+    /// a moved box keeps its size, a dragged edge or corner the opposite one.
+    /// Without a crop, the largest, which resetting gives. Nothing changes.
     FitCrop {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         crop: Option<Crop>,
+        #[serde(default)]
+        hold: CropHold,
     },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One

@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent } from 'react';
-import type { Crop } from '../../backend/contract.gen';
-import { anchorOf, aspectOf, fromCorner, pushEdge, type Corner } from '../../domain/crop';
+import type { Crop, CropHold } from '../../backend/contract.gen';
+import { anchorOf, aspectOf, edgeHold, fromCorner, MOVED, pushEdge, type Corner } from '../../domain/crop';
 import type { Edge } from '../../domain/region';
 
 const CORNERS: Corner[] = ['tl', 'tr', 'br', 'bl'];
@@ -49,7 +49,8 @@ interface CropOverlayProps {
   draft: Crop;
   /** The frame view's size in pixels: the box keeps its shape in them. */
   size: readonly [number, number];
-  onSet: (crop: Crop) => void;
+  /** A box where the hand put it, and what the hand held on to. */
+  onSet: (crop: Crop, hold: CropHold) => void;
 }
 
 /**
@@ -76,10 +77,12 @@ export function CropOverlay({ draft, size, onSet }: CropOverlayProps) {
     const move = (ev: globalThis.MouseEvent) => {
       const p = point(ev.clientX, ev.clientY);
       const [dx, dy] = [p[0] - from[0], p[1] - from[1]];
-      if (what === 'move') onSet({ ...box, x: box.x + dx, y: box.y + dy });
-      else if (what === 'up' || what === 'down') onSet(pushEdge(box, what, what === 'up' ? -dy : dy, size));
-      else if (what === 'left' || what === 'right') onSet(pushEdge(box, what, what === 'left' ? -dx : dx, size));
-      else onSet(fromCorner(anchorOf(box, what), p, aspect, size));
+      if (what === 'move') onSet({ ...box, x: box.x + dx, y: box.y + dy }, MOVED);
+      else if (what === 'up' || what === 'down')
+        onSet(pushEdge(box, what, what === 'up' ? -dy : dy, size), edgeHold(box, what));
+      else if (what === 'left' || what === 'right')
+        onSet(pushEdge(box, what, what === 'left' ? -dx : dx, size), edgeHold(box, what));
+      else onSet(fromCorner(anchorOf(box, what), p, aspect, size), { type: 'point', at: anchorOf(box, what) });
     };
     const up = () => {
       setDragging(false);
