@@ -154,6 +154,12 @@ pub enum CropSide {
     Bottom,
 }
 
+/// How far, in pixels, a held side or a box at the largest size may read
+/// outside the picture and still count as on it: they come from boxes
+/// fitted before, through the view's `f32` coordinates, which are off by
+/// far less than this.
+const SLACK: f64 = 1e-3;
+
 /// What [`Resolved::crop_px`] keeps of a crop, in the straightened frame's
 /// pixels.
 #[derive(Clone, Copy, Debug)]
@@ -508,10 +514,11 @@ impl Resolved {
         let held = match keep {
             Keep::Size => self.slid(centre, w, h),
             Keep::Line { k, v } => self.grown_from(k, v, centre, w, h),
-            Keep::Point(p) if self.inside(p) => {
+            Keep::Point(p) => {
+                let p = self.onto_picture(p);
                 // The point keeps its place in the box as the box takes the aspect.
                 let t = [((p[0] - x) / cw).clamp(0.0, 1.0), ((p[1] - y) / ch).clamp(0.0, 1.0)];
-                self.scaled_about(p, [p[0] - t[0] * w, p[1] - t[1] * h, w, h])
+                self.scaled_about(p, [p[0] - t[0] * w, p[1] - t[1] * h, w, h], SLACK)
             }
             _ => None,
         };
@@ -532,7 +539,15 @@ impl Resolved {
             }
             centre = add(mid, mul(sub(centre, mid), lo));
         }
-        self.scaled_about(centre, [centre[0] - w / 2.0, centre[1] - h / 2.0, w, h]).unwrap_or(biggest)
+        self.scaled_about(centre, [centre[0] - w / 2.0, centre[1] - h / 2.0, w, h], 0.0).unwrap_or(biggest)
+    }
+
+    /// The picture's nearest point to `p`. A held corner comes from a box
+    /// fitted before, through the view's `f32` coordinates: on a tilted
+    /// picture's edge it can read as a hair outside.
+    fn onto_picture(&self, p: P2) -> P2 {
+        let f = self.unstraighten(p);
+        self.straighten([f[0].clamp(0.0, self.frame[0]), f[1].clamp(0.0, self.frame[1])])
     }
 
     /// Where the centre of a box of this size can be with every corner in
@@ -545,7 +560,7 @@ impl Resolved {
         for k in 0..2 {
             lo[k] = offsets.iter().map(|v| -v[k]).fold(f64::MIN, f64::max);
             hi[k] = offsets.iter().map(|v| self.frame[k] - v[k]).fold(f64::MAX, f64::min);
-            if lo[k] > hi[k] + 1e-9 {
+            if lo[k] > hi[k] + SLACK {
                 return None;
             }
             hi[k] = hi[k].max(lo[k]);
@@ -582,7 +597,7 @@ impl Resolved {
             let (mut t0, mut t1) = (f64::MIN, f64::MAX);
             for j in 0..2 {
                 if b[j].abs() < 1e-12 {
-                    if a[j] < lo[j] - 1e-9 || a[j] > hi[j] + 1e-9 {
+                    if a[j] < lo[j] - SLACK || a[j] > hi[j] + SLACK {
                         return None;
                     }
                 } else {
@@ -590,7 +605,7 @@ impl Resolved {
                     (t0, t1) = (t0.max(p.min(q)), t1.min(p.max(q)));
                 }
             }
-            if t0 > t1 + 1e-9 {
+            if t0 > t1 + SLACK {
                 return None;
             }
             c[o] = centre[o].clamp(t0, t1.max(t0));
@@ -611,21 +626,24 @@ impl Resolved {
     }
 
     /// `b` scaled about `p` as far as it can go, up to its size, with every
-    /// corner in the picture. `p` must be in the picture.
-    fn scaled_about(&self, p: P2, b: [f64; 4]) -> Option<[f64; 4]> {
+    /// corner in the picture, to `slack` pixels; none smaller than a pixel.
+    /// `p` must be in the picture. A held corner on a tilted picture's edge
+    /// can have the box's own corner a hair from it, pointing out: [`SLACK`]
+    /// keeps that from stopping the box dead.
+    fn scaled_about(&self, p: P2, b: [f64; 4], slack: f64) -> Option<[f64; 4]> {
         let fp = self.unstraighten(p);
         let mut scale: f64 = 1.0;
         for q in [[b[0], b[1]], [b[0] + b[2], b[1]], [b[0] + b[2], b[1] + b[3]], [b[0], b[1] + b[3]]] {
             let v = self.unturn(sub(q, p));
             for k in 0..2 {
                 if v[k] > 0.0 {
-                    scale = scale.min((self.frame[k] - fp[k]) / v[k]);
+                    scale = scale.min((self.frame[k] - fp[k] + slack) / v[k]);
                 } else if v[k] < 0.0 {
-                    scale = scale.min(-fp[k] / v[k]);
+                    scale = scale.min((fp[k] + slack) / -v[k]);
                 }
             }
         }
-        (scale.is_finite() && scale > 1e-6).then(|| [p[0] + (b[0] - p[0]) * scale, p[1] + (b[1] - p[1]) * scale, b[2] * scale, b[3] * scale])
+        (scale.is_finite() && b[2] * scale >= 1.0).then(|| [p[0] + (b[0] - p[0]) * scale, p[1] + (b[1] - p[1]) * scale, b[2] * scale, b[3] * scale])
     }
 
     /// `crop` clamped as a crop set from outside is: at the crop's aspect,
@@ -1373,6 +1391,45 @@ mod tests {
             let again = r.fit_view_crop(Some(fit), CropHold::Centre);
             for (a, b) in [(fit.x, again.x), (fit.y, again.y), (fit.w, again.w), (fit.h, again.h)] {
                 assert!((a - b).abs() < 1e-4, "rot {rotate90} flip {flip}: {fit:?} vs {again:?}");
+            }
+        }
+    }
+
+    /// At a tilt the largest box touches the picture's edges with its
+    /// corners, and the view's `f32` puts them a hair either side. Held,
+    /// they stay where they are and the box can't grow: it doesn't shrink
+    /// or wander off.
+    #[test]
+    fn a_corner_or_side_held_on_a_tilted_pictures_edge_stays_put() {
+        for straighten in [3.0, -3.0, 0.7, -0.7] {
+            let g = Geometry { corners: Some(Geometry::placed_rect(0.0, 0.0, 3000.0, 2000.0)), straighten, ..Default::default() };
+            let r = g.resolve([3000.0, 2000.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
+            let largest = r.layout(None).crop;
+            let same = |c: Crop, what: &str| {
+                for (a, b) in [(c.x, largest.x), (c.y, largest.y), (c.w, largest.w), (c.h, largest.h)] {
+                    assert!((a - b).abs() < 1e-5, "{straighten}° {what}: {largest:?} → {c:?}");
+                }
+            };
+            let (x0, y0, x1, y1) = (largest.x, largest.y, largest.x + largest.w, largest.y + largest.h);
+            let (w, h) = (largest.w + 0.2, largest.h + 0.2);
+            // Each corner held, the opposite one dragged well out.
+            for (at, out) in [
+                ([x0, y0], Crop { x: x0, y: y0, w, h }),
+                ([x1, y0], Crop { x: x1 - w, y: y0, w, h }),
+                ([x1, y1], Crop { x: x1 - w, y: y1 - h, w, h }),
+                ([x0, y1], Crop { x: x0, y: y1 - h, w, h }),
+            ] {
+                same(r.fit_view_crop(Some(out), CropHold::Point { at }), &format!("corner {at:?}"));
+            }
+            // Each side held, the opposite edge pushed well out.
+            let mid = |a: f32, b: f32, len: f32| (a + b) / 2.0 - len / 2.0;
+            for (side, at, out) in [
+                (CropSide::Left, x0, Crop { x: x0, y: mid(y0, y1, h), w, h }),
+                (CropSide::Right, x1, Crop { x: x1 - w, y: mid(y0, y1, h), w, h }),
+                (CropSide::Top, y0, Crop { x: mid(x0, x1, w), y: y0, w, h }),
+                (CropSide::Bottom, y1, Crop { x: mid(x0, x1, w), y: y1 - h, w, h }),
+            ] {
+                same(r.fit_view_crop(Some(out), CropHold::Side { side, at }), &format!("{side:?} side"));
             }
         }
     }

@@ -55,17 +55,25 @@ export const anchorOf = (c: Crop, corner: Corner): [number, number] => [
   corner === 'tl' || corner === 'tr' ? c.y + c.h : c.y,
 ];
 
-/** A box from a corner held still to the pointer, at this aspect in pixels. */
-export function fromCorner(
-  anchor: [number, number],
+/**
+ * `corner` dragged to the pointer, the opposite one held, at this aspect in
+ * pixels. The box stays on its side of the held corner, down to its
+ * smallest, rather than flipping over it: a held corner on the picture's
+ * edge has no room on the other side.
+ */
+export function dragCorner(
+  c: Crop,
+  corner: Corner,
   p: [number, number],
   aspect: number,
   size: readonly [number, number],
 ): Crop {
-  const [dx, dy] = [p[0] - anchor[0], p[1] - anchor[1]];
-  const wPx = Math.max(Math.abs(dx) * size[0], Math.abs(dy) * size[1] * aspect, MIN * size[0]);
+  const anchor = anchorOf(c, corner);
+  const [sx, sy] = [corner === 'tr' || corner === 'br' ? 1 : -1, corner === 'bl' || corner === 'br' ? 1 : -1];
+  const [dx, dy] = [Math.max(0, (p[0] - anchor[0]) * sx), Math.max(0, (p[1] - anchor[1]) * sy)];
+  const wPx = Math.max(dx * size[0], dy * size[1] * aspect, MIN * size[0]);
   const [w, h] = [wPx / size[0], wPx / aspect / size[1]];
-  return { x: dx < 0 ? anchor[0] - w : anchor[0], y: dy < 0 ? anchor[1] - h : anchor[1], w, h };
+  return { x: sx < 0 ? anchor[0] - w : anchor[0], y: sy < 0 ? anchor[1] - h : anchor[1], w, h };
 }
 
 /** Ratios a crop is named by. */
