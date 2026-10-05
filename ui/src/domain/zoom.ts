@@ -35,6 +35,36 @@ export function stepZoom(zoom: Zoom, fit: number, inwards: boolean): Zoom {
   return next === undefined || next <= fit ? 'fit' : next;
 }
 
+/** The largest zoom. */
+export const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
+
+/** A pinch's zoom: `factor` times the view's, up to 400%; down to its fit, which is fit. */
+export function pinched(view: Pick<ZoomView, 'zoom' | 'fit'>, factor: number): Zoom {
+  const zoom = Math.min(MAX_ZOOM, view.zoom * factor);
+  return zoom <= view.fit * 1.001 ? 'fit' : zoom;
+}
+
+/** A double click's zoom: fit goes to 100% (the next step, when fit is that close already); a zoom, back to fit. */
+export function doubleClicked(zoom: Zoom, fit: number): Zoom {
+  if (zoom !== 'fit') return 'fit';
+  return fit < 0.99 ? 1 : stepZoom('fit', fit, true);
+}
+
+/**
+ * The centre that keeps the frame's point under `point` (in the light
+ * table's CSS pixels) under it, going from `now` to `next`, the same frame
+ * at another zoom.
+ */
+export function centreKeeping(
+  now: Pick<ZoomView, 'left' | 'top' | 'w' | 'h'>,
+  next: Pick<ZoomView, 'w' | 'h'>,
+  point: readonly [number, number],
+  table: Size,
+): [number, number] {
+  const on = [(point[0] - now.left) / now.w, (point[1] - now.top) / now.h];
+  return [on[0] + (table.w / 2 - point[0]) / next.w, on[1] + (table.h / 2 - point[1]) / next.h];
+}
+
 /** The light table at a zoom: where the frame's output sits in it, and what it shows. */
 export interface ZoomView {
   /** CSS pixels per output pixel. */
