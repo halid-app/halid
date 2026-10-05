@@ -1364,6 +1364,15 @@ useApp.subscribe((s, prev) => {
   popping = false;
 });
 
+// The crop box sits on its frame's geometry: when that changes under it,
+// whatever changed it (a straighten, a turn, new corners, an undo), the box
+// is fitted to the picture again.
+useData.subscribe((d, prev) => {
+  const id = activeFrame(useApp.getState());
+  const [before, after] = id ? [prev.frames[id]?.edit.geometry, d.frames[id]?.edit.geometry] : [];
+  if (before && after && before !== after) useApp.getState().geometryChanged(before, after);
+});
+
 // A mode belongs to its frame and its tab: moving to another frame, tab or
 // page closes it, as Esc does.
 useApp.subscribe((s, prev) => {
