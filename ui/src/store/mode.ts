@@ -9,9 +9,11 @@ import type {
   Crop,
   CropHold,
   FrameView,
+  Geometry,
   LabCorrection,
   Reply,
   Surface,
+  ViewTurn,
 } from '../backend/contract.gen';
 import * as latency from '../backend/latency';
 import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, type Quad } from '../domain/region';
@@ -44,6 +46,8 @@ export interface CropMode {
   kind: 'crop';
   /** The box in the frame view, as the frame would keep it. */
   draft: Crop;
+  /** How the frame view was turned when the box was fitted: a turn since moves it. */
+  turn: ViewTurn;
   /** Back on the detected frame (`⌫`): applying resets the crop. */
   reset: boolean;
 }
@@ -81,6 +85,12 @@ export interface ModeActions {
   setCorner(i: number, p: [number, number]): void;
   /** The arrows: the rectangle, the box or the selected corner (⇧: ten times as far). */
   modeMove(dx: number, dy: number, far: boolean): void;
+  /**
+   * The open frame's geometry changed, whatever changed it (a straighten,
+   * a turn, new corners, an undo): the crop box is fitted to the picture
+   * it now sits on.
+   */
+  geometryChanged(before: Geometry, after: Geometry): void;
   /** Alt+arrows: an edge out, or (with ⇧) in. */
   modeResize(edge: Edge, out: boolean): void;
   /** `⌫`: back to the detected frame or corners. */
@@ -116,6 +126,9 @@ const QUIET: Messages = { noCapture: null, notRendered: null, inactive: null };
 
 const sameQuad = (a: Quad, b: readonly (readonly number[])[]) =>
   a.every((p, i) => Math.abs(p[0] - b[i][0]) < 1e-6 && Math.abs(p[1] - b[i][1]) < 1e-6);
+
+/** What a crop box sits on: a frame's geometry but its crop. */
+const underCrop = (g: Geometry) => JSON.stringify({ ...g, crop: null });
 
 const sameCrop = (a: Crop, b: Crop) =>
   Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.w - b.w) < 1e-6 && Math.abs(a.h - b.h) < 1e-6;
@@ -162,19 +175,22 @@ export function modeActions(host: ModeHost): ModeActions {
    * goes next.
    */
   let fitting: Promise<void> | null = null;
-  let wanted: [Crop | null, CropHold] | undefined;
+  let wanted: [Crop | null, CropHold, ViewTurn] | undefined;
   const fit = (crop: Crop | null, hold: CropHold) => {
-    wanted = [crop, hold];
+    const m = mode();
+    if (m?.kind !== 'crop') return fitting;
+    wanted = [crop, hold, m.turn];
     fitting ??= (async () => {
       while (wanted) {
-        const [crop, hold] = wanted;
+        const [crop, hold, drawnIn] = wanted;
         wanted = undefined;
         const frame = host.frame();
-        if (!frame) break;
-        const reply = await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}), hold }, QUIET);
+        const reply = frame
+          ? await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}), hold, drawnIn }, QUIET)
+          : null;
         const now = mode();
         if (now?.kind === 'crop' && reply?.type === 'crop')
-          host.setMode({ ...now, draft: reply.crop, reset: crop === null });
+          host.setMode({ ...now, draft: reply.crop, turn: reply.turn, reset: crop === null });
       }
       fitting = null;
     })();
@@ -205,7 +221,10 @@ export function modeActions(host: ModeHost): ModeActions {
       if (kind === 'crop' || kind === 'corners') {
         // The frame view and the capture view need the frame's layout: a render's.
         if (!layout) return host.toast('Wait for the frame to render');
-        if (kind === 'crop') return host.setMode({ kind, draft: layout.crop, reset: false }, also);
+        if (kind === 'crop') {
+          const { rotate90, flip } = frame.edit.geometry;
+          return host.setMode({ kind, draft: layout.crop, turn: { rotate90, flip }, reset: false }, also);
+        }
         return host.setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false }, also);
       }
       // The base eyedropper starts on the rebate above the frame; Pick neutral mid-frame.
@@ -238,6 +257,10 @@ export function modeActions(host: ModeHost): ModeActions {
         if (size) withCrop(pushEdge(m.draft, edge, by, size), edgeHold(m.draft, edge));
       }
     },
+    geometryChanged(before, after) {
+      const m = mode();
+      if (m?.kind === 'crop' && underCrop(before) !== underCrop(after)) void fit(m.reset ? null : m.draft, REFITTED);
+    },
     modeReset() {
       const m = mode();
       if (m?.kind === 'crop') void fit(null, REFITTED);
@@ -266,9 +289,6 @@ export function modeActions(host: ModeHost): ModeActions {
         control: 'straighten',
         op: { type: 'nudge', direction: clockwise ? 'increase' : 'decrease', coarse },
       });
-      // The picture turned under the box: the box as the frame keeps it now.
-      const m = mode();
-      if (m?.kind === 'crop') void fit(m.reset ? null : m.draft, REFITTED);
     },
     async swapOrientation() {
       const m = mode();
@@ -280,8 +300,6 @@ export function modeActions(host: ModeHost): ModeActions {
         control: 'orientation',
         op: { type: 'set', value: landscape ? 'portrait' : 'landscape' },
       });
-      const now = mode();
-      if (now?.kind === 'crop') void fit(now.reset ? null : now.draft, REFITTED);
     },
     async applyMode() {
       const m = mode();

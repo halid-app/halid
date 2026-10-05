@@ -97,6 +97,26 @@ describe('crop mode', () => {
     expect(grown.w).toBeCloseTo(start.w, 3);
   });
 
+  it('the box follows the picture when the Frame tab changes it underneath: the Straighten slider, a turn', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    // The slider dragged to 10°, as the mouse does: the box goes in with the picture.
+    await s().control('straighten', { type: 'set', value: 10 }, true);
+    await settle();
+    close(cropMode().draft, layout().crop);
+    expect(cropMode().draft.w).toBeLessThan(0.85);
+    // Off the centre, then a quarter turn and back: the box turns with the view, and comes back.
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    await press('Shift+ArrowLeft');
+    const box = cropMode().draft;
+    await s().control('rotate', { type: 'set', value: '90' });
+    await settle();
+    expect(cropMode().turn.rotate90).toBe(1);
+    await s().control('rotate', { type: 'set', value: '0' });
+    await settle();
+    close(cropMode().draft, box);
+  });
+
   it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {
     await openEdit('Frame');
     await press('KeyC');

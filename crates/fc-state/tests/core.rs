@@ -1019,12 +1019,12 @@ fn opening_a_scan_finds_its_frames_again() {
 #[test]
 fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     let mut core = opened(1);
-    let fit_holding = |core: &mut Core, crop, hold| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop, hold }).response.outcome {
-        Outcome::Ok(Reply::Crop { crop }) => crop,
+    let fit_holding = |core: &mut Core, crop, hold| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop, hold, drawn_in: None }).response.outcome {
+        Outcome::Ok(Reply::Crop { crop, .. }) => crop,
         other => panic!("{other:?}"),
     };
     let fit = |core: &mut Core, crop| fit_holding(core, crop, CropHold::Centre);
-    assert_eq!(err(&command(&mut core, Command::FitCrop { frame: FrameId::for_index(1), crop: None, hold: CropHold::Centre })), &CommandError::NoCapture);
+    assert_eq!(err(&command(&mut core, Command::FitCrop { frame: FrameId::for_index(1), crop: None, hold: CropHold::Centre, drawn_in: None })), &CommandError::NoCapture);
     let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
     ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
     // Detection: the layout says where it found the frame.

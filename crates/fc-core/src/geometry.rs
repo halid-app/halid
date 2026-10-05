@@ -143,6 +143,16 @@ pub enum CropHold {
     Point { at: [f32; 2] },
 }
 
+/// How the frame view is turned and flipped: a box drawn in it is in its
+/// coordinates (FR-GEO-03, -04).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ViewTurn {
+    pub rotate90: i32,
+    pub flip: bool,
+}
+
 /// A side of a crop box, as the frame view shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -722,9 +732,13 @@ impl Resolved {
 
     /// A crop drawn in the frame view as the frame would keep it, in the
     /// frame view: at the crop's aspect, inside the picture, holding what
-    /// the hand did (`hold`). Without one, the largest: the crop the
+    /// the hand did (`hold`). The box and its hold are read in the view as
+    /// it was turned when they were drawn (`drawn_in`). Without one, the largest: the crop the
     /// detected frame gives. Crop mode's draft.
-    pub fn fit_view_crop(&self, view: Option<Crop>, hold: CropHold) -> Crop {
+    pub fn fit_view_crop(&self, view: Option<Crop>, hold: CropHold, drawn_in: ViewTurn) -> Crop {
+        // Read in the view it was drawn in, which may have turned since; the
+        // answer is in the frame view as it is.
+        let drawn = Resolved { rotate90: drawn_in.rotate90, flip: drawn_in.flip, ..self.clone() };
         let mut r = self.clone();
         r.crop = match view {
             None => self.crop_px(Crop::WHOLE, Keep::Largest),
@@ -739,19 +753,24 @@ impl Resolved {
                             CropSide::Left | CropSide::Right => [[at, 0.0], [at, 1.0]],
                             CropSide::Top | CropSide::Bottom => [[0.0, at], [1.0, at]],
                         }
-                        .map(|p| self.unorient(p));
+                        .map(|p| drawn.unorient(p));
                         let k = if (ends[0][0] - ends[1][0]).abs() < 1e-9 { 0 } else { 1 };
                         Keep::Line { k, v: ends[0][k] * self.frame[k] }
                     }
                     CropHold::Point { at } => {
-                        let p = self.unorient([at[0] as f64, at[1] as f64]);
+                        let p = drawn.unorient([at[0] as f64, at[1] as f64]);
                         Keep::Point([p[0] * self.frame[0], p[1] * self.frame[1]])
                     }
                 };
-                self.crop_px(self.unoriented_crop(v), keep)
+                self.crop_px(drawn.unoriented_crop(v), keep)
             }
         };
         r.view_crop()
+    }
+
+    /// How the frame view is turned and flipped now.
+    pub fn view_turn(&self) -> ViewTurn {
+        ViewTurn { rotate90: self.rotate90, flip: self.flip }
     }
 
     /// A region of the final view (normalised to the crop as shown, turned
@@ -1333,14 +1352,14 @@ mod tests {
             let (r, draft) = crop_mode(straighten);
             // Far to the right and a little down.
             let moved = Crop { x: draft.x + 0.6, y: draft.y + 0.05, ..draft };
-            let fit = r.fit_view_crop(Some(moved), CropHold::Size);
+            let fit = r.fit_view_crop(Some(moved), CropHold::Size, r.view_turn());
             assert!(close(fit.w, draft.w) && close(fit.h, draft.h), "{straighten}°: the same size, {draft:?} → {fit:?}");
             assert!(shows_only_picture(&r, fit), "{straighten}°: {fit:?}");
             assert!(fit.x > draft.x + 0.1 && fit.x < moved.x, "{straighten}°: as far right as it goes, {fit:?}");
             if straighten == 0.0 {
                 assert!(close(fit.x + fit.w, 1.0), "at the right edge: {fit:?}");
                 assert!(close(fit.y, moved.y), "and down as far as it was moved: {fit:?}");
-                let further = r.fit_view_crop(Some(Crop { x: moved.x + 0.2, ..moved }), CropHold::Size);
+                let further = r.fit_view_crop(Some(Crop { x: moved.x + 0.2, ..moved }), CropHold::Size, r.view_turn());
                 assert_eq!(further, fit, "pushing on doesn't change it");
             }
         }
@@ -1351,16 +1370,16 @@ mod tests {
         for straighten in [0.0, 2.0] {
             let (r, draft) = crop_mode(straighten);
             // Moved up against the top first, so growing about its middle would hit the top at once.
-            let high = r.fit_view_crop(Some(Crop { y: 0.0, ..draft }), CropHold::Size);
+            let high = r.fit_view_crop(Some(Crop { y: 0.0, ..draft }), CropHold::Size, r.view_turn());
             let grown = |w: f32| high.h * w / high.w;
             // The right edge pushed far out: the left side holds its line.
             let (w, mid) = (high.w + 0.9, high.y + high.h / 2.0);
             let pushed = Crop { x: high.x, y: mid - grown(w) / 2.0, w, h: grown(w) };
-            let fit = r.fit_view_crop(Some(pushed), CropHold::Side { side: CropSide::Left, at: high.x });
+            let fit = r.fit_view_crop(Some(pushed), CropHold::Side { side: CropSide::Left, at: high.x }, r.view_turn());
             assert!(close(fit.x, high.x), "{straighten}°: the left side stays, {fit:?}");
             assert!(shows_only_picture(&r, fit) && close((fit.w * 3000.0) / (fit.h * 2000.0), 1.5), "{straighten}°: {fit:?}");
             // Holding the left edge's middle instead stops as soon as the top is reached.
-            let middle = r.fit_view_crop(Some(pushed), CropHold::Point { at: [high.x, mid] });
+            let middle = r.fit_view_crop(Some(pushed), CropHold::Point { at: [high.x, mid] }, r.view_turn());
             assert!(fit.w > middle.w + 0.1, "{straighten}°: slides down to grow, {fit:?} vs {middle:?}");
             if straighten == 0.0 {
                 assert!(close(fit.x + fit.w, 1.0) && close(fit.y, 0.0), "to the right edge, still at the top: {fit:?}");
@@ -1385,10 +1404,10 @@ mod tests {
             let h = draft.h + 0.9;
             let w = draft.w * h / draft.h;
             let pushed = Crop { x: draft.x + draft.w / 2.0 - w / 2.0, y: draft.y, w, h };
-            let fit = r.fit_view_crop(Some(pushed), CropHold::Side { side: CropSide::Top, at: draft.y });
+            let fit = r.fit_view_crop(Some(pushed), CropHold::Side { side: CropSide::Top, at: draft.y }, r.view_turn());
             assert!(close(fit.y, draft.y) && fit.h > draft.h + 0.05, "rot {rotate90} flip {flip}: {draft:?} → {fit:?}");
             // In the picture at the aspect: fitting it again changes nothing.
-            let again = r.fit_view_crop(Some(fit), CropHold::Centre);
+            let again = r.fit_view_crop(Some(fit), CropHold::Centre, r.view_turn());
             for (a, b) in [(fit.x, again.x), (fit.y, again.y), (fit.w, again.w), (fit.h, again.h)] {
                 assert!((a - b).abs() < 1e-4, "rot {rotate90} flip {flip}: {fit:?} vs {again:?}");
             }
@@ -1419,7 +1438,7 @@ mod tests {
                 ([x1, y1], Crop { x: x1 - w, y: y1 - h, w, h }),
                 ([x0, y1], Crop { x: x0, y: y1 - h, w, h }),
             ] {
-                same(r.fit_view_crop(Some(out), CropHold::Point { at }), &format!("corner {at:?}"));
+                same(r.fit_view_crop(Some(out), CropHold::Point { at }, r.view_turn()), &format!("corner {at:?}"));
             }
             // Each side held, the opposite edge pushed well out.
             let mid = |a: f32, b: f32, len: f32| (a + b) / 2.0 - len / 2.0;
@@ -1429,7 +1448,26 @@ mod tests {
                 (CropSide::Top, y0, Crop { x: mid(x0, x1, w), y: y0, w, h }),
                 (CropSide::Bottom, y1, Crop { x: mid(x0, x1, w), y: y1 - h, w, h }),
             ] {
-                same(r.fit_view_crop(Some(out), CropHold::Side { side, at }), &format!("{side:?} side"));
+                same(r.fit_view_crop(Some(out), CropHold::Side { side, at }, r.view_turn()), &format!("{side:?} side"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_box_drawn_before_the_view_turned_lands_where_that_crop_is_now() {
+        let at = |rotate90, flip| {
+            let g = Geometry { corners: Some(Geometry::placed_rect(0.0, 0.0, 3000.0, 2000.0)), straighten: 2.0, rotate90, flip, ..Default::default() };
+            g.resolve([3000.0, 2000.0], ScanOptics { k1: 0.0, aspect: Some(1.5) })
+        };
+        let before = at(0, false);
+        let drawn = before.fit_view_crop(Some(Crop { x: 0.2, y: 0.15, w: 0.5, h: 0.5 }), CropHold::Centre, before.view_turn());
+        let kept = before.crop_from_view(drawn);
+        for (rotate90, flip) in [(1, false), (2, false), (3, true), (0, true)] {
+            let after = at(rotate90, flip);
+            let fit = after.fit_view_crop(Some(drawn), CropHold::Centre, before.view_turn());
+            let now = after.crop_from_view(fit);
+            for (a, b) in [(kept.x, now.x), (kept.y, now.y), (kept.w, now.w), (kept.h, now.h)] {
+                assert!((a - b).abs() < 1e-5, "rot {rotate90} flip {flip}: {kept:?} vs {now:?}");
             }
         }
     }
@@ -1440,7 +1478,7 @@ mod tests {
             let (r, draft) = crop_mode(straighten);
             let w = draft.w + 0.9;
             let dragged = Crop { w, h: draft.h * w / draft.w, ..draft };
-            let fit = r.fit_view_crop(Some(dragged), CropHold::Point { at: [draft.x, draft.y] });
+            let fit = r.fit_view_crop(Some(dragged), CropHold::Point { at: [draft.x, draft.y] }, r.view_turn());
             assert!(close(fit.x, draft.x) && close(fit.y, draft.y), "{straighten}°: the corner stays, {fit:?}");
             assert!(fit.w > draft.w + 0.05 && shows_only_picture(&r, fit), "{straighten}°: {fit:?}");
         }
@@ -1449,7 +1487,7 @@ mod tests {
     #[test]
     fn a_box_moved_bigger_than_the_picture_is_the_largest_crop() {
         let (r, _) = crop_mode(4.0);
-        let (fit, largest) = (r.fit_view_crop(Some(Crop { x: -0.1, y: -0.1, w: 1.2, h: 1.2 }), CropHold::Size), r.fit_view_crop(None, CropHold::Size));
+        let (fit, largest) = (r.fit_view_crop(Some(Crop { x: -0.1, y: -0.1, w: 1.2, h: 1.2 }), CropHold::Size, r.view_turn()), r.fit_view_crop(None, CropHold::Size, r.view_turn()));
         for (a, b) in [(fit.x, largest.x), (fit.y, largest.y), (fit.w, largest.w), (fit.h, largest.h)] {
             assert!(close(a, b), "{fit:?} vs {largest:?}");
         }
@@ -1480,16 +1518,16 @@ mod tests {
                 assert!(layout.corners.iter().flatten().all(|v| (0.0..=1.0).contains(v)));
                 // Crop mode's draft fits as the crop is kept: a crop drawn
                 // where it is stays put, one too big comes back inside.
-                let fit = r.fit_view_crop(Some(layout.crop), CropHold::Centre);
+                let fit = r.fit_view_crop(Some(layout.crop), CropHold::Centre, r.view_turn());
                 for (a, b) in [(fit.x, layout.crop.x), (fit.y, layout.crop.y), (fit.w, layout.crop.w), (fit.h, layout.crop.h)] {
                     assert!((a - b).abs() < 1e-5, "rot {rotate90} flip {flip}: {fit:?} vs {:?}", layout.crop);
                 }
                 let mut wide = r.clone();
-                wide.crop = wide.crop_px(r.crop_from_view(r.fit_view_crop(Some(Crop { x: -0.2, y: 0.0, w: 1.4, h: 1.0 }), CropHold::Centre)), Keep::Centre);
+                wide.crop = wide.crop_px(r.crop_from_view(r.fit_view_crop(Some(Crop { x: -0.2, y: 0.0, w: 1.4, h: 1.0 }), CropHold::Centre, r.view_turn())), Keep::Centre);
                 assert!(crop_is_inside(&wide), "rot {rotate90} flip {flip}");
                 // None is the largest: the default crop.
                 let default = Geometry { crop: None, ..g.clone() }.resolve([3200.0, 2200.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
-                assert_eq!(r.fit_view_crop(None, CropHold::Centre), default.layout(None).crop);
+                assert_eq!(r.fit_view_crop(None, CropHold::Centre, r.view_turn()), default.layout(None).crop);
             }
         }
     }

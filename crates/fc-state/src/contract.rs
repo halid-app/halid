@@ -19,7 +19,7 @@ use fc_core::model::{
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
 pub use fc_core::detect::Surface;
-use fc_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics};
+use fc_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
@@ -144,7 +144,9 @@ pub enum Command {
     /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view,
     /// at the format's aspect inside the picture, holding what the hand did:
     /// a moved box keeps its size, a dragged edge or corner the opposite one.
-    /// Without a crop, the largest, which resetting gives. Nothing changes.
+    /// Without a crop, the largest, which resetting gives. `drawn_in` is the
+    /// view's turn when the box was drawn, if it has turned since (the
+    /// reply is in the view as it is). Nothing changes.
     FitCrop {
         frame: FrameId,
         #[cfg_attr(feature = "ts", ts(optional))]
@@ -152,6 +154,9 @@ pub enum Command {
         crop: Option<Crop>,
         #[serde(default)]
         hold: CropHold,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        drawn_in: Option<ViewTurn>,
     },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
@@ -608,8 +613,9 @@ pub enum Reply {
     /// The base eyedropper, not applied: what the region lies on, and its
     /// base when there is film. Only the rebate can be used.
     BaseProbed { on: Surface, base: Option<[f32; 3]> },
-    /// A crop in the frame view, as the frame would keep it.
-    Crop { crop: Crop },
+    /// A crop in the frame view, as the frame would keep it, and how that
+    /// view is turned.
+    Crop { crop: Crop, turn: ViewTurn },
     VariantCreated { variant: VariantId },
     /// A library undo or redo restored or deleted this variant again.
     VariantRestored { scan: ScanId, variant: VariantId },
