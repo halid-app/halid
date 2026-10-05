@@ -52,9 +52,10 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
         ["region", scan, variant, frame] => {
             let rect = query("rect").map(|r| r.split(',').filter_map(|v| v.parse::<f32>().ok()).collect::<Vec<_>>());
             let scale = query("scale").and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0);
+            let rev = query("rev").and_then(|v| v.parse::<u64>().ok());
             let key = ((*scan).into(), (*variant).into(), (*frame).into());
             let jpeg = match rect.as_deref() {
-                Some(&[x, y, w, h]) => previews.region(&key, Crop { x, y, w, h }, scale, before),
+                Some(&[x, y, w, h]) => previews.region(&key, Crop { x, y, w, h }, scale, before, rev),
                 _ => None,
             };
             (jpeg, "no-store")

@@ -118,7 +118,7 @@ fn main() {
     // A 1440 × 900 window at 100%: the region of the frame it shows.
     let region = |rect: Crop| {
         let t = Instant::now();
-        let jpeg = previews.region(&key, rect, 1.0, None).expect("a region");
+        let jpeg = previews.region(&key, rect, 1.0, None, None).expect("a region");
         (ms(t.elapsed()), jpeg.len())
     };
     let (w, h) = (1060.0 / 6000.0, 780.0 / 4000.0);
