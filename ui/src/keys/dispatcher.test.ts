@@ -3,7 +3,7 @@
 // the mock backend (the real core, as WebAssembly). Every key that sends a
 // command is awaited: the state is read once the backend is idle.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { backend } from '../backend';
+import { backend, CommandFailure } from '../backend';
 import { READ_MS } from '../backend/mock';
 import { runCommand } from '../commands';
 import { visiblePalette } from '../commands/palette';
@@ -96,14 +96,14 @@ describe('Review', () => {
     expect(frame(16).edit.lab).toEqual(before);
   });
 
-  it('Enter accepts the frame in place', async () => {
+  it('in Review, Enter accepts the frame in place', async () => {
     await openCineStill();
     await press('Enter');
     expect(frame().edit.state).toBe('accepted');
     expect(s().active).toBe(15);
   });
 
-  it('Space toggles accepted in place', async () => {
+  it('in Review, Space toggles accepted in place', async () => {
     await openCineStill();
     await press('Space');
     expect(frame().edit.state).toBe('accepted');
@@ -112,7 +112,7 @@ describe('Review', () => {
     expect(frame().edit.state).toBe('corrected');
   });
 
-  it('X skips in place; X again unskips', async () => {
+  it('in Review, X skips in place; X again unskips', async () => {
     await openCineStill();
     await press('KeyX');
     expect(frame(15).edit.state).toBe('skipped');
@@ -245,10 +245,51 @@ describe('Edit', () => {
     expect(s().detailTab).toBe('Export');
   });
 
+  it('in Edit, Enter accepts and the next frame comes up; X skips and moves on too, unskipping stays (FR-LAB-06)', async () => {
+    await openCineStill('detail');
+    await press('Enter');
+    expect([frame(15).edit.state, s().active]).toEqual(['accepted', 16]);
+    await press('KeyX');
+    expect([frame(16).edit.state, s().active]).toEqual(['skipped', 17]);
+    // Back on the skipped frame, X unskips it and stays: it's open to work on.
+    await press('ArrowLeft');
+    await press('KeyX');
+    expect([frame(16).edit.state, s().active]).toEqual(['auto', 16]);
+    // Space toggles in place in Edit too: it isn't a decision to move on from.
+    await press('Space');
+    expect(s().active).toBe(16);
+    // The last frame stays where it is.
+    s().go(d().open!.frameIds.length - 1);
+    const last = s().active;
+    await press('Enter');
+    expect([frame(last).edit.state, s().active]).toEqual(['accepted', last]);
+  });
+
+  it('in Edit, the next frame comes up at once: a key pressed straight after Enter is its', async () => {
+    await openCineStill('detail');
+    // Accept, then skip, before the first is answered: a fast hand.
+    s().accept();
+    s().skip();
+    await settle();
+    expect([frame(15).edit.state, frame(16).edit.state, s().active]).toEqual(['accepted', 'skipped', 17]);
+  });
+
+  it('in Edit, an accept the backend refuses comes back to its frame', async () => {
+    await openCineStill('detail');
+    vi.spyOn(backend(), 'call').mockRejectedValueOnce(new CommandFailure({ type: 'offline', scan: 'cs' }));
+    s().accept();
+    expect(s().active).toBe(16);
+    await settle();
+    expect([s().active, frame(15).edit.state]).toEqual([15, 'corrected']);
+  });
+
   it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
     await openCineStill('detail');
     await press('KeyW');
     await press('Enter');
+    // Accepting moved on: undo is the frame's own, so back to it first.
+    expect(s().active).toBe(16);
+    await press('ArrowLeft');
     await press('Ctrl+KeyZ');
     await press('Ctrl+KeyZ');
     expect(frame(15).edit).toMatchObject({ state: 'corrected', lab: { d: 2 } });
@@ -281,7 +322,16 @@ describe('the Numpad preset (§7.3)', () => {
   it('corrects on the keypad, and Num Enter accepts', async () => {
     await numpad();
     await openCineStill('detail');
-    const keys = ['Numpad7', 'Numpad8', 'Numpad8', 'Numpad6', 'NumpadAdd', 'NumpadSubtract', 'NumpadMultiply', 'NumpadDecimal'];
+    const keys = [
+      'Numpad7',
+      'Numpad8',
+      'Numpad8',
+      'Numpad6',
+      'NumpadAdd',
+      'NumpadSubtract',
+      'NumpadMultiply',
+      'NumpadDecimal',
+    ];
     for (const k of keys) await press(k);
     // From D+2 M−1: D+1, C+2, M−1, Y+1−1, K+1, S+1.
     expect(frame().edit.lab).toEqual({ d: 3, c: 2, m: -2, y: 0, k: 1, s: 1 });
@@ -295,9 +345,9 @@ describe('the Numpad preset (§7.3)', () => {
     await press('Backspace');
     expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 } });
     await press('NumpadEnter');
-    expect(frame().edit.state).toBe('accepted');
+    expect([frame(15).edit.state, s().active]).toEqual(['accepted', 16]);
     await press('KeyX');
-    expect(frame().edit.state).toBe('skipped');
+    expect([frame(16).edit.state, s().active]).toEqual(['skipped', 17]);
   });
 
   it('in Review the keypad block points to Edit, as the letters do', async () => {
@@ -573,7 +623,10 @@ describe('Import', () => {
     // The flat-field is not a frame.
     expect(d().open!.frameIds).toHaveLength(36);
     // A new flat for the last used setup: its flat from now on.
-    expect(d().setups[0]).toMatchObject({ name: 'Copy stand · LED panel · 60mm macro 1:1', flatField: `${FOLDER}/DSC_0001.NEF` });
+    expect(d().setups[0]).toMatchObject({
+      name: 'Copy stand · LED panel · 60mm macro 1:1',
+      flatField: `${FOLDER}/DSC_0001.NEF`,
+    });
     expect(d().open!.scan.scanSetupId).toBe(d().setups[0].id);
   });
 
