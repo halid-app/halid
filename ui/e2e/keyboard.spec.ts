@@ -36,14 +36,11 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('+4');
   await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('−2');
 
-  // Accept stays on the frame; → moves on. Accept every remaining frame.
+  // In Edit, accepting moves on to the next frame (FR-LAB-06). Accept every remaining frame.
   await page.keyboard.press('Enter');
   await expect(header(page)).toContainText('15/36 accepted');
-  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
-  for (let i = 0; i < 20; i++) {
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('Enter');
-  }
+  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME17');
+  for (let i = 0; i < 20; i++) await page.keyboard.press('Enter');
   await expect(header(page)).toContainText('35/36 accepted');
 
   // Back to Review: the export button turns into the orange "Export 35".

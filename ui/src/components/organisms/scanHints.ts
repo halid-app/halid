@@ -18,7 +18,7 @@ const edit = (): HintSpec[] => [
   { keys: pairs(STEP_GROUPS.tone), block: true, label: 'D K S ±' },
   { keys: pairs(STEP_GROUPS.colour), block: true, label: 'C M Y ±' },
   { modifier: COARSE, label: `×${preferences().steps.coarseMultiplier}` },
-  act('frame.accept', 'accept'),
+  act('frame.accept', 'accept & next'),
   act('frame.toggleAccept', 'toggle accept'),
   act('edit.focusControls', 'controls'),
   act('edit.crop', 'crop'),
