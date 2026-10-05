@@ -8,7 +8,7 @@ import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
 import { runCommand, type CommandId } from '../../commands';
-import { tiles, tileScale, zoomText, zoomView, type Size, type Zoom } from '../../domain/zoom';
+import { shownOutput, tiles, tileScale, zoomText, zoomView, type Size, type Zoom } from '../../domain/zoom';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
@@ -89,14 +89,18 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const before = useBefore();
   // The GPU draws the frame where previews are on it and the backend sends what it needs.
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
-  // The detail's width in pixels, once it has loaded.
-  const [detailWidth, setDetailWidth] = useState<number | null>(null);
+  // The detail on show, in pixels, once it has loaded: how sharp it is, and its shape.
+  const [drawn, setDrawn] = useState<[number, number] | null>(null);
+  const detailWidth = drawn?.[0] ?? null;
   // Each tile's last image shown, which stays until its next one has loaded.
   const [tileShown, setTileShown] = useState<Readonly<Record<string, string>>>({});
 
   const layout = frame.layout;
   // Zoomed in, the frame's size has to be known: it fits its format until the core knows it.
-  const output = layout ? { w: layout.outputSize[0], h: layout.outputSize[1] } : { w: aspect, h: 1 };
+  const output = shownOutput(
+    layout ? { w: layout.outputSize[0], h: layout.outputSize[1] } : { w: aspect, h: 1 },
+    drawn,
+  );
   const zoom = layout ? stored : 'fit';
   const view = zoomView(zoom, centre, output, table, window.devicePixelRatio || 1);
   // The detail's pixels per output pixel.
@@ -192,7 +196,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             width={x.size}
             height={y.size}
             placeholder={tile}
-            onShown={setDetailWidth}
+            onShown={setDrawn}
           />
         ) : (
           <Frame
@@ -202,7 +206,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             style={{ outline: 'none' }}
             onShown={(img) => {
               shown(frame.id, 'detail');
-              setDetailWidth(img.naturalWidth);
+              setDrawn([img.naturalWidth, img.naturalHeight]);
             }}
           />
         )}

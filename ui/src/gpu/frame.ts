@@ -28,7 +28,7 @@ class FrameRenderer {
   /** The density in the renderer, and the draw it last finished. */
   private uploaded = '';
   private drawn: GpuDraw | null = null;
-  private drawnWidth = 0;
+  private drawnSize: [number, number] = [0, 0];
   private latest = 0;
   /** Told when the context is lost: previews go back to the CPU. */
   onLost: () => void = () => {};
@@ -102,7 +102,7 @@ class FrameRenderer {
     r.render();
     this.present(display, density);
     this.drawn = d;
-    this.drawnWidth = density.width;
+    this.drawnSize = [density.width, density.height];
     this.canvas.dataset.frame = d.ref.frame;
     this.canvas.dataset.rev = String(d.rev);
     // It bubbles: a test can hear it from the document, the canvas then wherever it is.
@@ -115,9 +115,9 @@ class FrameRenderer {
     return this.drawn?.rev ?? -1;
   }
 
-  /** The width of the density drawn last: how sharp the frame on show is. */
-  densityWidth(): number {
-    return this.drawnWidth;
+  /** The size of the density drawn last: how sharp the frame on show is, and its shape. */
+  densitySize(): [number, number] {
+    return this.drawnSize;
   }
 
   /** The drawn frame again, at a new size. */

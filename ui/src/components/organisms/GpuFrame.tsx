@@ -17,8 +17,8 @@ interface GpuFrameProps {
   height: number;
   /** Until the first draw. */
   placeholder: Picture;
-  /** Drawn, from a density this many pixels wide. Stable, as a state setter is. */
-  onShown?: (width: number) => void;
+  /** Drawn, from a density this many pixels across and down. Stable, as a state setter is. */
+  onShown?: (size: [number, number]) => void;
 }
 
 export function GpuFrame({ frame, frameRef, before, width, height, placeholder, onShown }: GpuFrameProps) {
@@ -42,7 +42,7 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
         if (!done || !live) return;
         setDrawn(true);
         shown(frame.id, 'detail');
-        onShown?.(gpuFrame().densityWidth());
+        onShown?.(gpuFrame().densitySize());
       })
       .catch(() => {});
     return () => {
