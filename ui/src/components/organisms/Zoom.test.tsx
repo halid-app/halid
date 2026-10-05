@@ -28,8 +28,10 @@ const release = (code: string, key: string) =>
 
 /** The detail preview has loaded, this many pixels wide. */
 async function detailLoaded(width: number) {
-  const img = document.querySelector<HTMLImageElement>('[data-component="LightTable"] [data-component="Frame"] img:last-of-type');
-  Object.defineProperty(img!, 'naturalWidth', { value: width });
+  const img = document.querySelector<HTMLImageElement>(
+    '[data-component="LightTable"] [data-component="Frame"] img:last-of-type',
+  );
+  Object.defineProperty(img!, 'naturalWidth', { value: width, configurable: true });
   fireEvent.load(img!);
   await settle();
 }
@@ -87,15 +89,43 @@ describe('zoom', () => {
     for (const img of document.querySelectorAll('[data-role="full-res"] img')) fireEvent.load(img);
     await settle();
     expect(loadText()).toBe('FULL RESOLUTION');
-    // 25% shows fewer pixels than the detail has: no tiles.
+    // 25%: the detail has fewer than twice the pixels it needs, so tiles still, at 25%.
     await press('Ctrl+Minus');
     await press('Ctrl+Minus');
     expect(s().zoom).toBe(0.25);
+    expect(region.mock.calls.at(-1)![3]).toBe(0.25);
+    // A detail with twice them is sharp enough: no tiles.
+    await detailLoaded(Math.round(output()[0] * 0.6));
     region.mockClear();
     await press('Alt+ArrowRight');
     expect(region).not.toHaveBeenCalled();
     region.mockRestore();
   });
+
+  // A preview with more pixels than fit shows, or fewer (a 20 MP frame's is a quarter of it).
+  it.each([1.5, 0.5])(
+    'fit is sharp too, the preview at %s× fit: tiles once the frame settles; a step shows the preview at once, then they come back',
+    async (k) => {
+      const region = vi.spyOn(backend().previews, 'region');
+      await openEdit('Lab');
+      expect(s().zoom).toBe('fit');
+      const fit = Number(/FIT · (\d+)%/.exec(readout() ?? '')![1]) / 100;
+      await detailLoaded(Math.round(output()[0] * fit * k));
+      await act(() => new Promise((r) => setTimeout(r, 200)));
+      const tilesNow = () => document.querySelectorAll('[data-role="full-res"]').length;
+      expect(tilesNow()).toBeGreaterThan(0);
+      expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
+      // A step: the old tiles go, so the preview's new correction shows, and no badge.
+      await press('KeyW');
+      expect(tilesNow()).toBe(0);
+      expect(loadText()).toBe('');
+      // Settled: tiles of the new revision.
+      await act(() => new Promise((r) => setTimeout(r, 200)));
+      expect(tilesNow()).toBeGreaterThan(0);
+      expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
+      region.mockRestore();
+    },
+  );
 
   it('fits until the frame’s size is known, then zooms as sharp as the detail is', async () => {
     const region = vi.spyOn(backend().previews, 'region');
@@ -157,7 +187,9 @@ describe('clipping warnings', () => {
     await openEdit('Levels', 21);
     expect(document.querySelector('[data-component="ClipOverlay"]')).toBeNull();
     await press('KeyP');
-    const kinds = [...document.querySelectorAll<HTMLElement>('[data-component="ClipOverlay"]')].map((e) => e.dataset.kind);
+    const kinds = [...document.querySelectorAll<HTMLElement>('[data-component="ClipOverlay"]')].map(
+      (e) => e.dataset.kind,
+    );
     expect(kinds).toEqual(['highlights', 'shadows']);
     const legend = document.querySelector('[data-component="ClipLegend"]')?.textContent;
     expect(legend).toMatch(/^Stripes: highlights clipped \d+\.\d%Dots: shadows clipped \d+\.\d%$/);
