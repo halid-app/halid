@@ -37,7 +37,7 @@ const edit = (state: FrameState, lab: LabCorrection = ZERO): FrameEdit => ({
   lab,
   levels: null,
   fineTune: { black: [0, 0, 0], white: [0, 0, 0], linked: true },
-  geometry: { corners: null, perspective: 'auto', straighten: 0, crop: null, orientation: null, rotate90: 0, flip: false },
+  geometry: { corners: null, perspective: 'auto', straighten: 0, crop: null, rotate90: 0, flip: false },
 });
 
 const frameId = (index: number) => `f${String(index).padStart(3, '0')}`;

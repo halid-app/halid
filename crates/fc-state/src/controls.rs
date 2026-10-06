@@ -9,7 +9,6 @@
 //! What a control does is one of three [`Op`]s: set it, nudge it a step
 //! (or to the next choice), or reset it to its default.
 
-use fc_core::geometry::Orientation;
 use fc_core::model::{FilmType, FrameEdit, Preferences, VariantLook};
 use fc_core::Levels;
 use serde::de::DeserializeOwned;
@@ -52,9 +51,6 @@ pub enum Control {
     FineTuneLinked,
     /// Rectify the frame from its corners (FR-LENS-04).
     Perspective,
-    /// The crop's orientation: the format's own, landscape or portrait
-    /// (FR-GEO-02).
-    Orientation,
     /// Fine rotation (FR-GEO-04).
     Straighten,
     /// Quarter turns and the flip (FR-GEO-03).
@@ -79,7 +75,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 29] = [
+    pub const ALL: [Control; 28] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -95,7 +91,6 @@ impl Control {
         Control::WhiteB,
         Control::FineTuneLinked,
         Control::Perspective,
-        Control::Orientation,
         Control::Straighten,
         Control::Rotate,
         Control::Flip,
@@ -383,20 +378,6 @@ fn declaration(control: Control) -> Declaration {
             ),
         ),
         C::Perspective => (None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, Access::Frame(|e| named(e.geometry.perspective), |e, v, _| assign(&mut e.geometry.perspective, v))),
-        C::Orientation => (
-            None,
-            Kind::Choice { choices: &["format", "landscape", "portrait"], default: "format" },
-            Access::Frame(
-                |e| e.geometry.orientation.map_or(ControlValue::Choice("format".into()), named),
-                |e, v, _| {
-                    e.geometry.orientation = match choice(v)? {
-                        "format" => None,
-                        _ => Some(parse::<Orientation>(v)?),
-                    };
-                    Ok(())
-                },
-            ),
-        ),
         C::Straighten => (
             Some(PasteGroup::Geometry),
             range(-10.0, 10.0, 0.1, 1.0, 0.0, Unit::Degrees),

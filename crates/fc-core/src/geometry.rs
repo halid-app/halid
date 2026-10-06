@@ -56,8 +56,6 @@ pub struct Geometry {
     /// The crop in the straightened frame (FR-GEO-02). `None`: the largest
     /// one at the format's aspect.
     pub crop: Option<Crop>,
-    /// The crop's orientation. `None`: the format's own.
-    pub orientation: Option<Orientation>,
     /// Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
     ///
     /// SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
@@ -179,15 +177,6 @@ enum Keep {
     /// A side on the line where coordinate `k` is `v`.
     Line { k: usize, v: f64 },
     Point(P2),
-}
-
-/// A crop's orientation at the format's aspect (FR-GEO-02).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "lowercase")]
-pub enum Orientation {
-    Landscape,
-    Portrait,
 }
 
 impl Crop {
@@ -372,13 +361,12 @@ impl Geometry {
 
     /// Whether it is the geometry a frame is found with: corners detected
     /// (or none), rectified, not straightened, turned or flipped, and the
-    /// largest crop at the format's own orientation.
+    /// largest crop.
     pub fn is_default(&self) -> bool {
         self.corners.is_none_or(|c| c.origin != CornerOrigin::Placed)
             && self.perspective == Perspective::Auto
             && self.straighten == 0.0
             && self.crop.is_none()
-            && self.orientation.is_none()
             && self.rotate90.rem_euclid(4) == 0
             && !self.flip
     }
@@ -429,11 +417,8 @@ impl Geometry {
         let (sin, cos) = (angle as f64).to_radians().sin_cos();
         let own = frame[0] / frame[1];
         let long = optics.aspect.map_or(own.max(1.0 / own), |a| (a as f64).max(1.0 / a as f64));
-        let landscape = match self.orientation {
-            Some(Orientation::Landscape) => true,
-            Some(Orientation::Portrait) => false,
-            None => own >= 1.0,
-        };
+        // The format's aspect in the frame's own orientation: the quarter turns turn it.
+        let landscape = own >= 1.0;
         let mut r = Resolved {
             capture,
             corners,
@@ -1302,19 +1287,17 @@ mod tests {
     fn the_crop_keeps_the_formats_aspect_and_the_picture_at_every_angle() {
         let corners = Some(Geometry::placed_rect(100.0, 80.0, 3700.0, 2480.0));
         for aspect in [Some(1.5), Some(1.0), Some(0.74), None] {
-            for orientation in [None, Some(Orientation::Landscape), Some(Orientation::Portrait)] {
-                for tenths in -100..=100 {
-                    let g = Geometry { corners, straighten: tenths as f32 / 10.0, orientation, ..Default::default() };
-                    let r = g.resolve([4000.0, 2667.0], ScanOptics { k1: 0.0, aspect });
-                    assert!(crop_is_inside(&r), "{aspect:?} {orientation:?} {tenths}");
-                    let a = r.crop[2] / r.crop[3];
-                    assert!((a - r.aspect).abs() < 1e-9, "aspect {a} vs {}", r.aspect);
-                    let long = a.max(1.0 / a);
-                    let want = aspect.map_or(3600.0 / 2400.0, |v: f32| (v as f64).max(1.0 / v as f64));
-                    assert!((long - want).abs() < 1e-6, "{long} vs {want}");
-                    // Landscape unless asked otherwise: the frame is wider than tall.
-                    assert_eq!(a >= 1.0, orientation != Some(Orientation::Portrait) || long == 1.0);
-                }
+            for tenths in -100..=100 {
+                let g = Geometry { corners, straighten: tenths as f32 / 10.0, ..Default::default() };
+                let r = g.resolve([4000.0, 2667.0], ScanOptics { k1: 0.0, aspect });
+                assert!(crop_is_inside(&r), "{aspect:?} {tenths}");
+                let a = r.crop[2] / r.crop[3];
+                assert!((a - r.aspect).abs() < 1e-9, "aspect {a} vs {}", r.aspect);
+                let long = a.max(1.0 / a);
+                let want = aspect.map_or(3600.0 / 2400.0, |v: f32| (v as f64).max(1.0 / v as f64));
+                assert!((long - want).abs() < 1e-6, "{long} vs {want}");
+                // The frame's own orientation: it's wider than tall.
+                assert!(a >= 1.0);
             }
         }
     }
@@ -1615,13 +1598,15 @@ mod tests {
     #[test]
     fn serde_matches_spec_example() {
         let json = r#"{ "corners": { "points": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]], "origin": "detected" },
-                        "perspective": "auto", "straighten": -0.4, "crop": null, "orientation": null, "rotate90": 0, "flip": false }"#;
+                        "perspective": "auto", "straighten": -0.4, "crop": null, "rotate90": 0, "flip": false }"#;
         let g: Geometry = serde_json::from_str(json).unwrap();
         assert_eq!(g.straighten, -0.4);
         assert_eq!(g.corners.unwrap().origin, CornerOrigin::Detected);
         assert_eq!(g.quad().unwrap()[2], [5886.0, 3930.0]);
+        // M2's crop orientation, gone since (FR-GEO-02): read, and left out.
         let crop: Geometry = serde_json::from_str(r#"{ "crop": { "x": 0.1, "y": 0.05, "w": 0.8, "h": 0.9 }, "orientation": "portrait" }"#).unwrap();
-        assert_eq!((crop.crop.unwrap().w, crop.orientation), (0.8, Some(Orientation::Portrait)));
+        assert_eq!(crop.crop.unwrap().w, 0.8);
+        assert!(!serde_json::to_string(&crop).unwrap().contains("orientation"));
         assert_eq!(crop.perspective, Perspective::Auto, "fields left out take their defaults");
     }
 }

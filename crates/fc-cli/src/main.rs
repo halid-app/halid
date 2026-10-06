@@ -18,7 +18,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use fc_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
 use fc_cli::{golden, steps, synthlib, synthroll};
-use fc_core::geometry::{Orientation, Perspective};
+use fc_core::geometry::Perspective;
 use fc_core::model::LevelsMode;
 use fc_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, StepConvention};
 use fc_io::TiffCompression;
@@ -66,12 +66,6 @@ impl From<Space> for OutputSpace {
 enum PerspectiveArg {
     Auto,
     Off,
-}
-
-#[derive(Clone, Copy, Debug, ValueEnum)]
-enum OrientArg {
-    Landscape,
-    Portrait,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -180,10 +174,6 @@ enum Command {
         /// turn it (`off`) (FR-LENS-04).
         #[arg(long, value_enum)]
         perspective: Option<PerspectiveArg>,
-        /// Every frame's crop orientation at the format's aspect. Default: the
-        /// frame's own.
-        #[arg(long, value_enum)]
-        orient: Option<OrientArg>,
         /// The lens's radial distortion k1, instead of the scan's setup's
         /// (FR-LENS-05).
         #[arg(long, allow_hyphen_values = true)]
@@ -330,7 +320,6 @@ fn run() -> Result<bool> {
             rotate,
             straighten,
             perspective,
-            orient,
             k1,
             print_gamma,
             print_n0,
@@ -405,10 +394,6 @@ fn run() -> Result<bool> {
             opts.perspective = perspective.map(|p| match p {
                 PerspectiveArg::Auto => Perspective::Auto,
                 PerspectiveArg::Off => Perspective::Off,
-            });
-            opts.orient = orient.map(|o| match o {
-                OrientArg::Landscape => Orientation::Landscape,
-                OrientArg::Portrait => Orientation::Portrait,
             });
             opts.k1 = k1;
             if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {

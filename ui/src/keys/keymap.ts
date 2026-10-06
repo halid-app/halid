@@ -315,7 +315,6 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('mode', '.', 'mode.straighten', { clockwise: true }),
   quiet(bind('mode', 'Shift+,', 'mode.straighten', { clockwise: false, coarse: true })),
   quiet(bind('mode', 'Shift+.', 'mode.straighten', { clockwise: true, coarse: true })),
-  bind('mode', 'O', 'mode.orientation'),
   // Another tab cancels it; the sidebar can still be hidden.
   ...DETAIL_TABS.map((tab, i) => quiet(bind('mode', String(i + 1), 'edit.tab', { tab }))),
   quiet(bind('mode', 'Ctrl+B', 'edit.toggleSidebar')),
