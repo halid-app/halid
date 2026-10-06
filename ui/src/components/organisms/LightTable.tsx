@@ -5,7 +5,7 @@ import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
 import { zoomOrigin } from '../../domain/region';
-import { roomOf } from '../../domain/zoom';
+import { roomOf, zoomView } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
@@ -141,15 +141,29 @@ export function LightTable() {
     () => (scan && variant && frame ? { scan, variant, frame: frame.id, index: frame.index } : null),
     [scan, variant, frame],
   );
-  // The next frame's detail, or on the GPU its density, ahead of time.
+  // The next frame's detail, or on the GPU its density, ahead of time; at
+  // fit, its sharp density too (§9.4), at the zoom it will fit at.
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
+  const atFit = useApp((s) => s.zoom === 'fit');
+  const nextOutput = next?.layout?.outputSize;
+  const nextFit =
+    atFit && nextOutput
+      ? zoomView('fit', [0.5, 0.5], { w: nextOutput[0], h: nextOutput[1] }, table, window.devicePixelRatio || 1).zoom
+      : null;
   useEffect(() => {
     if (!scan || !variant || !next) return;
     const nextRef = { scan, variant, frame: next.id, index: next.index };
-    if (onGpu) return gpuFrame().prefetch(nextRef, next.density);
+    if (onGpu)
+      return gpuFrame().prefetch(
+        nextRef,
+        next.density,
+        nextFit && nextOutput ? { zoom: nextFit, output: nextOutput[0] } : null,
+      );
     const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
-  }, [scan, variant, next, onGpu]);
+    // The next frame's output is its fit's: named by the zoom it fits at.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scan, variant, next, onGpu, nextFit]);
   if (!roll || !frame || !ref) return null;
   const kind = mode?.kind;
   return (

@@ -2,11 +2,13 @@
 // the app, moved into whichever light table shows the frame. A frame's
 // density is fetched once per stage 5 key (the next frame's ahead of
 // time); its look on every change. Only the latest draw asked for lands.
-// At fit, once the frame settles, a sharp density made from the full-
-// resolution frame replaces the detail's, all at once; corrections only
-// change the look, so they draw from it at once too.
+// At fit, once the frame settles, a sharp density made from the decoded
+// RAW replaces the detail's, all at once; corrections only change the look,
+// so they draw from it at once too. Then the next frame's is fetched ahead:
+// stepping on, it's drawn sharp from the start.
 import { backend, type FrameRef } from '../backend';
 import type { BeforeShows } from '../backend/contract.gen';
+import { tileScale } from '../domain/zoom';
 import { decodeDensity, decodeLook, type Density } from './format';
 import { Renderer } from './renderer';
 
@@ -21,7 +23,28 @@ export interface GpuDraw {
 /** Densities kept: the active frame's, the next one's, and the last one's. */
 const KEPT = 3;
 
-const densityKey = (ref: FrameRef, key: string) => `${ref.scan}/${ref.variant}/${ref.frame}?${key}`;
+/** Fit's sharp densities kept: the frame on show's, and the one fetched last (the next frame's). */
+const SHARP_KEPT = 2;
+
+const frameKey = (ref: FrameRef) => `${ref.scan}/${ref.variant}/${ref.frame}`;
+const densityKey = (ref: FrameRef, key: string) => `${frameKey(ref)}?${key}`;
+
+/** Fit for a frame: screen pixels per output pixel, and the output's width. */
+export interface Fit {
+  zoom: number;
+  output: number;
+}
+
+/**
+ * A frame's sharp density at fit (§9.4), for its density key at a scale:
+ * the last that came stays, at its own scale, until the one coming has.
+ */
+interface Sharp {
+  key: string;
+  scale: number;
+  coming: Promise<Density | null>;
+  ready: { scale: number; density: Density } | null;
+}
 
 class FrameRenderer {
   /** Made on first use. */
@@ -30,8 +53,12 @@ class FrameRenderer {
   private densities = new Map<string, Promise<Density>>();
   /** The detail densities that have come, by key: what the parity tests read back from. */
   private details = new Map<string, Density>();
-  /** Fit's sharp density, for one key at one scale: drawn from once it has come. */
-  private sharp: { key: string; scale: number; ready: Density | null } | null = null;
+  /** Fit's sharp densities, by frame: drawn from once they have come. */
+  private sharps = new Map<string, Sharp>();
+  /** The next frame, at fit: its sharp density is fetched once the frame on show has settled. */
+  private ahead: { ref: FrameRef; key: string; fit: Fit } | null = null;
+  /** The density key of the frame on show, once it has settled at fit. */
+  private settledKey = '';
   /** The density in the renderer, and the draw it last finished. */
   private uploaded = '';
   private drawn: GpuDraw | null = null;
@@ -87,9 +114,65 @@ class FrameRenderer {
     return d;
   }
 
-  /** Fetch a frame's density ahead of its draw. */
-  prefetch(ref: FrameRef, key: string) {
+  /**
+   * Fetch the next frame's density ahead of its draw, and at `fit` its
+   * sharp one too, once the frame on show has settled: never in its way.
+   */
+  prefetch(ref: FrameRef, key: string, fit: Fit | null) {
     void this.density(ref, key).catch(() => {});
+    this.ahead = fit && { ref, key, fit };
+    this.fetchAhead();
+  }
+
+  private fetchAhead() {
+    const a = this.ahead;
+    if (!a || !this.drawn || this.settledKey !== densityKey(this.drawn.ref, this.drawn.density)) return;
+    this.ahead = null;
+    void this.density(a.ref, a.key)
+      .then((detail) => {
+        const scale = tileScale(a.fit.zoom, detail.width / a.fit.output);
+        if (scale !== null) void this.sharpOf(a.ref, a.key, scale, true).coming;
+      })
+      .catch(() => {});
+  }
+
+  /** A frame's sharp density at about `scale` (or a little over): the one kept, else fetched. */
+  private sharpOf(ref: FrameRef, key: string, scale: number, ahead: boolean): Sharp {
+    const f = frameKey(ref);
+    const had = this.sharps.get(f);
+    const same = had?.key === key ? had : null;
+    if (same && same.scale >= scale * 0.99 && same.scale <= scale * 1.5) return same;
+    const s: Sharp = { key, scale, ready: same?.ready ?? null, coming: Promise.resolve(null) };
+    s.coming = backend()
+      .previews.gpu!.sharp(ref, key, scale, ahead)
+      .then(decodeDensity)
+      .then(
+        (density) => {
+          s.ready = { scale, density };
+          return density;
+        },
+        () => {
+          // Tried again next time; the one before stays meanwhile.
+          if (this.sharps.get(f) === s) {
+            if (same) this.sharps.set(f, same);
+            else this.sharps.delete(f);
+          }
+          return null;
+        },
+      );
+    this.sharps.delete(f);
+    this.sharps.set(f, s);
+    // The oldest goes, never the frame on show's.
+    const shown = this.drawn && frameKey(this.drawn.ref);
+    while (this.sharps.size > SHARP_KEPT)
+      this.sharps.delete([...this.sharps.keys()].find((o) => o !== f && o !== shown)!);
+    return s;
+  }
+
+  /** A frame's sharp density for its density `key`, once it has come. */
+  private sharpReady(ref: FrameRef, key: string) {
+    const s = this.sharps.get(frameKey(ref));
+    return s?.key === key ? s.ready : null;
   }
 
   /**
@@ -101,14 +184,17 @@ class FrameRenderer {
     const token = ++this.latest;
     const gpu = backend().previews.gpu!;
     const k = densityKey(d.ref, d.density);
-    const sharp = this.sharp?.key === k ? this.sharp : null;
+    const sharp = this.sharpReady(d.ref, d.density);
+    // The detail's, drawn from or not: the parity tests read back from it.
+    const detail = this.density(d.ref, d.density);
+    if (sharp) detail.catch(() => {});
     const [density, look] = await Promise.all([
-      sharp?.ready ?? this.density(d.ref, d.density),
+      sharp?.density ?? detail,
       gpu.look(d.ref, d.rev, d.before).then(decodeLook),
     ]);
     if (token !== this.latest) return false;
     const r = this.r;
-    const uploading = sharp?.ready ? `${k}@${sharp.scale}` : k;
+    const uploading = sharp ? `${k}@${sharp.scale}` : k;
     if (this.uploaded !== uploading) {
       r.setDensity(density);
       this.uploaded = uploading;
@@ -122,6 +208,8 @@ class FrameRenderer {
     this.canvas.dataset.rev = String(d.rev);
     // It bubbles: a test can hear it from the document, the canvas then wherever it is.
     this.canvas.dispatchEvent(new CustomEvent('fc-drawn', { detail: d, bubbles: true }));
+    // Settled before it was drawn: the next frame's sharp density now.
+    this.fetchAhead();
     return true;
   }
 
@@ -136,25 +224,24 @@ class FrameRenderer {
   }
 
   /**
-   * Fit's sharp density for the frame drawn last (§9.4), at `scale` output
-   * pixels per full-resolution pixel: fetched once per key and scale, and
-   * drawn from once it has all come, in place of the detail's. Resolves
-   * true when it was drawn.
+   * The frame drawn last has settled at fit (§9.4): drawn from its sharp
+   * density at `scale` output pixels per full-resolution pixel when it
+   * needs one, in place of the detail's, once that has all come; then the
+   * next frame's is fetched ahead. Resolves true when it was drawn again.
    */
-  async sharpen(d: GpuDraw, scale: number, display: { width: number; height: number }): Promise<boolean> {
+  async settled(d: GpuDraw, scale: number | null, display: { width: number; height: number }): Promise<boolean> {
     const k = densityKey(d.ref, d.density);
-    if (this.sharp?.key === k && Math.abs(this.sharp.scale - scale) <= scale * 0.01) return false;
-    const want = { key: k, scale, ready: null as Density | null };
-    this.sharp = want;
-    const density = await backend()
-      .previews.gpu!.sharp(d.ref, d.density, scale)
-      .then(decodeDensity)
-      .catch(() => null);
-    if (this.sharp !== want || !density) return false;
-    want.ready = density;
-    // Still the frame on show: drawn again from it, as it was drawn last.
-    const drawn = this.drawn;
-    return drawn && densityKey(drawn.ref, drawn.density) === k ? this.draw(drawn, display) : false;
+    const shown = () => !!this.drawn && densityKey(this.drawn.ref, this.drawn.density) === k;
+    let redrawn = false;
+    if (scale !== null) {
+      const s = this.sharpOf(d.ref, d.density, scale, false);
+      const density = await s.coming;
+      // Still the frame on show, not yet drawn from it: drawn again, as it was drawn last.
+      if (density && shown() && this.uploaded !== `${k}@${s.scale}`) redrawn = await this.draw(this.drawn!, display);
+    }
+    this.settledKey = k;
+    this.fetchAhead();
+    return redrawn;
   }
 
   /** The size of the density drawn last: how sharp the frame on show is, and its shape. */
@@ -165,9 +252,10 @@ class FrameRenderer {
   /** The drawn frame again, at a new size. */
   resize(display: { width: number; height: number }) {
     if (!this.drawn || !this.renderer) return;
-    const k = densityKey(this.drawn.ref, this.drawn.density);
-    const sharp = this.sharp?.key === k ? this.sharp.ready : null;
-    const d = sharp ? Promise.resolve(sharp) : this.densities.get(k);
+    const sharp = this.sharpReady(this.drawn.ref, this.drawn.density);
+    const d = sharp
+      ? Promise.resolve(sharp.density)
+      : this.densities.get(densityKey(this.drawn.ref, this.drawn.density));
     void d?.then((density) => this.renderer && this.present(display, density));
   }
 
@@ -177,26 +265,32 @@ class FrameRenderer {
   }
 
   /**
-   * The last frame drawn, as the renderer drew it at the density's size
-   * (8-bit RGBA, rows top first): what the parity tests judge (§12).
+   * The last frame drawn, as the renderer draws it from its detail density
+   * at that density's size (8-bit RGBA, rows top first): what the parity
+   * tests judge against the CPU's detail render (§12). None until the
+   * detail has come; the screen is left as it was.
    */
   readBack(): { draw: GpuDraw; pixels: Uint8Array } | null {
     if (!this.drawn || !this.renderer) return null;
-    // The parity tests judge the shader against the CPU's detail render: read
-    // back from the detail density, whichever is on show; the screen is left as it was.
     const k = densityKey(this.drawn.ref, this.drawn.density);
     const detail = this.details.get(k);
-    if (!detail || this.uploaded === k) return { draw: this.drawn, pixels: this.renderer.readPixels() };
+    if (!detail) return null;
     const r = this.renderer;
+    if (this.uploaded === k) return { draw: this.drawn, pixels: r.readPixels() };
     r.setDensity(detail);
     r.render();
     const pixels = r.readPixels();
-    const sharp = this.sharp?.key === k ? this.sharp.ready : null;
+    const sharp = this.sharpReady(this.drawn.ref, this.drawn.density);
     if (sharp) {
-      r.setDensity(sharp);
+      r.setDensity(sharp.density);
       r.render();
     } else this.uploaded = k;
     return { draw: this.drawn, pixels };
+  }
+
+  /** The frames whose sharp densities have come: the real-app tests' look at the prefetch. */
+  sharpFrames(): string[] {
+    return [...this.sharps.entries()].filter(([, s]) => s.ready).map(([f]) => f.slice(f.lastIndexOf('/') + 1));
   }
 }
 
@@ -213,4 +307,6 @@ if (import.meta.env.MODE === 'e2e')
     drawnRev: () => instance?.drawnRev() ?? -1,
     /** The density the frame was drawn from last: fit's sharp one, or the detail's. */
     densitySize: () => instance?.densitySize() ?? [0, 0],
+    /** The frames whose sharp densities have come. */
+    sharpFrames: () => instance?.sharpFrames() ?? [],
   };
