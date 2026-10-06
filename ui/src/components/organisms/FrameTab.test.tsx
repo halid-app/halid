@@ -117,6 +117,30 @@ describe('crop mode', () => {
     close(cropMode().draft, box);
   });
 
+  it('a box shrunk by straightening grows back when straightened back: in the mode, and once applied', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    // A box set by hand: the right edge pulled in.
+    for (let i = 0; i < 3; i++) await press('Alt+Shift+ArrowRight');
+    await settle();
+    const set = cropMode().draft;
+    // Straightened far, it shrinks to stay inside the picture; straightened back, it's its size again.
+    await s().control('straighten', { type: 'set', value: 10 }, true);
+    await settle();
+    expect(cropMode().draft.w).toBeLessThan(set.w - 0.01);
+    await s().control('straighten', { type: 'set', value: 0 }, true);
+    await settle();
+    close(cropMode().draft, set);
+    // Applied while tilted: straightened back outside the mode, it grows back too.
+    await s().control('straighten', { type: 'set', value: 10 }, true);
+    await settle();
+    await press('Enter');
+    expect(s().mode).toBeNull();
+    await s().control('straighten', { type: 'set', value: 0 }, true);
+    await settle();
+    close(layout().crop, set);
+  });
+
   it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {
     await openEdit('Frame');
     await press('KeyC');
