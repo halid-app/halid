@@ -399,6 +399,26 @@ fn a_region_renders_from_the_full_resolution_frame() {
 }
 
 #[test]
+fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_full_resolution_frame() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let look = look(base, roll);
+    tile_with(&lab, look, 1, FrameEdit::default(), None);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    let src = source(&lab);
+    let digest = look.density_digest(&FrameEdit::default(), src.flat.as_deref(), &src.optics);
+    let size = |scale: f32| match fc_core::gpu::decode_density(&lab.previews.sharp_density(&key, &digest, scale).expect("a density")) {
+        Some(fc_core::DensityImage::Rgb(d)) => (d.width, d.height),
+        other => panic!("{other:?}"),
+    };
+    // The synthetic capture is 192 × 128, its frame the whole of it.
+    assert_eq!(size(1.0), (192, 128));
+    assert_eq!(size(0.5), (96, 64));
+    // At a density key the frame has moved on from: out of date, nothing.
+    assert!(lab.previews.sharp_density(&key, "an-older-key", 0.5).is_none());
+}
+
+#[test]
 fn the_clipping_masks_agree_with_the_statistics() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
