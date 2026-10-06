@@ -651,7 +651,7 @@ film-converter/
     - **this scan's RAW files without saved state:** relinked, and the scan's state written there, if the core has it loaded; otherwise refused, as its corrections would be lost;
     - **another scan's state, or other RAW files:** refused, with the scan expected and what was found (`not_this_scan`).
     
-    The other offline scans found where they moved, with their own saved state, are relinked too, and the reply names them.
+    The other offline scans found where they moved, with their own saved state, are relinked too, and the reply names them. A flat-field file inside a relinked folder moved with it: every setup that points into the old folder (the scans' copies, and the library's setups) points into the new one.
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`. Unnamed, a duplicate is named after its source ("warm copy", then "warm copy 2"), and one from auto by its place ("variant 3").
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
   - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
@@ -924,7 +924,7 @@ film-converter/
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
 - Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy, which the library's summary of the scan carries too, so the roll page shows it offline. A setup's ID is made from its name.
-- **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses, once (`check_flats` effect, `flats_checked` fact): is it there, and how is it exposed? A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
+- **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses when it first meets it (`check_flats` effect, `flats_checked` fact), and the shell checks them all again when it looks for the scans' folders (`check_scans()`): is it there, and how is it exposed? A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention and the key preset. A field the file leaves out keeps its default.
   - `preferences.json` has its own schema version. Version 1's D and colour step sizes were negative density; version 2's are print density at mid-grey (§5.2). Migrating drops the two, so they take the new defaults: there's no roll to convert them through.
 - Migrating an M0 folder (schema v1 to v2) works like this:

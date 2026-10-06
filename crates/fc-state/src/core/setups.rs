@@ -55,6 +55,13 @@ impl Core {
         self.flats.get(flat) == Some(&FlatState::Missing)
     }
 
+    /// Every flat-field file in use: the shell looks at them again when it
+    /// looks for the scans' folders (FR-LIB-11, FR-LENS-03), as they can
+    /// move or go too.
+    pub fn flats_in_use(&self) -> Vec<PathBuf> {
+        self.flat_files().into_iter().collect()
+    }
+
     /// Every flat-field file a setup or a scan's copy uses.
     fn flat_files(&self) -> BTreeSet<PathBuf> {
         let copies = self.rolls.iter().flat_map(|r| &r.scans).filter_map(|e| e.summary.as_ref()?.setup.as_ref());
@@ -98,7 +105,7 @@ impl Core {
     }
 
     /// Every variant of a scan analysed and rendered again: its source changed.
-    fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
+    pub(super) fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
         let variants: Vec<_> = self.docs.get(scan).map(|d| d.variants.iter().map(|v| v.meta.id.clone()).collect()).unwrap_or_default();
         for v in &variants {
             tx.analyse(scan, v);
