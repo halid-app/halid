@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { formatKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
 import { resolveHints } from './hints';
-import { KEYMAPS } from './keymap';
+import { KEYMAPS, LETTERS } from './keymap';
 import { screenScopes } from './scopes';
 import { shortcutSheet } from './sheet';
 import { scanHints } from '../components/organisms/scanHints';
@@ -136,6 +136,18 @@ describe('shortcut sheet', () => {
     expect(sheetRows()).toEqual(V6_SHEET);
   });
 
+  it('has a row for every key of the library, the roll page, Review, Edit and its modes', () => {
+    const onSheet = new Set(shortcutSheet().flatMap((g) => g.rows.flatMap((r) => r.commands ?? [])));
+    // Shown otherwise: the library's own undo is the frame's row's (one pair of keys);
+    // Shift+Tab is Tab's way back, as Edit's Tab into the sidebar is.
+    const elsewhere = new Set(['library.undo', 'library.redo', 'focus.previous', 'edit.focusControls']);
+    const main = ['global', 'library', 'roll', 'sleeve', 'scan', 'review', 'edit', 'mode'];
+    const missing = LETTERS.filter(
+      (b) => b.hint && main.includes(b.scope) && !onSheet.has(b.command) && !elsewhere.has(b.command),
+    ).map((b) => `${b.scope}: ${b.command}`);
+    expect(new Set(missing)).toEqual(new Set());
+  });
+
   it('with the Numpad preset, has §7.3’s keys and every other key as in Letters', () => {
     prefer((p) => ({ ...p, keys: 'numpad' }));
     const [corrections, accept, ...rest] = sheetRows();
@@ -260,6 +272,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['g', 'g'], 'First roll'],
       [['G'], 'Last roll'],
       [['/'], 'Search'],
+      [['↵'], 'Roll page (library)'],
       [['o'], 'Open scanning'],
       [['Space'], 'Sleeve page (library)'],
       [['i'], 'Edit roll fields (roll page)'],
@@ -332,6 +345,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'ROLL PAGE',
     rows: [
+      [['↵'], 'Open the variant'],
+      [['Ctrl', 'I'], 'New scan of this roll'],
       [['N'], 'New variant from auto'],
       [['Ctrl', '⇧', 'D'], 'Duplicate the variant'],
       [['R'], 'Rename the variant (also F2)'],
