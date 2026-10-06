@@ -297,6 +297,35 @@ describe('Edit', () => {
     expect(frame(15).edit).toMatchObject({ state: 'corrected', lab: { d: 3 } });
   });
 
+  it('a run of one control’s steps undoes as one: a key held, or pressed again within a second', async () => {
+    await openCineStill('detail');
+    const held = (code: string, key: string) =>
+      onKeyDown(new KeyboardEvent('keydown', { key, code, repeat: true, bubbles: true, cancelable: true }));
+    // W pressed, held (its repeats), and S in the same run: D 2 → 5 → 4.
+    await press('KeyW');
+    held('KeyW', 'w');
+    held('KeyW', 'w');
+    await settle();
+    await press('KeyS');
+    expect(frame().edit.lab.d).toBe(4);
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.lab.d).toBe(2);
+    await press('Ctrl+Shift+KeyZ');
+    expect(frame().edit.lab.d).toBe(4);
+    // Another control's step ends the run; and a press over a second after the last is a run of its own.
+    await press('KeyU');
+    await press('KeyW');
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 1500);
+    await press('KeyW');
+    vi.restoreAllMocks();
+    expect(frame().edit.lab).toMatchObject({ d: 6, c: 1 });
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.lab).toMatchObject({ d: 5, c: 1 });
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.lab).toMatchObject({ d: 4, c: 1 });
+  });
+
   it('each frame has its own history (FR-LAB-11)', async () => {
     await openCineStill('detail');
     await press('KeyW'); // frame 16

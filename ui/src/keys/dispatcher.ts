@@ -2,7 +2,7 @@
 // about specific keys comes from the key map; it only implements the
 // mechanisms: scope lookup, key sequences (`g g`), hold keys (`\`), and
 // letting the browser keep keys a command passes on.
-import { isEnabled, releaseOf, runCommand, type CommandId } from '../commands';
+import { isEnabled, releaseOf, runFromKey, type CommandId } from '../commands';
 import { useApp } from '../store/app';
 import { chordFromEvent, sameChord, type Chord } from './chord';
 import { activeKeymap, type Binding } from './keymap';
@@ -53,7 +53,7 @@ export function onKeyDown(e: KeyboardEvent) {
   }
   pending = null;
   const { command, args } = res.binding;
-  if (!runCommand(command, args as never)) return; // passed on: the browser handles the key
+  if (!runFromKey(command, args, e.repeat)) return; // passed on: the browser handles the key
   e.preventDefault();
   if (releaseOf(command)) held.set(e.code, command);
 }
