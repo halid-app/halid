@@ -780,9 +780,12 @@ impl Resolved {
         [x + rx * w, y + ry * h, rw.min(1.0 - rx) * w, rh.min(1.0 - ry) * h]
     }
 
-    /// A crop drawn in the frame view, as stored: un-turned and clamped.
+    /// A crop drawn in the frame view, as stored: un-turned, and as drawn.
+    /// The frame fits it inside the picture as it renders (at its aspect,
+    /// about its centre), so a crop a straighten shrank grows back when
+    /// straightened back (FR-GEO-02).
     pub fn crop_from_view(&self, view: Crop) -> Crop {
-        self.clamp(self.unoriented_crop(view))
+        self.unoriented_crop(view)
     }
 
     /// A crop drawn in the frame view, un-turned: in the straightened frame.
