@@ -159,7 +159,6 @@ mod tests {
             "perspective": "auto",
             "straighten": -0.4,
             "crop": null,
-            "orientation": null,
             "rotate90": 0,
             "flip": false
           }

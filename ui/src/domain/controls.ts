@@ -101,12 +101,6 @@ export const CONTROLS = {
     short: 'PERSP',
     choices: { auto: 'Auto · from corners', off: 'Off' },
   },
-  orientation: {
-    label: 'Orientation',
-    place: 'frame',
-    short: '',
-    choices: { format: 'Format', landscape: 'Landscape', portrait: 'Portrait' },
-  },
   straighten: { label: 'Straighten', place: 'frame', short: 'STR' },
   rotate: {
     label: 'Rotate',

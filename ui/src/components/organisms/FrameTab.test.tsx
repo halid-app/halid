@@ -141,15 +141,15 @@ describe('crop mode', () => {
     close(layout().crop, set);
   });
 
-  it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {
+  it('`,` `.` straighten; ⌫ goes back to the detected frame; Esc cancels', async () => {
     await openEdit('Frame');
     await press('KeyC');
     await press('Period');
     await press('Shift+Period');
     expect(frame().controls.straighten).toBeCloseTo(1.1);
-    await press('KeyO');
-    expect(frame().controls.orientation).toBe('portrait');
-    expect(aspectOf(cropMode().draft, layout().frameSize)).toBeCloseTo(2 / 3, 2);
+    // No orientation of its own: the frame's, as the quarter turns leave it.
+    expect(frame().controls).not.toHaveProperty('orientation');
+    expect(aspectOf(cropMode().draft, layout().frameSize)).toBeCloseTo(3 / 2, 2);
     // Esc leaves the crop as it was; the straightening stays.
     await press('Escape');
     expect(s().mode).toBeNull();

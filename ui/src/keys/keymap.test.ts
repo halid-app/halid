@@ -300,7 +300,6 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Alt', 'arrows'], 'Push that edge out'],
       [['Alt', '⇧', 'arrows'], 'Pull that edge in'],
       [[',', '.'], 'Straighten −/+ 0.1° (⇧ 1°)'],
-      [['O'], 'Landscape ↔ portrait'],
       [['⌫'], 'Reset to the detected frame'],
       [['↵'], 'Apply'],
       [['Esc'], 'Cancel'],
