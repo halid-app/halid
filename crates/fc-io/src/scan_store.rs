@@ -8,7 +8,8 @@
 //!   after its first save keeps stale files while newer saves go to the
 //!   fallback, and a save that reaches the folder again retires the
 //!   fallback copy.
-//! * Writes are atomic (temp file + rename).
+//! * Writes are atomic (temp file + rename), and only into a folder that's
+//!   there: a scan's folder gone offline is never made again by a save.
 //! * An M0 folder (schema v1: `.filmconv/roll.json`) is migrated on first
 //!   load, and its `roll.json` is kept as `roll.json.v1`.
 
@@ -192,6 +193,9 @@ impl ScanStore {
     /// Write `rel` into the folder, or into the fallback when the folder is
     /// read-only. Returns where it went.
     fn write(&self, rel: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
+        if !self.folder.is_dir() {
+            return Err(StoreError::Missing { path: self.folder.clone() });
+        }
         let primary = self.state.join(rel);
         match versioned::write_bytes(&primary, bytes) {
             Ok(()) => {
@@ -308,6 +312,20 @@ mod tests {
         assert_eq!((loaded.file, loaded.migrated_from), (file, None));
         assert_eq!(store.variant_ids().unwrap(), [VariantId::first()]);
         assert_eq!(store.load_variants().unwrap(), [v]);
+    }
+
+    #[test]
+    fn a_folder_gone_is_never_made_again_by_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("unplugged");
+        let store = ScanStore::new(&folder, Some(data.path()));
+        let (file, v) = sample(&folder);
+        assert!(matches!(store.save_scan(&file), Err(StoreError::Missing { .. })));
+        assert!(matches!(store.save_variant(&v), Err(StoreError::Missing { .. })));
+        // Not made, and nothing in the read-only fallback either.
+        assert!(!folder.exists());
+        assert!(!data.path().join("scans").exists());
     }
 
     #[test]
