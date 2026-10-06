@@ -21,6 +21,10 @@ pub enum StoreError {
     TooNew { path: PathBuf, found: u64, supported: u32 },
     #[error("{path}: the folder is read-only")]
     ReadOnly { path: PathBuf },
+    /// A scan's folder isn't there (FR-LIB-11): its state is never written
+    /// to a folder made in its place.
+    #[error("{path}: the folder is gone")]
+    Missing { path: PathBuf },
 }
 
 impl StoreError {

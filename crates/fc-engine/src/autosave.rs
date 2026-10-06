@@ -31,6 +31,15 @@ impl Autosave {
         self.failed.insert(doc);
     }
 
+    /// Save now the failed documents `which` picks: their scan is back.
+    pub fn retry(&mut self, now: Instant, which: impl Fn(&DocRef) -> bool) {
+        let back: Vec<DocRef> = self.failed.iter().filter(|d| which(d)).cloned().collect();
+        for doc in back {
+            self.failed.remove(&doc);
+            self.pending.insert(doc, now);
+        }
+    }
+
     /// Drop a pending save: the document is gone (a deleted variant).
     pub fn cancel(&mut self, doc: &DocRef) {
         self.pending.remove(doc);

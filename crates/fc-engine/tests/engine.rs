@@ -560,6 +560,44 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
 }
 
 #[test]
+fn an_edit_after_the_folder_went_is_refused_at_once_and_makes_no_folder() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    move_folder(&folder, lab.root.join("unplugged"));
+    // No CheckScans: the window hasn't had focus since.
+    assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.exists(), "no folder made in its place");
+}
+
+#[test]
+fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_folder() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    // The step's save is still to come when the folder goes.
+    app.act(1, STEP_D);
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.exists(), "no folder made in its place");
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert!(!saved_variant(&away).contains("\"d\": 1"), "not saved anywhere yet");
+    // Back: the step is saved where the folder is.
+    move_folder(&away, &folder);
+    app.ok(Command::CheckScans);
+    assert!(app.offline().is_empty());
+    assert!(saved_variant(&folder).contains("\"d\": 1"));
+}
+
+#[test]
 fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);

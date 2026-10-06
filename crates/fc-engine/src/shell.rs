@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
+use fc_core::model::ScanId;
 use fc_io::{RandomIds, StoreError};
 use fc_state::{
     Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FoundFolder, FoundScan, Init, Input, Outcome, Reply, Response,
@@ -111,6 +112,7 @@ impl Shell {
                     match (folder.is_dir(), self.core.is_offline(&scan)) {
                         (true, true) if self.core.is_loaded(&scan) => {
                             self.run(Input::Fact(Fact::ScanAvailable { scan }));
+                            self.save_back_online();
                         }
                         (true, true) => {
                             self.load(scan, folder);
@@ -134,14 +136,18 @@ impl Shell {
                     .map(|(scan, p)| FoundScan { scan, folder: self.found(p) })
                     .collect();
                 let chosen = Box::new(self.found(path));
-                self.run(Input::Fact(Fact::Relink { scan, chosen, others }))
+                let response = self.run(Input::Fact(Fact::Relink { scan, chosen, others }));
+                self.save_back_online();
+                response
             }
             command => {
-                // A folder gone since it was last looked at: offline before it opens.
-                if let Command::OpenScan { scan, .. } = &command {
-                    if self.core.folder_of(scan).is_some_and(|f| !f.is_dir()) && !self.core.is_offline(scan) {
-                        self.run(Input::Fact(Fact::ScanUnavailable { scan: scan.clone() }));
-                    }
+                // A folder gone since it was last looked at is offline before
+                // the command: the scan it opens, or the one open, which it
+                // may edit. An edit never waits for the window's focus to
+                // find out (FR-LIB-11).
+                let opening = if let Command::OpenScan { scan, .. } = &command { Some(scan.clone()) } else { None };
+                for scan in opening.into_iter().chain(self.core.open_scan().cloned()) {
+                    self.offline_if_gone(&scan);
                 }
                 // Removed from the library, a scan is forgotten: what it has still to save goes first.
                 if matches!(command, Command::RemoveFromLibrary { .. }) {
@@ -177,7 +183,7 @@ impl Shell {
     }
 
     /// Read a scan's folder and tell the core what was found.
-    fn load(&mut self, scan: fc_core::model::ScanId, folder: PathBuf) -> Response {
+    fn load(&mut self, scan: ScanId, folder: PathBuf) -> Response {
         let fact = match files::read_scan(&self.dirs, &folder, &mut self.ids) {
             Ok(Some((file, variants))) => Fact::ScanLoaded { scan, file: Box::new(file), variants },
             Ok(None) => Fact::ScanUnavailable { scan },
@@ -238,15 +244,35 @@ impl Shell {
     }
 
     /// Write documents as the core has them now; one that's gone since
-    /// (a deleted variant) is skipped.
+    /// (a deleted variant) is skipped. A scan whose folder has gone goes
+    /// offline instead: what it has to save waits until it's back.
     fn save(&mut self, docs: Vec<DocRef>) {
         for key in docs {
             let Some(doc) = self.core.document(&key) else { continue };
             if let Err(e) = files::save(&self.dirs, &doc) {
                 self.autosave.failed(key.clone());
-                self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
+                match (&e, scan_of(&key)) {
+                    (StoreError::Missing { .. }, Some(scan)) => self.offline_if_gone(&scan.clone()),
+                    _ => {
+                        self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
+                    }
+                }
             }
         }
+    }
+
+    /// A scan offline once its folder has gone (FR-LIB-11).
+    fn offline_if_gone(&mut self, scan: &ScanId) {
+        if self.core.folder_of(scan).is_some_and(|f| !f.is_dir()) && !self.core.is_offline(scan) {
+            self.run(Input::Fact(Fact::ScanUnavailable { scan: scan.clone() }));
+        }
+    }
+
+    /// What scans back online have still to save, saved now: a change from
+    /// just before their folder went, or roll details edited meanwhile.
+    fn save_back_online(&mut self) {
+        let core = &self.core;
+        self.autosave.retry(Instant::now(), |doc| scan_of(doc).is_some_and(|scan| !core.is_offline(scan)));
     }
 
     /// A reply from the shell itself: nothing changed, so it is caught up
@@ -262,4 +288,12 @@ impl Shell {
 
 fn log(message: &str) {
     eprintln!("film-converter: {message}");
+}
+
+/// The scan a document belongs to.
+fn scan_of(doc: &DocRef) -> Option<&ScanId> {
+    match doc {
+        DocRef::Scan { scan } | DocRef::Variant { scan, .. } => Some(scan),
+        _ => None,
+    }
 }
