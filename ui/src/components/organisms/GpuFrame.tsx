@@ -6,6 +6,7 @@ import type { FrameRef, Picture } from '../../backend';
 import type { BeforeShows, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
 import { gpuFrame } from '../../gpu/frame';
+import { SETTLE_MS, useSettled } from '../../lib/settled';
 import { Frame } from '../atoms';
 
 interface GpuFrameProps {
@@ -19,9 +20,11 @@ interface GpuFrameProps {
   placeholder: Picture;
   /** Drawn, from a density this many pixels across and down. Stable, as a state setter is. */
   onShown?: (size: [number, number]) => void;
+  /** The whole frame is on screen (fit): once it settles, drawn from a sharp density (§9.4). */
+  sharp?: boolean;
 }
 
-export function GpuFrame({ frame, frameRef, before, width, height, placeholder, onShown }: GpuFrameProps) {
+export function GpuFrame({ frame, frameRef, before, width, height, placeholder, onShown, sharp }: GpuFrameProps) {
   const box = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(false);
   const dpr = window.devicePixelRatio || 1;
@@ -53,6 +56,24 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
   }, [frameRef, frame.id, frame.density, frame.rev, before, rendered, onShown]);
 
   useEffect(() => gpuFrame().resize(display), [display.width, display.height]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fit's sharp density (§9.4), once the frame on show and its size have
+  // settled, when its detail density has fewer than twice the pixels the
+  // screen shows. It comes whole; corrections then draw from it at once.
+  const shape = `${frame.density}|${display.width}|${display.height}`;
+  const settled = useSettled(shape, SETTLE_MS);
+  const output = frame.layout?.outputSize[0];
+  useEffect(() => {
+    if (!sharp || !drawn || settled !== shape || !output) return;
+    const detail = gpuFrame().detailWidth(frameRef, frame.density);
+    if (detail === null || detail >= display.width * 2) return;
+    const scale = Math.min(1, display.width / output);
+    void gpuFrame()
+      .sharpen({ ref: frameRef, density: frame.density, rev: frame.rev, before }, scale, display)
+      .then((done) => done && onShown?.(gpuFrame().densitySize()));
+    // The shape names the frame's density and size; the rest only says what to draw again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharp, drawn, settled, output]);
 
   return (
     <div className="relative overflow-hidden" style={{ width, height }}>

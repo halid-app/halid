@@ -747,9 +747,9 @@ film-converter/
     - `view=frame`: the straightened frame, uncropped, turned and flipped as the output is (crop mode, FR-GEO-02).
     - `view=negative`: the whole capture as the negative it is, stage 2 balanced on its brightest light, nothing inverted (the frame's corners and the base eyedropper, FR-LENS-04, FR-CONV-03).
     - `view=capture`: the whole capture, converted.
-  - `region`: part of the frame's final view at full resolution, for Edit's frame at any zoom, fit included (FR-VIEW-03). `rect` is normalised to the final view as shown (turned and flipped), and `scale` is output pixels per full-resolution pixel, at most 1. Edit asks for 512 px tiles of what it shows, and half a tile round it, unless the detail preview (2560 px across the capture) has twice the pixels the screen shows. The preview is binned from the RAW, resampled at that size and a JPEG, so shown near one to one it looks soft. 100% is one full-resolution pixel per screen pixel.
-    - Zoomed in past the preview, a tile stands in for its next one until that loads.
-    - Otherwise, fit included, the preview is what a correction updates at once (the GPU's draw). A frame being stepped shows it, and its tiles come back once the frame has stayed unchanged for 150 ms.
+  - `region`: part of the frame's final view at full resolution, for Edit's frame at any zoom (FR-VIEW-03), fit included on the CPU; on the GPU, fit draws from a sharp density instead (GPU preview mode, below). `rect` is normalised to the final view as shown (turned and flipped), and `scale` is output pixels per full-resolution pixel, at most 1. Edit asks for 512 px tiles of what it shows, and half a tile round it, unless the detail preview (2560 px across the capture) has twice the pixels the screen shows. The preview is binned from the RAW, resampled at that size and a JPEG, so shown near one to one it looks soft. 100% is one full-resolution pixel per screen pixel.
+    - Tiles show as whole sets: a set shows once every tile of it has loaded, never tile by tile. Until then the last whole set stays, while the frame's geometry is the same; otherwise what lies under it shows (the preview, or the GPU's draw).
+    - Zoomed in past the preview, tiles are asked for at every revision. Otherwise once the frame has stayed unchanged for 150 ms: a frame being stepped would only queue them up. So a correction shows sharp, when its set has come, and the frame never goes soft in between.
     - The engine renders regions one at a time, behind every render a view is waiting on (tiles, details, the GPU's density and look, clipping masks), so they never slow a correction.
     - A tile asked for at an older revision than the frame's is out of date: nothing is rendered, and the view asks again at the revision it gets. A frame stepped quickly doesn't queue up tiles of the steps it passed.
     - The frame is decoded once at full resolution with the export's demosaic, and halved by box averages down to about 1024 px across. Stages 3–5 and 6–10 run on the region alone, from the level just above its scale: below 100% a region doesn't sample every few pixels of the whole frame, which would alias, and it costs its own pixels. One decoded frame is kept, with its halvings, the one last zoomed into; the one before is dropped before the next is decoded.
@@ -761,18 +761,20 @@ film-converter/
 
 #### GPU preview mode (FR-VIEW-05)
 
-- **Where it runs:** in the webview, with **WebGL2**: Edit's frame only. Review's tiles stay JPEGs. Edit's full-resolution regions (above) lie over the GPU's draw whenever the detail has fewer than twice the pixels the screen shows.
+- **Where it runs:** in the webview, with **WebGL2**: Edit's frame only. Review's tiles stay JPEGs. Edit's full-resolution regions (above) lie over the GPU's draw when zoomed in and the detail has fewer than twice the pixels the screen shows.
+  - **At fit**, the whole frame on screen, the GPU draws from a sharp density in place of the detail's, under the same rule: once the frame has stayed at the same density key and screen size for 150 ms, the UI fetches its final view at the screen's size (`scale` as a region's, at most 1), made from the full-resolution frame's level just above it, and draws from it once it has all come. Corrections only change the look, so they draw from it at once and stay sharp. The parity tests read back from the detail density.
   - Rust never touches pixels per keypress. The UI fetches the frame's stage 5 density at detail size **once**, as a binary response from the preview protocol, and uploads it as a 32-bit float texture. Half-float would show visible banding after the print curve.
   - **Per keypress:** the UI fetches the frame's look at its new revision, as it would fetch a JPEG: the per-channel lookup table for stages 6–8 and stages 9–10's matrix and encoding. Rust bakes them with the CPU path's own code (`ConversionSettings::lut`, `output_transform`), so it stays the source of truth. A before is another look of the same density.
   - The shader only does the lookup (interpolated as `ChannelLut::eval` does), the 3×3 matrix (which holds stage 9's camera matrix and saturation) and the sRGB encoding: a small surface to keep in sync.
   - Two passes: the frame at the density's size into an 8-bit framebuffer (what the self-test and the parity tests read back), then that onto the canvas, mipmapped. The canvas is never larger than the density; the browser scales it up past that.
 
   ```
-  fc://localhost/density/{scan}/{variant}/{frame}?key=k
+  fc://localhost/density/{scan}/{variant}/{frame}?key=k[&scale=s]
   fc://localhost/look/{scan}/{variant}/{frame}?rev=n[&before=auto|uncorrected]
   ```
 
   - `key` is the frame's `FrameView.density`, a digest of what stage 5 depends on (its geometry, the base, the film type and B&W source, the flat-field and the optics): the UI fetches the density again only when it changes. It keeps three: the active frame's, the next one's (fetched ahead) and the last one's.
+  - With `scale`, fit's sharp density (above). Like a region it waits behind every render a view is waiting on, on the regions' threads, and asked for at a `key` the frame has moved on from it's out of date: nothing is made.
   - Both are little-endian (`fc_core::gpu`):
     - density: `FCDN`, then the version, width, height and channels (3, or 1 for B&W) as `u32`, then the values as `f32`, rows top first;
     - look: `FCLK`, then the version, channels, table size, output space and mono as `u32`, the matrix row by row, each channel's `d0` and `inv_step`, then the tables, all `f32`.
