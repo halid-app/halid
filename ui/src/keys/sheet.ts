@@ -17,6 +17,8 @@ import { COARSE } from './keymap';
 export interface SheetRow {
   caps: string[];
   label: string;
+  /** The commands its keys run: none for a modifier or the clipboard's. */
+  commands?: CommandId[];
 }
 
 export interface SheetGroup {
@@ -24,9 +26,15 @@ export interface SheetGroup {
   rows: SheetRow[];
 }
 
-const row = (keys: readonly CommandRef[], label: string, sel: Selection & { range?: boolean } = {}): SheetRow => ({
+/** A row of these commands' keys; `also`: commands the same keys run in another place. */
+const row = (
+  keys: readonly CommandRef[],
+  label: string,
+  { also = [], ...sel }: Selection & { range?: boolean; also?: CommandId[] } = {},
+): SheetRow => ({
   caps: capsFor(keys, sel),
   label,
+  commands: [...keys.map((k) => (typeof k === 'string' ? k : k.command)), ...also],
 });
 const primary = (command: CommandId, label: string) => row([command], label, { first: true });
 
@@ -42,7 +50,12 @@ export function shortcutSheet(): SheetGroup[] {
       rows: [
         // TONE, then COLOUR, as the keys sit (SPEC §7.2).
         ...[...STEP_GROUPS.tone, ...STEP_GROUPS.colour].map((k) =>
-          lab(k, k === 'd' ? `Density + / −  (${steps.invertDensity ? 'lighter / darker' : 'darker / lighter'})` : `${STEP_NAMES[k]} + / −`),
+          lab(
+            k,
+            k === 'd'
+              ? `Density + / −  (${steps.invertDensity ? 'lighter / darker' : 'darker / lighter'})`
+              : `${STEP_NAMES[k]} + / −`,
+          ),
         ),
         {
           caps: [modifierCap(COARSE)],
@@ -68,7 +81,9 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'VIEW',
       rows: [
-        row(['review.cycleLayout'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)'),
+        row(['review.cycleLayout'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)', {
+          also: ['library.toggleView'],
+        }),
         row(['view.toggleEdit'], 'Review ↔ edit frame'),
         row(['view.before'], 'Hold: show before image'),
         row(['shortcuts.toggle'], 'This sheet'),
@@ -114,6 +129,7 @@ export function shortcutSheet(): SheetGroup[] {
       rows: [
         row(['library.down', 'library.up'], `Down / up (same as ${named('library.down', 'library.up')})`, {
           family: 'letter',
+          also: ['roll.down', 'roll.up'],
         }),
         row(['library.left', 'library.right'], `Left / right (same as ${named('library.left', 'library.right')})`, {
           family: 'letter',
@@ -121,6 +137,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['library.first'], 'First roll'),
         row(['library.last'], 'Last roll'),
         primary('library.search', 'Search'),
+        row(['library.openRoll'], 'Roll page (library)'),
         row(['library.openScan'], 'Open scanning'),
         row(['library.openSleeve'], 'Sleeve page (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
@@ -193,6 +210,8 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'ROLL PAGE',
       rows: [
+        row(['roll.openVariant'], 'Open the variant'),
+        row(['roll.newScan'], 'New scan of this roll'),
         row(['roll.newVariantFromAuto'], 'New variant from auto'),
         row(['roll.newVariant'], 'Duplicate the variant'),
         primary('roll.rename', `Rename the variant (also ${alternates('roll.rename')})`),
@@ -205,4 +224,3 @@ export function shortcutSheet(): SheetGroup[] {
 }
 
 const named = (...commands: CommandId[]) => keysText(commands, { family: 'named' });
-
