@@ -123,6 +123,9 @@ impl Shell {
                         _ => {}
                     }
                 }
+                // And their flat-field files: one gone is left out of the
+                // renders, and says so, rather than failing them.
+                self.previews.check_flats(self.core.flats_in_use());
                 self.reply(Reply::Done)
             }
             // "Locate…": the chosen folder, and those the other offline scans

@@ -15,7 +15,8 @@
 //!
 //! The other offline scans that were where it was are then looked for where
 //! it is now (a drive renamed, a parent folder moved), and those found are
-//! relinked too.
+//! relinked too. A flat-field file kept inside a relinked folder moved with
+//! it: every setup that points into the old folder points into the new one.
 
 use std::path::{Path, PathBuf};
 
@@ -86,6 +87,16 @@ impl Core {
     /// scan's state was written there.
     fn relink_to(&mut self, scan: &ScanId, folder: FoundFolder, tx: &mut Tx) -> Result<bool> {
         let loaded = self.docs.contains_key(scan);
+        let from = self.folder(scan);
+        let to = folder.path.clone();
+        let wrote = self.relink_state(scan, folder, loaded, tx)?;
+        if let Some(from) = from {
+            self.flats_follow(&from, &to, tx);
+        }
+        Ok(wrote)
+    }
+
+    fn relink_state(&mut self, scan: &ScanId, folder: FoundFolder, loaded: bool, tx: &mut Tx) -> Result<bool> {
         match folder.existing {
             Some(e) if &e.file.scan.id == scan => {
                 self.set_folder(scan, folder.path, tx);
@@ -124,6 +135,46 @@ impl Core {
         }
         self.sync_roll_copy(scan, tx);
         self.refresh_summary(scan, tx);
+    }
+
+    /// A folder moved from `from` to `to`, and the flat-field files in it
+    /// with it: the scans' copies of their setups, the library's copies of
+    /// those and the library's setups follow, and the scans render with
+    /// them again.
+    fn flats_follow(&mut self, from: &Path, to: &Path, tx: &mut Tx) {
+        let follow = |flat: &mut Option<String>| {
+            let Some(rest) = flat.as_deref().and_then(|f| Path::new(f).strip_prefix(from).ok()) else { return false };
+            *flat = Some(to.join(rest).display().to_string());
+            true
+        };
+        let mut again = Vec::new();
+        for (scan, docs) in &mut self.docs {
+            if docs.file.scan.setup.as_mut().is_some_and(|s| follow(&mut s.flat_field)) {
+                tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+                again.push(scan.clone());
+            }
+        }
+        for roll in &mut self.rolls {
+            let mut moved = false;
+            for copy in roll.scans.iter_mut().filter_map(|e| e.summary.as_mut()?.setup.as_mut()) {
+                moved |= follow(&mut copy.flat_field);
+            }
+            if moved {
+                tx.dirty.insert(DocRef::Library);
+                tx.roll(&roll.meta.id);
+            }
+        }
+        let mut moved = false;
+        for setup in &mut self.setups {
+            moved |= follow(&mut setup.flat_field);
+        }
+        if moved {
+            tx.dirty.insert(DocRef::Setups);
+            tx.setups = true;
+        }
+        for scan in again {
+            self.render_scan_again(&scan, tx);
+        }
     }
 
     fn set_folder(&mut self, scan: &ScanId, path: PathBuf, tx: &mut Tx) {
