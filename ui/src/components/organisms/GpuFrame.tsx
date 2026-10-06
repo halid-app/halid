@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FrameRef, Picture } from '../../backend';
 import type { BeforeShows, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
+import { tileScale } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { SETTLE_MS, useSettled } from '../../lib/settled';
 import { Frame } from '../atoms';
@@ -60,18 +61,18 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
   // Fit's sharp density (§9.4), once the frame on show and its size have
   // settled, when its detail density has fewer than twice the pixels the
   // screen shows. It comes whole; corrections then draw from it at once.
-  const shape = `${frame.density}|${display.width}|${display.height}`;
+  // Then the next frame's is fetched ahead.
+  const shape = `${frameRef.scan}/${frameRef.variant}/${frameRef.frame}?${frame.density}|${display.width}|${display.height}`;
   const settled = useSettled(shape, SETTLE_MS);
   const output = frame.layout?.outputSize[0];
   useEffect(() => {
     if (!sharp || !drawn || settled !== shape || !output) return;
     const detail = gpuFrame().detailWidth(frameRef, frame.density);
-    if (detail === null || detail >= display.width * 2) return;
-    const scale = Math.min(1, display.width / output);
+    const scale = detail === null ? null : tileScale(display.width / output, detail / output);
     void gpuFrame()
-      .sharpen({ ref: frameRef, density: frame.density, rev: frame.rev, before }, scale, display)
+      .settled({ ref: frameRef, density: frame.density, rev: frame.rev, before }, scale, display)
       .then((done) => done && onShown?.(gpuFrame().densitySize()));
-    // The shape names the frame's density and size; the rest only says what to draw again.
+    // The shape names the frame, its density and its size; the rest only says what to draw again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharp, drawn, settled, output]);
 
