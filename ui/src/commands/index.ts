@@ -45,7 +45,7 @@ export const invocation = <C extends CommandId>(command: C, ...args: ArgsTuple<C
 
 const spec = (id: CommandId) => COMMANDS[id] as CommandSpec<unknown>;
 
-const context: CommandContext = { run: (id, args) => execute(id as CommandId, args) };
+const run = (id: string, args?: unknown) => execute(id as CommandId, args);
 
 export const isEnabled = (id: CommandId, args?: unknown) => spec(id).enabled?.(args) ?? true;
 
@@ -53,13 +53,16 @@ export const isEnabled = (id: CommandId, args?: unknown) => spec(id).enabled?.(a
  * Run a command. Returns false when it is disabled, or when it asked to let
  * the browser handle the key too ('pass').
  */
-function execute(id: CommandId, args: unknown): boolean {
+function execute(id: CommandId, args: unknown, repeat = false): boolean {
   const cmd = spec(id);
   if (cmd.enabled && !cmd.enabled(args)) return false;
-  return cmd.run(args, context) !== 'pass';
+  return cmd.run(args, { run, repeat }) !== 'pass';
 }
 
 export const runCommand = <C extends CommandId>(id: C, ...args: ArgsTuple<C>) => execute(id, args[0]);
+
+/** A command a key ran: `repeat` when the key is held down. */
+export const runFromKey = (id: CommandId, args: unknown, repeat: boolean) => execute(id, args, repeat);
 
 export const runRef = (ref: CommandRef) =>
   typeof ref === 'string' ? execute(ref, undefined) : execute(ref.command, ref.args);

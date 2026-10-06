@@ -96,7 +96,7 @@ fn main() {
         let direction = if i % 2 == 0 { Direction::Increase } else { Direction::Decrease };
         let t = Instant::now();
         events.lock().unwrap().clear();
-        send(Command::ApplyAction { frame: frame.clone(), action: Action::Step { control: LabControl::D, direction, coarse: false } });
+        send(Command::ApplyAction { frame: frame.clone(), action: Action::Step { control: LabControl::D, direction, coarse: false, run: false } });
         let rev = events
             .lock()
             .unwrap()
@@ -131,7 +131,7 @@ fn main() {
     };
     // Frames 6 and 8 to paste from: one lighter, one darker.
     for (f, direction) in [(6, Direction::Increase), (8, Direction::Decrease)] {
-        send(Command::ApplyAction { frame: FrameId::for_index(f), action: Action::Step { control: LabControl::D, direction, coarse: true } });
+        send(Command::ApplyAction { frame: FrameId::for_index(f), action: Action::Step { control: LabControl::D, direction, coarse: true, run: false } });
     }
     let crop = |i: usize| fc_core::geometry::Crop { x: 0.05 + 0.002 * (i % 2) as f32, y: 0.05, w: 0.8, h: 0.8 };
     let kinds: [(&str, Change); 6] = [

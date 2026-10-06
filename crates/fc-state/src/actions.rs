@@ -35,7 +35,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
     let with = |state: FrameState, lab: LabCorrection| FrameEdit { state, lab, ..frame.clone() };
     let one = |next: FrameEdit| if &next == frame { Vec::new() } else { vec![(at, next)] };
     Ok(match action {
-        Action::Step { control, direction, coarse } => {
+        Action::Step { control, direction, coarse, .. } => {
             if !control.is_active(ctx.film) {
                 return Err(CommandError::Inactive { control });
             }
@@ -158,7 +158,7 @@ mod tests {
     }
 
     fn step(control: LabControl, direction: Direction, coarse: bool) -> Action {
-        Action::Step { control, direction, coarse }
+        Action::Step { control, direction, coarse, run: false }
     }
 
     fn states(frames: &[FrameEdit]) -> Vec<FrameState> {

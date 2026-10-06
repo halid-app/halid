@@ -83,7 +83,7 @@ fn act(core: &mut Core, frame: u32, action: Action) -> Output {
 }
 
 fn step(control: LabControl, up: bool) -> Action {
-    Action::Step { control, direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+    Action::Step { control, direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false, run: false }
 }
 
 /// Every frame's settings, from a full snapshot.
@@ -153,7 +153,7 @@ fn an_action_that_changes_nothing_has_no_effects() {
 #[test]
 fn shift_uses_the_preferred_multiplier() {
     let mut core = opened(1);
-    ok(act(&mut core, 1, Action::Step { control: LabControl::Y, direction: Direction::Increase, coarse: true }));
+    ok(act(&mut core, 1, Action::Step { control: LabControl::Y, direction: Direction::Increase, coarse: true, run: false }));
     assert_eq!(frames(&mut core)[0].lab.y, 4);
 }
 
@@ -931,6 +931,29 @@ fn a_drag_is_one_step_to_undo() {
     ok(act(&mut core, 2, drag(Control::ClipLow, set(1.0))));
     ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
     assert!((variant_view(&mut core).levels.clip_low - 0.001).abs() < 1e-7);
+}
+
+#[test]
+fn a_run_of_steps_is_one_step_to_undo() {
+    let mut core = opened(2);
+    let run = |up: bool| Action::Step { control: LabControl::D, direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false, run: true };
+    // W held: its first step, then the rest of the run, S among them.
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    for up in [true, true, false, true] {
+        ok(act(&mut core, 1, run(up)));
+    }
+    assert_eq!(frames(&mut core)[0].lab.d, 3);
+    let undo = |core: &mut Core| ok(command(core, Command::Undo { frame: FrameId::for_index(1) }));
+    undo(&mut core);
+    assert_eq!(frames(&mut core)[0].lab.d, 0, "the whole run undone");
+    ok(command(&mut core, Command::Redo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].lab.d, 3, "and redone");
+    // A run after another change is its own: undoing it leaves that change.
+    ok(act(&mut core, 1, step(LabControl::C, true)));
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(act(&mut core, 1, run(true)));
+    undo(&mut core);
+    assert_eq!((frames(&mut core)[0].lab.d, frames(&mut core)[0].lab.c), (3, 1));
 }
 
 #[test]

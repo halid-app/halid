@@ -128,7 +128,7 @@ fn move_folder(from: impl AsRef<Path>, to: impl AsRef<Path>) {
     }
 }
 
-const STEP_D: Action = Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: false };
+const STEP_D: Action = Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: false, run: false };
 
 fn states(s: &ScanSnapshot) -> Vec<FrameState> {
     s.frames.iter().map(|f| f.edit.state).collect()
