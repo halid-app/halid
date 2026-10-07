@@ -35,6 +35,9 @@ async function detailLoaded(width: number) {
     '[data-component="LightTable"] [data-component="Frame"] img:last-of-type',
   );
   Object.defineProperty(img!, 'naturalWidth', { value: width, configurable: true });
+  // In the output's shape, or the format's while the core doesn't know it.
+  const [w, h] = frame().layout?.outputSize ?? [3, 2];
+  Object.defineProperty(img!, 'naturalHeight', { value: Math.round((width * h) / w), configurable: true });
   fireEvent.load(img!);
   await settle();
 }
@@ -131,6 +134,24 @@ describe('zoom', () => {
       region.mockRestore();
     },
   );
+
+  it('a quarter turn keeps the frame’s shape until the turned picture is on show: never stretched', async () => {
+    await openEdit('Frame');
+    await detailLoaded(Math.round(output()[0] * 0.25));
+    const box = () => {
+      const el = document.querySelector<HTMLElement>('[data-component="ZoomedFrame"] > div')!;
+      return parseFloat(el.style.width) / parseFloat(el.style.height);
+    };
+    const landscape = box();
+    expect(landscape).toBeGreaterThan(1);
+    await press('BracketRight');
+    // The core says portrait now; the picture on show is still the landscape one.
+    expect(output()[0]).toBeLessThan(output()[1]);
+    expect(box()).toBeCloseTo(landscape, 3);
+    // The turned picture loads: portrait.
+    await detailLoaded(Math.round(output()[0] * 0.25));
+    expect(box()).toBeLessThan(1);
+  });
 
   it('a double click zooms to 100% where it is, and back to fit', async () => {
     await openEdit('Lab');
