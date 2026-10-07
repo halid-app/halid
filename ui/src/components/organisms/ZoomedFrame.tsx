@@ -12,7 +12,7 @@ import { shownOutput, tiles, tileScale, zoomText, zoomView, type Size, type Zoom
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
-import { useSettled } from '../../lib/settled';
+import { SETTLE_MS, useSettled } from '../../lib/settled';
 import { listenForTrackpad, type TrackpadCan } from '../../lib/trackpad';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
@@ -24,9 +24,6 @@ import { ZoomNavigator } from '../molecules/ZoomNavigator';
 import { GpuFrame } from './GpuFrame';
 
 const app = () => useApp.getState();
-
-/** How long a frame stays unchanged before tiles short of zoomed-in come back, in ms. */
-const SETTLE_MS = 150;
 
 /** A tile by where it lies at its scale: the same while the view pans. */
 const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}@${scale}`;
@@ -94,6 +91,12 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const detailWidth = drawn?.[0] ?? null;
   // Each tile's last image shown, which stays until its next one has loaded.
   const [tileShown, setTileShown] = useState<Readonly<Record<string, string>>>({});
+  // The last whole set of tiles shown, for the density it was made for: it stays until the next set has all come.
+  const [tileSet, setTileSet] = useState<{
+    id: string;
+    density: string;
+    tiles: { key: string; rect: Crop; src: string }[];
+  } | null>(null);
 
   const layout = frame.layout;
   // Zoomed in, the frame's size has to be known: it fits its format until the core knows it.
@@ -118,25 +121,34 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   // Tiles at the zoom once it settles: while a pinch goes on, those shown keep their scale, stretched with the view.
   const tileZoom = useSettled(view.zoom, SETTLE_MS);
   const scale = density ? tileScale(tileZoom, density) : null;
-  // Zoomed in past the preview, it would be far blurrier than the tiles: a
-  // tile stands in for its next one until that loads. Otherwise, fit
-  // included, the preview is what a correction updates at once (on the GPU,
-  // in a few ms), so a frame being stepped shows it, and tiles come back
-  // once it settles instead of queueing up per step.
+  // Zoomed in past the preview, tiles are asked for at each revision.
+  // Otherwise once the frame settles: stepping, they'd only queue up. On the
+  // GPU, the whole frame on screen (fit) is drawn from a sharp density, not
+  // tiles (GpuFrame).
   const past = zoom !== 'fit' && scale !== null && density !== null && tileZoom > density;
   const settledRev = useSettled(rev, SETTLE_MS);
-  const tiled = past || settledRev === rev ? scale : null;
+  const tiling = !(onGpu && !view.overflows);
+  const tiled = !tiling || !(past || settledRev === rev) ? null : scale;
   const tilePictures =
     tiled === null
       ? []
       : tiles(view.visible, output, tiled).map((rect) => {
           const key = tileKey(rect, tiled);
-          const p: Picture = backend().previews.region(frameRef, rev, rect, tiled, before);
-          const last = tileShown[key];
-          const standIn = past && last && last !== p.src;
-          return { key, rect, picture: standIn ? { ...p, placeholder: last } : p, done: last === p.src };
+          const picture: Picture = backend().previews.region(frameRef, rev, rect, tiled, before);
+          return { key, rect, picture, done: tileShown[key] === picture.src };
         });
   const done = tilePictures.filter((t) => t.done).length;
+  // A set shows only once it has all come, never tile by tile: until then
+  // the last whole set stays, for as long as the view is tiled at all.
+  const complete = tilePictures.length > 0 && done === tilePictures.length;
+  const setId = complete ? tilePictures.map((t) => `${t.key}=${t.picture.src}`).join(' ') : null;
+  if (setId !== null && tileSet?.id !== setId)
+    setTileSet({
+      id: setId,
+      density: frame.density,
+      tiles: tilePictures.map((t) => ({ key: t.key, rect: t.rect, src: t.picture.src })),
+    });
+  const standing = tiling && !complete && tileSet?.density === frame.density ? tileSet.tiles : [];
   const load = !past
     ? ''
     : done < tilePictures.length
@@ -197,6 +209,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             height={y.size}
             placeholder={tile}
             onShown={setDrawn}
+            sharp={!view.overflows}
           />
         ) : (
           <Frame
@@ -210,18 +223,33 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             }}
           />
         )}
+        {standing.map(({ key, rect, src }) => {
+          const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
+          const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
+          return (
+            <Frame
+              key={`shown:${key}`}
+              dataRole="full-res"
+              picture={{ src }}
+              width={tx.size}
+              height={ty.size}
+              className="absolute bg-transparent"
+              style={{ left: tx.at, top: ty.at, outline: 'none' }}
+            />
+          );
+        })}
         {tilePictures.map(({ key, rect, picture: p }) => {
           const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
           const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
           return (
             <Frame
               key={key}
-              dataRole="full-res"
+              dataRole={complete ? 'full-res' : 'full-res-loading'}
               picture={p}
               width={tx.size}
               height={ty.size}
               className="absolute bg-transparent"
-              style={{ left: tx.at, top: ty.at, outline: 'none' }}
+              style={{ left: tx.at, top: ty.at, outline: 'none', opacity: complete ? 1 : 0 }}
               onShown={(img) => setTileShown((s) => ({ ...s, [key]: img.getAttribute('src') ?? '' }))}
             />
           );

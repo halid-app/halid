@@ -387,6 +387,26 @@ impl Previews {
         Some(fc_core::gpu::encode_density(&prepared.density))
     }
 
+    /// GPU previews at fit (§9.4): a frame's stage 5 density, the whole of
+    /// its final view, at `scale` output pixels per full-resolution pixel,
+    /// from the full-resolution frame's level just above it: what the GPU
+    /// draws once the detail has fewer pixels than the screen shows. Like a
+    /// region, it waits behind every render a view is waiting on, on the
+    /// regions' threads; asked for at a density `digest` the frame has moved
+    /// on from, it's out of date and nothing is made.
+    pub fn sharp_density(&self, key: &FrameKey, digest: &str, scale: f32) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let current = || {
+            let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            (job.look.density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics) == digest).then_some(job)
+        };
+        current()?;
+        let _turn = s.region_turn.lock().unwrap();
+        s.wait_quiet();
+        let job = current()?;
+        s.region_pool.install(|| sharp_density(s, &job, scale)).ok()
+    }
+
     /// GPU previews: a frame's look, stages 6–8 baked and stages 9–10's
     /// transform to sRGB, in the renderer's format; a before's when asked.
     pub fn look(&self, key: &FrameKey, before: Option<BeforeShows>) -> Option<Vec<u8>> {
@@ -876,6 +896,20 @@ fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeSh
     let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
     let r = render_frame(&prepared, meta, &settings, job.frame.index);
     Ok(fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?)
+}
+
+/// The whole of a frame's final view at `scale`, stage 5, in the GPU's
+/// format: from the full-resolution frame's level just above it.
+fn sharp_density(s: &Shared, job: &Job, scale: f32) -> Result<Vec<u8>, RenderError> {
+    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let meta = &p.meta.frame;
+    let (settings, _) = conversion(s, job, &p.key, meta)?;
+    let full = full(s, &p.key, job)?;
+    let level = level_for(&full, scale);
+    let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
+    let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
+    let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
+    Ok(fc_core::gpu::encode_density(&prepared.density))
 }
 
 /// The frame decoded at full resolution, with its halvings: kept while it's
