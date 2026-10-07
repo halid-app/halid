@@ -43,7 +43,10 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
     };
     const invoke = w.__TAURI_INTERNALS__.invoke;
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const first = w.filmConverterGpu.readBack();
+    // None until the frame's detail density has come.
+    let first = w.filmConverterGpu.readBack();
+    for (const until = performance.now() + 10_000; !first && performance.now() < until; first = w.filmConverterGpu.readBack())
+      await sleep(20);
     if (!first) return 'nothing drawn on the GPU';
     const frame = first.draw.ref.frame;
     const act = (action: unknown) => invoke('dispatch', { command: { type: 'applyAction', frame, action } });
@@ -52,7 +55,11 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
       for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
     const until = performance.now() + 10_000;
     while (performance.now() < until) {
-      const r = w.filmConverterGpu.readBack()!;
+      const r = w.filmConverterGpu.readBack();
+      if (!r) {
+        await sleep(20);
+        continue;
+      }
       const headers = { 'fc-scan': r.draw.ref.scan, 'fc-variant': r.draw.ref.variant, 'fc-frame': r.draw.ref.frame, 'fc-rev': String(r.draw.rev) };
       try {
         return (await invoke('e2e_parity', r.pixels, { headers })) as [number, number];
@@ -170,44 +177,45 @@ describe('GPU previews', function () {
     expect(percentile(times, 95)).toBeLessThan(MAX_DRAW_MS);
   });
 
-  it('at fit, once the frame settles, draws it from a sharp density, and a correction draws from that at once (§9.4)', async () => {
+  it('at fit draws from a sharp density once the frame settles, the next frame’s fetched ahead, and a correction draws from it at once (§9.4)', async () => {
     await onGpu();
-    type Gpu = { densitySize(): [number, number]; drawnRev(): number };
+    type Gpu = { densitySize(): [number, number]; drawnRev(): number; sharpFrames(): string[] };
     const gpu = () =>
       browser.execute(() => {
         const g = (window as unknown as { filmConverterGpu: Gpu }).filmConverterGpu;
-        return { size: g.densitySize(), rev: g.drawnRev() };
+        const frame = document.querySelector('[data-component="GpuFrame"]')?.getAttribute('data-frame') ?? '';
+        return { size: g.densitySize(), rev: g.drawnRev(), sharp: g.sharpFrames(), frame };
       });
-    // The next frame's first draw: from its detail density.
-    const detail = await browser.execute(async () => {
+    // Settled: the frame on show from its sharp density, at the screen's size (the fixture's detail,
+    // 600 px across, is narrower than any window), then the next frame's, ahead of time.
+    await browser.waitUntil(async () => {
+      const g = await gpu();
+      return g.size[0] > 600 && g.sharp.length === 2;
+    }, { timeout: 20_000, timeoutMsg: `no sharp density, or none ahead: ${JSON.stringify(await gpu())}` });
+    const on = await gpu();
+    // Stepping on: the next frame is sharp from its first draw.
+    const first = await browser.execute(async () => {
       const g = (window as unknown as { filmConverterGpu: Gpu }).filmConverterGpu;
-      const drawn = new Promise((r) => document.addEventListener('fc-drawn', r, { once: true }));
+      const drawn = new Promise<string>((r) =>
+        document.addEventListener('fc-drawn', (e) => r((e as CustomEvent<{ ref: { frame: string } }>).detail.ref.frame), { once: true }),
+      );
       const target = document.activeElement ?? document.body;
       for (const type of ['keydown', 'keyup'])
         target.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
-      await drawn;
-      return g.densitySize();
+      return { frame: await drawn, size: g.densitySize() };
     });
-    // Settled: the whole frame from the full-resolution one, at the screen's
-    // size; the fixture's detail (600 px across) is narrower than any window.
-    await browser.waitUntil(async () => (await gpu()).size[0] > detail[0], {
-      timeout: 20_000,
-      timeoutMsg: `the sharp density never came (detail ${detail})`,
-    });
-    const sharp = await gpu();
+    expect(first.frame).not.toEqual(on.frame);
+    expect(on.sharp).toContain(first.frame);
+    expect(first.size[0]).toBeGreaterThan(600);
     // A correction only changes the look: drawn at once, from the same sharp density.
+    const before = await gpu();
     await press('KeyW');
-    await browser.waitUntil(async () => (await gpu()).rev > sharp.rev, {
-      timeoutMsg: 'the correction was never drawn',
-    });
-    expect((await gpu()).size).toEqual(sharp.size);
+    await browser.waitUntil(async () => (await gpu()).rev > before.rev, { timeoutMsg: 'the correction was never drawn' });
+    expect((await gpu()).size).toEqual(first.size);
     await press('KeyS');
     // Zoomed in, tiles; back at fit, none of them stays over the GPU's draw.
     await press('Ctrl+Equal', 'Ctrl+Equal', 'Ctrl+Equal', 'Ctrl+Equal');
-    await browser.waitUntil(() => browser.$('[data-role="full-res"]').isExisting(), {
-      timeout: 20_000,
-      timeoutMsg: 'no tiles zoomed in',
-    });
+    await browser.waitUntil(() => browser.$('[data-role="full-res"]').isExisting(), { timeout: 20_000, timeoutMsg: 'no tiles zoomed in' });
     await press('Ctrl+Digit0');
     await expect(browser.$('[data-role="full-res"]')).not.toBeExisting();
     await expect(browser.$('[data-role="full-res-loading"]')).not.toBeExisting();

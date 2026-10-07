@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use fc_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use fc_core::synth::SyntheticFilm;
-use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels};
-use fc_engine::previews::{Previews, Size, View};
+use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
+use fc_engine::previews::{FrameKey, Previews, Size, View};
 use fc_engine::{BeforeShows, ClipEnd, Crop};
 use fc_state::{AnalyseFrame, Fact, RenderFrame, Source};
 
@@ -399,23 +399,40 @@ fn a_region_renders_from_the_full_resolution_frame() {
 }
 
 #[test]
-fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_full_resolution_frame() {
-    let lab = lab(1);
-    let (base, roll) = analyse(&lab, &[false]);
+fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode_when_it_has_the_pixels() {
+    let lab = lab(2);
+    let (base, roll) = analyse(&lab, &[false, false]);
     let look = look(base, roll);
-    tile_with(&lab, look, 1, FrameEdit::default(), None);
-    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 1, 0), job(2, 1, 0)]);
+    rendered(&lab, 1);
+    let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
     let src = source(&lab);
     let digest = look.density_digest(&FrameEdit::default(), src.flat.as_deref(), &src.optics);
-    let size = |scale: f32| match fc_core::gpu::decode_density(&lab.previews.sharp_density(&key, &digest, scale).expect("a density")) {
-        Some(fc_core::DensityImage::Rgb(d)) => (d.width, d.height),
+    let rgb = |bytes: Vec<u8>| match fc_core::gpu::decode_density(&bytes) {
+        Some(fc_core::DensityImage::Rgb(d)) => d,
         other => panic!("{other:?}"),
     };
-    // The synthetic capture is 192 × 128, its frame the whole of it.
-    assert_eq!(size(1.0), (192, 128));
-    assert_eq!(size(0.5), (96, 64));
+    let sharp = |i: u32, scale: f32, ahead: bool| rgb(lab.previews.sharp_density(&key(i), &digest, scale, ahead).expect("a density"));
+    let detail = |i: u32| rgb(lab.previews.density(&key(i)).expect("the detail density"));
+    // How far apart two densities are: the superpixel decode is the detail
+    // proxy's, but for the proxy's rounding; the full-resolution one,
+    // demosaiced and halved, is further off.
+    let apart = |a: &RgbImage, b: &RgbImage| a.data.iter().zip(&b.data).flat_map(|(p, q)| (0..3).map(move |c| (p[c] - q[c]).abs())).fold(0.0f32, f32::max);
+    let size = |d: &RgbImage| (d.width, d.height);
+
+    // The synthetic captures are 192 × 128, each frame the whole of it.
+    let half = sharp(1, 0.5, false);
+    let full = sharp(1, 1.0, false);
+    // The next frame's, made ahead: its decode doesn't take the place of
+    // the frame on show's, which has the pixels for half as well.
+    let ahead = sharp(2, 0.5, true);
+    let halved = sharp(1, 0.5, false);
+    assert_eq!([size(&half), size(&full), size(&ahead), size(&halved)], [(96, 64), (192, 128), (96, 64), (96, 64)]);
+    assert!(apart(&half, &detail(1)) < 1e-3, "half: from the superpixels");
+    assert!(apart(&ahead, &detail(2)) < 1e-3, "ahead: from the next frame's superpixels");
+    assert!(apart(&halved, &detail(1)) > 2e-3, "halved: from the full-resolution frame, still kept");
     // At a density key the frame has moved on from: out of date, nothing.
-    assert!(lab.previews.sharp_density(&key, "an-older-key", 0.5).is_none());
+    assert!(lab.previews.sharp_density(&key(1), "an-older-key", 0.5, false).is_none());
 }
 
 #[test]

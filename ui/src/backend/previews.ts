@@ -71,8 +71,9 @@ export interface GpuSource {
   look(ref: FrameRef, rev: number, before: BeforeShows | null): Promise<ArrayBuffer>;
   /**
    * Fit's sharp density: the whole final view at `scale` output pixels per
-   * full-resolution pixel, from the full-resolution frame. Refused when
-   * `key` is out of date.
+   * full-resolution pixel, from the decoded RAW. Refused when `key` is out
+   * of date. `ahead`: the next frame's, which leaves the decoded frame on
+   * show where it is.
    */
-  sharp(ref: FrameRef, key: string, scale: number): Promise<ArrayBuffer>;
+  sharp(ref: FrameRef, key: string, scale: number, ahead: boolean): Promise<ArrayBuffer>;
 }
