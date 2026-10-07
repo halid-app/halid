@@ -14,6 +14,9 @@ export const ZOOMS = [1, 2, 4, 8] as const;
 
 export type Edge = 'left' | 'right' | 'up' | 'down';
 
+/** Four corners, TL, TR, BR, BL, normalised in their view. */
+export type Quad = [[number, number], [number, number], [number, number], [number, number]];
+
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** A rectangle kept inside the view and at least the smallest size. */

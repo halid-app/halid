@@ -16,13 +16,18 @@ export interface PixelKeys {
 export interface MockPixels {
   cast: LabCorrection;
   seed: number;
+  /** Shot at night: dark, as the handoff draws CineStill 22. */
+  night: boolean;
 }
+
+/** Night frames, by the pixels they're drawn from: CineStill 22, which detection is unsure of. */
+const NIGHT: Readonly<Record<string, readonly number[]>> = { cs: [22] };
 
 /** The prototype's frame generator: the same draws in the same order, so every cast agrees. */
 export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
   const r = rng(hash(key));
   const ri = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  return Array.from({ length: n }, () => {
+  return Array.from({ length: n }, (_, i) => {
     const cast: LabCorrection = {
       d: ri(-2, 2),
       c: bw ? 0 : ri(-3, 3),
@@ -31,7 +36,7 @@ export function mockPixels(key: string, n: number, bw: boolean): MockPixels[] {
       k: ri(-1, 1),
       s: 0,
     };
-    return { cast, seed: ri(1, 99999) };
+    return { cast, seed: ri(1, 99999), night: NIGHT[key]?.includes(i + 1) ?? false };
   });
 }
 
@@ -44,9 +49,9 @@ const effective = (cast: LabCorrection, lab: LabCorrection | null): LabCorrectio
   return e;
 };
 
-export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean) {
+export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean, night = false) {
   const e = effective(cast, lab);
-  let br = 1 - e.d * 0.035;
+  let br = (1 - e.d * 0.035) * (night ? 0.42 : 1);
   const ct = 1 + e.k * 0.07;
   const rf = 1 - 0.03 * e.c;
   const gf = 1 - 0.03 * e.m;
@@ -73,6 +78,7 @@ export function stats(
   lab: LabCorrection | null,
   bw: boolean,
   fineTune: FineTune = { black: [0, 0, 0], white: [0, 0, 0], linked: true },
+  night = false,
 ): RenderStats {
   const g = rng(seed * 7 + 3);
   const peaks = [0, 1, 2].map(() => ({ m: 20 + g() * 24, s: 4 + g() * 9, w: 0.4 + g() }));
@@ -82,7 +88,7 @@ export function stats(
   let lo = 0;
   let hi = 0;
   const data = channels.map((cv) => {
-    const shift = e.d * 1.6 + cv * 1.2;
+    const shift = e.d * 1.6 + cv * 1.2 + (night ? 15 : 0);
     const bins: number[] = [];
     let tot = 0;
     let a = 0;

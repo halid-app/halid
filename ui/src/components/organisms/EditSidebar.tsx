@@ -9,8 +9,9 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
+import { checkCrop } from '../../domain/states';
 import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, StateBadge } from '../atoms';
+import { Button, CheckCropNote, StateBadge } from '../atoms';
 import { ExposureReadout, Histogram, LevelsHistogram, RollNavigator, StepReadoutLarge } from '../molecules';
 import { DetailControls } from './DetailControls';
 import { stripInfo, useActiveHistogram } from './ReviewBar';
@@ -162,6 +163,7 @@ function SidebarFrame() {
         <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
         <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
         <StateBadge state={frame.edit.state} />
+        {checkCrop(frame.edit) && <CheckCropNote />}
         <div className="flex-1" />
         <span className="font-mono text-[10.5px] font-medium text-fg-muted">
           {stripInfo(states.length, per, active)}

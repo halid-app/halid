@@ -3,11 +3,18 @@
 // renderer reads them from the engine.
 import type { FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
+import { captureBackdrop, mockCapture } from '../../mock/capture';
 import { look, mockPixels, photoUrl, stats, type MockPixels } from '../../mock/preview';
 import type { MockDisk, ScanFolder } from './disk';
 
-/** The frame aspect of a format, from the core's catalog. */
-export type Aspects = (format: FormatInfo['format']) => number;
+/** A format as the core's catalog has it. */
+export type Formats = (format: FormatInfo['format']) => FormatInfo | undefined;
+
+/** Where the frame lies on the mock's capture of a roll of this format. */
+export const captureOf = (formats: Formats, format: FormatInfo['format']) => {
+  const info = formats(format);
+  return mockCapture(info?.aspect ?? 1.5, info?.sprockets ?? true);
+};
 
 /** A C-41 negative's orange mask, multiplied over the mock's inverted photo. */
 const NEGATIVE_TINT = 'rgb(232,150,92)';
@@ -30,7 +37,7 @@ interface Resolved {
   px: MockPixels;
 }
 
-export function mockRenderer(disk: MockDisk, aspects: Aspects) {
+export function mockRenderer(disk: MockDisk, formats: Formats) {
   const pixels = new MockPixelsCache();
 
   const resolve = (ref: FrameRef): Resolved | undefined => {
@@ -47,18 +54,31 @@ export function mockRenderer(disk: MockDisk, aspects: Aspects) {
   const picture = (ref: FrameRef, before: boolean, big: boolean): Picture => {
     const r = resolve(ref);
     if (!r) return { src: '' };
-    const aspect = aspects(r.folder.file.roll.format);
+    const aspect = formats(r.folder.file.roll.format)?.aspect ?? 1.5;
     return {
       src: photoUrl(r.folder.pixels.photo, ref.index, aspect, big),
-      ...look(r.px.cast, before ? null : r.edit.lab, r.bw),
+      ...look(r.px.cast, before ? null : r.edit.lab, r.bw, r.px.night),
     };
   };
 
   const previews: Previews = {
     frame: (ref, _rev, size, before, view = 'final') => {
       const p = picture(ref, before, size === 'detail');
-      // The mock's capture is its photo: as a negative, turned round and orange.
-      return view === 'negative' ? { src: p.src, filter: 'invert(1) contrast(0.8)', tint: NEGATIVE_TINT } : p;
+      const r = resolve(ref);
+      if (!r || (view !== 'negative' && view !== 'capture')) return p;
+      // The whole capture: the photo on its strip in the holder, as the
+      // negative (turned round, under the film's mask) or converted.
+      const negative = view === 'negative';
+      const roll = r.folder.file.roll;
+      const capture = captureOf(formats, roll.format);
+      const backdrop = captureBackdrop(capture, {
+        negative,
+        bw: r.bw,
+        stock: roll.stock?.name ?? '',
+        index: ref.index,
+      });
+      const film = negative ? { filter: 'invert(1) contrast(0.8)', tint: r.bw ? undefined : NEGATIVE_TINT } : p;
+      return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
     // The mock draws every look on the fly.
     thumb: (ref) => picture(ref, false, false),
@@ -76,7 +96,7 @@ export function mockRenderer(disk: MockDisk, aspects: Aspects) {
   const render = (folder: string, index: number, edit: FrameEdit, bw: boolean): RenderStats | undefined => {
     const f = disk.folder(folder);
     const px = f && pixels.get(f.pixels.pixels, f.file.scan.frames.length, bw)[index - 1];
-    return px && stats(px.seed, px.cast, edit.lab, bw, edit.fineTune);
+    return px && stats(px.seed, px.cast, edit.lab, bw, edit.fineTune, px.night);
   };
 
   return { previews, render };

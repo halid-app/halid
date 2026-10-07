@@ -115,6 +115,15 @@ pub enum Command {
     /// [`Fact::BaseSampled`]; the reply is the core's to that. Without
     /// `apply`, nothing changes: the reply says what the region lies on.
     SampleBase { frame: FrameId, region: Crop, apply: bool },
+    /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view as
+    /// `set_crop` would keep it, at the format's aspect inside the picture;
+    /// without one, the largest, which resetting gives. Nothing changes.
+    FitCrop {
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        crop: Option<Crop>,
+    },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
@@ -421,6 +430,8 @@ pub enum Reply {
     /// The base eyedropper, not applied: what the region lies on, and its
     /// base when there is film. Only the rebate can be used.
     BaseProbed { on: Surface, base: Option<[f32; 3]> },
+    /// A crop in the frame view, as the frame would keep it.
+    Crop { crop: Crop },
     VariantCreated { variant: VariantId },
     /// A library undo or redo restored or deleted this variant again.
     VariantRestored { scan: ScanId, variant: VariantId },

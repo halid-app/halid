@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { backend, CommandFailure } from '../../backend';
 import type { FlatWarning, FolderListing } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
@@ -280,9 +280,59 @@ export function SetupStep({ imp }: { imp: ImportState }) {
   );
 }
 
+/** A frame's number, from its ID ("f022" is frame 22). */
+const frameNumber = (id: string) => Number(id.slice(1));
+
+/** "1 to check · frame 22 has no clear edge" (FR-GEO-01). */
+function checkText(check: readonly string[]) {
+  if (!check.length) return '';
+  const n = check.map(frameNumber).sort((a, b) => a - b);
+  const which = n.length === 1 ? `frame ${n[0]} has` : `frames ${n.join(', ')} have`;
+  return `${n.length} to check · ${which} no clear edge`;
+}
+
+/** The import's stages (the handoff's `ImportStages`): reading, detecting and rendering. */
+function ImportStages({
+  read,
+  detected,
+  rendered,
+  total,
+  check,
+}: Record<'read' | 'detected' | 'rendered' | 'total', number> & { check: readonly string[] }) {
+  const stages: [string, number, string][] = [
+    ['Reading RAW files', read, ''],
+    ['Detecting frames', detected, checkText(check)],
+    ['Rendering previews', rendered, ''],
+  ];
+  return (
+    <div
+      data-component="ImportStages"
+      className="grid grid-cols-[170px_minmax(0,1fr)_56px] items-center gap-x-3.5 gap-y-2 text-[12.5px]"
+    >
+      {stages.map(([label, n, note]) => (
+        <Fragment key={label}>
+          <span className={n >= total ? 'text-fg-secondary' : 'text-fg'}>{label}</span>
+          <div className="flex min-w-0 flex-col gap-[3px]">
+            <div className="relative h-0.5 bg-line-card">
+              <div
+                className="absolute inset-y-0 left-0 bg-fg-secondary"
+                style={{ width: `${total ? (n / total) * 100 : 0}%` }}
+              />
+            </div>
+            {note && <span className="text-[11.5px] text-fg">{note}</span>}
+          </div>
+          <span className="text-right font-mono text-small text-fg-secondary tabular-nums">
+            {n}/{total}
+          </span>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 export function ProgressStep({ imp }: { imp: ImportState }) {
   const imports = useData((d) => d.imports);
-  const { done, total, failed, finished } = importProgress(imp, imports);
+  const { done, total, detected, rendered, check, failed, finished } = importProgress(imp, imports);
   const imported = imp.imported;
   const summary = useData((d) =>
     imported ? d.rolls[imported.roll]?.scans.find((s) => s.id === imported.scan)?.summary : undefined,
@@ -298,6 +348,7 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
         </span>
       </div>
       <ProgressBar value={total ? done / total : 0} fill="bg-fg" />
+      <ImportStages read={done} detected={detected} rendered={rendered} total={total} check={check} />
       {/* The camera's previews at once; the converted frames once the roll is analysed (FR-IMP-03, -04). */}
       <div className="grid grid-cols-6 gap-1.5 bg-film-base p-2">
         {Array.from({ length: total }, (_, i) => {
