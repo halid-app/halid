@@ -565,6 +565,8 @@ flowchart LR
    - Steps are stored in this convention. The sign-inversion settings (FR-LAB-05) don't enter the render: they flip what a key does to `d` and/or to `c, m, y`, and how those steps read.
    - The step sizes do enter it: they are the user's preferences, and new ones render every frame again.
 7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The steps are applied before normalization but excluded from the statistics, so auto levels never undo the operator.
+   - **The levels in use** are the frame's own when locked; else its auto levels, from its statistics inside its crop, when the variant takes them from each frame; else the roll's (FR-LVL-02, -03).
+   - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. Locking takes the levels in use without it, so it never counts twice.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
 
    ```
@@ -707,7 +709,11 @@ film-converter/
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
 - **A correction keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on that frame only: at tile size first, then at detail size for Edit. Targets: under 50 ms for the tile (NFR-PERF-01), under 100 ms for the detail (NFR-PERF-02).
 - **Coalescing:** each frame has a render revision number. A frame has at most one render waiting; a newer revision replaces it, so holding a key never builds a backlog. An analysis goes ahead of the renders.
-- **Statistics:** each tile render reports, from every second pixel of its encoded output: a histogram per channel in 64 bins, the share of pixels clipped at black and at white (a channel at 0 or 1), and the mean luminance relative to middle grey, in EV. They drive the clipping warnings and the histogram.
+- **Statistics:** each tile render reports, from every second pixel of its encoded output: a histogram per channel in 64 bins, the share of pixels clipped at black and at white (a channel at 0 or 1), and the mean luminance relative to middle grey, in EV. They drive the clipping warnings and the histogram. It also reports the levels in use (without the fine-tune), which locking a frame's levels takes.
+- **Samplers** (§9.3), on the frame's own pixels:
+  - Pick neutral takes the region of the final view at detail size, as stage 5's density (before the Lab steps) through the frame's levels: each channel's mean `N`, and its levels span.
+  - The base eyedropper takes the region of the capture on the detail proxy (stage 2), and says what it lies on from frame detection's classes: the holder, light (a sprocket hole), or film, which is the picture inside the frame's corners and the rebate outside them. Its base is the region's most common film density, as a rebate's is.
+- **Re-analysis:** a change to a frame's geometry (its corners, perspective, straighten, crop) analyses its variant again: its statistics anew, the other frames' from the cache (statistics are kept by the geometry they were taken with, and a base sampled outside placed corners by the corners), then the roll's levels, and renders of the frames whose levels changed.
 - **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space.
 
   ```
