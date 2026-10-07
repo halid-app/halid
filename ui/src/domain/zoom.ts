@@ -35,6 +35,20 @@ export function stepZoom(zoom: Zoom, fit: number, inwards: boolean): Zoom {
   return next === undefined || next <= fit ? 'fit' : next;
 }
 
+/**
+ * The output as the picture on show (`drawn`, its pixels) has it. A new
+ * shape (a quarter turn, the crop's orientation) waits for its picture:
+ * until then the frame keeps the shape of the one on show, at the same long
+ * edge, so it's never stretched into the new one.
+ */
+export function shownOutput(latest: Size, drawn: readonly [number, number] | null): Size {
+  if (!drawn || drawn[0] <= 0 || drawn[1] <= 0) return latest;
+  const shape = drawn[0] / drawn[1];
+  if (Math.abs(shape / (latest.w / latest.h) - 1) < 0.02) return latest;
+  const long = Math.max(latest.w, latest.h);
+  return shape >= 1 ? { w: long, h: long / shape } : { w: long * shape, h: long };
+}
+
 /** The largest zoom. */
 export const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
 
