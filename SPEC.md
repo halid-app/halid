@@ -840,7 +840,7 @@ The image pipeline doesn't change: stages 1–10, levels, the lookup tables, the
 
 ## 10. UI outline
 
-These wireframes show structure only. The design itself is being done in Claude Design, from the brief in `docs/design/claude-design-prompt.md`. **Once approved, the Claude Design output in `docs/design/` supersedes these wireframes.**
+These wireframes show structure only. The design itself is being done in Claude Design, from the brief in `docs/design/claude-design-prompt.md`. M2's screens (the Edit tabs, crop mode, frame corners, sampling, zoom, the setup library, relinking and preferences) are briefed in `docs/design/claude-design-prompt-m2.md`. **Once approved, the Claude Design output in `docs/design/` supersedes these wireframes.**
 
 ### Visual direction
 
