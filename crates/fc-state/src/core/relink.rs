@@ -58,6 +58,11 @@ impl Core {
         self.offline.contains(scan)
     }
 
+    /// The scan open in Review and Edit.
+    pub fn open_scan(&self) -> Option<&ScanId> {
+        self.open.as_ref().map(|(scan, _)| scan)
+    }
+
     /// Whether the core has a scan's files loaded.
     pub fn is_loaded(&self, scan: &ScanId) -> bool {
         self.docs.contains_key(scan)
