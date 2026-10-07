@@ -1,9 +1,9 @@
 // Crop mode's box as the user moves it (SPEC §10.2): its edges and corners
 // dragged, keeping its shape in pixels. What the frame keeps of it (the
 // format's aspect, inside the picture) is the backend's `fit_crop`; these
-// only say where the hand put it. Boxes are normalised in the frame view,
-// whose size in pixels is `size`.
-import type { Crop } from '../backend/contract.gen';
+// only say where the hand put it, and what it held on to. Boxes are
+// normalised in the frame view, whose size in pixels is `size`.
+import type { Crop, CropHold } from '../backend/contract.gen';
 import type { Edge } from './region';
 
 export type Corner = 'tl' | 'tr' | 'br' | 'bl';
@@ -32,23 +32,48 @@ export function pushEdge(c: Crop, edge: Edge, by: number, size: readonly [number
   }
 }
 
+/** A moved box keeps its size: at the picture's edge it stops and slides. */
+export const MOVED: CropHold = { type: 'size' };
+
+/** The picture changed under the box (straightened, turned): it shrinks about its centre as little as it takes. */
+export const REFITTED: CropHold = { type: 'centre' };
+
+/** An edge pushed or pulled holds the opposite side on its line: the box grows from it, sliding along it if it must. */
+export function edgeHold(c: Crop, edge: Edge): CropHold {
+  const opposite: Record<Edge, CropHold> = {
+    right: { type: 'side', side: 'left', at: c.x },
+    left: { type: 'side', side: 'right', at: c.x + c.w },
+    down: { type: 'side', side: 'top', at: c.y },
+    up: { type: 'side', side: 'bottom', at: c.y + c.h },
+  };
+  return opposite[edge];
+}
+
 /** The corner opposite this one: where a corner's drag holds the box. */
 export const anchorOf = (c: Crop, corner: Corner): [number, number] => [
   corner === 'tl' || corner === 'bl' ? c.x + c.w : c.x,
   corner === 'tl' || corner === 'tr' ? c.y + c.h : c.y,
 ];
 
-/** A box from a corner held still to the pointer, at this aspect in pixels. */
-export function fromCorner(
-  anchor: [number, number],
+/**
+ * `corner` dragged to the pointer, the opposite one held, at this aspect in
+ * pixels. The box stays on its side of the held corner, down to its
+ * smallest, rather than flipping over it: a held corner on the picture's
+ * edge has no room on the other side.
+ */
+export function dragCorner(
+  c: Crop,
+  corner: Corner,
   p: [number, number],
   aspect: number,
   size: readonly [number, number],
 ): Crop {
-  const [dx, dy] = [p[0] - anchor[0], p[1] - anchor[1]];
-  const wPx = Math.max(Math.abs(dx) * size[0], Math.abs(dy) * size[1] * aspect, MIN * size[0]);
+  const anchor = anchorOf(c, corner);
+  const [sx, sy] = [corner === 'tr' || corner === 'br' ? 1 : -1, corner === 'bl' || corner === 'br' ? 1 : -1];
+  const [dx, dy] = [Math.max(0, (p[0] - anchor[0]) * sx), Math.max(0, (p[1] - anchor[1]) * sy)];
+  const wPx = Math.max(dx * size[0], dy * size[1] * aspect, MIN * size[0]);
   const [w, h] = [wPx / size[0], wPx / aspect / size[1]];
-  return { x: dx < 0 ? anchor[0] - w : anchor[0], y: dy < 0 ? anchor[1] - h : anchor[1], w, h };
+  return { x: sx < 0 ? anchor[0] - w : anchor[0], y: sy < 0 ? anchor[1] - h : anchor[1], w, h };
 }
 
 /** Ratios a crop is named by. */
