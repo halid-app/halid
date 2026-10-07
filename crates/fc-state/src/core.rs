@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Context};
 use crate::contract::*;
-use crate::controls::{self, Control, PasteGroup, Scope};
+use crate::controls::{self, Control, Op, PasteGroup, Scope};
 use crate::history::{History, Step};
 use crate::preview;
 use crate::names;
@@ -226,7 +226,9 @@ impl Core {
             | Command::RenameVariant { scan, .. }
             | Command::DeleteVariant { scan, .. }
             | Command::SetScanSetup { scan, .. }
-            | Command::RelinkFlat { scan, .. } => scan,
+            | Command::RelinkFlat { scan, .. }
+            | Command::GetVariant { scan, .. }
+            | Command::VariantControl { scan, .. } => scan,
             _ => return Vec::new(),
         };
         if self.docs.contains_key(scan) {
@@ -319,6 +321,8 @@ impl Core {
                 self.snapshot(tx);
                 Ok(Reply::Done)
             }
+            Command::GetVariant { scan, variant } => self.variant_view(&scan, &variant).map(|variant| Reply::Variant { variant }),
+            Command::VariantControl { scan, variant, control, op } => self.variant_control(&scan, &variant, control, &op, tx),
             Command::CreateSetup { name } => self.create_setup(&name, tx),
             Command::UpdateSetup { setup, patch } => self.update_setup(&setup, patch, tx),
             Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
@@ -667,14 +671,22 @@ impl Core {
 
     fn create_variant(&mut self, scan: &ScanId, from: VariantSource, name: Option<String>, tx: &mut Tx) -> Result<Reply> {
         let docs = self.docs(scan)?;
-        let name = match name.map(|n| n.trim().to_owned()) {
-            Some(n) if n.is_empty() => return Err(CommandError::EmptyName),
-            Some(n) => n,
-            None => format!("variant {}", docs.variants.len() + 1),
-        };
         let template = match &from {
             VariantSource::Duplicate { variant } => docs.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?,
             VariantSource::Auto => docs.variants.first().expect("a loaded scan has a variant"),
+        };
+        // Unnamed: "variant 3" from auto, "warm copy" (then "warm copy 2") for a duplicate.
+        let taken_name = |n: &str| docs.variants.iter().any(|v| v.meta.name == n);
+        let name = match name.map(|n| n.trim().to_owned()) {
+            Some(n) if n.is_empty() => return Err(CommandError::EmptyName),
+            Some(n) => n,
+            None => match &from {
+                VariantSource::Auto => format!("variant {}", docs.variants.len() + 1),
+                VariantSource::Duplicate { .. } => {
+                    let base = format!("{} copy", template.meta.name);
+                    (1..).map(|k| if k == 1 { base.clone() } else { format!("{base} {k}") }).find(|n| !taken_name(n)).expect("unbounded")
+                }
+            },
         };
         let template = template.clone();
         let taken: BTreeSet<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
@@ -871,6 +883,28 @@ impl Core {
         let source = (frame.clone(), frames[at].clone());
         let n = self.change_frames(&scan, &variant, changes, if drag { Record::Drag(source) } else { Record::From(source) }, tx);
         Ok(Reply::Changed { frames: n })
+    }
+
+    /// A variant of a loaded scan, as the UI shows it.
+    fn variant_view(&self, scan: &ScanId, variant: &VariantId) -> Result<VariantView> {
+        let docs = self.docs(scan)?;
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        Ok(VariantView::of(scan, v))
+    }
+
+    /// A variant's own setting from the roll page (FR-LIB-13): the open
+    /// variant's or another's, one change to undo as Edit's are.
+    fn variant_control(&mut self, scan: &ScanId, variant: &VariantId, control: Control, op: &Op, tx: &mut Tx) -> Result<Reply> {
+        if control.spec().scope != Scope::Variant {
+            return Err(CommandError::WrongScope { control, scope: control.spec().scope });
+        }
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        let v = self.docs(scan)?.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        let look = controls::apply_variant(control, op, &v.look())?;
+        self.change_variant(scan, variant, look, false, tx);
+        self.variant_view(scan, variant).map(|variant| Reply::Variant { variant })
     }
 
     /// A variant's own settings changed by hand (its controls, the base

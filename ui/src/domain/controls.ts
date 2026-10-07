@@ -36,6 +36,10 @@ export interface ControlText {
   choices?: ByValue;
   /** A toggle's words when on and off, where On/Off won't do. */
   toggle?: { on: string; off: string };
+  /** A line under the control on what its value does, by value. */
+  notes?: ByValue;
+  /** Choices shown but not offered, the registry not having them, and why: E-6. */
+  unavailable?: Readonly<Record<string, { label: string; why: string }>>;
 }
 
 const POINT = { place: 'levels' } as const;
@@ -44,11 +48,22 @@ const CLIP_TIP = (end: string, to: string) =>
   `How much of the ${end} detail may turn pure ${to}, on every frame. Higher is punchier.`;
 
 export const CONTROLS = {
-  process: { label: 'Process', place: 'conversion', choices: { c41: 'C-41', bw: 'B&W' } },
+  process: {
+    label: 'Process',
+    place: 'conversion',
+    choices: { c41: 'C-41', bw: 'B&W' },
+    unavailable: { e6: { label: 'E-6 · not supported yet', why: 'E-6 slide film is not supported yet' } },
+  },
   bwSource: {
     label: 'B&W made from',
     place: 'conversion',
     choices: { luminance: 'Luminance', r: 'Red', g: 'Green', b: 'Blue' },
+    notes: {
+      luminance: 'All three camera channels, weighted like the eye — the most natural grey.',
+      r: 'Only the red channel — often hides stains, dye residue and blue-sensitive scratches.',
+      g: 'Only the green channel — usually the sharpest, least noisy channel.',
+      b: 'Only the blue channel — shows the most grain; rarely useful.',
+    },
   },
   baseMode: {
     label: 'Film base',
@@ -178,6 +193,10 @@ const text = (control: Control): ControlText => CONTROLS[control];
 /** A choice's words; every choice in the catalog has some (checked in the tests). */
 export const choiceLabel = (control: Control, choice: string): string | undefined => text(control).choices?.[choice];
 
+/** The line under a control on what its value does, if it has one. */
+export const noteOf = (control: Control, value: ControlValue | undefined): string | undefined =>
+  value === undefined ? undefined : text(control).notes?.[String(value)];
+
 /** A toggle's words: "Linked", or "On". */
 export const toggleLabel = (control: Control, on: boolean) =>
   text(control).toggle?.[on ? 'on' : 'off'] ?? (on ? 'On' : 'Off');
@@ -234,11 +253,16 @@ export function valueText(control: Control, kind: ControlKind, value: ControlVal
 export interface ControlOption {
   value: ControlValue;
   label: string;
+  /** Shown but not offered: why not. */
+  why?: string;
 }
 
 /** A choice's or toggle's options, as a segmented control lists them: a toggle's default first. */
 export function optionsOf(control: Control, kind: ControlKind): ControlOption[] {
-  if (kind.type === 'choice') return kind.choices.map((c) => ({ value: c, label: choiceLabel(control, c) ?? c }));
+  if (kind.type === 'choice') {
+    const unavailable = Object.entries(text(control).unavailable ?? {}).map(([value, u]) => ({ value, ...u }));
+    return [...kind.choices.map((c) => ({ value: c, label: choiceLabel(control, c) ?? c })), ...unavailable];
+  }
   if (kind.type === 'toggle')
     return [kind.default, !kind.default].map((on) => ({ value: on, label: toggleLabel(control, on) }));
   return [];

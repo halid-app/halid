@@ -103,6 +103,7 @@ class FrameRenderer {
     this.present(display, density);
     this.drawn = d;
     this.drawnWidth = density.width;
+    this.canvas.dataset.frame = d.ref.frame;
     this.canvas.dataset.rev = String(d.rev);
     this.canvas.dispatchEvent(new CustomEvent('fc-drawn', { detail: d }));
     return true;

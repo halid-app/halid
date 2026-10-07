@@ -2,11 +2,12 @@
 // read once for the keys (commands/controls.ts), from the same functions.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { ControlSpec } from '../backend/contract.gen';
+import type { Control, ControlSpec, Op, Pick as VariantRef, VariantView } from '../backend/contract.gen';
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
 import { specsByControl, type ControlModel, type Specs } from './model';
+import { conversionRows, offlineConversionRows } from './conversion';
 import { preferenceRows, type PreferenceActions } from './preferences';
 import { controlsIn, type Row } from './rows';
 import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from './sidebar';
@@ -87,7 +88,34 @@ export function usePreferenceRows(): Row[] {
   );
 }
 
-/** The rows on show now: the Preferences sheet's when it's open, else Edit's tab's. */
+const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);
+
+/** The roll page's Conversion section: the selected variant's own settings. */
+function rollRows(
+  sel: VariantRef | null,
+  view: VariantView | null,
+  controls: readonly ControlSpec[],
+  d: Pick<DataState, 'rolls' | 'offline'>,
+): Row[] {
+  if (!sel) return [];
+  const entry = Object.values(d.rolls)
+    .flatMap((r) => r.scans)
+    .find((e) => e.id === sel.scan);
+  const frames = entry?.summary?.frames.length ?? 0;
+  if (d.offline[sel.scan]) return offlineConversionRows(frames);
+  return view ? conversionRows(specsOf(controls), view, frames, rollControl) : [];
+}
+
+export function useConversionRows(): Row[] {
+  const sel = useApp((s) => s.rowSel);
+  const view = useApp((s) => s.rollVariant);
+  const controls = useData((d) => d.catalog.controls);
+  const rolls = useData((d) => d.rolls);
+  const offline = useData((d) => d.offline);
+  return useMemo(() => rollRows(sel, view, controls, { rolls, offline }), [sel, view, controls, rolls, offline]);
+}
+
+/** The rows on show now: the Preferences sheet's when it's open, the roll page's, or Edit's tab's. */
 export function liveRows(): Row[] {
   const s = app();
   const d = useData.getState();
@@ -95,6 +123,7 @@ export function liveRows(): Row[] {
     return d.preferences
       ? preferenceRows(specsOf(d.catalog.controls), d.preferenceValues, d.preview, PREFERENCE_ACTIONS)
       : [];
+  if (s.screen === 'roll') return rollRows(s.rowSel, s.rollVariant, d.catalog.controls, d);
   if (s.screen !== 'detail') return [];
   const input = inputOf(viewPart(s), dataPart(d, s.active));
   return input ? sidebarRows(s.detailTab, input, ACTIONS) : [];

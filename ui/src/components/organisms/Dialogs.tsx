@@ -140,6 +140,55 @@ export function DeleteVariantDialog() {
   );
 }
 
+/** Remove a scan (⇧⌫ on the roll page): nothing on disk is deleted; a roll's only scan goes with the roll. */
+export function RemoveScanDialog() {
+  const open = useApp((s) => s.overlay === 'removeScan');
+  const roll = useCurRoll();
+  const scans = useScans(roll);
+  const sel = useApp((s) => s.rowSel);
+  const scan = scans.find((sc) => sc.id === sel?.scan);
+  const close = () => runCommand('dialog.close');
+  // The pick moves as the core moves it: to the first variant of the
+  // library's first other scan that has one.
+  const holdsPick = !!scan && roll?.pick?.scan === scan.id;
+  const next = roll?.scans.find((e) => e.id !== scan?.id && e.summary?.variants.length);
+  const other = scans.find((sc) => sc.id === next?.id);
+  return (
+    <DialogShell
+      open={open && !!scan}
+      onClose={close}
+      title={`Remove ${scan?.name} from the library`}
+      focusId={IDS.dialogPrimary.removeScan}
+      className={`w-[480px] ${confirmPanel}`}
+    >
+      <span className="text-[16px] font-semibold">Remove {scan?.name} from the library?</span>
+      <span className="leading-[1.55] text-pretty text-fg-secondary">
+        Nothing is deleted. The scan's RAW files, its variants' settings and any exports stay on disk. The roll's other
+        scans are not touched. Add the folder again as a new scan to bring it back.
+      </span>
+      {holdsPick && other?.variants[0] && (
+        <span className="text-[12.5px] text-fg">
+          It holds the pick — {other.name} · {other.variants[0].name} becomes the pick.
+        </span>
+      )}
+      <DialogActions className="pt-1.5">
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+          Cancel {keyLabel('dialog.close')}
+        </Button>
+        <Button
+          id={IDS.dialogPrimary.removeScan}
+          variant="confirm"
+          size="lg"
+          className="text-[13.33px] focus:outline focus:outline-offset-2 focus:outline-accent"
+          onClick={() => runCommand('removeScan.confirm')}
+        >
+          Remove from library {keyLabel('removeScan.confirm')}
+        </Button>
+      </DialogActions>
+    </DialogShell>
+  );
+}
+
 /** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02). */
 export function ConfirmSetupDialog() {
   const open = useApp((s) => s.overlay === 'confirmSetup');

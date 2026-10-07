@@ -7,6 +7,7 @@ const TONES = {
   fg: 'text-fg',
   soft: 'text-fg-soft',
   secondary: 'text-fg-secondary',
+  tertiary: 'text-fg-tertiary',
 } as const satisfies Record<NoteTone, string>;
 
 function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWidth: number }) {

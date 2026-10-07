@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { RollEntry, RollPatch } from '../../backend/contract.gen';
 import { showDay } from '../../domain/dates';
 import { formatOptions } from '../../domain/formats';
 import { useDraft } from '../../hooks/useDraft';
+import { useConversionRows } from '../../controls/live';
 import { isSingleDay, useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, Segmented, SectionLabel, TextArea, TextField } from '../atoms';
 import { DateRangeField, StockPicker } from '../molecules';
+import { DetailControls } from './DetailControls';
 
 const RANGE_OPTIONS = [
   { value: 'single', label: 'Single day' },
@@ -25,7 +27,26 @@ export const FormGrid = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5">{children}</div>
 );
 
-const { setRoll, setFormat, setFormFocus, setOverlay, setShotMode, setDates } = useApp.getState();
+const { setRoll, setFormat, setFormFocus, setOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
+
+/**
+ * The selected variant's conversion settings (FR-LIB-13): its process, the
+ * B&W source and where its auto levels come from, read again whenever the
+ * selection changes.
+ */
+function RollConversion() {
+  const sel = useApp((s) => s.rowSel);
+  const offline = useData((d) => !!sel && !!d.offline[sel.scan]);
+  const rows = useConversionRows();
+  // Again once an offline scan is back.
+  useEffect(() => void loadRollVariant(), [sel?.scan, sel?.variant, offline]);
+  if (!rows.length) return null;
+  return (
+    <div data-component="RollConversion" className="flex flex-col border-t border-line-subtle pt-2.5">
+      <DetailControls rows={rows} className="pt-[3px] pr-1 pb-1 pl-[3px]" />
+    </div>
+  );
+}
 
 /** Roll metadata (FR-LIB-03…06): edits apply immediately, there is no save. */
 export function RollMetadataForm({ roll }: { roll: RollEntry }) {
@@ -107,6 +128,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         <FormLabel top>Notes</FormLabel>
         <TextArea rows={3} {...notes} />
       </FormGrid>
+      <RollConversion />
       <div className="flex items-center gap-3 pt-1.5">
         <Button variant="quiet" size="md" className="text-small" onClick={() => setOverlay('remove')}>
           Remove from library…

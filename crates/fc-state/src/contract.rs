@@ -92,6 +92,12 @@ pub enum Command {
     RelinkFlat { scan: ScanId, flat: PathBuf },
     /// A new variant: a duplicate of another, or from auto (FR-VER-02).
     CreateVariant { scan: ScanId, from: VariantSource, name: Option<String> },
+    /// A variant's own settings, open or not: what the roll page's
+    /// Conversion section shows (FR-LIB-13). The reply is [`Reply::Variant`].
+    GetVariant { scan: ScanId, variant: VariantId },
+    /// Change a variant's own setting from the roll page; the reply is the
+    /// variant as it is then.
+    VariantControl { scan: ScanId, variant: VariantId, control: Control, op: Op },
     RenameVariant { scan: ScanId, variant: VariantId, name: String },
     /// Delete a variant (not a scan's last one). Undone by [`Command::LibraryUndo`].
     DeleteVariant { scan: ScanId, variant: VariantId },
@@ -578,6 +584,8 @@ pub enum Reply {
     GpuFixtures { c41: GpuPatch, bw: GpuPatch },
     /// A new scan setup.
     Setup { setup: ScanSetup },
+    /// A variant's own settings.
+    Variant { variant: VariantView },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).

@@ -179,6 +179,17 @@ export function shortcutSheet(): SheetGroup[] {
         row(['mode.cancel'], 'Cancel'),
       ],
     },
+    {
+      title: 'ROLL PAGE',
+      rows: [
+        row(['roll.newVariantFromAuto'], 'New variant from auto'),
+        row(['roll.newVariant'], 'Duplicate the variant'),
+        primary('roll.rename', `Rename the variant (also ${alternates('roll.rename')})`),
+        row(['roll.changeSetup'], 'Change the scan’s setup'),
+        row(['roll.removeScan'], 'Remove the scan from the library'),
+        row(['roll.deleteVariant'], 'Delete the variant'),
+      ],
+    },
   ];
 }
 

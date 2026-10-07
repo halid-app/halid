@@ -21,6 +21,8 @@ export const IDS = {
   /** The setup library's list, and the selected setup's name field. */
   setupList: 'setup-list',
   setupName: 'setup-name',
+  /** The roll page's inline rename. */
+  renameInput: 'rename-input',
   dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
   dialogPrimary: {
     delVar: 'dlg-delvar',
@@ -29,5 +31,6 @@ export const IDS = {
     keys: 'dlg-keys',
     prefs: 'dlg-prefs',
     confirmSetup: 'dlg-setup-ok',
+    removeScan: 'dlg-rmscan',
   },
 } as const;

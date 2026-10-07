@@ -2,11 +2,11 @@
 // killed before it can save that one, then relaunched: it comes back to the
 // last autosave.
 import { browser, expect } from '@wdio/globals';
-import { brief, crash, importRoll, press, relaunch, savedVariant, toLibrary, waitForSave } from './app';
+import { brief, crash, importRoll, press, relaunch, savedVariant, shownInEdit, toLibrary, waitForSave } from './app';
 
 describe('the persistence test', () => {
   it('comes back to the last autosave after a crash', async () => {
-    const folder = await importRoll('Persistence', '2026-09-02');
+    const { folder } = await importRoll('Persistence', '2026-09-02');
     // Open scanning, and wait for it: Z only switches to Edit once Review is up.
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
@@ -27,12 +27,8 @@ describe('the persistence test', () => {
     // Frame 2 at D+2, without the C+1, and the app opens it where the cursor was.
     expect(brief(savedVariant(folder)!.frames.f002)).toEqual({ state: 'corrected', d: 2, c: 0, m: 0, y: 0, k: 0, s: 0 });
     await press('KeyZ');
-    await browser.waitUntil(async () =>
-      (
-        await browser.execute(() =>
-          [...document.querySelectorAll<HTMLImageElement>('[data-component="LightTable"] img')].map((im) => im.src),
-        )
-      ).some((src) => src.includes('/f002?')),
-    );
+    await browser.waitUntil(async () => (await shownInEdit()).includes('f002'), {
+      timeoutMsg: 'Edit never showed frame 2',
+    });
   });
 });
