@@ -58,7 +58,7 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
 - `--film c41|bw`: film type.
 - `--flat FILE`: flat-field frame. Recommended but optional; without it
   the tool prints a notice and masks edge falloff in the level statistics.
-- `--steps FRAME:k=v,...`: Lab steps. Keys are `d`, `c`, `m`, `y` and `k`,
+- `--steps FRAME:k=v,...`: Lab steps. Keys are `d`, `c`, `m`, `y`, `k` and `s`,
   and the values are absolute step counts. Frames are named `f012`, `12`,
   a file name, or `*` for all. Repeat the flag or separate frames with `;`.
   Signs follow print density: `+d` darker, `+c` more cyan.

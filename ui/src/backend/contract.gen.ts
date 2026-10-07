@@ -355,12 +355,16 @@ stepColor: number,
 /**
  * Print-curve slope factor per K step (default ×1.05).
  */
-stepContrast: number, };
+stepContrast: number, 
+/**
+ * Saturation per S step, `s_S` (default 0.025, so −40 is greyscale).
+ */
+stepSaturation: number, };
 
 /**
- * One of the five Lab-mode controls.
+ * One of the six Lab-mode controls.
  */
-export type LabControl = "d" | "c" | "m" | "y" | "k";
+export type LabControl = "d" | "c" | "m" | "y" | "k" | "s";
 
 /**
  * Integer step offsets from the auto result. Step 0 means "as

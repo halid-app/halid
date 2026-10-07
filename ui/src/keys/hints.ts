@@ -11,7 +11,7 @@ export type HintSpec = {
   /** Run when the hint is clicked. */
   run?: CommandRef;
 } & (
-  | { keys: readonly CommandRef[]; range?: boolean; family?: Family }
+  | { keys: readonly CommandRef[]; range?: boolean; block?: boolean; family?: Family }
   /** A modifier that changes other keys, e.g. "⇧ ×4". */
   | { modifier: Modifier }
 );
@@ -34,7 +34,7 @@ export const resolveHints = (specs: readonly HintSpec[], scopes: readonly Scope[
   specs.map((h) => {
     const run = h.run;
     return {
-      k: 'modifier' in h ? modifierCap(h.modifier) : keysText(h.keys, { scopes, range: h.range, family: h.family }),
+      k: 'modifier' in h ? modifierCap(h.modifier) : keysText(h.keys, { scopes, range: h.range, block: h.block, family: h.family }),
       t: h.label,
       onClick: run && (() => void runRef(run)),
     };

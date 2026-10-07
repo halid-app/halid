@@ -2,6 +2,7 @@
 // and the Edit controls that have keys (clipping, rotate, flip).
 import type { DetailTab, Surround } from '../domain/types';
 import { useApp } from '../store/app';
+import { halfPage } from '../store/scroll';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -13,6 +14,8 @@ const rotate = (quarterTurns: number) => {
 };
 
 export const viewCommands = defineCommands({
+  'view.halfPageDown': { title: 'Scroll half a page down', run: () => halfPage(1) },
+  'view.halfPageUp': { title: 'Scroll half a page up', run: () => halfPage(-1) },
   'view.toggleEdit': { title: 'Review ↔ edit frame', run: () => s().toggleEdit() },
   'review.cycleLayout': { title: 'Review layout: overview → strip → single', run: () => s().cycleReviewMode() },
   'view.cycleSurround': { title: 'Cycle surround', run: () => s().cycleSurround() },

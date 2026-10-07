@@ -30,9 +30,9 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   // Edit the active frame: +D twice, −M once (by physical key position).
   await page.keyboard.press('z');
   await expect(page.locator('[data-component="EditDeck"]')).toBeVisible();
-  await page.keyboard.press('KeyQ');
-  await page.keyboard.press('KeyQ');
-  await page.keyboard.press('KeyD');
+  await page.keyboard.press('KeyW');
+  await page.keyboard.press('KeyW');
+  await page.keyboard.press('KeyK');
   await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('+4');
   await expect(page.locator('[data-component="StepReadoutLarge"]')).toContainText('−2');
 
@@ -123,7 +123,7 @@ test('exposure: Overview edge print and captions, and the live Edit readout', as
   await page.keyboard.press('z');
   const readout = page.locator('[data-component="ExposureReadout"]');
   await expect(readout).toContainText('EV−0.3Balanced');
-  await page.keyboard.press('Shift+KeyQ');
+  await page.keyboard.press('Shift+KeyW');
   await expect(readout).toContainText('Looks dark');
   await expect(readout).toHaveAttribute('title', 'Mean tone below middle grey');
 });

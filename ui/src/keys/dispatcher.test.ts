@@ -26,6 +26,8 @@ const KEYS: Record<string, string> = {
   NumpadAdd: '+',
   NumpadSubtract: '-',
   NumpadDecimal: '.',
+  NumpadMultiply: '*',
+  NumpadDivide: '/',
   NumpadEnter: 'Enter',
 };
 
@@ -78,9 +80,20 @@ afterEach(() => {
 describe('Review', () => {
   it('correction keys never edit in Review: they point to Edit', async () => {
     await openCineStill();
-    await press('KeyQ');
-    expect(frame().edit.lab.d).toBe(2);
+    await press('KeyW');
+    await press('KeyU');
+    expect(frame().edit.lab).toMatchObject({ d: 2, c: 0 });
     expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
+  });
+
+  it('j, k and l still move in Review: they are colour keys only in Edit', async () => {
+    await openCineStill();
+    const before = frame(16).edit.lab;
+    await press('KeyL');
+    expect(s().active).toBe(16);
+    await press('KeyK');
+    expect(s().active).toBe(10);
+    expect(frame(16).edit.lab).toEqual(before);
   });
 
   it('Enter accepts the frame in place', async () => {
@@ -195,29 +208,33 @@ describe('Review', () => {
 });
 
 describe('Edit', () => {
-  it('Q/A W/S E/D R/F T/G step by position; Shift ×4; +D is darker', async () => {
+  it('W/S E/D R/F (tone) and U/J I/K O/L (colour) step by position; Shift ×4; +D is darker', async () => {
     await openCineStill('detail');
-    await press('KeyQ');
-    await press('Shift+KeyW');
-    await press('KeyD');
-    await press('KeyT');
-    expect(frame().edit.lab).toEqual({ d: 3, c: 4, m: -2, y: 0, k: 1, s: 0 });
+    await press('KeyW'); // +D
+    await press('Shift+KeyU'); // +C ×4
+    await press('KeyK'); // −M
+    await press('KeyE'); // +K
+    await press('KeyR'); // +S
+    expect(frame().edit.lab).toEqual({ d: 3, c: 4, m: -2, y: 0, k: 1, s: 1 });
     expect(frame().edit.state).toBe('corrected');
   });
 
   it('a render follows every change: the histogram is the new settings’', async () => {
     await openCineStill('detail');
     const before = frame().stats!.ev;
-    await press('Shift+KeyQ');
+    await press('Shift+KeyW');
     expect(frame().stats!.ev).toBeLessThan(before);
   });
 
-  it('C/M/Y are inactive on B&W rolls', async () => {
+  it('C/M/Y and S are inactive on B&W rolls', async () => {
     await s().openScan('hp', 4);
     useApp.setState({ screen: 'detail' });
-    await press('KeyW');
+    await press('KeyU');
     expect(frame().edit.lab.c).toBe(0);
     expect(s().toastMsg).toBe('C is inactive on B&W rolls');
+    await press('KeyR');
+    expect(frame().edit.lab.s).toBe(0);
+    expect(s().toastMsg).toBe('S is inactive on B&W rolls');
   });
 
   it('1–9 switch the Edit tabs', async () => {
@@ -228,7 +245,7 @@ describe('Edit', () => {
 
   it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
     await openCineStill('detail');
-    await press('KeyQ');
+    await press('KeyW');
     await press('Enter');
     await press('Ctrl+KeyZ');
     await press('Ctrl+KeyZ');
@@ -239,9 +256,9 @@ describe('Edit', () => {
 
   it('each frame has its own history (FR-LAB-11)', async () => {
     await openCineStill('detail');
-    await press('KeyQ'); // frame 16
+    await press('KeyW'); // frame 16
     await press('ArrowRight');
-    await press('KeyA'); // frame 17
+    await press('KeyS'); // frame 17
     await press('ArrowLeft');
     await press('Ctrl+KeyZ');
     expect([frame(15).edit.lab.d, frame(16).edit.lab.d]).toEqual([2, -1]);
@@ -259,25 +276,26 @@ describe('Edit', () => {
 describe('the Numpad preset (§7.3)', () => {
   const numpad = () => s().setPreferences((p) => ({ ...p, keys: 'numpad' }));
 
-  it('corrects on the keypad, and Num 0, Num Enter and Num . reset, accept and skip', async () => {
+  it('corrects on the keypad, and Num Enter accepts', async () => {
     await numpad();
     await openCineStill('detail');
-    for (const k of ['NumpadAdd', 'Numpad7', 'Numpad7', 'Numpad5', 'Numpad9', 'Numpad6', 'Numpad3']) await press(k);
-    // From D+2 M−1: D+1, C+2, M−1, Y+1−1, K+1.
-    expect(frame().edit.lab).toEqual({ d: 3, c: 2, m: -2, y: 0, k: 1, s: 0 });
-    await press('Shift+Numpad1');
+    const keys = ['Numpad7', 'Numpad8', 'Numpad8', 'Numpad6', 'NumpadAdd', 'NumpadSubtract', 'NumpadMultiply', 'NumpadDecimal'];
+    for (const k of keys) await press(k);
+    // From D+2 M−1: D+1, C+2, M−1, Y+1−1, K+1, S+1.
+    expect(frame().edit.lab).toEqual({ d: 3, c: 2, m: -2, y: 0, k: 1, s: 1 });
+    await press('Shift+NumpadDivide');
     expect(frame().edit.lab.k).toBe(-3);
-    // The letters are free again; the keys outside the block are as in Letters.
-    await press('KeyQ');
-    expect(frame().edit.lab.d).toBe(3);
     await press('Numpad0');
-    expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, c: 0, m: 0, y: 0, k: 0 } });
+    expect(frame().edit.lab.s).toBe(0);
+    // The letters are free again; the keys outside the block are as in Letters.
+    await press('KeyW');
+    expect(frame().edit.lab.d).toBe(3);
+    await press('Backspace');
+    expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 } });
     await press('NumpadEnter');
     expect(frame().edit.state).toBe('accepted');
-    await press('NumpadDecimal');
-    expect(frame().edit.state).toBe('skipped');
     await press('KeyX');
-    expect(frame().edit.state).not.toBe('skipped');
+    expect(frame().edit.state).toBe('skipped');
   });
 
   it('in Review the keypad block points to Edit, as the letters do', async () => {
@@ -318,9 +336,9 @@ describe('sign conventions (FR-LAB-05)', () => {
     expect(frame().steps.d).toBe(2);
     await s().setPreferences((p) => ({ ...p, steps: { ...p.steps, invertDensity: true } }));
     expect(frame()).toMatchObject({ edit: { lab: { d: 2 } }, steps: { d: -2 } });
-    await press('KeyQ'); // +D
+    await press('KeyW'); // +D
     expect(frame()).toMatchObject({ edit: { lab: { d: 1 } }, steps: { d: -1 } });
-    await press('KeyW'); // +C: colour has its own toggle
+    await press('KeyU'); // +C: colour has its own toggle
     expect(frame().steps.c).toBe(frame().edit.lab.c);
   });
 });
@@ -451,10 +469,10 @@ describe('Roll page', () => {
     expect(s().toastMsg).toBe('Scan 1 has one variant — a scan needs at least one');
   });
 
-  it('Ctrl D duplicates the selected variant (FR-VER-02)', async () => {
+  it('Ctrl ⇧D duplicates the selected variant (FR-VER-02)', async () => {
     openPortra();
     await press('KeyJ'); // warm: 12 accepted
-    await press('Ctrl+KeyD');
+    await press('Ctrl+Shift+KeyD');
     const v = d().rolls.pt.scans.find((x) => x.id === 'pt-2')!.summary!.variants[2];
     expect(v.name).toBe('variant 3');
     expect(v.states.filter((st) => st === 'accepted')).toHaveLength(12);

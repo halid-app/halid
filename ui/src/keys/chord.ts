@@ -50,6 +50,8 @@ const NUMPAD: Record<string, string> = {
   NumAdd: 'NumpadAdd',
   NumSubtract: 'NumpadSubtract',
   NumDecimal: 'NumpadDecimal',
+  NumMultiply: 'NumpadMultiply',
+  NumDivide: 'NumpadDivide',
   NumEnter: 'NumpadEnter',
 };
 
@@ -125,6 +127,8 @@ const NUMPAD_GLYPHS: Record<string, string> = {
   NumpadAdd: '+',
   NumpadSubtract: '−',
   NumpadDecimal: '.',
+  NumpadMultiply: '*',
+  NumpadDivide: '/',
   NumpadEnter: 'Enter',
 };
 
