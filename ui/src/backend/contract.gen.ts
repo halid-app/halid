@@ -71,7 +71,7 @@ formats: Array<FilmSize>, };
 /**
  * What the UI asks for (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
 
 /**
  * Why a command was refused. The UI words the message.
@@ -136,7 +136,7 @@ export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "typ
  */
 export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "previewMode", mode: PreviewMode, };
 
 /**
  * A scan folder's own state, found when it is imported: it keeps its scan
@@ -346,6 +346,11 @@ stats: RenderStats | null,
  */
 layout: FrameLayout | null, 
 /**
+ * Its stage 5 density, as a digest: GPU previews fetch the density
+ * again when it changes (§9.4).
+ */
+density: string, 
+/**
  * Its settings as the registry reads them, by control.
  */
 controls: { [key in Control]?: ControlValue }, };
@@ -394,6 +399,22 @@ rotate90: number,
  * first, i.e. the flip mirrors the film as scanned.
  */
 flip: boolean, };
+
+/**
+ * A GPU self-test patch: its density and its look, in the renderer's
+ * formats (`fc_core::gpu`).
+ */
+export type GpuPatch = { density: Array<number>, look: Array<number>, };
+
+/**
+ * What the UI found out about the GPU (FR-VIEW-05, §9.4).
+ */
+export type GpuReport = { "type": "unavailable", reason: string, } | { "type": "selfTest", renderer: string, ms: number, c41: Array<number>, bw: Array<number>, } | { "type": "lost" };
+
+/**
+ * The GPU as the core knows it (FR-VIEW-05).
+ */
+export type GpuStatus = { "type": "untested" } | { "type": "unavailable", reason: string, } | { "type": "tested", renderer: string, ms: number, mean: number, max: number, passed: boolean, } | { "type": "lost" };
 
 export type ImportTarget = { "type": "newRoll", meta: RollMeta, } | { "type": "existingRoll", roll: RollId, };
 
@@ -549,6 +570,17 @@ steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: Befor
 export type PreferencesFile = { schemaVersion: number, preferences: Preferences, };
 
 /**
+ * Where previews render (FR-VIEW-05): Edit's frame on the GPU, or JPEGs
+ * from the CPU.
+ */
+export type PreviewMode = { gpu: boolean, 
+/**
+ * On the CPU though the setting asks for the GPU (Auto or GPU): the
+ * header says CPU PREVIEW.
+ */
+fallback: boolean, status: GpuStatus, };
+
+/**
  * How previews are rendered (FR-VIEW-05).
  */
 export type PreviewRendering = "auto" | "gpu" | "cpu";
@@ -615,7 +647,7 @@ export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<For
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
+seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, };
 
 /**
  * The answer to one input.

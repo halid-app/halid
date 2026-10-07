@@ -1,9 +1,10 @@
-// The Preferences sheet as rows (FR-DATA-06; the handoff's v4 Preferences):
-// the correction keys, what + does, the step sizes, and what before/after
-// shows. Preview rendering joins it with the GPU previews.
-import type { BeforeShows, Control, LabControl, Op } from '../backend/contract.gen';
+// The Preferences sheet as rows (FR-DATA-06; the handoff's v6 Preferences):
+// the correction keys, what + does, the step sizes, preview rendering and
+// the GPU's self-test, and what before/after shows.
+import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
 import { correctionCommand } from '../commands/frame';
 import { BEFORE_BADGE } from '../domain/controls';
+import { selfTestFailed, selfTestText } from '../domain/preview';
 import { STEP_GROUPS } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
 import type { Values } from '../store/data';
@@ -18,7 +19,14 @@ const keysOf = (group: readonly LabControl[]) => group.map(pair).join(' · ');
 
 const names = (group: readonly LabControl[]) => group.map((k) => k.toUpperCase()).join(' · ');
 
-export function preferenceRows(specs: Specs, values: Values, set: (control: Control, op: Op) => void): Row[] {
+export interface PreferenceActions {
+  set(control: Control, op: Op): void;
+  /** Run the GPU self-test again. */
+  selfTest(): void;
+}
+
+export function preferenceRows(specs: Specs, values: Values, preview: PreviewMode, act: PreferenceActions): Row[] {
+  const set = act.set;
   const setting = (control: Control, over?: Overrides): Row[] => {
     const spec = specs[control];
     return spec ? [controlRow(settingControl(spec, values[control], (op) => set(control, op), over))] : [];
@@ -41,6 +49,10 @@ export function preferenceRows(specs: Specs, values: Values, set: (control: Cont
     ...setting('stepContrast'),
     ...setting('stepSaturation'),
     ...setting('coarseMultiplier'),
+    group('PREVIEW RENDERING'),
+    ...setting('previewRendering', { label: 'Rendering' }),
+    note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'soft'),
+    { type: 'buttons', key: 'selfTestAgain', buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }] },
     group(`BEFORE / AFTER  ${keyLabel('view.before')}`),
     ...setting('beforeShows', { label: `Hold ${keyLabel('view.before')} shows` }),
     note('badge', 'Badge', BEFORE_BADGE[shows], 'soft'),

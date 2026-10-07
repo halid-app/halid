@@ -2,7 +2,7 @@
 // carried over, skipped, accepted, undone and redone with keys only, then
 // its saved variant checked on disk.
 import { browser, expect } from '@wdio/globals';
-import { brief, importRoll, percentile, press, text, waitForSave } from './app';
+import { brief, dispatch, importRoll, percentile, press, text, waitForSave } from './app';
 
 /** CI's runners are slow and render in software: well above NFR-PERF-01's 50 ms, but still a check. */
 const MAX_KEY_MS = Number(process.env.FC_E2E_MAX_KEY_MS ?? 750);
@@ -60,6 +60,10 @@ describe('the keyboard test', () => {
   });
 
   it(`shows a correction within ${MAX_KEY_MS} ms`, async () => {
+    // The CPU's previews (NFR-PERF-01): the GPU's are e2e-app/gpu.e2e.ts's.
+    const previews = (value: string) =>
+      dispatch({ type: 'setPreference', control: 'previewRendering', op: { type: 'set', value } });
+    await previews('cpu');
     await press('KeyZ'); // Edit, frame 7
     const shown = async () =>
       browser.execute(() =>
@@ -80,6 +84,7 @@ describe('the keyboard test', () => {
       times.push(Date.now() - t);
     }
     console.log(`keypress to tile on screen: p50 ${percentile(times, 50)} ms, p95 ${percentile(times, 95)} ms`);
+    await previews('auto');
     expect(percentile(times, 95)).toBeLessThan(MAX_KEY_MS);
   });
 

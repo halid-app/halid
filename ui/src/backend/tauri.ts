@@ -16,6 +16,13 @@ const BASE =
 
 const embedded = (ref: FrameRef) => `${BASE}embedded/${ref.scan}/${ref.frame}`;
 
+/** A binary route's response. */
+async function bytes(url: string): Promise<ArrayBuffer> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.arrayBuffer();
+}
+
 /** A frame of a variant's route. */
 const frameUrl = (route: string, ref: FrameRef) => `${BASE}${route}/${ref.scan}/${ref.variant}/${ref.frame}`;
 
@@ -27,6 +34,10 @@ const previews: Previews = {
     src: `${frameUrl('region', ref)}?rev=${rev}&rect=${[x, y, w, h].map((v) => v.toFixed(5)).join(',')}&scale=${scale}${before ? `&before=${before}` : ''}`,
   }),
   clipMask: (ref, rev, end) => `${frameUrl('clip', ref)}?rev=${rev}&end=${end}`,
+  gpu: {
+    density: (ref, key) => bytes(`${frameUrl('density', ref)}?key=${key}`),
+    look: (ref, rev, before) => bytes(`${frameUrl('look', ref)}?rev=${rev}${before ? `&before=${before}` : ''}`),
+  },
   thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, placeholder: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
 };

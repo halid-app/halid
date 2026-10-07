@@ -16,6 +16,7 @@ import type {
   FrameView,
   LibraryView,
   Preferences,
+  PreviewMode,
   RollEntry,
   RollId,
   Scan,
@@ -66,6 +67,8 @@ export interface DataState {
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
   preferenceValues: Values;
+  /** Where previews render, and what the GPU's self-test found (FR-VIEW-05). */
+  preview: PreviewMode;
   /** The library query's result. */
   view: LibraryView | null;
   open: OpenScan | null;
@@ -86,6 +89,7 @@ export const emptyData = (): DataState => ({
   imports: {},
   preferences: null,
   preferenceValues: {},
+  preview: { gpu: false, fallback: false, status: { type: 'untested' } },
   view: null,
   open: null,
   frames: {},
@@ -162,6 +166,8 @@ function apply(s: DataState, e: Event): DataState {
     // Not data: the session tells the user (store/session.ts).
     case 'saveFailed':
       return s;
+    case 'previewMode':
+      return { ...s, preview: e.mode };
     case 'frameRendered': {
       const f = s.frames[e.frame];
       // A render of an older revision: the frame has changed since.

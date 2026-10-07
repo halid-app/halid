@@ -5,6 +5,8 @@
 //! /preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
 //! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&scale=s[&before=…]   full resolution, zoomed
 //! /clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights               a PNG mask
+//! /density/{scan}/{variant}/{frame}?key=k     stage 5 at detail size, for GPU previews
+//! /look/{scan}/{variant}/{frame}?rev=n[&before=…]   its look, for GPU previews
 //! /thumb/{scan}/{frame}/{look}        named by its look, so it never changes
 //! /embedded/{scan}/{frame}            the RAW's own preview, before conversion
 //! ```
@@ -56,6 +58,16 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
                 _ => None,
             };
             (jpeg, "no-store")
+        }
+        // GPU previews (§9.4): `fc_core::gpu`'s formats. The key and the
+        // revision only name what the UI has; the engine has the latest.
+        ["density", scan, variant, frame] => {
+            kind = "application/octet-stream";
+            (previews.density(&((*scan).into(), (*variant).into(), (*frame).into())), "no-store")
+        }
+        ["look", scan, variant, frame] => {
+            kind = "application/octet-stream";
+            (previews.look(&((*scan).into(), (*variant).into(), (*frame).into()), before), "no-store")
         }
         ["clip", scan, variant, frame] => {
             let end = if query("end") == Some("shadows") { ClipEnd::Shadows } else { ClipEnd::Highlights };

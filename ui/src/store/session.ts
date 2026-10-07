@@ -3,6 +3,7 @@
 import { startBackend, type Backend } from '../backend';
 import type { Batch, DocRef } from '../backend/contract.gen';
 import { applyBatch, emptyData, useData } from './data';
+import { gpuFrame } from '../gpu/frame';
 import { resetUi, useApp } from './app';
 
 let disconnect: (() => void) | null = null;
@@ -43,4 +44,6 @@ export async function startSession(make?: () => Promise<Backend>) {
       catalog: { formats: catalog.formats, stocks: catalog.stocks, rawExtensions: catalog.rawExtensions, controls: catalog.controls },
     });
   resetUi();
+  // A lost GPU context goes back to the CPU (FR-VIEW-05).
+  gpuFrame().onLost = () => void b.call({ type: 'reportGpu', report: { type: 'lost' } }).catch(() => {});
 }

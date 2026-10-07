@@ -20,6 +20,7 @@ use crate::actions::{self, Context};
 use crate::contract::*;
 use crate::controls::{self, Control, PasteGroup, Scope};
 use crate::history::{History, Step};
+use crate::preview;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
 
@@ -151,6 +152,8 @@ pub struct Core {
     clipboard: Option<FrameEdit>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
+    /// The GPU, as the UI reported it (FR-VIEW-05).
+    gpu: GpuStatus,
     next_rev: u64,
     seq: u64,
     ids: Box<dyn IdSource + Send>,
@@ -194,6 +197,7 @@ impl Core {
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
+            gpu: GpuStatus::Untested,
             next_rev: 0,
             seq: 0,
             ids,
@@ -299,6 +303,19 @@ impl Core {
         match command {
             Command::Snapshot => {
                 self.snapshot(tx);
+                Ok(Reply::Done)
+            }
+            Command::GpuFixtures => {
+                let [c41, bw] = preview::fixtures();
+                Ok(Reply::GpuFixtures { c41, bw })
+            }
+            Command::ReportGpu { report } => {
+                let was = self.preview_mode();
+                self.gpu = preview::status(report);
+                let mode = self.preview_mode();
+                if mode != was {
+                    tx.events.push(Event::PreviewMode { mode });
+                }
                 Ok(Reply::Done)
             }
             Command::GetCatalog => Ok(Reply::Catalog {
@@ -428,6 +445,7 @@ impl Core {
             setups: self.setups.clone(),
         });
         tx.events.push(Event::Preferences { preferences: self.prefs, controls: controls::preference_values(&self.prefs) });
+        tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
@@ -489,9 +507,13 @@ impl Core {
         }
         let renders = preferences.lab != self.prefs.lab;
         let reads = preferences.steps != self.prefs.steps;
+        let previews = preferences.preview != self.prefs.preview;
         self.prefs = preferences;
         tx.dirty.insert(DocRef::Preferences);
         tx.events.push(Event::Preferences { preferences, controls: controls::preference_values(&preferences) });
+        if previews {
+            tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
+        }
         // The open frames' readouts, in the new convention.
         if reads && !renders {
             if let Some(snapshot) = self.scan_snapshot() {
@@ -989,12 +1011,19 @@ impl Core {
         })
     }
 
+    /// Where previews render, from the preference and the GPU.
+    fn preview_mode(&self) -> PreviewMode {
+        preview::mode(self.prefs.preview, &self.gpu)
+    }
+
     fn frame_view(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<FrameView> {
         let rev = self.rev(scan, variant, frame);
         let history = self.histories.get(&(scan.clone(), variant.clone()));
         let docs = self.docs.get(scan)?;
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
-        let edit = docs.variants.iter().find(|v| &v.meta.id == variant)?.frame(frame)?.clone();
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let edit = v.frame(frame)?.clone();
+        let density = self.source(scan).map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics)).unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
         let controls = controls::frame_values(&edit);
         Some(FrameView {
@@ -1008,6 +1037,7 @@ impl Core {
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
             stats: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).cloned(),
             layout: self.layout(scan, frame, &edit_geometry),
+            density,
             controls,
         })
     }

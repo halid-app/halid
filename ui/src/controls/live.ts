@@ -7,7 +7,7 @@ import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
 import { specsByControl, type ControlModel, type Specs } from './model';
-import { preferenceRows } from './preferences';
+import { preferenceRows, type PreferenceActions } from './preferences';
 import { controlsIn, type Row } from './rows';
 import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from './sidebar';
 
@@ -24,7 +24,10 @@ const ACTIONS: SidebarActions = {
   openExport: () => app().openExport(),
 };
 
-const setPreference: Parameters<typeof preferenceRows>[2] = (control, op) => void app().setPreference(control, op);
+const PREFERENCE_ACTIONS: PreferenceActions = {
+  set: (control, op) => void app().setPreference(control, op),
+  selfTest: () => void app().selfTest(true),
+};
 
 const specsCache = new WeakMap<readonly ControlSpec[], Specs>();
 /** The catalog's specs by control, made once per catalog. */
@@ -77,9 +80,10 @@ export function usePreferenceRows(): Row[] {
   const values = useData((d) => d.preferenceValues);
   // The keys it lists follow the preset, which the key map reads from the preferences.
   const preferences = useData((d) => d.preferences);
+  const preview = useData((d) => d.preview);
   return useMemo(
-    () => (preferences ? preferenceRows(specsOf(controls), values, setPreference) : []),
-    [controls, values, preferences],
+    () => (preferences ? preferenceRows(specsOf(controls), values, preview, PREFERENCE_ACTIONS) : []),
+    [controls, values, preferences, preview],
   );
 }
 
@@ -88,7 +92,9 @@ export function liveRows(): Row[] {
   const s = app();
   const d = useData.getState();
   if (s.overlay === 'prefs')
-    return d.preferences ? preferenceRows(specsOf(d.catalog.controls), d.preferenceValues, setPreference) : [];
+    return d.preferences
+      ? preferenceRows(specsOf(d.catalog.controls), d.preferenceValues, d.preview, PREFERENCE_ACTIONS)
+      : [];
   if (s.screen !== 'detail') return [];
   const input = inputOf(viewPart(s), dataPart(d, s.active));
   return input ? sidebarRows(s.detailTab, input, ACTIONS) : [];
