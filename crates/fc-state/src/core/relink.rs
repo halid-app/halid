@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use fc_core::model::ScanId;
 
-use super::{not_found, Core, Result, Tx};
+use super::{not_found, Core, Result, ScanDocs, Tx};
 use crate::contract::*;
 
 /// Where a folder moved: the parts of its old and new paths before what
@@ -57,6 +57,13 @@ impl Core {
     /// Whether a scan is offline.
     pub fn is_offline(&self, scan: &ScanId) -> bool {
         self.offline.contains(scan)
+    }
+
+    /// The loaded scans' flat-field files, with their folders: one missing
+    /// from where its setup says may be beside the scan's RAWs.
+    pub fn scan_flats(&self) -> Vec<(ScanId, PathBuf, PathBuf)> {
+        let flat = |d: &ScanDocs| d.file.scan.setup.as_ref()?.flat_field.as_ref().map(PathBuf::from);
+        self.docs.iter().filter_map(|(id, d)| Some((id.clone(), flat(d)?, self.folder(id)?))).collect()
     }
 
     /// The scan open in Review and Edit.
@@ -142,9 +149,17 @@ impl Core {
     /// those and the library's setups follow, and the scans render with
     /// them again.
     fn flats_follow(&mut self, from: &Path, to: &Path, tx: &mut Tx) {
+        self.flats_moved(|f| f.strip_prefix(from).ok().map(|rest| to.join(rest)), tx);
+    }
+
+    /// Flat-field files moved, as `moved` says where each is now: every
+    /// setup that uses one points to its new place (the scans' copies, the
+    /// library's copies of those and the library's setups), and the scans
+    /// render with them again.
+    pub(super) fn flats_moved(&mut self, moved: impl Fn(&Path) -> Option<PathBuf>, tx: &mut Tx) {
         let follow = |flat: &mut Option<String>| {
-            let Some(rest) = flat.as_deref().and_then(|f| Path::new(f).strip_prefix(from).ok()) else { return false };
-            *flat = Some(to.join(rest).display().to_string());
+            let Some(now) = flat.as_deref().and_then(|f| moved(Path::new(f))) else { return false };
+            *flat = Some(now.display().to_string());
             true
         };
         let mut again = Vec::new();

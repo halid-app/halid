@@ -638,6 +638,43 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     assert_eq!(until(&app, true), Some(FlatState::Missing));
 }
 
+#[test]
+fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_otherwise() {
+    let lab = Lab::new();
+    let folder = lab.folder("fotos ", 2);
+    write_flat(&folder.join("flat.dng"));
+    let scan = {
+        let app = lab.start();
+        let mut meta = RollMeta::new("".into(), "");
+        meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+        let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")) };
+        let Reply::Imported { scan, .. } = app.ok(Command::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), scan_date: None }) else {
+            panic!()
+        };
+        app.engine.shutdown();
+        scan
+    };
+    // Renamed while the app was closed, and the library told where it is now,
+    // as a relink before the flat-field moved with one left it: the scan's
+    // folder is right, its setup's flat-field the old one.
+    let renamed = lab.root.join("scans").join("fotos");
+    move_folder(&folder, &renamed);
+    let library = lab.dirs().data.join("library.json");
+    let path = |p: &Path| format!("\"path\": {}", serde_json::to_string(&p.display().to_string()).unwrap());
+    let text = std::fs::read_to_string(&library).unwrap();
+    assert!(text.contains(&path(&folder)));
+    std::fs::write(&library, text.replace(&path(&folder), &path(&renamed))).unwrap();
+    // Opened: the flat-field is found beside its RAWs, and every setup that used it follows.
+    let app = lab.start();
+    app.open(&scan, "default");
+    let now = renamed.join("flat.dng").display().to_string();
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let scan_json = std::fs::read_to_string(renamed.join(".filmconv/scan.json")).unwrap();
+    assert!(scan_json.contains(&now), "{scan_json}");
+    let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
+    assert!(setups.contains(&now), "{setups}");
+}
+
 /// An even grey flat-field frame, as a small 14-bit RGGB DNG.
 fn write_flat(path: &Path) {
     let (w, h, level) = (64u32, 48u32, 8000u16);
