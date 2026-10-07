@@ -61,10 +61,17 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
             (jpeg, "no-store")
         }
         // GPU previews (§9.4): `fc_core::gpu`'s formats. The key and the
-        // revision only name what the UI has; the engine has the latest.
+        // revision only name what the UI has; the engine has the latest. A
+        // density at a `scale` is fit's sharp one, out of date at a key the
+        // frame has moved on from.
         ["density", scan, variant, frame] => {
             kind = "application/octet-stream";
-            (previews.density(&((*scan).into(), (*variant).into(), (*frame).into())), "no-store")
+            let key = ((*scan).into(), (*variant).into(), (*frame).into());
+            let density = match (query("scale").and_then(|v| v.parse::<f32>().ok()), query("key")) {
+                (Some(scale), Some(digest)) => previews.sharp_density(&key, digest, scale),
+                _ => previews.density(&key),
+            };
+            (density, "no-store")
         }
         ["look", scan, variant, frame] => {
             kind = "application/octet-stream";

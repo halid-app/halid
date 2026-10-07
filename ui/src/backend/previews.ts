@@ -69,4 +69,10 @@ export interface GpuSource {
   density(ref: FrameRef, key: string): Promise<ArrayBuffer>;
   /** A frame's look at revision `rev`, or a before's. */
   look(ref: FrameRef, rev: number, before: BeforeShows | null): Promise<ArrayBuffer>;
+  /**
+   * Fit's sharp density: the whole final view at `scale` output pixels per
+   * full-resolution pixel, from the full-resolution frame. Refused when
+   * `key` is out of date.
+   */
+  sharp(ref: FrameRef, key: string, scale: number): Promise<ArrayBuffer>;
 }

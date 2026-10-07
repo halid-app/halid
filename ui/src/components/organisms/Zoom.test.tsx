@@ -29,6 +29,18 @@ const release = (code: string, key: string) =>
 /** A zoom has settled: tiles take its scale once it has (a pinch would ask for each step's). */
 const zoomSettled = () => act(() => new Promise((r) => setTimeout(r, 200)));
 
+/** Full-resolution tiles on show, by their images' addresses. */
+const shownTiles = () =>
+  [...document.querySelectorAll<HTMLImageElement>('[data-role="full-res"] img')].map((im) => im.src);
+
+/** The tiles still loading have come; all but `left` of them. */
+async function tilesLoaded(left = 0) {
+  const loading = [...document.querySelectorAll<HTMLImageElement>('[data-role="full-res-loading"] img')];
+  // In one go, as a browser can: each has to count, though they render together.
+  act(() => loading.slice(0, loading.length - left).forEach((img) => fireEvent.load(img)));
+  await settle();
+}
+
 /** The detail preview has loaded, this many pixels wide. */
 async function detailLoaded(width: number) {
   const img = document.querySelector<HTMLImageElement>(
@@ -93,7 +105,7 @@ describe('zoom', () => {
     expect(rect.w * output()[0]).toBeCloseTo(512);
     expect(loadText()).toMatch(/^DETAIL 0%$/);
     // Every tile in: the frame at full resolution.
-    for (const img of document.querySelectorAll('[data-role="full-res"] img')) fireEvent.load(img);
+    await tilesLoaded();
     await settle();
     expect(loadText()).toBe('FULL RESOLUTION');
     // 25%: the detail has fewer than twice the pixels it needs, so tiles still, at 25%.
@@ -112,7 +124,7 @@ describe('zoom', () => {
 
   // A preview with more pixels than fit shows, or fewer (a 20 MP frame's is a quarter of it).
   it.each([1.5, 0.5])(
-    'fit is sharp too, the preview at %s× fit: tiles once the frame settles; a step shows the preview at once, then they come back',
+    'fit is sharp too on the CPU, the preview at %s× fit: a whole set of tiles once the frame settles, never tile by tile',
     async (k) => {
       const region = vi.spyOn(backend().previews, 'region');
       await openEdit('Lab');
@@ -120,17 +132,22 @@ describe('zoom', () => {
       const fit = Number(/FIT · (\d+)%/.exec(readout() ?? '')![1]) / 100;
       await detailLoaded(Math.round(output()[0] * fit * k));
       await act(() => new Promise((r) => setTimeout(r, 200)));
-      const tilesNow = () => document.querySelectorAll('[data-role="full-res"]').length;
-      expect(tilesNow()).toBeGreaterThan(0);
       expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
-      // A step: the old tiles go, so the preview's new correction shows, and no badge.
+      // All but one in: none shows yet. The last: all of them.
+      await tilesLoaded(1);
+      expect(shownTiles()).toEqual([]);
+      await tilesLoaded();
+      const first = shownTiles();
+      expect(first.length).toBeGreaterThan(0);
+      // A step: the whole set on show stays, and no badge, until the next whole set has come.
       await press('KeyW');
-      expect(tilesNow()).toBe(0);
+      expect(shownTiles()).toEqual(first);
       expect(loadText()).toBe('');
-      // Settled: tiles of the new revision.
+      // Settled: the next set is asked for at the new revision. (The mock's tiles are one photo, so they're in at once.)
       await act(() => new Promise((r) => setTimeout(r, 200)));
-      expect(tilesNow()).toBeGreaterThan(0);
       expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
+      await tilesLoaded();
+      expect(shownTiles()).toHaveLength(first.length);
       region.mockRestore();
     },
   );

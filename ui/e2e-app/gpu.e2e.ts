@@ -170,6 +170,49 @@ describe('GPU previews', function () {
     expect(percentile(times, 95)).toBeLessThan(MAX_DRAW_MS);
   });
 
+  it('at fit, once the frame settles, draws it from a sharp density, and a correction draws from that at once (§9.4)', async () => {
+    await onGpu();
+    type Gpu = { densitySize(): [number, number]; drawnRev(): number };
+    const gpu = () =>
+      browser.execute(() => {
+        const g = (window as unknown as { filmConverterGpu: Gpu }).filmConverterGpu;
+        return { size: g.densitySize(), rev: g.drawnRev() };
+      });
+    // The next frame's first draw: from its detail density.
+    const detail = await browser.execute(async () => {
+      const g = (window as unknown as { filmConverterGpu: Gpu }).filmConverterGpu;
+      const drawn = new Promise((r) => document.addEventListener('fc-drawn', r, { once: true }));
+      const target = document.activeElement ?? document.body;
+      for (const type of ['keydown', 'keyup'])
+        target.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+      await drawn;
+      return g.densitySize();
+    });
+    // Settled: the whole frame from the full-resolution one, at the screen's
+    // size; the fixture's detail (600 px across) is narrower than any window.
+    await browser.waitUntil(async () => (await gpu()).size[0] > detail[0], {
+      timeout: 20_000,
+      timeoutMsg: `the sharp density never came (detail ${detail})`,
+    });
+    const sharp = await gpu();
+    // A correction only changes the look: drawn at once, from the same sharp density.
+    await press('KeyW');
+    await browser.waitUntil(async () => (await gpu()).rev > sharp.rev, {
+      timeoutMsg: 'the correction was never drawn',
+    });
+    expect((await gpu()).size).toEqual(sharp.size);
+    await press('KeyS');
+    // Zoomed in, tiles; back at fit, none of them stays over the GPU's draw.
+    await press('Ctrl+Equal', 'Ctrl+Equal', 'Ctrl+Equal', 'Ctrl+Equal');
+    await browser.waitUntil(() => browser.$('[data-role="full-res"]').isExisting(), {
+      timeout: 20_000,
+      timeoutMsg: 'no tiles zoomed in',
+    });
+    await press('Ctrl+Digit0');
+    await expect(browser.$('[data-role="full-res"]')).not.toBeExisting();
+    await expect(browser.$('[data-role="full-res-loading"]')).not.toBeExisting();
+  });
+
   it('falls back to the CPU when the context is lost, and comes back after the self-test passes again', async () => {
     await onGpu();
     await browser.execute(() => {
