@@ -35,14 +35,14 @@ describe('the keyboard test', () => {
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     await press('KeyZ'); // Edit
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
-    // Frame 1: D+2 C+1, accepted.
-    await press('KeyW', 'KeyW', 'KeyU', 'Enter', 'ArrowRight');
+    // Frame 1: D+2 C+1, accepted; in Edit, accepting moves on (FR-LAB-06).
+    await press('KeyW', 'KeyW', 'KeyU', 'Enter');
     // Frame 2: frame 1's steps (=), accepted.
-    await press('Equal', 'Enter', 'ArrowRight');
+    await press('Equal', 'Enter');
     // Frame 3: D−1, then onto every frame not accepted or skipped.
     await press('KeyS', 'Ctrl+Shift+Enter', 'ArrowRight');
-    // Frame 4: skipped.
-    await press('KeyX', 'ArrowRight');
+    // Frame 4: skipped, and on.
+    await press('KeyX');
     // Frame 5: back to auto, undone, redone.
     await press('KeyW', 'Ctrl+KeyZ', 'Ctrl+Shift+KeyZ');
     // Review: accept the strip (frames 1–6), and on to the next.

@@ -66,7 +66,7 @@ None of them works like a lab scanner. On a Fuji Frontier or Noritsu, the operat
 ### Goals (v1)
 
 - Convert **C-41 color** and **B&W** negatives from **camera RAW** scans.
-- A keyboard-driven **Lab mode**: roll-wide auto correction, then fixed-step corrections on each frame (density, contrast and saturation, and cyan, magenta and yellow), with accept and advance.
+- A keyboard-driven **Lab mode**: roll-wide auto correction, then fixed-step corrections on each frame (density, contrast and saturation, and cyan, magenta and yellow), with accept and advance in Edit.
 - Correct the scanning setup:
   - Flat-field for vignetting and uneven light.
   - Distortion and perspective.
@@ -117,7 +117,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
                                                                         │
                                   ┌──── Review ⇄ Edit (Lab mode) ───────┘
                                   │  Review: Enter accept ─► → next frame ─► ↓ next strip
-                                  │  Z ⇄ Edit: Lab steps ─► Enter accept
+                                  │  Z ⇄ Edit: Lab steps ─► Enter accept ─► next frame
                                   └──► Export ─► back to the library
 ```
 
@@ -209,7 +209,8 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 ### 5.3 Accept, skip, carry over
 
 - `Enter` **accepts** the active frame, whatever its state. Accepting a skipped frame unskips it. `Space` toggles the frame between accepted and open.
-- Accepting and skipping act on the active frame **in place**. Moving always has its own keys: `←`/`→` for frames and `↑`/`↓` for strips. The frame on screen is always the one you just decided on.
+- **In Review**, accepting and skipping act on the active frame **in place**, with the strip in view. Moving has its own keys: `←`/`→` for frames and `↑`/`↓` for strips, so the frame on screen is the one you just decided on.
+- **In Edit**, where frames are corrected one at a time, accepting moves on to the next frame, and so does a skip. Unskipping a skipped frame stays, so it can be worked on, and so does `Space`. The last frame stays where it is.
 - Changing an accepted or skipped frame's steps, or any other setting of its own (its levels or geometry), opens it again: *Corrected*, or *Auto* when its steps and settings are all back at their defaults, until it is accepted again. A change to the whole variant (the film type, base, levels mode or clip points) renders every frame again but leaves their states alone. Accepted always means "an operator signed off on exactly this", so an action that changes nothing, such as `=` on a frame that already has the previous frame's steps, leaves the frame as it was.
 - **Carry-over** handles runs of the same scene or light:
   - `=` applies the **previous** frame's steps to the active frame.
@@ -227,7 +228,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-03 | D, C, M, Y, K and S step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
 | FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives coarse steps, ×4 by default (×2, ×8 or ×10 in Preferences), and step sizes are configurable in Preferences. | P0 |
 | FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions; K and S have none. A toggle turns the keys and the readouts round: steps are stored in the default convention, so a scan renders the same for everyone who opens it. | P0 |
-| FR-LAB-06 | Accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection. Moving is always explicit (`←`/`→`, `↑`/`↓`). Accept works from any state, including skipped. | P0 |
+| FR-LAB-06 | In Review, accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection; moving is explicit (`←`/`→`, `↑`/`↓`). In Edit, accept and skip then move to the next frame (unskipping stays). Accept works from any state, including skipped. | P0 |
 | FR-LAB-07 | Editing an accepted frame's steps puts it back to *Corrected* (or *Auto* at step 0). | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
