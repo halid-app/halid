@@ -32,6 +32,9 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notOnRebate: (e) => `That’s the ${SURFACES[e.on].toLowerCase()}: sample the unexposed film edge`,
   nothingCopied: () => 'Copy a frame’s settings first (Ctrl C)',
   noCapture: () => 'Wait for the frame to render',
+  notThisScan: () => 'That folder holds a different scan',
+  noSavedState: () =>
+    'That folder has the scan’s RAW files but not its saved settings — copy its .filmconv folder there too, or import it as a new scan',
 };
 
 /** The message for `error`: from `overrides` when it has one (`null` says nothing), else the default. */

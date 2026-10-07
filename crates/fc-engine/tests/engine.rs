@@ -370,6 +370,188 @@ fn a_missing_folder_is_offline_and_comes_back() {
     assert_eq!(app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }), Err(CommandError::Offline { scan: scan.clone() }));
     // The drive is back.
     std::fs::rename(&moved, &folder).unwrap();
-    app.ok(Command::CheckScan { scan: scan.clone() });
+    app.ok(Command::CheckScans);
     assert!(app.send(Command::OpenScan { scan, variant: VariantId::first() }).is_ok());
+}
+
+// ---- offline scans and "Locate…" (FR-LIB-11, #47) -------------------------------
+
+impl App {
+    fn offline(&self) -> Vec<ScanId> {
+        self.ok(Command::Snapshot);
+        let mut offline = self.last(|e| if let Event::Library { offline, .. } = e { Some(offline.clone()) } else { None }).unwrap();
+        offline.sort();
+        offline
+    }
+
+    fn relink(&self, scan: &ScanId, path: &Path) -> Result<Reply, CommandError> {
+        self.send(Command::RelinkScan { scan: scan.clone(), path: path.to_owned() })
+    }
+
+    fn path_of(&self, scan: &ScanId) -> PathBuf {
+        self.library().0.into_iter().flat_map(|r| r.scans).find(|s| &s.id == scan).unwrap().path
+    }
+}
+
+/// A scan's saved variant, as text, once its autosave is done.
+fn saved_variant(folder: &Path) -> String {
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    std::fs::read_to_string(folder.join(".filmconv/variants/default.json")).unwrap_or_default()
+}
+
+#[test]
+fn a_moved_scan_is_relinked_with_all_its_settings() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.act(2, Action::Accept);
+    app.ok(Command::CloseScan);
+    // Moved while the app runs: offline once it looks again (the window got focus).
+    let moved = lab.root.join("elsewhere/portra");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    std::fs::rename(&folder, &moved).unwrap();
+    app.ok(Command::CheckScans);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert_eq!(app.relink(&scan, &moved), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: false }));
+    assert!(app.offline().is_empty());
+    assert_eq!(app.path_of(&scan), moved);
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Corrected, FrameState::Accepted]);
+    assert_eq!(opened.frames[0].edit.lab.d, 1);
+}
+
+#[test]
+fn after_a_relink_the_other_scans_on_a_renamed_drive_follow() {
+    let lab = Lab::new();
+    let a = lab.folder("ARCHIVE-02/2026/trix", 2);
+    let b = lab.folder("ARCHIVE-02/2026/gold", 2);
+    let (scan_a, scan_b) = {
+        let app = lab.start();
+        let (_, a) = import(&app, &a, None);
+        let (_, b) = import(&app, &b, None);
+        app.engine.shutdown();
+        (a, b)
+    };
+    let drive = lab.root.join("scans/ARCHIVE-2026");
+    std::fs::rename(lab.root.join("scans/ARCHIVE-02"), &drive).unwrap();
+    let app = lab.start();
+    let mut both = vec![scan_a.clone(), scan_b.clone()];
+    both.sort();
+    assert_eq!(app.offline(), both);
+    let reply = app.relink(&scan_a, &drive.join("2026/trix"));
+    assert_eq!(reply, Ok(Reply::Relinked { scan: scan_a.clone(), others: vec![scan_b.clone()], wrote_state: false }));
+    assert!(app.offline().is_empty());
+    assert_eq!(app.path_of(&scan_b), drive.join("2026/gold"));
+    // And they stay found after a restart.
+    app.engine.shutdown();
+    assert!(lab.start().offline().is_empty());
+}
+
+#[test]
+fn a_folder_that_holds_another_scan_is_refused() {
+    let lab = Lab::new();
+    let a = lab.folder("trix", 3);
+    let b = lab.folder("hp5", 2);
+    let app = lab.start();
+    let (_, scan_a) = import(&app, &a, None);
+    let (_, scan_b) = import(&app, &b, None);
+    app.ok(Command::CloseScan); // everything saved
+    std::fs::rename(&a, lab.root.join("unplugged")).unwrap();
+    app.ok(Command::CheckScans);
+    match app.relink(&scan_a, &b) {
+        Err(CommandError::NotThisScan { expected, found }) => {
+            assert_eq!((expected.scan, expected.files), (Some(scan_a.clone()), 3));
+            assert_eq!((found.scan, found.files), (Some(scan_b), 2));
+            assert!(found.roll.is_some());
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(app.offline(), std::slice::from_ref(&scan_a), "still offline");
+    assert_eq!(app.path_of(&scan_a), a);
+}
+
+#[test]
+fn a_folder_of_its_raw_files_only_is_relinked_and_gets_the_scans_state() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.ok(Command::CloseScan);
+    // Copied without its `.filmconv`, and the original gone.
+    let copy = lab.root.join("usb/portra");
+    std::fs::create_dir_all(&copy).unwrap();
+    for i in 1..=2 {
+        std::fs::copy(folder.join(format!("DSC_{i:04}.NEF")), copy.join(format!("DSC_{i:04}.NEF"))).unwrap();
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+    app.ok(Command::CheckScans);
+    assert_eq!(app.relink(&scan, &copy), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: true }));
+    assert!(saved_variant(&copy).contains("\"d\": 1"), "the scan's state, written there");
+    assert!(copy.join(".filmconv/scan.json").is_file());
+}
+
+#[test]
+fn raw_files_without_the_saved_state_the_library_has_not_got_are_refused() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.engine.shutdown();
+        scan
+    };
+    let copy = lab.root.join("usb/portra");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::copy(folder.join("DSC_0001.NEF"), copy.join("DSC_0001.NEF")).unwrap();
+    std::fs::copy(folder.join("DSC_0002.NEF"), copy.join("DSC_0002.NEF")).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    // A new session: the scan's files were never loaded.
+    let app = lab.start();
+    assert_eq!(app.relink(&scan, &copy), Err(CommandError::NoSavedState { scan: scan.clone() }));
+    assert!(!copy.join(".filmconv").exists(), "nothing written");
+}
+
+#[test]
+fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_meanwhile() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    let away = lab.root.join("unplugged");
+    std::fs::rename(&folder, &away).unwrap();
+    app.ok(Command::CheckScans);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    // Edits are refused, the roll's metadata isn't.
+    let frame = FrameId::for_index(1);
+    assert_eq!(app.send(Command::ApplyAction { frame: frame.clone(), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
+    app.ok(Command::UpdateRollMeta { roll, patch: RollPatch { notes: Some("Back from the lab".into()), ..Default::default() } });
+    // Plugged in again: its files are the core's, and the folder gets the notes (§9.6).
+    std::fs::rename(&away, &folder).unwrap();
+    app.ok(Command::CheckScans);
+    assert!(app.offline().is_empty());
+    app.act(1, STEP_D);
+    assert!(saved_variant(&folder).contains("\"d\": 1"));
+    let scan_json = std::fs::read_to_string(folder.join(".filmconv/scan.json")).unwrap();
+    assert!(scan_json.contains("Back from the lab"), "{scan_json}");
+}
+
+#[test]
+fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.ok(Command::CloseScan);
+    std::fs::rename(&folder, lab.root.join("unplugged")).unwrap();
+    // Its files are loaded, so it opens, offline: to look at, not to edit.
+    let opened = app.open(&scan, "default");
+    assert!(opened.offline);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan }));
 }

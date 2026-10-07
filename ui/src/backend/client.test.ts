@@ -8,6 +8,7 @@ const platform: Platform = {
   chooseFolder: async () => null,
   chooseRaw: async () => null,
   onDropFolder: () => () => {},
+  onFocus: () => () => {},
 };
 
 /** A transport whose responses and batches the test releases by hand. */

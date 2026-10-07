@@ -22,6 +22,7 @@ describe('filters', () => {
     expect(filterOptions('stock', values()).map((o) => o.label)).toEqual([
       'CineStill 400D',
       'Ilford HP5 Plus',
+      'Kodak Gold 200',
       'Kodak Portra 400',
       'Kodak Tri-X 400',
     ]);

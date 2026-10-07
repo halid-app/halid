@@ -34,6 +34,8 @@ export const JUMPS = [
   ['29', 'CHECK CROP in the Overview'],
   ['34', 'Change setup, confirm'],
   ['35', 'Flat-field missing (Portra)'],
+  ['37', 'Relinked, others found'],
+  ['38', 'Relink, a different scan'],
   ['39', 'Setup library'],
   ['40', 'Setup, new flat with problems'],
   ['30', 'CHECK CROP in Edit'],
@@ -89,7 +91,8 @@ const SETUPS = async (page) => {
 /** CineStill 22, the frame detection was unsure of, in Review. */
 const CINESTILL_22 = ['KeyO', ...Array(6).fill('ArrowRight')];
 
-// Library order (shot date, newest first): CineStill, Portra, Harbour, HP5, Tri-X.
+// Library order (shot date, newest first): CineStill, Portra, Harbour, HP5, Tri-X, Gold.
+const TRI_X = ['Shift+KeyG', 'KeyK', 'Enter'];
 const APP = {
   '01': keys(),
   '02': keys('KeyV'),
@@ -101,10 +104,10 @@ const APP = {
   '08': keys('KeyO', 'KeyZ', 'Digit4'),
   '09': keys('KeyO', 'Shift+Slash'),
   10: keys('KeyO', 'Control+KeyE'),
-  11: keys('Shift+KeyG', 'Enter'), // Tri-X, the offline roll
+  11: keys(...TRI_X), // the offline roll
   12: async (page) => {
     // Remove every roll from the library (files are never touched).
-    for (let i = 0; i < 5; i++) {
+    while (await page.locator('[data-component="LibraryRollRow"]').count()) {
       await page.keyboard.press('Enter');
       await page.locator('button', { hasText: 'Remove from library…' }).click();
       await page.waitForTimeout(150);
@@ -145,6 +148,12 @@ const APP = {
   // Portra's roll page: Scan 2, changed to the old light box.
   34: keys('KeyJ', 'Enter', 'KeyU', 'ArrowDown', 'ArrowDown', 'Enter'),
   35: keys('KeyJ', 'Enter'),
+  // The mock's Locate… picks a folder that holds another scan, then the drive renamed.
+  37: async (page) => {
+    await thenClick('Locate…', ...TRI_X)(page);
+    await keys('Enter')(page);
+  },
+  38: thenClick('Locate…', ...TRI_X),
   39: SETUPS,
   40: async (page) => {
     await SETUPS(page);

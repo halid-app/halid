@@ -21,14 +21,22 @@ export class CommandFailure extends Error {
   }
 }
 
+/** A scan's folder to locate: its roll's name, and where it was last seen. */
+export interface Locate {
+  name: string;
+  lastSeen: string;
+}
+
 /** What the platform offers besides the core: its dialogs, and folders dropped on the window. */
 export interface Platform {
-  /** The folder picker; `null` when cancelled. */
-  chooseFolder(): Promise<string | null>;
+  /** The folder picker, for an import or to locate a scan's folder (FR-LIB-11); `null` when cancelled. */
+  chooseFolder(locate?: Locate): Promise<string | null>;
   /** The file picker for one RAW file of these types (a flat-field); `null` when cancelled. */
   chooseRaw(extensions: readonly string[]): Promise<string | null>;
   /** Each folder dropped on the window (FR-IMP-01). Returns the way to stop listening. */
   onDropFolder(listener: (path: string) => void): () => void;
+  /** Each time the window gets focus: drives may have come and gone (FR-LIB-11). Returns the way to stop listening. */
+  onFocus(listener: () => void): () => void;
 }
 
 export interface Backend {
