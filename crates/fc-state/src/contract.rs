@@ -18,6 +18,7 @@ use fc_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
+pub use fc_core::detect::Surface;
 use fc_core::geometry::{Corners, Crop, FrameLayout, ScanOptics};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
@@ -162,24 +163,9 @@ pub enum Fact {
     /// channel with the frame's levels and no Lab steps, and each channel's
     /// levels span (`hi − lo`).
     NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], span: [f32; 3] },
-    /// The base eyedropper's sample of a region (FR-CONV-03): its base, and
-    /// what it lies on.
-    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, base: [f32; 3], on: Surface },
-}
-
-/// What a region of a capture lies on (§9.3's samplers, FR-GEO-05).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(TS))]
-#[serde(rename_all = "camelCase")]
-pub enum Surface {
-    /// The unexposed film around the frame: the film base.
-    Rebate,
-    /// The frame's picture.
-    Image,
-    /// A sprocket hole, or other light.
-    Hole,
-    /// The film holder.
-    Holder,
+    /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
+    /// on, and its base when there is film.
+    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]> },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):

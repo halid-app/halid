@@ -143,7 +143,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], span: [number, number, number], } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, base: [number, number, number], on: Surface, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], span: [number, number, number], } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, };
 
 /**
  * The film a format is shot on.
@@ -850,7 +850,8 @@ export type StripState = {
 activeFrame: number, };
 
 /**
- * What a region of a capture lies on (§9.3's samplers, FR-GEO-05).
+ * What a region of a capture lies on (FR-GEO-05; the base eyedropper,
+ * FR-CONV-03).
  */
 export type Surface = "rebate" | "image" | "hole" | "holder";
 

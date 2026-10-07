@@ -26,5 +26,5 @@ pub mod query;
 
 pub use contract::*;
 pub use controls::{Control, ControlKind, ControlSpec, ControlValue, Op, PasteGroup, Scope, Unit};
-pub use core::{Core, Init};
+pub use core::{Core, Init, SampleJob};
 pub use fc_core::model::{KeyPreset, Preferences};

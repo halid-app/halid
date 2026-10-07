@@ -20,7 +20,12 @@ fn write_frame(path: &Path, lift: f32) {
     let (w, h) = (192, 128);
     let film = SyntheticFilm::c41();
     let scene: Vec<[f32; 3]> = (0..w * h).map(|i| [((i % w) as f32 / w as f32 + lift).min(1.0); 3]).collect();
-    let img = film.expose(&scene, w, h, 0.9, 0.0);
+    write_dng(path, &film.expose(&scene, w, h, 0.9, 0.0));
+}
+
+/// A linear image as a 14-bit RGGB DNG, camera primaries Rec.2020.
+fn write_dng(path: &Path, img: &fc_core::RgbImage) {
+    let w = img.width;
     let data: Vec<u16> = img
         .data
         .iter()
@@ -32,7 +37,7 @@ fn write_frame(path: &Path, lift: f32) {
         .collect();
     let dng = fc_io::dng::CfaDng {
         width: w as u32,
-        height: h as u32,
+        height: img.height as u32,
         pattern: &fc_io::dng::BAYER_RGGB,
         pattern_dim: (2, 2),
         data: &data,
@@ -204,6 +209,121 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
     assert_eq!(cached(&lab), 2, "and kept with its proxies");
     assert_eq!(detections(&lab), 2, "reported again by the next analysis");
     assert_eq!(cached(&lab), 2, "from the cache: detection ran once per proxy");
+}
+
+/// The renders' facts until frame `index` has rendered at `rev`.
+fn rendered(lab: &Lab, rev: u64) -> fc_state::RenderStats {
+    let facts = collect(lab, |f| matches!(f, Fact::Rendered { rev: r, .. } if *r == rev));
+    facts.into_iter().find_map(|f| if let Fact::Rendered { rev: r, stats, .. } = f { (r == rev).then_some(stats) } else { None }).expect("rendered")
+}
+
+#[test]
+fn locked_levels_survive_another_analysis_and_the_fine_tune_goes_on_top() {
+    let lab = lab(3);
+    let (base, roll) = analyse(&lab, &[false, false, false]);
+    let locked = Levels { lo: [0.2, 0.3, 0.4], hi: [1.0, 1.2, 1.4] };
+    let render = |rev: u64, roll: Option<Levels>, levels: Option<Levels>, black: f32| {
+        let mut job = job(1, rev, 0);
+        job.edit.levels = levels;
+        job.edit.fine_tune.black = [black; 3];
+        lab.previews.render("s-1".into(), "default".into(), source(&lab), look(base, roll), LabConfig::default(), vec![job]);
+        rendered(&lab, rev).levels
+    };
+    assert_eq!(render(1, roll, Some(locked), 0.0), Some(locked));
+    // Skipping a frame moves the roll's levels, not the locked ones.
+    let (_, without) = analyse(&lab, &[false, false, true]);
+    assert_ne!(without, roll);
+    assert_eq!(render(2, without, Some(locked), 0.0), Some(locked));
+    assert_eq!(render(3, without, None, 0.0), without, "auto: the roll's");
+    // The levels in use come without the fine-tune: what a lock takes.
+    assert_eq!(render(4, without, None, 0.1), without);
+}
+
+#[test]
+fn each_frames_auto_levels_follow_its_crop() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let mut look = look(base, roll);
+    look.levels.mode = fc_core::model::LevelsMode::Frame;
+    let render = |rev: u64, x: f32| {
+        let mut job = job(1, rev, 0);
+        job.edit.geometry.crop = Some(fc_core::geometry::Crop { x, y: 0.0, w: 0.4, h: 0.4 });
+        lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job]);
+        rendered(&lab, rev).levels.expect("levels")
+    };
+    // The ramp's shadow end and its highlight end.
+    let (dark, light) = (render(1, 0.0), render(2, 0.6));
+    assert!(light.hi[1] > dark.hi[1] + 0.1, "{dark:?} vs {light:?}");
+}
+
+/// A frame of the scan to sample.
+fn sample_job(lab: &Lab, look: VariantLook, edit: FrameEdit) -> fc_state::SampleJob {
+    let frame = RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev: 1, edit, look: "look".into() };
+    fc_state::SampleJob { scan: "s-1".into(), variant: "default".into(), source: source(lab), look, lab: LabConfig::default(), frame }
+}
+
+#[test]
+fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
+    let lab = lab(1);
+    // A ramp, its middle rows cast red (N 0.1 higher in red), with neutral
+    // black and white patches that set the levels, as a chart's do.
+    let (w, h) = (192, 128);
+    let scene: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            let (x, y) = (i % w, i / w);
+            let v = 0.2 + 0.6 * x as f32 / w as f32;
+            // (Inside: without a flat-field, the statistics leave the edges out.)
+            match (x, y) {
+                (40..64, 16..40) => [0.0; 3],
+                (128..152, 88..112) => [1.0; 3],
+                (_, 48..80) => [v + 0.1, v, v],
+                _ => [v; 3],
+            }
+        })
+        .collect();
+    write_dng(&lab.folder.join("DSC_0001.dng"), &SyntheticFilm::c41().expose(&scene, w, h, 0.9, 0.0));
+    // The frame fills its capture: its corners placed there, so detection
+    // doesn't take the cast band's straight edges for the frame's.
+    let mut edit = FrameEdit::default();
+    edit.geometry.corners = Some(Geometry::placed_rect(0.0, 0.0, w as f32, h as f32));
+    let frames = vec![AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: edit.geometry.clone(), skipped: false }];
+    lab.previews.analyse("s-1".into(), "default".into(), source(&lab), look(None, None), frames);
+    let Some(Fact::Analysed { base, roll, .. }) = collect(&lab, |f| matches!(f, Fact::Analysed { .. })).pop() else { panic!() };
+    let job = sample_job(&lab, look(base, roll), edit);
+    let cfg = LabConfig::default();
+    let region = |y: f32| fc_core::geometry::Crop { x: 0.4, y, w: 0.2, h: 0.1 };
+    let (n, span) = lab.previews.sample_neutral(&job, region(0.1)).unwrap();
+    let grey = fc_state::controls::neutral(Default::default(), n, span, &cfg);
+    assert!(grey.c.abs() <= 1 && grey.m.abs() <= 1 && grey.y.abs() <= 1, "grey, to a step: {grey:?} from {n:?}");
+    let (n, span) = lab.previews.sample_neutral(&job, region(0.45)).unwrap();
+    let cast = fc_state::controls::neutral(Default::default(), n, span, &cfg);
+    assert!(cast.c > grey.c + 1, "the red cast takes cyan: {cast:?} from {n:?}");
+    // With those steps, the patch is grey within a step.
+    let after: Vec<f32> = (0..3).map(|c| n[c] - cfg.step_color * [cast.c, cast.m, cast.y][c] as f32 / span[c]).collect();
+    let spread = after.iter().copied().fold(f32::MIN, f32::max) - after.iter().copied().fold(f32::MAX, f32::min);
+    assert!(spread <= cfg.step_color / span.iter().copied().fold(f32::MAX, f32::min), "{after:?}");
+}
+
+#[test]
+fn the_base_eyedropper_reads_the_rebate_on_the_capture() {
+    use fc_core::synth::CaptureSpec;
+    let lab = lab(1);
+    let spec = CaptureSpec::mm35(1260, 840);
+    let capture = spec.render(&SyntheticFilm::c41());
+    write_dng(&lab.folder.join("DSC_0001.dng"), &capture.image);
+    let (base, roll) = analyse(&lab, &[false]);
+    let mut edit = FrameEdit::default();
+    edit.geometry.corners = Some(fc_core::geometry::Corners { points: capture.corners, origin: fc_core::geometry::CornerOrigin::Detected });
+    let job = sample_job(&lab, look(base, roll), edit);
+    // In the capture view: the rebate above the frame, and the frame.
+    let ppm = spec.px_per_mm / 1260.0;
+    let rebate = fc_core::geometry::Crop { x: 0.45, y: 0.5 - 12.8 * ppm * 1260.0 / 840.0, w: 0.1, h: 0.01 };
+    let (on, sampled) = lab.previews.sample_base(&job, rebate).unwrap();
+    assert_eq!(on, fc_core::detect::Surface::Rebate);
+    let sampled = sampled.unwrap();
+    assert!(sampled.iter().zip(capture.base).all(|(s, t)| (s / t - 1.0).abs() < 0.005), "{sampled:?} vs {:?}", capture.base);
+    let (on, _) = lab.previews.sample_base(&job, fc_core::geometry::Crop { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }).unwrap();
+    assert_eq!(on, fc_core::detect::Surface::Image);
 }
 
 #[test]
