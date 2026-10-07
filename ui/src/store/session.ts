@@ -40,7 +40,7 @@ export async function startSession(make?: () => Promise<Backend>) {
   const catalog = await b.call({ type: 'getCatalog' });
   if (catalog.type === 'catalog')
     useData.setState({
-      catalog: { formats: catalog.formats, stocks: catalog.stocks, rawExtensions: catalog.rawExtensions },
+      catalog: { formats: catalog.formats, stocks: catalog.stocks, rawExtensions: catalog.rawExtensions, controls: catalog.controls },
     });
   resetUi();
 }

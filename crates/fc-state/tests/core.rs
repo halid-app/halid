@@ -5,9 +5,10 @@ use fc_core::model::{
     stock::catalog, CountingIds, FilmType, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ShotDates, Stock, Variant, VariantId, VariantMeta,
 };
-use fc_core::geometry::{CornerOrigin, Corners};
+use fc_core::geometry::{CornerOrigin, Corners, Crop};
+use fc_core::model::BaseMode;
 use fc_core::synth::SplitMix64;
-use fc_core::{Geometry, LabControl};
+use fc_core::{Geometry, LabControl, LabCorrection, Levels};
 use fc_state::*;
 
 // ---- fixtures ----------------------------------------------------------------
@@ -199,13 +200,34 @@ fn a_strip_accept_undoes_as_one() {
     assert_eq!(states(&frames(&mut core)), [O, S, O, O, O, O, O]);
 }
 
+fn control(control: Control, op: Op) -> Action {
+    Action::Control { control, op }
+}
+
+fn nudge(up: bool) -> Op {
+    Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+}
+
+/// The open variant's own settings, from a full snapshot.
+fn variant_view(core: &mut Core) -> VariantView {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.into_iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.variant) } else { None }).expect("a scan is open")
+}
+
 /// §12: steps add up and undo each other; undo then redo gives back the same
-/// state; a batch undo restores every frame. Over random action sequences:
-/// undoing every change in reverse order, each from a frame it touched,
-/// returns to the start, and redoing them in order returns to the end.
+/// state; a batch undo restores every frame. Over random action sequences,
+/// the variant's settings among them: undoing every change in reverse
+/// order, each from a frame it touched, returns to the start, and redoing
+/// them in order returns to the end.
 #[test]
 fn random_sessions_undo_to_where_they_started() {
     let actions = [
+        control(Control::Flip, nudge(true)),
+        control(Control::Straighten, nudge(false)),
+        control(Control::BlackG, Op::Set { value: ControlValue::Number(0.04) }),
+        control(Control::ClipLow, nudge(true)),
+        control(Control::LevelsFrom, nudge(true)),
+        Action::ResetCorrections,
         step(LabControl::D, true),
         step(LabControl::D, false),
         step(LabControl::C, true),
@@ -225,27 +247,27 @@ fn random_sessions_undo_to_where_they_started() {
     for seed in 0..20 {
         let mut rng = SplitMix64(seed);
         let mut core = opened(9);
-        let start = frames(&mut core);
+        let start = (frames(&mut core), variant_view(&mut core));
         // The frame each change was made from, when it changed anything.
         let mut done: Vec<u32> = Vec::new();
         for _ in 0..60 {
             let frame = (rng.next_u64() % 9) as u32 + 1;
-            let action = actions[(rng.next_u64() % actions.len() as u64) as usize];
+            let action = actions[(rng.next_u64() % actions.len() as u64) as usize].clone();
             if changed(&act(&mut core, frame, action)) > 0 {
                 done.push(frame);
             }
         }
-        let end = frames(&mut core);
+        let end = (frames(&mut core), variant_view(&mut core));
         for &frame in done.iter().rev() {
             let out = command(&mut core, Command::Undo { frame: FrameId::for_index(frame) });
             assert!(changed(&out) > 0, "seed {seed}: every undo undoes something");
         }
-        assert_eq!(frames(&mut core), start, "seed {seed}: everything undone");
+        assert_eq!((frames(&mut core), variant_view(&mut core)), start, "seed {seed}: everything undone");
         for &frame in &done {
             let out = command(&mut core, Command::Redo { frame: FrameId::for_index(frame) });
             assert!(changed(&out) > 0, "seed {seed}: every redo redoes something");
         }
-        assert_eq!(frames(&mut core), end, "seed {seed}: everything redone");
+        assert_eq!((frames(&mut core), variant_view(&mut core)), end, "seed {seed}: everything redone");
     }
 }
 
@@ -810,10 +832,152 @@ fn sequence_numbers_count_inputs() {
     assert_eq!((b, c), (a + 1, a + 2), "refused commands count too");
 }
 
+// ---- the settings registry ----------------------------------------------------------
+
+#[test]
+fn the_catalog_declares_every_control() {
+    let out = ok(command(&mut opened(1), Command::GetCatalog));
+    let Outcome::Ok(Reply::Catalog { controls, .. }) = out.response.outcome else { panic!() };
+    assert_eq!(controls.iter().map(|c| c.control).collect::<Vec<_>>(), Control::ALL);
+}
+
+#[test]
+fn a_frames_setting_changes_it_and_opens_it_again() {
+    let mut core = opened(2);
+    ok(act(&mut core, 1, Action::Accept));
+    let out = ok(act(&mut core, 1, control(Control::Rotate, nudge(true))));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.geometry.rotate90, f.state), (1, FrameState::Corrected), "turned, and no longer accepted (FR-LAB-07)");
+    assert_eq!(renders(&out).len(), 1);
+    // Back at every default: auto again.
+    ok(act(&mut core, 1, control(Control::Rotate, Op::Reset)));
+    assert_eq!(frames(&mut core)[0].state, FrameState::Auto);
+}
+
+#[test]
+fn a_variants_setting_renders_every_frame_and_keeps_their_states() {
+    let mut core = opened(3);
+    ok(act(&mut core, 2, Action::Accept));
+    let out = ok(act(&mut core, 1, control(Control::ClipHigh, Op::Set { value: ControlValue::Number(0.5) })));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 3 }));
+    assert!((variant_view(&mut core).levels.clip_high - 0.005).abs() < 1e-7, "0.5%");
+    assert_eq!(renders(&out).len(), 3, "every frame renders again");
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "with the roll's levels");
+    assert_eq!(frames(&mut core)[1].state, FrameState::Accepted);
+    // Any frame undoes it: it touched them all.
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(3) }));
+    assert!((variant_view(&mut core).levels.clip_high - 0.001).abs() < 1e-7);
+}
+
+#[test]
+fn preferences_are_set_whole_and_clamped() {
+    let mut core = opened(1);
+    let out = act(&mut core, 1, control(Control::StepDensity, nudge(true)));
+    assert_eq!(err(&out), &CommandError::WrongScope { control: Control::StepDensity, scope: Scope::Preferences });
+    let mut p = Preferences::default();
+    p.lab.step_density = 9.0;
+    let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
+    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences } = e { Some(*preferences) } else { None }).unwrap();
+    assert_eq!(saved.lab.step_density, 0.2);
+}
+
+#[test]
+fn levels_lock_at_the_last_render() {
+    let mut core = opened(1);
+    let lock = control(Control::Levels, Op::Set { value: ControlValue::Choice("locked".into()) });
+    assert_eq!(err(&act(&mut core, 1, lock.clone())), &CommandError::NotRendered);
+    let levels = Levels { lo: [0.1, 0.2, 0.3], hi: [1.1, 1.2, 1.3] };
+    let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
+    let stats = RenderStats { levels: Some(levels), ..stats(0.0) };
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats, capture: [6000, 4000] })));
+    ok(act(&mut core, 1, lock));
+    assert_eq!(frames(&mut core)[0].levels, Some(levels));
+}
+
+#[test]
+fn ctrl_backspace_resets_the_corrections_and_keeps_the_geometry() {
+    let mut core = opened(1);
+    ok(act(&mut core, 1, step(LabControl::M, true)));
+    ok(act(&mut core, 1, control(Control::WhiteR, Op::Set { value: ControlValue::Number(-0.05) })));
+    ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
+    ok(act(&mut core, 1, Action::ResetCorrections));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.lab.m, f.fine_tune.is_zero(), f.geometry.flip), (0, true, true));
+}
+
+#[test]
+fn the_crop_and_the_corners_are_set_in_their_views() {
+    let mut core = opened(1);
+    let crop = Crop { x: 0.1, y: 0.1, w: 0.5, h: 0.5 };
+    assert_eq!(err(&act(&mut core, 1, Action::SetCrop { crop })), &CommandError::NoCapture);
+    let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
+    let out = ok(act(&mut core, 1, Action::SetCrop { crop }));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "the levels follow the crop (FR-LVL-06)");
+    let c = frames(&mut core)[0].geometry.crop.expect("a crop");
+    assert!((c.w / c.h - 1.0).abs() < 1e-3 && c.w <= 0.5 + 1e-6, "kept at 3:2 in pixels: {c:?}");
+    ok(act(&mut core, 1, Action::PlaceCorners { corners: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]] }));
+    let g = frames(&mut core)[0].geometry.clone();
+    assert_eq!(g.corners.map(|c| (c.origin, c.points[2])), Some((CornerOrigin::Placed, [5400.0, 3600.0])));
+    assert_eq!(g.crop, None, "a new frame: its largest crop");
+}
+
+#[test]
+fn copy_and_paste_by_group() {
+    let mut core = opened(3);
+    assert_eq!(err(&command(&mut core, Command::Paste { frames: vec![FrameId::for_index(2)], groups: None })), &CommandError::NothingCopied);
+    ok(act(&mut core, 1, step(LabControl::Y, true)));
+    ok(act(&mut core, 1, control(Control::Straighten, nudge(true))));
+    ok(command(&mut core, Command::CopySettings { frame: FrameId::for_index(1) }));
+    let two_three = vec![FrameId::for_index(2), FrameId::for_index(3)];
+    let out = ok(command(&mut core, Command::Paste { frames: two_three.clone(), groups: Some(vec![PasteGroup::Lab]) }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 2 }));
+    let f = frames(&mut core);
+    assert_eq!((f[1].lab.y, f[1].geometry.straighten), (1, 0.0), "the Lab steps only");
+    // The next paste takes the last choice of groups; undo takes it back from both.
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(3) }));
+    assert!(frames(&mut core)[1..].iter().all(|f| f.lab.y == 0));
+    ok(command(&mut core, Command::Paste { frames: two_three, groups: None }));
+    assert!(frames(&mut core)[1..].iter().all(|f| f.lab.y == 1 && f.geometry.straighten == 0.0));
+}
+
+#[test]
+fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
+    let mut core = opened(1);
+    // Red reads 0.1 above the others, with even spans: −C to bring it down.
+    let sampled = |core: &mut Core| {
+        core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], span: [1.0; 3] }))
+    };
+    ok(sampled(&mut core));
+    let lab = frames(&mut core)[0].lab;
+    // Δ = (n − mean)·span: +0.067 on red, −0.033 on green and blue; steps of 0.025.
+    assert_eq!((lab.c, lab.m, lab.y, lab.d), (3, -1, -1, 0));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].lab, LabCorrection::default(), "one undo");
+    ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(stock("ilford-hp5-plus"))), ..Default::default() } }));
+    assert_eq!(err(&sampled(&mut core)), &CommandError::Inactive { control: LabControl::C }, "not on B&W");
+}
+
+#[test]
+fn the_base_eyedropper_takes_the_rebate_only() {
+    let mut core = opened(3);
+    let sampled = |core: &mut Core, on| {
+        core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(2), base: [0.8, 0.45, 0.25], on }))
+    };
+    assert_eq!(err(&sampled(&mut core, Surface::Image)), &CommandError::NotOnRebate { on: Surface::Image });
+    let out = ok(sampled(&mut core, Surface::Rebate));
+    assert_eq!(renders(&out).len(), 3, "every frame's base");
+    let base = variant_view(&mut core).base;
+    assert_eq!((base.mode, base.rgb, base.frame), (BaseMode::Manual, Some([0.8, 0.45, 0.25]), Some(2)));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(variant_view(&mut core).base.mode, BaseMode::Auto);
+}
+
 // ---- renders ----------------------------------------------------------------------------------
 
 fn stats(ev: f32) -> RenderStats {
-    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev }
+    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None }
 }
 
 #[test]

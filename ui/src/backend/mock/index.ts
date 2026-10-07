@@ -5,7 +5,7 @@
 // with the fake pixels of src/mock. Everything runs at once, so a command's
 // batch, and the renders it asked for, are applied before its call returns;
 // only an import's reading of its frames takes time, as it does in the app.
-import type { Batch, Command, CommandError, Effect, Input, Reply, Response, ScanId } from '../contract.gen';
+import type { Batch, Command, CommandError, Effect, Input, Reply, Response, ScanId, Surface, VariantId } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
 import { fileIn } from '../../lib/paths';
 import { seed } from '../../mock/seed';
@@ -29,6 +29,8 @@ class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
   private seq = 0;
   private aspects = new Map<string, number>();
+  /** The open scan, as the core's events say: what a sample is of. */
+  private open: { scan: ScanId; variant: VariantId } | null = null;
   private renderer;
 
   constructor(
@@ -97,6 +99,22 @@ class MockShell implements Transport {
       case 'checkFlat':
         // The mock's flats are all good ones.
         return this.reply({ type: 'flatChecked', warnings: [] });
+      // The samplers read the frame's pixels in the app (#39); the mock's
+      // frames lean a touch red, and sit in a holder with a band of rebate
+      // round them.
+      case 'pickNeutral': {
+        if (!this.open) return this.refuse({ type: 'noOpenScan' });
+        const sample = { n: [0.52, 0.5, 0.48] as [number, number, number], span: [1, 1, 1] as [number, number, number] };
+        return this.run({ kind: 'fact', input: { type: 'neutralSampled', ...this.open, frame: command.frame, ...sample } });
+      }
+      case 'sampleBase': {
+        if (!this.open) return this.refuse({ type: 'noOpenScan' });
+        const { x, y, w, h } = command.region;
+        const [cx, cy] = [x + w / 2, y + h / 2];
+        const edge = Math.min(cx, cy, 1 - cx, 1 - cy);
+        const on: Surface = edge < 0.02 ? 'holder' : edge < 0.06 ? 'rebate' : 'image';
+        return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, base: SAMPLE_BASE, on } });
+      }
       case 'checkScan': {
         const path = this.disk.pathOf(command.scan);
         if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
@@ -123,6 +141,10 @@ class MockShell implements Transport {
   private run(input: Input): Response {
     const out = this.core.handle(input);
     this.seq = out.batch.seq;
+    for (const e of out.batch.events) {
+      if (e.type === 'scanOpened') this.open = { scan: e.snapshot.variant.scan, variant: e.snapshot.variant.meta.id };
+      else if (e.type === 'scanClosed') this.open = null;
+    }
     for (const listener of this.listeners) listener(out.batch);
     this.carryOut(out.effects);
     return out.response;

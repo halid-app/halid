@@ -104,5 +104,7 @@ export function stats(seed: number, cast: LabCorrection, lab: LabCorrection | nu
     return { bins, mean: sw ? si / sw : 32 };
   });
   const mean = data.reduce((t, d) => t + d.mean, 0) / data.length;
-  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8 };
+  // The mock's frames are already positives: their levels are the full range.
+  const levels = { lo: [0, 0, 0] as [number, number, number], hi: [1, 1, 1] as [number, number, number] };
+  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8, levels };
 }

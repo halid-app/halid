@@ -1,11 +1,14 @@
-//! Lab-mode actions (§5.3, FR-LAB-03…14): what each one does to the frames
-//! of a variant. Pure: frames in scan order go in, the changed frames come
-//! out.
+//! Frame actions (§5.3, FR-LAB-03…14, FR-GEO-01–04): what each one does to
+//! the frames of a variant. Pure: frames in scan order go in, the changed
+//! frames come out. A setting's control works through the registry
+//! ([`crate::controls`]); a variant's settings are the core's to change.
 
+use fc_core::geometry::{CornerOrigin, Corners, ScanOptics};
 use fc_core::model::{FilmType, FrameEdit, FrameState};
-use fc_core::{LabCorrection, StepConvention};
+use fc_core::{Levels, LabCorrection, StepConvention};
 
 use crate::contract::{Action, CommandError, Direction};
+use crate::controls;
 
 /// What an action needs besides the frames.
 #[derive(Clone, Copy, Debug)]
@@ -15,6 +18,12 @@ pub struct Context {
     pub steps: StepConvention,
     /// Frames per strip, from the roll's format (§5.1).
     pub frames_per_strip: u32,
+    /// The levels the frame's last render used, which locking takes.
+    pub rendered_levels: Option<Levels>,
+    /// The frame's capture size, once a render has told it, and the scan's
+    /// optics: what the crop and the corners are placed on.
+    pub capture: Option<[u32; 2]>,
+    pub optics: ScanOptics,
 }
 
 /// Apply `action` to the frame at `at`. Returns the frames it changed, by
@@ -22,7 +31,7 @@ pub struct Context {
 /// returns nothing, so it leaves no undo entry.
 pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) -> Result<Vec<(usize, FrameEdit)>, CommandError> {
     let frame = frames[at];
-    let open = |lab: &LabCorrection| FrameEdit::open_state(lab);
+    let open = |lab: &LabCorrection| FrameEdit { lab: *lab, ..frame.clone() }.open_state();
     let with = |state: FrameState, lab: LabCorrection| FrameEdit { state, lab, ..frame.clone() };
     let one = |next: FrameEdit| if &next == frame { Vec::new() } else { vec![(at, next)] };
     Ok(match action {
@@ -59,7 +68,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
             Some(prev) if frames[prev].lab != frame.lab => one(with(open(&frames[prev].lab), frames[prev].lab)),
             _ => Vec::new(),
         },
-        Action::Reset => one(with(FrameState::Auto, LabCorrection::default())),
+        Action::Reset => one(with(open(&LabCorrection::default()), LabCorrection::default())),
         Action::AcceptStrip => {
             let per = ctx.frames_per_strip.max(1) as usize;
             let start = at / per * per;
@@ -78,7 +87,36 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
                 .filter(|(j, next)| next != frames[*j])
                 .collect()
         }
+        Action::Control { control, op } => {
+            let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels };
+            one(controls::apply_frame(control, &op, frame, &rules)?)
+        }
+        Action::ResetCorrections => one(controls::reset_corrections(frame)),
+        Action::SetCrop { crop } => {
+            let capture = ctx.capture.ok_or(CommandError::NoCapture)?;
+            let resolved = frame.geometry.resolve([capture[0] as f64, capture[1] as f64], ctx.optics);
+            one(regeometry(frame, |g| g.crop = Some(resolved.crop_from_view(crop))))
+        }
+        Action::ResetCrop => one(regeometry(frame, |g| g.crop = None)),
+        Action::PlaceCorners { corners } => {
+            let [w, h] = ctx.capture.ok_or(CommandError::NoCapture)?.map(|v| v as f32);
+            let points = corners.map(|[x, y]| [x.clamp(0.0, 1.0) * w, y.clamp(0.0, 1.0) * h]);
+            // The crop was the old frame's: the new one starts at its largest.
+            one(regeometry(frame, |g| (g.corners, g.crop) = (Some(Corners { points, origin: CornerOrigin::Placed }), None)))
+        }
     })
+}
+
+/// A frame with its geometry changed by hand: an accepted frame opens
+/// again (FR-LAB-07).
+fn regeometry(frame: &FrameEdit, change: impl FnOnce(&mut fc_core::Geometry)) -> FrameEdit {
+    let mut next = frame.clone();
+    change(&mut next.geometry);
+    if next == *frame {
+        next
+    } else {
+        next.reopen()
+    }
 }
 
 #[cfg(test)]
@@ -87,7 +125,7 @@ mod tests {
 
     use super::*;
 
-    const CTX: Context = Context { film: FilmType::C41, steps: STEPS, frames_per_strip: 3 };
+    const CTX: Context = Context { film: FilmType::C41, steps: STEPS, frames_per_strip: 3, rendered_levels: None, capture: Some([6000, 4000]), optics: ScanOptics { k1: 0.0, aspect: Some(1.5) } };
     const STEPS: StepConvention = StepConvention { coarse_multiplier: 4, invert_density: false, invert_color: false };
 
     fn frame(state: FrameState, d: i32) -> FrameEdit {

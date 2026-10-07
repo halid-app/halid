@@ -625,7 +625,8 @@ film-converter/
   - `snapshot` resends the whole state, at start-up or after a missed batch.
   - The types are generated from Rust into `ui/src/backend/contract.gen.ts`. Below, names are written in snake case; on the wire they are camelCase (`apply_action` is `applyAction`).
 - **Library commands:**
-  - `set_preferences(preferences)`: all of the user's preferences at once (FR-DATA-06): the step sizes (FR-LAB-04), the step convention (Shift's multiplier and the sign toggles, FR-LAB-05) and the key preset (FR-KEY-02). There is no settings screen yet: the palette switches the preset and the toggles, and the step sizes are edited in `preferences.json`.
+  - `get_catalog()`: the formats, the stock catalog, the RAW extensions, and every control (the settings registry, below).
+  - `set_preferences(preferences)`: all of the user's preferences at once (FR-DATA-06): the step sizes (FR-LAB-04), the step convention (Shift's multiplier and the sign toggles, FR-LAB-05), the key preset (FR-KEY-02), preview rendering (FR-VIEW-05) and what before/after shows (FR-VIEW-01). Each is kept within its control's range.
   - `set_library_query(query)`: filters, sort and search (FR-LIB-09, -10). The result arrives as a `library_view` event, and again whenever the library changes. This takes the place of `list_rolls(sort, filter)` and `get_roll(roll_id)`: the UI holds every roll's entry from the `library` event.
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
@@ -642,13 +643,25 @@ film-converter/
   - `set_pick(roll_id, scan_id, variant_id)`
   - `relink_scan(scan_id, path)` (M2)
   - `remove_from_library(roll_id | scan_id)`, which never deletes files
+- **The settings registry:** every setting besides the Lab steps is declared once, in `fc-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit) or its choices and default. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
+  - **The variant's** (every frame shares them): the process (the film type; E-6 isn't converted), the B&W source (B&W only), the base mode, auto levels from the whole roll or each frame, and the clip points.
+  - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, orientation, straighten, rotate and flip.
+  - **The user's:** the preferences above.
+  - **Paste groups:** the Lab steps; the levels (with the fine-tune); and straighten, rotate and flip. The crop and the corners are never pasted.
 - **Scan commands:**
   - `open_scan(scan_id, variant_id)` and `close_scan()`
-  - `apply_action(frame_id, action)`
-  - `undo(frame_id)` / `redo(frame_id)`: per frame (FR-LAB-11)
+  - `apply_action(frame_id, action)`, where an action is:
+    - a Lab step, accept, skip, copy previous, reset, accept strip or apply to remaining (§5.3);
+    - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted;
+    - `reset_corrections`: `Ctrl+⌫`, every correction off but the geometry (the Lab steps, the levels back to auto, the fine-tune gone);
+    - `set_crop(crop)` in the frame view, kept at the format's aspect inside the picture; `reset_crop`; and `place_corners(corners)` in the capture view, which makes the frame's largest crop the crop again.
+  - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
-  - `set_settings(frame_ids, patch)` (M2)
+  - `copy_settings(frame_id)` keeps a frame's settings for the session (FR-ROLL-01); `paste(frame_ids, groups)` pastes the groups chosen, or the last ones (every group at first), as one change (FR-ROLL-02).
+  - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
+    - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
+    - the base eyedropper (FR-CONV-03) is refused unless the region lies on the rebate; then the base is manual, sampled from that frame, for every frame.
   - `export(options)`, `cancel_job(job_id)` (M3)
 - **Events:**
   - `library`: every roll, the offline scans, the custom stocks and the scan setups

@@ -305,6 +305,19 @@ impl Geometry {
         self.corners.map(|c| c.points)
     }
 
+    /// Whether it is the geometry a frame is found with: corners detected
+    /// (or none), rectified, not straightened, turned or flipped, and the
+    /// largest crop at the format's own orientation.
+    pub fn is_default(&self) -> bool {
+        self.corners.is_none_or(|c| c.origin != CornerOrigin::Placed)
+            && self.perspective == Perspective::Auto
+            && self.straighten == 0.0
+            && self.crop.is_none()
+            && self.orientation.is_none()
+            && self.rotate90.rem_euclid(4) == 0
+            && !self.flip
+    }
+
     /// Take a detection's corners (FR-GEO-01): corners placed by hand stay,
     /// and any others follow the detection. Whether they changed.
     pub fn take_detected(&mut self, corners: Option<Corners>) -> bool {
