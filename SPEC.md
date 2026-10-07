@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Status** | Draft |
-| **Version** | 0.5 |
-| **Date** | 2026-10-01 |
+| **Version** | 0.6 |
+| **Date** | 2026-10-03 |
 | **Owner** | DraxNoid |
 | **License** | Dual-licensed: MIT OR Apache-2.0 |
 
@@ -66,7 +66,7 @@ None of them works like a lab scanner. On a Fuji Frontier or Noritsu, the operat
 ### Goals (v1)
 
 - Convert **C-41 color** and **B&W** negatives from **camera RAW** scans.
-- A keyboard-driven **Lab mode**: roll-wide auto correction, then fixed-step D/C/M/Y/K corrections on each frame, with accept and advance.
+- A keyboard-driven **Lab mode**: roll-wide auto correction, then fixed-step corrections on each frame (density, contrast and saturation, and cyan, magenta and yellow), with accept and advance.
 - Correct the scanning setup:
   - Flat-field for vignetting and uneven light.
   - Distortion and perspective.
@@ -84,6 +84,7 @@ None of them works like a lab scanner. On a Fuji Frontier or Noritsu, the operat
 - Infrared dust and scratch removal. A camera scan has no IR channel.
 - Controlling scanners or cameras (tethering).
 - A general photo catalog or DAM (keywords, ratings, people, maps). The library is limited to rolls, scans, variants and roll metadata.
+- Creative editing: exposure and white-balance sliders, tone curves, looks, and crops to other aspect ratios. The app is a converter. Its Lab steps are the only tone and colour controls, and creative work continues in Lightroom or a similar editor.
 - Cloud sync, accounts, or collaboration.
 - Mobile apps.
 - Reproducing the color rendering of Frontier, Noritsu or any other commercial scanner. We copy the **workflow**, not proprietary color science.
@@ -116,7 +117,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
                                                                         │
                                   ┌──── Review ⇄ Edit (Lab mode) ───────┘
                                   │  Review: Enter accept ─► → next frame ─► ↓ next strip
-                                  │  Z ⇄ Edit: adjust D/C/M/Y/K ─► Enter accept
+                                  │  Z ⇄ Edit: Lab steps ─► Enter accept
                                   └──► Export ─► back to the library
 ```
 
@@ -126,10 +127,10 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
 4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
 5. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole scan. You can override it with the eyedropper.
 6. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
-7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), carry steps over, and move with the arrow keys. Press `Z` to correct a frame in **Edit** with the D/C/M/Y/K keys, accept it, and go on.
+7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), carry steps over, and move with the arrow keys. Press `Z` to correct a frame in **Edit** with the Lab step keys, accept it, and go on.
 8. **Export** the accepted frames (`Ctrl+E`).
 
-Edit is the **detail view** (§10.2). Besides the Lab steps it has sliders, crop, lens corrections, a histogram and the before/after view.
+Edit is the **detail view** (§10.2). Besides the Lab steps it has the film base, the levels, the frame's crop and geometry, a histogram, zoom and the before/after view.
 
 ### How to shoot a flat-field frame
 
@@ -150,8 +151,8 @@ Lab mode is the core of the product. It is modeled on how operators work lab sca
 
 Lab mode has two views of the open scan, and `Z` switches between them:
 
-- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, carry steps over, reset frames, and move. Review doesn't make step corrections: there, the D/C/M/Y/K keys only say to press `Z`.
-- **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Corrections are made here:** the D/C/M/Y/K keys (§5.2) act on the frame, and the accept, skip, carry-over and move keys work as in Review.
+- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, carry steps over, reset frames, and move. Review doesn't make step corrections: there, the Lab step keys only say to press `Z`.
+- **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Corrections are made here:** the Lab step keys (§5.2) act on the frame, and the accept, skip, carry-over and move keys work as in Review.
 
 Review shows the scan as **film strips**, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
 
@@ -180,9 +181,10 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **A small RGB histogram** of the active frame, with clipping indicators at both ends, and an **exposure verdict**, such as "Looks bright · +0.8 EV", with a hint of what to try.
   - **A roll navigator:** the whole roll as a mini strip, with a state tick per frame and the current strip outlined.
   - The export button.
-- **Edit's deck** holds:
-  - **The active frame's readout, large:** D, C, M, Y and K, with non-zero values highlighted. On B&W rolls C/M/Y are greyed out. The deck's other tabs hold the detail controls (§10.2).
-  - An RGB histogram, the exposure readout and the roll navigator.
+- **Edit's sidebar** (§10.2), on the right of the frame, holds:
+  - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
+  - An RGB histogram.
+  - A frame panel, pinned at the bottom: the frame's number and state, the exposure readout, the roll navigator, and the accept, previous, skip and auto buttons.
 - Both views end in a **key-hint line**, and each hint can be clicked.
 
 ### 5.2 Step corrections
@@ -196,17 +198,19 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | **M** | Magenta ↔ green | 0.025 density | ±40 |
 | **Y** | Yellow ↔ blue | 0.025 density | ±40 |
 | **K** | Contrast (slope of the print curve) | ×1.05 slope | ±10 |
+| **S** | Saturation (colour intensity of the positive) | 0.025 of the saturation factor (2.5%) | ±40; −40 is greyscale |
 
-- Holding **Shift** applies ×4 steps.
+- Holding **Shift** applies coarse steps: ×4 by default, set in Preferences.
 - Step sizes are user-configurable.
-- **Sign convention (lab / print density, decided in §14.1):** `+D` makes the frame **darker** and `−D` makes it **lighter**. `+C` makes it **more cyan**. `+M` and `+Y` work the same way for magenta and yellow. Lab conventions differ, so a setting flips the convention for density and color independently.
-- The steps are density offsets applied inside the pipeline (§8, step 6). They behave the same on every frame, whatever it contains.
+- **Sign convention (lab / print density, decided in §14.1):** `+D` makes the frame **darker** and `−D` makes it **lighter**. `+C` makes it **more cyan**. `+M` and `+Y` work the same way for magenta and yellow. Lab conventions differ, so a setting flips the convention for density and color independently. `+K` is more contrast and `+S` more saturation; no setting flips them.
+- D, C, M and Y are density offsets applied inside the pipeline (§8, step 6), K scales the print curve's slope (step 8), and S scales saturation in the working space (step 9). They behave the same on every frame, whatever it contains.
+- They are the app's only tone and colour controls (§2).
 
 ### 5.3 Accept, skip, carry over
 
 - `Enter` **accepts** the active frame, whatever its state. Accepting a skipped frame unskips it. `Space` toggles the frame between accepted and open.
 - Accepting and skipping act on the active frame **in place**. Moving always has its own keys: `←`/`→` for frames and `↑`/`↓` for strips. The frame on screen is always the one you just decided on.
-- Changing an accepted or skipped frame's steps opens it again: *Corrected*, or *Auto* at step 0, until it is accepted again. Accepted always means "an operator signed off on exactly this", so an action that changes nothing, such as `=` on a frame that already has the previous frame's steps, leaves the frame as it was.
+- Changing an accepted or skipped frame's steps, or any other setting of its own (its levels or geometry), opens it again: *Corrected*, or *Auto* when its steps and settings are all back at their defaults, until it is accepted again. A change to the whole variant (the film type, base, levels mode or clip points) renders every frame again but leaves their states alone. Accepted always means "an operator signed off on exactly this", so an action that changes nothing, such as `=` on a frame that already has the previous frame's steps, leaves the frame as it was.
 - **Carry-over** handles runs of the same scene or light:
   - `=` applies the **previous** frame's steps to the active frame.
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
@@ -218,11 +222,11 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its deck holds the D/C/M/Y/K readout, histogram and roll navigator. In both, the active frame is marked on the film edge, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
+| FR-LAB-01 | Lab mode has two views, switched with `Z` (§5.1). **Review** shows the scan as film strips cut by format, in three layouts (Overview, Strip and Single, cycled with `V`), and its bottom bar holds the histogram, exposure verdict and roll navigator. **Edit** shows the active frame large, and its sidebar holds the six steps' readout, the histogram, and the frame panel with the roll navigator. In both, the active frame is marked on the film edge, the header shows roll progress, and a key-hint line runs along the bottom. | P0 |
 | FR-LAB-02 | Each frame shows its frame number (file order) as edge print, a step readout and its state (Auto / Corrected / Accepted / Skipped). | P0 |
-| FR-LAB-03 | D, C, M, Y and K step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
-| FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives ×4 steps, and step sizes are configurable in settings. | P0 |
-| FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions. A toggle turns the keys and the readouts round: steps are stored in the default convention, so a scan renders the same for everyone who opens it. | P0 |
+| FR-LAB-03 | D, C, M, Y, K and S step corrections apply to the active frame as integer offsets from the auto result. They are made in Edit; in Review the correction keys only say to press `Z`. Each step is undoable. | P0 |
+| FR-LAB-04 | Default step sizes are as listed in §5.2. Shift gives coarse steps, ×4 by default (×2, ×8 or ×10 in Preferences), and step sizes are configurable in Preferences. | P0 |
+| FR-LAB-05 | Lab sign convention by default (`+D` darker, `+C` more cyan). Separate toggles invert the density and color conventions; K and S have none. A toggle turns the keys and the readouts round: steps are stored in the default convention, so a scan renders the same for everyone who opens it. | P0 |
 | FR-LAB-06 | Accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection. Moving is always explicit (`←`/`→`, `↑`/`↓`). Accept works from any state, including skipped. | P0 |
 | FR-LAB-07 | Editing an accepted frame's steps puts it back to *Corrected* (or *Auto* at step 0). | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
@@ -230,11 +234,12 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-10 | `Backspace` resets the active frame's steps to auto. | P0 |
 | FR-LAB-11 | Each frame has its own undo/redo history of every change. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. | P0 |
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
-| FR-LAB-13 | On B&W rolls only D and K are active. The C/M/Y keys do nothing, and their readouts are greyed out. | P0 |
+| FR-LAB-13 | On B&W rolls only D and K are active. The C, M, Y and S keys do nothing, and their readouts are greyed out. | P0 |
 | FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
 | FR-LAB-15 | A reference frame can be pinned and shown next to the strip, for matching. | P1 |
 | FR-LAB-16 | The frame number is read from the film's edge print (DX/frame numbers). | P2 |
 | FR-LAB-17 | Hardware controllers (MIDI, Stream Deck and similar) map to the same action IDs as the keyboard. | P2 |
+| FR-LAB-18 | **Pick neutral:** sample a region of the frame that should be grey, and the app sets the C/M/Y steps that make it neutral, keeping the frame's density. It is off on B&W rolls. It replaces FR-ADJ-02's neutral picker. | P0 |
 
 ## 6. Functional requirements
 
@@ -256,11 +261,11 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
-| FR-GEO-02 | Manual crop with aspect presets (3:2, 6×4.5, 6×6, 6×7, 6×9, 65:24, free). | P0 |
+| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. There are no other aspect ratios: other crops are creative work (§2). | P0 |
 | FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. | P0 |
 | FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
-| FR-GEO-06 | Auto-straighten from the angle of the detected frame edges. | P1 |
+| FR-GEO-06 | Auto-straighten from the angle of the detected frame edges. Rectifying the frame from its corners (FR-LENS-04, Auto) does this. | P1 |
 | FR-GEO-07 | Crop edges can be nudged with the keyboard in crop mode. | P1 |
 | FR-GEO-08 | Crop and rotation can be applied to selected frames or the whole roll. | P1 |
 
@@ -271,10 +276,10 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-LENS-01 | **Flat-field correction.** The flat frame is decoded, low-pass blurred so dust and texture on the light source don't imprint, normalized per channel, and divided out in linear space. This one step removes both lens vignetting and uneven light. | P0 |
-| FR-LENS-02 | **Scan setups** can be reused across rolls: name, flat-field frame, lens and magnification. They are managed in a small library. | P0 |
+| FR-LENS-02 | **Scan setups** can be reused across rolls: name, flat-field frame, lens, magnification and lens distortion (FR-LENS-05). They are managed in a small library. Each scan keeps a copy of the setup it was made with (§9.6), so editing or deleting a setup never changes a scan; "Change setup…" renders a scan again with another. | P0 |
 | FR-LENS-03 | **Flat-field validation.** The app warns when the flat is clipped, underexposed (brightest channel below about 25% of full scale), or doesn't match the roll's camera, size or orientation. | P0 |
-| FR-LENS-04 | **Perspective / keystone correction** from the four detected frame corners, with manual corner handles as the override. | P1 |
-| FR-LENS-05 | **Radial distortion** as a manual k1 slider. A dedicated macro lens needs almost none; zooms and extension-tube setups do. | P1 |
+| FR-LENS-04 | **Perspective / keystone correction** from the frame's four corners, detected or placed by hand with corner handles. Set per frame: Auto (rectify the frame from its corners) or Off. | P1 |
+| FR-LENS-05 | **Radial distortion** as a k1 value in the scan setup (FR-LENS-02); Edit has no slider for it. A dedicated macro lens needs almost none; zooms and extension-tube setups do. | P1 |
 | FR-LENS-06 | **Automatic distortion estimation:** fit k1 so the detected frame edges come out straight. | P2 |
 | FR-LENS-07 | **Profile-based vignetting** from the lensfun database, as a fallback when there is no flat. It is less accurate at macro distances, because the profiles are calibrated at normal focus distances. The app reads the lensfun database directly and implements the correction models in Rust, rather than linking the C library (§9.7). | P2 |
 | FR-LENS-08 | **Lateral chromatic aberration** as a radial scale per channel. After inversion, CA fringes appear in the complementary colors. | P2 |
@@ -285,9 +290,9 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-CONV-01 | C-41 and B&W conversion modes (§8). | P0 |
 | FR-CONV-02 | The film base is sampled automatically from the unexposed rebate of each frame. The roll base is the per-channel median of those samples. | P0 |
-| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, including its rebate. | P0 |
+| FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate. | P0 |
 | FR-CONV-04 | A frame can override the roll base, for example for a frame from a different roll. | P1 |
-| FR-CONV-05 | B&W source channel: luminance (the default), R, G or B. | P1 |
+| FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set on the roll page. | P1 |
 
 ### 6.5 Auto levels
 
@@ -296,44 +301,46 @@ Auto levels set each channel's black and white points in density, which also can
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. | P0 |
-| FR-LVL-02 | **Per-frame auto levels** can be chosen per roll or per frame. | P0 |
-| FR-LVL-03 | **Per-frame lock:** a frame can switch to its own levels and lock them, so later roll-wide recalculations don't change it. | P0 |
-| FR-LVL-04 | Adjustable clip percentages, defaulting to 0.1% at the low end and 0.1% at the high end. | P0 |
+| FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set on the roll page. | P0 |
+| FR-LVL-03 | **Per-frame lock:** a frame's levels are Auto or Locked. Locking freezes the levels in use, so later recalculations don't change them. | P0 |
+| FR-LVL-04 | Adjustable clip percentages, defaulting to 0.1% at the low end and 0.1% at the high end, from 0 to 5%. They are set for all frames in Edit's Levels tab. | P0 |
 | FR-LVL-05 | Statistics sample only the pixels inside the crop. They mask out the rebate, sprocket holes, clipped pixels, and any edge falloff left when there is no flat-field. | P0 |
 | FR-LVL-06 | Levels are computed from **uncorrected** density, so the operator's steps are never cancelled out. They are recalculated when skip or crop changes; the steps are kept. | P0 |
-| FR-LVL-07 | **Auto neutral:** grey-world or brightest-neutral estimation, with the neutral picker as the override. | P1 |
+| FR-LVL-07 | **Auto neutral:** grey-world or brightest-neutral estimation, with pick neutral (FR-LAB-18) as the override. | P1 |
 
 ### 6.6 Detail adjustments
 
 These live in the detail view (`Z`). Every control can be reached by keyboard (FR-KEY-07).
 
+The app is a converter, not an editor (§2): the Lab steps are its only tone and colour controls (§5.2). v0.6 retired the requirements below that duplicated them or belong in an editor.
+
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-ADJ-01 | Exposure in EV, applied to the positive after the print curve. It is separate from the D steps, which shift density before the curve, the way a print responds. | P0 |
-| FR-ADJ-02 | Temperature and tint in the working space, plus a neutral picker that samples a region. | P0 |
-| FR-ADJ-03 | Per-channel black and white point overrides, on top of auto levels. | P0 |
-| FR-ADJ-04 | Contrast and tone-curve presets, and saturation. | P0 |
-| FR-ADJ-05 | "Look" profiles (Neutral, Soft, Punchy), each a set of print-curve parameters (§8, step 8). | P1 |
+| FR-ADJ-01 | *Retired in v0.6.* Exposure in EV. Brightness is the D step's job. | — |
+| FR-ADJ-02 | *Retired in v0.6.* Temperature and tint, and a neutral picker. Colour is the C/M/Y steps' job, and pick neutral sets them (FR-LAB-18). | — |
+| FR-ADJ-03 | Per-channel black and white point offsets on top of auto levels, linked or separate: "by hand" in Edit's Levels tab, off by default. | P0 |
+| FR-ADJ-04 | *Retired in v0.6.* Contrast and tone-curve presets, and saturation. They are the K and S steps. | — |
+| FR-ADJ-05 | *Retired in v0.6.* "Look" profiles (Neutral, Soft, Punchy). Looks belong in an editor (§2). | — |
 | FR-ADJ-06 | User presets: save and apply named sets of settings. | P1 |
-| FR-ADJ-07 | An editable point tone curve. | P2 |
+| FR-ADJ-07 | *Retired in v0.6.* An editable point tone curve. Curves belong in an editor (§2). | — |
 
 ### 6.7 Roll tools
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-ROLL-01 | Copy and paste settings between frames (`Ctrl+C` / `Ctrl+V`). | P0 |
-| FR-ROLL-02 | Paste only chosen groups: Lab steps, levels, geometry, adjustments. | P1 |
+| FR-ROLL-01 | Copy and paste settings between frames (`Ctrl+C` / `Ctrl+V`): the Lab steps, the levels, and straighten, rotate and flip. The crop and the frame's corners are never pasted: each frame sits in its own place on the film. | P0 |
+| FR-ROLL-02 | Paste only chosen groups (`Ctrl+Shift+V`): the Lab steps, the levels, or straighten, rotate and flip. The choice is kept for the next `Ctrl+V`. | P1 |
 | FR-ROLL-03 | Select several frames in the strip (`Shift+Arrow`) and sync settings to the selection. | P1 |
 
 ### 6.8 Viewing
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-VIEW-01 | Hold `\` for a before/after view: the auto result at step 0, or the uncorrected inversion. | P0 |
-| FR-VIEW-02 | An RGB histogram in the detail view. | P0 |
-| FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out. | P0 |
-| FR-VIEW-04 | Clipping warnings overlaid on the image (`J`). | P1 |
-| FR-VIEW-05 | **GPU-accelerated previews:** a *Preview rendering* setting of Auto (the default), GPU or CPU. Auto uses the GPU when a startup self-test passes and otherwise falls back to CPU. Export always uses the CPU path (§9.4). | P1 |
+| FR-VIEW-01 | Hold `\` for a before/after view: the auto result (every correction off, geometry kept), or the uncorrected inversion. Preferences chooses which. | P0 |
+| FR-VIEW-02 | An RGB histogram in the detail view's sidebar. | P0 |
+| FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out in steps from 25% to 400%, and pan. 100% is the frame's full resolution. | P0 |
+| FR-VIEW-04 | Clipping warnings overlaid on the image (`P`), in neutral patterns: stripes for clipped highlights, dots for clipped shadows. | P1 |
+| FR-VIEW-05 | **GPU-accelerated previews:** a *Preview rendering* preference of Auto (the default), GPU or CPU. Auto uses the GPU when a startup self-test passes and otherwise falls back to CPU. Export always uses the CPU path (§9.4). | P1 |
 | FR-VIEW-06 | **Surround** setting for color-critical work: the background behind photos is black (the default), dark grey or mid grey. A black surround makes photos look lighter and flatter than they will print (§10). | P1 |
 
 ### 6.9 Export
@@ -370,7 +377,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-01 | The app opens to the library. Each roll shows its pick (FR-VER-03) as thumbnails, with its name, stock, format, shot dates, number of scans and progress ("36/36 accepted"). Rolls not converted yet show the embedded previews. | P0 |
 | FR-LIB-02 | Rolls point to scan folders in place. The library index is `library.json` in the app's data directory, with `schemaVersion` and atomic writes. Removing a roll or a scan from the library never deletes files. | P0 |
 | FR-LIB-03 | **Film stock**, in either of two ways:<br>• Pick from a built-in catalog (manufacturer, name, ISO, process, formats), searchable as you type. The catalog ships as data with the app.<br>• Enter a custom stock, with its process and ISO, which is saved for reuse.<br>Choosing a stock sets the default film type from its process. E-6 stocks can be recorded but show "not supported yet" ([#2](https://github.com/DraxNoid/film-converter/issues/2)). ECN-2 stocks convert as C-41, with a notice ([#3](https://github.com/DraxNoid/film-converter/issues/3)). | P0 |
-| FR-LIB-04 | **Format:** 35mm, 35mm half-frame, 120 at 6×4.5, 6×6, 6×7 or 6×9, or other. It sets the frames per strip (§5.1), the sleeve layout (FR-LIB-08) and the default crop aspect ratio (FR-GEO-02). | P0 |
+| FR-LIB-04 | **Format:** 35mm, 35mm half-frame, 120 at 6×4.5, 6×6, 6×7 or 6×9, or other. It sets the frames per strip (§5.1), the sleeve layout (FR-LIB-08) and the crop's aspect ratio (FR-GEO-02). | P0 |
 | FR-LIB-05 | **Dates:**<br>• Shot dates on the roll: an optional start date and end date (a single day or a range).<br>• A scan date on **each scan**, filled in from the scanning camera's earliest EXIF `DateTimeOriginal` in the folder, and editable. | P0 |
 | FR-LIB-06 | Film camera, film lens and notes. The roll name defaults to the stock plus the shot date (for example "Portra 400 · Aug 2026") and can be edited. | P1 |
 | FR-LIB-07 | **Strips view:** every roll as a horizontal film strip of its frames that scrolls sideways. Rolls stack vertically, newest first. | P0 |
@@ -379,7 +386,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-10 | Filter by stock, process and format, and search by name, stock and notes. | P1 |
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. | P0 |
-| FR-LIB-13 | **Roll page:** the roll's metadata form, its scans and their variants, and the actions from §6.12. | P0 |
+| FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), its scans and their variants, and the actions from §6.12. | P0 |
 
 ### 6.12 Scans and variants
 
@@ -388,7 +395,7 @@ A **roll** is the physical film. A **scan** is one scanning session of it: a fol
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-VER-01 | A roll has one or more scans. Each scan has its own folder, scan date, scan setup and variants. "New scan" (`Ctrl+I` on a roll page) imports another folder as a scan of the same roll. | P0 |
-| FR-VER-02 | A scan has one or more variants. Each variant has its own film type, base, levels, Lab steps, accept and skip states, geometry and adjustments. A new variant is either a duplicate of the current one (`Ctrl+D`) or starts from auto. Variants can be renamed and deleted. | P0 |
+| FR-VER-02 | A scan has one or more variants. Each variant has its own film type, base, levels, Lab steps, accept and skip states, and geometry. A new variant is either a duplicate of the current one (`Ctrl+Shift+D`) or starts from auto (`N`). Variants can be renamed (`R` or `F2`) and deleted. | P0 |
 | FR-VER-03 | One scan and one of its variants is the roll's **pick** (`P` on a roll page). The library shows it, and it is the default for export. | P0 |
 | FR-VER-04 | Frames are matched across scans by frame number, so switching scans keeps you on the same frame. | P1 |
 | FR-VER-05 | Side-by-side comparison of the same frame in two scans or two variants. | P2 |
@@ -407,40 +414,41 @@ The app is keyboard-first (NFR-KEY-01). Each shortcut triggers an **action ID**,
 | FR-KEY-04 | Holding a correction key repeats at the operating system's key-repeat rate. Actions apply immediately, but renders are coalesced so the preview always shows the latest state and never builds a backlog. | P0 |
 | FR-KEY-05 | Focus model: text fields capture keys while they are focused, and `Esc` leaves the field, sending focus back to the image or list so the correction keys work again (§7.4). | P0 |
 | FR-KEY-06 | Remapping: any action can be rebound, conflicts are detected per context, and key maps can be imported and exported. | P1 |
-| FR-KEY-07 | Every detail-view control can be reached with `Tab` / `Shift+Tab`. `↑` / `↓` adjust the focused control, and holding `Shift` gives coarse steps. | P0 |
+| FR-KEY-07 | Every detail-view control can be reached with `Tab` / `Shift+Tab`. `↑` / `↓` adjust the focused control, and holding `Shift` gives coarse steps. On a choice, `Enter` or `Space` picks the next option and `Shift+Enter` the previous one. `Backspace` resets the control, and `Esc` sends focus back to the image. While a control has focus, the correction keys are ignored. | P0 |
 | FR-KEY-08 | Key hints use the viewer's real layout labels where the Keyboard Map API exists (WebView2 on Windows). Elsewhere a layout picker in settings chooses the labels. | P1 |
 
 ### 7.2 Correction block (Letters preset, the default)
 
-The left hand rests on the block: `+` on the top row, `−` on the home row. The right hand navigates.
+`+` is on the top row and `−` on the home row. The left hand holds TONE and the right hand COLOUR, as in Edit's Lab tab (§10.2).
 
-| | D | C | M | Y | K (contrast) |
-|---|---|---|---|---|---|
-| **+** | `Q` | `W` | `E` | `R` | `T` |
-| **−** | `A` | `S` | `D` | `F` | `G` |
+| | D (density) | K (contrast) | S (saturation) | | C | M | Y |
+|---|---|---|---|---|---|---|---|
+| **+** | `W` | `E` | `R` | | `U` | `I` | `O` |
+| **−** | `S` | `D` | `F` | | `J` | `K` | `L` |
 
-Hold `Shift` with any of these for ×4 steps.
+- Hold `Shift` with any of these for coarse steps: ×4 by default (FR-LAB-04).
+- In Edit, `J`, `K` and `L` are colour keys and `H` flips the frame. In Review, `h`, `j`, `k` and `l` move, like the arrow keys, and the correction keys only say to press `Z`.
 
 ### 7.3 Numpad preset
 
 This lets one hand do everything, like a dedicated correction keypad.
 
-| | D | C | M | Y | K |
-|---|---|---|---|---|---|
-| **+** | `Num +` | `Num 7` | `Num 8` | `Num 9` | `Num 3` |
-| **−** | `Num −` | `Num 4` | `Num 5` | `Num 6` | `Num 1` |
+| | D | C | M | Y | K | S |
+|---|---|---|---|---|---|---|
+| **+** | `Num 7` | `Num 8` | `Num 9` | `Num +` | `Num *` | `Num .` |
+| **−** | `Num 4` | `Num 5` | `Num 6` | `Num −` | `Num /` | `Num 0` |
 
-`Num 0` resets the frame, `Num Enter` accepts, and `Num .` skips. All other keys stay as in the Letters preset.
+`Num Enter` accepts. All other keys stay as in the Letters preset: `Backspace` resets the frame and `X` skips it.
 
 ### 7.4 Full default map
 
-Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**.
+Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**. Edit's modes (crop, the frame's corners, and sampling a region) and the setup library have their own keys, listed after the table.
 
 | Action | Keys | Context |
 |---|---|---|
-| D / C / M / Y / K ± | See §7.2 (`Shift` = ×4) | Edit |
+| D / K / S / C / M / Y ± | See §7.2 (`Shift` for coarse steps) | Edit |
 | Reset frame steps to auto | `Backspace` | Review, Edit |
-| Reset all frame adjustments (not geometry) | `Ctrl+Backspace` | Review, Edit |
+| Reset all corrections except geometry (the steps, the levels and their fine-tune) | `Ctrl+Backspace` | Review, Edit |
 | Accept frame | `Enter` | Review, Edit |
 | Toggle accepted | `Space` | Review, Edit |
 | Accept strip and next strip | `Shift+Enter` | Review |
@@ -457,30 +465,53 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Rotate 90° left / right | `[` / `]` | Edit |
 | Flip horizontal | `H` | Edit |
 | Crop mode (`Enter` to commit, `Esc` to cancel) | `C` | Edit |
-| Clipping warnings | `J` | Edit |
+| Clipping warnings | `P` | Edit |
 | Zoom in / out | `Ctrl+=` / `Ctrl+−` | Edit |
 | Zoom to fit / 100% | `Ctrl+0` / `Ctrl+1` | Edit |
+| Pan when zoomed in | `Alt+←→↑↓` (`Shift` for further) | Edit |
+| Choose the sidebar's tab: Lab, Base, Levels, Frame, Export | `1`–`5` | Edit |
+| Show or hide the sidebar | `Ctrl+B` | Edit |
 | Next / previous control | `Tab` / `Shift+Tab` | Edit, Roll page |
+| Adjust the focused control (`Shift` for coarse steps); next / previous option; reset it | `↑` / `↓`; `Enter` or `Space` / `Shift+Enter`; `Backspace` | Edit, Roll page, and the Preferences sheet |
 | Previous / next roll | `↑` / `↓` | Library |
 | Scroll a roll's strip, or move between sleeve pages | `←` / `→` | Library |
 | Strips ↔ sleeve view | `V` | Library |
 | Search | `Ctrl+F` | Library |
 | Open the selected roll, scan or variant | `Enter` | Library, Roll page |
 | Move through scans and variants | `↑` / `↓` | Roll page |
-| Duplicate variant | `Ctrl+D` | Roll page, Review |
+| Duplicate variant | `Ctrl+Shift+D` | Roll page, Review |
+| New variant from auto | `N` | Roll page |
+| Rename the variant | `R` or `F2` | Roll page |
+| Change the scan's setup (opens the setup library) | `U` | Roll page |
+| Remove the scan from the library (no files are deleted) | `Shift+Backspace` | Roll page |
 | Set as the roll's pick | `P` | Roll page |
 | Import a new roll (library) or a new scan of this roll (roll page) | `Ctrl+I` | Library, Roll page |
 | Export (the open variant, or the selected roll's pick) | `Ctrl+E` | All |
+| Export this frame (M3) | `Ctrl+Shift+E` | Review, Edit |
+| Scroll half a page down / up; in the library and Review's Overview, the selection moves with it | `Ctrl+D` / `Ctrl+U` | All |
+| Preferences | `Ctrl+,` | All |
 | Back one level (Edit → Review → roll page → library) | `Ctrl+[` | All |
 | Go to the library | `Ctrl+L` | All |
 | Leave a text field, close a picker or overlay, or cancel a mode; otherwise go back to the previous page | `Esc` | All |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
 | Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Review, Edit |
+| Paste settings, choosing what (`1`–`3` toggle the groups) | `Ctrl+Shift+V` | Review, Edit |
 | Shortcut overlay | `?` | All |
 
 - In Review, the correction keys don't change the frame. They only show a reminder that corrections are made in Edit (`Z`, §5.1).
 - In Review and Edit, undo and redo act on the active frame's own history (FR-LAB-11). Elsewhere they act on the library's: a deleted variant comes back (§9.3).
-- In crop mode, `Enter` commits the crop instead of accepting the frame. No other key has two meanings within the same context.
+- `Ctrl+D` / `Ctrl+U` keep the selection while it is still on screen; when it scrolls off, it jumps to the top row (`Ctrl+D`) or the bottom row (`Ctrl+U`). In Review the frame keeps its place in the strip.
+- In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off. No other key has two meanings within the same context.
+
+**Edit's modes**
+
+| Mode | Keys |
+|---|---|
+| Crop (`C`) | Arrows move the box (`Shift` ×10). `Alt+arrow` pushes that edge out and `Alt+Shift+arrow` pulls it in. `,` / `.` straighten by 0.1° (`Shift` 1°). `O` swaps landscape and portrait. `Backspace` goes back to the detected frame. |
+| Frame corners (Frame tab, Edit corners…) | `Tab` / `Shift+Tab` choose a corner, and arrows move it (`Shift` ×10). `N` shows the negative or the converted image. `Backspace` goes back to the detected corners. |
+| Sampling a region (the base eyedropper, pick neutral) | Arrows move the rectangle, `Alt+arrow` grows it and `Alt+Shift+arrow` shrinks it. `Ctrl+=` / `Ctrl+−` zoom. In the eyedropper, `N` shows the negative or the converted image. |
+
+**The setup library:** `↑` / `↓` (or `j` / `k`) choose a setup, `Enter` edits its name (or picks it, when choosing a scan's setup), `N` makes a new one, `Tab` moves through its fields, and `Esc` closes it.
 - `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, or cancels a mode. Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
 - While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
 
@@ -510,7 +541,7 @@ flowchart LR
  6  D'_c  = D_c − Δ_c,   Δ_c = s_D·d + s_col·k_c           k_R = c, k_G = m, k_B = y   (Lab steps)
  7  N_c   = (D'_c − Lo_c) / (Hi_c − Lo_c)                  Lo/Hi from UNCORRECTED D_c (roll or frame)
  8  P_c   = print(N_c; γ·1.05^k, N₀, Dp_range)             linear positive
- 9  RGB   = M_cam→2020 · P  → neutral/WB → exposure → saturation      linear Rec.2020 working space
+ 9  RGB   = sat(M_cam→2020 · P;  1 + s_S·s)                          linear Rec.2020 working space   (S step)
 10  out   = OETF(M_2020→export · RGB)                     encode to sRGB / Adobe RGB-compatible / ProPhoto, 8 or 16 bit
 ```
 
@@ -521,6 +552,9 @@ flowchart LR
    - Pixels that clip in the RAW (seen through sprocket holes, for example) are flagged in a mask.
 2. **Flat-field.** This must come before inversion (see §6.3). If the flat was shot through clear leader, `B ≈ 1` after this stage, and the flat has normalized the film base as well.
 3. **Geometry.** Do the resampling once, on linear data. The film base and the rebate mask are sampled in **uncropped** coordinates, because the rebate lies outside the crop.
+   - k1 comes from the scan's copy of its setup (FR-LENS-05).
+   - The frame's corners are rectified to a rectangle when its perspective is Auto (FR-LENS-04). With Off, the best-fitting rotated rectangle is used, so the rotation is still corrected.
+   - The crop has the format's aspect (FR-GEO-02).
 4. **Base normalization.** Dividing by the base removes the orange mask. `T` is transmittance relative to clear film base.
 5. **Density.** `D` is ≈ 0 at the film base (scene shadows) and rises toward the highlights.
 6. **Lab steps.** Negative density maps to positive brightness, so **lowering** density darkens the positive:
@@ -541,14 +575,14 @@ flowchart LR
 
    - The defaults are `γ = 4.5`, `N₀ = 0.1` and `Dp_range = 3.0`, which gives about 10 stops of print range. They are **provisional**. M0 tuned them on a single roll (CineStill 400D, no flat-field), starting from 4 / 0.5 / 2.1, and color was not fitted (`docs/m0-notes.md`). More rolls and a ColorChecker shot on film are still needed.
    - **K** steps scale γ by 1.05ᵏ.
-   - The look profiles (FR-ADJ-05) are presets of `γ`, `N₀` and `Dp_range`.
-9. **Working-space color.** The camera matrix comes from the RAW metadata or the decoder's database. After it come the neutral picker and auto-neutral as white-balance gains, then exposure (FR-ADJ-01), then saturation.
+9. **Working-space color.** The camera matrix comes from the RAW metadata or the decoder's database. After it comes saturation, from the S step: each channel moves away from the pixel's luminance by the factor `1 + s_S·s`, with `s_S = 0.025` by default, so `s = −40` is greyscale.
+   - Neutral balance comes from the levels, which cancel each dye layer's own response, and from the C/M/Y steps, which pick neutral sets (FR-LAB-18).
    - Film dyes aren't colorimetric, so this matrix is an approximation. The operator's C/M/Y steps handle what's left.
 10. **Output transform.** Convert with a matrix into the export space, apply its transfer function, and dither when writing 8-bit files. ICC transforms and profile embedding use Little CMS.
 
-**B&W path.** Stages 1–5 run on RGB, then collapse to one channel: luminance by default, or R, G or B (FR-CONV-05). Stages 6–8 apply only `d` and `k`, stage 9 is skipped except for exposure, and the output is written as grayscale or RGB.
+**B&W path.** Stages 1–5 run on RGB, then collapse to one channel: luminance by default, or R, G or B (FR-CONV-05). Stages 6–8 apply only `d` and `k`, stage 9 is skipped (S is off on B&W), and the output is written as grayscale or RGB.
 
-**Why density.** Every Lab-mode correction is an additive offset in density. That makes the corrections cheap to apply (a lookup table), predictable (one step always means the same amount), independent of the image content, and physically the same as a print exposure correction.
+**Why density.** Every density and colour correction (D, C, M, Y) is an additive offset in density. That makes the corrections cheap to apply (a lookup table), predictable (one step always means the same amount), independent of the image content, and physically the same as a print exposure correction.
 
 ## 9. Architecture
 
@@ -673,7 +707,7 @@ film-converter/
 - **Where it runs:** in the webview, with **WebGL2**.
   - Rust never touches pixels per keypress. Rust sends the frame's stage 5 density buffer **once**, as a binary response from the preview protocol, uploaded as a 32-bit float texture. It is sent again only when the flat, geometry or base changes. Half-float would show visible banding after the print curve.
   - **Per keypress:** `apply_action` returns the updated correction, the per-channel lookup table for stages 6–8, and the stage 9 parameters. Rust bakes the lookup table with the same code the CPU path uses, so it stays the source of truth.
-  - The shader only does the lookup (interpolated), the 3×3 matrix, the white-balance gains, exposure, saturation and sRGB encoding. That keeps the second, GPU implementation down to stages 9–10, which is a small surface to keep in sync.
+  - The shader only does the lookup (interpolated), the 3×3 matrix, saturation and sRGB encoding. That keeps the second, GPU implementation down to stages 9–10, which is a small surface to keep in sync.
 - **Why not wgpu in Rust:** GPU work in Rust would still need a readback, JPEG encoding and IPC transfer on every keypress. That is most of the latency this mode exists to remove.
 - **Why not WebGPU:** it isn't yet reliably available in all three system webviews.
 - **Setting:** *Preview rendering* can be Auto (the default), GPU or CPU.
@@ -849,6 +883,8 @@ These wireframes show structure only. The design itself is being done in Claude 
 - **No orange touching the photos.** No orange borders, glows or fills around or behind a frame.
   - A saturated color next to a photo changes how its colors look. Orange makes a photo look cooler, which biases every C/M/Y judgment.
   - The active frame is marked on the film edge instead, or with a thin neutral line.
+  - Anything drawn on a photo (a crop box, handles, corners, sample rectangles, clipping patterns) is neutral white with a dark outline.
+  - The one exception to "photos and orange": small colour-hint dots on the Lab tab's step buttons, which show which way each key moves the colour (cyan or red, and so on). They sit in the sidebar only, never next to a photo, and are hidden on B&W rolls.
 - **Surround.** Photos sit on black by default. A black surround makes photos look lighter and flatter than they will print, so FR-VIEW-06 offers dark grey and mid grey for color-critical work.
 - **Film is the visual language.**
   - Frames sit in black film strips: sprocket holes on 35mm, a plain edge on 120.
@@ -885,29 +921,41 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 - `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar.
 - On B&W rolls the corrections show only `D` and `K`.
-- The correction keys don't change frames here. The corrections, and the large D/C/M/Y/K readout, are in Edit (§10.2).
+- The correction keys don't change frames here. The corrections, and the large readout of the six steps, are in Edit (§10.2).
 - State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
 
 ### 10.2 Detail view (Edit, `Z`)
 
 ```
-+--------------------------------------------------------------------------------------------+
-| Portra 400 · Aug 2026 | Scan 2 · neutral | frame 14                         14/36 accepted |
-+--------------------------------------------------------------------------------------------+
-|                                                                                            |
-|                          frame 14, as large as the window allows                           |
-|                                 (fit / 100%, before/after)                                 |
-|                                                                                            |
-+------------------------------------------------------------------------+-------------------+
-| [Lab] [Film] [Base] [Levels] [Tone] [Color] [Lens] [Crop] [Export]     | histogram         |
-| D  0   C +1   M  0   Y  0   K  0     (large; non-zero in orange)       |  .:|||::.         |
-+--------------------------------------------------------------------------------------------+
-| 11   12   13  [14]  15   16   17   18  ...            (thin filmstrip for navigation)      |
++------------------------------------------------------------------+-------------------------+
+| < Portra 400 · Aug 2026 | Scan 2 · neutral | frame 14  14/36 acc. | Lab Base Levels Frame Export |
++------------------------------------------------------------------+-------------------------+
+|                                                                  | TONE       COLOUR       |
+|                                                                  |  D  K  S    C  M  Y     |
+|              frame 14, as large as the window allows             |  0  0 +2   +1  0  0     |
+|              (fit / 100% / zoom, before/after)                   | histogram               |
+|                                                                  |  .:|||::.               |
+|                                                                  | (the tab's controls)    |
+|                                                                  +-------------------------+
+|                                                                  | Frame 14 · CORRECTED    |
+|                                                                  | EV −0.3  roll navigator |
+|                                                                  | Accept  Prev  Skip  Auto|
++------------------------------------------------------------------+-------------------------+
+| key-hint line                                                                              |
 +--------------------------------------------------------------------------------------------+
 ```
 
-- The controls are grouped along the bottom in tabs, with Lab first, and `1`–`9` choose a tab. The Lab tab shows the large D/C/M/Y/K readout. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
-- `Tab` moves focus into the controls, and `Esc` sends it back to the image.
+- **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
+- **Tabs,** on keys `1`–`5`:
+  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
+  - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
+  - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
+  - **Frame:** the corners, detected or placed; perspective; orientation; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
+  - **Export** (M3).
+- **Controls that change every frame** of the variant carry an "ALL" tag.
+- **Modes.** Crop, the frame's corners and sampling a region take over the light table, with a bar that says what `Enter` and `Esc` do (§7.4).
+- **The frame panel** is pinned at the bottom of the sidebar on every tab.
+- **Focus.** `Tab` moves focus into the controls, and `Esc` sends it back to the image.
 
 ### 10.3 Library
 
@@ -948,6 +996,8 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ### 10.4 Roll page (FR-LIB-13)
 
+The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls), and whether its auto levels come from the whole roll or each frame.
+
 ```
 +--------------------------------------------------------------------------------------------+
 | < Library    Portra 400 · Aug 2026                                                         |
@@ -959,10 +1009,23 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 | Lens        [50mm f/1.8]                     |  Scan 1 · 14 Aug 2026 · first setup         |
 | Notes       [..........................]     |      default           36/36 accepted       |
 |                                              |  [New scan]  [New variant]  [Set as pick]   |
+| CONVERSION · ALL FRAMES (selected variant)   |  [Change setup]  [Remove scan]              |
+| Process     [C-41] B&W  E-6                  |                                             |
+| Auto levels [Whole roll] Each frame          |                                             |
 +----------------------------------------------+---------------------------------------------+
 | The pick, as a strip or a sleeve page                                                      |
 +--------------------------------------------------------------------------------------------+
 ```
+
+### 10.5 Preferences
+
+A compact sheet, opened with `Ctrl+,` or from the command palette, and worked with the same keys as Edit's controls:
+
+- The key preset: Letters or Numpad (FR-KEY-02).
+- The sign toggles for density and for colour, each saying what `+` does (FR-LAB-05).
+- The step sizes for D, colour, K and S, and Shift's multiplier (FR-LAB-04).
+- Preview rendering: Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
+- What before/after (`\`) shows: the auto result or the uncorrected inversion (FR-VIEW-01).
 
 ## 11. Non-functional requirements
 
@@ -996,10 +1059,11 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - **Step-correction invariants:**
   - `+D` lowers mean luminance, by roughly the configured step at mid-grey.
   - `+C` lowers red relative to green and blue, and the same holds for M/green and Y/blue.
+  - `+S` raises chroma at mid-grey, and S at −40 gives greyscale.
   - Steps add up and undo each other: `+n` then `−n` gives back the original output, bit for bit.
   - Auto levels are unchanged by any combination of steps (FR-LVL-06).
   - The sign conventions (FR-LAB-05) flip what a key does and how a step reads, and never a render.
-  - On B&W, C/M/Y steps don't change the output.
+  - On B&W, C/M/Y and S steps don't change the output.
 
 ### Synthetic tests
 
@@ -1026,7 +1090,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 ### GPU preview parity
 
 - Render each fixture tile in GPU mode, read it back with `readPixels`, and compare it with a lossless CPU render of the same state. The CPU render comes from a debug command, not the JPEG preview. Limits: ΔE2000 mean ≤ 0.5 and max ≤ 2.0.
-- Run the check at step 0 and at extreme steps (D, C, M, Y and K at ±40).
+- Run the check at step 0 and at extreme steps (D, C, M, Y and S at ±40, K at ±10).
 - The test runs in the end-to-end suite. CI machines without a GPU use a software WebGL renderer, which checks correctness only, not performance.
 - The startup self-test (§9.4) uses the same comparison on one small patch.
 
@@ -1041,7 +1105,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 |---|---|---|
 | **M0: Pipeline** (done, [#4](https://github.com/DraxNoid/film-converter/pull/4)) | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
 | **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard and persistence end-to-end tests pass on the real app on all three platforms. NFR-PERF-01/03/04 are met (`docs/performance.md`). M0 folders migrate to schema v2 without losing state. |
-| **M2: Library, detail and lens** | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. The detail view, sliders, histogram, crop and rotate, the scan-setup library, perspective and k1, roll tools, the levels UI and GPU preview mode. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
+| **M2: Library, detail and lens** | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. Edit's sidebar (the S step, the base, the levels, the frame), frame detection, crop and rotate, the scan-setup library, perspective and k1, roll tools, zoom and GPU preview mode, on the approved v6 design. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
 | **M3: Export and packaging** | Export queue, color spaces and ICC, filename templates, the export guard, signed builds for all three platforms | FR-EXP P0s are done. NFR-PLAT-01, NFR-DIST-01 and NFR-PERF-05 are met. |
 | **M4: Public beta** | Remapping, shortcut overlay polish, onboarding including the flat-field guide, docs, bug bash | All P0s are done and there are no open P0 bugs. The NFR-PERF-06 usability test has been run with at least 5 users. |
 
@@ -1094,7 +1158,9 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | **Radial distortion (k1)** | Barrel or pincushion bending of straight lines, modeled by a single radial coefficient. |
 | **Keystone / perspective** | Trapezoid distortion when the camera sensor isn't parallel to the film. |
 | **Lab mode** | This app's keyboard-driven, fixed-step, accept-and-advance correction workflow, modeled on lab scanners. |
-| **Step** | One unit of a Lab-mode correction (D, C, M, Y or K). Step 0 is the auto result. |
+| **Step** | One unit of a Lab-mode correction (D, C, M, Y, K or S). Step 0 is the auto result. |
+| **S** | The saturation step: how intense the positive's colours are. −40 is greyscale. |
+| **Capture** | The whole camera image of a frame: the frame, and around it the rebate, sprocket holes and film holder. |
 | **Roll** | One physical roll of film, with its metadata: stock, format, shot dates, camera, lens, notes. |
 | **Scan** | One scanning session of a roll: a folder of RAW files with a scan date. A roll can have several. |
 | **Variant** | One set of corrections on a scan, like a virtual copy. A scan can have several. |
