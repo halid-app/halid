@@ -598,6 +598,69 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
 }
 
 #[test]
+fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_focus() {
+    let lab = Lab::new();
+    // Its name ends in a space, as a folder renamed in the Finder can.
+    let folder = lab.folder("fotos ", 2);
+    let flat = folder.join("flat.dng");
+    write_flat(&flat);
+    let app = lab.start();
+    let mut meta = RollMeta::new("".into(), "");
+    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+    let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()) };
+    let Reply::Imported { scan, .. } = app.ok(Command::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), scan_date: None }) else {
+        panic!()
+    };
+    let moved = lab.root.join("scans").join("fotos");
+    move_folder(&folder, &moved);
+    app.ok(Command::CheckScans);
+    app.relink(&scan, &moved).unwrap();
+    // The scan's copy of its setup, and the library's setup, point where the flat-field is now.
+    let now = moved.join("flat.dng").display().to_string();
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let scan_json = std::fs::read_to_string(moved.join(".filmconv/scan.json")).unwrap();
+    assert!(scan_json.contains(&now), "{scan_json}");
+    let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
+    assert!(setups.contains(&now) && !setups.contains(&flat.display().to_string()), "{setups}");
+    // Found there, and read.
+    let state = |app: &App| app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat.display().to_string() == now).map(|f| f.state.clone()) } else { None });
+    let until = |app: &App, missing: bool| {
+        let end = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < end && state(app).is_none_or(|s| (s == FlatState::Missing) != missing) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        state(app)
+    };
+    assert!(until(&app, false).is_some_and(|s| s != FlatState::Missing), "{:?}", state(&app));
+    // The flat-field moved away on its own: noticed when the window gets focus.
+    std::fs::rename(moved.join("flat.dng"), lab.root.join("flat.dng")).unwrap();
+    app.ok(Command::CheckScans);
+    assert_eq!(until(&app, true), Some(FlatState::Missing));
+}
+
+/// An even grey flat-field frame, as a small 14-bit RGGB DNG.
+fn write_flat(path: &Path) {
+    let (w, h, level) = (64u32, 48u32, 8000u16);
+    let data = vec![level; (w * h) as usize];
+    let dng = fc_io::dng::CfaDng {
+        width: w,
+        height: h,
+        pattern: &fc_io::dng::BAYER_RGGB,
+        pattern_dim: (2, 2),
+        data: &data,
+        black_levels: &[512],
+        black_repeat: (1, 1),
+        white_level: 16383,
+        active_area: None,
+        make: "film-converter",
+        model: "synthetic",
+        color_matrix: fc_core::color::REC2020.xyz_to_rgb(),
+        captured: None,
+    };
+    fc_io::dng::write(path, &dng, fc_io::Overwrite::Replace).unwrap();
+}
+
+#[test]
 fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
