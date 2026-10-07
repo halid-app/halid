@@ -2,7 +2,7 @@
 // and where the view's centre is on the frame, normalised to its output so
 // it holds when the window changes. The light table's size comes from the
 // window, as the light table lays itself out.
-import { stepZoom, zoomView, type Size, type Zoom, type ZoomView } from '../domain/zoom';
+import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Size, type Zoom, type ZoomView } from '../domain/zoom';
 import tokens from '../styles/design-tokens.json';
 import { useData } from './data';
 
@@ -27,6 +27,10 @@ export interface ZoomActions {
   panBy(dx: number, dy: number): void;
   /** The navigator: the view centred on this point of the frame. */
   setCentre(centre: [number, number]): void;
+  /** A double click at a point of the light table (CSS pixels): fit to 100% there, or back to fit. */
+  zoomToggleAt(point: [number, number]): void;
+  /** A pinch by `factor` about a point of the light table, the point staying put. */
+  pinchAt(factor: number, point: [number, number]): void;
 }
 
 /** What the zoom needs from the app store it lives in. */
@@ -44,15 +48,26 @@ function output(active: number): Size | null {
 }
 
 export function zoomActions(host: ZoomHost): ZoomActions {
+  const table = () => {
+    const s = host.state();
+    return tableSize(s.sidebar.hidden ? 0 : s.sidebar.width, !!s.mode);
+  };
   /** The active frame at this zoom and centre, as the light table shows it now. */
   const view = (zoom: Zoom, centre: [number, number]): ZoomView | null => {
-    const s = host.state();
-    const out = output(s.active);
-    const table = tableSize(s.sidebar.hidden ? 0 : s.sidebar.width, !!s.mode);
-    return out && zoomView(zoom, centre, out, table, window.devicePixelRatio || 1);
+    const out = output(host.state().active);
+    return out && zoomView(zoom, centre, out, table(), window.devicePixelRatio || 1);
   };
   const go = (zoom: Zoom, centre: [number, number]) =>
     host.set({ zoom, centre: view(zoom, centre)?.centre ?? centre });
+  /** To `zoom`, the frame's point under `point` staying under it. */
+  const at = (zoom: (now: ZoomView) => Zoom, point: [number, number]) => {
+    const s = host.state();
+    const now = view(s.zoom, s.centre);
+    if (!now) return;
+    const to = zoom(now);
+    const next = view(to, s.centre);
+    if (next) go(to, centreKeeping(now, next, point, table()));
+  };
   return {
     setZoom: (zoom) => go(zoom, host.state().centre),
     zoomStep(inwards) {
@@ -67,5 +82,7 @@ export function zoomActions(host: ZoomHost): ZoomActions {
       go(zoom, [now.centre[0] + dx / now.w, now.centre[1] + dy / now.h]);
     },
     setCentre: (centre) => go(host.state().zoom, centre),
+    zoomToggleAt: (point) => at((now) => doubleClicked(host.state().zoom, now.fit), point),
+    pinchAt: (factor, point) => at((now) => pinched(now, factor), point),
   };
 }

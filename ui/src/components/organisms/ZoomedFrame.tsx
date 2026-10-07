@@ -3,7 +3,7 @@
 // they come, fit included; the clipping warnings (FR-VIEW-04); the zoom
 // control and, when it's larger than the light table, the navigator. A drag
 // pans it.
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
@@ -13,6 +13,7 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
 import { useSettled } from '../../lib/settled';
+import { listenForTrackpad, type TrackpadCan } from '../../lib/trackpad';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useBefore } from '../../store/hooks';
@@ -110,13 +111,15 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
     return { picture: { ...detail, placeholder: tile.src }, tile };
   }, [frameRef, rev, before]);
 
-  const scale = density ? tileScale(view.zoom, density) : null;
+  // Tiles at the zoom once it settles: while a pinch goes on, those shown keep their scale, stretched with the view.
+  const tileZoom = useSettled(view.zoom, SETTLE_MS);
+  const scale = density ? tileScale(tileZoom, density) : null;
   // Zoomed in past the preview, it would be far blurrier than the tiles: a
   // tile stands in for its next one until that loads. Otherwise, fit
   // included, the preview is what a correction updates at once (on the GPU,
   // in a few ms), so a frame being stepped shows it, and tiles come back
   // once it settles instead of queueing up per step.
-  const past = zoom !== 'fit' && scale !== null && density !== null && view.zoom > density;
+  const past = zoom !== 'fit' && scale !== null && density !== null && tileZoom > density;
   const settledRev = useSettled(rev, SETTLE_MS);
   const tiled = past || settledRev === rev ? scale : null;
   const tilePictures =
@@ -140,6 +143,21 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
 
   const onPhoto = !mode || mode.kind === 'neutral';
   const pans = zoom !== 'fit' && view.overflows && !mode;
+  // A pinch zooms and two fingers pan, as the keys do: on the photo, once the frame's size is known.
+  // The listeners stay for the frame's life, so a pinch under way survives what it changes.
+  const root = useRef<HTMLDivElement>(null);
+  const can = useRef<TrackpadCan>({ zooms: false, pans: false });
+  useEffect(() => {
+    can.current = { zooms: onPhoto && !!layout, pans: zoom !== 'fit' && view.overflows && onPhoto };
+  });
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    return listenForTrackpad(el, () => can.current, {
+      pinch: (factor, point) => app().pinchAt(factor, point),
+      pan: (dx, dy) => app().panBy(dx, dy),
+    });
+  }, []);
   const pan = (e: MouseEvent) => {
     if (!pans || e.button !== 0) return;
     e.preventDefault();
@@ -153,7 +171,18 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const x = span(view.left, view.left + view.w);
   const y = span(view.top, view.top + view.h);
   return (
-    <div className="absolute inset-0" onMouseDown={pan} style={{ cursor: pans ? 'grab' : undefined }}>
+    <div
+      ref={root}
+      data-component="ZoomedFrame"
+      className="absolute inset-0"
+      onMouseDown={pan}
+      onDoubleClick={(e) => {
+        if (mode || !layout) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        app().zoomToggleAt([e.clientX - r.left, e.clientY - r.top]);
+      }}
+      style={{ cursor: pans ? 'grab' : undefined }}
+    >
       <div className="absolute overflow-hidden" style={{ left: x.at, top: y.at, width: x.size, height: y.size }}>
         {onGpu ? (
           <GpuFrame
