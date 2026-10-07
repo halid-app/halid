@@ -1,40 +1,34 @@
 import { useEffect, useMemo } from 'react';
 import { backend, type FrameRef, type PreviewView } from '../../backend';
 import type { FrameView } from '../../backend/contract.gen';
-import { shown } from '../../backend/latency';
 import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
 import { zoomOrigin } from '../../domain/region';
+import { roomOf } from '../../domain/zoom';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
-import { useActive, useCurRoll, useFrame, useOpen } from '../../store/hooks';
+import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
+import { tableSize } from '../../store/zoom';
 import { BeforeBadge, Frame } from '../atoms';
 import { CornersOverlay } from '../molecules/CornersOverlay';
 import { CropOverlay } from '../molecules/CropOverlay';
 import { RegionTool } from '../molecules/RegionTool';
 import { SURROUND_BG } from './surround';
+import { ZoomedFrame } from './ZoomedFrame';
 
-const HEADER = 44;
-const HINT_LINE = 32;
-const MODE_BAR = 44;
 /** Crop mode's readout, over the frame view. */
 const READOUT = 40;
-/** Room round the photo: 24px each side, 14px above and below. */
-const PAD = { x: 48, y: 28 };
 
 const app = () => useApp.getState();
 
-/** The light table's size: the window less the header, hint line, sidebar and mode bar. */
+/** The light table's size, as the window lays it out. */
 function useTableSize() {
-  const { w, h } = useWindowSize();
+  const win = useWindowSize();
   const sidebar = useApp((s) => (s.sidebar.hidden ? 0 : s.sidebar.width));
   const mode = useApp((s) => !!s.mode);
-  return {
-    w: Math.max(100, w - sidebar - PAD.x),
-    h: Math.max(100, h - HEADER - HINT_LINE - (mode ? MODE_BAR : 0) - PAD.y),
-  };
+  return useMemo(() => tableSize(sidebar, mode, win), [sidebar, mode, win]);
 }
 
 /** The largest box of this aspect that fits. */
@@ -45,7 +39,7 @@ const fit = (aspect: number, room: { w: number; h: number }) => {
 
 /** A preview of the frame in one of its views, at detail size. */
 const usePreview = (ref: FrameRef, rev: number, view: PreviewView) =>
-  useMemo(() => backend().previews.frame(ref, rev, 'detail', false, view), [ref, rev, view]);
+  useMemo(() => backend().previews.frame(ref, rev, 'detail', null, view), [ref, rev, view]);
 
 /**
  * The whole capture, for the base eyedropper and the frame's corners: the
@@ -53,7 +47,7 @@ const usePreview = (ref: FrameRef, rev: number, view: PreviewView) =>
  */
 function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef }) {
   const mode = useApp((s) => s.mode);
-  const room = useTableSize();
+  const room = roomOf(useTableSize());
   const layout = frame.layout;
   const [cw, ch] = layout?.captureSize ?? [3, 2];
   const box = fit(cw / ch, room);
@@ -104,7 +98,7 @@ function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef
 /** Crop mode: the straightened frame, uncropped, with the box over it and its size above. */
 function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef }) {
   const mode = useApp((s) => s.mode);
-  const room = useTableSize();
+  const room = roomOf(useTableSize());
   const picture = usePreview(frameRef, frame.rev, 'frame');
   const layout = frame.layout;
   if (mode?.kind !== 'crop' || !layout) return null;
@@ -134,36 +128,25 @@ export function LightTable() {
   const { id, index } = useActive();
   const frame = useFrame(id);
   const next = useFrame(open?.frameIds[index + 1]);
-  const before = useApp((s) => s.before);
+  const before = useBefore();
   const surround = useApp((s) => s.surroundEdit);
   const mode = useApp((s) => s.mode);
   const hidden = useApp((s) => s.sidebar.hidden);
-  const room = useTableSize();
+  const table = useTableSize();
   const scan = open?.scan.id;
   const variant = open?.variant.meta.id;
   const ref = useMemo(
     () => (scan && variant && frame ? { scan, variant, frame: frame.id, index: frame.index } : null),
     [scan, variant, frame],
   );
-  const picture = useMemo(() => {
-    if (!ref || !frame) return { src: '' };
-    const previews = backend().previews;
-    // After a change the tile shows first, then the detail render (NFR-PERF-01, -02).
-    const tile = previews.frame(ref, frame.rev, 'tile', before);
-    const detail = previews.frame(ref, frame.rev, 'detail', before);
-    return { ...detail, placeholder: tile.src };
-  }, [ref, frame, before]);
   // The next frame's detail, ahead of time.
   useEffect(() => {
     if (!scan || !variant || !next) return;
     const nextRef = { scan, variant, frame: next.id, index: next.index };
-    const src = backend().previews.frame(nextRef, next.rev, 'detail', false).src;
+    const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
   }, [scan, variant, next]);
   if (!roll || !frame || !ref) return null;
-  // The output's shape, once a render has said; the format's until then.
-  const [ow, oh] = frame.layout?.outputSize ?? [fmt(roll.format).ar, 1];
-  const box = fit(ow / oh, room);
   const kind = mode?.kind;
   return (
     <div
@@ -171,7 +154,7 @@ export function LightTable() {
       className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden"
       style={{ background: SURROUND_BG[surround] }}
     >
-      {before && !kind && <BeforeBadge className="absolute top-3 left-4" />}
+      {before && !kind && <BeforeBadge shows={before} className="absolute top-3 left-4 z-[5]" />}
       {hidden && (
         <button
           type="button"
@@ -186,16 +169,8 @@ export function LightTable() {
       ) : kind === 'crop' ? (
         <CropView frame={frame} frameRef={ref} />
       ) : (
-        <div className="relative" style={{ width: box.w, height: box.h }}>
-          <Frame
-            picture={picture}
-            width={box.w}
-            height={box.h}
-            style={{ outline: 'none' }}
-            onShown={() => shown(frame.id, 'detail')}
-          />
-          {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r) => app().setRegion(r)} />}
-        </div>
+        // The frame keeps nothing of another's: how sharp its detail is, its tiles.
+        <ZoomedFrame key={frame.id} frame={frame} frameRef={ref} table={table} aspect={fmt(roll.format).ar} />
       )}
     </div>
   );

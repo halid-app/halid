@@ -25,6 +25,7 @@ const edit = (): HintSpec[] => [
   { keys: ['edit.rotateLeft', 'edit.rotateRight'], label: 'rotate', run: 'edit.rotateRight' },
   act('edit.flip', 'flip'),
   act('edit.toggleClipping', 'clipping'),
+  { keys: ['view.zoomIn', 'view.zoomOut'], label: 'zoom', run: 'view.zoomIn' },
   { keys: ['frame.previous', 'frame.next'], label: 'frame', run: 'frame.next' },
   { keys: ['edit.tab'], range: true, label: 'tabs' },
   act('view.toggleEdit', 'review'),
