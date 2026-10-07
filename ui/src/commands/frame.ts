@@ -21,7 +21,7 @@ type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increa
 export const correctionCommand = (k: LabControl, direction: 1 | -1) =>
   `lab.${STEP_NAMES[k].toLowerCase()}.${direction > 0 ? 'increase' : 'decrease'}` as CorrectionId;
 
-/** `lab.density.increase`, `lab.density.decrease`, … for D, C, M, Y and K. */
+/** `lab.density.increase`, `lab.density.decrease`, … for D, C, M, Y, K and S. */
 const correctionCommands = Object.fromEntries(
   STEP_KEYS.flatMap((k) => [
     [correctionCommand(k, 1), adjust(k, 1)],

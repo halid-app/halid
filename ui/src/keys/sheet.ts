@@ -3,6 +3,7 @@
 import type { ArgsOf, CommandId, CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
 import type { LabControl } from '../backend/contract.gen';
+import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
 import { modifierCap } from './chord';
 import { alternates, bindingsFor, capsFor, keyLabel, keysText, type Selection } from './describe';
 import { preferences } from '../store/data';
@@ -34,11 +35,10 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'CORRECTIONS · EDIT',
       rows: [
-        lab('d', `Density + / −  (${steps.invertDensity ? 'lighter / darker' : 'darker / lighter'})`),
-        lab('c', 'Cyan + / −'),
-        lab('m', 'Magenta + / −'),
-        lab('y', 'Yellow + / −'),
-        lab('k', 'Contrast + / −'),
+        // TONE, then COLOUR, as the keys sit (SPEC §7.2).
+        ...[...STEP_GROUPS.tone, ...STEP_GROUPS.colour].map((k) =>
+          lab(k, k === 'd' ? `Density + / −  (${steps.invertDensity ? 'lighter / darker' : 'darker / lighter'})` : `${STEP_NAMES[k]} + / −`),
+        ),
         {
           caps: [modifierCap(COARSE)],
           label: `Hold with any of the above: ×${steps.coarseMultiplier} steps`,
@@ -99,7 +99,8 @@ export function shortcutSheet(): SheetGroup[] {
         primary('palette.next', `Next item in palette (also ${alternates('palette.next')})`),
         primary('palette.previous', `Previous item (in palette; also ${alternates('palette.previous')})`),
         row(['focus.next'], `Focus next control · ${keyLabel('focus.blur', ['textInput'])} returns`),
-        row(['view.cycleSurround'], 'Cycle surround (scanning, detail)'),
+        row(['view.cycleSurround'], 'Cycle surround (review and edit, each remembered)'),
+        row(['view.halfPageDown', 'view.halfPageUp'], 'Scroll half a page down / up'),
         row(['edit.tab'], `Edit tabs ${editTabs().join(' … ')}`, { range: true }),
       ],
     },

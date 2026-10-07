@@ -40,7 +40,7 @@ impl ConversionSettings {
     pub fn output_transform(&self, cam_to_2020: &Mat3, space: OutputSpace) -> OutputTransform {
         match self.film {
             FilmType::Bw => OutputTransform::mono(space),
-            FilmType::C41 => OutputTransform::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation: 1.0 }, space),
+            FilmType::C41 => OutputTransform::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation: self.lab.saturation_factor(&self.lab_config) }, space),
         }
     }
 }

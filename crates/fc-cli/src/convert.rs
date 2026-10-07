@@ -259,7 +259,7 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
     let mut ids = RandomIds;
     let loaded = store.load_scan(&mut ids)?;
     if let Some(from) = loaded.as_ref().and_then(|l| l.migrated_from.as_ref()) {
-        log(&format!("migrated {} to schema v2 (kept as {})", from.display(), fc_io::scan_store::V1_KEPT));
+        log(&format!("migrated {} to schema v{} (kept as {})", from.display(), fc_core::model::SCHEMA_VERSION, fc_io::scan_store::V1_KEPT));
     }
     let mut scan = match loaded {
         Some(l) => l.file,

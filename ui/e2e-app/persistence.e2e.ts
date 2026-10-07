@@ -13,10 +13,10 @@ describe('the persistence test', () => {
     await press('KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+1, accepted; frame 2: D+2. Autosaved.
-    await press('KeyQ', 'Enter', 'ArrowRight', 'KeyQ', 'KeyQ');
+    await press('KeyW', 'Enter', 'ArrowRight', 'KeyW', 'KeyW');
     const saved = await waitForSave(folder, (v) => v.frames.f002?.lab.d === 2 && v.strip.activeFrame === 2);
     // C+1 on frame 2, and the app dies at once: no time for the 500 ms autosave.
-    await press('KeyW');
+    await press('KeyU');
     await crash();
     expect(savedVariant(folder)).toEqual(saved);
 

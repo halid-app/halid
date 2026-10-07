@@ -40,8 +40,14 @@ export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): B
 }
 
 export interface TextOptions extends Selection {
-  /** "Q–G", "1–9": the first and last key of the set; "Num pad" when they're all on it. */
+  /** "1–9": the first and last key of the set; "Num pad" when they're all on it. */
   range?: boolean;
+  /**
+   * "WER SDF": commands given in pairs, the first key of each pair on one row
+   * and the second on the next, as the correction block sits; "Num pad"
+   * when they're all on it.
+   */
+  block?: boolean;
   /** Between keys; a space by default ("← → h l"). */
   separator?: string;
 }
@@ -52,11 +58,19 @@ const displayOrder = (bs: Binding[]) => [
   ...bs.filter((b) => familyOf(b) === 'letter'),
 ];
 
-/** The keys of these commands as text: "← → h l", "gg G", "Ctrl I", "Q–G". */
+/** The keys of these commands as text: "← → h l", "gg G", "Ctrl I", "1–9", "WER SDF". */
 export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): string {
   const bs = bindingsFor(refs, opts);
   if (!bs.length) return '';
-  if (opts.range && bs.every((b) => b.keys.every(isKeypad))) return 'Num pad';
+  if ((opts.range || opts.block) && bs.every((b) => b.keys.every(isKeypad))) return 'Num pad';
+  if (opts.block) {
+    const row = (parity: number) =>
+      refs
+        .filter((_, i) => i % 2 === parity)
+        .map((r) => keysText([r], { scopes: opts.scopes, first: true }))
+        .join('');
+    return `${row(0)} ${row(1)}`;
+  }
   if (opts.range) return `${formatKeys(bs[0].keys)}–${formatKeys(bs[bs.length - 1].keys)}`;
   return displayOrder(bs)
     .map((b) => formatKeys(b.keys))

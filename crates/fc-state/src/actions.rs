@@ -27,7 +27,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
     let one = |next: FrameEdit| if &next == frame { Vec::new() } else { vec![(at, next)] };
     Ok(match action {
         Action::Step { control, direction, coarse } => {
-            if ctx.film == FilmType::Bw && control.is_color() {
+            if !control.is_active(ctx.film) {
                 return Err(CommandError::Inactive { control });
             }
             // A key steps in the user's convention; steps are stored in print density.
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn color_steps_are_refused_on_bw() {
         let bw = Context { film: FilmType::Bw, ..CTX };
-        for c in [LabControl::C, LabControl::M, LabControl::Y] {
+        for c in [LabControl::C, LabControl::M, LabControl::Y, LabControl::S] {
             assert_eq!(run(&roll(&[AUTO]), 0, step(c, Direction::Increase, false), &bw), Err(CommandError::Inactive { control: c }));
         }
         assert_eq!(run(&roll(&[AUTO]), 0, step(LabControl::K, Direction::Increase, false), &bw).unwrap()[0].lab.k, 1);

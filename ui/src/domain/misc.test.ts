@@ -57,14 +57,14 @@ describe('stocks', () => {
 });
 
 describe('readout', () => {
-  it('uses a real minus sign and greys out C/M/Y on B&W', () => {
+  it('uses a real minus sign and greys out C/M/Y and S on B&W', () => {
     expect(signed(-2)).toBe('−2');
-    expect(readoutText('c41', { d: 2, c: 0, m: -1, y: 0, k: 0, s: 0 })).toBe('D+2 C0 M−1 Y0 K0');
+    expect(readoutText('c41', { d: 2, c: 0, m: -1, y: 0, k: 0, s: 3 })).toBe('D+2 C0 M−1 Y0 K0 S+3');
     expect(readoutText('bw', { d: 2, c: 0, m: 0, y: 0, k: 0, s: 0 })).toBe('D+2 K0');
     expect(
       readout('bw', { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 })
         .filter((p) => p.inactive)
         .map((p) => p.label),
-    ).toEqual(['C', 'M', 'Y']);
+    ).toEqual(['C', 'M', 'Y', 'S']);
   });
 });
