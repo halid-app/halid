@@ -92,7 +92,7 @@ impl App {
     fn open(&self, scan: &ScanId, variant: &str) -> ScanSnapshot {
         self.ok(Command::OpenScan { scan: scan.clone(), variant: variant.into() });
         self.last(|e| match e {
-            Event::ScanOpened { snapshot } => Some(snapshot.clone()),
+            Event::ScanOpened { snapshot } => Some((**snapshot).clone()),
             _ => None,
         })
         .unwrap()

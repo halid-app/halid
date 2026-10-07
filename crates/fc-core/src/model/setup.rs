@@ -14,6 +14,9 @@ pub struct ScanSetup {
     pub flat_field: Option<String>,
     pub lens: Option<String>,
     pub magnification: Option<f32>,
+    /// The lens's radial distortion (FR-LENS-05). 0 is none.
+    #[serde(default)]
+    pub k1: f32,
 }
 
 impl ScanSetup {
@@ -25,7 +28,7 @@ impl ScanSetup {
             s => s,
         };
         let id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|id| !existing.iter().any(|s| &s.id == id)).expect("unbounded");
-        Self { id, name, flat_field, lens: None, magnification: None }
+        Self { id, name, flat_field, lens: None, magnification: None, k1: 0.0 }
     }
 }
 

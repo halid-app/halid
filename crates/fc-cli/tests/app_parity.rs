@@ -59,7 +59,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
 
     // A frame rendered with each side's settings, on the same tile proxy.
     let frame = FrameId::for_index(1);
-    let look = VariantLook { film_type: app.meta.film_type, base: app.base, levels: app.levels };
+    let look = VariantLook { film_type: app.meta.film_type, bw_source: app.meta.bw_source, base: app.base, levels: app.levels };
     let app_settings = look.conversion_settings(&FrameEdit::default(), None, LabConfig::default()).unwrap();
     let cli_settings = report.variant.conversion_settings(&frame, None, LabConfig::default()).unwrap();
     let (proxy, meta) = analysis::decode(&roll.files[0], None).unwrap();

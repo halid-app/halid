@@ -445,7 +445,7 @@ pub enum Event {
     /// The library query's result.
     LibraryView { view: LibraryView },
     /// A scan was opened: its full state.
-    ScanOpened { snapshot: ScanSnapshot },
+    ScanOpened { snapshot: Box<ScanSnapshot> },
     ScanClosed,
     /// These frames of the open scan changed (`frame_updated`).
     FramesChanged { frames: Vec<FrameView> },
@@ -566,7 +566,7 @@ pub enum Doc {
     /// The config directory's `preferences.json` (FR-DATA-06).
     Preferences { file: PreferencesFile },
     /// `<folder>/.filmconv/scan.json`.
-    Scan { folder: PathBuf, file: ScanFile },
+    Scan { folder: PathBuf, file: Box<ScanFile> },
     /// `<folder>/.filmconv/variants/<id>.json`.
     Variant { folder: PathBuf, scan: ScanId, variant: Variant },
 }

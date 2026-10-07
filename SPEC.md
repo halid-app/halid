@@ -728,9 +728,9 @@ film-converter/
 **Entities**
 
 - **Roll**, the physical film: ID, name, stock, format, shot dates, film camera, film lens, notes, and its pick (a scan and a variant).
-- **Scan**, one folder of RAW files: ID, roll ID, folder path, scan date, scan setup ID, and the frame list in file order.
-- **Variant**, one set of corrections on a scan: ID, name, film type, base, levels, strip position, and per-frame state. Per-frame state is the `LabCorrection`, the accept/skip state, per-frame levels, geometry and adjustments.
-- `ConversionSettings` and `ScanSetup` are as in M0.
+- **Scan**, one folder of RAW files: ID, roll ID, folder path, scan date, the library's scan setup it was shot with and a copy of that setup (FR-LENS-02), and the frame list in file order.
+- **Variant**, one set of corrections on a scan: ID, name, film type, B&W source channel, base, levels, strip position, and per-frame state. Per-frame state is the `LabCorrection` (the six steps), the accept/skip state, the frame's levels (Auto or Locked) and their fine-tune, and its geometry.
+- **Scan setup:** name, flat-field, lens, magnification and k1 (FR-LENS-02, -05). `ConversionSettings` is as in M0, without the retired adjustments.
 - **Undo:** each frame's undo history is kept in memory for the session and is not saved, as is the roll page's history of deleted variants.
 
 **Where each lives**
@@ -738,13 +738,14 @@ film-converter/
 | File | Location | Holds |
 |---|---|---|
 | `library.json` | App data directory | The rolls, the scans of each roll with their last known folder paths, and each roll's pick. |
-| `scan.json` | `<scan>/.filmconv/` | The scan's record and frame list, its roll's ID, and a copy of the roll's metadata (FR-LIB-12). |
+| `scan.json` | `<scan>/.filmconv/` | The scan's record and frame list, a copy of its setup, its roll's ID, and a copy of the roll's metadata (FR-LIB-12). |
 | `variants/<id>.json` | `<scan>/.filmconv/` | One variant's full conversion state. |
 | Stock catalog | Bundled with the app | Manufacturer, name, ISO, process and formats. Custom stocks are stored in the app's config directory. |
 | Proxies and thumbnails | OS cache directory | Kept while a scan is offline (FR-LIB-11). |
 
 - **Stock copies.** A roll stores a copy of its stock's catalog entry (name, process, ISO), not just its ID, so a scan folder still describes itself in another library.
 - **Two copies of roll metadata.** The library index is the working copy. If roll metadata is edited while a scan is offline, the library's version wins and is written back to `scan.json` when the folder comes back.
+- **The scan's own setup.** A scan renders with its copy of its setup: the flat-field, and k1. Editing or deleting the library's setup never changes it; giving the scan a setup replaces the copy (FR-LENS-02).
 
 **Examples**
 
@@ -777,11 +778,19 @@ film-converter/
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "scan": {
     "id": "s-a41b77",
     "scanDate": "2026-09-02",
     "scanSetupId": "macro100-1to1-panel",
+    "setup": {
+      "id": "macro100-1to1-panel",
+      "name": "Macro 100 · 1:1 · panel",
+      "flatField": "/Volumes/Film/flats/flat-2026-09.NEF",
+      "lens": "100mm f/2.8 Macro",
+      "magnification": 1.0,
+      "k1": 0.0
+    },
     "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
   },
   "roll": {
@@ -798,8 +807,8 @@ film-converter/
 
 ```json
 {
-  "schemaVersion": 2,
-  "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41" },
+  "schemaVersion": 3,
+  "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
   "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
   "levels": {
     "mode": "roll",
@@ -811,28 +820,37 @@ film-converter/
   "frames": {
     "f012": {
       "state": "accepted",
-      "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0 },
+      "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0, "s": 3 },
       "levels": null,
+      "fineTune": { "black": [0.0, 0.0, 0.0], "white": [0.0, 0.0, 0.0], "linked": true },
       "geometry": {
+        "corners": { "points": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]], "origin": "detected" },
+        "perspective": "auto",
+        "straighten": -0.4,
+        "crop": null,
+        "orientation": null,
         "rotate90": 0,
-        "flip": false,
-        "fineRotate": -0.4,
-        "k1": 0.0,
-        "quad": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]]
-      },
-      "adjust": { "exposure": 0.0, "temp": 0, "tint": 0, "saturation": 0, "look": "neutral" }
+        "flip": false
+      }
     }
   }
 }
 ```
 
-- `levels: null` means the frame follows the roll levels. A frame with locked per-frame levels (FR-LVL-03) stores its own `lo` and `hi`.
+- `levels: null` means the frame's levels are Auto: the roll's, or its own, as the variant's `levels.mode` says (FR-LVL-02). A Locked frame (FR-LVL-03) stores its own `lo` and `hi`.
+- `fineTune` holds the black and white points set by hand (FR-ADJ-03): density offsets per channel, added to the frame's Lo and Hi.
+- **Geometry** (§8 stage 3):
+  - `corners`: the frame's four corners on the capture, top-left first, in full-resolution source pixels, and their `origin`: `detected`, `unsure` (detected, but the crop needs a check) or `placed` by hand.
+  - `perspective` is `auto` or `off` (FR-LENS-04).
+  - `straighten` is in degrees, clockwise positive (FR-GEO-04).
+  - `crop` is a rectangle `{x, y, w, h}` normalised to the straightened frame, at the format's aspect (FR-GEO-02); `null` is the largest one. `orientation` is `landscape` or `portrait`; `null` is the format's own.
+  - `rotate90` counts quarter turns clockwise, and `flip` mirrors the frame before rotating (FR-GEO-03).
 - A variant file lists every frame of its scan under `frames`; the example shows one.
 - **IDs.** Roll and scan IDs travel with the folders (FR-LIB-12), so they carry 48 random bits: `r-` or `s-` and 12 hex digits. The examples shorten them. Variant IDs only need to be unique within their scan: `default` for a scan's first variant, `v-` and 8 hex digits for the others. A frame's ID is `f` and its 1-based file-order index (`f012`).
 - **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
-- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID. A setup's ID is made from its name.
+- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy. A setup's ID is made from its name.
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention and the key preset. A field the file leaves out keeps its default.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
@@ -840,6 +858,12 @@ film-converter/
   - The v1 `stock` string is matched against the catalog by name, and becomes a custom stock if there's no match.
   - `grid.activeFrame` becomes `strip.activeFrame`. `grid.pageSize` is dropped, because the strip length now comes from the format.
   - Importing a migrated folder into the library creates its roll.
+  - The variant then goes on to v3, below.
+- Migrating schema v2 (M1) to v3 (M2) runs file by file:
+  - `scan.json` keeps its fields. A scan without a copy of its setup takes the library's setup of the same ID when it is loaded.
+  - In each frame, `geometry.quad` becomes `corners` placed by hand, `fineRotate` becomes `straighten`, and `k1` and `adjust` are dropped (M1 had no way to set them). `lab` gains `s` at 0, and `fineTune` starts at none.
+  - A v2 crop could have any aspect; from v3 on, the crop inside the corners keeps the format's (FR-GEO-02).
+  - The variant gains `bwSource`, luminance.
 
 **Changes to M0's code (done in M1)**
 

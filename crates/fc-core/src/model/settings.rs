@@ -1,6 +1,5 @@
 //! The fully resolved settings one frame renders with.
 
-use super::variant::Adjust;
 use super::FilmType;
 use crate::color::{Mat3, OutputSpace};
 use crate::density::BwSource;
@@ -22,7 +21,6 @@ pub struct ConversionSettings {
     pub lab_config: LabConfig,
     pub print: PrintCurve,
     pub geometry: Geometry,
-    pub adjust: Adjust,
     pub bw_source: BwSource,
 }
 
@@ -38,19 +36,11 @@ impl ConversionSettings {
         })
     }
 
-    /// Resolve stages 9–10.
+    /// Resolve stages 9–10. B&W skips stage 9.
     pub fn output_transform(&self, cam_to_2020: &Mat3, space: OutputSpace) -> OutputTransform {
         match self.film {
-            FilmType::Bw => OutputTransform::mono(self.adjust.exposure, space),
-            FilmType::C41 => OutputTransform::color(
-                &ColorParams {
-                    cam_to_2020: *cam_to_2020,
-                    wb_gains: self.adjust.wb_gains(),
-                    exposure_ev: self.adjust.exposure,
-                    saturation: self.adjust.saturation_factor(),
-                },
-                space,
-            ),
+            FilmType::Bw => OutputTransform::mono(space),
+            FilmType::C41 => OutputTransform::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation: 1.0 }, space),
         }
     }
 }
