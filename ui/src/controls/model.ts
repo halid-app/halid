@@ -32,7 +32,7 @@ export interface ControlModel {
 }
 
 /** What a panel's row may say about its control, over the label table. */
-export type Overrides = Partial<Pick<ControlModel, 'label' | 'short' | 'keys' | 'disabled'>>;
+export type Overrides = Partial<Pick<ControlModel, 'label' | 'short' | 'keys' | 'disabled' | 'all'>>;
 
 /** A setting's control, from its spec and the value the backend read. */
 export function settingControl(

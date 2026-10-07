@@ -6,6 +6,7 @@ import { countAccepted } from '../../domain/states';
 import { keyLabel, keysText } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
+import { IDS } from '../../store/dom';
 import { Badge, Button, ProgressBar, SectionLabel, SelectionMarker } from '../atoms';
 
 /** A scan's flat-field, as its card says it. */
@@ -14,7 +15,8 @@ const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'N
 /** The roll's scans and their variants (FR-VER-01…03), with the pick marked. */
 export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }) {
   const rowSel = useApp((s) => s.rowSel);
-  const { setRowSel } = useApp.getState();
+  const renaming = useApp((s) => s.renaming);
+  const { setRowSel, setRenameText, commitRename } = useApp.getState();
   const open = () => runCommand('roll.openVariant');
   return (
     <div data-component="ScanList" className="flex flex-col gap-3.5">
@@ -28,7 +30,11 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
       {scans.map((sc) => {
         const n = sc.frames.length;
         return (
-          <div key={sc.id} data-component="ScanCard" className="rounded-control border border-line-card">
+          <div
+            key={sc.id}
+            data-component="ScanCard"
+            className={cn('rounded-control border', rowSel?.scan === sc.id ? 'border-line-strong' : 'border-line-card')}
+          >
             <div className="flex flex-wrap items-baseline gap-3 border-b border-line-subtle px-3.5 pt-3 pb-2.5">
               <span className="font-semibold">{sc.name}</span>
               <span className="font-mono text-small text-fg-secondary">{sc.date}</span>
@@ -59,6 +65,17 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                 <Button size="xs" onClick={() => useApp.getState().openSetups({ scan: sc.id, name: sc.name })}>
                   Change setup… {keyLabel('roll.changeSetup')}
                 </Button>
+                <Button
+                  size="xs"
+                  variant="quiet"
+                  onClick={() => {
+                    // This scan's, whichever of its variants was selected.
+                    if (rowSel?.scan !== sc.id && sc.variants[0]) setRowSel({ scan: sc.id, variant: sc.variants[0].id });
+                    runCommand('roll.removeScan');
+                  }}
+                >
+                  Remove scan… {keyLabel('roll.removeScan')}
+                </Button>
               </div>
             </div>
             {sc.variants.map((v) => {
@@ -80,7 +97,21 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   )}
                 >
                   <SelectionMarker on={selected} />
-                  <span className="text-body">{v.name}</span>
+                  {renaming?.scan === sc.id && renaming.variant === v.id ? (
+                    <input
+                      id={IDS.renameInput}
+                      data-component="InlineRename"
+                      data-key-scope="rename"
+                      aria-label="Variant name"
+                      value={renaming.text}
+                      onChange={(e) => setRenameText(e.target.value)}
+                      onBlur={() => void commitRename()}
+                      onClick={(e) => e.stopPropagation()}
+                      className="h-6 w-full min-w-0 rounded-badge border border-accent bg-field px-1.5 text-[13px] outline-none"
+                    />
+                  ) : (
+                    <span className="text-body">{v.name}</span>
+                  )}
                   <span>
                     {isPick && (
                       <Badge tone="solid" size="inline">
@@ -101,7 +132,11 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
       <div className="flex flex-wrap gap-2">
         <Button onClick={open}>Open</Button>
         <Button onClick={() => runCommand('roll.newScan')}>New scan…</Button>
-        <Button onClick={() => runCommand('roll.newVariant')}>New variant</Button>
+        <Button onClick={() => runCommand('roll.newVariantFromAuto')}>
+          New from auto {keyLabel('roll.newVariantFromAuto')}
+        </Button>
+        <Button onClick={() => runCommand('roll.newVariant')}>Duplicate {keyLabel('roll.newVariant')}</Button>
+        <Button onClick={() => runCommand('roll.rename')}>Rename {keyLabel('roll.rename')}</Button>
         <Button onClick={() => runCommand('roll.setPick')}>Set as pick {keyLabel('roll.setPick')}</Button>
         <Button variant="quiet" onClick={() => runCommand('roll.deleteVariant')}>
           Delete variant… {keyLabel('roll.deleteVariant')}

@@ -4,7 +4,7 @@
 import type { ControlModel } from './model';
 
 /** How a note's text reads: the accent for a value set by hand. */
-export type NoteTone = 'accent' | 'fg' | 'soft' | 'secondary';
+export type NoteTone = 'accent' | 'fg' | 'soft' | 'secondary' | 'tertiary';
 
 export interface RowButton {
   id: string;
