@@ -439,18 +439,30 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
 fn the_clipping_masks_agree_with_the_statistics() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
-    // Levels locked across the middle of the ramp: its dark end clips (the
-    // print curve's shoulder keeps highlights off white).
+    // Levels locked across the middle of the ramp: both its ends clip, at
+    // black and at white.
     let narrow = FrameEdit { levels: Some(Levels { lo: [0.45; 3], hi: [0.6; 3] }), ..FrameEdit::default() };
     let job = RenderFrame { edit: narrow, ..job(1, 1, 0) };
     lab.previews.render("s-1".into(), "default".into(), source(&lab), look(base, roll), LabConfig::default(), vec![job]);
     let stats = rendered(&lab, 1);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
     let high = coverage(&lab.previews.clip_mask(&key, ClipEnd::Highlights).expect("a mask"));
-    assert!(stats.clip_low > 0.05, "{stats:?}");
+    assert!(stats.clip_low > 0.05 && stats.clip_high > 0.05, "{stats:?}");
     assert!((high - stats.clip_high).abs() < 0.03, "mask {high} vs statistics {}", stats.clip_high);
     let low = coverage(&lab.previews.clip_mask(&key, ClipEnd::Shadows).expect("a mask"));
     assert!((low - stats.clip_low).abs() < 0.03, "mask {low} vs statistics {}", stats.clip_low);
+}
+
+#[test]
+fn a_frame_pushed_far_lighter_clips_its_highlights() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let look = look(base, roll);
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 1, 0)]);
+    let normal = rendered(&lab, 1);
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 2, -40)]);
+    let lighter = rendered(&lab, 2);
+    assert!(lighter.clip_high > normal.clip_high + 0.05, "{} vs {}", lighter.clip_high, normal.clip_high);
 }
 
 #[test]
