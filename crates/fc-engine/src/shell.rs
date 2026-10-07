@@ -123,8 +123,10 @@ impl Shell {
                         _ => {}
                     }
                 }
-                // And their flat-field files: one gone is left out of the
-                // renders, and says so, rather than failing them.
+                // And their flat-field files: one beside a scan's RAWs is
+                // found there; one gone is left out of the renders, and
+                // says so, rather than failing them.
+                self.find_flats_beside_scans();
                 self.previews.check_flats(self.core.flats_in_use());
                 self.reply(Reply::Done)
             }
@@ -141,6 +143,7 @@ impl Shell {
                 let chosen = Box::new(self.found(path));
                 let response = self.run(Input::Fact(Fact::Relink { scan, chosen, others }));
                 self.save_back_online();
+                self.find_flats_beside_scans();
                 response
             }
             command => {
@@ -156,8 +159,14 @@ impl Shell {
                 if matches!(command, Command::RemoveFromLibrary { .. }) {
                     self.save_all();
                 }
-                for (scan, folder) in self.core.needs(&command) {
+                let needs = self.core.needs(&command);
+                let loading = !needs.is_empty();
+                for (scan, folder) in needs {
                     self.load(scan, folder);
+                }
+                // A scan just read: its flat-field may be beside its RAWs, not where it says.
+                if loading {
+                    self.find_flats_beside_scans();
                 }
                 let closing = matches!(command, Command::CloseScan);
                 let response = self.run(Input::Command(command));
@@ -260,6 +269,18 @@ impl Shell {
                         self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
                     }
                 }
+            }
+        }
+    }
+
+    /// A loaded scan's flat-field file missing from where its setup says,
+    /// but beside the scan's RAWs by its name, is located there: its folder
+    /// was moved, or renamed, some way a relink didn't see.
+    fn find_flats_beside_scans(&mut self) {
+        for (scan, flat, folder) in self.core.scan_flats() {
+            let Some(beside) = flat.file_name().map(|name| folder.join(name)) else { continue };
+            if !flat.exists() && beside != flat && beside.is_file() {
+                self.run(Input::Command(Command::RelinkFlat { scan, flat: beside }));
             }
         }
     }

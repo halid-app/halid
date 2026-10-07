@@ -10,7 +10,7 @@
 //! without it until "Locate…" points its copy to where the file is now.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use fc_core::model::{ScanId, ScanSetup};
 
@@ -205,17 +205,22 @@ impl Core {
     }
 
     /// "Locate…": the scan's copy of its setup points to where its flat-field
-    /// file is now, and the scan renders with it again.
+    /// file is now, and the scan renders with it again; so does everything
+    /// else that used that file where it was (other scans' copies, the
+    /// library's setups).
     pub(super) fn relink_flat(&mut self, scan: &ScanId, flat: PathBuf, tx: &mut Tx) -> Result<Reply> {
         let docs = self.docs.get_mut(scan).ok_or_else(|| CommandError::NotLoaded { scan: scan.clone() })?;
         let Some(setup) = docs.file.scan.setup.as_mut() else { return Err(not_found(Thing::Setup, format!("{scan}'s setup"))) };
-        let flat = flat.display().to_string();
-        if setup.flat_field.as_deref() == Some(flat.as_str()) {
+        let now = flat.display().to_string();
+        if setup.flat_field.as_deref() == Some(now.as_str()) {
             return Ok(Reply::Done);
         }
-        setup.flat_field = Some(flat);
+        let was = setup.flat_field.replace(now);
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         self.render_scan_again(scan, tx);
+        if let Some(was) = was {
+            self.flats_moved(|f| (f == Path::new(&was)).then(|| flat.clone()), tx);
+        }
         Ok(Reply::Done)
     }
 }
