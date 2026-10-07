@@ -5,6 +5,8 @@
 /** Handed to every command, so commands can run other commands without importing the registry. */
 export interface CommandContext {
   run(id: string, args?: unknown): boolean;
+  /** Run by a key held down (its auto-repeat). */
+  repeat?: boolean;
 }
 
 export interface CommandSpec<A = void> {

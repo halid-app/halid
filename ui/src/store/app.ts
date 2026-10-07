@@ -200,7 +200,8 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
   toggleEdit(): void;
 
   // frames (Review and Edit)
-  step(k: LabControl, direction: 1 | -1, coarse: boolean): void;
+  /** A Lab step on the active frame; `held`: its key is held down. */
+  step(k: LabControl, direction: 1 | -1, coarse: boolean, held?: boolean): void;
   accept(): void;
   toggleAccept(): void;
   acceptStrip(): Promise<void>;
@@ -243,7 +244,6 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
   setClipping(on: boolean): void;
   setSidebarWidth(w: number): void;
   toggleSidebar(): void;
-
 
   // library
   setLibView(v: LibView): void;
@@ -340,6 +340,9 @@ export type Store = AppState & Actions;
 // ---- selectors ---------------------------------------------------------------
 
 const data = () => useData.getState();
+
+/** How soon a Lab step must follow the last on the same control to join its run (one step to undo). */
+const RUN_MS = 1000;
 
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const curRoll = (s: Pick<AppState, 'rollId'>): RollEntry | undefined => {
@@ -509,11 +512,16 @@ export const initialState = (): AppState => ({
 });
 
 export const useApp = create<Store>()((set, get) => {
+  /** The last Lab step sent, while a run of them can go on. */
+  let lastStep: { frame: string; control: LabControl; at: number } | null = null;
+
   /**
    * Send a command. Resolves with its reply once the data has caught up, or
    * with null after telling the user why the backend refused it.
    */
   const send = async (command: Command, messages?: Messages): Promise<Reply | null> => {
+    // Anything but a Lab step ends a run of them.
+    if (command.type !== 'applyAction' || command.action.type !== 'step') lastStep = null;
     try {
       return await backend().call(command);
     } catch (e) {
@@ -747,8 +755,21 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- frames --------------------------------------------------------------
 
-    step(k, direction, coarse) {
-      void act({ type: 'step', control: k, direction: direction > 0 ? 'increase' : 'decrease', coarse });
+    step(k, direction, coarse, held = false) {
+      // A run: one control's steps on one frame, its key held or pressed
+      // again quickly. The backend makes it one step to undo.
+      const frame = activeFrame(get());
+      const now = Date.now();
+      const run =
+        !!frame && lastStep?.frame === frame && lastStep.control === k && (held || now - lastStep.at < RUN_MS);
+      void act({
+        type: 'step',
+        control: k,
+        direction: direction > 0 ? 'increase' : 'decrease',
+        coarse,
+        ...(run ? { run: true } : {}),
+      });
+      lastStep = frame ? { frame, control: k, at: now } : null;
     },
     // Accept and skip act on the active frame in place; moving is always its own key.
     accept() {
@@ -923,7 +944,11 @@ export const useApp = create<Store>()((set, get) => {
         const roll = Object.values(data().rolls).find((r) => r.scans.some((e) => e.id === scan));
         const entry = roll?.scans.find((e) => e.id === scan);
         if (!entry) return null;
-        return { folder: entry.path, frames: entry.summary?.frames.length ?? 0, variants: entry.summary?.variants.length ?? 1 };
+        return {
+          folder: entry.path,
+          frames: entry.summary?.frames.length ?? 0,
+          variants: entry.summary?.variants.length ?? 1,
+        };
       },
     }),
 
@@ -943,7 +968,11 @@ export const useApp = create<Store>()((set, get) => {
       mode: () => get().mode,
       // A mode opens on the whole frame: the view fits.
       setMode: (mode, also) =>
-        set({ mode, ...(mode && !get().mode ? { zoom: 'fit' as const, centre: [0.5, 0.5] as [number, number] } : {}), ...also }),
+        set({
+          mode,
+          ...(mode && !get().mode ? { zoom: 'fit' as const, centre: [0.5, 0.5] as [number, number] } : {}),
+          ...also,
+        }),
       frame: () => activeFrame(get()),
       send,
       act,
@@ -1093,7 +1122,9 @@ export const useApp = create<Store>()((set, get) => {
     async loadRollVariant() {
       const sel = get().rowSel;
       // An offline scan has nothing to show.
-      const reply = sel ? await send({ type: 'getVariant', ...sel }, { offline: null, notLoaded: null, notFound: null }) : null;
+      const reply = sel
+        ? await send({ type: 'getVariant', ...sel }, { offline: null, notLoaded: null, notFound: null })
+        : null;
       if (same(get().rowSel, sel)) set({ rollVariant: reply?.type === 'variant' ? reply.variant : null });
     },
     async rollControl(control, op) {
@@ -1332,7 +1363,10 @@ export const useApp = create<Store>()((set, get) => {
 
     setOverlay(overlay) {
       // Closing the library or its confirmation forgets what they were doing.
-      set({ overlay, ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }) });
+      set({
+        overlay,
+        ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }),
+      });
     },
     openExport() {
       const s = get();

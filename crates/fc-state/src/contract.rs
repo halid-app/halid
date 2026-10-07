@@ -384,7 +384,17 @@ pub enum Input {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Action {
     /// D, C, M, Y or K up or down a step; `coarse` (Shift) gives ×4.
-    Step { control: LabControl, direction: Direction, coarse: bool },
+    Step {
+        control: LabControl,
+        direction: Direction,
+        coarse: bool,
+        /// A step of a run after its first (the key held, or pressed again
+        /// quickly, on the same frame): it amends the change the run began
+        /// with, so a whole run is one step to undo.
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        run: bool,
+    },
     /// Accept, from any state; a skipped frame is unskipped (FR-LAB-06).
     Accept,
     /// Accepted ↔ open; a skipped frame unskips.
@@ -1061,7 +1071,7 @@ mod tests {
 
     #[test]
     fn commands_have_a_stable_shape() {
-        let c = Command::ApplyAction { frame: FrameId::for_index(12), action: Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: true } };
+        let c = Command::ApplyAction { frame: FrameId::for_index(12), action: Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: true, run: false } };
         let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();
         assert_eq!(json, r#"{"kind":"command","input":{"type":"applyAction","frame":"f012","action":{"type":"step","control":"d","direction":"increase","coarse":true}}}"#);
         assert_eq!(serde_json::from_str::<Input>(&json).unwrap(), Input::Command(c));

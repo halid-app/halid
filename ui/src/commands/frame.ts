@@ -12,7 +12,7 @@ type Coarse = { coarse?: boolean } | undefined;
 
 const adjust = (k: LabControl, direction: 1 | -1): CommandSpec<Coarse> => ({
   title: `${STEP_NAMES[k]} ${direction > 0 ? '+' : '−'}`,
-  run: (a) => s().step(k, direction, !!a?.coarse),
+  run: (a, ctx) => s().step(k, direction, !!a?.coarse, !!ctx.repeat),
 });
 
 type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increase' | 'decrease'}`;
@@ -49,7 +49,10 @@ export const frameCommands = defineCommands({
   'frame.copySettings': { title: 'Copy the frame’s settings', run: () => void s().copySettings() },
   'frame.paste': { title: 'Paste settings', run: () => void s().pasteSettings() },
   'frame.pasteChoose': { title: 'Paste settings, choose what…', run: () => s().openPaste() },
-  'paste.toggle': { title: 'Paste this group or not', run: (a: { group: PasteGroup }) => s().togglePasteGroup(a.group) },
+  'paste.toggle': {
+    title: 'Paste this group or not',
+    run: (a: { group: PasteGroup }) => s().togglePasteGroup(a.group),
+  },
   'paste.confirm': { title: 'Paste', run: () => void s().pasteSettings(s().pasteChoice ?? undefined) },
   // Each frame has its own history (FR-LAB-11).
   'frame.undo': { title: 'Undo on this frame', run: () => void s().undo() },

@@ -233,7 +233,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
 | FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
 | FR-LAB-10 | `Backspace` resets the active frame's steps to auto. | P0 |
-| FR-LAB-11 | Each frame has its own undo/redo history of every change. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. | P0 |
+| FR-LAB-11 | Each frame has its own undo/redo history of every change. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. A run of one control's steps on a frame (its key held, or pressed again within a second, either way) is one change, as a slider's drag is; another change ends it. | P0 |
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C, M, Y and S keys do nothing, and their readouts are greyed out. | P0 |
 | FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
