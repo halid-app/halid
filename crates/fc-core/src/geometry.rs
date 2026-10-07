@@ -63,10 +63,8 @@ pub struct Geometry {
     /// SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
     /// of 90° clockwise turns (`]` adds one, `[` subtracts one).
     pub rotate90: i32,
-    /// Horizontal flip (FR-GEO-03), applied before `rotate90`.
-    ///
-    /// SPEC: the order of flip and 90° rotation is not specified; we flip
-    /// first, i.e. the flip mirrors the film as scanned.
+    /// Horizontal flip (FR-GEO-03), applied after `rotate90`: it mirrors
+    /// the output left to right as it is shown, portrait or landscape.
     pub flip: bool,
 }
 
@@ -353,8 +351,8 @@ pub struct Resolved {
     /// The frame's size, W × H.
     frame: P2,
     /// The straightening the resample does: `straighten`, negated when the
-    /// output is flipped. The flip is applied to the resampled image, and
-    /// mirroring reverses a turn, so this keeps "flip, then turn clockwise
+    /// output is flipped. The flip is applied to the resampled and turned
+    /// image, and mirroring reverses a turn, so this keeps "turn clockwise
     /// by `straighten`" true as seen.
     cos: f64,
     sin: f64,
@@ -664,27 +662,27 @@ impl Resolved {
         r.crop()
     }
 
-    /// The output's quarter turns and flip, on normalised coordinates of
-    /// the straightened frame (as a point is seen in the frame view).
+    /// The output's quarter turns, then its flip, on normalised coordinates
+    /// of the straightened frame (as a point is seen in the frame view).
     fn orient(&self, p: P2) -> P2 {
-        let mut p = if self.flip { [1.0 - p[0], p[1]] } else { p };
-        for _ in 0..self.rotate90.rem_euclid(4) {
-            p = [1.0 - p[1], p[0]];
-        }
-        p
-    }
-
-    /// The inverse of [`Self::orient`].
-    fn unorient(&self, p: P2) -> P2 {
         let mut p = p;
         for _ in 0..self.rotate90.rem_euclid(4) {
-            p = [p[1], 1.0 - p[0]];
+            p = [1.0 - p[1], p[0]];
         }
         if self.flip {
             [1.0 - p[0], p[1]]
         } else {
             p
         }
+    }
+
+    /// The inverse of [`Self::orient`].
+    fn unorient(&self, p: P2) -> P2 {
+        let mut p = if self.flip { [1.0 - p[0], p[1]] } else { p };
+        for _ in 0..self.rotate90.rem_euclid(4) {
+            p = [p[1], 1.0 - p[0]];
+        }
+        p
     }
 
     /// The box around four normalised points.
@@ -922,8 +920,12 @@ pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out
         (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
     };
     let geometry = stage.geometry;
-    let flipped = if geometry.flip { (flip_h(&out), flip_h(&mask)) } else { (out, mask) };
-    (rotate90(&flipped.0, geometry.rotate90), rotate90(&flipped.1, geometry.rotate90))
+    let turned = (rotate90(&out, geometry.rotate90), rotate90(&mask, geometry.rotate90));
+    if geometry.flip {
+        (flip_h(&turned.0), flip_h(&turned.1))
+    } else {
+        turned
+    }
 }
 
 /// Like [`apply`], but takes ownership, so an identity geometry costs no
@@ -1109,6 +1111,23 @@ mod tests {
         assert_band_is_level(&out);
         // The largest crop at the frame's own aspect: 400 × 300 → 4:3.
         assert!((out.width as f64 / out.height as f64 - 4.0 / 3.0).abs() < 0.01, "{}×{}", out.width, out.height);
+    }
+
+    #[test]
+    fn a_flip_mirrors_the_output_left_to_right_as_shown_at_every_turn() {
+        // A small image with one bright pixel near its top left.
+        let mut img = RgbImage::from_vec(8, 6, vec![[0.0; 3]; 48]);
+        img.data[6 + 1] = [1.0; 3];
+        let bright = |out: &RgbImage| {
+            let i = out.data.iter().position(|p| p[0] > 0.5).expect("the bright pixel");
+            (i % out.width, i / out.width)
+        };
+        for rotate90 in 0..4 {
+            let (plain, _) = run(&Geometry { rotate90, ..Default::default() }, &img, 1.0);
+            let (flipped, _) = run(&Geometry { rotate90, flip: true, ..Default::default() }, &img, 1.0);
+            let ((x, y), (fx, fy)) = (bright(&plain), bright(&flipped));
+            assert_eq!((fx, fy), (plain.width - 1 - x, y), "rot {rotate90}: left to right, at the same height");
+        }
     }
 
     #[test]

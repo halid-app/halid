@@ -13,6 +13,9 @@
 //!   -02 and -04 were retired). M1 has no way to set `k1` or `adjust`, so
 //!   nothing is lost in practice. A v2 crop could have any aspect; from v3
 //!   on, the crop inside the corners keeps the format's (FR-GEO-02).
+//! * A frame's flip comes after its quarter turns, mirroring the output as
+//!   shown; M1 flipped first. A flipped frame turned an odd number of
+//!   times gains a half turn, which looks the same.
 //! * A frame's Lab steps change unit. M1's were negative density, so what
 //!   they did on the print grew as a channel's levels narrowed; v3's are
 //!   print density at mid-grey (§5.2). They are converted through the
@@ -85,6 +88,11 @@ fn migrate_steps(lab: &mut Map<String, Value>, span: [f64; 3], bw: bool) {
 
 fn migrate_geometry(g: &mut Map<String, Value>) {
     g.remove("k1");
+    // Flipped then turned by r is turned by r + 2, then flipped, when r is odd.
+    let flipped = g.get("flip").and_then(Value::as_bool) == Some(true);
+    if let Some(r) = g.get("rotate90").and_then(Value::as_i64).filter(|r| flipped && r.rem_euclid(2) == 1) {
+        g.insert("rotate90".into(), (r + 2).rem_euclid(4).into());
+    }
     if let Some(quad) = g.remove("quad").filter(|q| !q.is_null()) {
         g.insert("corners".into(), json!({ "points": quad, "origin": "placed" }));
     }
@@ -151,7 +159,8 @@ mod tests {
         // D+2 M−1 Y+1 in M1's steps, through the roll's levels (below).
         assert_eq!((f12.state, f12.lab), (FrameState::Accepted, LabCorrection { d: 5, c: 1, m: -4, y: 1, ..Default::default() }));
         let g = &f12.geometry;
-        assert_eq!((g.rotate90, g.flip, g.straighten), (1, true, -0.4));
+        // Flipped, then turned once, in M1: turned three times, then flipped, now.
+        assert_eq!((g.rotate90, g.flip, g.straighten), (3, true, -0.4));
         let corners = g.corners.unwrap();
         assert_eq!((corners.origin, corners.points[2]), (CornerOrigin::Placed, [5886.0, 3930.0]));
         assert_eq!((g.crop, g.orientation), (None, None));
@@ -216,6 +225,15 @@ mod tests {
     fn an_m1_scan_file_reads_with_no_setup_copy() {
         let file: ScanFile = versioned::parse(V2_SCAN.as_bytes(), "scan.json".as_ref(), SCAN_MIGRATIONS, SCHEMA_VERSION).unwrap();
         assert_eq!((file.schema_version, file.scan.scan_setup_id.as_deref(), file.scan.setup.as_ref()), (3, Some("macro100"), None));
+    }
+
+    #[test]
+    fn a_flipped_frame_turned_an_odd_number_of_times_gains_a_half_turn() {
+        for (r, flip, want) in [(0, true, 0), (1, true, 3), (2, true, 2), (3, true, 1), (1, false, 1), (3, false, 3)] {
+            let mut g = serde_json::json!({ "rotate90": r, "flip": flip }).as_object().unwrap().clone();
+            super::migrate_geometry(&mut g);
+            assert_eq!(g["rotate90"], want, "rotate90 {r}, flip {flip}");
+        }
     }
 
     #[test]
