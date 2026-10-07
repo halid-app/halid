@@ -1,4 +1,6 @@
 import type { ComponentProps } from 'react';
+import type { BeforeShows } from '../../backend/contract.gen';
+import { BEFORE_BADGE } from '../../domain/controls';
 import { cn } from '../../lib/cn';
 
 /** Mono uppercase section label: "ROLL", "SCANS", "FLAT-FIELD FRAME". */
@@ -36,8 +38,8 @@ export const Pipe = () => (
   </span>
 );
 
-/** The label shown while `\` is held. */
-export function BeforeBadge({ className }: { className?: string }) {
+/** The label shown while `\` is held: what the before shows. */
+export function BeforeBadge({ shows, className }: { shows: BeforeShows; className?: string }) {
   return (
     <div
       className={cn(
@@ -45,7 +47,7 @@ export function BeforeBadge({ className }: { className?: string }) {
         className,
       )}
     >
-      BEFORE · AUTO
+      {BEFORE_BADGE[shows]}
     </div>
   );
 }

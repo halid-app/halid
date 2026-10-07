@@ -212,7 +212,7 @@ fn crop_commit(c: &mut Criterion) {
             edit.geometry.crop = Some(fc_core::geometry::Crop { x: 0.0, y: 0.0, w: 0.6 + 0.0001 * (rev % 1000) as f32, h: 0.6 });
             let job = fc_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev, edit, look: format!("look{rev}") };
             previews.render("s-1".into(), "default".into(), source.clone(), look, LabConfig::default(), vec![job]);
-            previews.frame(&key, Size::Detail, rev, false, View::Final, Duration::from_secs(10)).expect("the detail")
+            previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(10)).expect("the detail")
         })
     });
     g.finish();

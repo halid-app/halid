@@ -104,6 +104,14 @@ impl LinearFrame {
         Self::to_density(img, excluded, p)
     }
 
+    /// Stages 3–5 with the output at `scale` output pixels per
+    /// full-resolution pixel, whatever this frame's own scale: a zoomed
+    /// view's region from a full-resolution frame.
+    pub fn prepare_at(&self, p: &PrepareParams, scale: f32) -> PreparedFrame {
+        let (img, excluded) = geometry::apply_at(&p.stage3, &self.image, &self.clipped, self.scale, scale);
+        Self::to_density(img, excluded, p)
+    }
+
     /// Stages 3–5, consuming the frame: with identity geometry the linear
     /// buffer becomes the density buffer in place (full-resolution exports).
     pub fn into_prepared(self, p: &PrepareParams) -> PreparedFrame {

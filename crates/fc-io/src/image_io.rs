@@ -158,6 +158,41 @@ pub fn write_jpeg(path: &Path, width: u32, height: u32, rgb: &[u8], quality: u8,
     write_atomic(path, overwrite, |w| w.write_all(&out))
 }
 
+/// Encode a mask as a PNG in memory: white, `alpha` its coverage, one byte
+/// per pixel (the clipping warnings' masks, §9.4).
+pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<u8>> {
+    use std::io::Write;
+    assert_eq!(alpha.len(), width as usize * height as usize, "one byte per pixel");
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut crc = flate2::Crc::new();
+        crc.update(kind);
+        crc.update(data);
+        out.extend_from_slice(&crc.sum().to_be_bytes());
+    }
+    // Grey and alpha, 8 bits each: every row a filter byte (none), then its pixels.
+    let mut raw = Vec::with_capacity(alpha.len() * 2 + height as usize);
+    for row in alpha.chunks(width.max(1) as usize) {
+        raw.push(0);
+        for &a in row {
+            raw.extend_from_slice(&[255, a]);
+        }
+    }
+    let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    z.write_all(&raw)?;
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 4, 0, 0, 0]);
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    chunk(&mut out, b"IHDR", &ihdr);
+    chunk(&mut out, b"IDAT", &z.finish()?);
+    chunk(&mut out, b"IEND", &[]);
+    Ok(out)
+}
+
 /// Encode 8-bit RGB as a JPEG in memory (previews, §9.4).
 pub fn encode_jpeg(width: u32, height: u32, rgb: &[u8], quality: u8, icc: Option<&[u8]>) -> io::Result<Vec<u8>> {
     assert_eq!(rgb.len(), width as usize * height as usize * 3);
@@ -202,6 +237,21 @@ pub fn read_tiff16(path: &Path) -> io::Result<Tiff16> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_png_mask_is_white_with_its_alpha() {
+        let png = encode_png_mask(2, 1, &[0, 255]).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        // IHDR: 2 × 1, 8-bit grey and alpha, and its CRC.
+        assert_eq!(&png[8..33], &[0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 2, 0, 0, 0, 1, 8, 4, 0, 0, 0, 0x5e, 0x2b, 0xb7, 0x01]);
+        let idat_len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
+        assert_eq!(&png[37..41], b"IDAT");
+        let mut raw = Vec::new();
+        use std::io::Read;
+        flate2::read::ZlibDecoder::new(&png[41..41 + idat_len]).read_to_end(&mut raw).unwrap();
+        assert_eq!(raw, [0, 255, 0, 255, 255], "no filter, then grey and alpha per pixel");
+        assert_eq!(&png[png.len() - 12..], &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]);
+    }
     use super::*;
     use fc_core::OutputSpace;
 

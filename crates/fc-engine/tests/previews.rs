@@ -9,6 +9,7 @@ use fc_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLoo
 use fc_core::synth::SyntheticFilm;
 use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels};
 use fc_engine::previews::{Previews, Size, View};
+use fc_engine::{BeforeShows, ClipEnd, Crop};
 use fc_state::{AnalyseFrame, Fact, RenderFrame, Source};
 
 const BLACK: u16 = 512;
@@ -147,10 +148,10 @@ fn a_burst_of_revisions_renders_only_the_latest() {
     assert!(revs.len() <= 3, "{revs:?}: renders that were already stale were dropped");
     // The latest is what the protocol serves; a detail render comes on request.
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    let tile = lab.previews.frame(&key, Size::Tile, 20, false, View::Final, Duration::from_secs(5)).expect("rendered");
+    let tile = lab.previews.frame(&key, Size::Tile, 20, None, View::Final, Duration::from_secs(5)).expect("rendered");
     assert_eq!(&tile[..2], [0xFF, 0xD8], "a JPEG");
-    assert!(lab.previews.frame(&key, Size::Detail, 20, false, View::Final, Duration::from_secs(5)).is_some());
-    assert!(lab.previews.frame(&key, Size::Tile, 20, true, View::Final, Duration::from_secs(5)).is_some(), "the before view");
+    assert!(lab.previews.frame(&key, Size::Detail, 20, None, View::Final, Duration::from_secs(5)).is_some());
+    assert!(lab.previews.frame(&key, Size::Tile, 20, Some(BeforeShows::Auto), View::Final, Duration::from_secs(5)).is_some(), "the before view");
     // Its thumbnail is kept by its look.
     assert!(lab.previews.thumb("s-1", "f001", "look20", Duration::from_secs(5)).is_some());
     assert!(lab.previews.thumb("s-1", "f001", "no-such-look", Duration::from_secs(5)).is_none(), "nothing coming: no wait");
@@ -185,7 +186,7 @@ fn the_frame_and_capture_views_render_on_request() {
     let Some(Fact::Rendered { capture, .. }) = facts.last() else { panic!("{facts:?}") };
     assert!(capture[0] > 0 && capture[1] > 0, "the capture's size comes with the render");
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    let size = |view| jpeg_size(&lab.previews.frame(&key, Size::Tile, 1, false, view, Duration::from_secs(5)).expect("a view"));
+    let size = |view| jpeg_size(&lab.previews.frame(&key, Size::Tile, 1, None, view, Duration::from_secs(5)).expect("a view"));
     let (final_, frame, negative, converted) = (size(View::Final), size(View::Frame), size(View::CaptureNegative), size(View::CaptureConverted));
     assert!(frame.0 > final_.0 && frame.1 > final_.1, "uncropped: {frame:?} vs {final_:?}");
     assert_eq!(negative, converted, "both show the whole capture");
@@ -336,4 +337,76 @@ fn a_frame_without_a_base_waits_for_the_analysis() {
     let lab = lab(1);
     lab.previews.render("s-1".into(), "default".into(), source(&lab), look(None, None), LabConfig::default(), vec![job(1, 1, 0)]);
     assert!(lab.facts.recv_timeout(Duration::from_millis(500)).is_err(), "nothing to render yet");
+}
+
+/// A PNG mask's coverage: the share of its pixels it marks.
+fn coverage(png: &[u8]) -> f32 {
+    use std::io::Read;
+    let (w, h) = (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap()));
+    let idat = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
+    let mut raw = Vec::new();
+    flate2::read::ZlibDecoder::new(&png[41..41 + idat]).read_to_end(&mut raw).unwrap();
+    // Each row: a filter byte, then grey and alpha per pixel.
+    let marked = raw.chunks(1 + 2 * w as usize).flat_map(|row| row[1..].chunks(2).map(|p| p[1])).filter(|&a| a == 255).count();
+    marked as f32 / (w * h) as f32
+}
+
+/// Render frame 1 with this edit at `rev`, and its tile as it shows.
+fn tile_with(lab: &Lab, look: VariantLook, rev: u64, edit: FrameEdit, before: Option<BeforeShows>) -> Vec<u8> {
+    let job = RenderFrame { edit, ..job(1, rev, 0) };
+    lab.previews.render("s-1".into(), "default".into(), source(lab), look, LabConfig::default(), vec![job]);
+    rendered(lab, rev);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    lab.previews.frame(&key, Size::Tile, rev, before, View::Final, Duration::from_secs(5)).expect("a tile").as_ref().clone()
+}
+
+#[test]
+fn a_before_shows_the_auto_result_or_the_plain_inversion() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let look = look(base, roll);
+    let mut corrected = FrameEdit::default();
+    corrected.lab.d = 4;
+    corrected.levels = Some(Levels { lo: [0.2; 3], hi: [1.0; 3] });
+    corrected.fine_tune.black = [0.05; 3];
+    // Auto: every correction off, the levels on auto.
+    let auto = tile_with(&lab, look, 1, corrected.clone(), Some(BeforeShows::Auto));
+    assert_eq!(auto, tile_with(&lab, look, 2, FrameEdit::default(), None));
+    assert_ne!(auto, tile_with(&lab, look, 3, corrected.clone(), None));
+    // Uncorrected: the base and the plain inversion's fixed levels.
+    let plain = tile_with(&lab, look, 4, corrected, Some(BeforeShows::Uncorrected));
+    let locked = FrameEdit { levels: Some(Levels::PLAIN), ..FrameEdit::default() };
+    assert_eq!(plain, tile_with(&lab, look, 5, locked, None));
+    assert_ne!(plain, auto);
+}
+
+#[test]
+fn a_region_renders_from_the_full_resolution_frame() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    tile_with(&lab, look(base, roll), 1, FrameEdit::default(), None);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    let region = |rect: Crop, scale: f32| jpeg_size(&lab.previews.region(&key, rect, scale, None).expect("a region"));
+    // The synthetic capture is 192 × 128, its frame the whole of it.
+    assert_eq!(region(Crop::WHOLE, 1.0), (192, 128), "1:1 with the capture");
+    assert_eq!(region(Crop { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, 1.0), (96, 64));
+    assert_eq!(region(Crop::WHOLE, 0.5), (96, 64));
+}
+
+#[test]
+fn the_clipping_masks_agree_with_the_statistics() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    // Levels locked across the middle of the ramp: its dark end clips (the
+    // print curve's shoulder keeps highlights off white).
+    let narrow = FrameEdit { levels: Some(Levels { lo: [0.45; 3], hi: [0.6; 3] }), ..FrameEdit::default() };
+    let job = RenderFrame { edit: narrow, ..job(1, 1, 0) };
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look(base, roll), LabConfig::default(), vec![job]);
+    let stats = rendered(&lab, 1);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    let high = coverage(&lab.previews.clip_mask(&key, ClipEnd::Highlights).expect("a mask"));
+    assert!(stats.clip_low > 0.05, "{stats:?}");
+    assert!((high - stats.clip_high).abs() < 0.03, "mask {high} vs statistics {}", stats.clip_high);
+    let low = coverage(&lab.previews.clip_mask(&key, ClipEnd::Shadows).expect("a mask"));
+    assert!((low - stats.clip_low).abs() < 0.03, "mask {low} vs statistics {}", stats.clip_low);
 }

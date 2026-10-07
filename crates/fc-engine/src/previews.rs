@@ -28,11 +28,11 @@ use std::time::{Duration, Instant};
 
 use fc_core::detect::{Detection, Prior};
 use fc_core::levels::OutlierRejection;
-use fc_core::model::{BaseMode, FrameId, ScanId, VariantId, VariantLook};
+use fc_core::model::{BaseMode, BeforeShows, FrameId, ScanId, VariantId, VariantLook};
 use fc_core::pipeline::frame_levels;
 use fc_core::geometry::{CornerOrigin, Crop, Extent, ScanOptics, Stage3};
-use fc_core::render::{negative_preview, output_stats, quantize_u8, render_encoded};
-use fc_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, Levels, LinearFrame, OutputSpace, PrepareParams, PreparedFrame};
+use fc_core::render::{negative_preview, output_stats, quantize_u8, render_encoded, ClipEnd};
+use fc_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, Levels, LinearFrame, OutputSpace, PrepareParams, PreparedFrame, RgbImage};
 use fc_state::{AnalyseFrame, Fact, RenderFrame, RenderStats, SampleJob, Source, Surface};
 
 use crate::analysis::{self, Flat, FrameMeta, StatsParams, THUMB_LONG_EDGE};
@@ -149,6 +149,9 @@ struct Shared {
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
+    /// The active frame decoded at full resolution, for zoomed views
+    /// (FR-VIEW-03): one at a time, by its proxies' key.
+    full: Mutex<Option<(String, Arc<LinearFrame>)>>,
     report: Report,
     stop: AtomicBool,
 }
@@ -190,6 +193,7 @@ impl Previews {
             files: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
+            full: Mutex::default(),
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -250,23 +254,21 @@ impl Previews {
     }
 
     /// A frame as a JPEG, at revision `rev` or later. A tile waits for its
-    /// render, up to `timeout`; a detail, before or other view is rendered
-    /// now if it hasn't been. `None` when the frame can't be rendered (yet).
-    pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: bool, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
+    /// render, up to `timeout`; a detail, a before or another view is
+    /// rendered now if it hasn't been. `None` when the frame can't be
+    /// rendered (yet).
+    pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: Option<BeforeShows>, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
-        if before || view != View::Final {
-            let mut job = s.jobs.lock().unwrap().get(key).cloned()?;
-            if before {
-                job.frame.edit.lab = LabCorrection::default();
-            }
-            return render(s, &job, size, view).ok().map(|r| Arc::new(r.jpeg));
+        if before.is_some() || view != View::Final {
+            let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            return render(s, &job, size, view, before).ok().map(|r| Arc::new(r.jpeg));
         }
         if size == Size::Detail {
             if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
                 return Some(d.jpeg.clone());
             }
             let job = s.jobs.lock().unwrap().get(key).cloned()?;
-            let jpeg = Arc::new(render(s, &job, Size::Detail, View::Final).ok()?.jpeg);
+            let jpeg = Arc::new(render(s, &job, Size::Detail, View::Final, None).ok()?.jpeg);
             store(s, key, Size::Detail, job.frame.rev, jpeg.clone());
             return Some(jpeg);
         }
@@ -285,6 +287,28 @@ impl Previews {
             }
             done = s.finished.wait_timeout(done, deadline - now).unwrap().0;
         }
+    }
+
+    /// The pixels of a frame's detail render that clip at one end, as a PNG
+    /// mask (FR-VIEW-04): the clipping warnings, from the test the
+    /// statistics use.
+    pub fn clip_mask(&self, key: &FrameKey, end: ClipEnd) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let job = s.jobs.lock().unwrap().get(key).cloned()?;
+        let r = render(s, &job, Size::Detail, View::Final, None).ok()?;
+        let mask = fc_core::render::clip_mask(&r.encoded, end);
+        fc_io::encode_png_mask(r.encoded.width as u32, r.encoded.height as u32, &mask).ok()
+    }
+
+    /// Part of a frame's final view at full resolution, as a JPEG
+    /// (FR-VIEW-03): `rect` normalised to the view, `scale` output pixels
+    /// per full-resolution pixel. The frame is decoded at full resolution
+    /// with the export's demosaic once, and kept while it's the one asked
+    /// for.
+    pub fn region(&self, key: &FrameKey, rect: Crop, scale: f32, before: Option<BeforeShows>) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let job = s.jobs.lock().unwrap().get(key).cloned()?;
+        region(s, &job, rect, scale, before).ok()
     }
 
     /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
@@ -424,7 +448,7 @@ fn work(s: &Shared) {
             }
             Task::Render(key) => {
                 let Some(job) = s.jobs.lock().unwrap().get(&key).cloned() else { continue };
-                match render(s, &job, Size::Tile, View::Final) {
+                match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
                         let f = &job.frame;
                         if !s.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
@@ -661,9 +685,22 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
 }
 
+/// The job as a before shows it (FR-VIEW-01): every correction off, the
+/// geometry kept.
+fn before_job(job: &Job, before: Option<BeforeShows>) -> Job {
+    let mut job = job.clone();
+    if before.is_some() {
+        let edit = &mut job.frame.edit;
+        (edit.lab, edit.levels, edit.fine_tune) = (LabCorrection::default(), None, Default::default());
+    }
+    job
+}
+
 /// Stages 3–10 of a frame at a size, as a view: the JPEG, the 8-bit RGB it
-/// encodes, and its statistics.
-fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, RenderError> {
+/// encodes, and its statistics. A before is the auto result, or the plain
+/// inversion: the base and fixed levels.
+fn render(s: &Shared, job: &Job, size: Size, view: View, before: Option<BeforeShows>) -> Result<Rendering, RenderError> {
+    let job = &before_job(job, before);
     let f = &job.frame;
     let p = proxies(s, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
@@ -675,9 +712,9 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
         let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
         let jpeg = fc_io::encode_jpeg(rgb.width as u32, rgb.height as u32, &rgb.data, JPEG_QUALITY, None)?;
         let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() };
-        return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta) });
+        return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta), encoded });
     }
-    let (settings, in_use) = conversion(s, job, &p.key, meta)?;
+    let (settings, in_use) = conversion_before(s, job, &p.key, meta, before)?;
     // The capture as captured: no corners, turns or lens correction.
     let whole = Geometry::default();
     let stage3 = match view {
@@ -691,7 +728,46 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
     r.stats.points = Some(settings.levels);
     r.stats.density = fc_core::render::density_histogram(&prepared.density, &prepared.excluded, 2);
     let jpeg = fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?;
-    Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta) })
+    Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta), encoded: r.encoded })
+}
+
+/// Part of the final view at full resolution (see [`Previews::region`]).
+fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeShows>) -> Result<Vec<u8>, RenderError> {
+    let job = &before_job(job, before);
+    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let meta = &p.meta.frame;
+    let (settings, _) = conversion_before(s, job, &p.key, meta, before)?;
+    let full = full(s, &p.key, job)?;
+    let stage3 = Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Region(rect) };
+    // Stages 3–5 of the region at the zoom's scale, from the full-resolution frame.
+    let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
+    let prepared = full.prepare_at(&params, scale.clamp(0.01, full.scale));
+    let r = render_frame(&prepared, meta, &settings, job.frame.index);
+    Ok(fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?)
+}
+
+/// The frame decoded at full resolution: kept while it's the one asked for,
+/// the one before dropped first, so only one is ever in memory.
+fn full(s: &Shared, key: &str, job: &Job) -> Result<Arc<LinearFrame>, RenderError> {
+    let mut slot = s.full.lock().unwrap();
+    if let Some((_, f)) = slot.as_ref().filter(|(k, _)| k == key) {
+        return Ok(f.clone());
+    }
+    *slot = None;
+    let flat = flat(s, job.flat.as_deref())?;
+    let f = Arc::new(analysis::decode_full(&job.raw, flat.as_deref())?);
+    *slot = Some((key.to_owned(), f.clone()));
+    Ok(f)
+}
+
+/// [`conversion`] as a before shows it: the plain inversion is the base
+/// and fixed levels (FR-VIEW-01).
+fn conversion_before(s: &Shared, job: &Job, key: &str, meta: &FrameMeta, before: Option<BeforeShows>) -> Result<(ConversionSettings, Levels), RenderError> {
+    let (mut settings, in_use) = conversion(s, job, key, meta)?;
+    if before == Some(BeforeShows::Uncorrected) {
+        settings.levels = Levels::PLAIN;
+    }
+    Ok((settings, in_use))
 }
 
 /// What a frame renders with, and the levels in use without the fine-tune
@@ -719,6 +795,8 @@ struct Rendering {
     rgb: RgbFrame,
     stats: RenderStats,
     capture: [u32; 2],
+    /// The render before quantising: what the clipping masks are taken from.
+    encoded: RgbImage,
 }
 
 /// A capture's full-resolution size.
@@ -726,10 +804,12 @@ fn capture_of(meta: &FrameMeta) -> [u32; 2] {
     [meta.width as u32, meta.height as u32]
 }
 
-/// A frame rendered for the screen: 8-bit sRGB, and what it shows.
+/// A frame rendered for the screen: 8-bit sRGB, what it shows, and the
+/// encoded render it was quantised from.
 pub struct Rendered {
     pub rgb: RgbFrame,
     pub stats: RenderStats,
+    pub encoded: RgbImage,
 }
 
 /// Stages 6–10 of a prepared frame (its stage-5 density) with these
@@ -741,7 +821,7 @@ pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &Conve
     let encoded = render_encoded(&prepared.density, &lut, &xf);
     let st = output_stats(&encoded, OutputSpace::Srgb, settings.film == FilmType::Bw, 2);
     let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, seed) };
-    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() } }
+    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() }, encoded }
 }
 
 /// Stage 5 of a frame (cached for the current strip and the next).

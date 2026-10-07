@@ -1,0 +1,181 @@
+// Edit's frame at its zoom (FR-VIEW-03): the detail preview, and once the
+// screen shows more pixels than it has, full-resolution tiles over it as
+// they come; the clipping warnings (FR-VIEW-04); the zoom control and, when
+// it's larger than the light table, the navigator. A drag pans it.
+import { useMemo, useState, type MouseEvent } from 'react';
+import { backend, type FrameRef, type Picture } from '../../backend';
+import type { Crop, FrameView } from '../../backend/contract.gen';
+import { shown } from '../../backend/latency';
+import { runCommand, type CommandId } from '../../commands';
+import { tiles, tileScale, zoomText, zoomView, type Size, type Zoom } from '../../domain/zoom';
+import { keyLabel } from '../../keys/describe';
+import { cn } from '../../lib/cn';
+import { drag } from '../../lib/drag';
+import { useApp } from '../../store/app';
+import { useBefore } from '../../store/hooks';
+import { Frame } from '../atoms';
+import { ClipOverlay } from '../molecules/ClipOverlay';
+import { RegionTool } from '../molecules/RegionTool';
+import { ZoomNavigator } from '../molecules/ZoomNavigator';
+
+const app = () => useApp.getState();
+
+/** A tile by where it lies at its scale: the same while the view pans. */
+const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}@${scale}`;
+
+/** Whole CSS pixels from `a` to `b`, so neighbouring tiles meet without a seam. */
+const span = (a: number, b: number) => ({ at: Math.round(a), size: Math.round(b) - Math.round(a) });
+
+interface ZoomControlProps {
+  zoom: Zoom;
+  text: string;
+  /** How far the full-resolution tiles have come: "DETAIL 40%", "FULL RESOLUTION". */
+  load: string;
+}
+
+function ZoomControl({ zoom, text, load }: ZoomControlProps) {
+  const button = (label: string, command: CommandId, title: string, on?: boolean) => (
+    <button
+      type="button"
+      title={`${title} · ${keyLabel(command)}`}
+      onClick={() => runCommand(command)}
+      className={cn(
+        'h-[22px] rounded-badge text-[11px]',
+        on === undefined ? 'w-[22px] text-fg-secondary' : 'px-2 text-fg',
+        on && 'bg-selected',
+      )}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div
+      data-component="ZoomControl"
+      onMouseDown={(e) => e.stopPropagation()}
+      className="absolute bottom-3 left-[14px] z-[4] flex items-center gap-0.5 rounded-control border border-line bg-app p-0.5 font-mono text-[11px] font-medium"
+    >
+      {button('FIT', 'view.zoomFit', 'Zoom to fit', zoom === 'fit')}
+      {button('100%', 'view.zoom100', '100%', zoom === 1)}
+      {button('−', 'view.zoomOut', 'Zoom out')}
+      <span className="min-w-[74px] text-center text-fg tabular-nums">{text}</span>
+      {button('+', 'view.zoomIn', 'Zoom in')}
+      <span className="px-2 tracking-[.06em] text-fg-tertiary">{load}</span>
+    </div>
+  );
+}
+
+interface ZoomedFrameProps {
+  frame: FrameView;
+  frameRef: FrameRef;
+  /** The light table's size. */
+  table: Size;
+  /** The output's shape before a render has said its size. */
+  aspect: number;
+}
+
+export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps) {
+  const stored = useApp((s) => s.zoom);
+  const centre = useApp((s) => s.centre);
+  const mode = useApp((s) => s.mode);
+  const clipping = useApp((s) => s.clipping);
+  const before = useBefore();
+  // The detail's width in pixels, once it has loaded.
+  const [detailWidth, setDetailWidth] = useState<number | null>(null);
+  // Each tile's last image shown, which stays until its next one has loaded.
+  const [tileShown, setTileShown] = useState<Readonly<Record<string, string>>>({});
+
+  const layout = frame.layout;
+  // Zoomed in, the frame's size has to be known: it fits its format until the core knows it.
+  const output = layout ? { w: layout.outputSize[0], h: layout.outputSize[1] } : { w: aspect, h: 1 };
+  const zoom = layout ? stored : 'fit';
+  const view = zoomView(zoom, centre, output, table, window.devicePixelRatio || 1);
+  // The detail's pixels per output pixel.
+  const density = layout && detailWidth ? detailWidth / output.w : null;
+  const rev = frame.rev;
+
+  const picture = useMemo(() => {
+    const previews = backend().previews;
+    // After a change the tile shows first, then the detail render (NFR-PERF-01, -02).
+    const tile = previews.frame(frameRef, rev, 'tile', before);
+    const detail = previews.frame(frameRef, rev, 'detail', before);
+    return { ...detail, placeholder: tile.src };
+  }, [frameRef, rev, before]);
+
+  const scale = zoom !== 'fit' && density ? tileScale(view.zoom, density) : null;
+  const tilePictures = (scale ? tiles(view.visible, output, scale) : []).map((rect) => {
+    const key = tileKey(rect, scale ?? 1);
+    const p: Picture = backend().previews.region(frameRef, rev, rect, scale ?? 1, before);
+    const last = tileShown[key];
+    return { key, rect, picture: last && last !== p.src ? { ...p, placeholder: last } : p, done: last === p.src };
+  });
+  const done = tilePictures.filter((t) => t.done).length;
+  const load =
+    done < tilePictures.length
+      ? `DETAIL ${Math.round((done / tilePictures.length) * 100)}%`
+      : scale === 1
+        ? 'FULL RESOLUTION'
+        : '';
+
+  const onPhoto = !mode || mode.kind === 'neutral';
+  const pans = zoom !== 'fit' && view.overflows && !mode;
+  const pan = (e: MouseEvent) => {
+    if (!pans || e.button !== 0) return;
+    e.preventDefault();
+    let [x, y] = [e.clientX, e.clientY];
+    drag((ev) => {
+      app().panBy(x - ev.clientX, y - ev.clientY);
+      [x, y] = [ev.clientX, ev.clientY];
+    });
+  };
+
+  const x = span(view.left, view.left + view.w);
+  const y = span(view.top, view.top + view.h);
+  return (
+    <div className="absolute inset-0" onMouseDown={pan} style={{ cursor: pans ? 'grab' : undefined }}>
+      <div className="absolute overflow-hidden" style={{ left: x.at, top: y.at, width: x.size, height: y.size }}>
+        <Frame
+          picture={picture}
+          width={x.size}
+          height={y.size}
+          style={{ outline: 'none' }}
+          onShown={(img) => {
+            shown(frame.id, 'detail');
+            setDetailWidth(img.naturalWidth);
+          }}
+        />
+        {tilePictures.map(({ key, rect, picture: p }) => {
+          const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
+          const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
+          return (
+            <Frame
+              key={key}
+              dataRole="full-res"
+              picture={p}
+              width={tx.size}
+              height={ty.size}
+              className="absolute bg-transparent"
+              style={{ left: tx.at, top: ty.at, outline: 'none' }}
+              onShown={(img) => setTileShown((s) => ({ ...s, [key]: img.getAttribute('src') ?? '' }))}
+            />
+          );
+        })}
+        {clipping && !before && onPhoto && (
+          <ClipOverlay
+            highlights={backend().previews.clipMask(frameRef, rev, 'highlights')}
+            shadows={backend().previews.clipMask(frameRef, rev, 'shadows')}
+          />
+        )}
+        {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r) => app().setRegion(r)} />}
+      </div>
+      {onPhoto && <ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />}
+      {onPhoto && zoom !== 'fit' && view.overflows && (
+        <ZoomNavigator
+          picture={picture}
+          aspect={output.w / output.h}
+          visible={view.visible}
+          onCentre={(c) => app().setCentre(c)}
+        />
+      )}
+    </div>
+  );
+}
