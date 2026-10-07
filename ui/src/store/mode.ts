@@ -110,8 +110,6 @@ export interface ModeActions {
   zoomMode(inwards: boolean): void;
   /** `,` `.` in crop mode: straighten, which applies at once. */
   straightenInMode(clockwise: boolean, coarse: boolean): Promise<void>;
-  /** `O` in crop mode: landscape ↔ portrait, which applies at once. */
-  swapOrientation(): Promise<void>;
   applyMode(): Promise<void>;
   cancelMode(): void;
 }
@@ -315,17 +313,6 @@ export function modeActions(host: ModeHost): ModeActions {
         type: 'control',
         control: 'straighten',
         op: { type: 'nudge', direction: clockwise ? 'increase' : 'decrease', coarse },
-      });
-    },
-    async swapOrientation() {
-      const m = mode();
-      const size = view(host.frame())?.layout?.frameSize;
-      if (m?.kind !== 'crop' || !size) return;
-      const landscape = m.draft.w * size[0] >= m.draft.h * size[1];
-      await host.act({
-        type: 'control',
-        control: 'orientation',
-        op: { type: 'set', value: landscape ? 'portrait' : 'landscape' },
       });
     },
     async applyMode() {

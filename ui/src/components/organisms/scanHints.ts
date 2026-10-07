@@ -45,7 +45,6 @@ const mode = (kind: ModeKind): HintSpec[] => {
         { keys: resizes(false), label: 'pull edge in' },
         shift,
         { keys: ['mode.straighten'], label: 'straighten' },
-        act('mode.orientation', 'landscape / portrait'),
         act('mode.reset', 'reset to detected'),
         apply('apply'),
         cancel,

@@ -299,8 +299,8 @@ fn renders_the_picked_or_named_variant() {
     assert!(!ok && log.contains("no variant 'v-nope'") && log.contains("default, v-0000beef"), "{log}");
 }
 
-/// Manual corners, per-frame rotation and straightening, orientation, lens
-/// and print-curve overrides from the CLI.
+/// Manual corners, per-frame rotation and straightening, lens and
+/// print-curve overrides from the CLI.
 #[test]
 fn crop_rotate_and_print_overrides() {
     let d = tempfile::tempdir().unwrap();
@@ -315,8 +315,6 @@ fn crop_rotate_and_print_overrides() {
     let (a1, a2) = base("crop", &["--crop", "100,50,500,350", "--rotate", "f002:1"]);
     assert_eq!((a1.width, a1.height), (400, 266));
     assert_eq!((a2.width, a2.height), (266, 400), "f002 turned a quarter clockwise");
-    let (p1, _) = base("portrait", &["--crop", "100,50,500,350", "--orient", "portrait"]);
-    assert_eq!((p1.width, p1.height), (200, 300), "a portrait 2:3 crop in the landscape frame");
     let (s1, s2) = base("straight", &["--crop", "100,50,500,350", "--straighten", "f001:3"]);
     assert!(s1.width < 400 && s1.height < 266 && (s1.width as f64 / s1.height as f64 - 1.5).abs() < 0.02, "{}×{}", s1.width, s1.height);
     assert_eq!((s2.width, s2.height), (400, 266), "only f001 is straightened");

@@ -182,7 +182,6 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
           ],
         },
         ...setting('perspective'),
-        ...setting('orientation'),
         ...setting('straighten'),
         ...setting('rotate', { keys: keysText(['edit.rotateLeft', 'edit.rotateRight']) }),
         ...setting('flip', { keys: keyLabel('edit.flip') }),

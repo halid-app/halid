@@ -87,7 +87,7 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "orientation" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows";
 
 /**
  * A control's values.
@@ -438,10 +438,6 @@ straighten: number,
  */
 crop: Crop | null, 
 /**
- * The crop's orientation. `None`: the format's own.
- */
-orientation: Orientation | null, 
-/**
  * Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
  *
  * SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
@@ -580,11 +576,6 @@ rolls: Array<RollId>, values: FilterValues, };
  * What a control does.
  */
 export type Op = { "type": "set", value: ControlValue, } | { "type": "nudge", direction: Direction, coarse: boolean, } | { "type": "reset" };
-
-/**
- * A crop's orientation at the format's aspect (FR-GEO-02).
- */
-export type Orientation = "landscape" | "portrait";
 
 export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", "value": CommandError };
 

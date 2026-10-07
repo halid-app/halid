@@ -161,7 +161,6 @@ export function shortcutSheet(): SheetGroup[] {
         row(resizes(true), 'Push that edge out'),
         row(resizes(false), 'Pull that edge in'),
         row(['mode.straighten'], `Straighten −/+ 0.1° (${modifierCap(COARSE)} 1°)`),
-        row(['mode.orientation'], 'Landscape ↔ portrait'),
         row(['mode.reset'], 'Reset to the detected frame'),
         row(['mode.apply'], 'Apply'),
         row(['mode.cancel'], 'Cancel'),
