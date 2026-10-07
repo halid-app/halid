@@ -10,14 +10,16 @@ use std::path::PathBuf;
 
 use fc_core::geometry::{CornerOrigin, Corners, ScanOptics};
 use fc_core::model::{
-    BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile,
-    ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
+    BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
+    ScanFile, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
 };
+use fc_core::{LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
 use crate::actions::{self, Context};
 use crate::contract::*;
-use crate::history::History;
+use crate::controls::{self, Control, PasteGroup, Scope};
+use crate::history::{History, Step};
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
 
@@ -134,6 +136,10 @@ pub struct Core {
     /// Each frame's latest detection (FR-GEO-01): the corners its frames
     /// have unless placed by hand.
     detections: HashMap<(ScanId, FrameId), Option<Corners>>,
+    /// The settings copied to paste (FR-ROLL-01), and the groups the last
+    /// paste chose.
+    clipboard: Option<FrameEdit>,
+    paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
     next_rev: u64,
     seq: u64,
@@ -164,6 +170,8 @@ impl Core {
             stats: HashMap::new(),
             captures: HashMap::new(),
             detections: HashMap::new(),
+            clipboard: None,
+            paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
             next_rev: 0,
             seq: 0,
@@ -260,6 +268,7 @@ impl Core {
                 formats: fc_core::model::Format::NAMED.into_iter().map(FormatInfo::of).collect(),
                 stocks: fc_core::model::stock::catalog().to_vec(),
                 raw_extensions: fc_core::model::RAW_EXTENSIONS.iter().map(|e| e.to_string()).collect(),
+                controls: Control::ALL.map(Control::spec).to_vec(),
             }),
             Command::SetLibraryQuery { query } => {
                 self.query = query;
@@ -334,6 +343,15 @@ impl Core {
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
+            Command::CopySettings { frame } => {
+                let (_, variant, docs) = self.open_docs()?;
+                let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+                self.clipboard = Some(v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone());
+                Ok(Reply::Done)
+            }
+            Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
+            Command::PickNeutral { .. } => Err(CommandError::ShellCommand { command: "pickNeutral".into() }),
+            Command::SampleBase { .. } => Err(CommandError::ShellCommand { command: "sampleBase".into() }),
             Command::Undo { frame } => self.undo(&frame, true, tx),
             Command::Redo { frame } => self.undo(&frame, false, tx),
             Command::SetActiveFrame { frame } => {
@@ -412,6 +430,8 @@ impl Core {
     /// thumbnails named by their new looks. A new convention or key preset
     /// changes no render.
     fn set_preferences(&mut self, preferences: Preferences, tx: &mut Tx) {
+        // As the registry allows them.
+        let preferences = controls::clamp_preferences(preferences);
         if preferences == self.prefs {
             return;
         }
@@ -723,15 +743,86 @@ impl Core {
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+        let (scan, variant) = (scan.clone(), variant.clone());
+        // A variant's setting changes the variant; a preference isn't an action.
+        if let Action::Control { control, op } = &action {
+            match control.spec().scope {
+                Scope::Variant => {
+                    docs.file.scan.frame_ids().find(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
+                    let v = docs.variants.iter().find(|v| v.meta.id == variant).expect("open variant exists");
+                    let look = controls::apply_variant(*control, op, &v.look())?;
+                    return Ok(self.change_variant(&scan, &variant, look, tx));
+                }
+                Scope::Preferences => return Err(CommandError::WrongScope { control: *control, scope: Scope::Preferences }),
+                Scope::Frame => {}
+            }
+        }
+        let v = docs.variants.iter().find(|v| v.meta.id == variant).expect("open variant exists");
         let order: Vec<&FrameId> = docs.file.scan.frame_ids().collect();
         let at = order.iter().position(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
         let frames: Vec<&FrameEdit> = order.iter().map(|id| v.frame(id).expect("conformed")).collect();
-        let ctx = Context { film: v.meta.film_type, steps: self.prefs.steps, frames_per_strip: docs.file.roll.format.frames_per_strip() };
+        let ctx = Context {
+            film: v.meta.film_type,
+            steps: self.prefs.steps,
+            frames_per_strip: docs.file.roll.format.frames_per_strip(),
+            rendered_levels: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).and_then(|s| s.levels),
+            capture: self.captures.get(&(scan.clone(), frame.clone())).copied(),
+            optics: self.source(&scan).map(|s| s.optics).unwrap_or_default(),
+        };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
         let source = (frame.clone(), frames[at].clone());
-        let (scan, variant) = (scan.clone(), variant.clone());
         let n = self.change_frames(&scan, &variant, changes, Some(source), tx);
+        Ok(Reply::Changed { frames: n })
+    }
+
+    /// A variant's own settings changed by hand (its controls, the base
+    /// eyedropper): one change to undo, then the variant's look as any.
+    fn change_variant(&mut self, scan: &ScanId, variant: &VariantId, look: VariantLook, tx: &mut Tx) -> Reply {
+        let Some(before) = self.variant_mut(scan, variant).map(|v| v.look()) else { return Reply::Nothing };
+        if look == before {
+            return Reply::Changed { frames: 0 };
+        }
+        self.histories.entry((scan.clone(), variant.clone())).or_default().record_variant(before, look);
+        self.set_look(scan, variant, look, tx);
+        Reply::Changed { frames: self.docs.get(scan).map_or(0, |d| d.file.scan.frames.len() as u32) }
+    }
+
+    /// A variant's own settings set: every frame renders again, keeping its
+    /// state, and the roll is analysed again (its base and levels).
+    fn set_look(&mut self, scan: &ScanId, variant: &VariantId, look: VariantLook, tx: &mut Tx) {
+        let Some(v) = self.variant_mut(scan, variant) else { return };
+        v.set_look(look);
+        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+            self.variant_changed(tx);
+        }
+        tx.analyse(scan, variant);
+        self.render_all(scan, variant, tx);
+        self.refresh_summary(scan, tx);
+    }
+
+    /// The copied settings pasted onto frames of the open variant
+    /// (FR-ROLL-02), in the groups given or the last ones.
+    fn paste(&mut self, frames: &[FrameId], groups: Option<Vec<PasteGroup>>, tx: &mut Tx) -> Result<Reply> {
+        let from = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
+        let (scan, variant, docs) = self.open_docs()?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        let groups = groups.unwrap_or_else(|| self.paste_groups.clone());
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+        let mut changes = Vec::new();
+        for id in frames {
+            let to = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
+            let next = controls::paste(&from, to, &groups);
+            if next != *to {
+                changes.push((id.clone(), next));
+            }
+        }
+        let record = frames.first().map(|id| (id.clone(), v.frame(id).expect("found above").clone()));
+        let (scan, variant) = (scan.clone(), variant.clone());
+        self.paste_groups = groups;
+        let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
     }
 
@@ -768,12 +859,14 @@ impl Core {
         }
         let key = (scan.clone(), variant.clone());
         let history = self.histories.entry(key.clone()).or_default();
-        let changes = if undo { history.undo(frame) } else { history.redo(frame) };
-        if changes.is_empty() {
-            return Ok(Reply::Nothing);
+        match if undo { history.undo(frame) } else { history.redo(frame) } {
+            None => Ok(Reply::Nothing),
+            Some(Step::Frames(changes)) => Ok(Reply::Changed { frames: self.change_frames(&key.0, &key.1, changes, None, tx) }),
+            Some(Step::Variant(look)) => {
+                self.set_look(&key.0, &key.1, look, tx);
+                Ok(Reply::Changed { frames: self.docs.get(&key.0).map_or(0, |d| d.file.scan.frames.len() as u32) })
+            }
         }
-        let n = self.change_frames(&key.0, &key.1, changes, None, tx);
-        Ok(Reply::Changed { frames: n })
     }
 
     /// Write new settings for frames of the open variant, and everything that
@@ -797,11 +890,11 @@ impl Core {
             .collect();
         let v = self.variant_mut(scan, variant).expect("open");
         let mut recorded = Vec::with_capacity(changes.len());
-        // Skipping, and the corners, change the base and the roll levels.
+        // Skipping, and the geometry, change the base and the roll levels.
         let mut reanalyse = false;
         for (id, edit) in changes {
             let slot = v.frame_mut(&id).expect("conformed");
-            reanalyse |= slot.is_skipped() != edit.is_skipped() || slot.geometry.corners != edit.geometry.corners;
+            reanalyse |= slot.is_skipped() != edit.is_skipped() || slot.geometry != edit.geometry;
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
         if let Some((from, edit)) = &record {
@@ -1022,6 +1115,28 @@ impl Core {
             Fact::FrameDetected { scan, frame, corners } => {
                 self.detected(scan, frame, corners, tx);
                 Ok(Reply::Done)
+            }
+            Fact::NeutralSampled { scan, variant, frame, n, span } => {
+                let v = self.variant_mut(&scan, &variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
+                if v.meta.film_type == FilmType::Bw {
+                    return Err(CommandError::Inactive { control: LabControl::C });
+                }
+                let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
+                let mut next = edit.clone();
+                next.set_lab(neutral(edit.lab, n, span, &self.prefs.lab));
+                let changes = if next == edit { Vec::new() } else { vec![(frame.clone(), next)] };
+                Ok(Reply::Changed { frames: self.change_frames(&scan, &variant, changes, Some((frame, edit)), tx) })
+            }
+            Fact::BaseSampled { scan, variant, frame, base, on } => {
+                if on != Surface::Rebate {
+                    return Err(CommandError::NotOnRebate { on });
+                }
+                let docs = self.docs.get(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;
+                let v = docs.variants.iter().find(|v| v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
+                // Manual, sampled from that frame, for every frame (FR-CONV-03).
+                let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: Some(base), frame: Some(index) }, ..v.look() };
+                Ok(self.change_variant(&scan, &variant, look, tx))
             }
             Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
                 if let Some(imp) = self.importing.get_mut(&scan) {
@@ -1269,4 +1384,15 @@ fn order_variants(mut variants: Vec<Variant>, summary: Option<&ScanSummary>) -> 
     let known: BTreeMap<VariantId, usize> = summary.map(|s| s.variants.iter().enumerate().map(|(i, v)| (v.id.clone(), i)).collect()).unwrap_or_default();
     variants.sort_by_key(|v| (known.get(&v.meta.id).copied().unwrap_or(usize::MAX), v.meta.id != VariantId::first(), v.meta.id.clone()));
     variants
+}
+
+/// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
+/// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
+/// keeping its density. Stage 6 takes `s_col·k` off a channel's density,
+/// which moves its `N` by that over its levels span, so the region's
+/// channels meet at the span-weighted mean of their `N`s.
+fn neutral(lab: LabCorrection, n: [f32; 3], span: [f32; 3], cfg: &fc_core::LabConfig) -> LabCorrection {
+    let target = (0..3).map(|c| n[c] * span[c]).sum::<f32>() / span.iter().sum::<f32>();
+    let k = |c: usize| ((n[c] - target) * span[c] / cfg.step_color).round() as i32;
+    LabCorrection { c: k(0), m: k(1), y: k(2), ..lab }
 }

@@ -330,7 +330,7 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         variant.levels.clip_high = clip.clip_high;
     }
     if let Some(b) = opts.base {
-        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(b) };
+        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(b), frame: None };
     }
     if let Some([x0, y0, x1, y1]) = opts.crop {
         for f in variant.frames.values_mut().filter(|f| f.geometry.corners.is_none_or(|c| c.origin != CornerOrigin::Placed)) {
@@ -524,11 +524,11 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
 
     // Film base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
     if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {
-        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(sample) };
+        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(sample), frame: None };
     } else if variant.base.mode == BaseMode::Auto || variant.base.rgb.is_none() {
         let samples: Vec<Option<[f32; 3]>> = analyses.iter().map(|a| a.frame.base_sample).collect();
         let base = analysis::roll_base(&samples, &skipped).context("could not sample a film base from any frame")?;
-        variant.base = BaseSettings { mode: BaseMode::Auto, rgb: Some(base) };
+        variant.base = BaseSettings { mode: BaseMode::Auto, rgb: Some(base), frame: None };
     }
     let base = variant.base.rgb.expect("set above");
     log(&format!("film base ({:?}): [{:.4}, {:.4}, {:.4}]", variant.base.mode, base[0], base[1], base[2]));

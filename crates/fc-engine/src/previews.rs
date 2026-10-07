@@ -596,7 +596,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, Re
         let st = output_stats(&encoded, OutputSpace::Srgb, false, 2);
         let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
         let jpeg = fc_io::encode_jpeg(rgb.width as u32, rgb.height as u32, &rgb.data, JPEG_QUALITY, None)?;
-        let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev };
+        let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None };
         return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta) });
     }
     let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
@@ -651,7 +651,7 @@ pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &Conve
     let encoded = render_encoded(&prepared.density, &lut, &xf);
     let st = output_stats(&encoded, OutputSpace::Srgb, settings.film == FilmType::Bw, 2);
     let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, seed) };
-    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev } }
+    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: Some(settings.levels) } }
 }
 
 /// Stage 5 of a frame (cached for the current strip and the next).

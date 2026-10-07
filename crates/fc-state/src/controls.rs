@@ -1,0 +1,835 @@
+//! The settings registry (SPEC §9.3): every setting a control changes,
+//! besides the Lab steps, declared once. A declaration gives the setting's
+//! scope (the variant's, the frame's or the user's), its paste group, its
+//! range or choices, and how it is read and written, with the rules that
+//! go beyond its range. The UI builds Edit's sidebar, the roll page's
+//! Conversion section and Preferences from the declarations, with their
+//! labels in one table of its own (`ui/src/domain/controls.ts`).
+//!
+//! What a control does is one of three [`Op`]s: set it, nudge it a step
+//! (or to the next choice), or reset it to its default.
+
+use fc_core::geometry::Orientation;
+use fc_core::model::{FilmType, FrameEdit, Preferences, VariantLook};
+use fc_core::Levels;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use crate::contract::{CommandError, Direction};
+
+#[cfg(feature = "ts")]
+use ts_rs::TS;
+
+/// A setting a control changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Control {
+    /// The variant's film type (FR-IMP-05). E-6 isn't converted, so it is
+    /// no choice.
+    Process,
+    /// The channel a B&W frame is made from (FR-CONV-05). B&W only.
+    BwSource,
+    /// The film base, sampled or set by hand (FR-CONV-02, -03).
+    BaseMode,
+    /// Auto levels from the whole roll or from each frame (FR-LVL-01, -02).
+    LevelsFrom,
+    /// The share of pixels clipped at black and at white (FR-LVL-04).
+    ClipLow,
+    ClipHigh,
+    /// The frame's levels: auto, or locked at those its last render used
+    /// (FR-LVL-03).
+    Levels,
+    /// The black and white points by hand, a density offset per channel
+    /// (FR-ADJ-03).
+    BlackR,
+    BlackG,
+    BlackB,
+    WhiteR,
+    WhiteG,
+    WhiteB,
+    /// The three channels' points move together (always on B&W).
+    FineTuneLinked,
+    /// Rectify the frame from its corners (FR-LENS-04).
+    Perspective,
+    /// The crop's orientation: the format's own, landscape or portrait
+    /// (FR-GEO-02).
+    Orientation,
+    /// Fine rotation (FR-GEO-04).
+    Straighten,
+    /// Quarter turns and the flip (FR-GEO-03).
+    Rotate,
+    Flip,
+    /// What a step is worth (FR-LAB-04).
+    StepDensity,
+    StepColor,
+    StepContrast,
+    StepSaturation,
+    /// Shift's multiplier.
+    CoarseMultiplier,
+    /// The sign conventions (FR-LAB-05).
+    InvertDensity,
+    InvertColor,
+    /// The key preset (FR-KEY-02).
+    KeyPreset,
+    /// GPU or CPU previews (FR-VIEW-05).
+    PreviewRendering,
+    /// What holding `\` shows (FR-VIEW-01).
+    BeforeShows,
+}
+
+impl Control {
+    pub const ALL: [Control; 29] = [
+        Control::Process,
+        Control::BwSource,
+        Control::BaseMode,
+        Control::LevelsFrom,
+        Control::ClipLow,
+        Control::ClipHigh,
+        Control::Levels,
+        Control::BlackR,
+        Control::BlackG,
+        Control::BlackB,
+        Control::WhiteR,
+        Control::WhiteG,
+        Control::WhiteB,
+        Control::FineTuneLinked,
+        Control::Perspective,
+        Control::Orientation,
+        Control::Straighten,
+        Control::Rotate,
+        Control::Flip,
+        Control::StepDensity,
+        Control::StepColor,
+        Control::StepContrast,
+        Control::StepSaturation,
+        Control::CoarseMultiplier,
+        Control::InvertDensity,
+        Control::InvertColor,
+        Control::KeyPreset,
+        Control::PreviewRendering,
+        Control::BeforeShows,
+    ];
+
+    pub fn spec(self) -> ControlSpec {
+        let d = declaration(self);
+        ControlSpec { control: self, scope: d.access.scope(), group: d.group, kind: d.kind.spec() }
+    }
+}
+
+/// Whose setting a control changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    /// The variant's: every frame shares it.
+    Variant,
+    /// The frame's own.
+    Frame,
+    /// The user's preferences.
+    Preferences,
+}
+
+/// What pasting copies, in groups (FR-ROLL-02). The crop and the corners
+/// are never pasted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PasteGroup {
+    /// The Lab steps.
+    Lab,
+    /// The levels and the fine-tune.
+    Levels,
+    /// Straighten, rotate and flip.
+    Geometry,
+}
+
+impl PasteGroup {
+    pub const ALL: [PasteGroup; 3] = [PasteGroup::Lab, PasteGroup::Levels, PasteGroup::Geometry];
+}
+
+/// A setting's value: a number, a choice (named as in the contract) or a
+/// toggle.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(untagged)]
+pub enum ControlValue {
+    Toggle(bool),
+    Number(f32),
+    Choice(String),
+}
+
+/// How a range's numbers read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Unit {
+    Density,
+    Percent,
+    Degrees,
+    /// A factor: ×1.05.
+    Times,
+}
+
+/// A control's values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ControlKind {
+    /// A number from `min` to `max`, nudged by `step` (or `coarse`).
+    Range { min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit },
+    /// One of `choices`, nudged to the next or the one before.
+    Choice { choices: Vec<String>, default: String },
+    /// On or off.
+    Toggle { default: bool },
+}
+
+/// A control as the UI builds it (the catalog carries them all).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ControlSpec {
+    pub control: Control,
+    pub scope: Scope,
+    pub group: Option<PasteGroup>,
+    pub kind: ControlKind,
+}
+
+/// What a control does.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Op {
+    /// Set it: a number is clamped to its range, a choice must be one.
+    Set { value: ControlValue },
+    /// A step up or down (`coarse`: the coarse step), or the next choice or
+    /// the one before; a toggle flips.
+    Nudge { direction: Direction, coarse: bool },
+    /// Back to its default.
+    Reset,
+}
+
+/// What a frame's rules need besides the frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Context {
+    pub film: FilmType,
+    /// The levels the frame's last render used, which locking takes.
+    pub rendered_levels: Option<Levels>,
+}
+
+// ---- the declarations -------------------------------------------------------
+
+type Get<T> = fn(&T) -> ControlValue;
+type Put<T> = fn(&mut T, &ControlValue, &Context) -> Result<(), Refused>;
+
+/// Why a setting refused a value: not one it takes, or a rule.
+#[derive(Debug)]
+enum Refused {
+    Value,
+    Rule(CommandError),
+}
+
+impl From<CommandError> for Refused {
+    fn from(e: CommandError) -> Self {
+        Refused::Rule(e)
+    }
+}
+
+impl Refused {
+    fn into_error(self, control: Control) -> CommandError {
+        match self {
+            Refused::Value => CommandError::BadValue { control },
+            Refused::Rule(e) => e,
+        }
+    }
+}
+
+/// How a control reads and writes its setting.
+#[derive(Clone, Copy)]
+enum Access {
+    Variant(Get<VariantLook>, Put<VariantLook>),
+    Frame(Get<FrameEdit>, Put<FrameEdit>),
+    Preferences(Get<Preferences>, Put<Preferences>),
+}
+
+impl Access {
+    fn scope(self) -> Scope {
+        match self {
+            Access::Variant(..) => Scope::Variant,
+            Access::Frame(..) => Scope::Frame,
+            Access::Preferences(..) => Scope::Preferences,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Range { min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit },
+    Choice { choices: &'static [&'static str], default: &'static str },
+    Toggle { default: bool },
+}
+
+impl Kind {
+    fn spec(self) -> ControlKind {
+        match self {
+            Kind::Range { min, max, step, coarse, default, unit } => ControlKind::Range { min, max, step, coarse, default, unit },
+            Kind::Choice { choices, default } => ControlKind::Choice { choices: choices.iter().map(|c| c.to_string()).collect(), default: default.into() },
+            Kind::Toggle { default } => ControlKind::Toggle { default },
+        }
+    }
+
+    fn default(self) -> ControlValue {
+        match self {
+            Kind::Range { default, .. } => ControlValue::Number(default),
+            Kind::Choice { default, .. } => ControlValue::Choice(default.into()),
+            Kind::Toggle { default } => ControlValue::Toggle(default),
+        }
+    }
+}
+
+struct Declaration {
+    group: Option<PasteGroup>,
+    kind: Kind,
+    access: Access,
+}
+
+const fn range(min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit) -> Kind {
+    Kind::Range { min, max, step, coarse, default, unit }
+}
+
+/// A fine-tune point's range: a density offset.
+const POINT: Kind = range(-0.5, 0.5, 0.01, 0.1, 0.0, Unit::Density);
+/// A clip point's range.
+const CLIP: Kind = range(0.0, 5.0, 0.05, 0.5, 0.1, Unit::Percent);
+
+/// Every control, declared.
+fn declaration(control: Control) -> Declaration {
+    use Control as C;
+    let (group, kind, access) = match control {
+        C::Process => (None, Kind::Choice { choices: &["c41", "bw"], default: "c41" }, Access::Variant(|l| named(l.film_type), |l, v, _| assign(&mut l.film_type, v))),
+        C::BwSource => (
+            None,
+            Kind::Choice { choices: &["luminance", "r", "g", "b"], default: "luminance" },
+            Access::Variant(
+                |l| named(l.bw_source),
+                |l, v, _| match l.film_type {
+                    FilmType::Bw => assign(&mut l.bw_source, v),
+                    FilmType::C41 => Err(CommandError::InactiveControl { control: C::BwSource }.into()),
+                },
+            ),
+        ),
+        C::BaseMode => (None, Kind::Choice { choices: &["auto", "manual"], default: "auto" }, Access::Variant(|l| named(l.base.mode), |l, v, _| assign(&mut l.base.mode, v))),
+        C::LevelsFrom => (None, Kind::Choice { choices: &["roll", "frame"], default: "roll" }, Access::Variant(|l| named(l.levels.mode), |l, v, _| assign(&mut l.levels.mode, v))),
+        C::ClipLow => (
+            None,
+            CLIP,
+            Access::Variant(|l| ControlValue::Number(l.levels.clip_low * 100.0), |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0)),
+        ),
+        C::ClipHigh => (
+            None,
+            CLIP,
+            Access::Variant(|l| ControlValue::Number(l.levels.clip_high * 100.0), |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0)),
+        ),
+        C::Levels => (
+            Some(PasteGroup::Levels),
+            Kind::Choice { choices: &["auto", "locked"], default: "auto" },
+            Access::Frame(
+                |e| ControlValue::Choice(if e.levels.is_some() { "locked" } else { "auto" }.into()),
+                |e, v, ctx| {
+                    e.levels = match choice(v)? {
+                        "auto" => None,
+                        _ => Some(ctx.rendered_levels.ok_or(Refused::Rule(CommandError::NotRendered))?),
+                    };
+                    Ok(())
+                },
+            ),
+        ),
+        C::BlackR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.black[0]), |e, v, ctx| set_point(e, false, 0, v, ctx))),
+        C::BlackG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.black[1]), |e, v, ctx| set_point(e, false, 1, v, ctx))),
+        C::BlackB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.black[2]), |e, v, ctx| set_point(e, false, 2, v, ctx))),
+        C::WhiteR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.white[0]), |e, v, ctx| set_point(e, true, 0, v, ctx))),
+        C::WhiteG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.white[1]), |e, v, ctx| set_point(e, true, 1, v, ctx))),
+        C::WhiteB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.white[2]), |e, v, ctx| set_point(e, true, 2, v, ctx))),
+        C::FineTuneLinked => (
+            Some(PasteGroup::Levels),
+            Kind::Toggle { default: true },
+            Access::Frame(|e| ControlValue::Toggle(e.fine_tune.linked), |e, v, _| store(&mut e.fine_tune.linked, toggle(v)?)),
+        ),
+        C::Perspective => (None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, Access::Frame(|e| named(e.geometry.perspective), |e, v, _| assign(&mut e.geometry.perspective, v))),
+        C::Orientation => (
+            None,
+            Kind::Choice { choices: &["format", "landscape", "portrait"], default: "format" },
+            Access::Frame(
+                |e| e.geometry.orientation.map_or(ControlValue::Choice("format".into()), named),
+                |e, v, _| {
+                    e.geometry.orientation = match choice(v)? {
+                        "format" => None,
+                        _ => Some(parse::<Orientation>(v)?),
+                    };
+                    Ok(())
+                },
+            ),
+        ),
+        C::Straighten => (
+            Some(PasteGroup::Geometry),
+            range(-10.0, 10.0, 0.1, 1.0, 0.0, Unit::Degrees),
+            Access::Frame(|e| ControlValue::Number(e.geometry.straighten), |e, v, _| store(&mut e.geometry.straighten, number(v)?)),
+        ),
+        C::Rotate => (
+            Some(PasteGroup::Geometry),
+            Kind::Choice { choices: &["0", "90", "180", "270"], default: "0" },
+            Access::Frame(
+                |e| ControlValue::Choice((e.geometry.rotate90.rem_euclid(4) * 90).to_string()),
+                |e, v, _| {
+                    let degrees: i32 = choice(v)?.parse().map_err(|_| Refused::Value)?;
+                    e.geometry.rotate90 = degrees / 90;
+                    Ok(())
+                },
+            ),
+        ),
+        C::Flip => (Some(PasteGroup::Geometry), Kind::Toggle { default: false }, Access::Frame(|e| ControlValue::Toggle(e.geometry.flip), |e, v, _| store(&mut e.geometry.flip, toggle(v)?))),
+        C::StepDensity => (
+            None,
+            range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density),
+            Access::Preferences(|p| ControlValue::Number(p.lab.step_density), |p, v, _| store(&mut p.lab.step_density, number(v)?)),
+        ),
+        C::StepColor => (
+            None,
+            range(0.005, 0.1, 0.005, 0.025, 0.025, Unit::Density),
+            Access::Preferences(|p| ControlValue::Number(p.lab.step_color), |p, v, _| store(&mut p.lab.step_color, number(v)?)),
+        ),
+        C::StepContrast => (
+            None,
+            range(1.01, 1.2, 0.01, 0.05, 1.05, Unit::Times),
+            Access::Preferences(|p| ControlValue::Number(p.lab.step_contrast), |p, v, _| store(&mut p.lab.step_contrast, number(v)?)),
+        ),
+        C::StepSaturation => (
+            None,
+            range(0.5, 10.0, 0.5, 2.5, 2.5, Unit::Percent),
+            Access::Preferences(|p| ControlValue::Number(p.lab.step_saturation * 100.0), |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0)),
+        ),
+        C::CoarseMultiplier => (
+            None,
+            Kind::Choice { choices: &["2", "4", "8", "10"], default: "4" },
+            Access::Preferences(
+                |p| ControlValue::Choice(p.steps.coarse_multiplier.to_string()),
+                |p, v, _| store(&mut p.steps.coarse_multiplier, choice(v)?.parse().map_err(|_| Refused::Value)?),
+            ),
+        ),
+        C::InvertDensity => (
+            None,
+            Kind::Toggle { default: false },
+            Access::Preferences(|p| ControlValue::Toggle(p.steps.invert_density), |p, v, _| store(&mut p.steps.invert_density, toggle(v)?)),
+        ),
+        C::InvertColor => (
+            None,
+            Kind::Toggle { default: false },
+            Access::Preferences(|p| ControlValue::Toggle(p.steps.invert_color), |p, v, _| store(&mut p.steps.invert_color, toggle(v)?)),
+        ),
+        C::KeyPreset => (None, Kind::Choice { choices: &["letters", "numpad"], default: "letters" }, Access::Preferences(|p| named(p.keys), |p, v, _| assign(&mut p.keys, v))),
+        C::PreviewRendering => (
+            None,
+            Kind::Choice { choices: &["auto", "gpu", "cpu"], default: "auto" },
+            Access::Preferences(|p| named(p.preview), |p, v, _| assign(&mut p.preview, v)),
+        ),
+        C::BeforeShows => (
+            None,
+            Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" },
+            Access::Preferences(|p| named(p.before), |p, v, _| assign(&mut p.before, v)),
+        ),
+    };
+    Declaration { group, kind, access }
+}
+
+/// A fine-tune point set: with the channels linked (always on B&W), the
+/// others move by as much, each within its range.
+fn set_point(e: &mut FrameEdit, white: bool, channel: usize, v: &ControlValue, ctx: &Context) -> Result<(), Refused> {
+    let linked = e.fine_tune.linked || ctx.film == FilmType::Bw;
+    let points = if white { &mut e.fine_tune.white } else { &mut e.fine_tune.black };
+    let delta = number(v)? - points[channel];
+    let Kind::Range { min, max, .. } = POINT else { unreachable!() };
+    for (c, p) in points.iter_mut().enumerate() {
+        if linked || c == channel {
+            *p = (*p + delta).clamp(min, max);
+        }
+    }
+    Ok(())
+}
+
+// ---- values -----------------------------------------------------------------
+
+/// A contract enum's value as its choice: its name in the contract.
+fn named<T: Serialize>(value: T) -> ControlValue {
+    ControlValue::Choice(serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default())
+}
+
+/// A choice as the contract enum it names.
+fn parse<T: DeserializeOwned>(v: &ControlValue) -> Result<T, Refused> {
+    serde_json::from_value(serde_json::Value::String(choice(v)?.to_owned())).map_err(|_| Refused::Value)
+}
+
+fn assign<T: DeserializeOwned>(slot: &mut T, v: &ControlValue) -> Result<(), Refused> {
+    store(slot, parse(v)?)
+}
+
+fn store<T>(slot: &mut T, value: T) -> Result<(), Refused> {
+    *slot = value;
+    Ok(())
+}
+
+fn choice(v: &ControlValue) -> Result<&str, Refused> {
+    match v {
+        ControlValue::Choice(c) => Ok(c),
+        _ => Err(Refused::Value),
+    }
+}
+
+fn number(v: &ControlValue) -> Result<f32, Refused> {
+    match v {
+        ControlValue::Number(n) => Ok(*n),
+        _ => Err(Refused::Value),
+    }
+}
+
+fn toggle(v: &ControlValue) -> Result<bool, Refused> {
+    match v {
+        ControlValue::Toggle(t) => Ok(*t),
+        _ => Err(Refused::Value),
+    }
+}
+
+/// The value `op` gives a control at `current`: within its range, one of
+/// its choices, or refused.
+fn value_after(control: Control, kind: Kind, current: &ControlValue, op: &Op) -> Result<ControlValue, CommandError> {
+    let bad = || CommandError::BadValue { control };
+    Ok(match (kind, op) {
+        (_, Op::Reset) => kind.default(),
+        (Kind::Range { min, max, .. }, Op::Set { value: ControlValue::Number(x) }) if x.is_finite() => ControlValue::Number(x.clamp(min, max)),
+        (Kind::Range { min, max, step, coarse, .. }, Op::Nudge { direction, coarse: c }) => {
+            let x = number(current).map_err(|e| e.into_error(control))?;
+            let by = if *c { coarse } else { step } * sign(*direction);
+            // On the step's grid, so a nudge up and down comes back exactly.
+            ControlValue::Number((((x + by) / step).round() * step).clamp(min, max))
+        }
+        (Kind::Choice { choices, .. }, Op::Set { value: ControlValue::Choice(c) }) if choices.contains(&c.as_str()) => ControlValue::Choice(c.clone()),
+        (Kind::Choice { choices, .. }, Op::Nudge { direction, .. }) => {
+            let at = choices.iter().position(|c| Some(*c) == choice(current).ok()).unwrap_or(0) as i32;
+            let n = choices.len() as i32;
+            ControlValue::Choice(choices[(at + sign(*direction) as i32).rem_euclid(n) as usize].into())
+        }
+        (Kind::Toggle { .. }, Op::Set { value: ControlValue::Toggle(t) }) => ControlValue::Toggle(*t),
+        (Kind::Toggle { .. }, Op::Nudge { .. }) => ControlValue::Toggle(!toggle(current).map_err(|e| e.into_error(control))?),
+        _ => return Err(bad()),
+    })
+}
+
+fn sign(direction: Direction) -> f32 {
+    match direction {
+        Direction::Increase => 1.0,
+        Direction::Decrease => -1.0,
+    }
+}
+
+// ---- reading and changing settings ----------------------------------------
+
+/// A frame's setting.
+pub fn frame_value(control: Control, edit: &FrameEdit) -> Option<ControlValue> {
+    match declaration(control).access {
+        Access::Frame(get, _) => Some(get(edit)),
+        _ => None,
+    }
+}
+
+/// A variant's setting.
+pub fn variant_value(control: Control, look: &VariantLook) -> Option<ControlValue> {
+    match declaration(control).access {
+        Access::Variant(get, _) => Some(get(look)),
+        _ => None,
+    }
+}
+
+/// A preference.
+pub fn preference_value(control: Control, prefs: &Preferences) -> Option<ControlValue> {
+    match declaration(control).access {
+        Access::Preferences(get, _) => Some(get(prefs)),
+        _ => None,
+    }
+}
+
+fn wrong_scope(control: Control) -> CommandError {
+    CommandError::WrongScope { control, scope: control.spec().scope }
+}
+
+/// A frame after `op` on one of its settings. A change to a frame's own
+/// settings opens an accepted frame again (FR-LAB-07).
+pub fn apply_frame(control: Control, op: &Op, edit: &FrameEdit, ctx: &Context) -> Result<FrameEdit, CommandError> {
+    let d = declaration(control);
+    let Access::Frame(get, put) = d.access else { return Err(wrong_scope(control)) };
+    let value = value_after(control, d.kind, &get(edit), op)?;
+    let mut next = edit.clone();
+    put(&mut next, &value, ctx).map_err(|e| e.into_error(control))?;
+    Ok(if next == *edit { next } else { next.reopen() })
+}
+
+/// A variant's settings after `op` on one of them.
+pub fn apply_variant(control: Control, op: &Op, look: &VariantLook) -> Result<VariantLook, CommandError> {
+    let d = declaration(control);
+    let Access::Variant(get, put) = d.access else { return Err(wrong_scope(control)) };
+    let value = value_after(control, d.kind, &get(look), op)?;
+    let mut next = *look;
+    put(&mut next, &value, &Context { film: look.film_type, rendered_levels: None }).map_err(|e| e.into_error(control))?;
+    Ok(next)
+}
+
+/// The preferences after `op` on one of them.
+pub fn apply_preferences(control: Control, op: &Op, prefs: &Preferences) -> Result<Preferences, CommandError> {
+    let d = declaration(control);
+    let Access::Preferences(get, put) = d.access else { return Err(wrong_scope(control)) };
+    let value = value_after(control, d.kind, &get(prefs), op)?;
+    let mut next = *prefs;
+    put(&mut next, &value, &Context { film: FilmType::C41, rendered_levels: None }).map_err(|e| e.into_error(control))?;
+    Ok(next)
+}
+
+/// Preferences as the declarations allow them: each number within its
+/// range (FR-DATA-06's `set_preferences`).
+pub fn clamp_preferences(prefs: Preferences) -> Preferences {
+    Control::ALL.into_iter().fold(prefs, |p, control| match preference_value(control, &p) {
+        Some(value @ ControlValue::Number(_)) => apply_preferences(control, &Op::Set { value }, &p).unwrap_or(p),
+        _ => p,
+    })
+}
+
+/// `Ctrl+⌫`: every correction off, the geometry kept: the Lab steps, the
+/// levels back to auto, and the fine-tune gone.
+pub fn reset_corrections(edit: &FrameEdit) -> FrameEdit {
+    let next = FrameEdit { lab: Default::default(), levels: None, fine_tune: Default::default(), ..edit.clone() };
+    if next == *edit {
+        next
+    } else {
+        next.reopen()
+    }
+}
+
+/// `to` with `from`'s settings in `groups` (FR-ROLL-02), copied as they
+/// are (a pasted point isn't moved by its linking). The crop and the
+/// corners are in no group: never pasted.
+pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEdit {
+    let mut next = to.clone();
+    for group in groups {
+        match group {
+            PasteGroup::Lab => next.lab = from.lab,
+            PasteGroup::Levels => (next.levels, next.fine_tune) = (from.levels, from.fine_tune),
+            PasteGroup::Geometry => {
+                let g = &from.geometry;
+                (next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.straighten, g.rotate90, g.flip);
+            }
+        }
+    }
+    if next == *to {
+        next
+    } else {
+        next.reopen()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use fc_core::density::BwSource;
+    use fc_core::model::FrameState;
+
+    use super::*;
+
+    fn ctx() -> Context {
+        Context { film: FilmType::C41, rendered_levels: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }) }
+    }
+
+    fn nudge(up: bool) -> Op {
+        Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+    }
+
+    #[test]
+    fn every_choice_reads_back_as_set() {
+        for control in Control::ALL {
+            let ControlKind::Choice { choices, .. } = control.spec().kind else { continue };
+            for c in choices {
+                let set = Op::Set { value: ControlValue::Choice(c.clone()) };
+                let read = match control.spec().scope {
+                    Scope::Frame => frame_value(control, &apply_frame(control, &set, &FrameEdit::default(), &ctx()).unwrap()),
+                    Scope::Variant => {
+                        let look = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
+                        variant_value(control, &apply_variant(control, &set, &look).unwrap())
+                    }
+                    Scope::Preferences => preference_value(control, &apply_preferences(control, &set, &Preferences::default()).unwrap()),
+                };
+                assert_eq!(read, Some(ControlValue::Choice(c.clone())), "{control:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn defaults_are_what_a_new_frame_variant_and_preferences_have() {
+        let look = VariantLook::default();
+        for control in Control::ALL {
+            let spec = control.spec();
+            let default = match spec.kind {
+                ControlKind::Range { default, .. } => ControlValue::Number(default),
+                ControlKind::Choice { default, .. } => ControlValue::Choice(default),
+                ControlKind::Toggle { default } => ControlValue::Toggle(default),
+            };
+            let read = frame_value(control, &FrameEdit::default()).or_else(|| variant_value(control, &look)).or_else(|| preference_value(control, &Preferences::default()));
+            match (read.unwrap(), default) {
+                (ControlValue::Number(a), ControlValue::Number(b)) => assert!((a - b).abs() < 1e-5, "{control:?}: {a} vs {b}"),
+                (a, b) => assert_eq!(a, b, "{control:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_are_clamped_and_nudged_on_their_grid() {
+        let edit = FrameEdit::default();
+        let set = |x: f32| apply_frame(Control::Straighten, &Op::Set { value: ControlValue::Number(x) }, &edit, &ctx()).unwrap();
+        assert_eq!(set(25.0).geometry.straighten, 10.0);
+        assert!(apply_frame(Control::Straighten, &Op::Set { value: ControlValue::Number(f32::NAN) }, &edit, &ctx()).is_err());
+        let mut e = edit.clone();
+        for _ in 0..7 {
+            e = apply_frame(Control::Straighten, &nudge(true), &e, &ctx()).unwrap();
+        }
+        assert!((e.geometry.straighten - 0.7).abs() < 1e-6, "{}", e.geometry.straighten);
+        let coarse = apply_frame(Control::Straighten, &Op::Nudge { direction: Direction::Decrease, coarse: true }, &e, &ctx()).unwrap();
+        assert!((coarse.geometry.straighten + 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_nudge_up_then_down_returns_the_frame() {
+        let mut rng = fc_core::synth::SplitMix64(7);
+        for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame && *c != Control::Levels) {
+            for _ in 0..20 {
+                let mut e = FrameEdit::default();
+                // Somewhere inside the range, on its grid.
+                if let ControlKind::Range { min, max, step, .. } = control.spec().kind {
+                    let x = ((min + (max - min) * 0.1 + rng.next_f32() * (max - min) * 0.8) / step).round() * step;
+                    e = apply_frame(control, &Op::Set { value: ControlValue::Number(x) }, &e, &ctx()).unwrap();
+                }
+                let up = apply_frame(control, &nudge(true), &e, &ctx()).unwrap();
+                let back = apply_frame(control, &nudge(false), &up, &ctx()).unwrap();
+                assert_eq!(frame_value(control, &back), frame_value(control, &e), "{control:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn choices_cycle_and_unknown_ones_are_refused() {
+        let e = FrameEdit::default();
+        let r = apply_frame(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
+        assert_eq!(r.geometry.rotate90, 3, "0 → 270");
+        let bad = Op::Set { value: ControlValue::Choice("45".into()) };
+        assert_eq!(apply_frame(Control::Rotate, &bad, &e, &ctx()), Err(CommandError::BadValue { control: Control::Rotate }));
+        let e6 = Op::Set { value: ControlValue::Choice("e6".into()) };
+        assert!(apply_variant(Control::Process, &e6, &VariantLook::default()).is_err(), "E-6 isn't converted");
+    }
+
+    #[test]
+    fn a_frames_change_opens_it_again() {
+        let accepted = FrameEdit { state: FrameState::Accepted, ..Default::default() };
+        let flipped = apply_frame(Control::Flip, &nudge(true), &accepted, &ctx()).unwrap();
+        assert_eq!(flipped.state, FrameState::Corrected, "a flip is a correction");
+        let back = apply_frame(Control::Flip, &nudge(true), &flipped, &ctx()).unwrap();
+        assert_eq!(back.state, FrameState::Auto, "every setting at its default again");
+        let skipped = FrameEdit { state: FrameState::Skipped, ..Default::default() };
+        assert_eq!(apply_frame(Control::Flip, &nudge(true), &skipped, &ctx()).unwrap().state, FrameState::Corrected, "a skipped one too (§5.3)");
+    }
+
+    #[test]
+    fn levels_lock_at_the_last_render_and_need_one() {
+        let lock = Op::Set { value: ControlValue::Choice("locked".into()) };
+        let e = apply_frame(Control::Levels, &lock, &FrameEdit::default(), &ctx()).unwrap();
+        assert_eq!(e.levels, ctx().rendered_levels);
+        let unrendered = Context { rendered_levels: None, ..ctx() };
+        assert_eq!(apply_frame(Control::Levels, &lock, &FrameEdit::default(), &unrendered), Err(CommandError::NotRendered));
+    }
+
+    #[test]
+    fn linked_points_move_together_and_bw_is_always_linked() {
+        let e = FrameEdit::default();
+        let set = |e: &FrameEdit, film| apply_frame(Control::BlackG, &Op::Set { value: ControlValue::Number(0.05) }, e, &Context { film, ..ctx() }).unwrap();
+        assert_eq!(set(&e, FilmType::C41).fine_tune.black, [0.05; 3]);
+        let unlinked = FrameEdit { fine_tune: fc_core::model::FineTune { linked: false, ..Default::default() }, ..e };
+        assert_eq!(set(&unlinked, FilmType::C41).fine_tune.black, [0.0, 0.05, 0.0]);
+        assert_eq!(set(&unlinked, FilmType::Bw).fine_tune.black, [0.05; 3]);
+    }
+
+    #[test]
+    fn the_bw_source_is_for_bw() {
+        let set = Op::Set { value: ControlValue::Choice("r".into()) };
+        assert_eq!(apply_variant(Control::BwSource, &set, &VariantLook::default()), Err(CommandError::InactiveControl { control: Control::BwSource }));
+        let bw = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
+        assert_eq!(apply_variant(Control::BwSource, &set, &bw).unwrap().bw_source, BwSource::R);
+    }
+
+    #[test]
+    fn scopes_are_kept_apart() {
+        let flip = Op::Set { value: ControlValue::Toggle(true) };
+        assert_eq!(apply_variant(Control::Flip, &flip, &VariantLook::default()), Err(CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame }));
+        assert!(apply_frame(Control::KeyPreset, &Op::Reset, &FrameEdit::default(), &ctx()).is_err());
+    }
+
+    #[test]
+    fn preferences_are_clamped_to_their_declarations() {
+        let mut p = Preferences::default();
+        p.lab.step_density = 5.0;
+        p.lab.step_saturation = 0.0;
+        let c = clamp_preferences(p);
+        assert_eq!((c.lab.step_density, c.lab.step_saturation), (0.2, 0.005));
+        assert_eq!(clamp_preferences(Preferences::default()), Preferences::default());
+    }
+
+    #[test]
+    fn corrections_reset_but_the_geometry_stays() {
+        let mut e = FrameEdit { levels: Some(Levels { lo: [0.0; 3], hi: [1.0; 3] }), ..Default::default() };
+        e.lab.d = 3;
+        e.fine_tune.black = [0.1; 3];
+        e.geometry.straighten = 1.5;
+        let r = reset_corrections(&e);
+        assert_eq!((r.lab, r.levels, r.fine_tune), (Default::default(), None, Default::default()));
+        assert_eq!(r.geometry, e.geometry);
+        assert_eq!(r.state, FrameState::Corrected, "it is still straightened");
+    }
+
+    #[test]
+    fn a_paste_copies_its_groups_and_never_the_crop_or_corners() {
+        let mut rng = fc_core::synth::SplitMix64(11);
+        for _ in 0..200 {
+            let mut random = || {
+                let mut e = FrameEdit::default();
+                e.lab.d = (rng.next_f32() * 10.0) as i32 - 5;
+                e.levels = (rng.next_f32() > 0.5).then_some(Levels { lo: [rng.next_f32(); 3], hi: [1.5; 3] });
+                e.fine_tune.white = [rng.next_f32() * 0.1; 3];
+                e.geometry.straighten = rng.next_f32() * 4.0;
+                e.geometry.rotate90 = (rng.next_f32() * 4.0) as i32;
+                e.geometry.flip = rng.next_f32() > 0.5;
+                e.geometry.crop = Some(fc_core::geometry::Crop { x: rng.next_f32() * 0.1, y: 0.0, w: 0.8, h: 0.8 });
+                e.geometry.corners = Some(fc_core::Geometry::placed_rect(rng.next_f32() * 50.0, 0.0, 900.0, 600.0));
+                e
+            };
+            let (from, to) = (random(), random());
+            let groups: Vec<PasteGroup> = PasteGroup::ALL.into_iter().filter(|_| rng.next_f32() > 0.5).collect();
+            let p = paste(&from, &to, &groups);
+            // What each group copies is what the registry puts in it.
+            for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame) {
+                let pasted = control.spec().group.is_some_and(|g| groups.contains(&g));
+                let expected = if pasted { &from } else { &to };
+                assert_eq!(frame_value(control, &p), frame_value(control, expected), "{control:?}");
+            }
+            assert_eq!((p.geometry.crop, p.geometry.corners), (to.geometry.crop, to.geometry.corners));
+            assert_eq!(p.lab == from.lab, groups.contains(&PasteGroup::Lab) || to.lab == from.lab);
+            if groups.contains(&PasteGroup::Levels) {
+                assert_eq!((p.levels, p.fine_tune), (from.levels, from.fine_tune));
+            }
+            if groups.contains(&PasteGroup::Geometry) {
+                assert_eq!((p.geometry.straighten, p.geometry.rotate90 % 4, p.geometry.flip), (from.geometry.straighten, from.geometry.rotate90 % 4, from.geometry.flip));
+            }
+        }
+    }
+
+}

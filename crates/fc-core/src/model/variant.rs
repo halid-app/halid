@@ -50,6 +50,10 @@ pub struct BaseSettings {
     /// The scan's base in linear camera RGB (relative to full scale, after
     /// flat-field). `None` until sampled.
     pub rgb: Option<[f32; 3]>,
+    /// The frame a manual base was sampled from with the eyedropper, by its
+    /// number (FR-CONV-03).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,15 +152,29 @@ impl FrameEdit {
         self.state == FrameState::Skipped
     }
 
-    /// The state of a frame that is neither accepted nor skipped: *Auto* at
-    /// step 0, *Corrected* otherwise (§5.2: step 0 always means "as
-    /// auto-corrected").
-    pub fn open_state(lab: &LabCorrection) -> FrameState {
-        if lab.is_zero() {
+    /// Whether the frame's own settings, besides its steps, are at their
+    /// defaults: auto levels, no fine-tune, and the geometry it was found
+    /// with (detected corners and the default crop are defaults).
+    pub fn settings_are_default(&self) -> bool {
+        self.levels.is_none() && self.fine_tune.is_zero() && self.geometry.is_default()
+    }
+
+    /// The state of a frame that is neither accepted nor skipped: *Auto*
+    /// when its steps are 0 and its settings at their defaults, *Corrected*
+    /// otherwise (§5.2: step 0 always means "as auto-corrected").
+    pub fn open_state(&self) -> FrameState {
+        if self.lab.is_zero() && self.settings_are_default() {
             FrameState::Auto
         } else {
             FrameState::Corrected
         }
+    }
+
+    /// Settings changed by hand: an accepted or skipped frame opens again
+    /// (FR-LAB-07, §5.3), in the state they put it in.
+    pub fn reopen(mut self) -> Self {
+        self.state = self.open_state();
+        self
     }
 
     /// Replace the Lab steps, as a batch edit does (`fc-cli --steps`): a
@@ -168,7 +186,7 @@ impl FrameEdit {
         }
         self.lab = lab;
         if self.state != FrameState::Skipped {
-            self.state = Self::open_state(&lab);
+            self.state = self.open_state();
         }
     }
 }
@@ -281,6 +299,15 @@ impl Variant {
         VariantLook { film_type: self.meta.film_type, bw_source: self.meta.bw_source, base: self.base, levels: self.levels }
     }
 
+    /// Set the variant's own settings (what a variant-wide control
+    /// changes, and its undo restores).
+    pub fn set_look(&mut self, look: VariantLook) {
+        self.meta.film_type = look.film_type;
+        self.meta.bw_source = look.bw_source;
+        self.base = look.base;
+        self.levels = look.levels;
+    }
+
     /// Levels a frame renders with; see [`VariantLook::levels_for`].
     pub fn levels_for(&self, frame: &FrameEdit, auto_frame_levels: Option<Levels>) -> Option<Levels> {
         self.look().levels_for(frame, auto_frame_levels)
@@ -297,7 +324,7 @@ impl Variant {
 /// source, base and levels. With a frame's own settings, they are
 /// everything its render depends on (besides the source files and the
 /// preferences).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantLook {

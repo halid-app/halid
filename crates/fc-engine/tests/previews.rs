@@ -76,7 +76,7 @@ fn source(lab: &Lab) -> Source {
 
 fn look(base: Option<[f32; 3]>, roll: Option<Levels>) -> VariantLook {
     let levels = LevelsSettings { roll, ..Default::default() };
-    VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base }, levels }
+    VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base, frame: None }, levels }
 }
 
 fn job(index: u32, rev: u64, d: i32) -> RenderFrame {
