@@ -32,5 +32,7 @@ export const IDS = {
     prefs: 'dlg-prefs',
     confirmSetup: 'dlg-setup-ok',
     removeScan: 'dlg-rmscan',
+    relinkNotice: 'dlg-relink-ok',
+    relinkError: 'dlg-relink-another',
   },
 } as const;

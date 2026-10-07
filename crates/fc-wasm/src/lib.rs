@@ -12,6 +12,8 @@
 //! * `needs(ptr, len)`: a `Command`; the result is the scans to load first.
 //! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
 //!   a `write` effect, as the core has it now, or null once it's gone.
+//! * `relink_candidates(ptr, len)`: `{ "scan", "path" }`; the result is where
+//!   the other offline scans would be if they moved with it.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -24,6 +26,7 @@ use std::cell::RefCell;
 use fc_core::model::CountingIds;
 use fc_state::{Command, Core, DocRef, Init, Input};
 use serde::Deserialize;
+use std::path::PathBuf;
 use serde_json::{json, Value};
 
 thread_local! {
@@ -86,6 +89,22 @@ pub fn document_json(input: &[u8]) -> Vec<u8> {
     }))
 }
 
+#[derive(Deserialize)]
+struct Moved {
+    scan: fc_core::model::ScanId,
+    path: PathBuf,
+}
+
+/// Where the other offline scans would be if they moved with a scan ("Locate…").
+pub fn relink_candidates_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<Moved>(input).map_err(|e| e.to_string()).and_then(|m| {
+        with_core(|core| {
+            let found: Vec<Value> = core.relink_candidates(&m.scan, &m.path).into_iter().map(|(scan, path)| json!({ "scan": scan, "path": path })).collect();
+            Ok(Value::Array(found))
+        })
+    }))
+}
+
 fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|o| *o.borrow_mut() = bytes);
 }
@@ -143,6 +162,13 @@ pub unsafe extern "C" fn document(ptr: *const u8, len: usize) {
     set_output(document_json(unsafe { input(ptr, len) }));
 }
 
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn relink_candidates(ptr: *const u8, len: usize) {
+    set_output(relink_candidates_json(unsafe { input(ptr, len) }));
+}
+
 #[no_mangle]
 pub extern "C" fn output_ptr() -> *const u8 {
     OUTPUT.with(|o| o.borrow().as_ptr())
@@ -175,6 +201,7 @@ mod tests {
         assert_eq!(parse(needs_json(br#"{"type":"openScan","scan":"s-1","variant":"default"}"#)), json!({ "ok": [] }));
         assert_eq!(parse(document_json(br#"{"type":"library"}"#))["ok"]["type"], "library");
         assert_eq!(parse(document_json(br#"{"type":"scan","scan":"s-1"}"#)), json!({ "ok": null }));
+        assert_eq!(parse(relink_candidates_json(br#"{"scan":"s-1","path":"/x"}"#)), json!({ "ok": [] }));
     }
 
     #[test]

@@ -28,6 +28,8 @@ export const SCOPES = [
   'dialog.removeScan',
   'dialog.setups',
   'dialog.confirmSetup',
+  'dialog.relinkNotice',
+  'dialog.relinkError',
   'mode',
   'sleeve',
   'library',

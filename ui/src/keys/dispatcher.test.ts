@@ -350,8 +350,11 @@ describe('offline rolls', () => {
     await s().openScan('tx', 0);
     expect(s().screen).toBe('library');
     expect(s().toastMsg).toBe('Roll is offline — locate the drive to review');
+    // The mock's first place holds another scan; the next is the drive, renamed.
     await s().locate('tx');
-    expect(s().toastMsg).toBe('Found ARCHIVE-02 — roll is online');
+    expect(s().overlay).toBe('relinkError');
+    await s().locateAgain();
+    expect(s().overlay).toBe('relinkNotice');
     await s().openScan('tx', 0);
     expect(s().screen).toBe('scan');
   });
@@ -369,7 +372,7 @@ describe('Library', () => {
     await press('KeyJ');
     expect(s().libSel).toBe(2);
     await press('Shift+KeyG');
-    expect(s().libSel).toBe(4);
+    expect(s().libSel).toBe(5);
     pressKey('g', 'KeyG');
     pressKey('g', 'KeyG');
     expect(s().libSel).toBe(0);
@@ -408,7 +411,7 @@ describe('Library', () => {
     expect(d().view!.rolls).toEqual(['hp2']);
     s().clearFilters();
     await settle();
-    expect(d().view!.rolls).toHaveLength(5);
+    expect(d().view!.rolls).toHaveLength(6);
   });
 });
 

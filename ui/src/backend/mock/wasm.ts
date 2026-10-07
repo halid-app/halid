@@ -12,6 +12,7 @@ interface Exports {
   handle(ptr: number, len: number): void;
   needs(ptr: number, len: number): void;
   document(ptr: number, len: number): void;
+  relink_candidates(ptr: number, len: number): void;
   output_ptr(): number;
   output_len(): number;
 }
@@ -25,6 +26,8 @@ export interface WasmCore {
   needs(command: Command): { scan: ScanId; folder: string }[];
   /** A `write` effect's document as the core has it now; null once it's gone. */
   document(doc: DocRef): Doc | null;
+  /** Where the other offline scans would be if they moved with `scan` to `path` ("Locate…"). */
+  relinkCandidates(scan: ScanId, path: string): { scan: ScanId; path: string }[];
 }
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -62,5 +65,6 @@ export async function loadCore(): Promise<WasmCore> {
     handle: (input) => call(x.handle, input),
     needs: (command) => call(x.needs, command),
     document: (doc) => call(x.document, doc),
+    relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
   };
 }

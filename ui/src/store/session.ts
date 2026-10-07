@@ -31,10 +31,13 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopData = b.subscribe(applyBatch);
   const stopWarnings = b.subscribe(warn);
   const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
+  // Back in the window: drives may have come and gone (FR-LIB-11).
+  const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
   disconnect = () => {
     stopData();
     stopWarnings();
     stopDrops();
+    stopFocus();
   };
   await b.call({ type: 'snapshot' });
   // The catalog doesn't change while the app runs, so it isn't an event.

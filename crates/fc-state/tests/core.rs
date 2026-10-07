@@ -489,7 +489,8 @@ fn file_system_commands_are_the_shells() {
     let mut core = opened(1);
     for (c, name) in [
         (Command::ScanFolder { path: "/x".into() }, "scanFolder"),
-        (Command::CheckScan { scan: SCAN.into() }, "checkScan"),
+        (Command::CheckScans, "checkScans"),
+        (Command::RelinkScan { scan: SCAN.into(), path: "/x".into() }, "relinkScan"),
         (Command::CheckFlat { flat: "/x/flat.NEF".into(), folder: Some("/x".into()) }, "checkFlat"),
     ] {
         assert_eq!(err(&command(&mut core, c)), &CommandError::ShellCommand { command: name.into() });
@@ -1412,4 +1413,80 @@ fn a_duplicate_is_named_after_its_source() {
     };
     assert_eq!(dup(&mut core), "default copy");
     assert_eq!(dup(&mut core), "default copy 2");
+}
+
+// ---- offline scans and "Locate…" (FR-LIB-11) ----
+
+/// A second scan of the roll at `path`, loaded.
+fn with_second_scan(core: &mut Core, id: &str, path: &str) {
+    let Input::Fact(Fact::Import(mut f)) = folder(path, ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    let mut file = scan_file(2);
+    file.scan.id = id.into();
+    f.existing = Some(ExistingScan { variants: vec![variant("default", &file)], file });
+    ok(core.handle(Input::Fact(Fact::Import(f))));
+}
+
+#[test]
+fn the_other_offline_scans_are_looked_for_where_they_would_have_moved() {
+    let mut core = opened(2);
+    with_second_scan(&mut core, "s-000000000ccc", "/Volumes/A/2026/gold");
+    with_second_scan(&mut core, "s-000000000ddd", "/Volumes/B/elsewhere");
+    for s in [SCAN, "s-000000000ccc", "s-000000000ddd"] {
+        ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: s.into() })));
+    }
+    // /scans/portra → /Volumes/A2/scans/portra: what was under / is under /Volumes/A2.
+    let found = core.relink_candidates(&SCAN.into(), std::path::Path::new("/Volumes/A2/scans/portra"));
+    assert_eq!(
+        found,
+        [
+            ("s-000000000ccc".into(), "/Volumes/A2/Volumes/A/2026/gold".into()),
+            ("s-000000000ddd".into(), "/Volumes/A2/Volumes/B/elsewhere".into())
+        ]
+    );
+    // A drive renamed: only what was on it.
+    let mut core2 = opened(2);
+    with_second_scan(&mut core2, "s-000000000ccc", "/scans/gold");
+    ok(core2.handle(Input::Fact(Fact::ScanUnavailable { scan: "s-000000000ccc".into() })));
+    ok(core2.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let found = core2.relink_candidates(&SCAN.into(), std::path::Path::new("/Volumes/X/portra"));
+    assert_eq!(found, [("s-000000000ccc".into(), "/Volumes/X/gold".into())], "it moved with its parent");
+}
+
+#[test]
+fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
+    let mut core = opened(2);
+    act(&mut core, 1, step(LabControl::D, true));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let out = ok(core.handle(Input::Fact(Fact::ScanAvailable { scan: SCAN.into() })));
+    assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: false }));
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }), "written back");
+    assert_eq!(frames(&mut core)[0].lab.d, 1, "not the folder's older files");
+}
+
+#[test]
+fn a_relink_decides_from_what_the_folder_holds() {
+    let brief_files = |e: &CommandError| match e {
+        CommandError::NotThisScan { expected, found } => (expected.files, found.files, found.scan.clone()),
+        other => panic!("{other:?}"),
+    };
+    let relink = |core: &mut Core, path: &str, files: &[&str], existing: Option<ExistingScan>| {
+        let chosen = FoundFolder { path: path.into(), files: files.iter().map(|f| f.to_string()).collect(), existing };
+        core.handle(Input::Fact(Fact::Relink { scan: SCAN.into(), chosen: Box::new(chosen), others: Vec::new() }))
+    };
+    let mut core = opened(2);
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    // Another scan's state: refused, saying which.
+    let mut other = scan_file(5);
+    other.scan.id = "s-000000000eee".into();
+    let out = relink(&mut core, "/x", &["IMG_0001.CR3"], Some(ExistingScan { variants: vec![], file: other }));
+    assert_eq!(brief_files(err(&out)), (2, 5, Some("s-000000000eee".into())));
+    // Other RAW files, without state: refused too.
+    let out = relink(&mut core, "/y", &["DSC_0001.NEF", "IMG_0002.CR3", "IMG_0003.CR3"], None);
+    assert_eq!(brief_files(err(&out)), (2, 3, None));
+    // Its RAW files (and its flat-field): relinked, and its state written there.
+    let out = ok(relink(&mut core, "/usb/portra", &["DSC_0001.NEF", "DSC_0002.NEF", "flat.NEF"], None));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Relinked { scan: SCAN.into(), others: vec![], wrote_state: true }));
+    assert!(writes(&out).contains(&DocRef::Scan { scan: SCAN.into() }));
+    assert!(writes(&out).contains(&DocRef::Library), "its new place");
+    assert_eq!(library(&mut core)[0].scans[0].path, std::path::PathBuf::from("/usb/portra"));
 }
