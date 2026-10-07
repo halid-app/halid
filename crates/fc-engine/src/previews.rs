@@ -149,10 +149,10 @@ struct Shared {
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
-    /// The active frame decoded at full resolution, for zoomed views
-    /// (FR-VIEW-03), with its halvings ([`pyramid`]): one at a time, by its
+    /// The active frame decoded for zoomed views (FR-VIEW-03) and fit's
+    /// sharp density, with its halvings ([`decoded`]): one at a time, by its
     /// proxies' key.
-    full: Mutex<Option<(String, Arc<Vec<LinearFrame>>)>>,
+    decoded: Mutex<Option<(String, Arc<Vec<LinearFrame>>)>>,
     /// Renders a view is waiting on, in flight: full-resolution regions
     /// wait until there are none, so they never slow a correction (§9.4).
     busy: Mutex<usize>,
@@ -234,7 +234,7 @@ impl Previews {
             files: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
-            full: Mutex::default(),
+            decoded: Mutex::default(),
             busy: Mutex::new(0),
             quiet: Condvar::new(),
             region_turn: Mutex::new(()),
@@ -389,12 +389,13 @@ impl Previews {
 
     /// GPU previews at fit (§9.4): a frame's stage 5 density, the whole of
     /// its final view, at `scale` output pixels per full-resolution pixel,
-    /// from the full-resolution frame's level just above it: what the GPU
-    /// draws once the detail has fewer pixels than the screen shows. Like a
-    /// region, it waits behind every render a view is waiting on, on the
-    /// regions' threads; asked for at a density `digest` the frame has moved
-    /// on from, it's out of date and nothing is made.
-    pub fn sharp_density(&self, key: &FrameKey, digest: &str, scale: f32) -> Option<Vec<u8>> {
+    /// from the decoded frame's level just above it: what the GPU draws once
+    /// the detail has fewer pixels than the screen shows. Like a region, it
+    /// waits behind every render a view is waiting on, on the regions'
+    /// threads; asked for at a density `digest` the frame has moved on from,
+    /// it's out of date and nothing is made. Made `ahead` (the next frame's),
+    /// its decode isn't kept: the frame on show keeps its own.
+    pub fn sharp_density(&self, key: &FrameKey, digest: &str, scale: f32, ahead: bool) -> Option<Vec<u8>> {
         let s = &self.shared;
         let current = || {
             let job = s.jobs.lock().unwrap().get(key).cloned()?;
@@ -404,7 +405,7 @@ impl Previews {
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
         let job = current()?;
-        s.region_pool.install(|| sharp_density(s, &job, scale)).ok()
+        s.region_pool.install(|| sharp_density(s, &job, scale, ahead)).ok()
     }
 
     /// GPU previews: a frame's look, stages 6–8 baked and stages 9–10's
@@ -887,11 +888,11 @@ fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeSh
     let p = proxies(s, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
     let (settings, _) = conversion_before(s, job, &p.key, meta, before)?;
-    let full = full(s, &p.key, job)?;
-    let level = level_for(&full, scale);
+    let levels = decoded(s, &p.key, job, scale, false)?;
+    let level = level_for(&levels, scale);
     let stage3 = Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Region(rect) };
     // Stages 3–5 of the region at the zoom's scale, from the level of the
-    // full-resolution frame just above it.
+    // decoded frame just above it.
     let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
     let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
     let r = render_frame(&prepared, meta, &settings, job.frame.index);
@@ -899,31 +900,44 @@ fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeSh
 }
 
 /// The whole of a frame's final view at `scale`, stage 5, in the GPU's
-/// format: from the full-resolution frame's level just above it.
-fn sharp_density(s: &Shared, job: &Job, scale: f32) -> Result<Vec<u8>, RenderError> {
+/// format: from the decoded frame's level just above it.
+fn sharp_density(s: &Shared, job: &Job, scale: f32, ahead: bool) -> Result<Vec<u8>, RenderError> {
     let p = proxies(s, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
     let (settings, _) = conversion(s, job, &p.key, meta)?;
-    let full = full(s, &p.key, job)?;
-    let level = level_for(&full, scale);
+    let levels = decoded(s, &p.key, job, scale, ahead)?;
+    let level = level_for(&levels, scale);
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
     let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
     let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
     Ok(fc_core::gpu::encode_density(&prepared.density))
 }
 
-/// The frame decoded at full resolution, with its halvings: kept while it's
-/// the one asked for, the one before dropped first, so only one is ever in
-/// memory.
-fn full(s: &Shared, key: &str, job: &Job) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
-    let mut slot = s.full.lock().unwrap();
-    if let Some((_, f)) = slot.as_ref().filter(|(k, _)| k == key) {
+/// The frame decoded with the pixels `scale` needs, and its halvings: the
+/// superpixel decode (the proxies', a fraction of the time) when it has
+/// them, as at fit, else full resolution with the export's demosaic. Kept
+/// while it's the one asked for, at most that scale; the one before is
+/// dropped first, so only one is ever in memory. Asked for `ahead`, it's
+/// decoded without taking the place of the one kept.
+fn decoded(s: &Shared, key: &str, job: &Job, scale: f32, ahead: bool) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
+    let mut slot = s.decoded.lock().unwrap();
+    if let Some((_, f)) = slot.as_ref().filter(|(k, f)| k == key && f[0].scale >= scale * 0.999) {
         return Ok(f.clone());
     }
-    *slot = None;
+    if !ahead {
+        *slot = None;
+    }
     let flat = flat(s, job.flat.as_deref())?;
-    let f = Arc::new(pyramid(analysis::decode_full(&job.raw, flat.as_deref())?));
-    *slot = Some((key.to_owned(), f.clone()));
+    // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
+    let proxy = if scale <= 0.5 { Some(analysis::decode(&job.raw, flat.as_deref())?.0) } else { None };
+    let frame = match proxy.filter(|p| p.scale >= scale * 0.999) {
+        Some(p) => p,
+        None => analysis::decode_full(&job.raw, flat.as_deref())?,
+    };
+    let f = Arc::new(pyramid(frame));
+    if !ahead {
+        *slot = Some((key.to_owned(), f.clone()));
+    }
     Ok(f)
 }
 
@@ -931,12 +945,12 @@ fn full(s: &Shared, key: &str, job: &Job) -> Result<Arc<Vec<LinearFrame>>, Rende
 /// already about the size of the screen.
 const PYRAMID_FLOOR: usize = 1024;
 
-/// A full-resolution frame and its halvings (box averages) down to about
+/// A decoded frame and its halvings (box averages) down to about
 /// [`PYRAMID_FLOOR`] across: a region below 100% samples the level just
 /// above its scale, not every few pixels of the whole (which aliases), and
 /// costs its own pixels, not the frame's.
-fn pyramid(full: LinearFrame) -> Vec<LinearFrame> {
-    let mut levels = vec![full];
+fn pyramid(decoded: LinearFrame) -> Vec<LinearFrame> {
+    let mut levels = vec![decoded];
     loop {
         let last = levels.last().expect("one level");
         let long = last.image.width.max(last.image.height);
@@ -949,7 +963,7 @@ fn pyramid(full: LinearFrame) -> Vec<LinearFrame> {
 }
 
 /// The smallest level with at least `scale` of its pixels per
-/// full-resolution pixel, else the full frame.
+/// full-resolution pixel, else the largest.
 fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
     levels.iter().rev().find(|l| l.scale >= scale * 0.999).unwrap_or(&levels[0])
 }

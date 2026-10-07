@@ -38,7 +38,8 @@ const previews: Previews = {
   gpu: {
     density: (ref, key) => bytes(`${frameUrl('density', ref)}?key=${key}`),
     look: (ref, rev, before) => bytes(`${frameUrl('look', ref)}?rev=${rev}${before ? `&before=${before}` : ''}`),
-    sharp: (ref, key, scale) => bytes(`${frameUrl('density', ref)}?key=${key}&scale=${scale.toFixed(4)}`),
+    sharp: (ref, key, scale, ahead) =>
+      bytes(`${frameUrl('density', ref)}?key=${key}&scale=${scale.toFixed(4)}${ahead ? '&ahead=1' : ''}`),
   },
   thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, fallback: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
