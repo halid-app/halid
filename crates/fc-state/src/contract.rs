@@ -322,9 +322,8 @@ pub enum Fact {
     /// corners placed by hand.
     FrameDetected { scan: ScanId, frame: FrameId, corners: Option<Corners> },
     /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
-    /// channel with the frame's levels and no Lab steps, and each channel's
-    /// levels span (`hi − lo`).
-    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], span: [f32; 3], apply: bool },
+    /// channel with the frame's levels and no Lab steps.
+    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], apply: bool },
     /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
     /// on, and its base when there is film.
     BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },

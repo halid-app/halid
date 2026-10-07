@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use fc_core::model::{
     LibraryFile, Preferences, PreferencesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION,
+    PREFERENCES_SCHEMA_VERSION,
 };
+use serde_json::Value;
 
 use crate::versioned::{self, Migration, StoreError};
 
@@ -20,9 +22,25 @@ pub const PREFERENCES_FILE: &str = "preferences.json";
 /// the first; add `(1, migrate_v1_to_v2)` when the schema changes.
 pub const LIBRARY_MIGRATIONS: &[(u64, Migration)] = &[];
 
-/// Migrations of `stocks.json`, `setups.json` and `preferences.json`.
-/// Version 1 is the first.
+/// Migrations of `stocks.json` and `setups.json`. Version 1 is the first.
 pub const CONFIG_MIGRATIONS: &[(u64, Migration)] = &[];
+
+/// Migrations of `preferences.json`.
+pub const PREFERENCES_MIGRATIONS: &[(u64, Migration)] = &[(1, preferences_v1_to_v2)];
+
+/// Version 1's D and C/M/Y step sizes were negative density, which the
+/// print saw through each roll's levels; version 2's are print density at
+/// mid-grey (§5.2). There's no roll to convert them through, so they go,
+/// and take the new defaults.
+fn preferences_v1_to_v2(mut file: Value) -> Result<Value, String> {
+    let Some(obj) = file.as_object_mut() else { return Err("not a JSON object".into()) };
+    if let Some(lab) = obj.get_mut("preferences").and_then(|p| p.get_mut("lab")).and_then(Value::as_object_mut) {
+        lab.remove("stepDensity");
+        lab.remove("stepColor");
+    }
+    obj.insert("schemaVersion".into(), 2.into());
+    Ok(file)
+}
 
 pub fn library_path(data_dir: &Path) -> PathBuf {
     data_dir.join(LIBRARY_FILE)
@@ -60,12 +78,12 @@ pub fn save_setups(config_dir: &Path, setups: &[ScanSetup]) -> Result<(), StoreE
 /// The user's preferences; the defaults when there are none yet. A field
 /// the file leaves out keeps its default.
 pub fn load_preferences(config_dir: &Path) -> Result<Preferences, StoreError> {
-    let file: Option<PreferencesFile> = versioned::read(&config_dir.join(PREFERENCES_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
+    let file: Option<PreferencesFile> = versioned::read(&config_dir.join(PREFERENCES_FILE), PREFERENCES_MIGRATIONS, PREFERENCES_SCHEMA_VERSION)?;
     Ok(file.map(|f| f.preferences).unwrap_or_default())
 }
 
 pub fn save_preferences(config_dir: &Path, preferences: &Preferences) -> Result<(), StoreError> {
-    versioned::write(&config_dir.join(PREFERENCES_FILE), &PreferencesFile { schema_version: CONFIG_SCHEMA_VERSION, preferences: *preferences })
+    versioned::write(&config_dir.join(PREFERENCES_FILE), &PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: *preferences })
 }
 
 #[cfg(test)]
@@ -114,8 +132,18 @@ mod tests {
     fn preferences_left_out_of_the_file_keep_their_defaults() {
         let dir = tempfile::tempdir().unwrap();
         // Step sizes edited by hand, the rest not written (FR-LAB-04).
-        std::fs::write(dir.path().join(PREFERENCES_FILE), r#"{ "schemaVersion": 1, "preferences": { "lab": { "stepDensity": 0.04 } } }"#).unwrap();
+        std::fs::write(dir.path().join(PREFERENCES_FILE), r#"{ "schemaVersion": 2, "preferences": { "lab": { "stepDensity": 0.04 } } }"#).unwrap();
         let p = load_preferences(dir.path()).unwrap();
-        assert_eq!((p.lab.step_density, p.lab.step_color, p.steps.coarse_multiplier), (0.04, 0.025, 4));
+        assert_eq!((p.lab.step_density, p.lab.step_color, p.steps.coarse_multiplier), (0.04, 0.02, 4));
+    }
+
+    #[test]
+    fn version_1_step_sizes_take_the_new_defaults_and_the_rest_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let v1 = r#"{ "schemaVersion": 1, "preferences": { "lab": { "stepDensity": 0.04, "stepColor": 0.005, "stepContrast": 1.1 }, "keys": "numpad" } }"#;
+        std::fs::write(dir.path().join(PREFERENCES_FILE), v1).unwrap();
+        let p = load_preferences(dir.path()).unwrap();
+        assert_eq!((p.lab.step_density, p.lab.step_color), (0.05, 0.02), "negative density meant something else");
+        assert_eq!((p.lab.step_contrast, p.keys), (1.1, fc_core::model::KeyPreset::Numpad));
     }
 }

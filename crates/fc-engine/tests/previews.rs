@@ -298,16 +298,17 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     let job = sample_job(&lab, look(base, roll), edit);
     let cfg = LabConfig::default();
     let region = |y: f32| fc_core::geometry::Crop { x: 0.4, y, w: 0.2, h: 0.1 };
-    let (n, span) = lab.previews.sample_neutral(&job, region(0.1)).unwrap();
-    let grey = fc_state::controls::neutral(Default::default(), n, span, &cfg);
+    let n = lab.previews.sample_neutral(&job, region(0.1)).unwrap();
+    let grey = fc_state::controls::neutral(Default::default(), n, &cfg);
     assert!(grey.c.abs() <= 1 && grey.m.abs() <= 1 && grey.y.abs() <= 1, "grey, to a step: {grey:?} from {n:?}");
-    let (n, span) = lab.previews.sample_neutral(&job, region(0.45)).unwrap();
-    let cast = fc_state::controls::neutral(Default::default(), n, span, &cfg);
+    let n = lab.previews.sample_neutral(&job, region(0.45)).unwrap();
+    let cast = fc_state::controls::neutral(Default::default(), n, &cfg);
     assert!(cast.c > grey.c + 1, "the red cast takes cyan: {cast:?} from {n:?}");
-    // With those steps, the patch is grey within a step.
-    let after: Vec<f32> = (0..3).map(|c| n[c] - cfg.step_color * [cast.c, cast.m, cast.y][c] as f32 / span[c]).collect();
+    // With those steps, the patch is grey within a step: each moves N by s_col/g (§8, stage 7).
+    let shift = cfg.step_color / fc_core::print::PrintCurve::default().mid_grey_gain() as f32;
+    let after: Vec<f32> = (0..3).map(|c| n[c] - shift * [cast.c, cast.m, cast.y][c] as f32).collect();
     let spread = after.iter().copied().fold(f32::MIN, f32::max) - after.iter().copied().fold(f32::MAX, f32::min);
-    assert!(spread <= cfg.step_color / span.iter().copied().fold(f32::MAX, f32::min), "{after:?}");
+    assert!(spread <= shift, "{after:?}");
 }
 
 #[test]

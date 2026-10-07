@@ -369,7 +369,7 @@ mod tests {
         assert!(!dir.path().join(".filmconv/roll.json").exists());
         assert_eq!(std::fs::read_to_string(dir.path().join(".filmconv/roll.json.v1")).unwrap(), V1_EXAMPLE, "kept as it was");
         let v = store.load_variant(&VariantId::first()).unwrap().unwrap();
-        assert_eq!(v.frame(&"f012".into()).unwrap().lab.d, 2);
+        assert_eq!(v.frame(&"f012".into()).unwrap().lab.d, 5, "D+2 in M0's steps");
         assert_eq!(v.frame(&"f013".into()).unwrap().state, FrameState::Skipped);
         // The second load reads the v2 files: same IDs, no new migration.
         let again = store.load_scan(&mut CountingIds(100)).unwrap().unwrap();
