@@ -1375,6 +1375,9 @@ fn a_missing_flat_renders_without_it_until_it_is_located() {
     let out = ok(command(&mut core, Command::RelinkFlat { scan: scan.clone(), flat: "/flats/moved/a.NEF".into() }));
     assert_eq!(sources(&out, &scan)[0].flat.as_deref(), Some(std::path::Path::new("/flats/moved/a.NEF")));
     assert!(out.effects.iter().any(|e| matches!(e, Effect::CheckFlats { flats } if flats == &[std::path::PathBuf::from("/flats/moved/a.NEF")])));
+    // The library's setup that used the same file follows it.
+    let stand = setup_views(&mut core).into_iter().find(|v| v.setup.name == "Copy stand · LED panel").unwrap();
+    assert_eq!(stand.setup.flat_field.as_deref(), Some("/flats/moved/a.NEF"));
 }
 
 #[test]
