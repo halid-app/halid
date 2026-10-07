@@ -311,6 +311,50 @@ impl Previews {
         region(s, &job, rect, scale, before).ok()
     }
 
+    /// GPU previews (§9.4): a frame's stage 5 density at detail size, in
+    /// the renderer's format (`fc_core::gpu`): what the CPU's detail
+    /// preview renders from.
+    pub fn density(&self, key: &FrameKey) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let job = s.jobs.lock().unwrap().get(key).cloned()?;
+        let p = proxies(s, &job.raw, job.flat.as_deref()).ok()?;
+        let meta = &p.meta.frame;
+        let (settings, _) = conversion(s, &job, &p.key, meta).ok()?;
+        let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
+        let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, job.look.film_type, settings.bw_source).ok()?;
+        Some(fc_core::gpu::encode_density(&prepared.density))
+    }
+
+    /// GPU previews: a frame's look, stages 6–8 baked and stages 9–10's
+    /// transform to sRGB, in the renderer's format; a before's when asked.
+    pub fn look(&self, key: &FrameKey, before: Option<BeforeShows>) -> Option<Vec<u8>> {
+        let s = &self.shared;
+        let job = before_job(&s.jobs.lock().unwrap().get(key).cloned()?, before);
+        let p = proxies(s, &job.raw, job.flat.as_deref()).ok()?;
+        let meta = &p.meta.frame;
+        let (settings, _) = conversion_before(s, &job, &p.key, meta, before).ok()?;
+        Some(fc_core::gpu::encode_look(&settings.lut(), &settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb)))
+    }
+
+    /// A frame's detail render before it is quantised and encoded: what the
+    /// GPU parity tests compare the renderer with (§12).
+    pub fn detail_encoded(&self, key: &FrameKey) -> Option<RgbImage> {
+        let s = &self.shared;
+        let job = s.jobs.lock().unwrap().get(key).cloned()?;
+        render(s, &job, Size::Detail, View::Final, None).ok().map(|r| r.encoded)
+    }
+
+    /// The parity tests' judge (§12): how far a renderer's read-back of a
+    /// frame (8-bit RGBA, rows top first) is from the CPU's detail render.
+    pub fn parity(&self, key: &FrameKey, rgba: &[u8]) -> Option<fc_core::gpu::Parity> {
+        fc_core::gpu::parity(rgba, &self.detail_encoded(key)?)
+    }
+
+    /// The revision a frame renders at now.
+    pub fn rev(&self, key: &FrameKey) -> Option<u64> {
+        Some(self.shared.jobs.lock().unwrap().get(key)?.frame.rev)
+    }
+
     /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
     /// When a render that makes it is on its way, waits for it, up to
     /// `timeout`.

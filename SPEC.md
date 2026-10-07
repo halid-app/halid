@@ -665,6 +665,7 @@ film-converter/
   - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
     - the base eyedropper (FR-CONV-03) is refused unless the region lies on the rebate; then the base is manual, sampled from that frame, for every frame.
+  - `gpu_fixtures()` and `report_gpu(report)`: GPU previews' self-test patches, and what the UI found (no WebGL2, the self-test's read-back pixels, a lost context); the core judges a self-test and decides where previews render (FR-VIEW-05, §9.4)
   - `export(options)`, `cancel_job(job_id)` (M3)
 - **Events:**
   - `library`: every roll, the offline scans, the custom stocks and the scan setups
@@ -675,6 +676,7 @@ film-converter/
   - `scan_opened`: the whole open scan; `scan_closed`
   - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline), in normalised coordinates: the UI does no geometry maths
   - `preferences`: the user's preferences, at start-up and when they change
+  - `preview_mode`: where previews render (the GPU or the CPU), whether that fell back, and what the GPU's self-test found: at start-up and when it changes
   - `variant_updated`: the open variant's own settings
   - `import_progress { scan_id, total, read, detected, rendered, failed, check }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage, and the import is done when every frame is rendered.
   - `frame_rendered`, `roll_stats_updated`, `export_progress`
@@ -741,18 +743,31 @@ film-converter/
 
 #### GPU preview mode (FR-VIEW-05)
 
-- **Where it runs:** in the webview, with **WebGL2**.
-  - Rust never touches pixels per keypress. Rust sends the frame's stage 5 density buffer **once**, as a binary response from the preview protocol, uploaded as a 32-bit float texture. It is sent again only when the flat, geometry or base changes. Half-float would show visible banding after the print curve.
-  - **Per keypress:** `apply_action` returns the updated correction, the per-channel lookup table for stages 6–8, and the stage 9 parameters. Rust bakes the lookup table with the same code the CPU path uses, so it stays the source of truth.
-  - The shader only does the lookup (interpolated), the 3×3 matrix, saturation and sRGB encoding. That keeps the second, GPU implementation down to stages 9–10, which is a small surface to keep in sync.
+- **Where it runs:** in the webview, with **WebGL2**: Edit's frame only. Review's tiles stay JPEGs, and zooming past the density uses the full-resolution regions above.
+  - Rust never touches pixels per keypress. The UI fetches the frame's stage 5 density at detail size **once**, as a binary response from the preview protocol, and uploads it as a 32-bit float texture. Half-float would show visible banding after the print curve.
+  - **Per keypress:** the UI fetches the frame's look at its new revision, as it would fetch a JPEG: the per-channel lookup table for stages 6–8 and stages 9–10's matrix and encoding. Rust bakes them with the CPU path's own code (`ConversionSettings::lut`, `output_transform`), so it stays the source of truth. A before is another look of the same density.
+  - The shader only does the lookup (interpolated as `ChannelLut::eval` does), the 3×3 matrix (which holds stage 9's camera matrix and saturation) and the sRGB encoding: a small surface to keep in sync.
+  - Two passes: the frame at the density's size into an 8-bit framebuffer (what the self-test and the parity tests read back), then that onto the canvas, mipmapped. The canvas is never larger than the density; the browser scales it up past that.
+
+  ```
+  fc://localhost/density/{scan}/{variant}/{frame}?key=k
+  fc://localhost/look/{scan}/{variant}/{frame}?rev=n[&before=auto|uncorrected]
+  ```
+
+  - `key` is the frame's `FrameView.density`, a digest of what stage 5 depends on (its geometry, the base, the film type and B&W source, the flat-field and the optics): the UI fetches the density again only when it changes. It keeps three: the active frame's, the next one's (fetched ahead) and the last one's.
+  - Both are little-endian (`fc_core::gpu`):
+    - density: `FCDN`, then the version, width, height and channels (3, or 1 for B&W) as `u32`, then the values as `f32`, rows top first;
+    - look: `FCLK`, then the version, channels, table size, output space and mono as `u32`, the matrix row by row, each channel's `d0` and `inv_step`, then the tables, all `f32`.
+  - The webview's content security policy lets it fetch from `fc:` (`connect-src`).
 - **Why not wgpu in Rust:** GPU work in Rust would still need a readback, JPEG encoding and IPC transfer on every keypress. That is most of the latency this mode exists to remove.
 - **Why not WebGPU:** it isn't yet reliably available in all three system webviews.
-- **Setting:** *Preview rendering* can be Auto (the default), GPU or CPU.
-  - Auto uses the GPU when WebGL2 is available **and** a startup self-test passes. The self-test renders a known density patch and compares it with the CPU result.
-  - Otherwise Auto falls back to CPU. That can happen on WebKitGTK with some drivers.
-  - A failed GPU context (context loss) falls back to CPU silently, and the header notes it.
-- **Always computed in Rust on a subsample**, whatever the mode: the histogram and the clipping statistics.
-- **Memory:** density textures are kept for the current strip and the next one, following the density cache's LRU. A 1024 px tile is about 8 MB.
+- **Setting:** *Preview rendering* can be Auto (the default), GPU or CPU. The rule is the core's (`fc_state::preview`), from the setting and what the UI reports (`report_gpu`):
+  - **The self-test**, at start-up and from Preferences: the renderer draws two patches the core sends (`gpu_fixtures`: C-41 and B&W, 64 × 48, reaching past both ends of the tables), reads them back, and the core compares them with its own render with §12's comparison and limits. It also times a 1600 × 1067 draw, which Preferences shows with the GPU's name: "PASSED · Apple M5 Pro · 1.4 ms per preview".
+  - **Auto** uses the GPU once the self-test has passed. **GPU** uses it whenever WebGL2 works, passed or not. **CPU** never does.
+  - **Falling back:** when previews end up on the CPU though the setting isn't CPU (no WebGL2, a failed self-test, a lost context), the header shows CPU PREVIEW. That can happen on WebKitGTK with some drivers.
+  - **A lost context** falls back to the CPU at once, until a self-test passes again.
+- **Always computed in Rust on a subsample**, whatever the mode: the histogram and the clipping statistics. A keypress still renders the tile on the CPU, for them and for Review.
+- **Memory:** one density texture and one framebuffer, at detail size: about 25 MB for a 1700 × 1130 detail. The UI keeps three densities in memory.
 
 ### 9.5 Export
 
@@ -1152,8 +1167,8 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### GPU preview parity
 
-- Render each fixture tile in GPU mode, read it back with `readPixels`, and compare it with a lossless CPU render of the same state. The CPU render comes from a debug command, not the JPEG preview. Limits: ΔE2000 mean ≤ 0.5 and max ≤ 2.0.
-- Run the check at step 0 and at extreme steps (D, C, M, Y and S at ±40, K at ±10).
+- Render each fixture tile in GPU mode, read it back with `readPixels`, and compare it with a lossless CPU render of the same state. The CPU render comes from a debug command, not the JPEG preview: the `e2e` build's `e2e_parity` takes the read-back pixels and returns the ΔE2000 mean and max. Limits: ΔE2000 mean ≤ 0.5 and max ≤ 2.0.
+- Run the check at step 0 and at extreme steps (D, C, M, Y and S at ±40, K at ±10), and on a B&W variant's frames at D, S and K.
 - The test runs in the end-to-end suite. CI machines without a GPU use a software WebGL renderer, which checks correctness only, not performance.
 - The startup self-test (§9.4) uses the same comparison on one small patch.
 

@@ -135,6 +135,64 @@ pub enum Command {
     /// The frame the UI shows as active, saved so reopening returns to it
     /// (FR-DATA-04). The UI owns the cursor; this only writes it through.
     SetActiveFrame { frame: FrameId },
+    /// The GPU self-test's patches (FR-VIEW-05, §9.4), C-41 and B&W, as the
+    /// renderer takes them.
+    GpuFixtures,
+    /// What the UI found out about the GPU; the preview mode follows.
+    ReportGpu { report: GpuReport },
+}
+
+/// What the UI found out about the GPU (FR-VIEW-05, §9.4).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum GpuReport {
+    /// No WebGL2, or no renderer could be made on it.
+    Unavailable { reason: String },
+    /// The self-test: the renderer's read-back pixels of the
+    /// [`Command::GpuFixtures`] patches, 8-bit RGBA with the rows top first;
+    /// the GPU's name, and how long it takes to draw a detail-size frame.
+    SelfTest { renderer: String, ms: f32, c41: Vec<u8>, bw: Vec<u8> },
+    /// The renderer's context was lost.
+    Lost,
+}
+
+/// The GPU as the core knows it (FR-VIEW-05).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum GpuStatus {
+    /// Not reported yet.
+    Untested,
+    Unavailable { reason: String },
+    /// The self-test ran: how close the renderer came to the CPU, in
+    /// ΔE2000, and whether that is within §12's limits.
+    Tested { renderer: String, ms: f32, mean: f32, max: f32, passed: bool },
+    /// The context was lost since.
+    Lost,
+}
+
+/// Where previews render (FR-VIEW-05): Edit's frame on the GPU, or JPEGs
+/// from the CPU.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewMode {
+    pub gpu: bool,
+    /// On the CPU though the setting asks for the GPU (Auto or GPU): the
+    /// header says CPU PREVIEW.
+    pub fallback: bool,
+    pub status: GpuStatus,
+}
+
+/// A GPU self-test patch: its density and its look, in the renderer's
+/// formats (`fc_core::gpu`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GpuPatch {
+    pub density: Vec<u8>,
+    pub look: Vec<u8>,
 }
 
 /// The facts the shell reports: results of file I/O and background work.
@@ -440,6 +498,8 @@ pub enum Reply {
     Nothing,
     /// How many frames an action, undo or redo changed.
     Changed { frames: u32 },
+    /// The GPU self-test's patches.
+    GpuFixtures { c41: GpuPatch, bw: GpuPatch },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).
@@ -591,6 +651,8 @@ pub enum Event {
     /// A document couldn't be saved (FR-DATA-03): the change stays in
     /// memory, and the shell tries again with the next change.
     SaveFailed { doc: DocRef, error: String },
+    /// Where previews render: at start-up, and whenever that changes.
+    PreviewMode { mode: PreviewMode },
 }
 
 /// The open scan, whole.
@@ -653,6 +715,9 @@ pub struct FrameView {
     /// Where its overlays sit in the views the UI shows (crop mode, the
     /// corners), once a render has said how big its capture is.
     pub layout: Option<FrameLayout>,
+    /// Its stage 5 density, as a digest: GPU previews fetch the density
+    /// again when it changes (§9.4).
+    pub density: String,
     /// Its settings as the registry reads them, by control.
     pub controls: Values,
 }

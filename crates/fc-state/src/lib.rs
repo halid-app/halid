@@ -22,6 +22,7 @@ pub mod controls;
 mod core;
 pub mod history;
 pub mod names;
+pub mod preview;
 pub mod query;
 
 pub use contract::*;
