@@ -48,6 +48,14 @@ export interface CropMode {
   draft: Crop;
   /** How the frame view was turned when the box was fitted: a turn since moves it. */
   turn: ViewTurn;
+  /**
+   * The box as it was set, at the mode's start or by hand since, and the
+   * view's turn then: what a straighten fits again, so straightening back
+   * gives it back, and what applying saves (the frame clamps it as it
+   * renders). `byHand`: it was set in the mode.
+   */
+  chosen: { box: Crop; turn: ViewTurn };
+  byHand: boolean;
   /** Back on the detected frame (`⌫`): applying resets the crop. */
   reset: boolean;
 }
@@ -175,30 +183,43 @@ export function modeActions(host: ModeHost): ModeActions {
    * goes next.
    */
   let fitting: Promise<void> | null = null;
-  let wanted: [Crop | null, CropHold, ViewTurn] | undefined;
-  const fit = (crop: Crop | null, hold: CropHold) => {
+  let wanted: { crop: Crop | null; hold: CropHold; drawnIn: ViewTurn; byHand: boolean } | undefined;
+  /**
+   * Fit a box: one set by hand becomes the chosen one; a refit of the
+   * chosen one only changes what shows, unless the view turned, when the
+   * chosen box turns with it.
+   */
+  const fit = (crop: Crop | null, hold: CropHold, byHand: boolean) => {
     const m = mode();
     if (m?.kind !== 'crop') return fitting;
-    wanted = [crop, hold, m.turn];
+    const drawnIn = byHand || crop === null ? m.turn : m.chosen.turn;
+    wanted = { crop, hold, drawnIn, byHand };
     fitting ??= (async () => {
       while (wanted) {
-        const [crop, hold, drawnIn] = wanted;
+        const { crop, hold, drawnIn, byHand } = wanted;
         wanted = undefined;
         const frame = host.frame();
         const reply = frame
           ? await host.send({ type: 'fitCrop', frame, ...(crop ? { crop } : {}), hold, drawnIn }, QUIET)
           : null;
         const now = mode();
-        if (now?.kind === 'crop' && reply?.type === 'crop')
-          host.setMode({ ...now, draft: reply.crop, turn: reply.turn, reset: crop === null });
+        if (now?.kind !== 'crop' || reply?.type !== 'crop') continue;
+        const turned = reply.turn.rotate90 !== drawnIn.rotate90 || reply.turn.flip !== drawnIn.flip;
+        const chosen = byHand || crop === null || turned;
+        host.setMode({
+          ...now,
+          draft: reply.crop,
+          turn: reply.turn,
+          reset: crop === null,
+          ...(chosen ? { chosen: { box: reply.crop, turn: reply.turn }, byHand: now.byHand || byHand } : {}),
+        });
       }
       fitting = null;
     })();
     return fitting;
   };
-
   const withCrop = (draft: Crop, hold: CropHold) => {
-    if (mode()?.kind === 'crop') void fit(draft, hold);
+    if (mode()?.kind === 'crop') void fit(draft, hold, true);
   };
 
   const withCorner = (i: number, p: [number, number]) => {
@@ -223,7 +244,11 @@ export function modeActions(host: ModeHost): ModeActions {
         if (!layout) return host.toast('Wait for the frame to render');
         if (kind === 'crop') {
           const { rotate90, flip } = frame.edit.geometry;
-          return host.setMode({ kind, draft: layout.crop, turn: { rotate90, flip }, reset: false }, also);
+          const turn = { rotate90, flip };
+          return host.setMode(
+            { kind, draft: layout.crop, turn, reset: false, chosen: { box: layout.crop, turn }, byHand: false },
+            also,
+          );
         }
         return host.setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false }, also);
       }
@@ -259,11 +284,13 @@ export function modeActions(host: ModeHost): ModeActions {
     },
     geometryChanged(before, after) {
       const m = mode();
-      if (m?.kind === 'crop' && underCrop(before) !== underCrop(after)) void fit(m.reset ? null : m.draft, REFITTED);
+      // From the box as it was set, not as it was last fitted: straightening back gives it back.
+      if (m?.kind === 'crop' && underCrop(before) !== underCrop(after))
+        void fit(m.reset ? null : m.chosen.box, REFITTED, false);
     },
     modeReset() {
       const m = mode();
-      if (m?.kind === 'crop') void fit(null, REFITTED);
+      if (m?.kind === 'crop') void fit(null, REFITTED, true);
       else if (m?.kind === 'corners') {
         const detected = view(host.frame())?.layout?.detected;
         if (detected) host.setMode({ ...m, draft: detected, detected: true });
@@ -322,12 +349,13 @@ export function modeActions(host: ModeHost): ModeActions {
           await fitting;
           const now = mode();
           if (now?.kind !== 'crop') return;
+          // The box as set: the frame clamps it as it renders, so it grows back when straightened back.
           const kept = frame.layout?.crop;
           const ok = now.reset
             ? await host.act({ type: 'resetCrop' })
-            : kept && sameCrop(now.draft, kept)
+            : !now.byHand || (kept && sameCrop(now.chosen.box, kept))
               ? true
-              : await host.act({ type: 'setCrop', crop: now.draft });
+              : await host.act({ type: 'setCrop', crop: now.chosen.box });
           if (ok) host.setMode(null);
           return;
         }
