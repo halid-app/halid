@@ -320,6 +320,16 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     ],
   },
   {
+    t: 'SETTINGS',
+    rows: [
+      [['Ctrl', 'C'], 'Copy the frame’s settings'],
+      [['Ctrl', 'V'], 'Paste (last selection)'],
+      [['Ctrl', '⇧', 'V'], 'Paste, choose what'],
+      [['Ctrl', '⌫'], 'Reset all but geometry'],
+      [['Ctrl', '⇧', 'D'], 'Duplicate the variant'],
+    ],
+  },
+  {
     t: 'ROLL PAGE',
     rows: [
       [['N'], 'New variant from auto'],

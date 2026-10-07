@@ -8,7 +8,8 @@ import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
-import { modifierCap } from './chord';
+import { keyCaps, modifierCap, parseKeys } from './chord';
+import { CLIPBOARD } from './clipboardKeys';
 import { alternates, capsFor, keyLabel, keysText, type Selection } from './describe';
 import { preferences } from '../store/data';
 import { COARSE } from './keymap';
@@ -177,6 +178,17 @@ export function shortcutSheet(): SheetGroup[] {
         row(['mode.reset'], 'Back to detected corners'),
         row(['mode.apply'], 'Apply · use as film base'),
         row(['mode.cancel'], 'Cancel'),
+      ],
+    },
+    {
+      title: 'SETTINGS',
+      rows: [
+        // The clipboard's keys, not bindings (keys/clipboard.ts).
+        { caps: keyCaps(parseKeys(CLIPBOARD.copy)), label: 'Copy the frame’s settings' },
+        { caps: keyCaps(parseKeys(CLIPBOARD.paste)), label: 'Paste (last selection)' },
+        row(['frame.pasteChoose'], 'Paste, choose what'),
+        row(['frame.resetCorrections'], 'Reset all but geometry'),
+        row(['variant.duplicateOpen'], 'Duplicate the variant'),
       ],
     },
     {

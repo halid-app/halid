@@ -9,6 +9,7 @@ import * as latency from '../backend/latency';
 import type {
   Action,
   Command,
+  PasteGroup,
   Control,
   VariantView,
   Filters,
@@ -42,11 +43,13 @@ import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
 import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
 import type { Zoom } from '../domain/zoom';
 import { selfTest } from '../gpu/selftest';
+import { clipboardLabel } from '../keys/clipboardKeys';
 import { keyLabel } from '../keys/describe';
 import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
 import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
+import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
 import { relinkActions, type RelinkActions, type RelinkState } from './relink';
@@ -64,6 +67,7 @@ export type Overlay =
   | 'confirmSetup'
   | 'relinkNotice'
   | 'relinkError'
+  | 'paste'
   | null;
 export type DateTarget = 'roll' | 'imp';
 export type DateField = 'from' | 'to';
@@ -136,6 +140,8 @@ export interface AppState extends SetupState, RelinkState {
   /** The cursor: the active frame's position in the open scan, from 0. */
   active: number;
 
+  /** The paste dialog's choice of groups (FR-ROLL-02). */
+  pasteChoice: PasteGroup[] | null;
   libView: LibView;
   libSel: number;
   /** The library list's inner width: how many sleeve pages fit across. */
@@ -200,6 +206,15 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
   acceptStrip(): Promise<void>;
   applyRemaining(): Promise<void>;
   copyPrev(): void;
+  /** Copy: the active frame's settings, kept to paste (FR-ROLL-01). */
+  copySettings(): Promise<void>;
+  /** Paste onto the active frame: these groups, or the last ones (FR-ROLL-02). */
+  pasteSettings(groups?: PasteGroup[]): Promise<void>;
+  /** Paste, choosing what: the dialog, on the last choice. */
+  openPaste(): void;
+  togglePasteGroup(group: PasteGroup): void;
+  /** Every correction off but the geometry: the steps, the levels back to auto, the fine-tune gone. */
+  resetCorrections(): void;
   skip(): void;
   reset(): void;
   undo(): Promise<void>;
@@ -478,6 +493,7 @@ export const initialState = (): AppState => ({
   centre: [0.5, 0.5],
   setupLib: null,
   relink: null,
+  pasteChoice: null,
   pendingSetup: null,
   rowSel: null,
   rollVariant: null,
@@ -743,6 +759,39 @@ export const useApp = create<Store>()((set, get) => {
     },
     copyPrev() {
       void act({ type: 'copyPrevious' });
+    },
+    async copySettings() {
+      const frame = activeFrame(get());
+      if (!frame || !(await send({ type: 'copySettings', frame }))) return;
+      const index = data().clipboard?.index ?? get().active + 1;
+      get().toast(copiedText(index, clipboardLabel('paste'), keyLabel('frame.pasteChoose')));
+    },
+    async pasteSettings(groups) {
+      const frame = activeFrame(get());
+      const copied = data().clipboard;
+      if (!copied) {
+        set({ overlay: null });
+        get().toast(errorText({ type: 'nothingCopied' }) ?? '');
+        return;
+      }
+      const chosen = groups ?? copied.groups;
+      if (!chosen.length) {
+        get().toast('Nothing chosen to paste');
+        return;
+      }
+      if (!frame || !(await send({ type: 'paste', frames: [frame], groups: chosen }))) return;
+      set({ overlay: null, pasteChoice: null });
+      get().toast(pastedText(get().active + 1, chosen));
+    },
+    openPaste() {
+      set({ overlay: 'paste', pasteChoice: data().clipboard?.groups ?? [...PASTE_ALL] });
+    },
+    togglePasteGroup(group) {
+      const choice = get().pasteChoice ?? [];
+      set({ pasteChoice: choice.includes(group) ? choice.filter((g) => g !== group) : [...choice, group] });
+    },
+    resetCorrections() {
+      void act({ type: 'resetCorrections' });
     },
     skip() {
       void act({ type: 'toggleSkip' });

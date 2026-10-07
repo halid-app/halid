@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import menuJson from '../../../app/menu.json';
 import { parseKeys, sameChord } from './chord';
+import { CLIPBOARD } from './clipboardKeys';
 import { KEYMAPS, LETTERS, type Binding } from './keymap';
 
 interface MenuSpec {
@@ -26,6 +27,10 @@ function clashes(menu: MenuSpec, keymap: readonly Binding[]): string[] {
 describe('native menu', () => {
   it('lists the shortcuts of its items', () => {
     expect(MENU.keys).toMatchObject({ quit: 'Ctrl+Q', copy: 'Ctrl+C', paste: 'Ctrl+V' });
+  });
+
+  it('has the Copy and Paste the app reads in Review and Edit (FR-ROLL-01)', () => {
+    expect(MENU.keys).toMatchObject(CLIPBOARD);
   });
 
   it('takes no key either preset uses outside text fields', () => {

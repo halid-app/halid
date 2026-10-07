@@ -120,11 +120,12 @@ jobs:
   app-e2e:
     name: App e2e (${{ matrix.os }})
     # The real app, driven by key events (SPEC §12): Linux on pull requests,
-    # all three platforms on main and manual runs.
+    # Linux and macOS on main and manual runs. Windows joins when its driver
+    # opens a session (#65).
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -140,6 +141,8 @@ jobs:
           workspaces: |
             . -> target
             . -> target/e2e
+          # The build is its own step: a failed test keeps it.
+          cache-on-failure: true
       - uses: actions/setup-node@v4
         with:
           node-version-file: ui/.nvmrc
@@ -167,6 +170,7 @@ jobs:
           npm run app:build:e2e
         working-directory: ui
       - name: Real-app tests
+        timeout-minutes: 25
         working-directory: ui
         run: |
           if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run e2e:app; else npm run e2e:app; fi

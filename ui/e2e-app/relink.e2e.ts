@@ -3,8 +3,17 @@
 // every setting. WebDriver can't drive the native folder picker, so the
 // relink goes straight to the engine.
 import { browser, expect } from '@wdio/globals';
-import fs from 'node:fs';
-import { dispatch, importRoll, press, savedRoll, savedVariant, toLibrary, waitForDisk, waitForSave } from './app';
+import {
+  dispatch,
+  importRoll,
+  moveFolder,
+  press,
+  savedRoll,
+  savedVariant,
+  toLibrary,
+  waitForDisk,
+  waitForSave,
+} from './app';
 
 describe('relinking (FR-LIB-11)', function () {
   // An import, renders and a relaunch: past mocha's two minutes on a slow runner,
@@ -39,7 +48,7 @@ describe('relinking (FR-LIB-11)', function () {
     );
 
     const moved = `${folder} moved`;
-    fs.renameSync(folder, moved);
+    await moveFolder(folder, moved);
     await browser.execute(() => window.dispatchEvent(new Event('focus')));
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('OFFLINE'));
 
