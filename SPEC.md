@@ -262,7 +262,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
-| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is, and the box stays on its side of it. The box only ever shows as the frame keeps it. A straighten that leaves it past the picture's edge shrinks it about its centre, and straightening back gives it back: the crop is kept as it was set, and fitted inside the picture as the frame renders. There are no other aspect ratios: other crops are creative work (§2). | P0 |
+| FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), in the frame's own orientation (the quarter turns turn it, FR-GEO-03), always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is, and the box stays on its side of it. The box only ever shows as the frame keeps it. A straighten that leaves it past the picture's edge shrinks it about its centre, and straightening back gives it back: the crop is kept as it was set, and fitted inside the picture as the frame renders. There are no other aspect ratios: other crops are creative work (§2). | P0 |
 | FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. The flip comes after the quarter turns: it mirrors the picture left to right as shown, portrait or landscape. A turn shows once its picture is drawn: until then the picture on show keeps its shape, never stretched into the new one. | P0 |
 | FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
@@ -508,7 +508,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 
 | Mode | Keys |
 |---|---|
-| Crop (`C`) | Arrows move the box (`Shift` ×10). `Alt+arrow` pushes that edge out and `Alt+Shift+arrow` pulls it in. `,` / `.` straighten by 0.1° (`Shift` 1°). `O` swaps landscape and portrait. `Backspace` goes back to the detected frame. |
+| Crop (`C`) | Arrows move the box (`Shift` ×10). `Alt+arrow` pushes that edge out and `Alt+Shift+arrow` pulls it in. `,` / `.` straighten by 0.1° (`Shift` 1°). `Backspace` goes back to the detected frame. |
 | Frame corners (Frame tab, Edit corners…) | `Tab` / `Shift+Tab` choose a corner, and arrows move it (`Shift` ×10). `N` shows the negative or the converted image. `Backspace` goes back to the detected corners. |
 | Sampling a region (the base eyedropper, pick neutral) | Arrows move the rectangle, `Alt+arrow` grows it and `Alt+Shift+arrow` shrinks it. `Ctrl+=` / `Ctrl+−` zoom. In the eyedropper, `N` shows the negative or the converted image. |
 
@@ -659,7 +659,7 @@ film-converter/
   - `remove_from_library(roll_id | scan_id)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll.
 - **The settings registry:** every setting besides the Lab steps is declared once, in `fc-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit) or its choices and default. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
   - **The variant's** (every frame shares them): the process (the film type; E-6 isn't converted), the B&W source (B&W only), the base mode, auto levels from the whole roll or each frame, and the clip points.
-  - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, orientation, straighten, rotate and flip.
+  - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, straighten, rotate and flip.
   - **The user's:** the preferences above.
   - **Paste groups:** the Lab steps; the levels (with the fine-tune); and straighten, rotate and flip. The crop and the corners are never pasted.
 - **Scan commands:**
@@ -672,7 +672,7 @@ film-converter/
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
-  - `fit_crop(frame_id, crop?, hold, drawn_in?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). `hold` says what the hand did. A moved box keeps its size and stops at the picture's edge, sliding along it. A dragged edge holds the opposite side on its line: the box grows from it as far as it can, sliding along it. A dragged corner holds the opposite corner. A box that can't fit at its size, and a crop set from outside, shrink about their centre. Whenever the frame's geometry changes under an open box, whatever changed it (a straighten, a turn, new corners, the orientation, an undo), the box is fitted again about its centre. `drawn_in` is the view's turn and flip when the box was drawn: the reply, which says the view's turn now, carries it through a turn. The UI shows only fitted boxes, one fit at a time, and `Enter` waits for the last. It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
+  - `fit_crop(frame_id, crop?, hold, drawn_in?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). `hold` says what the hand did. A moved box keeps its size and stops at the picture's edge, sliding along it. A dragged edge holds the opposite side on its line: the box grows from it as far as it can, sliding along it. A dragged corner holds the opposite corner. A box that can't fit at its size, and a crop set from outside, shrink about their centre. Whenever the frame's geometry changes under an open box, whatever changed it (a straighten, a turn, new corners, an undo), the box is fitted again about its centre. `drawn_in` is the view's turn and flip when the box was drawn: the reply, which says the view's turn now, carries it through a turn. The UI shows only fitted boxes, one fit at a time, and `Enter` waits for the last. It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
   - `copy_settings(frame_id)` keeps a frame's settings for the session (FR-ROLL-01); `paste(frame_ids, groups)` pastes the groups chosen, or the last ones (every group at first), as one change (FR-ROLL-02).
   - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
@@ -901,7 +901,6 @@ film-converter/
         "perspective": "auto",
         "straighten": -0.4,
         "crop": null,
-        "orientation": null,
         "rotate90": 0,
         "flip": false
       }
@@ -916,7 +915,7 @@ film-converter/
   - `corners`: the frame's four corners on the capture, top-left first, in full-resolution source pixels, and their `origin`: `detected`, `unsure` (detected, but the crop needs a check) or `placed` by hand.
   - `perspective` is `auto` or `off` (FR-LENS-04).
   - `straighten` is in degrees, clockwise positive (FR-GEO-04).
-  - `crop` is a rectangle `{x, y, w, h}` normalised to the straightened frame, at the format's aspect (FR-GEO-02); `null` is the largest one. `orientation` is `landscape` or `portrait`; `null` is the format's own.
+  - `crop` is a rectangle `{x, y, w, h}` normalised to the straightened frame, at the format's aspect (FR-GEO-02); `null` is the largest one. It's in the frame's own orientation: a quarter turn turns it. (M2's `orientation`, a crop's own landscape or portrait, is gone: a file with one reads, and drops it.)
   - `rotate90` counts quarter turns clockwise, and `flip` mirrors the frame before rotating (FR-GEO-03).
 - A variant file lists every frame of its scan under `frames`; the example shows one.
 - **IDs.** Roll and scan IDs travel with the folders (FR-LIB-12), so they carry 48 random bits: `r-` or `s-` and 12 hex digits. The examples shorten them. Variant IDs only need to be unique within their scan: `default` for a scan's first variant, `v-` and 8 hex digits for the others. A frame's ID is `f` and its 1-based file-order index (`f012`).
@@ -1053,7 +1052,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
   - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
   - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
-  - **Frame:** the corners, detected or placed; perspective; orientation; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
+  - **Frame:** the corners, detected or placed; perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
   - **Export** (M3).
 - **Controls that change every frame** of the variant carry an "ALL" tag.
 - **Modes.** Crop, the frame's corners and sampling a region take over the light table, with a bar that says what `Enter` and `Esc` do (§7.4).

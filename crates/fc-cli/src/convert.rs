@@ -31,7 +31,7 @@ use fc_core::model::{
     BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
 use fc_core::detect::Prior;
-use fc_core::geometry::{CornerOrigin, Geometry, Orientation, Perspective, ScanOptics, Stage3};
+use fc_core::geometry::{CornerOrigin, Geometry, Perspective, ScanOptics, Stage3};
 use fc_core::pipeline::frame_levels;
 use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
 use fc_engine::analysis::{self, FrameAnalysis, StatsParams};
@@ -137,8 +137,6 @@ pub struct ConvertOptions {
     pub straighten: Vec<(String, f32)>,
     /// Every frame's perspective (FR-LENS-04); `None` keeps each frame's.
     pub perspective: Option<Perspective>,
-    /// Every frame's crop orientation (FR-GEO-02); `None` keeps each frame's.
-    pub orient: Option<Orientation>,
     /// The lens's k1 (FR-LENS-05); `None`: the scan's setup's.
     pub k1: Option<f32>,
     /// Print-curve override for tuning experiments; `None` = the look's.
@@ -176,7 +174,6 @@ impl ConvertOptions {
             rotate: Vec::new(),
             straighten: Vec::new(),
             perspective: None,
-            orient: None,
             k1: None,
             print: None,
             overwrite: false,
@@ -352,9 +349,6 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
     for f in variant.frames.values_mut() {
         if let Some(p) = opts.perspective {
             f.geometry.perspective = p;
-        }
-        if let Some(o) = opts.orient {
-            f.geometry.orientation = Some(o);
         }
     }
     let film = variant.meta.film_type;

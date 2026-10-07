@@ -163,7 +163,7 @@ mod tests {
         assert_eq!((g.rotate90, g.flip, g.straighten), (3, true, -0.4));
         let corners = g.corners.unwrap();
         assert_eq!((corners.origin, corners.points[2]), (CornerOrigin::Placed, [5886.0, 3930.0]));
-        assert_eq!((g.crop, g.orientation), (None, None));
+        assert_eq!(g.crop, None);
         let f13 = v.frame(&FrameId::for_index(13)).unwrap();
         assert_eq!(f13.levels.unwrap().lo, [0.1; 3], "locked levels stay locked");
         assert_eq!(f13.geometry.corners, None, "no quad, no corners");

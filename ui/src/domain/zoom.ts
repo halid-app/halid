@@ -37,7 +37,7 @@ export function stepZoom(zoom: Zoom, fit: number, inwards: boolean): Zoom {
 
 /**
  * The output as the picture on show (`drawn`, its pixels) has it. A new
- * shape (a quarter turn, the crop's orientation) waits for its picture:
+ * shape (a quarter turn) waits for its picture:
  * until then the frame keeps the shape of the one on show, at the same long
  * edge, so it's never stretched into the new one.
  */

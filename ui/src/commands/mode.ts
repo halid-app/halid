@@ -76,9 +76,4 @@ export const modeCommands = defineCommands({
     enabled: kind('crop'),
     run: (a: { clockwise: boolean; coarse?: boolean }) => void s().straightenInMode(a.clockwise, !!a.coarse),
   },
-  'mode.orientation': {
-    title: 'Landscape ↔ portrait',
-    enabled: kind('crop'),
-    run: () => void s().swapOrientation(),
-  },
 });
