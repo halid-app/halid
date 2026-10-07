@@ -162,7 +162,8 @@ impl OutputSpace {
     }
 
     /// Encode linear → non-linear (the space's OETF). Input is clamped to
-    /// `[0, 1]`.
+    /// `[0, 1]`, and its ends stay exactly 0 and 1: a channel at 1 is what
+    /// counts as clipped at white ([`crate::render::clips`]).
     #[inline]
     pub fn encode(self, v: f32) -> f32 {
         let v = v.clamp(0.0, 1.0);
@@ -171,7 +172,9 @@ impl OutputSpace {
                 if v <= 0.003_130_8 {
                     12.92 * v
                 } else {
-                    1.055 * v.powf(1.0 / 2.4) - 0.055
+                    // 1.055·v^(1/2.4) − 0.055, written so that 1 stays 1:
+                    // in f32 that form gives 0.99999994.
+                    1.0 + 1.055 * (v.powf(1.0 / 2.4) - 1.0)
                 }
             }
             OutputSpace::AdobeRgb => v.powf(256.0 / 563.0),
@@ -395,8 +398,9 @@ mod tests {
     #[test]
     fn transfer_functions_round_trip_and_anchor() {
         for space in [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto] {
+            // Exactly: clipping counts a channel at 0 or at 1 (FR-VIEW-04).
             assert_eq!(space.encode(0.0), 0.0);
-            assert!((space.encode(1.0) - 1.0).abs() < 1e-6);
+            assert_eq!(space.encode(1.0), 1.0, "{space:?}");
             for i in 0..=1000 {
                 let v = i as f32 / 1000.0;
                 let back = space.decode(space.encode(v));

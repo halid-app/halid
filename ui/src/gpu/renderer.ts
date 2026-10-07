@@ -47,7 +47,8 @@ float table(int c, float d) {
 
 float encode(float v) {
   v = clamp(v, 0.0, 1.0);
-  return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1.0 / 2.4) - 0.055;
+  // As OutputSpace::encode writes it: 1 stays 1.
+  return v <= 0.0031308 ? 12.92 * v : 1.0 + 1.055 * (pow(v, 1.0 / 2.4) - 1.0);
 }
 
 void main() {
