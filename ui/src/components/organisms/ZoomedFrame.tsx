@@ -1,7 +1,8 @@
-// Edit's frame at its zoom (FR-VIEW-03): the detail preview, and once the
-// screen shows more pixels than it has, full-resolution tiles over it as
-// they come; the clipping warnings (FR-VIEW-04); the zoom control and, when
-// it's larger than the light table, the navigator. A drag pans it.
+// Edit's frame at its zoom (FR-VIEW-03): the detail preview, and unless it
+// has twice the pixels the screen shows, full-resolution tiles over it as
+// they come, fit included; the clipping warnings (FR-VIEW-04); the zoom
+// control and, when it's larger than the light table, the navigator. A drag
+// pans it.
 import { useMemo, useState, type MouseEvent } from 'react';
 import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
@@ -11,6 +12,7 @@ import { tiles, tileScale, zoomText, zoomView, type Size, type Zoom } from '../.
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
+import { useSettled } from '../../lib/settled';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useBefore } from '../../store/hooks';
@@ -21,6 +23,9 @@ import { ZoomNavigator } from '../molecules/ZoomNavigator';
 import { GpuFrame } from './GpuFrame';
 
 const app = () => useApp.getState();
+
+/** How long a frame stays unchanged before tiles short of zoomed-in come back, in ms. */
+const SETTLE_MS = 150;
 
 /** A tile by where it lies at its scale: the same while the view pans. */
 const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}@${scale}`;
@@ -105,16 +110,29 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
     return { picture: { ...detail, placeholder: tile.src }, tile };
   }, [frameRef, rev, before]);
 
-  const scale = zoom !== 'fit' && density ? tileScale(view.zoom, density) : null;
-  const tilePictures = (scale ? tiles(view.visible, output, scale) : []).map((rect) => {
-    const key = tileKey(rect, scale ?? 1);
-    const p: Picture = backend().previews.region(frameRef, rev, rect, scale ?? 1, before);
-    const last = tileShown[key];
-    return { key, rect, picture: last && last !== p.src ? { ...p, placeholder: last } : p, done: last === p.src };
-  });
+  const scale = density ? tileScale(view.zoom, density) : null;
+  // Zoomed in past the preview, it would be far blurrier than the tiles: a
+  // tile stands in for its next one until that loads. Otherwise, fit
+  // included, the preview is what a correction updates at once (on the GPU,
+  // in a few ms), so a frame being stepped shows it, and tiles come back
+  // once it settles instead of queueing up per step.
+  const past = zoom !== 'fit' && scale !== null && density !== null && view.zoom > density;
+  const settledRev = useSettled(rev, SETTLE_MS);
+  const tiled = past || settledRev === rev ? scale : null;
+  const tilePictures =
+    tiled === null
+      ? []
+      : tiles(view.visible, output, tiled).map((rect) => {
+          const key = tileKey(rect, tiled);
+          const p: Picture = backend().previews.region(frameRef, rev, rect, tiled, before);
+          const last = tileShown[key];
+          const standIn = past && last && last !== p.src;
+          return { key, rect, picture: standIn ? { ...p, placeholder: last } : p, done: last === p.src };
+        });
   const done = tilePictures.filter((t) => t.done).length;
-  const load =
-    done < tilePictures.length
+  const load = !past
+    ? ''
+    : done < tilePictures.length
       ? `DETAIL ${Math.round((done / tilePictures.length) * 100)}%`
       : scale === 1
         ? 'FULL RESOLUTION'

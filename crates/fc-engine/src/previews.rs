@@ -150,8 +150,18 @@ struct Shared {
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
     /// The active frame decoded at full resolution, for zoomed views
-    /// (FR-VIEW-03): one at a time, by its proxies' key.
-    full: Mutex<Option<(String, Arc<LinearFrame>)>>,
+    /// (FR-VIEW-03), with its halvings ([`pyramid`]): one at a time, by its
+    /// proxies' key.
+    full: Mutex<Option<(String, Arc<Vec<LinearFrame>>)>>,
+    /// Renders a view is waiting on, in flight: full-resolution regions
+    /// wait until there are none, so they never slow a correction (§9.4).
+    busy: Mutex<usize>,
+    quiet: Condvar,
+    /// Full-resolution regions render one at a time, on threads of their
+    /// own: on the shared pool, a region's parallel work would hold up the
+    /// details and densities a correction waits on.
+    region_turn: Mutex<()>,
+    region_pool: rayon::ThreadPool,
     report: Report,
     stop: AtomicBool,
 }
@@ -171,6 +181,37 @@ enum RenderError {
     NotAnalysed,
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+/// A render a view is waiting on, counted while it runs.
+struct Busy<'a>(&'a Shared);
+
+impl<'a> Busy<'a> {
+    fn new(s: &'a Shared) -> Self {
+        *s.busy.lock().unwrap() += 1;
+        Busy(s)
+    }
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        let mut busy = self.0.busy.lock().unwrap();
+        *busy -= 1;
+        if *busy == 0 {
+            self.0.quiet.notify_all();
+        }
+    }
+}
+
+impl Shared {
+    /// Wait until no render a view is waiting on is in flight or queued.
+    fn wait_quiet(&self) {
+        let mut busy = self.busy.lock().unwrap();
+        while (*busy > 0 || !self.queue.lock().unwrap().tasks.is_empty()) && !self.stop.load(Ordering::SeqCst) {
+            // The queue doesn't signal `quiet`: look again shortly.
+            busy = self.quiet.wait_timeout(busy, Duration::from_millis(20)).unwrap().0;
+        }
+    }
 }
 
 impl Previews {
@@ -194,6 +235,14 @@ impl Previews {
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
             full: Mutex::default(),
+            busy: Mutex::new(0),
+            quiet: Condvar::new(),
+            region_turn: Mutex::new(()),
+            region_pool: rayon::ThreadPoolBuilder::new()
+                .num_threads(std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 2)))
+                .thread_name(|i| format!("fc-region-{i}"))
+                .build()
+                .expect("can build the regions' threads"),
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -259,6 +308,7 @@ impl Previews {
     /// rendered (yet).
     pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: Option<BeforeShows>, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
+        let _busy = Busy::new(s);
         if before.is_some() || view != View::Final {
             let job = s.jobs.lock().unwrap().get(key).cloned()?;
             return render(s, &job, size, view, before).ok().map(|r| Arc::new(r.jpeg));
@@ -294,6 +344,7 @@ impl Previews {
     /// statistics use.
     pub fn clip_mask(&self, key: &FrameKey, end: ClipEnd) -> Option<Vec<u8>> {
         let s = &self.shared;
+        let _busy = Busy::new(s);
         let job = s.jobs.lock().unwrap().get(key).cloned()?;
         let r = render(s, &job, Size::Detail, View::Final, None).ok()?;
         let mask = fc_core::render::clip_mask(&r.encoded, end);
@@ -304,11 +355,21 @@ impl Previews {
     /// (FR-VIEW-03): `rect` normalised to the view, `scale` output pixels
     /// per full-resolution pixel. The frame is decoded at full resolution
     /// with the export's demosaic once, and kept while it's the one asked
-    /// for.
-    pub fn region(&self, key: &FrameKey, rect: Crop, scale: f32, before: Option<BeforeShows>) -> Option<Vec<u8>> {
+    /// for. Regions render one at a time, behind every render a view is
+    /// waiting on. `asked` is the revision the view has, if it names one:
+    /// older than the frame's, the tile is out of date and nothing is
+    /// rendered (stepping, the view asks again for each revision it gets).
+    pub fn region(&self, key: &FrameKey, rect: Crop, scale: f32, before: Option<BeforeShows>, asked: Option<u64>) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let job = s.jobs.lock().unwrap().get(key).cloned()?;
-        region(s, &job, rect, scale, before).ok()
+        let current = || {
+            let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            (!asked.is_some_and(|rev| rev < job.frame.rev)).then_some(job)
+        };
+        current()?;
+        let _turn = s.region_turn.lock().unwrap();
+        s.wait_quiet();
+        let job = current()?;
+        s.region_pool.install(|| region(s, &job, rect, scale, before)).ok()
     }
 
     /// GPU previews (§9.4): a frame's stage 5 density at detail size, in
@@ -316,6 +377,7 @@ impl Previews {
     /// preview renders from.
     pub fn density(&self, key: &FrameKey) -> Option<Vec<u8>> {
         let s = &self.shared;
+        let _busy = Busy::new(s);
         let job = s.jobs.lock().unwrap().get(key).cloned()?;
         let p = proxies(s, &job.raw, job.flat.as_deref()).ok()?;
         let meta = &p.meta.frame;
@@ -329,6 +391,7 @@ impl Previews {
     /// transform to sRGB, in the renderer's format; a before's when asked.
     pub fn look(&self, key: &FrameKey, before: Option<BeforeShows>) -> Option<Vec<u8>> {
         let s = &self.shared;
+        let _busy = Busy::new(s);
         let job = before_job(&s.jobs.lock().unwrap().get(key).cloned()?, before);
         let p = proxies(s, &job.raw, job.flat.as_deref()).ok()?;
         let meta = &p.meta.frame;
@@ -499,6 +562,7 @@ fn work(s: &Shared) {
                 }
             }
             Task::Render(key) => {
+                let _busy = Busy::new(s);
                 let Some(job) = s.jobs.lock().unwrap().get(&key).cloned() else { continue };
                 match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
@@ -804,26 +868,73 @@ fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeSh
     let meta = &p.meta.frame;
     let (settings, _) = conversion_before(s, job, &p.key, meta, before)?;
     let full = full(s, &p.key, job)?;
+    let level = level_for(&full, scale);
     let stage3 = Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Region(rect) };
-    // Stages 3–5 of the region at the zoom's scale, from the full-resolution frame.
+    // Stages 3–5 of the region at the zoom's scale, from the level of the
+    // full-resolution frame just above it.
     let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
-    let prepared = full.prepare_at(&params, scale.clamp(0.01, full.scale));
+    let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
     let r = render_frame(&prepared, meta, &settings, job.frame.index);
     Ok(fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?)
 }
 
-/// The frame decoded at full resolution: kept while it's the one asked for,
-/// the one before dropped first, so only one is ever in memory.
-fn full(s: &Shared, key: &str, job: &Job) -> Result<Arc<LinearFrame>, RenderError> {
+/// The frame decoded at full resolution, with its halvings: kept while it's
+/// the one asked for, the one before dropped first, so only one is ever in
+/// memory.
+fn full(s: &Shared, key: &str, job: &Job) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
     let mut slot = s.full.lock().unwrap();
     if let Some((_, f)) = slot.as_ref().filter(|(k, _)| k == key) {
         return Ok(f.clone());
     }
     *slot = None;
     let flat = flat(s, job.flat.as_deref())?;
-    let f = Arc::new(analysis::decode_full(&job.raw, flat.as_deref())?);
+    let f = Arc::new(pyramid(analysis::decode_full(&job.raw, flat.as_deref())?));
     *slot = Some((key.to_owned(), f.clone()));
     Ok(f)
+}
+
+/// The smallest a halving gets: below it, a region samples a level that is
+/// already about the size of the screen.
+const PYRAMID_FLOOR: usize = 1024;
+
+/// A full-resolution frame and its halvings (box averages) down to about
+/// [`PYRAMID_FLOOR`] across: a region below 100% samples the level just
+/// above its scale, not every few pixels of the whole (which aliases), and
+/// costs its own pixels, not the frame's.
+fn pyramid(full: LinearFrame) -> Vec<LinearFrame> {
+    let mut levels = vec![full];
+    loop {
+        let last = levels.last().expect("one level");
+        let long = last.image.width.max(last.image.height);
+        if long / 2 < PYRAMID_FLOOR {
+            return levels;
+        }
+        let half = last.downsample(long.div_ceil(2));
+        levels.push(half);
+    }
+}
+
+/// The smallest level with at least `scale` of its pixels per
+/// full-resolution pixel, else the full frame.
+fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
+    levels.iter().rev().find(|l| l.scale >= scale * 0.999).unwrap_or(&levels[0])
+}
+
+#[cfg(test)]
+mod tests {
+    use fc_core::image::{Mask, RgbImage};
+
+    use super::*;
+
+    #[test]
+    fn a_region_samples_the_halving_just_above_its_scale() {
+        let full = LinearFrame::new(RgbImage::from_vec(4800, 3200, vec![[0.5; 3]; 4800 * 3200]), Some(Mask::none(4800, 3200)), 1.0);
+        let levels = pyramid(full);
+        let sizes: Vec<_> = levels.iter().map(|l| (l.image.width, l.scale)).collect();
+        assert_eq!(sizes, [(4800, 1.0), (2400, 0.5), (1200, 0.25)]);
+        let at = |scale| level_for(&levels, scale).scale;
+        assert_eq!([at(1.0), at(0.6), at(0.5), at(0.46), at(0.3), at(0.25), at(0.1)], [1.0, 1.0, 0.5, 0.5, 0.5, 0.25, 0.25]);
+    }
 }
 
 /// [`conversion`] as a before shows it: the plain inversion is the base

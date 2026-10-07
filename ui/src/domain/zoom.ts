@@ -81,11 +81,19 @@ export function zoomView(zoom: Zoom, centre: [number, number], output: Size, tab
 }
 
 /**
+ * How many of the detail preview's pixels a screen pixel needs before it
+ * looks sharp: the preview is binned from the RAW (2×2), resampled at that
+ * size and a JPEG, so shown near one to one it is soft.
+ */
+const PREVIEW_OVERSAMPLE = 2;
+
+/**
  * The scale to render full-resolution tiles at, in output pixels per
  * full-resolution pixel: none while the detail preview (`detail` of its
- * pixels per output pixel) has as many pixels as the screen shows.
+ * pixels per output pixel) has twice as many pixels as the screen shows.
  */
-export const tileScale = (zoom: number, detail: number): number | null => (zoom > detail ? Math.min(1, zoom) : null);
+export const tileScale = (zoom: number, detail: number): number | null =>
+  zoom * PREVIEW_OVERSAMPLE > detail ? Math.min(1, zoom) : null;
 
 /** Full-resolution renders come in tiles this many pixels square. */
 const TILE = 512;

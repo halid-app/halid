@@ -16,6 +16,7 @@ const cli = process.env.FC_E2E_CLI ?? path.join(root, 'target/release', `fc-cli$
 // Made once, by the launcher; its worker inherits it. (The keyboard tests' config then makes no fixture.)
 if (!process.env.FILM_CONVERTER_DIR) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-library-'));
+  process.env.FC_E2E_WORK = work;
   execFileSync(cli, ['golden', 'library', '--out', work, '--rolls', '500'], { stdio: 'inherit' });
   process.env.FILM_CONVERTER_DIR = path.join(work, 'app');
 }

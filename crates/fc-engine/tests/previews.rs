@@ -387,11 +387,15 @@ fn a_region_renders_from_the_full_resolution_frame() {
     let (base, roll) = analyse(&lab, &[false]);
     tile_with(&lab, look(base, roll), 1, FrameEdit::default(), None);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    let region = |rect: Crop, scale: f32| jpeg_size(&lab.previews.region(&key, rect, scale, None).expect("a region"));
+    let region = |rect: Crop, scale: f32| jpeg_size(&lab.previews.region(&key, rect, scale, None, None).expect("a region"));
     // The synthetic capture is 192 × 128, its frame the whole of it.
     assert_eq!(region(Crop::WHOLE, 1.0), (192, 128), "1:1 with the capture");
     assert_eq!(region(Crop { x: 0.5, y: 0.5, w: 0.5, h: 0.5 }, 1.0), (96, 64));
     assert_eq!(region(Crop::WHOLE, 0.5), (96, 64));
+    // Asked for at the frame's revision it renders; at an older one it's out of date, and nothing renders.
+    assert_eq!(lab.previews.rev(&key), Some(1));
+    assert!(lab.previews.region(&key, Crop::WHOLE, 0.5, None, Some(1)).is_some());
+    assert!(lab.previews.region(&key, Crop::WHOLE, 0.5, None, Some(0)).is_none(), "stale");
 }
 
 #[test]

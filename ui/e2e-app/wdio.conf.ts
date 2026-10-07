@@ -22,6 +22,7 @@ const cli = process.env.FC_E2E_CLI ?? path.join(root, 'target/release', `fc-cli$
 // Made once, by the launcher; its workers inherit them.
 if (!process.env.FILM_CONVERTER_DIR) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-e2e-'));
+  process.env.FC_E2E_WORK = work;
   process.env.FILM_CONVERTER_DIR = path.join(work, 'app');
   process.env.FC_E2E_FIXTURE = path.join(work, 'fixture');
   // A whole roll of synthetic negatives and its flat-field (SPEC §12).
@@ -55,4 +56,9 @@ export const config: WebdriverIO.Config = {
   mochaOpts: { timeout: 120_000 },
   logLevel: 'warn',
   waitforTimeout: 20_000,
+  // The scratch library and fixture this run made go when it passes; a failed run keeps them to look at.
+  onComplete(exitCode) {
+    const work = process.env.FC_E2E_WORK;
+    if (exitCode === 0 && work) fs.rmSync(work, { recursive: true, force: true });
+  },
 };

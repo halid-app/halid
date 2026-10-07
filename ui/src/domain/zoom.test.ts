@@ -55,8 +55,9 @@ describe('stepZoom', () => {
 });
 
 describe('tiles', () => {
-  it('only once the screen shows more pixels than the detail has', () => {
-    expect(tileScale(0.25, 0.43)).toBeNull();
+  it('unless the detail has twice the pixels the screen shows', () => {
+    expect(tileScale(0.2, 0.43)).toBeNull();
+    expect(tileScale(0.25, 0.43)).toBe(0.25);
     expect(tileScale(0.5, 0.43)).toBe(0.5);
     expect(tileScale(2, 0.43)).toBe(1);
   });
