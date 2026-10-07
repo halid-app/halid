@@ -1,7 +1,7 @@
 export { CommandPalette } from './CommandPalette';
 export { DetailControls } from './DetailControls';
 export { DeleteVariantDialog, ExportDialog, RemoveDialog } from './Dialogs';
-export { EditDeck } from './EditDeck';
+export { EditSidebar } from './EditSidebar';
 export { EmptyLibrary } from './EmptyLibrary';
 export { FilmStrip, Thumb, ThumbStrip } from './FilmStrip';
 export { FilterBar } from './FilterBar';
@@ -9,7 +9,9 @@ export { FrameRail } from './FrameRail';
 export { FolderStep, MetadataStep, ProgressStep, RollStep, SetupStep } from './ImportSteps';
 export { LibraryRollRow } from './LibraryRollRow';
 export { LightTable } from './LightTable';
+export { ModeBar } from './ModeBar';
 export { OfflineBanner, PageHeader } from './PageHeader';
+export { PreferencesSheet } from './PreferencesSheet';
 export { ReviewBar } from './ReviewBar';
 export { ReviewFocus } from './ReviewFocus';
 export { ReviewGrid } from './ReviewGrid';

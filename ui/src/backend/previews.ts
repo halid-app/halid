@@ -20,12 +20,19 @@ export interface FrameRef {
   index: number;
 }
 
+/**
+ * What a preview shows (SPEC §9.4's views): the frame as it renders; the
+ * straightened frame uncropped (crop mode); or the whole capture, as the
+ * negative it is or converted (the corners, the base eyedropper).
+ */
+export type PreviewView = 'final' | 'frame' | 'negative' | 'capture';
+
 export interface Previews {
   /**
    * A frame of the open scan at render revision `rev`: a ~1024 px tile, or
    * a ~2560 px detail preview for Edit. `before` is its auto result (`\`).
    */
-  frame(ref: FrameRef, rev: number, size: 'tile' | 'detail', before: boolean): Picture;
+  frame(ref: FrameRef, rev: number, size: 'tile' | 'detail', before: boolean, view?: PreviewView): Picture;
   /**
    * A small thumbnail of any variant's frame, by its look (the summary's
    * `looks`): the library, the roll page and the sleeves, offline too.

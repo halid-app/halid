@@ -1,0 +1,203 @@
+// Edit's sidebar tabs as rows (SPEC §10.2, the v6 handoff): what each tab
+// holds, from the active frame, its variant and the view. Lab is drawn by
+// its own component (the steps); every other tab is rows.
+import type { Control, FrameView, Op, VariantView } from '../backend/contract.gen';
+import { baseText, levelsText } from '../domain/density';
+import type { DetailTab } from '../domain/types';
+import { keyLabel, keysText } from '../keys/describe';
+import type { Sampling } from '../store/app';
+import { settingControl, viewToggle, type Overrides, type Specs } from './model';
+import { controlRow, diffText, changedIn, group, note, type Row } from './rows';
+
+/** What the rows are made from. */
+export interface SidebarInput {
+  specs: Specs;
+  frame: FrameView;
+  variant: VariantView;
+  /** The scan's frames. */
+  frames: number;
+  clipping: boolean;
+  fineTune: boolean;
+  sampling: Sampling | null;
+}
+
+/** What the rows do. */
+export interface SidebarActions {
+  control(control: Control, op: Op, drag?: boolean): void;
+  setClipping(on: boolean): void;
+  setFineTune(on: boolean): void;
+  startSampling(kind: Sampling['kind']): void;
+  cancelSampling(): void;
+  openExport(): void;
+}
+
+const allFrames = (n: number) => `APPLIES TO ALL ${n} FRAMES`;
+
+function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[] {
+  const { specs, frame, variant } = input;
+
+  /** A setting's row, with its value from the frame or the variant. */
+  const setting = (control: Control, over: Overrides = {}, change?: (op: Op, drag?: boolean) => void): Row[] => {
+    const spec = specs[control];
+    if (!spec) return [];
+    const values = spec.scope === 'variant' ? variant.controls : frame.controls;
+    return [
+      controlRow(settingControl(spec, values[control], change ?? ((op, drag) => act.control(control, op, drag)), over)),
+    ];
+  };
+
+  switch (tab) {
+    case 'Lab':
+      return [];
+
+    case 'Base': {
+      const { base } = variant;
+      const manual = base.mode === 'manual';
+      const sampling = input.sampling?.kind === 'base';
+      const shown = sampling || manual ? 'manual' : 'auto';
+      const spec = specs.baseMode;
+      // Manual with nothing sampled yet starts the eyedropper; the backend
+      // is told once there is a sample.
+      const baseMode = (op: Op) => {
+        const to = op.type === 'set' ? op.value : op.type === 'reset' ? 'auto' : shown === 'auto' ? 'manual' : 'auto';
+        if (to === 'manual' && !manual && base.frame == null) return act.startSampling('base');
+        if (sampling) act.cancelSampling();
+        act.control('baseMode', op);
+      };
+      return [
+        group(allFrames(input.frames), true),
+        ...(spec ? [controlRow(settingControl(spec, shown, baseMode))] : []),
+        ...(sampling
+          ? [
+              note(
+                'sampling',
+                '',
+                `Sampling — click or drag on the unexposed film edge, then press ${keyLabel('sampling.apply')} to use it. ${keyLabel('sampling.cancel')} or another tab cancels.`,
+                'soft',
+                true,
+              ),
+            ]
+          : []),
+        note('density', 'Base density', baseText(base.rgb), manual ? 'accent' : 'fg'),
+        manual
+          ? note(
+              'from',
+              'Sampled from',
+              base.frame ? `Frame ${base.frame} · the rebate` : 'A patch of the rebate',
+              'secondary',
+            )
+          : note('from', 'Estimated', 'From every frame’s rebate', 'secondary'),
+        ...(manual && !sampling
+          ? [
+              {
+                type: 'buttons' as const,
+                key: 'resample',
+                buttons: [{ id: 'sampleAgain', label: 'Sample again…', run: () => act.startSampling('base') }],
+              },
+            ]
+          : []),
+      ];
+    }
+
+    case 'Levels': {
+      const locked = frame.edit.levels;
+      const { black, white } = frame.edit.fineTune;
+      const moved = [...black, ...white].some((v) => v !== 0);
+      const fineTune = input.fineTune || moved;
+      const bw = variant.meta.filmType === 'bw';
+      // Linked (always, on B&W): one black point and one white point move all three.
+      const linked = bw || frame.controls.fineTuneLinked !== false;
+      return [
+        group('1 · AUTO LEVELS · THIS FRAME'),
+        ...setting('levels'),
+        note(
+          'inUse',
+          locked ? 'Locked at' : 'Now',
+          levelsText(locked ?? frame.stats?.levels),
+          locked ? 'accent' : 'soft',
+        ),
+        group(`2 · CLIPPING · ${allFrames(input.frames)}`, true),
+        ...setting('clipLow'),
+        ...setting('clipHigh'),
+        controlRow(
+          viewToggle(
+            'clipping',
+            {
+              label: 'Show on frame',
+              keys: keyLabel('edit.toggleClipping'),
+              short: 'CLIP',
+              tip: 'Dots mark shadows that turn pure black, stripes mark highlights that turn pure white.',
+            },
+            input.clipping,
+            act.setClipping,
+          ),
+        ),
+        group('3 · BY HAND · THIS FRAME'),
+        controlRow(
+          viewToggle(
+            'fineTune',
+            {
+              label: 'Fine-tune',
+              tip: 'Move black and white yourself, on top of auto. Rarely needed: D and K usually do it.',
+            },
+            fineTune,
+            act.setFineTune,
+          ),
+        ),
+        ...(fineTune
+          ? [
+              ...(bw ? [] : setting('fineTuneLinked')),
+              ...(linked
+                ? [
+                    ...setting('blackR', { label: 'Black point', short: 'BK' }),
+                    ...setting('whiteR', { label: 'White point', short: 'WH' }),
+                  ]
+                : (['blackR', 'blackG', 'blackB', 'whiteR', 'whiteG', 'whiteB'] as const).flatMap((c) => setting(c))),
+            ]
+          : []),
+      ];
+    }
+
+    case 'Frame':
+      return [
+        group('THIS FRAME ONLY'),
+        ...setting('perspective'),
+        ...setting('orientation'),
+        ...setting('straighten'),
+        ...setting('rotate', { keys: keysText(['edit.rotateLeft', 'edit.rotateRight']) }),
+        ...setting('flip', { keys: keyLabel('edit.flip') }),
+      ];
+
+    case 'Export':
+      return [
+        group('EXPORT'),
+        {
+          type: 'buttons',
+          key: 'export',
+          buttons: [{ id: 'export', label: 'Export…', keys: keyLabel('export.open'), run: act.openExport }],
+        },
+      ];
+  }
+}
+
+export interface SidebarTabView {
+  tab: DetailTab;
+  rows: Row[];
+  /** A dot after its name: something on it is off its default. */
+  changed: boolean;
+  /** `TabDiff`. */
+  diff: string;
+}
+
+/** Every tab, with its rows and what has changed on it. */
+export function sidebarTabs(tabs: readonly DetailTab[], input: SidebarInput, act: SidebarActions): SidebarTabView[] {
+  return tabs.map((tab) => {
+    const rows = rowsOf(tab, input, act);
+    const lab = input.frame.steps;
+    const changed = tab === 'Lab' ? Object.values(lab).some((v) => v !== 0) : changedIn(rows).length > 0;
+    return { tab, rows, changed, diff: diffText(rows) };
+  });
+}
+
+/** One tab's rows. */
+export const sidebarRows = (tab: DetailTab, input: SidebarInput, act: SidebarActions) => rowsOf(tab, input, act);

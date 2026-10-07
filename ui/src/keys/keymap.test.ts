@@ -71,14 +71,36 @@ describe('hint lines match the handoff', () => {
       '⇧',
       '↵',
       'Space',
-      '=',
-      'X',
-      '⌫',
+      'Tab',
+      '[ ]',
+      'H',
+      'P',
       '← →',
-      '1–9',
+      '1–5',
       'Z',
-      'B',
       '?',
+    ]);
+  });
+
+  it('a sampler', () => {
+    const open = { region: { x: 0, y: 0, w: 0.1, h: 0.1 }, negative: true, zoom: 1, probe: null };
+    expect(keysOf(scanHints(true, 'grid', { kind: 'base', ...open }))).toEqual([
+      'arrows',
+      'Alt arrows',
+      'Alt ⇧ arrows',
+      '⇧',
+      'N',
+      'Ctrl = −',
+      '↵',
+      'Esc',
+    ]);
+    expect(scanHints(true, 'grid', { kind: 'neutral', ...open }).map((h) => h.t)).toEqual([
+      'move',
+      'grow',
+      'shrink',
+      '×10',
+      'apply',
+      'cancel',
     ]);
   });
 
@@ -143,15 +165,13 @@ describe('shortcut sheet', () => {
 describe('Numpad hint lines', () => {
   it('Edit and Review show the keypad', () => {
     prefer((p) => ({ ...p, keys: 'numpad' }));
-    expect(keysOf(scanHints(true, 'grid')).slice(0, 8)).toEqual([
+    expect(keysOf(scanHints(true, 'grid')).slice(0, 6)).toEqual([
       'Num pad',
       'Num pad',
       '⇧',
       'Num Enter ↵',
       'Space',
-      '=',
-      'X',
-      '⌫',
+      'Tab',
     ]);
     expect(keysOf(scanHints(false, 'grid')).slice(2, 8)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', '=', '⌫']);
   });
@@ -227,7 +247,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Tab'], 'Focus next control · Esc returns'],
       [['B'], 'Cycle surround (review and edit, each remembered)'],
       [['Ctrl', 'D', 'Ctrl', 'U'], 'Scroll half a page down / up'],
-      [['1', '…', '9'], 'Edit tabs Lab … Export'],
+      [['Ctrl', ','], 'Preferences'],
     ],
   },
   {
@@ -242,6 +262,39 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Space'], 'Sleeve page (library)'],
       [['i'], 'Edit roll fields (roll page)'],
       [['⌫'], 'Previous step (import)'],
+    ],
+  },
+  {
+    t: 'EDIT · CONTROLS',
+    rows: [
+      [['Tab', '⇧', 'Tab'], 'Next / previous control in the sidebar'],
+      [['↑', '↓'], 'Adjust the focused control'],
+      [['⇧', '↑', '↓'], 'Coarse steps'],
+      [['↵'], 'Next option · type a value (sliders)'],
+      [['⇧', '↵'], 'Previous option'],
+      [['⌫'], 'Reset the control to its default'],
+      [['Esc'], 'Focus back to the image'],
+      [['1', '…', '5'], 'Tabs: Lab Base Levels Frame Export'],
+    ],
+  },
+  {
+    t: 'EDIT · VIEW & GEOMETRY',
+    rows: [
+      [['[', ']'], 'Rotate 90° left / right'],
+      [['H'], 'Flip horizontally'],
+      [['P'], 'Clipping warnings'],
+      [['Ctrl', 'B'], 'Hide / show the sidebar'],
+    ],
+  },
+  {
+    t: 'SAMPLING',
+    rows: [
+      [['arrows'], 'Move the patch (⇧ ×10)'],
+      [['Alt', 'arrows'], 'Grow the patch (⇧ shrink)'],
+      [['N'], 'Negative ↔ converted'],
+      [['Ctrl', '=', '−'], 'Zoom the capture (film base)'],
+      [['↵'], 'Apply · use as film base'],
+      [['Esc'], 'Cancel'],
     ],
   },
 ];

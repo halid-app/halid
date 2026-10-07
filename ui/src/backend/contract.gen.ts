@@ -7,7 +7,12 @@
  * the ×4 multiplier come from the preferences; the UI never computes a
  * correction itself.
  */
-export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, } | { "type": "resetCorrections" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], };
+export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
+/**
+ * A step of a drag after its first: it amends the change the drag
+ * began with, so a whole drag is one step to undo.
+ */
+drag?: boolean, } | { "type": "resetCorrections" } | { "type": "resetColour" } | { "type": "resetFineTune" } | { "type": "setCrop", crop: Crop, } | { "type": "resetCrop" } | { "type": "placeCorners", corners: [[number, number], [number, number], [number, number], [number, number]], };
 
 /**
  * A frame to analyse: its file, and what decides its part in the roll's
@@ -66,7 +71,7 @@ formats: Array<FilmSize>, };
 /**
  * What the UI asks for (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "pickNeutral", frame: FrameId, region: Crop, } | { "type": "sampleBase", frame: FrameId, region: Crop, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "scanFolder", path: string, } | { "type": "checkScan", scan: ScanId, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, };
 
 /**
  * Why a command was refused. The UI words the message.
@@ -131,7 +136,7 @@ export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "typ
  */
 export type Effect = { "type": "write", doc: Doc, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "analyse", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "preferences", preferences: Preferences, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<ScanSetup>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<ScanSetup>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, };
 
 /**
  * A scan folder's own state, found when it is imported: it keeps its scan
@@ -143,7 +148,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], span: [number, number, number], } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], span: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, };
 
 /**
  * The film a format is shot on.
@@ -277,8 +282,12 @@ export type FrameId = string;
  */
 export type FrameLayout = { 
 /**
- * The capture view (the RAW as captured): the frame's corners, TL, TR,
- * BR, BL.
+ * The capture view (the RAW as captured): its size in full-resolution
+ * pixels.
+ */
+captureSize: [number, number], 
+/**
+ * The frame's corners in the capture view, TL, TR, BR, BL.
  */
 corners: [[number, number], [number, number], [number, number], [number, number]], 
 /**
@@ -329,7 +338,11 @@ stats: RenderStats | null,
  * Where its overlays sit in the views the UI shows (crop mode, the
  * corners), once a render has said how big its capture is.
  */
-layout: FrameLayout | null, };
+layout: FrameLayout | null, 
+/**
+ * Its settings as the registry reads them, by control.
+ */
+controls: { [key in Control]?: ControlValue }, };
 
 /**
  * Per-frame geometry, as stored in a variant file (§9.6, schema v3).
@@ -578,13 +591,25 @@ ev: number,
  * The levels the render used (stage 7), which locking a frame's
  * levels takes (FR-LVL-03). None for the negative view.
  */
-levels: Levels | null, };
+levels: Levels | null, 
+/**
+ * Where the render put black and white: the levels in use with the
+ * fine-tune on top, which Edit's levels view marks. None for the
+ * negative view.
+ */
+points: Levels | null, 
+/**
+ * A histogram per channel of the frame's uncorrected density, 0 to
+ * 2.2 D in equal bins: what Edit's levels view draws its points on.
+ * Empty for the negative view.
+ */
+density: Array<Array<number>>, };
 
 export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, controls: Array<ControlSpec>, } | { "type": "rollName", name: string, 
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
+seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, };
 
 /**
  * The answer to one input.
@@ -910,4 +935,8 @@ looks: Array<string>, };
 /**
  * A variant's own settings, without its frames.
  */
-export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, };
+export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, 
+/**
+ * Its own settings as the registry reads them, by control.
+ */
+controls: { [key in Control]?: ControlValue }, };

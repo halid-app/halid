@@ -85,10 +85,43 @@ impl History {
         }
     }
 
+    /// Record a drag's later step: it amends the change the drag began with
+    /// when that is the latest change and made to these frames alone, so a
+    /// drag is one step to undo; otherwise it is a change of its own.
+    pub fn amend(&mut self, from: Option<(&FrameId, &FrameEdit)>, changes: &[(FrameId, FrameEdit, FrameEdit)]) {
+        let latest = |s: &Stacks<FrameEdit>| s.undo.last().is_some_and(|e| e.batch == self.next_batch);
+        let touched = self.frames.values().filter(|s| latest(s)).count();
+        if changes.is_empty() || touched != changes.len() || !changes.iter().all(|(id, _, _)| self.frames.get(id).is_some_and(latest)) {
+            return self.record(from, changes);
+        }
+        for (id, _, after) in changes {
+            let stacks = self.frames.get_mut(id).expect("checked above");
+            let entry = stacks.undo.last_mut().expect("checked above");
+            entry.after = after.clone();
+            // Dragged back to where it started: nothing to undo.
+            if entry.before == entry.after {
+                stacks.undo.pop();
+            }
+        }
+    }
+
     /// Record a change to the variant's own settings.
     pub fn record_variant(&mut self, before: VariantLook, after: VariantLook) {
         self.next_batch += 1;
         self.variant.push(Entry { batch: self.next_batch, before, after });
+    }
+
+    /// A drag's later step on the variant's settings, as [`Self::amend`].
+    pub fn amend_variant(&mut self, before: VariantLook, after: VariantLook) {
+        match self.variant.undo.last_mut() {
+            Some(entry) if entry.batch == self.next_batch => {
+                entry.after = after;
+                if entry.before == entry.after {
+                    self.variant.undo.pop();
+                }
+            }
+            _ => self.record_variant(before, after),
+        }
     }
 
     pub fn can_undo(&self, frame: &FrameId) -> bool {
@@ -190,6 +223,41 @@ mod tests {
         // A new change clears the redo.
         h.record(None, &[(id(1), steps(1), steps(5))]);
         assert!(!h.can_redo(&id(1)));
+    }
+
+    #[test]
+    fn a_drag_is_one_step() {
+        let mut h = History::default();
+        h.record(None, &[(id(1), steps(0), steps(1))]);
+        // A drag on frame 1: its first step, then the rest amending it.
+        h.record(None, &[(id(1), steps(1), steps(2))]);
+        h.amend(None, &[(id(1), steps(2), steps(3))]);
+        h.amend(None, &[(id(1), steps(3), steps(4))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(1))]);
+        assert_eq!(frames(h.redo(&id(1))), [(id(1), steps(4))]);
+        // After another frame's change, a drag step is a change of its own.
+        h.record(None, &[(id(2), steps(0), steps(1))]);
+        h.amend(None, &[(id(1), steps(4), steps(5))]);
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(4))]);
+        // Dragged back to where it started, there is nothing to undo.
+        h.record(None, &[(id(3), steps(0), steps(1))]);
+        h.amend(None, &[(id(3), steps(1), steps(0))]);
+        assert!(!h.can_undo(&id(3)));
+    }
+
+    #[test]
+    fn a_variant_drag_is_one_step() {
+        let look = |clip: f32| VariantLook { levels: fc_core::model::LevelsSettings { clip_low: clip, ..Default::default() }, ..Default::default() };
+        let mut h = History::default();
+        h.record_variant(look(0.001), look(0.002));
+        h.amend_variant(look(0.002), look(0.003));
+        assert_eq!(h.undo(&id(1)), Some(Step::Variant(look(0.001))));
+        assert!(!h.can_undo(&id(1)));
+        // A frame's change in between: the drag step is its own change.
+        h.record_variant(look(0.001), look(0.002));
+        h.record(None, &[(id(1), steps(0), steps(1))]);
+        h.amend_variant(look(0.002), look(0.004));
+        assert_eq!(h.undo(&id(1)), Some(Step::Variant(look(0.002))));
     }
 
     #[test]

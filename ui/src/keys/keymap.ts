@@ -71,6 +71,12 @@ const corrections = (rows: CorrectionRows): Binding[] =>
     quiet(bind('edit', `${COARSE}+${down}`, `lab.${name}.decrease`, { coarse: true })),
   ]);
 
+/** While a control has focus, the correction keys do nothing (Esc goes back to the image). */
+const correctionsOnControls = (rows: CorrectionRows): Binding[] =>
+  rows
+    .flatMap(([, up, down]) => [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`])
+    .map((k) => quiet(bind('controls', k, 'control.ignore')));
+
 /**
  * In Review the same keys don't edit: they say where editing happens. Keys
  * Review already uses to move (`j`, `k`, `l`) keep moving.
@@ -80,6 +86,14 @@ const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): 
     .flatMap(([, up, down]) => [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`])
     .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
     .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
+
+/** The arrows, the edge each one grows, and where it moves the sampler's rectangle. */
+const ARROWS = [
+  ['Left', 'left', -1, 0],
+  ['Right', 'right', 1, 0],
+  ['Up', 'up', 0, -1],
+  ['Down', 'down', 0, 1],
+] as const;
 
 /** Review's own keys: moving by frame and strip, accepting a strip, its layouts. */
 const REVIEW: readonly Binding[] = [
@@ -101,9 +115,27 @@ const REVIEW: readonly Binding[] = [
  */
 const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] => [
   // ---- focused controls ------------------------------------------------------
+  // A slider's value field: ↵ uses what was typed, Esc goes back to the value.
+  bind('controlField', 'Enter', 'control.commit'),
+  bind('controlField', 'Esc', 'control.revert'),
   bind('textInput', 'Esc', 'focus.blur'),
   bind('button', 'Enter', 'native.activate'),
   bind('button', 'Space', 'native.activate'),
+
+  // Edit's sidebar and the Preferences sheet (FR-KEY-05, -07).
+  bind('controls', 'Up', 'control.increase'),
+  bind('controls', 'Down', 'control.decrease'),
+  quiet(bind('controls', `${COARSE}+Up`, 'control.increase', { coarse: true })),
+  quiet(bind('controls', `${COARSE}+Down`, 'control.decrease', { coarse: true })),
+  bind('controls', 'Enter', 'control.enter'),
+  bind('controls', 'Space', 'control.next'),
+  bind('controls', 'Shift+Enter', 'control.previous'),
+  bind('controls', 'Backspace', 'control.reset'),
+  quiet(bind('controls', 'Delete', 'control.reset')),
+  bind('controls', 'Tab', 'control.focusNext'),
+  bind('controls', 'Shift+Tab', 'control.focusPrevious'),
+  bind('controls', 'Esc', 'control.leave'),
+  ...correctionsOnControls(rows),
 
   // Esc is the text field's own; ↵ and ↓ also leave the search for the results.
   bind('librarySearch', 'Enter', 'focus.blur'),
@@ -219,10 +251,30 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   ...corrections(rows),
   quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
+  bind('edit', 'Tab', 'edit.focusControls'),
+  quiet(bind('edit', 'Shift+Tab', 'edit.focusControlsLast')),
   bind('edit', 'P', 'edit.toggleClipping'),
   bind('edit', '[', 'edit.rotateLeft'),
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
+  bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
+
+  // ---- a sampler open in Edit --------------------------------------------------------
+  bind('sampling', 'Enter', 'sampling.apply'),
+  quiet(bind('sampling', 'NumEnter', 'sampling.apply')),
+  bind('sampling', 'Esc', 'sampling.cancel'),
+  ...ARROWS.flatMap(([key, edge, dx, dy]) => [
+    bind('sampling', key, 'sampling.move', { dx, dy }),
+    quiet(bind('sampling', `Shift+${key}`, 'sampling.move', { dx, dy, far: true })),
+    bind('sampling', `Alt+${key}`, 'sampling.resize', { edge, out: true }),
+    bind('sampling', `Alt+Shift+${key}`, 'sampling.resize', { edge, out: false }),
+  ]),
+  bind('sampling', 'N', 'sampling.negative'),
+  bind('sampling', 'Ctrl+=', 'sampling.zoomIn'),
+  bind('sampling', 'Ctrl+-', 'sampling.zoomOut'),
+  // Another tab cancels it; the sidebar can still be hidden.
+  ...DETAIL_TABS.map((tab, i) => quiet(bind('sampling', String(i + 1), 'edit.tab', { tab }))),
+  quiet(bind('sampling', 'Ctrl+B', 'edit.toggleSidebar')),
 
   // ---- everywhere --------------------------------------------------------------------
   bind('global', ':', 'palette.open'),
@@ -233,6 +285,7 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('global', 'Ctrl+L', 'nav.library'),
   bind('global', 'Ctrl+E', 'export.open'),
   bind('global', 'Ctrl+I', 'import.open'),
+  bind('global', 'Ctrl+,', 'prefs.open'),
   bind('global', 'Ctrl+Z', 'library.undo'),
   bind('global', 'Ctrl+Shift+Z', 'library.redo'),
   bind('global', 'Tab', 'focus.next'),

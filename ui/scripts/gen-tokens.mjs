@@ -50,6 +50,25 @@ for (const [state, s] of Object.entries(t.color.state)) {
   add(`color-state-${state}-border`, s.border);
 }
 
+group('On a photo: crop box, handles, corners, sample rectangles (neutral, never orange)');
+add('color-on-photo', t.color.overlay.onPhotoLine);
+add('color-on-photo-outline', t.color.overlay.onPhotoOutline);
+add('color-crop-dim', t.color.overlay.cropDim);
+add('color-thirds', t.color.overlay.thirds);
+add('color-region-fill', t.color.overlay.regionFill);
+
+group('The capture as a negative: holder, rebate, sprocket light, edge print');
+for (const [k, v] of Object.entries(t.color.capture)) add(`color-capture-${kebab(k)}`, v);
+
+group('Colour hints: the dots on the Lab buttons (never next to a photo)');
+for (const [k, v] of Object.entries(t.color.colourHint)) if (k !== 'note') add(`color-hint-${k}`, v);
+
+group('Scope tags (ALL), tooltips, the frame panel');
+add('color-scope-tag', t.color.scopeTag.fg);
+add('color-scope-tag-border', t.color.scopeTag.border);
+for (const [k, v] of Object.entries(t.color.tooltip)) add(`color-tooltip-${k}`, v);
+add('color-frame-panel', t.color.framePanel);
+
 group('Fonts: font-sans, font-mono');
 add('font-sans', t.font.sans);
 add('font-mono', t.font.mono);
@@ -67,8 +86,11 @@ for (const [k, v] of Object.entries(t.type)) {
 group('Radius: rounded-badge, rounded-control, rounded-dialog');
 for (const [k, v] of Object.entries(t.radius)) add(`radius-${k}`, px(v));
 
-group('Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-deck-a, h-hint-line …');
-for (const [k, v] of Object.entries(t.size)) add(`spacing-${kebab(k)}`, px(v));
+group('Fixed sizes: h-header, h-top-bar, h-control, h-keycap, h-hint-line, w-sidebar-default …');
+for (const [k, v] of Object.entries(t.size)) {
+  if (typeof v === 'object') for (const [k2, v2] of Object.entries(v)) add(`spacing-${kebab(k)}-${kebab(k2)}`, px(v2));
+  else add(`spacing-${kebab(k)}`, px(v));
+}
 
 // The `space` tokens (2, 4, 6, 8, 12 … 40px) match Tailwind's default 4px
 // spacing scale (0.5, 1, 1.5, 2, 3 … 10), so they are used through it directly.

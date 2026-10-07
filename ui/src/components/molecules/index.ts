@@ -12,3 +12,6 @@ export { StockPicker } from './StockPicker';
 export { Toast } from './Toast';
 export { StepReadoutLarge } from './StepReadoutLarge';
 export { ExposureReadout } from './ExposureReadout';
+export { DeckControl } from './DeckControl';
+export { InfoTipPopover, LabelTip } from './LabelTip';
+export { LevelsHistogram } from './LevelsHistogram';

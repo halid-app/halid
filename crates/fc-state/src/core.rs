@@ -116,6 +116,16 @@ impl Tx {
     }
 }
 
+/// How a change to frames goes into their history.
+enum Record {
+    /// It doesn't: an undo or redo.
+    Not,
+    /// A change of its own, made from this frame, with its settings before.
+    From((FrameId, FrameEdit)),
+    /// A drag's later step, made from this frame: amending its first.
+    Drag((FrameId, FrameEdit)),
+}
+
 pub struct Core {
     rolls: Vec<RollEntry>,
     docs: HashMap<ScanId, ScanDocs>,
@@ -319,6 +329,11 @@ impl Core {
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }
+            Command::SetPreference { control, op } => {
+                let preferences = controls::apply_preferences(control, &op, &self.prefs)?;
+                self.set_preferences(preferences, tx);
+                Ok(Reply::Done)
+            }
             Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
             Command::CheckScan { .. } => Err(CommandError::ShellCommand { command: "checkScan".into() }),
             Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
@@ -402,7 +417,7 @@ impl Core {
             custom_stocks: self.custom_stocks.clone(),
             setups: self.setups.clone(),
         });
-        tx.events.push(Event::Preferences { preferences: self.prefs });
+        tx.events.push(Event::Preferences { preferences: self.prefs, controls: controls::preference_values(&self.prefs) });
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
@@ -466,7 +481,7 @@ impl Core {
         let reads = preferences.steps != self.prefs.steps;
         self.prefs = preferences;
         tx.dirty.insert(DocRef::Preferences);
-        tx.events.push(Event::Preferences { preferences });
+        tx.events.push(Event::Preferences { preferences, controls: controls::preference_values(&preferences) });
         // The open frames' readouts, in the new convention.
         if reads && !renders {
             if let Some(snapshot) = self.scan_snapshot() {
@@ -772,13 +787,14 @@ impl Core {
         }
         let (scan, variant) = (scan.clone(), variant.clone());
         // A variant's setting changes the variant; a preference isn't an action.
-        if let Action::Control { control, op } = &action {
+        let drag = matches!(action, Action::Control { drag: true, .. });
+        if let Action::Control { control, op, .. } = &action {
             match control.spec().scope {
                 Scope::Variant => {
                     docs.file.scan.frame_ids().find(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
                     let v = docs.variants.iter().find(|v| v.meta.id == variant).expect("open variant exists");
                     let look = controls::apply_variant(*control, op, &v.look())?;
-                    return Ok(self.change_variant(&scan, &variant, look, tx));
+                    return Ok(self.change_variant(&scan, &variant, look, drag, tx));
                 }
                 Scope::Preferences => return Err(CommandError::WrongScope { control: *control, scope: Scope::Preferences }),
                 Scope::Frame => {}
@@ -798,18 +814,23 @@ impl Core {
         };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
         let source = (frame.clone(), frames[at].clone());
-        let n = self.change_frames(&scan, &variant, changes, Some(source), tx);
+        let n = self.change_frames(&scan, &variant, changes, if drag { Record::Drag(source) } else { Record::From(source) }, tx);
         Ok(Reply::Changed { frames: n })
     }
 
     /// A variant's own settings changed by hand (its controls, the base
     /// eyedropper): one change to undo, then the variant's look as any.
-    fn change_variant(&mut self, scan: &ScanId, variant: &VariantId, look: VariantLook, tx: &mut Tx) -> Reply {
+    fn change_variant(&mut self, scan: &ScanId, variant: &VariantId, look: VariantLook, drag: bool, tx: &mut Tx) -> Reply {
         let Some(before) = self.variant_mut(scan, variant).map(|v| v.look()) else { return Reply::Nothing };
         if look == before {
             return Reply::Changed { frames: 0 };
         }
-        self.histories.entry((scan.clone(), variant.clone())).or_default().record_variant(before, look);
+        let history = self.histories.entry((scan.clone(), variant.clone())).or_default();
+        if drag {
+            history.amend_variant(before, look);
+        } else {
+            history.record_variant(before, look);
+        }
         self.set_look(scan, variant, look, tx);
         Reply::Changed { frames: self.docs.get(scan).map_or(0, |d| d.file.scan.frames.len() as u32) }
     }
@@ -846,7 +867,7 @@ impl Core {
                 changes.push((id.clone(), next));
             }
         }
-        let record = frames.first().map(|id| (id.clone(), v.frame(id).expect("found above").clone()));
+        let record = frames.first().map_or(Record::Not, |id| Record::From((id.clone(), v.frame(id).expect("found above").clone())));
         let (scan, variant) = (scan.clone(), variant.clone());
         self.paste_groups = groups;
         let n = self.change_frames(&scan, &variant, changes, record, tx);
@@ -870,7 +891,7 @@ impl Core {
                 changes.push((id.clone(), next));
             }
         }
-        let record = changes.first().map(|(id, _)| (id.clone(), v.frame(id).expect("found above").clone()));
+        let record = changes.first().map_or(Record::Not, |(id, _)| Record::From((id.clone(), v.frame(id).expect("found above").clone())));
         let (scan, variant) = (scan.clone(), variant.clone());
         let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
@@ -888,7 +909,7 @@ impl Core {
         let history = self.histories.entry(key.clone()).or_default();
         match if undo { history.undo(frame) } else { history.redo(frame) } {
             None => Ok(Reply::Nothing),
-            Some(Step::Frames(changes)) => Ok(Reply::Changed { frames: self.change_frames(&key.0, &key.1, changes, None, tx) }),
+            Some(Step::Frames(changes)) => Ok(Reply::Changed { frames: self.change_frames(&key.0, &key.1, changes, Record::Not, tx) }),
             Some(Step::Variant(look)) => {
                 self.set_look(&key.0, &key.1, look, tx);
                 Ok(Reply::Changed { frames: self.docs.get(&key.0).map_or(0, |d| d.file.scan.frames.len() as u32) })
@@ -898,9 +919,9 @@ impl Core {
 
     /// Write new settings for frames of the open variant, and everything that
     /// follows: the history, revisions, events, saving, rendering, and the
-    /// roll levels when skips changed. `record` is the frame an action was
-    /// made from, with its settings; undo and redo don't record.
-    fn change_frames(&mut self, scan: &ScanId, variant: &VariantId, changes: Vec<(FrameId, FrameEdit)>, record: Option<(FrameId, FrameEdit)>, tx: &mut Tx) -> u32 {
+    /// roll levels when skips changed. `record` says how the history takes
+    /// the change.
+    fn change_frames(&mut self, scan: &ScanId, variant: &VariantId, changes: Vec<(FrameId, FrameEdit)>, record: Record, tx: &mut Tx) -> u32 {
         if changes.is_empty() {
             return 0;
         }
@@ -924,8 +945,11 @@ impl Core {
             reanalyse |= slot.is_skipped() != edit.is_skipped() || slot.geometry != edit.geometry;
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
-        if let Some((from, edit)) = &record {
-            self.histories.entry((scan.clone(), variant.clone())).or_default().record(Some((from, edit)), &recorded);
+        let history = self.histories.entry((scan.clone(), variant.clone())).or_default();
+        match &record {
+            Record::Not => {}
+            Record::From((from, edit)) => history.record(Some((from, edit)), &recorded),
+            Record::Drag((from, edit)) => history.amend(Some((from, edit)), &recorded),
         }
         let mut views = Vec::new();
         for (id, _, _) in &recorded {
@@ -962,6 +986,7 @@ impl Core {
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
         let edit = docs.variants.iter().find(|v| &v.meta.id == variant)?.frame(frame)?.clone();
         let edit_geometry = edit.geometry.clone();
+        let controls = controls::frame_values(&edit);
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -973,6 +998,7 @@ impl Core {
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
             stats: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).cloned(),
             layout: self.layout(scan, frame, &edit_geometry),
+            controls,
         })
     }
 
@@ -1143,25 +1169,32 @@ impl Core {
                 self.detected(scan, frame, corners, tx);
                 Ok(Reply::Done)
             }
-            Fact::NeutralSampled { scan, variant, frame, n, span } => {
+            Fact::NeutralSampled { scan, variant, frame, n, span, apply } => {
                 let v = self.variant_mut(&scan, &variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
                 if v.meta.film_type == FilmType::Bw {
                     return Err(CommandError::Inactive { control: LabControl::C });
                 }
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
+                let lab = controls::neutral(edit.lab, n, span, &self.prefs.lab);
+                if !apply {
+                    return Ok(Reply::NeutralPicked { steps: self.prefs.steps.read(lab) });
+                }
                 let mut next = edit.clone();
-                next.set_lab(controls::neutral(edit.lab, n, span, &self.prefs.lab));
+                next.set_lab(lab);
                 let changes = if next == edit { Vec::new() } else { vec![(frame.clone(), next)] };
-                Ok(Reply::Changed { frames: self.change_frames(&scan, &variant, changes, Some((frame, edit)), tx) })
+                Ok(Reply::Changed { frames: self.change_frames(&scan, &variant, changes, Record::From((frame, edit)), tx) })
             }
-            Fact::BaseSampled { scan, variant, frame, on, base } => {
+            Fact::BaseSampled { scan, variant, frame, on, base, apply } => {
+                if !apply {
+                    return Ok(Reply::BaseProbed { on, base });
+                }
                 let (Surface::Rebate, Some(base)) = (on, base) else { return Err(CommandError::NotOnRebate { on }) };
                 let docs = self.docs.get(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;
                 let v = docs.variants.iter().find(|v| v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
                 // Manual, sampled from that frame, for every frame (FR-CONV-03).
                 let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: Some(base), frame: Some(index) }, ..v.look() };
-                Ok(self.change_variant(&scan, &variant, look, tx))
+                Ok(self.change_variant(&scan, &variant, look, false, tx))
             }
             Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
                 if let Some(imp) = self.importing.get_mut(&scan) {
