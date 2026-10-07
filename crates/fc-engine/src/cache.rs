@@ -3,24 +3,28 @@
 //! ```text
 //! proxies/<key>/tile.fcpx     a frame's stage 1–2 output, ~1024 px
 //! proxies/<key>/detail.fcpx   the same, ~2560 px
-//! proxies/<key>/meta.json     what rendering needs from the RAW, and its base sample
+//! proxies/<key>/meta.json     what rendering needs from the RAW
+//! proxies/<key>/detect-<prior>.json  the frame found on it (FR-GEO-01)
 //! thumbs/<scan>/<frame>/<look>.jpg   256 px thumbnails, named by look (FR-LIB-11)
 //! ```
 //!
 //! A proxy's key is a digest of its RAW file (path, size and modification
-//! time) and its flat-field, so a changed file or flat makes new proxies.
+//! time) and its flat-field, so a changed file or flat makes new proxies. A
+//! detection is named by what it knew of the roll (its format, and its
+//! frame size) and by the detection's version.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use fc_core::detect::{self, Detection, Prior};
 use fc_core::LinearFrame;
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::{self, AnalysisError, Flat, FrameMeta, DETAIL_LONG_EDGE};
+use crate::analysis::{self, AnalysisError, Flat, FrameMeta};
 
 /// Bumped when proxies are made differently, so old ones are made again.
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {
@@ -40,8 +44,6 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CacheError + '_ {
 pub struct ProxyMeta {
     version: u32,
     pub frame: FrameMeta,
-    /// The film base sampled from the detail proxy, uncropped (FR-CONV-02).
-    pub base_sample: Option<[f32; 3]>,
 }
 
 /// A frame's proxies, just made or read back: the tile, and the meta.
@@ -87,13 +89,11 @@ impl Cache {
         }
         let (proxy, frame) = analysis::decode(raw, flat.map(|(_, f)| f))?;
         let tile = analysis::tile(&proxy);
-        let mut detail = proxy.downsample(DETAIL_LONG_EDGE);
+        let detail = analysis::detail(&proxy);
         drop(proxy);
-        let base_sample = analysis::base_sample(&detail, &fc_core::Geometry::default());
-        fc_io::proxy::quantize(&mut detail);
         let dir = self.dir(&key);
         std::fs::create_dir_all(&dir).map_err(io(&dir))?;
-        let meta = ProxyMeta { version: VERSION, frame, base_sample };
+        let meta = ProxyMeta { version: VERSION, frame };
         let write = |name: &str, frame: &LinearFrame| {
             let p = dir.join(name);
             fc_io::proxy::write(&p, frame).map_err(io(&p))
@@ -130,6 +130,21 @@ impl Cache {
     pub fn detail(&self, key: &str) -> Result<LinearFrame, CacheError> {
         let p = self.dir(key).join("detail.fcpx");
         fc_io::proxy::read(&p).map_err(io(&p))
+    }
+
+    fn detection_path(&self, key: &str, prior: &Prior) -> PathBuf {
+        self.dir(key).join(format!("detect-{}.json", fc_core::digest::digest(&(detect::VERSION, prior))))
+    }
+
+    /// A frame's detection with this prior, when it was made before.
+    pub fn detection(&self, key: &str, prior: &Prior) -> Option<Detection> {
+        serde_json::from_slice(&std::fs::read(self.detection_path(key, prior)).ok()?).ok()
+    }
+
+    pub fn save_detection(&self, key: &str, prior: &Prior, detection: &Detection) -> Result<(), CacheError> {
+        let p = self.detection_path(key, prior);
+        let json = serde_json::to_vec(detection).expect("serialises");
+        fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))
     }
 
     fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {

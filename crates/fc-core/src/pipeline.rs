@@ -8,17 +8,16 @@
 //! ```text
 //! LinearFrame (stage 1, from fc-raw)
 //!   └─ apply_flat            stage 2
-//!   └─ sample_base           film base, uncropped coordinates
+//!   └─ detect::detect        the frame's corners and film base (uncropped)
 //!   └─ prepare               stages 3–5 → PreparedFrame (cached density)
 //!        └─ stats            FrameStats for auto levels (uncorrected D)
 //!        └─ render_*         stages 6–10
 //! ```
 
-use crate::base::{self, AutoBaseOptions};
 use crate::density::{self, BwSource, DensityImage};
 use crate::flatfield::FlatField;
-use crate::geometry::{self, Geometry, Stage3};
-use crate::image::{Mask, PixelRect, RgbImage};
+use crate::geometry::{self, Stage3};
+use crate::image::{Mask, RgbImage};
 use crate::levels::{levels_from_stats, roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
 use crate::model::FilmType;
 
@@ -99,25 +98,6 @@ impl LinearFrame {
         flat.apply(&mut self.image);
     }
 
-    /// Automatic film-base sample for this frame (uncropped). When the frame
-    /// has corners, only the region outside their bounding box (the rebate)
-    /// is used.
-    pub fn sample_base(&self, geometry: &Geometry, opts: AutoBaseOptions) -> Option<[f32; 3]> {
-        let rebate = geometry.quad().map(|q| {
-            let s = self.scale;
-            let xs = q.map(|p| p[0] * s);
-            let ys = q.map(|p| p[1] * s);
-            let x0 = xs.iter().copied().fold(f32::INFINITY, f32::min).max(0.0) as usize;
-            let y0 = ys.iter().copied().fold(f32::INFINITY, f32::min).max(0.0) as usize;
-            let x1 = xs.iter().copied().fold(0.0, f32::max).ceil() as usize;
-            let y1 = ys.iter().copied().fold(0.0, f32::max).ceil() as usize;
-            base::outside_rect(self.image.width, self.image.height, PixelRect::new(x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)))
-        });
-        let rebate = rebate.filter(|r| r.count() > 256);
-        base::estimate_auto(&self.image, &self.clipped, rebate.as_ref(), opts)
-            .or_else(|| base::estimate_auto(&self.image, &self.clipped, None, opts))
-    }
-
     /// Stages 3–5.
     pub fn prepare(&self, p: &PrepareParams) -> PreparedFrame {
         let (img, excluded) = geometry::apply(&p.stage3, &self.image, &self.clipped, self.scale);
@@ -178,6 +158,7 @@ mod tests {
     use crate::lut::{self, LutParams};
     use crate::print::PrintCurve;
     use crate::render::{self, OutputTransform};
+    use crate::geometry::Geometry;
     use crate::synth::{textured_scene, SyntheticFilm};
 
     const W: usize = 320;
@@ -575,25 +556,5 @@ mod tests {
         assert_eq!(d.clipped.count(), 1);
         assert!(*d.clipped.get(2, 1));
         assert_eq!(f.downsample(100), f);
-    }
-
-    #[test]
-    fn base_sample_prefers_rebate_outside_quad() {
-        let film = SyntheticFilm::c41();
-        let (w, h) = (300, 200);
-        let mut scene = textured_scene(w, h, 9, 0.5, 0.4);
-        // A clear rebate band at the top: unexposed film is base + fog.
-        for y in 0..20 {
-            for x in 0..w {
-                scene[y * w + x] = [0.0; 3];
-            }
-        }
-        let film0 = SyntheticFilm { lo: [0.0; 3], ..film };
-        let lin = LinearFrame::new(film0.expose(&scene, w, h, 1.0, 0.0), None, 1.0);
-        let g = Geometry { corners: Some(Geometry::placed_rect(0.0, 20.0, 300.0, 200.0)), ..Default::default() };
-        let b = lin.sample_base(&g, AutoBaseOptions::default()).unwrap();
-        for c in 0..3 {
-            assert!((b[c] - film.base[c]).abs() < 1e-4, "{b:?}");
-        }
     }
 }

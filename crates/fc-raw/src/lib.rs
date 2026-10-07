@@ -543,7 +543,7 @@ pub fn decode_raw_image(mut raw: RawImage, opts: &DecodeOptions) -> Result<Decod
             };
             drop(pixels);
             // Demosaiced pixels next to a clipped sample are flagged too.
-            let mask = fc_core::base::dilate(&mask, if sensor == Sensor::XTrans { 2 } else { 1 });
+            let mask = mask.dilated(if sensor == Sensor::XTrans { 2 } else { 1 });
             LinearFrame::new(RgbImage::from_vec(rgb.width, rgb.height, rgb.data), Some(mask), 1.0)
         }
     };

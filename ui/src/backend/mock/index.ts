@@ -150,17 +150,18 @@ class MockShell implements Transport {
   }
 
   /**
-   * A new import's analysis: its frames are read one by one, as the engine
-   * reports them, then its film base is found. The seed's frames keep
-   * their own base and levels: an analysis of them changes nothing.
+   * A new import's analysis: its frames are read and found on their captures
+   * one by one, as the engine reports them (the mock's fill their captures:
+   * no corners), then its film base is found. The seed's frames keep their
+   * own base and levels: an analysis of them changes nothing.
    */
   private analyse(e: Extract<Effect, { type: 'analyse' }>) {
     if (e.look.base.rgb) return;
     e.frames.forEach((f, i) =>
-      setTimeout(
-        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } }),
-        READ_MS * (i + 1),
-      ),
+      setTimeout(() => {
+        this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } });
+        this.run({ kind: 'fact', input: { type: 'frameDetected', scan: e.scan, frame: f.frame, corners: null } });
+      }, READ_MS * (i + 1)),
     );
     setTimeout(
       () =>

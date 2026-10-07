@@ -354,10 +354,10 @@ export const chosenFlat = (imp: ImportState, setups: readonly ScanSetup[]) =>
 export function importProgress(imp: ImportState, imports: DataState['imports']) {
   const p = imp.imported ? imports[imp.imported.scan] : undefined;
   return {
-    done: p?.done ?? 0,
+    done: p?.read ?? 0,
     total: p?.total ?? importFrames(imp.listing),
     failed: p?.failed ?? [],
-    finished: !!p && p.done >= p.total,
+    finished: !!p && p.read >= p.total,
   };
 }
 
