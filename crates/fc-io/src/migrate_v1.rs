@@ -1,21 +1,27 @@
-//! Migrating an M0 folder (schema v1) to schema v2 (§9.6).
+//! Migrating an M0 folder (schema v1) to schema v2 (§9.6), and on to the
+//! current version.
 //!
 //! v1 kept one `roll.json` per folder. v2 splits it into `scan.json` (the
 //! scan and a copy of its roll's metadata) and `variants/default.json` (the
 //! corrections). One file becomes several, so this runs on the folder
 //! ([`crate::scan_store::ScanStore::load_scan`]) rather than through a
 //! per-file migration chain. M0's types are kept here, privately, so the
-//! mapping is checked by the compiler.
+//! mapping is checked by the compiler. A frame's geometry and adjustments
+//! are kept as M0 wrote them, the v2 shape, and the variant then goes
+//! through the per-file migrations from v2 like any other.
 
-use fc_core::geometry::Geometry;
 use fc_core::levels::Levels;
 use fc_core::model::stock::find_by_name;
 use fc_core::model::{
-    Adjust, BaseSettings, FilmType, FrameEdit, FrameId, FrameState, IdSource, LevelsSettings, Process, RollId, RollMeta, Scan, ScanFile, ScanFrame,
-    ScanId, Stock, StripState, Variant, VariantId, VariantMeta,
+    BaseSettings, FilmType, FrameId, FrameState, IdSource, LevelsSettings, Process, RollId, RollMeta, Scan, ScanFile, ScanFrame, ScanId, Stock, Variant,
+    VariantFile, VariantId, SCHEMA_VERSION,
 };
 use fc_core::LabCorrection;
 use serde::Deserialize;
+use serde_json::{json, Map, Value};
+
+use crate::scan_store::VARIANT_MIGRATIONS;
+use crate::versioned;
 
 /// The v1 file: `{ "schemaVersion": 1, "roll": {...}, "base": ..., ... }`.
 #[derive(Debug, Deserialize)]
@@ -73,21 +79,24 @@ struct FrameV1 {
     lab: LabCorrection,
     #[serde(default)]
     levels: Option<Levels>,
+    /// As v2 has it: `rotate90`, `flip`, `fineRotate`, `k1` and `quad`.
     #[serde(default)]
-    geometry: Geometry,
+    geometry: Option<Value>,
+    /// v2's `adjust`, which v3 drops.
     #[serde(default)]
-    adjust: Adjust,
+    adjust: Option<Value>,
 }
 
-/// The v2 state of a v1 folder: its `scan.json` and its one variant,
-/// `default`. The roll and scan get new IDs; importing the folder into the
-/// library creates its roll.
+/// The state of a v1 folder: its `scan.json` and its one variant,
+/// `default`, at the current schema version. The roll and scan get new IDs;
+/// importing the folder into the library creates its roll.
 pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Variant) {
     let RollFileV1 { info, base, levels, grid, frames, .. } = v1;
     let scan = Scan {
         id: ScanId::generate(ids),
         scan_date: None,
         scan_setup_id: info.scan_setup_id,
+        setup: None,
         frames: frames.iter().map(|f| ScanFrame { id: f.id.clone(), file: f.file.clone(), index: f.index }).collect(),
     };
     let mut roll = RollMeta::new(RollId::generate(ids), info.name);
@@ -104,16 +113,28 @@ pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Varian
             None,
         ),
     });
-    let variant = Variant {
-        meta: VariantMeta { id: VariantId::first(), name: "default".into(), film_type: info.film_type },
-        base,
-        levels,
-        strip: StripState { active_frame: grid.active_frame },
-        frames: frames
-            .into_iter()
-            .map(|f| (f.id, FrameEdit { state: f.state, lab: f.lab, levels: f.levels, geometry: f.geometry, adjust: f.adjust }))
-            .collect(),
-    };
+    let frames: Map<String, Value> = frames
+        .into_iter()
+        .map(|f| {
+            let mut frame = json!({ "state": f.state, "lab": f.lab, "levels": f.levels });
+            for (key, value) in [("geometry", f.geometry), ("adjust", f.adjust)] {
+                if let Some(v) = value.filter(|v| !v.is_null()) {
+                    frame[key] = v;
+                }
+            }
+            (f.id.to_string(), frame)
+        })
+        .collect();
+    let v2 = json!({
+        "schemaVersion": 2,
+        "variant": { "id": VariantId::first(), "name": "default", "filmType": info.film_type },
+        "base": base,
+        "levels": levels,
+        "strip": { "activeFrame": grid.active_frame },
+        "frames": frames,
+    });
+    let current = versioned::migrate(v2, VARIANT_MIGRATIONS, SCHEMA_VERSION).expect("a split v1 folder is a valid v2 variant");
+    let variant = serde_json::from_value::<VariantFile>(current).expect("the migrations produce the current shape").variant;
     (ScanFile::new(scan, roll), variant)
 }
 
@@ -166,7 +187,7 @@ pub(crate) mod tests {
         let v1: RollFileV1 = serde_json::from_str(V1_EXAMPLE).unwrap();
         let (scan_file, v) = split(v1, &mut CountingIds::default());
         let (scan, roll) = (&scan_file.scan, &scan_file.roll);
-        assert_eq!(scan_file.schema_version, 2);
+        assert_eq!(scan_file.schema_version, SCHEMA_VERSION);
         assert_eq!((scan.id.as_str(), roll.id.as_str()), ("s-000000000001", "r-000000000002"));
         assert_eq!(scan.scan_setup_id.as_deref(), Some("macro100-1to1-panel"));
         assert_eq!(scan.frames.iter().map(|f| (f.id.as_str(), f.file.as_str(), f.index)).collect::<Vec<_>>(), [
@@ -183,10 +204,9 @@ pub(crate) mod tests {
         assert_eq!(v.levels.roll.unwrap().hi, [1.21, 1.38, 1.52]);
         assert_eq!(v.strip.active_frame, 14);
         let f12 = v.frame(&"f012".into()).unwrap();
-        assert_eq!((f12.state, f12.lab), (FrameState::Accepted, LabCorrection { d: 2, c: 0, m: -1, y: 1, k: 0 }));
-        assert_eq!((f12.geometry.rotate90, f12.geometry.flip, f12.geometry.fine_rotate), (1, true, -0.4));
-        assert_eq!(f12.geometry.quad.unwrap()[2], [5886.0, 3930.0]);
-        assert_eq!(f12.adjust.exposure, 0.3);
+        assert_eq!((f12.state, f12.lab), (FrameState::Accepted, LabCorrection { d: 2, c: 0, m: -1, y: 1, k: 0, s: 0 }));
+        assert_eq!((f12.geometry.rotate90, f12.geometry.flip, f12.geometry.straighten), (1, true, -0.4));
+        assert_eq!(f12.geometry.quad().unwrap()[2], [5886.0, 3930.0], "through v2 to v3: placed corners");
         let f13 = v.frame(&"f013".into()).unwrap();
         assert_eq!(f13.state, FrameState::Skipped);
         assert_eq!(f13.levels.unwrap().lo, [0.1; 3], "locked per-frame levels");

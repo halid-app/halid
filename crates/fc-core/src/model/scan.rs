@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::date::Date;
 use super::ids::{FrameId, ScanId};
+use super::setup::ScanSetup;
 
 /// A frame of a scan: one RAW file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,7 +24,7 @@ impl ScanFrame {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Scan {
@@ -31,9 +32,16 @@ pub struct Scan {
     /// From the earliest capture time in the folder, editable (FR-LIB-05).
     #[serde(default)]
     pub scan_date: Option<Date>,
-    /// The scan setup (flat-field) it was shot with (FR-IMP-06).
+    /// The library's scan setup it was shot with (FR-IMP-06).
     #[serde(default)]
     pub scan_setup_id: Option<String>,
+    /// A copy of that setup as it was when the scan was made or last given
+    /// a setup (FR-LENS-02, schema v3): its flat-field, lens and k1 are the
+    /// ones the scan renders with. Editing the library's setup never changes
+    /// it, and the folder still describes itself in another library
+    /// (FR-LIB-12).
+    #[serde(default)]
+    pub setup: Option<ScanSetup>,
     /// In file order.
     pub frames: Vec<ScanFrame>,
 }
@@ -45,7 +53,7 @@ pub type FrameRemap = Vec<(FrameId, Option<FrameId>)>;
 impl Scan {
     /// A scan of `files`, already in frame order (FR-IMP-01).
     pub fn new(id: ScanId, files: &[String]) -> Self {
-        Self { id, scan_date: None, scan_setup_id: None, frames: numbered(files) }
+        Self { id, scan_date: None, scan_setup_id: None, setup: None, frames: numbered(files) }
     }
 
     /// Find a frame by ID (`f012`), number (`12`) or file name.
@@ -120,7 +128,7 @@ mod tests {
         let json = serde_json::to_string(&scan).unwrap();
         assert_eq!(
             json,
-            r#"{"id":"s-a41b77","scanDate":"2026-09-02","scanSetupId":"macro100-1to1-panel","frames":[{"id":"f001","file":"DSC_0012.NEF","index":1}]}"#
+            r#"{"id":"s-a41b77","scanDate":"2026-09-02","scanSetupId":"macro100-1to1-panel","setup":null,"frames":[{"id":"f001","file":"DSC_0012.NEF","index":1}]}"#
         );
     }
 }

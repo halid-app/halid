@@ -1,14 +1,14 @@
 //! Stages 9 and 10: working-space colour and the output transform.
 //!
 //! ```text
-//!  9  RGB = M_cam→2020 · P → neutral/WB → exposure → saturation   (linear Rec.2020)
+//!  9  RGB = sat(M_cam→2020 · P)                (linear Rec.2020)
 //! 10  out = OETF(M_2020→export · RGB)
 //! ```
 //!
 //! Every step of stage 9 is linear, so stages 9–10 fold into one 3×3 matrix
-//! followed by clipping and the export OETF. On B&W only exposure applies,
-//! and the result is written as equal R, G and B (white-preserving export
-//! matrices map grey to grey).
+//! followed by clipping and the export OETF. B&W skips stage 9, and the
+//! result is written as equal R, G and B (white-preserving export matrices
+//! map grey to grey).
 //!
 //! SPEC: §8 allows B&W output "as grayscale or RGB". M0 always writes RGB
 //! with the same colour profiles; single-channel grey output with a grey
@@ -16,7 +16,7 @@
 
 use rayon::prelude::*;
 
-use crate::color::{self, mat_diag, mat_mul, Mat3, OutputSpace};
+use crate::color::{self, mat_mul, Mat3, OutputSpace};
 use crate::density::DensityImage;
 use crate::image::RgbImage;
 use crate::lut::Lut;
@@ -26,17 +26,13 @@ use crate::lut::Lut;
 pub struct ColorParams {
     /// `M_cam→2020`, white-preserving (see [`color::camera_to_rec2020`]).
     pub cam_to_2020: Mat3,
-    /// Neutral / white-balance gains in the working space.
-    pub wb_gains: [f32; 3],
-    /// Exposure in EV (FR-ADJ-01), applied to the positive.
-    pub exposure_ev: f32,
     /// Saturation factor; 1 leaves colours unchanged, 0 is greyscale.
     pub saturation: f32,
 }
 
 impl Default for ColorParams {
     fn default() -> Self {
-        Self { cam_to_2020: color::IDENTITY, wb_gains: [1.0; 3], exposure_ev: 0.0, saturation: 1.0 }
+        Self { cam_to_2020: color::IDENTITY, saturation: 1.0 }
     }
 }
 
@@ -45,8 +41,8 @@ impl Default for ColorParams {
 pub struct OutputTransform {
     pub matrix: [[f32; 3]; 3],
     pub space: OutputSpace,
-    /// B&W: skip stage 9 except exposure.
-    pub mono_gain: Option<f32>,
+    /// B&W: one channel, and no stage 9.
+    pub mono: bool,
 }
 
 impl OutputTransform {
@@ -59,15 +55,13 @@ impl OutputTransform {
                 *v = (1.0 - f) * luma[j] + if i == j { f } else { 0.0 };
             }
         }
-        let exposure = 2f64.powf(params.exposure_ev as f64);
-        let wb = mat_diag(params.wb_gains.map(|g| g as f64 * exposure));
-        let working = mat_mul(&sat, &mat_mul(&wb, &params.cam_to_2020));
+        let working = mat_mul(&sat, &params.cam_to_2020);
         let m = mat_mul(&space.from_rec2020(), &working);
-        Self { matrix: color::mat_to_f32(&m), space, mono_gain: None }
+        Self { matrix: color::mat_to_f32(&m), space, mono: false }
     }
 
-    pub fn mono(exposure_ev: f32, space: OutputSpace) -> Self {
-        Self { matrix: color::mat_to_f32(&color::IDENTITY), space, mono_gain: Some(2f32.powf(exposure_ev)) }
+    pub fn mono(space: OutputSpace) -> Self {
+        Self { matrix: color::mat_to_f32(&color::IDENTITY), space, mono: true }
     }
 
     /// Linear positive → encoded export RGB in [0, 1].
@@ -79,7 +73,7 @@ impl OutputTransform {
 
     #[inline]
     pub fn apply_mono(&self, p: f32) -> f32 {
-        self.space.encode(p * self.mono_gain.unwrap_or(1.0))
+        self.space.encode(p)
     }
 }
 
@@ -263,13 +257,9 @@ mod tests {
     }
 
     #[test]
-    fn exposure_doubles_linear_light() {
-        let a = OutputTransform::color(&ColorParams::default(), OutputSpace::Srgb);
-        let b = OutputTransform::color(&ColorParams { exposure_ev: 1.0, ..Default::default() }, OutputSpace::Srgb);
-        let lin = |xf: &OutputTransform| OutputSpace::Srgb.decode(xf.apply_rgb([0.1, 0.1, 0.1])[1]);
-        assert!((lin(&b) / lin(&a) - 2.0).abs() < 1e-3);
-        let m = OutputTransform::mono(1.0, OutputSpace::Srgb);
-        assert!((OutputSpace::Srgb.decode(m.apply_mono(0.1)) - 0.2).abs() < 1e-5);
+    fn mono_only_encodes() {
+        let m = OutputTransform::mono(OutputSpace::Srgb);
+        assert!((OutputSpace::Srgb.decode(m.apply_mono(0.1)) - 0.1).abs() < 1e-5);
     }
 
     #[test]

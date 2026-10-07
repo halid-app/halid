@@ -35,9 +35,9 @@ describe('assess', () => {
 
 describe('correctionsText', () => {
   it('lists only the non-zero, active corrections', () => {
-    expect(correctionsText('c41', { d: -2, c: 2, m: 0, y: -2, k: 1 })).toBe('D−2 C+2 Y−2 K+1');
-    expect(correctionsText('c41', { d: 0, c: 0, m: 0, y: 0, k: 0 })).toBe('');
-    expect(correctionsText('bw', { d: 1, c: 3, m: 0, y: 0, k: 0 })).toBe('D+1');
+    expect(correctionsText('c41', { d: -2, c: 2, m: 0, y: -2, k: 1, s: 0 })).toBe('D−2 C+2 Y−2 K+1');
+    expect(correctionsText('c41', { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 })).toBe('');
+    expect(correctionsText('bw', { d: 1, c: 3, m: 0, y: 0, k: 0, s: 0 })).toBe('D+1');
   });
 });
 

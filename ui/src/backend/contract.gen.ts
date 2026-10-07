@@ -9,22 +9,6 @@
 export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" };
 
 /**
- * Detail-view adjustments (§9.6 `adjust`, FR-ADJ-01/02/04).
- */
-export type Adjust = { 
-/**
- * EV, applied to the positive (FR-ADJ-01).
- */
-exposure: number, 
-/**
- * SPEC: units for temp/tint/saturation are not specified. M0 treats them
- * as relative sliders in −100..100 (see [`Adjust::wb_gains`] and
- * [`Adjust::saturation_factor`]); the mapping is provisional until the
- * detail view (M2) defines them.
- */
-temp: number, tint: number, saturation: number, look: Look, };
-
-/**
  * A frame to analyse: its file, and what decides its part in the roll's
  * statistics.
  */
@@ -47,6 +31,11 @@ rgb: [number, number, number] | null, };
  * Every event an input produced, applied by the UI as one change.
  */
 export type Batch = { seq: number, events: Array<Event>, };
+
+/**
+ * B&W source channel (FR-CONV-05).
+ */
+export type BwSource = "luminance" | "r" | "g" | "b";
 
 export type CaptureWindow = { first: IsoDateTime, last: IsoDateTime, };
 
@@ -72,6 +61,26 @@ export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "typ
  * Why a command was refused. The UI words the message.
  */
 export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, error: string, } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "shellCommand", command: string, };
+
+/**
+ * Where a frame's corners came from.
+ */
+export type CornerOrigin = "detected" | "unsure" | "placed";
+
+/**
+ * A frame's four corners on its capture.
+ */
+export type Corners = { 
+/**
+ * TL, TR, BR, BL as captured, in full-resolution source pixels.
+ */
+points: [[number, number], [number, number], [number, number], [number, number]], origin: CornerOrigin, };
+
+/**
+ * A crop rectangle, normalised to the straightened frame: `x` and `y` are
+ * its top-left corner, `w` and `h` its size, all in 0–1.
+ */
+export type Crop = { x: number, y: number, w: number, h: number, };
 
 export type Direction = "increase" | "decrease";
 
@@ -144,6 +153,16 @@ stock: string | null, camera: string | null,
 year: number | null, };
 
 /**
+ * The black and white points set by hand (FR-ADJ-03, Edit's Levels tab):
+ * density offsets per channel (R, G, B) added to the frame's Lo and Hi.
+ */
+export type FineTune = { black: [number, number, number], white: [number, number, number], 
+/**
+ * The three channels move together.
+ */
+linked: boolean, };
+
+/**
  * FR-LENS-03 warnings. They never block conversion.
  */
 export type FlatWarning = { "type": "clipped", fraction: number, } | { "type": "underexposed", brightest: number, } | { "type": "cameraMismatch", flat: string, roll: string, } | { "type": "orientationMismatch", flat: [number, number], roll: [number, number], } | { "type": "sizeMismatch", flat: [number, number], roll: [number, number], };
@@ -204,16 +223,15 @@ aspect: number | null, sprockets: boolean, };
  */
 export type FrameEdit = { state: FrameState, lab: LabCorrection, 
 /**
- * `None`: follows the roll levels. `Some`: locked per-frame levels
- * (FR-LVL-03).
- *
- * SPEC: FR-LVL-02 lets per-frame auto levels be chosen "per roll or per
- * frame", but §9.6 only has `null` or stored `lo`/`hi`. Per-roll frame
- * mode is `levels.mode = "frame"`; choosing unlocked per-frame auto
- * levels for a single frame has no representation yet, so only the
- * roll-wide switch and locked per-frame levels are supported.
+ * The frame's levels (FR-LVL-03): `None` is Auto, from the whole roll
+ * or from this frame as the variant's levels mode says (FR-LVL-02);
+ * `Some` is Locked at these.
  */
-levels: Levels | null, geometry: Geometry, adjust: Adjust, };
+levels: Levels | null, 
+/**
+ * Black and white points set by hand, on top of the levels (FR-ADJ-03).
+ */
+fineTune: FineTune, geometry: Geometry, };
 
 /**
  * A frame, unique within its scan: `f` and its 1-based file-order
@@ -248,9 +266,35 @@ rev: number, canUndo: boolean, canRedo: boolean,
 stats: RenderStats | null, };
 
 /**
- * Per-frame geometry, as stored in a variant file (§9.6).
+ * Per-frame geometry, as stored in a variant file (§9.6, schema v3).
  */
 export type Geometry = { 
+/**
+ * Where the frame lies on the capture (FR-GEO-01). `None` until it has
+ * been detected or placed: the whole capture.
+ */
+corners: Corners | null, 
+/**
+ * Rectify the frame from its corners (FR-LENS-04).
+ */
+perspective: Perspective, 
+/**
+ * Degrees, clockwise positive, ±10 (FR-GEO-04). Schema v2 called it
+ * `fineRotate`.
+ *
+ * SPEC: the sign convention is not specified; clockwise-positive matches
+ * `rotate90`.
+ */
+straighten: number, 
+/**
+ * The crop in the straightened frame (FR-GEO-02). `None`: the largest
+ * one at the format's aspect.
+ */
+crop: Crop | null, 
+/**
+ * The crop's orientation. `None`: the format's own.
+ */
+orientation: Orientation | null, 
 /**
  * Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
  *
@@ -264,33 +308,7 @@ rotate90: number,
  * SPEC: the order of flip and 90° rotation is not specified; we flip
  * first, i.e. the flip mirrors the film as scanned.
  */
-flip: boolean, 
-/**
- * Fine rotation in degrees, positive = clockwise (FR-GEO-04, ±10°).
- *
- * SPEC: the sign convention is not specified; clockwise-positive matches
- * `rotate90`.
- */
-fineRotate: number, 
-/**
- * Radial distortion k1 (FR-LENS-05, P1). **Not applied in M0**; a
- * non-zero value produces a warning.
- */
-k1: number, 
-/**
- * Frame quadrilateral in source pixels, TL, TR, BR, BL (FR-GEO-01).
- * `None` means the whole frame.
- *
- * SPEC: §9.6 does not say which coordinate frame `quad` is in. We use
- * full-resolution source pixels (before rotation), which is what frame
- * detection naturally produces. Until perspective correction lands
- * (FR-LENS-04), the crop is an axis-aligned rectangle inside the quad
- * after fine rotation about the quad's centre: x between the inner
- * left/right corners, y between the inner top/bottom corners. That is
- * not the largest possible rectangle; for a rotated full frame it loses
- * about 0.1% of the area at 1° and about 12% at 10°.
- */
-quad: [[number, number], [number, number], [number, number], [number, number]] | null, };
+flip: boolean, };
 
 export type ImportTarget = { "type": "newRoll", meta: RollMeta, } | { "type": "existingRoll", roll: RollId, };
 
@@ -348,7 +366,11 @@ export type LabControl = "d" | "c" | "m" | "y" | "k";
  * Integer step offsets from the auto result. Step 0 means "as
  * auto-corrected".
  */
-export type LabCorrection = { d: number, c: number, m: number, y: number, k: number, };
+export type LabCorrection = { d: number, c: number, m: number, y: number, k: number, 
+/**
+ * Saturation (§5.2, schema v3). Files from before it have none: 0.
+ */
+s: number, };
 
 /**
  * Per-channel black (`lo`) and white (`hi`) points in negative density.
@@ -389,10 +411,9 @@ export type LibraryView = { query: LibraryQuery,
 rolls: Array<RollId>, values: FilterValues, };
 
 /**
- * Look profiles (FR-ADJ-05, P1). M0 ships only Neutral, which is the
- * default print curve; Soft/Punchy need real negatives to define.
+ * A crop's orientation at the format's aspect (FR-GEO-02).
  */
-export type Look = "neutral";
+export type Orientation = "landscape" | "portrait";
 
 export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", "value": CommandError };
 
@@ -400,6 +421,11 @@ export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", 
  * What one input produced.
  */
 export type Output = { response: Response, batch: Batch, effects: Array<Effect>, };
+
+/**
+ * Whether a frame is rectified from its corners (FR-LENS-04).
+ */
+export type Perspective = "auto" | "off";
 
 /**
  * The scan and variant that represent a roll (FR-VER-03).
@@ -534,9 +560,17 @@ export type Scan = { id: ScanId,
  */
 scanDate: IsoDate | null, 
 /**
- * The scan setup (flat-field) it was shot with (FR-IMP-06).
+ * The library's scan setup it was shot with (FR-IMP-06).
  */
 scanSetupId: string | null, 
+/**
+ * A copy of that setup as it was when the scan was made or last given
+ * a setup (FR-LENS-02, schema v3): its flat-field, lens and k1 are the
+ * ones the scan renders with. Editing the library's setup never changes
+ * it, and the folder still describes itself in another library
+ * (FR-LIB-12).
+ */
+setup: ScanSetup | null, 
 /**
  * In file order.
  */
@@ -586,7 +620,11 @@ export type ScanSetup = { id: string, name: string,
 /**
  * Path to the flat-field RAW.
  */
-flatField: string | null, lens: string | null, magnification: number | null, };
+flatField: string | null, lens: string | null, magnification: number | null, 
+/**
+ * The lens's radial distortion (FR-LENS-05). 0 is none.
+ */
+k1: number, };
 
 /**
  * The open scan, whole.
@@ -707,18 +745,23 @@ frames: { [key in FrameId]: FrameEdit }, };
 export type VariantId = string;
 
 /**
- * A variant's settings that apply to every frame: its film type, base and
- * levels. With a frame's own settings, they are everything its render
- * depends on (besides the source files and the preferences).
+ * A variant's settings that apply to every frame: its film type, B&W
+ * source, base and levels. With a frame's own settings, they are
+ * everything its render depends on (besides the source files and the
+ * preferences).
  */
-export type VariantLook = { filmType: FilmType, base: BaseSettings, levels: LevelsSettings, };
+export type VariantLook = { filmType: FilmType, bwSource: BwSource, base: BaseSettings, levels: LevelsSettings, };
 
 export type VariantMeta = { id: VariantId, name: string, 
 /**
  * Set from the stock's process at import, changeable per variant
  * (FR-IMP-05).
  */
-filmType: FilmType, };
+filmType: FilmType, 
+/**
+ * The channel a B&W frame is made from (FR-CONV-05).
+ */
+bwSource: BwSource, };
 
 export type VariantSource = { "type": "duplicate", variant: VariantId, } | { "type": "auto" };
 

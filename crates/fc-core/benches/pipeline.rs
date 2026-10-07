@@ -47,7 +47,7 @@ fn keypress(c: &mut Criterion) {
     let cfg = LabConfig::default();
     let print = PrintCurve::default();
     let xf = OutputTransform::color(&ColorParams { cam_to_2020: cam(), ..Default::default() }, OutputSpace::Srgb);
-    let lab = LabCorrection { d: 2, c: 1, m: -1, y: 0, k: 1 };
+    let lab = LabCorrection { d: 2, c: 1, m: -1, y: 0, k: 1, s: 0 };
     for (name, w, h) in [("tile_1024", 1024, 683), ("detail_2560", 2560, 1707)] {
         let prepared = linear(w, h).prepare(&params(FilmType::C41));
         let levels = frame_levels(&prepared.stats(true), ClipFractions::default()).unwrap();
