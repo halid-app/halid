@@ -318,7 +318,21 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::BaseMode => (None, Kind::Choice { choices: &["auto", "manual"], default: "auto" }, Access::Variant(|l| named(l.base.mode), |l, v, _| assign(&mut l.base.mode, v))),
+        C::BaseMode => (
+            None,
+            Kind::Choice { choices: &["auto", "manual"], default: "auto" },
+            Access::Variant(
+                |l| named(l.base.mode),
+                |l, v, _| {
+                    assign(&mut l.base.mode, v)?;
+                    // Auto is sampled from every frame again.
+                    if l.base.mode == fc_core::model::BaseMode::Auto {
+                        l.base.frame = None;
+                    }
+                    Ok(())
+                },
+            ),
+        ),
         C::LevelsFrom => (None, Kind::Choice { choices: &["roll", "frame"], default: "roll" }, Access::Variant(|l| named(l.levels.mode), |l, v, _| assign(&mut l.levels.mode, v))),
         C::ClipLow => (
             None,
@@ -353,7 +367,20 @@ fn declaration(control: Control) -> Declaration {
         C::FineTuneLinked => (
             Some(PasteGroup::Levels),
             Kind::Toggle { default: true },
-            Access::Frame(|e| ControlValue::Toggle(e.fine_tune.linked), |e, v, _| store(&mut e.fine_tune.linked, toggle(v)?)),
+            Access::Frame(
+                |e| ControlValue::Toggle(e.fine_tune.linked),
+                |e, v, _| {
+                    let linked = toggle(v)?;
+                    // Linking puts each end's channels on their mean.
+                    if linked && !e.fine_tune.linked {
+                        for points in [&mut e.fine_tune.black, &mut e.fine_tune.white] {
+                            let mean = (points.iter().sum::<f32>() / 3.0 * 100.0).round() / 100.0;
+                            *points = [mean; 3];
+                        }
+                    }
+                    store(&mut e.fine_tune.linked, linked)
+                },
+            ),
         ),
         C::Perspective => (None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, Access::Frame(|e| named(e.geometry.perspective), |e, v, _| assign(&mut e.geometry.perspective, v))),
         C::Orientation => (
@@ -531,6 +558,24 @@ fn sign(direction: Direction) -> f32 {
 }
 
 // ---- reading and changing settings ----------------------------------------
+
+/// Every control's value in a scope, as the UI shows them.
+pub type Values = std::collections::BTreeMap<Control, ControlValue>;
+
+/// A frame's settings, by control.
+pub fn frame_values(edit: &FrameEdit) -> Values {
+    Control::ALL.into_iter().filter_map(|c| Some((c, frame_value(c, edit)?))).collect()
+}
+
+/// A variant's own settings, by control.
+pub fn variant_values(look: &VariantLook) -> Values {
+    Control::ALL.into_iter().filter_map(|c| Some((c, variant_value(c, look)?))).collect()
+}
+
+/// The preferences, by control.
+pub fn preference_values(prefs: &Preferences) -> Values {
+    Control::ALL.into_iter().filter_map(|c| Some((c, preference_value(c, prefs)?))).collect()
+}
 
 /// A frame's setting.
 pub fn frame_value(control: Control, edit: &FrameEdit) -> Option<ControlValue> {
@@ -768,6 +813,20 @@ mod tests {
         let unlinked = FrameEdit { fine_tune: fc_core::model::FineTune { linked: false, ..Default::default() }, ..e };
         assert_eq!(set(&unlinked, FilmType::C41).fine_tune.black, [0.0, 0.05, 0.0]);
         assert_eq!(set(&unlinked, FilmType::Bw).fine_tune.black, [0.05; 3]);
+    }
+
+    #[test]
+    fn linking_puts_the_channels_on_their_mean() {
+        let separate = FrameEdit { fine_tune: fc_core::model::FineTune { black: [0.1, 0.0, -0.04], white: [0.0, 0.3, 0.0], linked: false }, ..Default::default() };
+        let linked = apply_frame(Control::FineTuneLinked, &Op::Set { value: ControlValue::Toggle(true) }, &separate, &ctx()).unwrap();
+        assert_eq!((linked.fine_tune.black, linked.fine_tune.white), ([0.02; 3], [0.1; 3]));
+    }
+
+    #[test]
+    fn base_auto_forgets_the_sampled_frame() {
+        let manual = VariantLook { base: fc_core::model::BaseSettings { mode: fc_core::model::BaseMode::Manual, rgb: Some([0.5; 3]), frame: Some(7) }, ..Default::default() };
+        let auto = apply_variant(Control::BaseMode, &Op::Reset, &manual).unwrap();
+        assert_eq!((auto.base.mode, auto.base.frame), (fc_core::model::BaseMode::Auto, None));
     }
 
     #[test]

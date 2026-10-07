@@ -1,0 +1,49 @@
+// A panel of controls as data: Edit's sidebar tabs and the Preferences
+// sheet are lists of rows, rendered by one component (DetailControls) and
+// driven by one set of keys (commands/controls.ts).
+import type { ControlModel } from './model';
+
+/** How a note's text reads: the accent for a value set by hand. */
+export type NoteTone = 'accent' | 'fg' | 'soft' | 'secondary';
+
+export interface RowButton {
+  id: string;
+  label: string;
+  /** Its key, after the label. */
+  keys?: string;
+  run(): void;
+}
+
+export type Row =
+  /** A heading: "2 · CLIPPING · APPLIES TO ALL 36 FRAMES"; `all` for what changes every frame. */
+  | { type: 'group'; key: string; text: string; all: boolean }
+  | { type: 'control'; key: string; control: ControlModel }
+  /** A readout or an explanation; `wrap` for sentences. */
+  | { type: 'note'; key: string; label: string; text: string; tone: NoteTone; wrap?: boolean }
+  | { type: 'buttons'; key: string; buttons: RowButton[] };
+
+export const group = (text: string, all = false): Row => ({ type: 'group', key: `g:${text}`, text, all });
+
+export const controlRow = (control: ControlModel): Row => ({ type: 'control', key: control.id, control });
+
+export const note = (key: string, label: string, text: string, tone: NoteTone = 'fg', wrap = false): Row => ({
+  type: 'note',
+  key,
+  label,
+  text,
+  tone,
+  wrap,
+});
+
+/** The controls among rows. */
+export const controlsIn = (rows: readonly Row[]): ControlModel[] =>
+  rows.flatMap((r) => (r.type === 'control' ? [r.control] : []));
+
+/** The controls a tab's list of changes names: those with a short name, off their default. */
+export const changedIn = (rows: readonly Row[]) => controlsIn(rows).filter((c) => c.short !== undefined && c.changed);
+
+/** `TabDiff`: "LV Locked  BK +0.03"; empty when nothing has changed. */
+export const diffText = (rows: readonly Row[]) =>
+  changedIn(rows)
+    .map((c) => (c.short ? `${c.short} ${c.text}` : c.text))
+    .join('  ');

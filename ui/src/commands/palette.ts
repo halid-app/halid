@@ -39,7 +39,7 @@ const CONTEXT: Record<Screen, string[]> = {
   roll: ['This roll', 'Go', 'Roll', 'Edit'],
   import: ['Go', 'Roll'],
   scan: ['View', 'This roll', 'Go', 'Edit', 'Roll'],
-  detail: ['View', 'This roll', 'Go', 'Edit', 'Roll'],
+  detail: ['Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
 };
 
 const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
@@ -90,6 +90,15 @@ export function paletteItems({ rolls, roll: r, offline, values, screen, prefs }:
     item('View', 'Review roll', 'review.open', undefined, 'view.toggleEdit'),
     item('View', 'Edit frame', 'edit.open', undefined, 'view.toggleEdit'),
     item('View', 'Shortcut sheet', 'shortcuts.toggle'),
+    ...(screen === 'detail'
+      ? [
+          item('Frame', 'Pick neutral…', 'edit.pickNeutral'),
+          item('Frame', 'Sample the film base…', 'edit.sampleBase'),
+          item('Frame', 'Reset colour', 'edit.resetColour'),
+          item('Frame', 'Hide or show the sidebar', 'edit.toggleSidebar'),
+        ]
+      : []),
+    item('Preferences', 'Preferences…', 'prefs.open'),
     // Only found by searching: no page lists them on its own.
     item('Preferences', 'Use the Letters keys', 'prefs.setKeys', { keys: 'letters' }),
     item('Preferences', 'Use the Numpad keys', 'prefs.setKeys', { keys: 'numpad' }),

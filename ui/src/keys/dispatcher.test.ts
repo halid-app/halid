@@ -237,10 +237,12 @@ describe('Edit', () => {
     expect(s().toastMsg).toBe('S is inactive on B&W rolls');
   });
 
-  it('1–9 switch the Edit tabs', async () => {
+  it('1–5 switch the Edit tabs', async () => {
     await openCineStill('detail');
+    await press('Digit3');
+    expect(s().detailTab).toBe('Levels');
     await press('Digit5');
-    expect(s().detailTab).toBe('Tone');
+    expect(s().detailTab).toBe('Export');
   });
 
   it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
@@ -274,7 +276,7 @@ describe('Edit', () => {
 });
 
 describe('the Numpad preset (§7.3)', () => {
-  const numpad = () => s().setPreferences((p) => ({ ...p, keys: 'numpad' }));
+  const numpad = () => s().setPreference('keyPreset', { type: 'set', value: 'numpad' });
 
   it('corrects on the keypad, and Num Enter accepts', async () => {
     await numpad();
@@ -334,7 +336,7 @@ describe('sign conventions (FR-LAB-05)', () => {
   it('turned round, +D lightens: the step is stored in print density and read the user’s way', async () => {
     await openCineStill('detail');
     expect(frame().steps.d).toBe(2);
-    await s().setPreferences((p) => ({ ...p, steps: { ...p.steps, invertDensity: true } }));
+    await s().setPreference('invertDensity', { type: 'set', value: true });
     expect(frame()).toMatchObject({ edit: { lab: { d: 2 } }, steps: { d: -2 } });
     await press('KeyW'); // +D
     expect(frame()).toMatchObject({ edit: { lab: { d: 1 } }, steps: { d: -1 } });

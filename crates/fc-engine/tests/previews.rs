@@ -227,16 +227,21 @@ fn locked_levels_survive_another_analysis_and_the_fine_tune_goes_on_top() {
         job.edit.levels = levels;
         job.edit.fine_tune.black = [black; 3];
         lab.previews.render("s-1".into(), "default".into(), source(&lab), look(base, roll), LabConfig::default(), vec![job]);
-        rendered(&lab, rev).levels
+        let stats = rendered(&lab, rev);
+        (stats.levels, stats.points)
     };
-    assert_eq!(render(1, roll, Some(locked), 0.0), Some(locked));
+    assert_eq!(render(1, roll, Some(locked), 0.0).0, Some(locked));
     // Skipping a frame moves the roll's levels, not the locked ones.
     let (_, without) = analyse(&lab, &[false, false, true]);
     assert_ne!(without, roll);
-    assert_eq!(render(2, without, Some(locked), 0.0), Some(locked));
-    assert_eq!(render(3, without, None, 0.0), without, "auto: the roll's");
-    // The levels in use come without the fine-tune: what a lock takes.
-    assert_eq!(render(4, without, None, 0.1), without);
+    assert_eq!(render(2, without, Some(locked), 0.0).0, Some(locked));
+    assert_eq!(render(3, without, None, 0.0).0, without, "auto: the roll's");
+    // The levels in use come without the fine-tune: what a lock takes. The
+    // points drawn have it on top.
+    let (in_use, points) = render(4, without, None, 0.1);
+    assert_eq!(in_use, without);
+    let (in_use, points) = (in_use.expect("levels"), points.expect("points"));
+    assert!(points.lo.iter().zip(in_use.lo).all(|(p, l)| (p - l - 0.1).abs() < 1e-6) && points.hi == in_use.hi, "{points:?}");
 }
 
 #[test]

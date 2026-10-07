@@ -654,7 +654,7 @@ film-converter/
   - `open_scan(scan_id, variant_id)` and `close_scan()`
   - `apply_action(frame_id, action)`, where an action is:
     - a Lab step, accept, skip, copy previous, reset, accept strip or apply to remaining (§5.3);
-    - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted;
+    - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted. A drag sends its steps after the first with `drag`: they amend the change the drag began with, so a whole drag is one step to undo;
     - `reset_corrections`: `Ctrl+⌫`, every correction off but the geometry (the Lab steps, the levels back to auto, the fine-tune gone);
     - `set_crop(crop)` in the frame view, kept at the format's aspect inside the picture; `reset_crop`; and `place_corners(corners)` in the capture view, which makes the frame's largest crop the crop again.
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
@@ -709,7 +709,7 @@ film-converter/
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
 - **A correction keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on that frame only: at tile size first, then at detail size for Edit. Targets: under 50 ms for the tile (NFR-PERF-01), under 100 ms for the detail (NFR-PERF-02).
 - **Coalescing:** each frame has a render revision number. A frame has at most one render waiting; a newer revision replaces it, so holding a key never builds a backlog. An analysis goes ahead of the renders.
-- **Statistics:** each tile render reports, from every second pixel of its encoded output: a histogram per channel in 64 bins, the share of pixels clipped at black and at white (a channel at 0 or 1), and the mean luminance relative to middle grey, in EV. They drive the clipping warnings and the histogram. It also reports the levels in use (without the fine-tune), which locking a frame's levels takes.
+- **Statistics:** each tile render reports, from every second pixel of its encoded output: a histogram per channel in 64 bins, the share of pixels clipped at black and at white (a channel at 0 or 1), and the mean luminance relative to middle grey, in EV. They drive the clipping warnings and the histogram. It also reports the levels in use (without the fine-tune), which locking a frame's levels takes; the points it drew (with the fine-tune), which Edit's levels view marks; and a histogram of the frame's uncorrected density, 0 to 2.2 D, for that view to mark them on.
 - **Samplers** (§9.3), on the frame's own pixels:
   - Pick neutral takes the region of the final view at detail size, as stage 5's density (before the Lab steps) through the frame's levels: each channel's mean `N`, and its levels span.
   - The base eyedropper takes the region of the capture on the detail proxy (stage 2), and says what it lies on from frame detection's classes: the holder, light (a sprocket hole), or film, which is the picture inside the frame's corners and the rebate outside them. Its base is the region's most common film density, as a rebate's is.
@@ -979,15 +979,16 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 ### 10.2 Detail view (Edit, `Z`)
 
 ```
++--------------------------------------------------------------------------------------------+
+| < Portra 400 · Aug 2026 | Scan 2 · neutral | C-41 | Levels: Roll        14/36 accepted     |
 +------------------------------------------------------------------+-------------------------+
-| < Portra 400 · Aug 2026 | Scan 2 · neutral | frame 14  14/36 acc. | Lab Base Levels Frame Export |
-+------------------------------------------------------------------+-------------------------+
-|                                                                  | TONE       COLOUR       |
+|                                                                  | histogram  R  G  B      |
+|                                                                  |  .:|||::.  .:||:.  .:|. |
+|              frame 14, as large as the window allows             | Lab Base Levels Frame Ex|
+|              (fit / 100% / zoom, before/after)                   | TONE       COLOUR       |
 |                                                                  |  D  K  S    C  M  Y     |
-|              frame 14, as large as the window allows             |  0  0 +2   +1  0  0     |
-|              (fit / 100% / zoom, before/after)                   | histogram               |
-|                                                                  |  .:|||::.               |
-|                                                                  | (the tab's controls)    |
+|                                                                  |  0  0 +2   +1  0  0     |
+|                                                                  | (or the tab's controls) |
 |                                                                  +-------------------------+
 |                                                                  | Frame 14 · CORRECTED    |
 |                                                                  | EV −0.3  roll navigator |
@@ -998,6 +999,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 ```
 
 - **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
+- **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"); the tab's controls; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
   - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).

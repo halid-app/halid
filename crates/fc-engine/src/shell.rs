@@ -84,23 +84,23 @@ impl Shell {
                 self.run(Input::Fact(Fact::Import(Box::new(import))))
             }
             // The samplers read the frame's pixels, then the core decides (§9.3).
-            Command::PickNeutral { frame, region } => {
+            Command::PickNeutral { frame, region, apply } => {
                 let job = match self.core.sample_job(&frame) {
                     Ok(job) => job,
                     Err(e) => return self.refuse(e),
                 };
                 match self.previews.sample_neutral(&job, region) {
-                    Ok((n, span)) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, span })),
+                    Ok((n, span)) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, span, apply })),
                     Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }
-            Command::SampleBase { frame, region } => {
+            Command::SampleBase { frame, region, apply } => {
                 let job = match self.core.sample_job(&frame) {
                     Ok(job) => job,
                     Err(e) => return self.refuse(e),
                 };
                 match self.previews.sample_base(&job, region) {
-                    Ok((on, base)) => self.run(Input::Fact(Fact::BaseSampled { scan: job.scan, variant: job.variant, frame, on, base })),
+                    Ok((on, base)) => self.run(Input::Fact(Fact::BaseSampled { scan: job.scan, variant: job.variant, frame, on, base, apply })),
                     Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }

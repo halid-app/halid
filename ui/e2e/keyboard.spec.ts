@@ -29,7 +29,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
 
   // Edit the active frame: +D twice, −M once (by physical key position).
   await page.keyboard.press('z');
-  await expect(page.locator('[data-component="EditDeck"]')).toBeVisible();
+  await expect(page.locator('[data-component="EditSidebar"]')).toBeVisible();
   await page.keyboard.press('KeyW');
   await page.keyboard.press('KeyW');
   await page.keyboard.press('KeyK');
@@ -39,7 +39,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   // Accept stays on the frame; → moves on. Accept every remaining frame.
   await page.keyboard.press('Enter');
   await expect(header(page)).toContainText('15/36 accepted');
-  await expect(page.locator('[data-component="EditDeck"]')).toContainText('FRAME16');
+  await expect(page.locator('[data-component="SidebarFrame"]')).toContainText('FRAME16');
   for (let i = 0; i < 20; i++) {
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('Enter');

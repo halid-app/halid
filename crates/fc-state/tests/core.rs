@@ -201,7 +201,7 @@ fn a_strip_accept_undoes_as_one() {
 }
 
 fn control(control: Control, op: Op) -> Action {
-    Action::Control { control, op }
+    Action::Control { control, op, drag: false }
 }
 
 fn nudge(up: bool) -> Op {
@@ -871,6 +871,26 @@ fn a_variants_setting_renders_every_frame_and_keeps_their_states() {
 }
 
 #[test]
+fn a_drag_is_one_step_to_undo() {
+    let mut core = opened(2);
+    let set = |x: f32| Op::Set { value: ControlValue::Number(x) };
+    let drag = |control: Control, op: Op| Action::Control { control, op, drag: true };
+    // A frame's black point dragged: its first step, then the rest.
+    ok(act(&mut core, 1, control(Control::BlackR, set(0.02))));
+    for x in [0.04, 0.06, 0.08] {
+        ok(act(&mut core, 1, drag(Control::BlackR, set(x))));
+    }
+    assert!((frames(&mut core)[0].fine_tune.black[0] - 0.08).abs() < 1e-6);
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].fine_tune.black, [0.0; 3], "the whole drag undone");
+    // The variant's clip point dragged.
+    ok(act(&mut core, 1, control(Control::ClipLow, set(0.5))));
+    ok(act(&mut core, 2, drag(Control::ClipLow, set(1.0))));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert!((variant_view(&mut core).levels.clip_low - 0.001).abs() < 1e-7);
+}
+
+#[test]
 fn preferences_are_set_whole_and_clamped() {
     let mut core = opened(1);
     let out = act(&mut core, 1, control(Control::StepDensity, nudge(true)));
@@ -878,7 +898,7 @@ fn preferences_are_set_whole_and_clamped() {
     let mut p = Preferences::default();
     p.lab.step_density = 9.0;
     let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
-    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences } = e { Some(*preferences) } else { None }).unwrap();
+    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences, .. } = e { Some(*preferences) } else { None }).unwrap();
     assert_eq!(saved.lab.step_density, 0.2);
 }
 
@@ -893,6 +913,22 @@ fn levels_lock_at_the_last_render() {
     ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats, capture: [6000, 4000] })));
     ok(act(&mut core, 1, lock));
     assert_eq!(frames(&mut core)[0].levels, Some(levels));
+}
+
+#[test]
+fn colour_and_the_fine_tune_reset_on_their_own() {
+    let mut core = opened(1);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(act(&mut core, 1, step(LabControl::C, true)));
+    ok(act(&mut core, 1, step(LabControl::Y, false)));
+    ok(act(&mut core, 1, control(Control::WhiteG, Op::Set { value: ControlValue::Number(0.2) })));
+    ok(act(&mut core, 1, Action::ResetColour));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.lab.d, f.lab.c, f.lab.y), (1, 0, 0), "D stays");
+    ok(act(&mut core, 1, Action::ResetFineTune));
+    assert!(frames(&mut core)[0].fine_tune.is_zero());
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].fine_tune.white, [0.2; 3], "one undo brings the points back");
 }
 
 #[test]
@@ -947,7 +983,7 @@ fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
     let mut core = opened(1);
     // Red reads 0.1 above the others, with even spans: −C to bring it down.
     let sampled = |core: &mut Core| {
-        core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], span: [1.0; 3] }))
+        core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], span: [1.0; 3], apply: true }))
     };
     ok(sampled(&mut core));
     let lab = frames(&mut core)[0].lab;
@@ -963,7 +999,7 @@ fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
 fn the_base_eyedropper_takes_the_rebate_only() {
     let mut core = opened(3);
     let sampled = |core: &mut Core, on| {
-        core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(2), on, base: Some([0.8, 0.45, 0.25]) }))
+        core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(2), on, base: Some([0.8, 0.45, 0.25]), apply: true }))
     };
     assert_eq!(err(&sampled(&mut core, Surface::Image)), &CommandError::NotOnRebate { on: Surface::Image });
     let out = ok(sampled(&mut core, Surface::Rebate));
@@ -974,10 +1010,36 @@ fn the_base_eyedropper_takes_the_rebate_only() {
     assert_eq!(variant_view(&mut core).base.mode, BaseMode::Auto);
 }
 
+#[test]
+fn the_views_carry_each_controls_value() {
+    let mut core = opened(1);
+    let out = ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
+    assert_eq!(changed_frames(&out)[0].controls.get(&Control::Flip), Some(&ControlValue::Toggle(true)));
+    assert_eq!(variant_view(&mut core).controls.get(&Control::LevelsFrom), Some(&ControlValue::Choice("roll".into())));
+    // A preference, changed by its control.
+    let out = ok(command(&mut core, Command::SetPreference { control: Control::CoarseMultiplier, op: nudge(true) }));
+    let controls = out.batch.events.iter().find_map(|e| if let Event::Preferences { controls, .. } = e { Some(controls.clone()) } else { None }).unwrap();
+    assert_eq!(controls.get(&Control::CoarseMultiplier), Some(&ControlValue::Choice("8".into())));
+    assert_eq!(err(&command(&mut core, Command::SetPreference { control: Control::Flip, op: Op::Reset })), &CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame });
+}
+
+#[test]
+fn the_samplers_can_look_without_changing_anything() {
+    let mut core = opened(1);
+    let before = frames(&mut core);
+    let out = ok(core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], span: [1.0; 3], apply: false })));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::NeutralPicked { steps: LabCorrection { c: 3, m: -1, y: -1, ..Default::default() } }));
+    let out = ok(core.handle(Input::Fact(Fact::BaseSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), on: Surface::Image, base: Some([0.5; 3]), apply: false })));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::BaseProbed { on: Surface::Image, base: Some([0.5; 3]) }), "not used: no refusal");
+    assert!(out.effects.is_empty());
+    assert_eq!(frames(&mut core), before);
+    assert_eq!(variant_view(&mut core).base.mode, BaseMode::Auto);
+}
+
 // ---- renders ----------------------------------------------------------------------------------
 
 fn stats(ev: f32) -> RenderStats {
-    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None }
+    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None, points: None, density: Vec::new() }
 }
 
 #[test]
@@ -1071,7 +1133,7 @@ fn preferences_are_saved_and_sent_with_the_snapshot() {
     assert!(writes(&out).contains(&DocRef::Preferences));
     assert!(renders(&out).is_empty(), "a key preset changes no render");
     let snap = command(&mut core, Command::Snapshot);
-    assert!(snap.batch.events.iter().any(|e| matches!(e, Event::Preferences { preferences } if preferences.keys == KeyPreset::Numpad)));
+    assert!(snap.batch.events.iter().any(|e| matches!(e, Event::Preferences { preferences, .. } if preferences.keys == KeyPreset::Numpad)));
     // The same again: nothing to save.
     assert!(set_prefs(&mut core, |p| p.keys = KeyPreset::Numpad).effects.is_empty());
 }

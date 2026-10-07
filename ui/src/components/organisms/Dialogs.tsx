@@ -19,7 +19,6 @@ export function ExportDialog() {
   const scans = useScans(roll);
   const screen = useApp((s) => s.screen);
   const view = useApp((s) => s.view);
-  const ctl = useApp((s) => s.ctl);
   // Re-read the target whenever the open scan's frames change.
   useData((d) => d.frames);
   const close = () => runCommand('dialog.close');
@@ -40,7 +39,7 @@ export function ExportDialog() {
       <div className="flex flex-col gap-1.5 px-6 pt-[22px]">
         <span className="text-[16px] font-semibold">Export {roll?.name}</span>
         <span className="font-mono text-small text-fg-tertiary">
-          {scan?.name} · {variant?.name} · {ctl.fmt ?? 'TIFF 16-bit'} · {ctl.spc ?? 'Adobe RGB'}
+          {scan?.name} · {variant?.name} · TIFF 16-bit · Adobe RGB
         </span>
       </div>
       <div className="flex flex-col gap-3 px-6 py-[18px]">

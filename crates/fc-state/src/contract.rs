@@ -23,7 +23,7 @@ use fc_core::geometry::{Corners, Crop, FrameLayout, ScanOptics};
 use fc_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
-use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope};
+use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
 use crate::query::{LibraryQuery, LibraryView};
 
 #[cfg(feature = "ts")]
@@ -59,6 +59,9 @@ pub enum Command {
     /// The user's preferences, all of them (FR-DATA-06): step sizes, the
     /// step convention and the key preset.
     SetPreferences { preferences: Preferences },
+    /// One preference changed with its control (the Preferences sheet): set,
+    /// nudged or reset, as its declaration allows.
+    SetPreference { control: Control, op: Op },
     /// List a folder before importing it. Handled by the shell (file I/O).
     ScanFolder { path: PathBuf },
     /// Look for an offline scan's folder again, at its last known path
@@ -104,12 +107,14 @@ pub enum Command {
     },
     /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
     /// final view. Handled by the shell, which samples it and reports
-    /// [`Fact::NeutralSampled`]; the reply is the core's to that.
-    PickNeutral { frame: FrameId, region: Crop },
+    /// [`Fact::NeutralSampled`]; the reply is the core's to that. Without
+    /// `apply`, nothing changes: the reply says what the steps would be.
+    PickNeutral { frame: FrameId, region: Crop, apply: bool },
     /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
     /// normalised. Handled by the shell, which samples it and reports
-    /// [`Fact::BaseSampled`]; the reply is the core's to that.
-    SampleBase { frame: FrameId, region: Crop },
+    /// [`Fact::BaseSampled`]; the reply is the core's to that. Without
+    /// `apply`, nothing changes: the reply says what the region lies on.
+    SampleBase { frame: FrameId, region: Crop, apply: bool },
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
@@ -162,10 +167,10 @@ pub enum Fact {
     /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
     /// channel with the frame's levels and no Lab steps, and each channel's
     /// levels span (`hi − lo`).
-    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], span: [f32; 3] },
+    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], span: [f32; 3], apply: bool },
     /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
     /// on, and its base when there is film.
-    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]> },
+    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -186,6 +191,14 @@ pub struct RenderStats {
     /// The levels the render used (stage 7), which locking a frame's
     /// levels takes (FR-LVL-03). None for the negative view.
     pub levels: Option<Levels>,
+    /// Where the render put black and white: the levels in use with the
+    /// fine-tune on top, which Edit's levels view marks. None for the
+    /// negative view.
+    pub points: Option<Levels>,
+    /// A histogram per channel of the frame's uncorrected density, 0 to
+    /// 2.2 D in equal bins: what Edit's levels view draws its points on.
+    /// Empty for the negative view.
+    pub density: Vec<Vec<f32>>,
 }
 
 /// One input to the core: a command, or a fact from the shell.
@@ -224,10 +237,22 @@ pub enum Action {
     /// A setting changed with its control (the registry, [`crate::controls`]):
     /// set, nudged or reset. A variant's setting changes the variant, every
     /// frame's; a preference is `set_preferences`'.
-    Control { control: Control, op: Op },
+    Control {
+        control: Control,
+        op: Op,
+        /// A step of a drag after its first: it amends the change the drag
+        /// began with, so a whole drag is one step to undo.
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        drag: bool,
+    },
     /// `Ctrl+⌫`: every correction off but the geometry: the Lab steps, the
     /// levels back to auto, the fine-tune gone.
     ResetCorrections,
+    /// C, M and Y back to 0 ("Reset colour").
+    ResetColour,
+    /// The black and white points by hand back to 0 (fine-tune off).
+    ResetFineTune,
     /// The crop, normalised in the frame view (`view=frame`, §9.4), kept at
     /// the format's aspect inside the picture (FR-GEO-02).
     SetCrop { crop: Crop },
@@ -390,6 +415,12 @@ pub enum Reply {
     /// What is wrong with a flat-field frame, if anything (FR-LENS-03).
     FlatChecked { warnings: Vec<FlatWarning> },
     Imported { roll: RollId, scan: ScanId },
+    /// Pick neutral, not applied: the steps it would set, as the user reads
+    /// them (FR-LAB-05).
+    NeutralPicked { steps: LabCorrection },
+    /// The base eyedropper, not applied: what the region lies on, and its
+    /// base when there is film. Only the rebate can be used.
+    BaseProbed { on: Surface, base: Option<[f32; 3]> },
     VariantCreated { variant: VariantId },
     /// A library undo or redo restored or deleted this variant again.
     VariantRestored { scan: ScanId, variant: VariantId },
@@ -523,7 +554,7 @@ pub enum Event {
     /// The scan setups, the last used first (FR-IMP-06).
     Setups { setups: Vec<ScanSetup> },
     /// The user's preferences: at start-up, and whenever they change.
-    Preferences { preferences: Preferences },
+    Preferences { preferences: Preferences, controls: Values },
     /// An import's progress (FR-IMP-04), by stage: of its `total` frames,
     /// how many were read, found on their captures (`check` has those
     /// detection was unsure of, FR-GEO-01) and rendered. The files that
@@ -576,11 +607,13 @@ pub struct VariantView {
     pub base: BaseSettings,
     pub levels: LevelsSettings,
     pub strip: StripState,
+    /// Its own settings as the registry reads them, by control.
+    pub controls: Values,
 }
 
 impl VariantView {
     pub fn of(scan: &ScanId, v: &Variant) -> Self {
-        Self { scan: scan.clone(), meta: v.meta.clone(), base: v.base, levels: v.levels, strip: v.strip }
+        Self { scan: scan.clone(), meta: v.meta.clone(), base: v.base, levels: v.levels, strip: v.strip, controls: crate::controls::variant_values(&v.look()) }
     }
 }
 
@@ -609,6 +642,8 @@ pub struct FrameView {
     /// Where its overlays sit in the views the UI shows (crop mode, the
     /// corners), once a render has said how big its capture is.
     pub layout: Option<FrameLayout>,
+    /// Its settings as the registry reads them, by control.
+    pub controls: Values,
 }
 
 /// A film format and what follows from it (FR-LIB-04, §5.1).

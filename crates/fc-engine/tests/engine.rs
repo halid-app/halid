@@ -179,7 +179,7 @@ fn preferences_come_back_after_quitting() {
     assert!(lab.dirs().config.join("preferences.json").is_file());
     let app = lab.start();
     app.ok(Command::Snapshot);
-    assert_eq!(app.last(|e| if let Event::Preferences { preferences } = e { Some(*preferences) } else { None }), Some(prefs));
+    assert_eq!(app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(*preferences) } else { None }), Some(prefs));
 }
 
 #[test]
