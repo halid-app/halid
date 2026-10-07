@@ -101,6 +101,13 @@ interface RollSpec extends Omit<RollMeta, 'stock'> {
 
 const keys = (photo: string, pixels = photo): PixelKeys => ({ photo, pixels });
 
+/**
+ * Frames the mock's detection is unsure of, by their pixels: CineStill 22,
+ * the dark night frame the handoff checks, and frame 22 of the sample
+ * folder to import.
+ */
+export const UNSURE: Readonly<Record<string, readonly number[]>> = { cs: [22], ek: [22] };
+
 const ROLLS: RollSpec[] = [
   {
     id: 'cs',

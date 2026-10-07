@@ -10,14 +10,12 @@ import type {
   Action,
   Command,
   Control,
-  Crop,
   Filters,
   FolderListing,
   Format,
   FrameState,
   ImportTarget,
   LabControl,
-  LabCorrection,
   LibraryQuery,
   Op,
   Pick as VariantRef,
@@ -31,16 +29,13 @@ import type {
   ShotDates,
   Sort,
   Stock,
-  Surface,
 } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
 import { exportCount } from '../domain/exportSummary';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import { driveOf, isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
-import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge } from '../domain/region';
 import { nextOpen } from '../domain/states';
-import { colourText } from '../domain/steps';
 import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
 import type { DetailTab, LibView, ReviewMode, Screen, Surround } from '../domain/types';
 import { keyLabel } from '../keys/describe';
@@ -48,6 +43,7 @@ import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
 import { blurActive, focusById, IDS } from './dom';
 import { errorText, OFFLINE, type Messages } from './messages';
+import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
 
 export type Overlay = 'keys' | 'export' | 'remove' | 'delVar' | 'prefs' | null;
@@ -111,27 +107,6 @@ export interface ImportState {
   imported: { roll: RollId; scan: ScanId } | null;
 }
 
-/** What a sampler's rectangle lies on, or would set: the backend's dry run of it. */
-export type Probe =
-  { kind: 'base'; on: Surface; base: [number, number, number] | null } | { kind: 'neutral'; steps: LabCorrection };
-
-/**
- * A sampler open in Edit (SPEC §10.2): the base eyedropper on the whole
- * capture, or Pick neutral on the photo. While one is open, ↵ applies it,
- * Esc cancels it, and the correction keys are off.
- */
-export interface Sampling {
-  kind: 'base' | 'neutral';
-  /** The rectangle, normalised in the view the sampler shows: the capture, or the frame as it renders. */
-  region: Crop;
-  /** The base eyedropper's view: the negative, or converted (`N`). */
-  negative: boolean;
-  /** The base eyedropper's zoom, 1–8×. */
-  zoom: number;
-  /** The latest dry run of `region`. */
-  probe: Probe | null;
-}
-
 export interface AppState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
@@ -160,7 +135,8 @@ export interface AppState {
   clipping: boolean;
   /** The Levels tab's fine-tune shown before any point has moved. */
   fineTune: boolean;
-  sampling: Sampling | null;
+  /** A mode open in Edit: a sampler, crop mode or the frame's corners. */
+  mode: EditMode | null;
 
   /** The roll page's selected scan and variant. */
   rowSel: VariantRef | null;
@@ -176,7 +152,7 @@ export interface AppState {
   toastMsg: string | null;
 }
 
-export interface Actions {
+export interface Actions extends ModeActions {
   toast(msg: string): void;
 
   // navigation
@@ -216,23 +192,16 @@ export interface Actions {
   /** A setting changed with its control: a frame's or the variant's, from the active frame. */
   control(control: Control, op: Op, drag?: boolean): Promise<void>;
   resetColour(): void;
+  /** Detect frame again: the active frame back on the corners detection found. */
+  detectAgain(): Promise<void>;
+  /** The crop back to the detected frame's largest. */
+  resetCrop(): void;
   /** Fine-tune on, or off: off puts the points back. */
   setFineTune(on: boolean): void;
   setClipping(on: boolean): void;
   setSidebarWidth(w: number): void;
   toggleSidebar(): void;
 
-  // the samplers
-  startSampling(kind: Sampling['kind']): void;
-  setRegion(region: Crop): void;
-  /** Move the rectangle a key's step (⇧: ten). */
-  moveRegion(dx: number, dy: number, far: boolean): void;
-  /** Push an edge out a key's step, or pull it in. */
-  resizeRegion(edge: Edge, out: boolean): void;
-  toggleNegative(): void;
-  zoomSampling(inwards: boolean): void;
-  applySampling(): Promise<void>;
-  cancelSampling(): void;
 
   // library
   setLibView(v: LibView): void;
@@ -410,6 +379,11 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
   return {
     done: p?.read ?? 0,
     total: p?.total ?? importFrames(imp.listing),
+    /** Its stages (FR-IMP-04): frames read, found on their captures, rendered. */
+    detected: p?.detected ?? 0,
+    rendered: p?.rendered ?? 0,
+    /** Frames detection was unsure of (FR-GEO-01). */
+    check: p?.check ?? [],
     failed: p?.failed ?? [],
     finished: !!p && p.read >= p.total,
   };
@@ -455,7 +429,7 @@ export const initialState = (): AppState => ({
   sidebar: loadSidebar(),
   clipping: false,
   fineTune: false,
-  sampling: null,
+  mode: null,
   rowSel: null,
   shotMode: null,
   formFocus: false,
@@ -489,43 +463,6 @@ export const useApp = create<Store>()((set, get) => {
     if (!frame) return Promise.resolve(null);
     latency.changed(frame);
     return send({ type: 'applyAction', frame, action });
-  };
-
-  /** A sampler's command on its rectangle: a dry run, or applied. */
-  const sample = (sampling: Sampling, frame: string, apply: boolean, messages?: Messages) =>
-    send(
-      { type: sampling.kind === 'base' ? 'sampleBase' : 'pickNeutral', frame, region: sampling.region, apply },
-      messages,
-    );
-
-  /**
-   * Ask what the rectangle lies on, or would set. One dry run at a time:
-   * while one is out, the rectangle may move on, and the latest is asked
-   * about when it returns.
-   */
-  let probing = false;
-  const probe = async () => {
-    const sampling = get().sampling;
-    const frame = activeFrame(get());
-    if (!sampling || !frame || probing) return;
-    probing = true;
-    // A dry run that can't answer yet (the frame hasn't rendered) says nothing.
-    const reply = await sample(sampling, frame, false, { noCapture: null, notRendered: null, inactive: null });
-    probing = false;
-    const now = get().sampling;
-    if (!now) return;
-    if (now.region !== sampling.region) return void probe();
-    if (reply?.type === 'baseProbed')
-      set({ sampling: { ...now, probe: { kind: 'base', on: reply.on, base: reply.base } } });
-    else if (reply?.type === 'neutralPicked')
-      set({ sampling: { ...now, probe: { kind: 'neutral', steps: reply.steps } } });
-  };
-
-  const withRegion = (region: Crop) => {
-    const sampling = get().sampling;
-    if (!sampling || region === sampling.region) return;
-    set({ sampling: { ...sampling, region } });
-    void probe();
   };
 
   const layout = (s: SidebarLayout) => {
@@ -817,6 +754,17 @@ export const useApp = create<Store>()((set, get) => {
     resetColour() {
       void act({ type: 'resetColour' });
     },
+    async detectAgain() {
+      const frame = activeFrame(get());
+      if (!frame) return;
+      const reply = await send({ type: 'detectAgain', frames: [frame] });
+      const index = data().frames[frame]?.index;
+      if (reply?.type === 'changed')
+        get().toast(reply.frames ? `Frame ${index} detected again` : `Frame ${index} is on its detected corners`);
+    },
+    resetCrop() {
+      void act({ type: 'resetCrop' });
+    },
     setFineTune(on) {
       set({ fineTune: on });
       if (!on) void act({ type: 'resetFineTune' });
@@ -835,57 +783,16 @@ export const useApp = create<Store>()((set, get) => {
       );
     },
 
-    // ---- the samplers ----------------------------------------------------------
+    // ---- Edit's modes ----------------------------------------------------------
 
-    startSampling(kind) {
-      const id = activeFrame(get());
-      const frame = id ? data().frames[id] : undefined;
-      if (!frame) return;
-      // The base eyedropper starts on the rebate above the frame; Pick neutral mid-frame.
-      const region = kind === 'base' ? onRebate(frame.layout?.corners ?? null) : around([0.5, 0.5], 0.1, 0.12);
-      set({
-        screen: 'detail',
-        detailTab: kind === 'base' ? 'Base' : 'Lab',
-        sampling: { kind, region, negative: true, zoom: 1, probe: null },
-      });
-      blurActive();
-      void probe();
-    },
-    setRegion(region) {
-      withRegion(region);
-    },
-    moveRegion(dx, dy, far) {
-      const sampling = get().sampling;
-      const by = KEY_STEP * (far ? FAR : 1);
-      if (sampling) withRegion(moved(sampling.region, dx * by, dy * by));
-    },
-    resizeRegion(edge, out) {
-      const sampling = get().sampling;
-      if (sampling) withRegion(resized(sampling.region, edge, out ? KEY_STEP : -KEY_STEP));
-    },
-    toggleNegative() {
-      const sampling = get().sampling;
-      if (sampling?.kind === 'base') set({ sampling: { ...sampling, negative: !sampling.negative } });
-    },
-    zoomSampling(inwards) {
-      const sampling = get().sampling;
-      if (sampling?.kind === 'base') set({ sampling: { ...sampling, zoom: zoomed(sampling.zoom, inwards) } });
-    },
-    async applySampling() {
-      const sampling = get().sampling;
-      const id = activeFrame(get());
-      if (!sampling || !id) return;
-      latency.changed(id);
-      if (!(await sample(sampling, id, true))) return;
-      set({ sampling: null });
-      const probe = sampling.probe;
-      if (sampling.kind === 'base')
-        get().toast(`Film base from frame ${data().frames[id]?.index}’s rebate, for every frame`);
-      else get().toast(probe?.kind === 'neutral' ? `Neutral picked: ${colourText(probe.steps)}` : 'Neutral picked');
-    },
-    cancelSampling() {
-      if (get().sampling) set({ sampling: null });
-    },
+    ...modeActions({
+      mode: () => get().mode,
+      setMode: (mode, also) => set({ mode, ...also }),
+      frame: () => activeFrame(get()),
+      send,
+      act,
+      toast: (msg) => get().toast(msg),
+    }),
 
     // ---- library -------------------------------------------------------------
 
@@ -1236,13 +1143,12 @@ useApp.subscribe((s, prev) => {
   popping = false;
 });
 
-// A sampler belongs to its frame and its tab: moving to another frame, tab
-// or page closes it, as Esc does.
-const SAMPLER_TAB = { base: 'Base', neutral: 'Lab' } as const satisfies Record<Sampling['kind'], DetailTab>;
+// A mode belongs to its frame and its tab: moving to another frame, tab or
+// page closes it, as Esc does.
 useApp.subscribe((s, prev) => {
-  if (!s.sampling) return;
-  if (s.screen !== 'detail' || s.active !== prev.active || s.detailTab !== SAMPLER_TAB[s.sampling.kind])
-    useApp.setState({ sampling: null });
+  if (!s.mode) return;
+  if (s.screen !== 'detail' || s.active !== prev.active || s.detailTab !== MODE_TAB[s.mode.kind])
+    useApp.setState({ mode: null });
 });
 
 /** Forget the session's UI: back to the library (tests, and a new session). */

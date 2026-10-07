@@ -11,3 +11,4 @@ export { MeterMark } from './MeterMark';
 export { ColourHint } from './ColourHint';
 export { ScopeTag } from './ScopeTag';
 export { Slider } from './Slider';
+export { CheckCropNote } from './CheckCropNote';

@@ -72,6 +72,7 @@ describe('hint lines match the handoff', () => {
       '↵',
       'Space',
       'Tab',
+      'C',
       '[ ]',
       'H',
       'P',
@@ -83,8 +84,7 @@ describe('hint lines match the handoff', () => {
   });
 
   it('a sampler', () => {
-    const open = { region: { x: 0, y: 0, w: 0.1, h: 0.1 }, negative: true, zoom: 1, probe: null };
-    expect(keysOf(scanHints(true, 'grid', { kind: 'base', ...open }))).toEqual([
+    expect(keysOf(scanHints(true, 'grid', 'base'))).toEqual([
       'arrows',
       'Alt arrows',
       'Alt ⇧ arrows',
@@ -94,7 +94,7 @@ describe('hint lines match the handoff', () => {
       '↵',
       'Esc',
     ]);
-    expect(scanHints(true, 'grid', { kind: 'neutral', ...open }).map((h) => h.t)).toEqual([
+    expect(scanHints(true, 'grid', 'neutral').map((h) => h.t)).toEqual([
       'move',
       'grow',
       'shrink',
@@ -280,6 +280,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'EDIT · VIEW & GEOMETRY',
     rows: [
+      [['C'], 'Crop mode'],
       [['[', ']'], 'Rotate 90° left / right'],
       [['H'], 'Flip horizontally'],
       [['P'], 'Clipping warnings'],
@@ -287,12 +288,27 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     ],
   },
   {
-    t: 'SAMPLING',
+    t: 'CROP MODE',
     rows: [
-      [['arrows'], 'Move the patch (⇧ ×10)'],
+      [['arrows'], 'Move the box (⇧ ×10)'],
+      [['Alt', 'arrows'], 'Push that edge out'],
+      [['Alt', '⇧', 'arrows'], 'Pull that edge in'],
+      [[',', '.'], 'Straighten −/+ 0.1° (⇧ 1°)'],
+      [['O'], 'Landscape ↔ portrait'],
+      [['⌫'], 'Reset to the detected frame'],
+      [['↵'], 'Apply'],
+      [['Esc'], 'Cancel'],
+    ],
+  },
+  {
+    t: 'CORNERS · SAMPLING',
+    rows: [
+      [['Tab', '⇧', 'Tab'], 'Next / previous corner'],
+      [['arrows'], 'Move corner or patch (⇧ ×10)'],
       [['Alt', 'arrows'], 'Grow the patch (⇧ shrink)'],
       [['N'], 'Negative ↔ converted'],
       [['Ctrl', '=', '−'], 'Zoom the capture (film base)'],
+      [['⌫'], 'Back to detected corners'],
       [['↵'], 'Apply · use as film base'],
       [['Esc'], 'Cancel'],
     ],

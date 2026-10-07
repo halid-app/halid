@@ -528,27 +528,45 @@ impl Resolved {
         [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
     }
 
-    /// Where the overlays sit in the views the UI shows.
-    pub fn layout(&self) -> FrameLayout {
+    /// Where the overlays sit in the views the UI shows, with the corners
+    /// detection found (which the frame keeps unless they were placed).
+    pub fn layout(&self, detected: Option<&Corners>) -> FrameLayout {
         let swap = self.rotate90.rem_euclid(2) == 1;
         let turn = |s: P2| if swap { [s[1], s[0]] } else { s };
         let norm = |p: P2| [p[0] / self.frame[0], p[1] / self.frame[1]];
         // The capture view shows the RAW as captured.
-        let corners = self.corners.map(|p| [(p[0] / self.capture[0]) as f32, (p[1] / self.capture[1]) as f32]);
+        let to_capture = |p: [f64; 2]| [(p[0] / self.capture[0]) as f32, (p[1] / self.capture[1]) as f32];
         let picture = [[0.0, 0.0], [self.frame[0], 0.0], self.frame, [0.0, self.frame[1]]].map(|f| {
             let p = self.orient(norm(self.straighten(f)));
             [p[0] as f32, p[1] as f32]
         });
-        let crop = Self::bounds(Self::corners_of(self.crop()).map(|p| self.orient(p)));
         let [cw, ch] = turn([self.crop[2], self.crop[3]]);
         FrameLayout {
             capture_size: self.capture.map(|v| v as f32),
-            corners,
+            corners: self.corners.map(to_capture),
+            detected: detected.map(|c| c.points.map(|p| to_capture([p[0] as f64, p[1] as f64]))),
             frame_size: turn(self.frame).map(|v| v as f32),
-            crop,
+            crop: self.view_crop(),
             picture,
             output_size: [cw as f32, ch as f32],
         }
+    }
+
+    /// The crop as the frame view shows it: turned and flipped.
+    fn view_crop(&self) -> Crop {
+        Self::bounds(Self::corners_of(self.crop()).map(|p| self.orient(p)))
+    }
+
+    /// A crop drawn in the frame view as the frame would keep it, in the
+    /// frame view: at the crop's aspect, inside the picture. Without one,
+    /// the largest: the crop the detected frame gives. Crop mode's draft.
+    pub fn fit_view_crop(&self, view: Option<Crop>) -> Crop {
+        let mut r = self.clone();
+        r.crop = match view {
+            Some(v) => self.crop_px(self.crop_from_view(v), false),
+            None => self.crop_px(Crop::WHOLE, true),
+        };
+        r.view_crop()
     }
 
     /// A crop drawn in the frame view, as stored: un-turned and clamped.
@@ -588,6 +606,10 @@ pub struct FrameLayout {
     pub capture_size: [f32; 2],
     /// The frame's corners in the capture view, TL, TR, BR, BL.
     pub corners: [[f32; 2]; 4],
+    /// Where detection found the frame, in the capture view: what "Detect
+    /// frame again" goes back to. None before detection has run, or when it
+    /// found no film.
+    pub detected: Option<[[f32; 2]; 4]>,
     /// The frame view (the straightened frame, uncropped, turned and
     /// flipped as the output is): its size in full-resolution pixels.
     pub frame_size: [f32; 2],
@@ -1081,7 +1103,7 @@ mod tests {
                 };
                 let r = g.resolve([3200.0, 2200.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
                 let stored = r.crop();
-                let layout = r.layout();
+                let layout = r.layout(None);
                 let back = r.crop_from_view(layout.crop);
                 for (a, b) in [(stored.x, back.x), (stored.y, back.y), (stored.w, back.w), (stored.h, back.h)] {
                     assert!((a - b).abs() < 1e-5, "rot {rotate90} flip {flip}: {stored:?} vs {back:?}");
@@ -1090,6 +1112,18 @@ mod tests {
                 let [vw, vh] = layout.frame_size;
                 assert_eq!(vw > vh, rotate90 % 2 == 0, "rot {rotate90}: {vw}×{vh}");
                 assert!(layout.corners.iter().flatten().all(|v| (0.0..=1.0).contains(v)));
+                // Crop mode's draft fits as the crop is kept: a crop drawn
+                // where it is stays put, one too big comes back inside.
+                let fit = r.fit_view_crop(Some(layout.crop));
+                for (a, b) in [(fit.x, layout.crop.x), (fit.y, layout.crop.y), (fit.w, layout.crop.w), (fit.h, layout.crop.h)] {
+                    assert!((a - b).abs() < 1e-5, "rot {rotate90} flip {flip}: {fit:?} vs {:?}", layout.crop);
+                }
+                let mut wide = r.clone();
+                wide.crop = wide.crop_px(r.crop_from_view(r.fit_view_crop(Some(Crop { x: -0.2, y: 0.0, w: 1.4, h: 1.0 }))), false);
+                assert!(crop_is_inside(&wide), "rot {rotate90} flip {flip}");
+                // None is the largest: the default crop.
+                let default = Geometry { crop: None, ..g.clone() }.resolve([3200.0, 2200.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
+                assert_eq!(r.fit_view_crop(None), default.layout(None).crop);
             }
         }
     }

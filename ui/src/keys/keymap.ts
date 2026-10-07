@@ -87,7 +87,7 @@ const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): 
     .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
     .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
 
-/** The arrows, the edge each one grows, and where it moves the sampler's rectangle. */
+/** The arrows, the edge each one pushes, and where they move a mode's rectangle, box or corner. */
 const ARROWS = [
   ['Left', 'left', -1, 0],
   ['Right', 'right', 1, 0],
@@ -253,28 +253,38 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
   bind('edit', 'Tab', 'edit.focusControls'),
   quiet(bind('edit', 'Shift+Tab', 'edit.focusControlsLast')),
+  bind('edit', 'C', 'edit.crop'),
   bind('edit', 'P', 'edit.toggleClipping'),
   bind('edit', '[', 'edit.rotateLeft'),
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
 
-  // ---- a sampler open in Edit --------------------------------------------------------
-  bind('sampling', 'Enter', 'sampling.apply'),
-  quiet(bind('sampling', 'NumEnter', 'sampling.apply')),
-  bind('sampling', 'Esc', 'sampling.cancel'),
+  // ---- a mode open in Edit: a sampler, crop mode, the frame's corners -------------------
+  bind('mode', 'Enter', 'mode.apply'),
+  quiet(bind('mode', 'NumEnter', 'mode.apply')),
+  bind('mode', 'Esc', 'mode.cancel'),
   ...ARROWS.flatMap(([key, edge, dx, dy]) => [
-    bind('sampling', key, 'sampling.move', { dx, dy }),
-    quiet(bind('sampling', `Shift+${key}`, 'sampling.move', { dx, dy, far: true })),
-    bind('sampling', `Alt+${key}`, 'sampling.resize', { edge, out: true }),
-    bind('sampling', `Alt+Shift+${key}`, 'sampling.resize', { edge, out: false }),
+    bind('mode', key, 'mode.move', { dx, dy }),
+    quiet(bind('mode', `Shift+${key}`, 'mode.move', { dx, dy, far: true })),
+    bind('mode', `Alt+${key}`, 'mode.resize', { edge, out: true }),
+    bind('mode', `Alt+Shift+${key}`, 'mode.resize', { edge, out: false }),
   ]),
-  bind('sampling', 'N', 'sampling.negative'),
-  bind('sampling', 'Ctrl+=', 'sampling.zoomIn'),
-  bind('sampling', 'Ctrl+-', 'sampling.zoomOut'),
+  bind('mode', 'Backspace', 'mode.reset'),
+  quiet(bind('mode', 'Delete', 'mode.reset')),
+  bind('mode', 'Tab', 'mode.nextCorner'),
+  bind('mode', 'Shift+Tab', 'mode.previousCorner'),
+  bind('mode', 'N', 'mode.negative'),
+  bind('mode', 'Ctrl+=', 'mode.zoomIn'),
+  bind('mode', 'Ctrl+-', 'mode.zoomOut'),
+  bind('mode', ',', 'mode.straighten', { clockwise: false }),
+  bind('mode', '.', 'mode.straighten', { clockwise: true }),
+  quiet(bind('mode', 'Shift+,', 'mode.straighten', { clockwise: false, coarse: true })),
+  quiet(bind('mode', 'Shift+.', 'mode.straighten', { clockwise: true, coarse: true })),
+  bind('mode', 'O', 'mode.orientation'),
   // Another tab cancels it; the sidebar can still be hidden.
-  ...DETAIL_TABS.map((tab, i) => quiet(bind('sampling', String(i + 1), 'edit.tab', { tab }))),
-  quiet(bind('sampling', 'Ctrl+B', 'edit.toggleSidebar')),
+  ...DETAIL_TABS.map((tab, i) => quiet(bind('mode', String(i + 1), 'edit.tab', { tab }))),
+  quiet(bind('mode', 'Ctrl+B', 'edit.toggleSidebar')),
 
   // ---- everywhere --------------------------------------------------------------------
   bind('global', ':', 'palette.open'),

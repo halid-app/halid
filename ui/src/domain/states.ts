@@ -1,6 +1,6 @@
 // Frame states as the UI shows them: badges, counts and progress. Which
 // state a frame is in is the backend's to decide (fc-state).
-import type { FrameState } from '../backend/contract.gen';
+import type { FrameEdit, FrameState } from '../backend/contract.gen';
 
 /** Written out as text, never as a colour alone (hard rule 4). */
 export const STATE_LABELS = {
@@ -9,6 +9,9 @@ export const STATE_LABELS = {
   accepted: 'ACCEPTED',
   skipped: 'SKIPPED',
 } as const satisfies Record<FrameState, string>;
+
+/** Detection wasn't sure where the frame lies: CHECK CROP until its corners are placed (FR-GEO-01). */
+export const checkCrop = (edit: FrameEdit) => edit.geometry.corners?.origin === 'unsure';
 
 export function stateCounts(states: readonly FrameState[]) {
   const c = { accepted: 0, corrected: 0, auto: 0, skipped: 0 };

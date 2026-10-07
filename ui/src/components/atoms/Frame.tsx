@@ -1,6 +1,7 @@
 import { memo, type CSSProperties, type MouseEventHandler } from 'react';
 import { cn } from '../../lib/cn';
 import type { Picture } from '../../backend';
+import type { Crop } from '../../backend/contract.gen';
 
 interface FrameProps {
   picture: Picture;
@@ -24,6 +25,15 @@ interface FrameProps {
   /** Its image has been decoded. */
   onShown?: () => void;
 }
+
+/** Where a picture's image sits: all of the frame, or the part the mock's capture puts it in. */
+const at = (inset: Crop | undefined): CSSProperties | undefined =>
+  inset && {
+    left: `${inset.x * 100}%`,
+    top: `${inset.y * 100}%`,
+    width: `${inset.w * 100}%`,
+    height: `${inset.h * 100}%`,
+  };
 
 /** One photo: the image, and (in the mock) its faked look and colour tint. */
 export const Frame = memo(function Frame({
@@ -57,6 +67,9 @@ export const Frame = memo(function Frame({
         ...style,
       }}
     >
+      {picture.backdrop && (
+        <img src={picture.backdrop} alt="" draggable={false} className="absolute inset-0 size-full" />
+      )}
       {picture.placeholder && (
         <img
           src={picture.placeholder}
@@ -82,10 +95,13 @@ export const Frame = memo(function Frame({
           onShown?.();
         }}
         className="absolute inset-0 size-full object-cover"
-        style={{ filter: picture.filter, opacity: dim ? 0.28 : 1 }}
+        style={{ filter: picture.filter, opacity: dim ? 0.28 : 1, ...at(picture.inset) }}
       />
       {picture.tint && (
-        <div className="pointer-events-none absolute inset-0 mix-blend-multiply" style={{ background: picture.tint }} />
+        <div
+          className="pointer-events-none absolute inset-0 mix-blend-multiply"
+          style={{ background: picture.tint, ...at(picture.inset) }}
+        />
       )}
     </div>
   );

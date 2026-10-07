@@ -23,7 +23,7 @@ export const SCOPES = [
   'dialog.delVar',
   'dialog.keys',
   'dialog.prefs',
-  'sampling',
+  'mode',
   'sleeve',
   'library',
   'roll',
@@ -57,17 +57,17 @@ export function screenScopes(screen: Screen): Scope[] {
   }
 }
 
-type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'sampling'>;
+type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode'>;
 
 /**
  * Scopes from app state: an open dialog or sleeve page shadows the page
- * underneath, and so does a sampler open in Edit (↵ applies it, the
+ * underneath, and so does a mode open in Edit (↵ applies it, the
  * correction keys are off).
  */
 export function stateScopes(st: StateFor): Scope[] {
   if (st.overlay) return [`dialog.${st.overlay}`, 'dialog', 'global'];
   if (st.sleeveOpen && st.screen === 'library') return ['sleeve', 'global'];
-  if (st.sampling && st.screen === 'detail') return ['sampling', 'global'];
+  if (st.mode && st.screen === 'detail') return ['mode', 'global'];
   return screenScopes(st.screen);
 }
 

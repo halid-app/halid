@@ -651,7 +651,7 @@ film-converter/
   - **The user's:** the preferences above.
   - **Paste groups:** the Lab steps; the levels (with the fine-tune); and straighten, rotate and flip. The crop and the corners are never pasted.
 - **Scan commands:**
-  - `open_scan(scan_id, variant_id)` and `close_scan()`
+  - `open_scan(scan_id, variant_id)` and `close_scan()`. Opening renders the scan's frames and analyses it again, from the engine's cache: where detection found each frame, which corners placed by hand can go back to (FR-GEO-01).
   - `apply_action(frame_id, action)`, where an action is:
     - a Lab step, accept, skip, copy previous, reset, accept strip or apply to remaining (§5.3);
     - `control(control, op)`: a setting set, nudged a step (or to the next choice), or reset to its default. A variant's setting changes the variant: every frame renders again and keeps its state, and the roll is analysed again. A frame's opens it again if it was accepted. A drag sends its steps after the first with `drag`: they amend the change the drag began with, so a whole drag is one step to undo;
@@ -660,6 +660,7 @@ film-converter/
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
+  - `fit_crop(frame_id, crop?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
   - `copy_settings(frame_id)` keeps a frame's settings for the session (FR-ROLL-01); `paste(frame_ids, groups)` pastes the groups chosen, or the last ones (every group at first), as one change (FR-ROLL-02).
   - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
