@@ -76,6 +76,61 @@ impl Mask {
     pub fn count(&self) -> usize {
         self.data.iter().filter(|&&m| m).count()
     }
+
+    /// Square dilation by `r` pixels.
+    #[allow(clippy::needless_range_loop)]
+    pub fn dilated(&self, r: usize) -> Mask {
+        if r == 0 || self.count() == 0 {
+            return self.clone();
+        }
+        let (w, h) = (self.width, self.height);
+        // Horizontal then vertical pass.
+        let mut tmp = Mask::none(w, h);
+        for y in 0..h {
+            let row = &self.data[y * w..(y + 1) * w];
+            let mut last: Option<usize> = None;
+            // Distance to the nearest set pixel on the left and on the right.
+            let mut left = vec![usize::MAX; w];
+            for x in 0..w {
+                if row[x] {
+                    last = Some(x);
+                }
+                if let Some(l) = last {
+                    left[x] = x - l;
+                }
+            }
+            last = None;
+            for x in (0..w).rev() {
+                if row[x] {
+                    last = Some(x);
+                }
+                let right = last.map(|l| l - x).unwrap_or(usize::MAX);
+                tmp.data[y * w + x] = left[x].min(right) <= r;
+            }
+        }
+        let mut out = Mask::none(w, h);
+        for x in 0..w {
+            let mut last: Option<usize> = None;
+            let mut up = vec![usize::MAX; h];
+            for y in 0..h {
+                if tmp.data[y * w + x] {
+                    last = Some(y);
+                }
+                if let Some(l) = last {
+                    up[y] = y - l;
+                }
+            }
+            last = None;
+            for y in (0..h).rev() {
+                if tmp.data[y * w + x] {
+                    last = Some(y);
+                }
+                let down = last.map(|l| l - y).unwrap_or(usize::MAX);
+                out.data[y * w + x] = up[y].min(down) <= r;
+            }
+        }
+        out
+    }
 }
 
 /// An axis-aligned pixel rectangle `[x, x+w) × [y, y+h)`.
@@ -157,6 +212,15 @@ mod tests {
     fn median_rgb_per_channel() {
         let s = [[1.0, 10.0, 0.3], [2.0, 30.0, 0.1], [3.0, 20.0, 0.2]];
         assert_eq!(median_rgb(&s), Some([2.0, 20.0, 0.2]));
+    }
+
+    #[test]
+    fn dilation() {
+        let mut m = Mask::none(7, 7);
+        *m.get_mut(3, 3) = true;
+        let d = m.dilated(1);
+        assert_eq!(d.count(), 9);
+        assert!(d.get(2, 2) & d.get(4, 4) & !d.get(1, 3));
     }
 
     #[test]

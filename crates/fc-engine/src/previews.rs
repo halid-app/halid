@@ -26,6 +26,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use fc_core::detect::{Detection, Prior};
 use fc_core::levels::OutlierRejection;
 use fc_core::model::{BaseMode, FrameId, ScanId, VariantId, VariantLook};
 use fc_core::pipeline::frame_levels;
@@ -488,11 +489,42 @@ fn embedded_first(s: &Shared, job: &AnalyseJob) {
     });
 }
 
+/// A frame's detection with this prior: from the cache, or found on its
+/// detail proxy (`fresh` when it was just made) and cached, so it runs once
+/// per proxy (FR-GEO-01).
+fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -> Detection {
+    if let Some(d) = s.cache.detection(key, &prior) {
+        return d;
+    }
+    let loaded;
+    let detail = match fresh {
+        Some(d) => d,
+        None => match linear(s, key, Size::Detail) {
+            Ok(d) => {
+                loaded = d;
+                &*loaded
+            }
+            Err(e) => {
+                eprintln!("film-converter: couldn't read a detail proxy to find its frame: {e}");
+                return Detection::default();
+            }
+        },
+    };
+    let d = fc_core::detect::detect(detail, prior);
+    if let Err(e) = s.cache.save_detection(key, &prior, &d) {
+        eprintln!("film-converter: couldn't cache a frame's detection: {e}");
+    }
+    d
+}
+
 fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
-    let made: Vec<Option<Proxies>> = job
+    let prior = Prior::of(job.source.optics);
+    let detected = |f: &AnalyseFrame, d: &Detection| (s.report)(Fact::FrameDetected { scan: job.scan.clone(), frame: f.frame.clone(), corners: d.corners });
+    // Each frame read, and found on its capture.
+    let made: Vec<Option<(Proxies, Detection)>> = job
         .frames
         .par_iter()
         .map(|f| {
@@ -502,21 +534,37 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
                 eprintln!("film-converter: couldn't analyse {}: {e}", f.file);
             }
             (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), error });
-            made.ok()
+            let p = made.ok()?;
+            let d = detection(s, &p.key, p.detail.as_ref(), prior);
+            detected(f, &d);
+            Some((p, d))
         })
         .collect();
+    // The roll's second look, with the frame size its sure frames agree on.
+    let mut detections: Vec<Option<Detection>> = made.iter().map(|m| m.as_ref().map(|(_, d)| d.clone())).collect();
+    if let Some((again, frames)) = analysis::second_look(&detections.iter().map(Option::as_ref).collect::<Vec<_>>(), prior) {
+        let found: Vec<(usize, Detection)> = frames
+            .into_par_iter()
+            .filter_map(|i| {
+                let (p, _) = made[i].as_ref()?;
+                Some((i, detection(s, &p.key, p.detail.as_ref(), again)))
+            })
+            .collect();
+        for (i, d) in found {
+            detected(&job.frames[i], &d);
+            detections[i] = Some(d);
+        }
+    }
+    // The statistics are taken inside the crops the core now has.
+    let geometries: Vec<Geometry> = job.frames.iter().zip(&detections).map(|(f, d)| analysis::detected_geometry(&f.geometry, d.as_ref())).collect();
     let skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| f.skipped || p.is_none()).collect();
-    // A cropped frame's base comes from outside its crop, on the detail proxy.
-    let samples: Vec<Option<[f32; 3]>> = job
-        .frames
+    let samples: Vec<Option<[f32; 3]>> = made
         .iter()
-        .zip(&made)
-        .map(|(f, p)| {
-            let p = p.as_ref()?;
-            match f.geometry.quad() {
-                None => p.meta.base_sample,
-                Some(_) => analysis::base_sample(&*linear(s, &p.key, Size::Detail).ok()?, &f.geometry),
-            }
+        .zip(&detections)
+        .zip(&geometries)
+        .map(|((p, d), g)| {
+            let (p, _) = p.as_ref()?;
+            analysis::base_sample(g, d.as_ref()?, || linear(s, &p.key, Size::Detail).ok())
         })
         .collect();
     let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
@@ -526,11 +574,10 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         return None;
     };
     let params = stats_params(&job.look, base, flat_path.is_some());
-    let stats: Vec<Option<FrameStats>> = job
-        .frames
+    let stats: Vec<Option<FrameStats>> = made
         .par_iter()
-        .zip(&made)
-        .map(|(f, p)| p.as_ref().and_then(|p| frame_stats(s, &p.key, &p.meta.frame, Stage3::cropped(&f.geometry, job.source.optics), &params).ok()))
+        .zip(&geometries)
+        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(s, &p.key, &p.meta.frame, Stage3::cropped(g, job.source.optics), &params).ok()))
         .collect();
     let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })

@@ -169,7 +169,7 @@ fn a_new_roll_and_a_new_scan_of_it_come_back_after_quitting() {
     meta.camera = "Nikon F3".into();
     let (roll_id, scan) = app.import(&first, ImportTarget::NewRoll { meta: meta.clone() }, Some(first.join("DSC_0005.dng")));
     // Its four frames are read, the flat-field left out (FR-IMP-04).
-    app.wait_for(|e| matches!(e, Event::ImportProgress { scan: s, done: 4, total: 4, failed } if s == &scan && failed.is_empty()).then_some(()));
+    app.wait_for(|e| matches!(e, Event::ImportProgress { scan: s, read: 4, total: 4, failed, .. } if s == &scan && failed.is_empty()).then_some(()));
     // Analysed, it renders.
     app.ok(Command::OpenScan { scan: scan.clone(), variant: "default".into() });
     for i in 1..=4 {

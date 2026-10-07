@@ -5,8 +5,9 @@ use fc_core::model::{
     stock::catalog, CountingIds, FilmType, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ShotDates, Stock, Variant, VariantId, VariantMeta,
 };
+use fc_core::geometry::{CornerOrigin, Corners};
 use fc_core::synth::SplitMix64;
-use fc_core::LabControl;
+use fc_core::{Geometry, LabControl};
 use fc_state::*;
 
 // ---- fixtures ----------------------------------------------------------------
@@ -36,6 +37,11 @@ fn variant(id: &str, file: &ScanFile) -> Variant {
 
 /// A core with one roll of `frames` frames, loaded, its `default` variant open.
 fn opened(frames: u32) -> Core {
+    opened_with(frames, |_| {})
+}
+
+/// The same, with `edit` made to the variant first.
+fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
     let mut core = Core::new(
         Init {
             library: LibraryFile::new(vec![RollEntry {
@@ -48,7 +54,8 @@ fn opened(frames: u32) -> Core {
         Box::new(CountingIds::default()),
     );
     let file = scan_file(frames);
-    let v = variant("default", &file);
+    let mut v = variant("default", &file);
+    edit(&mut v);
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
     core
@@ -602,20 +609,91 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
 }
 
 #[test]
-fn an_imports_progress_counts_its_frames_as_they_are_read() {
+fn an_imports_progress_moves_through_its_stages() {
     let mut core = opened(1);
     let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
     let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
-    assert!(out.batch.events.contains(&Event::ImportProgress { scan: scan.clone(), done: 0, total: 3, failed: vec![] }));
-    let read = |core: &mut Core, i: u32, error: Option<&str>| {
-        let out = ok(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: FrameId::for_index(i), error: error.map(Into::into) })));
-        out.batch.events.into_iter().find_map(|e| if let Event::ImportProgress { done, failed, .. } = e { Some((done, failed)) } else { None })
+    type Progress = (u32, u32, u32, Vec<String>, Vec<FrameId>);
+    let progress = |out: Output| -> Option<Progress> {
+        out.batch.events.into_iter().find_map(|e| match e {
+            Event::ImportProgress { total: 3, read, detected, rendered, failed, check, .. } => Some((read, detected, rendered, failed, check)),
+            _ => None,
+        })
     };
-    assert_eq!(read(&mut core, 1, None), Some((1, vec![])));
+    let f = FrameId::for_index;
+    assert_eq!(progress(out), Some((0, 0, 0, vec![], vec![])));
+    let read = |core: &mut Core, i: u32, error: Option<&str>| progress(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f(i), error: error.map(Into::into) })));
+    assert_eq!(read(&mut core, 1, None), Some((1, 0, 0, vec![], vec![])));
     assert_eq!(read(&mut core, 1, None), None, "each frame counts once, whichever variant's analysis read it");
-    assert_eq!(read(&mut core, 2, Some("not a RAW file")), Some((2, vec!["IMG_0002.CR3".to_owned()])));
-    assert_eq!(read(&mut core, 3, None), Some((3, vec!["IMG_0002.CR3".to_owned()])));
-    assert_eq!(read(&mut core, 3, None), None, "done");
+    // A file that can't be read is done with in every stage.
+    let unreadable = vec!["IMG_0002.CR3".to_owned()];
+    assert_eq!(read(&mut core, 2, Some("not a RAW file")), Some((2, 1, 1, unreadable.clone(), vec![])));
+    assert_eq!(read(&mut core, 3, None), Some((3, 1, 1, unreadable.clone(), vec![])));
+    // Detected: the frames detection was unsure of are to be checked, until
+    // the roll's second look finds them.
+    let corners = |origin| Some(Corners { points: [[10.0, 10.0], [500.0, 10.0], [500.0, 300.0], [10.0, 300.0]], origin });
+    let detected = |core: &mut Core, i: u32, origin| progress(core.handle(Input::Fact(Fact::FrameDetected { scan: scan.clone(), frame: f(i), corners: corners(origin) })));
+    assert_eq!(detected(&mut core, 1, CornerOrigin::Detected), Some((3, 2, 1, unreadable.clone(), vec![])));
+    assert_eq!(detected(&mut core, 3, CornerOrigin::Unsure), Some((3, 3, 1, unreadable.clone(), vec![f(3)])));
+    assert_eq!(detected(&mut core, 3, CornerOrigin::Detected), Some((3, 3, 1, unreadable.clone(), vec![])));
+    // Rendered: done when every frame is.
+    let rendered = |core: &mut Core, i: u32| {
+        progress(core.handle(Input::Fact(Fact::Rendered { scan: scan.clone(), variant: VariantId::first(), frame: f(i), rev: 1, stats: stats(0.0), capture: [600, 400] })))
+    };
+    assert_eq!(rendered(&mut core, 1), Some((3, 3, 2, unreadable.clone(), vec![])));
+    assert_eq!(rendered(&mut core, 3), Some((3, 3, 3, unreadable, vec![])));
+    assert_eq!(rendered(&mut core, 3), None, "done");
+}
+
+// ---- frame detection ----------------------------------------------------------------------
+
+fn corners(x: f32, origin: CornerOrigin) -> Corners {
+    Corners { points: [[x, 10.0], [500.0, 10.0], [500.0, 300.0], [x, 300.0]], origin }
+}
+
+fn detected(core: &mut Core, frame: u32, corners: Corners) -> Output {
+    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), frame: FrameId::for_index(frame), corners: Some(corners) })))
+}
+
+#[test]
+fn a_detection_is_written_into_the_frame_and_is_not_a_change_to_undo() {
+    let mut core = opened(2);
+    let out = detected(&mut core, 1, corners(20.0, CornerOrigin::Unsure));
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(corners(20.0, CornerOrigin::Unsure)));
+    assert_eq!(changed_frames(&out).len(), 1, "the open frame's overlays move");
+    assert_eq!(renders(&out).len(), 1, "and it renders again");
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    assert_eq!(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }).response.outcome, Outcome::Ok(Reply::Nothing));
+    let out = detected(&mut core, 1, corners(20.0, CornerOrigin::Unsure));
+    assert!(out.effects.is_empty() && out.batch.events.is_empty(), "the same again changes nothing");
+}
+
+#[test]
+fn an_undo_never_brings_back_an_older_detection() {
+    let mut core = opened(2);
+    detected(&mut core, 1, corners(20.0, CornerOrigin::Unsure));
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    // The roll's second look finds it again.
+    detected(&mut core, 1, corners(30.0, CornerOrigin::Detected));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.lab.d, f.geometry.corners), (0, Some(corners(30.0, CornerOrigin::Detected))));
+}
+
+#[test]
+fn placed_corners_stay_until_the_frame_is_detected_again() {
+    let placed = Geometry::placed_rect(40.0, 40.0, 480.0, 280.0);
+    let mut core = opened_with(2, |v| v.frame_mut(&FrameId::for_index(1)).unwrap().geometry.corners = Some(placed));
+    detected(&mut core, 1, corners(20.0, CornerOrigin::Detected));
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
+    // "Detect frame again": back on the detection, which changes the frame's
+    // base and levels; one change, undone like any other.
+    let out = ok(command(&mut core, Command::DetectAgain { frames: vec![FrameId::for_index(1), FrameId::for_index(2)] }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }), "frame 2 had no placed corners");
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
 }
 
 #[test]
@@ -656,7 +734,7 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
     assert!(!writes(&out).iter().any(|d| matches!(d, DocRef::Scan { .. } | DocRef::Variant { .. })), "its files are as they were");
     assert_eq!(renders(&out).len(), 2, "its previews are made");
     assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "it is analysed, which reads its frames");
-    assert!(out.batch.events.contains(&Event::ImportProgress { scan: "s-00000000ccc2".into(), done: 0, total: 2, failed: vec![] }));
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::ImportProgress { total: 2, read: 0, .. })));
     // Twice is refused.
     let again = core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing)));
     assert_eq!(err(&again), &CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() });
