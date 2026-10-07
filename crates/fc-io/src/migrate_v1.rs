@@ -206,7 +206,8 @@ pub(crate) mod tests {
         let f12 = v.frame(&"f012".into()).unwrap();
         // D+2 M−1 Y+1 in M0's steps, which v3 converts through the roll's levels.
         assert_eq!((f12.state, f12.lab), (FrameState::Accepted, LabCorrection { d: 5, c: 1, m: -4, y: 1, k: 0, s: 0 }));
-        assert_eq!((f12.geometry.rotate90, f12.geometry.flip, f12.geometry.straighten), (1, true, -0.4));
+        // Flipped then turned once in M0; v3 turns, then flips: three turns look the same.
+        assert_eq!((f12.geometry.rotate90, f12.geometry.flip, f12.geometry.straighten), (3, true, -0.4));
         assert_eq!(f12.geometry.quad().unwrap()[2], [5886.0, 3930.0], "through v2 to v3: placed corners");
         let f13 = v.frame(&"f013".into()).unwrap();
         assert_eq!(f13.state, FrameState::Skipped);

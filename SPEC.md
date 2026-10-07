@@ -263,7 +263,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
 | FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), landscape or portrait, always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is, and the box stays on its side of it. The box only ever shows as the frame keeps it. There are no other aspect ratios: other crops are creative work (§2). | P0 |
-| FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. | P0 |
+| FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. The flip comes after the quarter turns: it mirrors the picture left to right as shown, portrait or landscape. | P0 |
 | FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
 | FR-GEO-06 | Auto-straighten from the angle of the detected frame edges. Rectifying the frame from its corners (FR-LENS-04, Auto) does this. | P1 |
@@ -936,6 +936,7 @@ film-converter/
   - In each frame, `geometry.quad` becomes `corners` placed by hand, `fineRotate` becomes `straighten`, and `k1` and `adjust` are dropped (M1 had no way to set them). `lab` gains `s` at 0, and `fineTune` starts at none.
   - A v2 crop could have any aspect; from v3 on, the crop inside the corners keeps the format's (FR-GEO-02).
   - The variant gains `bwSource`, luminance.
+  - A frame's flip comes after its quarter turns from v3 on (M1 flipped first). A flipped frame turned an odd number of times gains a half turn, which looks the same.
   - Each frame's D, C, M and Y steps change unit, from M1's negative density to print density at mid-grey (§5.2). They're converted through the levels the frame rendered with: its own when locked, else the roll's. The frame keeps its look, to the nearest step. With no levels saved, the steps stay as they are. M1's step sizes are assumed, because a folder doesn't record whether its user changed them.
 
 **Changes to M0's code (done in M1)**
