@@ -252,10 +252,10 @@ fn rendered() -> (tempfile::TempDir, Previews, (fc_core::model::ScanId, fc_core:
 fn region(c: &mut Criterion) {
     let (_dir, previews, key) = rendered();
     let rect = fc_core::geometry::Crop { x: 0.45, y: 0.43, w: 512.0 / 6000.0, h: 512.0 / 4000.0 };
-    previews.region(&key, rect, 1.0, None).expect("a region");
+    previews.region(&key, rect, 1.0, None, None).expect("a region");
     let mut g = c.benchmark_group("region");
     g.sample_size(20);
-    g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, 1.0, None).expect("a region"))));
+    g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, 1.0, None, None).expect("a region"))));
     g.finish();
     previews.stop();
 }

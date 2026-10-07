@@ -15,6 +15,7 @@ if (!raw) throw new Error('FC_PERF_RAW: a 24 MP RAW file to make the roll of');
 // Made once, by the launcher; its worker inherits them. (The keyboard tests' config then makes no fixture.)
 if (!process.env.FILM_CONVERTER_DIR) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-edit-perf-'));
+  process.env.FC_E2E_WORK = work;
   const roll = path.join(work, 'roll');
   fs.mkdirSync(roll);
   const ext = path.extname(raw);

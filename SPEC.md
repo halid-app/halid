@@ -747,8 +747,12 @@ film-converter/
     - `view=frame`: the straightened frame, uncropped, turned and flipped as the output is (crop mode, FR-GEO-02).
     - `view=negative`: the whole capture as the negative it is, stage 2 balanced on its brightest light, nothing inverted (the frame's corners and the base eyedropper, FR-LENS-04, FR-CONV-03).
     - `view=capture`: the whole capture, converted.
-  - `region`: part of the frame's final view at full resolution, for Edit's zoom (FR-VIEW-03). `rect` is normalised to the final view as shown (turned and flipped), and `scale` is output pixels per full-resolution pixel, at most 1. Edit asks for 512 px tiles of what it shows, and half a tile round it, once the screen shows more pixels than the detail preview has (2560 px across the capture): at 100% and above, and at 50% for captures over 5120 px across. 100% is one full-resolution pixel per screen pixel.
-    - The frame is decoded once at full resolution with the export's demosaic, and stages 3–5 and 6–10 run on the region alone. One decoded frame is kept, the one last zoomed into; the one before is dropped before the next is decoded.
+  - `region`: part of the frame's final view at full resolution, for Edit's frame at any zoom, fit included (FR-VIEW-03). `rect` is normalised to the final view as shown (turned and flipped), and `scale` is output pixels per full-resolution pixel, at most 1. Edit asks for 512 px tiles of what it shows, and half a tile round it, unless the detail preview (2560 px across the capture) has twice the pixels the screen shows. The preview is binned from the RAW, resampled at that size and a JPEG, so shown near one to one it looks soft. 100% is one full-resolution pixel per screen pixel.
+    - Zoomed in past the preview, a tile stands in for its next one until that loads.
+    - Otherwise, fit included, the preview is what a correction updates at once (the GPU's draw). A frame being stepped shows it, and its tiles come back once the frame has stayed unchanged for 150 ms.
+    - The engine renders regions one at a time, behind every render a view is waiting on (tiles, details, the GPU's density and look, clipping masks), so they never slow a correction.
+    - A tile asked for at an older revision than the frame's is out of date: nothing is rendered, and the view asks again at the revision it gets. A frame stepped quickly doesn't queue up tiles of the steps it passed.
+    - The frame is decoded once at full resolution with the export's demosaic, and halved by box averages down to about 1024 px across. Stages 3–5 and 6–10 run on the region alone, from the level just above its scale: below 100% a region doesn't sample every few pixels of the whole frame, which would alias, and it costs its own pixels. One decoded frame is kept, with its halvings, the one last zoomed into; the one before is dropped before the next is decoded.
     - Measured with `fc-engine`'s `region` example: on a 20 MP RW2, the first region (with the decode) takes 73 ms, then a 1060 × 780 view 11 ms and a quarter of it 5 ms, at 645 MB peak resident memory. On a synthetic 60 MP DNG: 133 ms, 24 ms and 8 ms, at 1.7 GB (NFR-MEM-01).
   - `clip`: where the detail render clips at one end (a channel at 0 or at 1, as the statistics count it), as a PNG mask: opaque where it clips. Edit lays the clipping warnings' patterns through it (FR-VIEW-04).
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
@@ -757,7 +761,7 @@ film-converter/
 
 #### GPU preview mode (FR-VIEW-05)
 
-- **Where it runs:** in the webview, with **WebGL2**: Edit's frame only. Review's tiles stay JPEGs, and zooming past the density uses the full-resolution regions above.
+- **Where it runs:** in the webview, with **WebGL2**: Edit's frame only. Review's tiles stay JPEGs. Edit's full-resolution regions (above) lie over the GPU's draw whenever the detail has fewer than twice the pixels the screen shows.
   - Rust never touches pixels per keypress. The UI fetches the frame's stage 5 density at detail size **once**, as a binary response from the preview protocol, and uploads it as a 32-bit float texture. Half-float would show visible banding after the print curve.
   - **Per keypress:** the UI fetches the frame's look at its new revision, as it would fetch a JPEG: the per-channel lookup table for stages 6–8 and stages 9–10's matrix and encoding. Rust bakes them with the CPU path's own code (`ConversionSettings::lut`, `output_transform`), so it stays the source of truth. A before is another look of the same density.
   - The shader only does the lookup (interpolated as `ChannelLut::eval` does), the 3×3 matrix (which holds stage 9's camera matrix and saturation) and the sRGB encoding: a small surface to keep in sync.
