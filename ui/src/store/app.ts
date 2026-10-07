@@ -135,6 +135,8 @@ export interface AppState extends SetupState {
 
   libView: LibView;
   libSel: number;
+  /** The library list's inner width: how many sleeve pages fit across. */
+  libWidth: number;
   sleeveOpen: RollId | null;
   /** The library query as typed; the backend's result is `useData().view`. */
   query: LibraryQuery;
@@ -228,6 +230,7 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions {
   // library
   setLibView(v: LibView): void;
   setLibSel(i: number): void;
+  setLibWidth(width: number): void;
   setSort(s: Sort): void;
   setSearch(q: string): void;
   setFilter(patch: Partial<Filters>): void;
@@ -457,6 +460,7 @@ export const initialState = (): AppState => ({
   active: 0,
   libView: 'strips',
   libSel: 0,
+  libWidth: typeof window === 'undefined' ? 1440 : window.innerWidth,
   sleeveOpen: null,
   query: DEFAULT_QUERY,
   reviewMode: 'grid',
@@ -873,6 +877,9 @@ export const useApp = create<Store>()((set, get) => {
     },
     setLibSel(libSel) {
       set({ libSel });
+    },
+    setLibWidth(libWidth) {
+      if (libWidth !== get().libWidth) set({ libWidth });
     },
     setSort(sort) {
       query({ sort });

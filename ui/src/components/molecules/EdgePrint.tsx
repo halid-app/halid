@@ -61,18 +61,20 @@ interface EdgePrintProps {
   variant?: 'thumb' | 'review';
   /** Horizontal padding, matching a strip whose frames row is padded. */
   pad?: number;
+  /** In place of the variant's own: where a layout sets it. */
+  height?: number;
   className?: string;
   /** One `EdgeLabel` per frame. */
   children: ReactNode;
 }
 
 /** The numbers printed along the film's edge, below each frame. */
-export function EdgePrint({ gap, variant = 'thumb', pad = 0, className, children }: EdgePrintProps) {
+export function EdgePrint({ gap, variant = 'thumb', pad = 0, height, className, children }: EdgePrintProps) {
   return (
     <div
       data-component="EdgePrint"
       className={cn('flex items-center', variant === 'review' ? 'h-[18px]' : 'h-4', className)}
-      style={{ gap, padding: pad ? `0 ${pad}px` : undefined }}
+      style={{ gap, height, padding: pad ? `0 ${pad}px` : undefined }}
     >
       {children}
     </div>

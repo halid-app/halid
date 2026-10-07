@@ -4,4 +4,5 @@
 pub mod convert;
 pub mod golden;
 pub mod steps;
+pub mod synthlib;
 pub mod synthroll;

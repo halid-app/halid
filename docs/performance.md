@@ -186,3 +186,67 @@ FC_E2E_MAX_DRAW_MS=20 npx wdio run e2e-app/wdio.conf.ts --spec e2e-app/gpu.e2e.t
 
 CI runs the same test with a 250 ms bound: its Linux runner draws with
 Mesa's software renderer.
+
+# M2 library at scale (NFR-PERF-08, #46)
+
+**Question.** Does a library of 500 rolls open in under a second, and
+scroll at 60 fps in both views?
+
+**Answer.** Yes. It opens on its first screen of thumbnails in 0.53–0.6 s
+from launch. Both views keep the display's 60 Hz: the strips view drops no
+frames, the sleeves view about one in 200.
+
+Measured on 2026-10-03 on the Apple M5 Pro above, in the real app (the
+`e2e` build, WKWebView, release), on a library made by
+`fc-cli golden library --rolls 500`: 500 rolls (35mm, half-frame, 6×6 and
+6×7), 17,258 frames, every one with its cached thumbnail; 438 scans online
+and 62 offline.
+
+**Opening** (`e2e-app/library.perf.ts`): from launching the app to every
+thumbnail on its first screen loaded, polled through WebDriver, so an upper
+bound. Nine launches: 533 to 595 ms. One launch in 15 while this was built
+took 30 s; it hasn't happened again.
+
+**Scrolling**: the library moved a fixed distance at every animation frame,
+from the top, timing each frame. A frame late by half a refresh or more
+counts as dropped.
+
+| View | Pace | fps | Frame p95 | Worst frame | Dropped |
+|---|---|---|---|---|---|
+| Strips | 30 px a frame (1,800 px/s) | 60.0 | 18 ms | 19 ms | 0 of 599 |
+| Strips | 150 px a frame (a fling) | 60.1 | 18 ms | 22 ms | 0 of 299 |
+| Sleeves | 30 px a frame | 59.5 | 18 ms | 63 ms | 3 of 599 |
+| Sleeves | 150 px a frame | 60.1 | 18 ms | 19 ms | 0 of 299 |
+
+What makes it hold:
+
+- **Only what's near the screen is drawn**: the rows on screen and a
+  screen's worth either side. One layout model
+  (`ui/src/domain/libraryLayout.ts`) places every roll, and the rows draw
+  themselves with its measures, so keys can scroll to rolls that aren't
+  drawn yet. The browser build's Playwright test scrolls through 500 rolls
+  with never more than 1,500 frames in the DOM, of the library's 17,048.
+- **A strip isn't a scroller of its own.** Each strip still scrolls
+  sideways (by `h` `l`, a sideways swipe or Shift and the wheel), but in
+  WebKit every scrollable strip costs a layer as it comes into view: with
+  them, a fling through the strips view ran at 49 fps.
+- **Thumbnails are cached by look** (`cache/thumbs`), so the library opens
+  without the RAW files, offline scans too. A frame's embedded preview is
+  fetched only for a thumbnail that isn't there yet, not alongside every
+  one. Rows that come into view during a fling draw neutral frames until
+  the list settles, and thumbnails decode off the main thread.
+- **A change costs the same however large the library is.** Saves name the
+  document, and the shell takes its content from the core when it writes
+  it (SPEC §9.3): before, every change to the library carried all of it,
+  and the browser build's start-up with 500 rolls moved 576 MB of JSON
+  (3.8 s; now 1.1 s).
+
+## Reproducing
+
+```sh
+cd ui
+cargo build --release -p fc-cli && npm run app:build:e2e
+npm run e2e:app:library
+# Or try it: fc-cli golden library --out /tmp/lib500, then run the app
+# with FILM_CONVERTER_DIR=/tmp/lib500/app. The browser build: /?rolls=500.
+```

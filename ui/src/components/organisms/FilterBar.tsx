@@ -15,7 +15,11 @@ const Group = ({ label, children }: { label: string; children: ReactNode }) => (
   </span>
 );
 
-/** Library filters (40px). Active filters show in the accent, with a count and Clear. */
+/**
+ * Library filters (40px), on one line that scrolls sideways when it doesn't
+ * fit. Clear comes first: greyed out with no filters, else with their count
+ * in the accent; it clears the search too. Active filters show in the accent.
+ */
 export function FilterBar() {
   const filters = useApp((s) => s.query.filters);
   const values = useData((d) => d.view?.values) ?? NO_VALUES;
@@ -27,9 +31,21 @@ export function FilterBar() {
   return (
     <div
       data-component="FilterBar"
-      className="flex h-10 flex-none items-center gap-[18px] overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-muted"
+      className="flex h-10 flex-none scrollbar-none items-center gap-[18px] overflow-x-auto border-b border-line-subtle px-6 text-small whitespace-nowrap text-fg-muted"
     >
       <span className="font-mono text-[10px] font-semibold tracking-[.14em]">FILTER</span>
+      <button
+        type="button"
+        onClick={clearFilters}
+        disabled={n === 0}
+        className={cn(
+          'flex h-[22px] flex-none items-center gap-1.5 rounded-control border px-2 text-[11.5px]',
+          n ? 'border-line-strong text-fg' : 'border-line-card text-fg-disabled',
+        )}
+      >
+        Clear
+        {n > 0 && <span className="font-mono text-[11px] font-medium text-accent">{n}</span>}
+      </button>
       {FILTER_KEYS.map((key) => {
         const f: { label: string; control: string; numeric?: boolean } = FILTERS[key];
         const value = String(filters[key] ?? '');
@@ -63,21 +79,6 @@ export function FilterBar() {
           </Group>
         );
       })}
-      <div className="flex-1" />
-      {n > 0 && (
-        <span className="flex items-center gap-2.5">
-          <span className="font-mono text-[11.5px] text-accent">
-            {n} filter{n > 1 ? 's' : ''}
-          </span>
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="px-1.5 py-px text-small text-fg-secondary hover:text-fg"
-          >
-            Clear
-          </button>
-        </span>
-      )}
     </div>
   );
 }

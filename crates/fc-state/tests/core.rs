@@ -103,12 +103,18 @@ fn changed_frames(out: &Output) -> Vec<FrameView> {
     out.batch.events.iter().filter_map(|e| if let Event::FramesChanged { frames } = e { Some(frames.clone()) } else { None }).flatten().collect()
 }
 
-fn written(out: &Output) -> Vec<&Doc> {
-    out.effects.iter().filter_map(|e| if let Effect::Write { doc } = e { Some(doc.as_ref()) } else { None }).collect()
+fn writes(out: &Output) -> Vec<DocRef> {
+    out.effects.iter().filter_map(|e| if let Effect::Write { doc } = e { Some(doc.clone()) } else { None }).collect()
 }
 
-fn writes(out: &Output) -> Vec<DocRef> {
-    written(out).into_iter().map(Doc::key).collect()
+/// What `out` saves, as the shell writes it: the core's content now.
+fn written(core: &Core, out: &Output) -> Vec<Doc> {
+    writes(out).iter().filter_map(|d| core.document(d)).collect()
+}
+
+/// The scan files `out` saves.
+fn scan_files(core: &Core, out: &Output) -> Vec<ScanFile> {
+    written(core, out).into_iter().filter_map(|d| if let Doc::Scan { file, .. } = d { Some(*file) } else { None }).collect()
 }
 
 fn library(core: &mut Core) -> Vec<RollEntry> {
@@ -286,7 +292,7 @@ fn apply_to_remaining_undoes_from_the_frame_it_was_run_from() {
 fn the_active_frame_is_saved() {
     let mut core = opened(5);
     let out = ok(command(&mut core, Command::SetActiveFrame { frame: FrameId::for_index(4) }));
-    let saved = written(&out).into_iter().find_map(|d| match d {
+    let saved = written(&core, &out).into_iter().find_map(|d| match d {
         Doc::Variant { variant, .. } => Some(variant.strip.active_frame),
         _ => None,
     });
@@ -349,7 +355,7 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
     file.roll.name = "old name".into();
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
-    let scan_doc = written(&out).into_iter().find_map(|d| match d {
+    let scan_doc = written(&core, &out).into_iter().find_map(|d| match d {
         Doc::Scan { file, folder } => Some((file.roll.name.clone(), folder.clone())),
         _ => None,
     });
@@ -432,7 +438,7 @@ fn a_new_stock_moves_variants_on_its_old_film_type() {
     let warm = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
     let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(stock("ilford-hp5-plus"))), ..Default::default() } }));
     // Both variants were C-41, the old stock's film type: both become B&W.
-    let films: Vec<(String, FilmType)> = written(&out)
+    let films: Vec<(String, FilmType)> = written(&core, &out)
         .into_iter()
         .filter_map(|d| match d {
             Doc::Variant { variant, .. } => Some((variant.meta.id.to_string(), variant.meta.film_type)),
@@ -559,8 +565,8 @@ fn import_with(core: &mut Core, setup: Option<SetupDraft>) -> Output {
     ok(core.handle(Input::Fact(Fact::Import(f))))
 }
 
-fn setup_of(out: &Output) -> Option<String> {
-    out.effects.iter().find_map(|e| if let Effect::Write { doc } = e { if let Doc::Scan { file, .. } = doc.as_ref() { Some(file.scan.scan_setup_id.clone()) } else { None } } else { None }).unwrap()
+fn setup_of(core: &Core, out: &Output) -> Option<String> {
+    scan_files(core, out).first().expect("the scan is saved").scan.scan_setup_id.clone()
 }
 
 #[test]
@@ -568,18 +574,18 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     let mut core = opened(1);
     let led = || Some(draft("Copy stand · LED panel", Some("/flats/a.NEF")));
     let out = import_with(&mut core, led());
-    assert_eq!(setup_of(&out).as_deref(), Some("copy-stand-led-panel"));
+    assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
     assert!(writes(&out).contains(&DocRef::Setups), "saved for reuse (FR-LENS-02)");
     let source = out.effects.iter().find_map(|e| if let Effect::Analyse { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
     assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/a.NEF")), "its frames are flat-fielded");
     // The same name and flat: the same setup, nothing new to save.
     let out = import_with(&mut core, led());
-    assert_eq!(setup_of(&out).as_deref(), Some("copy-stand-led-panel"));
+    assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
     assert!(!writes(&out).contains(&DocRef::Setups));
     // A new flat for the same stand: the newest of its rig, the setup's
     // flat from now on. The scans made before keep theirs.
     let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))));
-    assert_eq!(setup_of(&out).as_deref(), Some("copy-stand-led-panel"));
+    assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
     assert_eq!(setups(&mut core), ["copy-stand-led-panel"]);
     let flat = |core: &mut Core| {
         let out = command(core, Command::Snapshot);
@@ -592,19 +598,21 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     import_with(&mut core, led());
     assert_eq!(setups(&mut core), ["copy-stand-led-panel", "valoi"]);
     // No name and no flat is no setup; a flat alone is named for it.
-    assert_eq!(setup_of(&import_with(&mut core, Some(draft(" ", None)))), None);
-    assert_eq!(setup_of(&import_with(&mut core, None)), None);
-    assert_eq!(setup_of(&import_with(&mut core, Some(draft("", Some("/flats/c.NEF"))))).as_deref(), Some("scan-setup"));
+    let out = import_with(&mut core, Some(draft(" ", None)));
+    assert_eq!(setup_of(&core, &out), None);
+    let out = import_with(&mut core, None);
+    assert_eq!(setup_of(&core, &out), None);
+    let out = import_with(&mut core, Some(draft("", Some("/flats/c.NEF"))));
+    assert_eq!(setup_of(&core, &out).as_deref(), Some("scan-setup"));
 }
 
 #[test]
 fn a_scan_keeps_a_copy_of_its_setup() {
     let mut core = opened(1);
     let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));
-    let copy = out
-        .effects
-        .iter()
-        .find_map(|e| if let Effect::Write { doc } = e { if let Doc::Scan { file, .. } = doc.as_ref() { file.scan.setup.clone() } else { None } } else { None })
+    let copy = scan_files(&core, &out)
+        .into_iter()
+        .find_map(|f| f.scan.setup)
         .expect("the scan's copy of its setup, saved with it (FR-LENS-02)");
     assert_eq!((copy.id.as_str(), copy.flat_field.as_deref()), ("copy-stand-led-panel", Some("/flats/a.NEF")));
 }
@@ -628,11 +636,7 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     file.scan.scan_setup_id = Some(setup.id.clone());
     let v = variant("default", &file);
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
-    let saved = out
-        .effects
-        .iter()
-        .find_map(|e| if let Effect::Write { doc } = e { if let Doc::Scan { file, .. } = doc.as_ref() { Some(file.scan.setup.clone()) } else { None } } else { None })
-        .expect("scan.json is written again with its copy");
+    let saved = scan_files(&core, &out).into_iter().map(|f| f.scan.setup).next().expect("scan.json is written again with its copy");
     assert_eq!(saved, Some(setup));
     let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
     let source = out.effects.iter().find_map(|e| if let Effect::Render { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
@@ -1308,7 +1312,7 @@ fn change_setup_renders_every_variant_with_the_new_flat_and_k1() {
     let s = sources(&out, &scan);
     assert_eq!(s.len(), 2, "both variants");
     assert!(s.iter().all(|s| s.flat.as_deref() == Some(std::path::Path::new("/flats/old.NEF")) && s.optics.k1 == 0.011));
-    let copy = written(&out).into_iter().find_map(|d| if let Doc::Scan { file, .. } = d { file.scan.setup.clone() } else { None }).unwrap();
+    let copy = written(&core, &out).into_iter().find_map(|d| if let Doc::Scan { file, .. } = d { file.scan.setup.clone() } else { None }).unwrap();
     assert_eq!((copy.id.as_str(), copy.k1), (b.id.as_str(), 0.011), "the scan's own copy");
     let views = setup_views(&mut core);
     assert_eq!(views[0].setup.id, b.id, "now the last used");

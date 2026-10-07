@@ -17,6 +17,7 @@ import type {
   Variant,
 } from '../backend/contract.gen';
 import { mockPixels, type PixelKeys } from './preview';
+import { hash, rng } from './rng';
 
 const ZERO: LabCorrection = { d: 0, c: 0, m: 0, y: 0, k: 0, s: 0 };
 
@@ -350,16 +351,78 @@ function copyOf(s: ScanSpec): ScanSetup | null {
   return setup ? { ...setup, flatField: s.flat ?? setup.flatField } : null;
 }
 
-/** The sample disk, fresh. */
-export function seed(): Seed {
-  const rolls = ROLLS.map((r): RollEntry => ({
+/** Film the generated rolls are shot on, with the sample photos that suit it. */
+const ARCHIVE_STOCKS = [
+  { stock: stock('kodak-portra-400', 'Kodak Portra 400', 'c41'), photo: 'pt' },
+  { stock: stock('kodak-gold-200', 'Kodak Gold 200', 'c41'), photo: 'pt' },
+  { stock: stock('fujifilm-c200', 'Fujifilm C200', 'c41'), photo: 'cs' },
+  { stock: stock('cinestill-400d', 'CineStill 400D', 'c41'), photo: 'cs' },
+  { stock: stock('kodak-tri-x-400', 'Kodak Tri-X 400', 'bw'), photo: 'tx' },
+  { stock: stock('ilford-hp5-plus', 'Ilford HP5 Plus', 'bw'), photo: 'hp' },
+] as const;
+const ARCHIVE_CAMERAS = [
+  { camera: 'Nikon FM2', lens: 'Nikkor 50mm f/1.8', format: '35mm', frames: 36 },
+  { camera: 'Leica M6', lens: 'Summicron 35mm f/2', format: '35mm', frames: 36 },
+  { camera: 'Olympus Pen F', lens: 'Zuiko 38mm f/1.8', format: 'half-frame', frames: 72 },
+  { camera: 'Hasselblad 500C/M', lens: 'Planar 80mm f/2.8', format: '6x6', frames: 12 },
+  { camera: 'Mamiya 7', lens: 'N 80mm f/4', format: '6x7', frames: 10 },
+] as const;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * `n` older rolls, after the sample ones, for trying the library at scale
+ * (NFR-PERF-08): a roll every few days back from May 2026, now and then two
+ * on one day, and one in eight on the drive that isn't connected.
+ */
+function archive(n: number): RollSpec[] {
+  const r = rng(hash('archive'));
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
+  const day = new Date(Date.UTC(2026, 4, 28));
+  return Array.from({ length: n }, (_, i): RollSpec => {
+    if (r() > 0.15) day.setUTCDate(day.getUTCDate() - 2 - Math.floor(r() * 5));
+    const start = day.toISOString().slice(0, 10);
+    const { stock: st, photo } = pick(ARCHIVE_STOCKS);
+    const kit = pick(ARCHIVE_CAMERAS);
+    const id = `a${i + 1}`;
+    const accepted = Math.floor(r() * (kit.frames + 1));
+    const drive = i % 8 === 7 ? '/Volumes/ARCHIVE-02' : '/Volumes/ARCHIVE-01';
+    return {
+      id,
+      name: `${st.name.replace(/^(Kodak|Fujifilm|Ilford) /, '')} · ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}`,
+      stock: st,
+      film: st.process === 'bw' ? 'bw' : 'c41',
+      format: kit.format,
+      shot: { start },
+      camera: kit.camera,
+      lens: kit.lens,
+      notes: i % 5 === 0 ? 'From the archive.' : '',
+      pick: [`${id}-1`, 'default'],
+      scans: [
+        {
+          id: `${id}-1`,
+          path: `${drive}/${start.slice(0, 4)}/${id}`,
+          date: start,
+          setup: pick(SETUPS).id,
+          frames: kit.frames,
+          pixels: keys(photo, id),
+          variants: [{ id: 'default', name: 'default', accepted: [0, accepted], activeFrame: 1 }],
+        },
+      ],
+    };
+  });
+}
+
+/** The sample disk, fresh: its rolls, then older ones up to `rolls` in all. */
+export function seed(rolls = ROLLS.length): Seed {
+  const specs = [...ROLLS, ...archive(Math.max(0, rolls - ROLLS.length))];
+  const entries = specs.map((r): RollEntry => ({
     ...rollMeta(r),
     scans: r.scans.map((s) => ({ id: s.id, path: s.path })),
     pick: { scan: r.pick[0], variant: r.pick[1] },
   }));
   return {
-    rolls,
-    folders: ROLLS.flatMap((r) => r.scans.map((s) => folder(r, s))),
+    rolls: entries,
+    folders: specs.flatMap((r) => r.scans.map((s) => folder(r, s))),
     samples: [
       {
         listing: {

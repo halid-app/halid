@@ -1517,8 +1517,8 @@ impl Core {
             tx.effects.push(Effect::DeleteVariant { folder, scan, variant });
         }
         for doc in std::mem::take(&mut tx.dirty) {
-            if let Some(doc) = self.doc(&doc) {
-                tx.effects.push(Effect::Write { doc: Box::new(doc) });
+            if self.has_document(&doc) {
+                tx.effects.push(Effect::Write { doc });
             }
         }
         for (scan, variant) in std::mem::take(&mut tx.analyses) {
@@ -1539,7 +1539,10 @@ impl Core {
     }
 
     /// A document's current content.
-    fn doc(&self, doc: &DocRef) -> Option<Doc> {
+    /// A document as the core has it now: what the shell writes for an
+    /// [`Effect::Write`]. `None` once it's gone (a scan removed from the
+    /// library, a variant deleted).
+    pub fn document(&self, doc: &DocRef) -> Option<Doc> {
         Some(match doc {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
@@ -1552,6 +1555,17 @@ impl Core {
                 variant: self.docs.get(scan)?.variants.iter().find(|v| &v.meta.id == variant)?.clone(),
             },
         })
+    }
+
+    /// Whether there's a document to save, without making its content.
+    fn has_document(&self, doc: &DocRef) -> bool {
+        match doc {
+            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Preferences => true,
+            DocRef::Scan { scan } => self.folder(scan).is_some() && self.docs.contains_key(scan),
+            DocRef::Variant { scan, variant } => {
+                self.folder(scan).is_some() && self.docs.get(scan).is_some_and(|d| d.variants.iter().any(|v| &v.meta.id == variant))
+            }
+        }
     }
 }
 

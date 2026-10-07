@@ -14,8 +14,10 @@ export interface Picture {
    */
   backdrop?: string;
   inset?: Crop;
-  /** Shown until `src` has loaded, or if it can't (the frame's embedded preview, FR-IMP-03). */
+  /** Shown until `src` has loaded, or if it can't (Edit's tile, under its detail). */
   placeholder?: string;
+  /** Fetched and shown only if `src` can't be: a thumbnail not made yet, its frame's embedded preview (FR-LIB-01). */
+  fallback?: string;
 }
 
 /** A frame of a variant. `index` is its frame number, from 1. */

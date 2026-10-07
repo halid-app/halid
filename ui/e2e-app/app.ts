@@ -127,10 +127,12 @@ export async function crash() {
 /**
  * Start the app again after a crash, on the same library and WebDriver
  * port, and move the session over to it. (The service started the first
- * one; this one lives until the test's worker exits.)
+ * one; this one lives until the test's worker exits.) Resolves to when it
+ * was started, in `Date.now()` time.
  */
 export async function relaunch() {
   const port = browser.options.port ?? 4445;
+  const started = Date.now();
   const app = spawn(process.env.FC_E2E_APP!, [], {
     env: { ...process.env, TAURI_WEBDRIVER_PORT: String(port), WDIO_EMBEDDED_SERVER: 'true' },
     stdio: 'ignore',
@@ -147,6 +149,7 @@ export async function relaunch() {
     { timeout: 60_000, timeoutMsg: 'the app never came back' },
   );
   await browser.reloadSession();
+  return started;
 }
 
 /** The text of an element, once it exists. */

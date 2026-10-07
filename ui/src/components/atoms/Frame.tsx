@@ -1,4 +1,4 @@
-import { memo, type CSSProperties, type MouseEventHandler } from 'react';
+import { memo, useState, type CSSProperties, type MouseEventHandler } from 'react';
 import { cn } from '../../lib/cn';
 import type { Picture } from '../../backend';
 import type { Crop } from '../../backend/contract.gen';
@@ -16,6 +16,7 @@ interface FrameProps {
    * accent must not touch a photo (hard rule 3).
    */
   active?: boolean;
+  /** One of many thumbnails: loaded when near the screen, decoded off the main thread. */
   lazy?: boolean;
   /** What it is where it's one of several (`data-role`): "full-res", a tile of Edit's zoomed frame. */
   dataRole?: string;
@@ -54,6 +55,9 @@ export const Frame = memo(function Frame({
   onDoubleClick,
   onShown,
 }: FrameProps) {
+  // A fallback is fetched only once its picture can't be.
+  const [failed, setFailed] = useState<string | null>(null);
+  const under = picture.placeholder ?? (failed === picture.src ? picture.fallback : undefined);
   return (
     <div
       data-component="Frame"
@@ -74,12 +78,13 @@ export const Frame = memo(function Frame({
       {picture.backdrop && (
         <img src={picture.backdrop} alt="" draggable={false} className="absolute inset-0 size-full" />
       )}
-      {picture.placeholder && (
+      {under && (
         <img
-          src={picture.placeholder}
+          src={under}
           alt=""
           draggable={false}
           loading={lazy ? 'lazy' : undefined}
+          decoding={lazy ? 'async' : undefined}
           className="absolute inset-0 size-full object-cover"
           style={{ opacity: dim ? 0.28 : 1 }}
         />
@@ -87,13 +92,17 @@ export const Frame = memo(function Frame({
       <img
         // Over a placeholder, a new image starts out see-through, so the
         // placeholder shows until it has loaded (Edit: the tile, then the detail).
-        key={picture.placeholder ? picture.src : undefined}
+        key={under ? picture.src : undefined}
         src={picture.src || undefined}
         alt=""
         draggable={false}
         loading={lazy ? 'lazy' : undefined}
-        // A preview that isn't there (yet) leaves the placeholder showing.
-        onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
+        decoding={lazy ? 'async' : undefined}
+        // A preview that isn't there (yet) leaves the placeholder showing, or brings the fallback.
+        onError={(e) => {
+          e.currentTarget.style.visibility = 'hidden';
+          setFailed(picture.src);
+        }}
         onLoad={(e) => {
           e.currentTarget.style.visibility = 'visible';
           onShown?.(e.currentTarget);

@@ -687,7 +687,7 @@ film-converter/
   - `frame_rendered`, `roll_stats_updated`, `export_progress`
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
-  - Save a document, with its content (the shell debounces, FR-DATA-03).
+  - Save a document. The shell debounces (FR-DATA-03), and takes the document's content from the core when it writes it, so a change costs the same however large the library is (NFR-PERF-08). Before a scan leaves the library, and the core forgets it, the shell writes what it has still to save.
   - Delete a variant's file.
   - Analyse a variant: its folder and flat-field, its look, and each frame's file, geometry and whether it is skipped. The shell reports each frame as it reads it, and the frame it finds on each capture (FR-GEO-01), then the film base and the roll levels (FR-CONV-02); the core renders every frame again if they changed. Every import is analysed, a folder that carries its state too, so its frames are read and counted.
     - **Frame detection** runs on each frame's detail proxy, once per proxy (it is cached with it). It finds the holder (dense, from the border in), light (clipped, or well below the base) and the film; the angle that makes the film's density profiles sharpest; and the frame's four edges, each from the evidence along it: a step from thinner film outside (the rebate or a gap) to denser inside, or the film starting there. The roll's format is the prior, either way up. Each edge is then found again at full detail size and a robust line fitted through it, and the corners sit just inside the edges. A frame is sure when every edge has evidence and the aspect fits; otherwise it is unsure, and its crop is to be checked.
@@ -1043,7 +1043,10 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 
 ### 10.3 Library
 
-The **strips view** (FR-LIB-07): each roll's strip scrolls sideways, and rolls stack vertically.
+The **strips view** (FR-LIB-07): each roll's strip scrolls sideways (`h` `l` on the selected roll, a sideways swipe or Shift and the wheel on any), and rolls stack vertically.
+
+- **The filter bar**, under the header, is one line that scrolls sideways when it doesn't fit. Clear comes first, after FILTER: greyed out with no filters, otherwise with their count in the accent ("Clear 2"); it clears the search too.
+- **At scale** (NFR-PERF-08): both views draw only the rolls near the screen, placed by one layout of the whole list, so keys move to any roll and scroll it into view. Thumbnails come from the cache, by look; a frame's embedded preview is fetched only where there is no thumbnail yet; and rolls that come into view while the list is flung past draw plain frames until it settles.
 
 ```
 +--------------------------------------------------------------------------------------------+

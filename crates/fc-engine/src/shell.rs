@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use fc_io::{RandomIds, StoreError};
 use fc_state::{
-    Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, Init, Input, Outcome, Reply, Response, Thing,
+    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, Init, Input, Outcome, Reply, Response, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -109,6 +109,10 @@ impl Shell {
                 None => self.refuse(CommandError::NotFound { what: Thing::Scan, id: scan.to_string() }),
             },
             command => {
+                // Removed from the library, a scan is forgotten: what it has still to save goes first.
+                if matches!(command, Command::RemoveFromLibrary { .. }) {
+                    self.save_all();
+                }
                 for (scan, folder) in self.core.needs(&command) {
                     self.load(scan, folder);
                 }
@@ -154,7 +158,7 @@ impl Shell {
         let now = Instant::now();
         for effect in effects {
             match effect {
-                Effect::Write { doc } => self.autosave.schedule(*doc, now),
+                Effect::Write { doc } => self.autosave.schedule(doc, now),
                 Effect::DeleteVariant { folder, scan, variant } => {
                     self.autosave.cancel(&DocRef::Variant { scan, variant: variant.clone() });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
@@ -184,11 +188,13 @@ impl Shell {
         self.save(all);
     }
 
-    fn save(&mut self, docs: Vec<Doc>) {
-        for doc in docs {
+    /// Write documents as the core has them now; one that's gone since
+    /// (a deleted variant) is skipped.
+    fn save(&mut self, docs: Vec<DocRef>) {
+        for key in docs {
+            let Some(doc) = self.core.document(&key) else { continue };
             if let Err(e) = files::save(&self.dirs, &doc) {
-                let key = doc.key();
-                self.autosave.failed(doc);
+                self.autosave.failed(key.clone());
                 self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
             }
         }

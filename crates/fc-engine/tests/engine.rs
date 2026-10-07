@@ -202,6 +202,23 @@ fn a_save_waits_for_the_last_change() {
     assert!(text.contains("\"d\": 5"), "{text}");
 }
 
+#[test]
+fn a_scan_removed_from_the_library_keeps_its_last_change() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    // A second scan, so the roll stays.
+    let other = lab.folder("portra again", 2);
+    app.ok(Command::ImportScan { path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, scan_date: None });
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    // At once, before its autosave: the core forgets the scan, and the change is written first.
+    app.ok(Command::RemoveFromLibrary { target: RemoveTarget::Scan { scan } });
+    let text = std::fs::read_to_string(folder.join(".filmconv/variants/default.json")).unwrap();
+    assert!(text.contains("\"d\": 1"), "{text}");
+}
+
 /// The crash test's other process: edit, wait for the autosave, edit again, and wait to be killed.
 fn crash_child(root: PathBuf) {
     let lab = Lab::at(root);

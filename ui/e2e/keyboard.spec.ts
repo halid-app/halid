@@ -88,7 +88,9 @@ test('command palette runs a filter', async ({ page }) => {
   await page.keyboard.type('filter b&w');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-component="LibraryRollRow"]')).toHaveCount(3);
-  await expect(page.locator('[data-component="FilterBar"]')).toContainText('1 filter');
+  await expect(page.locator('[data-component="FilterBar"]').getByRole('button', { name: 'Clear' })).toHaveText(
+    'Clear1',
+  );
 });
 
 test('date picker: keys move the cursor, picking the start moves to the end', async ({ page }) => {
