@@ -9,8 +9,11 @@
 //!   [`Fact::Rendered`]; a 256 px thumbnail is kept on disk by its look.
 //!   Each frame has at most one render waiting: a newer revision replaces
 //!   it, so holding a key never builds a backlog (FR-KEY-04).
-//! * **Detail and before**: rendered when asked for, from the detail proxy
-//!   (Edit) or at step 0 (`\`, FR-VIEW-01).
+//! * **Detail, before and the other views**: rendered when asked for, from
+//!   the detail proxy (Edit), at step 0 (`\`, FR-VIEW-01), or as a
+//!   [`View`]: the frame uncropped (crop mode), or the whole capture,
+//!   converted or as the negative (the frame's corners, the base
+//!   eyedropper).
 //! * **Embedded previews** (FR-IMP-03): what a frame shows until it's
 //!   converted. An analysis makes them first for the frames it reads for
 //!   the first time, before their proxies take the cores, so an import's
@@ -26,7 +29,8 @@ use std::time::{Duration, Instant};
 use fc_core::levels::OutlierRejection;
 use fc_core::model::{BaseMode, FrameId, ScanId, VariantId, VariantLook};
 use fc_core::pipeline::frame_levels;
-use fc_core::render::{output_stats, quantize_u8, render_encoded};
+use fc_core::geometry::{Extent, ScanOptics, Stage3};
+use fc_core::render::{negative_preview, output_stats, quantize_u8, render_encoded};
 use fc_core::{BwSource, ConversionSettings, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, LinearFrame, OutputSpace, PrepareParams, PreparedFrame};
 use fc_state::{AnalyseFrame, Fact, RenderFrame, RenderStats, Source};
 
@@ -41,6 +45,21 @@ const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
+
+/// What a preview shows (§9.4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum View {
+    /// The frame as it renders.
+    #[default]
+    Final,
+    /// The straightened frame, uncropped: crop mode (FR-GEO-02).
+    Frame,
+    /// The whole capture, as the negative it is: the frame's corners and
+    /// the base eyedropper (FR-LENS-04, FR-CONV-03).
+    CaptureNegative,
+    /// The whole capture, converted.
+    CaptureConverted,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Size {
@@ -58,6 +77,7 @@ pub type FrameKey = (ScanId, VariantId, FrameId);
 struct Job {
     raw: PathBuf,
     flat: Option<PathBuf>,
+    optics: ScanOptics,
     look: VariantLook,
     lab: LabConfig,
     frame: RenderFrame,
@@ -189,7 +209,7 @@ impl Previews {
         for frame in frames {
             let key = (scan.clone(), variant.clone(), frame.frame.clone());
             let raw = source.folder.join(&frame.file);
-            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), look, lab, frame });
+            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), optics: source.optics, look, lab, frame });
             if queue.waiting.insert(key.clone()) {
                 queue.tasks.push_back(Task::Render(key));
             }
@@ -218,23 +238,23 @@ impl Previews {
     }
 
     /// A frame as a JPEG, at revision `rev` or later. A tile waits for its
-    /// render, up to `timeout`; a detail or before view is rendered now if
-    /// it hasn't been. `None` when the frame can't be rendered (yet).
-    pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: bool, timeout: Duration) -> Option<Arc<Vec<u8>>> {
+    /// render, up to `timeout`; a detail, before or other view is rendered
+    /// now if it hasn't been. `None` when the frame can't be rendered (yet).
+    pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: bool, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
-        if before {
-            let job = s.jobs.lock().unwrap().get(key).cloned()?;
-            let mut job = job;
-            job.frame.edit.lab = LabCorrection::default();
-            return render(s, &job, size).ok().map(|(jpeg, _, _)| Arc::new(jpeg));
+        if before || view != View::Final {
+            let mut job = s.jobs.lock().unwrap().get(key).cloned()?;
+            if before {
+                job.frame.edit.lab = LabCorrection::default();
+            }
+            return render(s, &job, size, view).ok().map(|r| Arc::new(r.jpeg));
         }
         if size == Size::Detail {
             if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
                 return Some(d.jpeg.clone());
             }
             let job = s.jobs.lock().unwrap().get(key).cloned()?;
-            let (jpeg, _, _) = render(s, &job, Size::Detail).ok()?;
-            let jpeg = Arc::new(jpeg);
+            let jpeg = Arc::new(render(s, &job, Size::Detail, View::Final).ok()?.jpeg);
             store(s, key, Size::Detail, job.frame.rev, jpeg.clone());
             return Some(jpeg);
         }
@@ -341,16 +361,17 @@ fn work(s: &Shared) {
             }
             Task::Render(key) => {
                 let Some(job) = s.jobs.lock().unwrap().get(&key).cloned() else { continue };
-                match render(s, &job, Size::Tile) {
-                    Ok((jpeg, rgb, stats)) => {
+                match render(s, &job, Size::Tile, View::Final) {
+                    Ok(r) => {
                         let f = &job.frame;
                         if !s.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
-                            if let Some(thumb) = thumbnail(&rgb) {
+                            if let Some(thumb) = thumbnail(&r.rgb) {
                                 let _ = s.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb);
                             }
                         }
-                        store(s, &key, Size::Tile, f.rev, Arc::new(jpeg));
-                        (s.report)(Fact::Rendered { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: f.rev, stats });
+                        store(s, &key, Size::Tile, f.rev, Arc::new(r.jpeg));
+                        let fact = Fact::Rendered { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: f.rev, stats: r.stats, capture: r.capture };
+                        (s.report)(fact);
                     }
                     // Waits for the analysis, which renders every frame when it's done.
                     Err(RenderError::NotAnalysed) => {}
@@ -408,18 +429,18 @@ fn linear(s: &Shared, key: &str, size: Size) -> Result<Arc<LinearFrame>, RenderE
 }
 
 /// What statistics and stages 3–5 depend on.
-fn prepare_key(geometry: &Geometry, base: [f32; 3], film: FilmType, bw_source: BwSource) -> String {
-    fc_core::digest::digest(&(geometry, base, film, bw_source))
+fn prepare_key(stage3: &Stage3, base: [f32; 3], film: FilmType, bw_source: BwSource) -> String {
+    fc_core::digest::digest(&(stage3.geometry, stage3.optics, stage3.extent, base, film, bw_source))
 }
 
 /// A frame's statistics with this base, from its tile proxy (cached).
-fn frame_stats(s: &Shared, key: &str, meta: &FrameMeta, geometry: &Geometry, p: &StatsParams) -> Result<FrameStats, RenderError> {
-    let k = (key.to_owned(), fc_core::digest::digest(&(prepare_key(geometry, p.base, p.film, p.bw_source), p.has_flat)));
+fn frame_stats(s: &Shared, key: &str, meta: &FrameMeta, stage3: Stage3, p: &StatsParams) -> Result<FrameStats, RenderError> {
+    let k = (key.to_owned(), fc_core::digest::digest(&(prepare_key(&stage3, p.base, p.film, p.bw_source), p.has_flat)));
     if let Some(st) = s.stats.lock().unwrap().get(&k) {
         return Ok(st.clone());
     }
     let tile = linear(s, key, Size::Tile)?;
-    let st = analysis::frame_stats(&tile, meta, geometry, p);
+    let st = analysis::frame_stats(&tile, meta, stage3, p);
     s.stats.lock().unwrap().insert(k, st.clone());
     Ok(st)
 }
@@ -509,32 +530,63 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .frames
         .par_iter()
         .zip(&made)
-        .map(|(f, p)| p.as_ref().and_then(|p| frame_stats(s, &p.key, &p.meta.frame, &f.geometry, &params).ok()))
+        .map(|(f, p)| p.as_ref().and_then(|p| frame_stats(s, &p.key, &p.meta.frame, Stage3::cropped(&f.geometry, job.source.optics), &params).ok()))
         .collect();
     let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
 }
 
-/// Stages 3–10 of a frame at a size: the JPEG, the 8-bit RGB it encodes,
-/// and its statistics.
-fn render(s: &Shared, job: &Job, size: Size) -> Result<(Vec<u8>, RgbFrame, RenderStats), RenderError> {
+/// Stages 3–10 of a frame at a size, as a view: the JPEG, the 8-bit RGB it
+/// encodes, and its statistics.
+fn render(s: &Shared, job: &Job, size: Size, view: View) -> Result<Rendering, RenderError> {
     let f = &job.frame;
-    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
     let p = proxies(s, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
+    if view == View::CaptureNegative {
+        // Stage 2 as it is: no base, levels or geometry needed.
+        let lin = linear(s, &p.key, size)?;
+        let encoded = negative_preview(&lin.image, &lin.clipped, &meta.cam_to_2020);
+        let st = output_stats(&encoded, OutputSpace::Srgb, false, 2);
+        let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
+        let jpeg = fc_io::encode_jpeg(rgb.width as u32, rgb.height as u32, &rgb.data, JPEG_QUALITY, None)?;
+        let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev };
+        return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta) });
+    }
+    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
     let geometry = &f.edit.geometry;
     let auto_frame = match job.look.levels.mode {
         fc_core::model::LevelsMode::Frame => {
             let params = stats_params(&job.look, base, job.flat.is_some());
-            frame_stats(s, &p.key, meta, geometry, &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
+            frame_stats(s, &p.key, meta, Stage3::cropped(geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
         }
         fc_core::model::LevelsMode::Roll => None,
     };
-    let settings = job.look.conversion_settings(&f.edit, auto_frame, job.lab).ok_or(RenderError::NotAnalysed)?;
-    let prepared = density(s, &p.key, size, meta, &settings.geometry, base, job.look.film_type, settings.bw_source)?;
+    let settings = job.look.conversion_settings(&f.edit, auto_frame, job.lab, job.optics).ok_or(RenderError::NotAnalysed)?;
+    // The capture as captured: no corners, turns or lens correction.
+    let whole = Geometry::default();
+    let stage3 = match view {
+        View::Final | View::CaptureNegative => Stage3::cropped(&settings.geometry, settings.optics),
+        View::Frame => Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Frame },
+        View::CaptureConverted => Stage3::cropped(&whole, ScanOptics::default()),
+    };
+    let prepared = density(s, &p.key, size, meta, stage3, base, job.look.film_type, settings.bw_source)?;
     let r = render_frame(&prepared, meta, &settings, f.index);
     let jpeg = fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?;
-    Ok((jpeg, r.rgb, r.stats))
+    Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta) })
+}
+
+/// A render: the JPEG, the 8-bit RGB it encodes, its statistics, and the
+/// size of the capture it came from.
+struct Rendering {
+    jpeg: Vec<u8>,
+    rgb: RgbFrame,
+    stats: RenderStats,
+    capture: [u32; 2],
+}
+
+/// A capture's full-resolution size.
+fn capture_of(meta: &FrameMeta) -> [u32; 2] {
+    [meta.width as u32, meta.height as u32]
 }
 
 /// A frame rendered for the screen: 8-bit sRGB, and what it shows.
@@ -562,17 +614,17 @@ fn density(
     key: &str,
     size: Size,
     meta: &FrameMeta,
-    geometry: &Geometry,
+    stage3: Stage3,
     base: [f32; 3],
     film: FilmType,
     bw_source: BwSource,
 ) -> Result<Arc<PreparedFrame>, RenderError> {
-    let k = (key.to_owned(), size, prepare_key(geometry, base, film, bw_source));
+    let k = (key.to_owned(), size, prepare_key(&stage3, base, film, bw_source));
     if let Some(d) = s.densities.lock().unwrap().get(&k) {
         return Ok(d);
     }
     let linear = linear(s, key, size)?;
-    let d = Arc::new(linear.prepare(&PrepareParams { geometry, base, film, bw_source, luma: meta.luma }));
+    let d = Arc::new(linear.prepare(&PrepareParams { stage3, base, film, bw_source, luma: meta.luma }));
     s.densities.lock().unwrap().insert(k, d.clone());
     Ok(d)
 }

@@ -656,7 +656,7 @@ film-converter/
   - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
-  - `frame_updated`: the changed frames, each whole, with its revision, and its steps as the user reads them (FR-LAB-05)
+  - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline), in normalised coordinates: the UI does no geometry maths
   - `preferences`: the user's preferences, at start-up and when they change
   - `variant_updated`: the open variant's own settings
   - `import_progress { scan_id, done, total, failed }`: an import's frames being read, counted as the analysis reports each one read (its proxies made or found in the cache), with the files that couldn't be (FR-IMP-04)
@@ -666,7 +666,7 @@ film-converter/
   - Save a document, with its content (the shell debounces, FR-DATA-03).
   - Delete a variant's file.
   - Analyse a variant: its folder and flat-field, its look, and each frame's file, crop and whether it is skipped. The shell reports each frame as it reads it, then the film base and the roll levels (FR-CONV-02), and the core renders every frame again if they changed. Every import is analysed, a folder that carries its state too, so its frames are read and counted.
-  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The shell reports each render's statistics back, and the core drops a report older than the frame's revision.
+  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, and the core drops a report older than the frame's revision.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
 ### 9.4 Previews
@@ -692,12 +692,15 @@ film-converter/
 - **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space.
 
   ```
-  fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=1]
+  fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=1][&view=frame|negative|capture]
   fc://localhost/thumb/{scan}/{frame}/{look}
   fc://localhost/embedded/{scan}/{frame}
   ```
 
-  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and `before=1` (the auto result, `\`), are rendered on request.
+  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and `before=1` (the auto result, `\`), are rendered on request, as are the other views:
+    - `view=frame`: the straightened frame, uncropped, turned and flipped as the output is (crop mode, FR-GEO-02).
+    - `view=negative`: the whole capture as the negative it is, stage 2 balanced on its brightest light, nothing inverted (the frame's corners and the base eyedropper, FR-LENS-04, FR-CONV-03).
+    - `view=capture`: the whole capture, converted.
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
   - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03). An analysis makes them first for the frames it reads for the first time, all of them before any proxy, and a request waits for one being made: an import's grid fills at once (NFR-PERF-04).
 - **Prefetch:** every tile of a scan is rendered when it opens, so the next strip is already there when you move to it (NFR-PERF-03). Edit loads the next frame's detail preview.

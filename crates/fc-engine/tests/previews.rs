@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use fc_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use fc_core::synth::SyntheticFilm;
 use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels};
-use fc_engine::previews::{Previews, Size};
+use fc_engine::previews::{Previews, Size, View};
 use fc_state::{AnalyseFrame, Fact, RenderFrame, Source};
 
 const BLACK: u16 = 512;
@@ -71,7 +71,7 @@ fn lab(frames: usize) -> Lab {
 }
 
 fn source(lab: &Lab) -> Source {
-    Source { folder: lab.folder.clone(), flat: None }
+    Source { folder: lab.folder.clone(), flat: None, optics: Default::default() }
 }
 
 fn look(base: Option<[f32; 3]>, roll: Option<Levels>) -> VariantLook {
@@ -142,15 +142,49 @@ fn a_burst_of_revisions_renders_only_the_latest() {
     assert!(revs.len() <= 3, "{revs:?}: renders that were already stale were dropped");
     // The latest is what the protocol serves; a detail render comes on request.
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    let tile = lab.previews.frame(&key, Size::Tile, 20, false, Duration::from_secs(5)).expect("rendered");
+    let tile = lab.previews.frame(&key, Size::Tile, 20, false, View::Final, Duration::from_secs(5)).expect("rendered");
     assert_eq!(&tile[..2], [0xFF, 0xD8], "a JPEG");
-    assert!(lab.previews.frame(&key, Size::Detail, 20, false, Duration::from_secs(5)).is_some());
-    assert!(lab.previews.frame(&key, Size::Tile, 20, true, Duration::from_secs(5)).is_some(), "the before view");
+    assert!(lab.previews.frame(&key, Size::Detail, 20, false, View::Final, Duration::from_secs(5)).is_some());
+    assert!(lab.previews.frame(&key, Size::Tile, 20, true, View::Final, Duration::from_secs(5)).is_some(), "the before view");
     // Its thumbnail is kept by its look.
     assert!(lab.previews.thumb("s-1", "f001", "look20", Duration::from_secs(5)).is_some());
     assert!(lab.previews.thumb("s-1", "f001", "no-such-look", Duration::from_secs(5)).is_none(), "nothing coming: no wait");
     // A synthetic DNG has no embedded preview.
     assert!(lab.previews.embedded(&"s-1".into(), &FrameId::for_index(1), Duration::ZERO).is_none());
+}
+
+/// A JPEG's size, from its start-of-frame marker.
+fn jpeg_size(jpeg: &[u8]) -> (u32, u32) {
+    let mut i = 2;
+    while i + 9 < jpeg.len() {
+        let (marker, len) = (jpeg[i + 1], u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]) as usize);
+        if (0xC0..=0xC2).contains(&marker) {
+            return (u16::from_be_bytes([jpeg[i + 7], jpeg[i + 8]]) as u32, u16::from_be_bytes([jpeg[i + 5], jpeg[i + 6]]) as u32);
+        }
+        i += 2 + len;
+    }
+    panic!("no SOF marker");
+}
+
+#[test]
+fn the_frame_and_capture_views_render_on_request() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let look = look(base, roll);
+    // A frame turned by 2° keeps a smaller crop; its uncropped frame view
+    // shows the whole frame, and the capture views the whole capture.
+    let mut job = job(1, 1, 0);
+    job.edit.geometry.straighten = 2.0;
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job]);
+    let facts = collect(&lab, |f| matches!(f, Fact::Rendered { rev: 1, .. }));
+    let Some(Fact::Rendered { capture, .. }) = facts.last() else { panic!("{facts:?}") };
+    assert!(capture[0] > 0 && capture[1] > 0, "the capture's size comes with the render");
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    let size = |view| jpeg_size(&lab.previews.frame(&key, Size::Tile, 1, false, view, Duration::from_secs(5)).expect("a view"));
+    let (final_, frame, negative, converted) = (size(View::Final), size(View::Frame), size(View::CaptureNegative), size(View::CaptureConverted));
+    assert!(frame.0 > final_.0 && frame.1 > final_.1, "uncropped: {frame:?} vs {final_:?}");
+    assert_eq!(negative, converted, "both show the whole capture");
+    assert!(negative.0 >= frame.0, "{negative:?} vs {frame:?}");
 }
 
 #[test]

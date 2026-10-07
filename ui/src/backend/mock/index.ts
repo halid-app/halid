@@ -13,6 +13,9 @@ import { MockDisk } from './disk';
 import { mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
+/** The mock's captures are a 24 MP camera's, 6000 × 4000. */
+const CAPTURE: [number, number] = [6000, 4000];
+
 const LIBRARY_SCHEMA_VERSION = 1;
 
 /** How long the mock takes to read a frame at import: the prototype's pace. */
@@ -140,7 +143,7 @@ class MockShell implements Transport {
         if (stats)
           this.run({
             kind: 'fact',
-            input: { type: 'rendered', scan: e.scan, variant: e.variant, frame: f.frame, rev: f.rev, stats },
+            input: { type: 'rendered', scan: e.scan, variant: e.variant, frame: f.frame, rev: f.rev, stats, capture: CAPTURE },
           });
       }
     }

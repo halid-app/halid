@@ -72,6 +72,11 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
 - `--crop x0,y0,x1,y1` places the frame's corners (full-resolution pixels,
   every frame without corners yet), and `--rotate FRAME:turns` turns a frame
   (quarter turns clockwise): manual geometry until frame detection lands.
+  The crop inside the corners keeps the format's aspect (3:2 on 35mm).
+- `--straighten FRAME:degrees` (clockwise, ±10), `--orient
+  landscape|portrait` (the crop's), `--perspective auto|off` (rectify the
+  frame from its corners, or only turn it), and `--k1 v` (the lens's
+  distortion, instead of the scan setup's).
 - `--bw-source luminance|r|g|b`: the channel a B&W frame is made from.
   Default: the variant's.
 - `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
