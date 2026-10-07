@@ -1,7 +1,8 @@
 import { Fragment, memo, type ReactNode } from 'react';
 import type { ScanId, VariantId } from '../../backend/contract.gen';
-import { backend } from '../../backend';
+import { backend, type Picture } from '../../backend';
 import type { FormatSpec } from '../../domain/formats';
+import { THUMB_STRIP } from '../../domain/libraryLayout';
 import type { FrameSummary } from '../../domain/rolls';
 import { cn } from '../../lib/cn';
 import { Frame, SprocketBand } from '../atoms';
@@ -45,18 +46,25 @@ export function FilmStrip({
   const labels = keys.map((k, i) => <Fragment key={k}>{label(i)}</Fragment>);
 
   if (variant === 'thumb') {
+    // Its height is the library layout's (thumbStripHeight).
     return (
       <div
         data-component="FilmStrip"
         className={cn('inline-flex flex-col bg-film-base', className)}
         style={{ padding: `0 ${gap}px` }}
       >
-        {sprockets ? <SprocketBand pitch={pitch} /> : <div className="h-2" />}
+        {sprockets ? (
+          <SprocketBand pitch={pitch} height={THUMB_STRIP.sprockets} />
+        ) : (
+          <div style={{ height: THUMB_STRIP.plainEdge }} />
+        )}
         <div className="flex" style={{ gap }}>
           {frames}
         </div>
-        {sprockets && <SprocketBand pitch={pitch} />}
-        <EdgePrint gap={gap}>{labels}</EdgePrint>
+        {sprockets && <SprocketBand pitch={pitch} height={THUMB_STRIP.sprockets} />}
+        <EdgePrint gap={gap} height={THUMB_STRIP.edgePrint}>
+          {labels}
+        </EdgePrint>
       </div>
     );
   }
@@ -83,9 +91,14 @@ interface ThumbProps {
   width?: number;
   height?: number;
   lazy?: boolean;
+  /** False while a list flings past: a neutral frame, nothing loaded. */
+  still?: boolean;
   className?: string;
   onClick?: (index: number) => void;
 }
+
+/** What a thumbnail shows while a list flings past it. */
+const WAITING: Picture = { src: '' };
 
 /** A thumbnail of any variant's frame (library, roll page, sleeves). */
 export const Thumb = memo(function Thumb({
@@ -96,10 +109,13 @@ export const Thumb = memo(function Thumb({
   width,
   height,
   lazy,
+  still = true,
   className,
   onClick,
 }: ThumbProps) {
-  const picture = backend().previews.thumb({ scan, variant, frame: frame.id, index: frame.index }, frame.look);
+  const picture = still
+    ? backend().previews.thumb({ scan, variant, frame: frame.id, index: frame.index }, frame.look)
+    : WAITING;
   return (
     <Frame
       picture={picture}
@@ -131,6 +147,9 @@ interface ThumbStripProps {
   gap: number;
   /** Right-hand edge text per frame; defaults to "12A". */
   edgeRight?: (f: FrameSummary) => string;
+  /** False while a list flings past: neutral frames, nothing loaded. */
+  still?: boolean;
+  className?: string;
   onFrameClick?: (index: number) => void;
 }
 
@@ -144,10 +163,13 @@ export const ThumbStrip = memo(function ThumbStrip({
   height,
   gap,
   edgeRight,
+  still = true,
+  className,
   onFrameClick,
 }: ThumbStripProps) {
   return (
     <FilmStrip
+      className={className}
       keys={frames.map((f) => f.id)}
       width={width}
       gap={gap}
@@ -161,6 +183,7 @@ export const ThumbStrip = memo(function ThumbStrip({
           width={width}
           height={height}
           lazy
+          still={still}
           onClick={onFrameClick}
         />
       )}

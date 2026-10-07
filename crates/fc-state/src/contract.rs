@@ -847,7 +847,7 @@ pub enum DocRef {
     Variant { scan: ScanId, variant: VariantId },
 }
 
-/// A document to save, with its content at the time of the change.
+/// A document to save, with its content: the core's, when the shell writes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -884,9 +884,13 @@ impl Doc {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Effect {
-    /// Save a document. The shell debounces (FR-DATA-03): a later write or
-    /// delete of the same document replaces a pending one.
-    Write { doc: Box<Doc> },
+    /// Save a document. The shell debounces (FR-DATA-03), and takes its
+    /// content from the core ([`Core::document`]) when it writes: a change
+    /// costs the same however large the library is (NFR-PERF-08). A later
+    /// write or delete of the same document replaces a pending one.
+    ///
+    /// [`Core::document`]: crate::Core::document
+    Write { doc: DocRef },
     /// Delete a variant's file (FR-VER-02). Removing a roll or a scan from
     /// the library never deletes files (FR-LIB-02).
     DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },
