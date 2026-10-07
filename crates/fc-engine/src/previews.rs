@@ -640,10 +640,15 @@ fn flat_state(s: &Shared, path: &Path) -> FlatState {
     }
 }
 
-/// A frame's proxies, made if need be, with its meta remembered.
+/// A frame's proxies, made if need be, with its meta remembered. A RAW
+/// that's gone (its scan offline) renders from the proxies it last had.
 fn proxies(s: &Shared, raw: &Path, flat_path: Option<&Path>) -> Result<Proxies, RenderError> {
-    let flat = flat(s, flat_path)?;
-    let p = s.cache.proxies(raw, flat_path.zip(flat.as_deref()))?;
+    let p = if raw.exists() {
+        let flat = flat(s, flat_path)?;
+        s.cache.proxies(raw, flat_path.zip(flat.as_deref()))?
+    } else {
+        s.cache.last_proxies(raw)?
+    };
     s.metas.lock().unwrap().insert(p.key.clone(), p.meta.frame.clone());
     let mut linear = s.linear.lock().unwrap();
     linear.insert((p.key.clone(), Size::Tile), Arc::new(p.tile.clone()));
