@@ -362,6 +362,35 @@ fn tile_with(lab: &Lab, look: VariantLook, rev: u64, edit: FrameEdit, before: Op
 }
 
 #[test]
+fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let look = look(base, roll);
+    let first = tile_with(&lab, look, 1, FrameEdit::default(), None);
+    // Its folder renamed (the scan offline): rendered again, as it was.
+    std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
+    assert_eq!(tile_with(&lab, look, 2, FrameEdit::default(), None), first);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    assert!(lab.previews.frame(&key, Size::Detail, 2, None, View::Final, Duration::from_secs(5)).is_some(), "the detail too");
+    assert!(lab.previews.density(&key).is_some(), "and the GPU's density");
+    // A new engine on the same cache: the key it last had is kept on disk.
+    lab.previews.stop();
+    let (tx, facts) = mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    let previews = Previews::start(lab._dir.path().join("cache"), 1, move |f| {
+        let _ = tx.lock().unwrap().send(f);
+    });
+    previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 3, 0)]);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !matches!(facts.recv_timeout(until.saturating_duration_since(Instant::now())), Ok(Fact::Rendered { rev: 3, .. })) {
+        assert!(Instant::now() < until, "rendered after a restart");
+    }
+    let again = previews.frame(&key, Size::Tile, 3, None, View::Final, Duration::from_secs(5)).expect("a tile");
+    assert_eq!(again.as_ref(), &first);
+    previews.stop();
+}
+
+#[test]
 fn a_before_shows_the_auto_result_or_the_plain_inversion() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
