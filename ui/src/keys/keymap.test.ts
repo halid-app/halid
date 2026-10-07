@@ -1,6 +1,6 @@
 // The key map is the single source of every key label: these tests pin the
 // derived hint lines and the shortcut sheet to the v6 handoff's copy, for the
-// keys the app has so far (and ↵ accepts in place rather than moving on), and
+// keys the app has so far (and ↵ moves on in Edit only, not in Review), and
 // check the map itself for conflicts.
 import { describe, expect, it } from 'vitest';
 import { formatKeys, sameChord } from './chord';
@@ -150,7 +150,7 @@ describe('shortcut sheet', () => {
       [['⌫'], 'Reset frame to auto'],
       [['='], "Copy previous frame's steps"],
     ]);
-    expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame']);
+    expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
     expect(rest).toEqual(V6_SHEET.slice(2));
   });
@@ -197,11 +197,12 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'ACCEPT & MOVE',
     rows: [
-      [['↵'], 'Accept frame'],
+      // v6 moves on after either in both views; here only Edit does (FR-LAB-06).
+      [['↵'], 'Accept frame  ·  in Edit, then the next'],
       [['Space'], 'Toggle accepted · unskips a skipped frame'],
       [['⇧', '↵'], 'Accept strip, go to next strip'],
       [['Ctrl', '⇧', '↵'], 'Apply steps to remaining frames'],
-      [['X'], 'Skip / unskip frame'],
+      [['X'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'],
       [['←', '→'], 'Previous / next frame'],
       [['↑', '↓'], 'Previous / next strip  ·  roll in library'],
       [['Home', 'End'], 'First / last frame'],

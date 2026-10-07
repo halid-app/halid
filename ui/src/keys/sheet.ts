@@ -55,11 +55,11 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'ACCEPT & MOVE',
       rows: [
-        row(['frame.accept'], 'Accept frame'),
+        row(['frame.accept'], 'Accept frame  ·  in Edit, then the next'),
         row(['frame.toggleAccept'], 'Toggle accepted · unskips a skipped frame'),
         row(['strip.accept'], 'Accept strip, go to next strip'),
         row(['frame.applyToRemaining'], 'Apply steps to remaining frames'),
-        row(['frame.skip'], 'Skip / unskip frame'),
+        row(['frame.skip'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'),
         row(['frame.previous', 'frame.next'], 'Previous / next frame', { family: 'named' }),
         row(['strip.previous', 'strip.next'], 'Previous / next strip  ·  roll in library', { family: 'named' }),
         row(['frame.first', 'frame.last'], 'First / last frame'),

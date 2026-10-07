@@ -28,7 +28,7 @@ describe('the persistence test', function () {
     await press('KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
     // Frame 1: D+1, accepted; frame 2: D+2 S+1, its levels locked. Autosaved.
-    await press('KeyW', 'Enter', 'ArrowRight', 'KeyW', 'KeyW', 'KeyR', 'Digit3');
+    await press('KeyW', 'Enter', 'KeyW', 'KeyW', 'KeyR', 'Digit3');
     // Locking takes the levels of the frame's last render: once the Levels tab has them.
     await browser.waitUntil(async () => /Now\s*R /.test(await text('[data-component="EditSidebar"]')), {
       timeoutMsg: 'frame 2 never rendered',

@@ -40,8 +40,8 @@ describe('relinking (FR-LIB-11)', function () {
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();
     await press('KeyZ');
     await expect(browser.$('[data-component="LightTable"]')).toBeExisting();
-    // Frame 1: D+2, accepted; frame 2: skipped.
-    await press('KeyW', 'KeyW', 'Enter', 'ArrowRight', 'KeyX');
+    // Frame 1: D+2, accepted; frame 2: skipped. Each moves on (FR-LAB-06).
+    await press('KeyW', 'KeyW', 'Enter', 'KeyX');
     const saved = await waitForSave(
       folder,
       (v) => v.frames.f001?.state === 'accepted' && v.frames.f002?.state === 'skipped',
@@ -63,7 +63,7 @@ describe('relinking (FR-LIB-11)', function () {
     await expect(browser.$('[data-component="ScanHeader"]')).not.toHaveText(expect.stringContaining('OFFLINE'));
     expect(savedVariant(moved)?.frames).toEqual(saved.frames);
     // And it takes edits again, saved where it is now.
-    await press('KeyW');
-    await waitForSave(moved, (v) => v.frames.f002?.lab.d === 1);
+    await press('KeyW'); // frame 3, where the skip moved on to
+    await waitForSave(moved, (v) => v.frames.f003?.lab.d === 1);
   });
 });

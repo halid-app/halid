@@ -543,6 +543,22 @@ export const useApp = create<Store>()((set, get) => {
     if (frame) void send({ type: 'setActiveFrame', frame });
   };
 
+  /**
+   * A frame accepted or skipped (FR-LAB-06). In Edit, where frames are
+   * corrected one at a time, the next frame comes up at once, so a key
+   * pressed straight after acts on it; refused, the frame comes back
+   * (unless the user has moved on since). Review decides in place, the
+   * strip in view.
+   */
+  const decided = async (action: Action, moves: boolean) => {
+    const before = get();
+    const reply = act(action); // for this frame, taken now
+    if (!moves || before.screen !== 'detail') return void (await reply);
+    before.go(before.active + 1);
+    const next = get().active;
+    if (!(await reply) && next !== before.active && get().active === next) get().go(before.active);
+  };
+
   const rollScans = () => {
     const r = curRoll(get());
     return r ? scansOf(r, data().setups, data().flats) : [];
@@ -736,7 +752,7 @@ export const useApp = create<Store>()((set, get) => {
     },
     // Accept and skip act on the active frame in place; moving is always its own key.
     accept() {
-      void act({ type: 'accept' });
+      void decided({ type: 'accept' }, true);
     },
     toggleAccept() {
       void act({ type: 'toggleAccept' });
@@ -794,7 +810,9 @@ export const useApp = create<Store>()((set, get) => {
       void act({ type: 'resetCorrections' });
     },
     skip() {
-      void act({ type: 'toggleSkip' });
+      // Unskipping stays: the frame is open to work on.
+      const id = activeFrame(get());
+      void decided({ type: 'toggleSkip' }, !!id && data().frames[id]?.edit.state !== 'skipped');
     },
     reset() {
       void act({ type: 'reset' });
