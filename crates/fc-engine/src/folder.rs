@@ -113,15 +113,28 @@ fn frame_order(captured: &[Option<DateTime>]) -> Vec<usize> {
     }
 }
 
-/// Check a flat-field frame against a folder's frames (FR-LENS-03): its
-/// exposure, and the camera and size of the folder's first frame.
-pub fn check_flat(flat: &Path, path: &Path) -> Result<Vec<FlatWarning>, CommandError> {
+/// A flat-field frame as checked (FR-LENS-03): what is wrong with it, its
+/// brightest channel's peak, and the camera of the frames it was checked
+/// against.
+pub struct FlatReport {
+    pub warnings: Vec<FlatWarning>,
+    pub peak: f32,
+    pub camera: Option<String>,
+}
+
+/// Check a flat-field frame (FR-LENS-03): its exposure, and with a folder,
+/// the camera and size of the folder's first frame.
+pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, CommandError> {
     let unreadable = |file: &Path, error: String| CommandError::Unreadable { file: file.display().to_string(), error };
     let f = analysis::load_flat(flat).map_err(|e| unreadable(flat, e.to_string()))?;
+    let peak = f.field.stats.peak.iter().copied().fold(0.0, f32::max);
+    let Some(path) = path else { return Ok(FlatReport { warnings: fc_core::flatfield::validate_exposure(&f.field), peak, camera: None }) };
     let files = folder::list_raw_files(path, Some(flat)).map_err(|_| CommandError::EmptyFolder)?;
     let first = files.first().ok_or(CommandError::EmptyFolder)?;
     let frame = fc_raw::probe_file(first).map_err(|e| unreadable(first, e.to_string()))?;
-    Ok(validate_flat(&f.field, &f.meta.source_info(), &frame.source_info()))
+    let scans = frame.source_info();
+    let camera = format!("{} {}", scans.make, scans.model).trim().to_owned();
+    Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()) })
 }
 
 #[cfg(test)]

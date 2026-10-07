@@ -57,8 +57,8 @@ impl Shell {
                 }
                 Err(e) => self.refuse(e),
             },
-            Command::CheckFlat { flat, folder } => match folder::check_flat(&flat, &folder) {
-                Ok(warnings) => self.reply(Reply::FlatChecked { warnings }),
+            Command::CheckFlat { flat, folder } => match folder::check_flat(&flat, folder.as_deref()) {
+                Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
             Command::ImportScan { path, target, setup, scan_date } => {
@@ -163,6 +163,7 @@ impl Shell {
                 }
                 Effect::Analyse { scan, variant, source, look, frames } => self.previews.analyse(scan, variant, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
+                Effect::CheckFlats { flats } => self.previews.check_flats(flats),
             }
         }
     }

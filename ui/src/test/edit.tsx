@@ -58,9 +58,15 @@ export async function press(combo: string) {
     cancelable: true,
   };
   const target = document.activeElement ?? document.body;
+  // A browser activates a focused button with Enter (and Space, on its way
+  // up) when no key binding took the key; jsdom doesn't.
+  const button = target instanceof HTMLButtonElement && !init.ctrlKey && !init.altKey ? target : null;
   await act(async () => {
-    target.dispatchEvent(new KeyboardEvent('keydown', init));
+    const down = new KeyboardEvent('keydown', init);
+    target.dispatchEvent(down);
+    if (button && key === 'Enter' && !down.defaultPrevented) button.click();
     target.dispatchEvent(new KeyboardEvent('keyup', init));
+    if (button && key === ' ' && !down.defaultPrevented) button.click();
   });
   await settle();
 }

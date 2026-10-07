@@ -27,12 +27,13 @@ describe('libraryRowInfo', () => {
 });
 
 describe('scans and variants', () => {
-  const scans = () => scansOf(d().rolls.pt, d().setups);
+  const scans = () => scansOf(d().rolls.pt, d().setups, d().flats);
 
   it('lists scans newest first, numbered from the oldest, with their setups', () => {
-    expect(scans().map((s) => [s.name, s.date, s.setup, s.flat])).toEqual([
-      ['Scan 2', '2 Sep 2026', 'Macro 100 · LED panel · new flat', true],
-      ['Scan 1', '21 Aug 2026', 'First setup · window light', true],
+    // Each with its own copy of its setup; Scan 1's flat-field has since moved.
+    expect(scans().map((s) => [s.name, s.date, s.setup?.name, s.flat])).toEqual([
+      ['Scan 2', '2 Sep 2026', 'Copy stand · LED panel · 60mm macro 1:1', 'flat'],
+      ['Scan 1', '21 Aug 2026', 'Old light box', 'missing'],
     ]);
   });
 

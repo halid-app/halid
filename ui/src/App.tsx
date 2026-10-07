@@ -2,9 +2,11 @@ import { Fragment, useEffect } from 'react';
 import { InfoTipPopover, Toast } from './components/molecules';
 import {
   CommandPalette,
+  ConfirmSetupDialog,
   DeleteVariantDialog,
   ExportDialog,
   PreferencesSheet,
+  SetupLibrary,
   RemoveDialog,
   ShortcutSheet,
   SleeveOverlay,
@@ -36,6 +38,8 @@ export function App() {
       </div>
       <ShortcutSheet />
       <PreferencesSheet />
+      <SetupLibrary />
+      <ConfirmSetupDialog />
       {hasRolls && (
         <>
           <ExportDialog />

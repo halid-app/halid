@@ -18,6 +18,9 @@ export const IDS = {
   librarySearch: 'lib-search',
   rollName: 'roll-name',
   paletteInput: 'palette-input',
+  /** The setup library's list, and the selected setup's name field. */
+  setupList: 'setup-list',
+  setupName: 'setup-name',
   dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
   dialogPrimary: {
     delVar: 'dlg-delvar',
@@ -25,5 +28,6 @@ export const IDS = {
     export: 'dlg-export',
     keys: 'dlg-keys',
     prefs: 'dlg-prefs',
+    confirmSetup: 'dlg-setup-ok',
   },
 } as const;

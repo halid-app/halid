@@ -36,6 +36,7 @@ const SCANS: HintSpec[] = [
   act('roll.setPick', 'set as pick'),
   act('roll.editFields', 'edit roll'),
   act('roll.newVariant', 'new variant'),
+  act('roll.changeSetup', 'change setup'),
   act('roll.deleteVariant', 'delete variant'),
   act('roll.newScan', 'new scan'),
   act('export.open', 'export'),

@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { backend, CommandFailure } from '../../backend';
+import { runCommand } from '../../commands';
 import type { FlatWarning, FolderListing } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
-import { flatWarningText } from '../../domain/flat';
+import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { baseName } from '../../lib/paths';
 import { chosenFlat, importFrames, importProgress, suggestedFlat, useApp, type ImportState } from '../../store/app';
@@ -212,6 +213,7 @@ function useFlatCheck(flat: string | null, folder: string | undefined) {
 
 export function SetupStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
+  const flats = useData((d) => d.flats);
   const { impSet, chooseFlatFile } = useApp.getState();
   const suggested = suggestedFlat(imp, setups);
   const check = useFlatCheck(chosenFlat(imp, setups), imp.listing?.path);
@@ -221,7 +223,29 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       <Title>Scan setup</Title>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
-        <TextField value={imp.setup} onChange={(e) => impSet({ setup: e.target.value })} aria-label="Setup" />
+        {setups.length ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <Select
+              data-component="SetupSelect"
+              aria-label="Setup"
+              value={imp.setup}
+              onChange={(e) => impSet({ setup: e.target.value })}
+              className="h-8 min-w-0 flex-1 px-2 text-[13px]"
+            >
+              {setups.map((s) => (
+                <option key={s.id} value={s.name}>
+                  {setupOption(s, flats)}
+                </option>
+              ))}
+            </Select>
+            <Button size="xl" onClick={() => runCommand('setups.import')}>
+              Manage setups…
+            </Button>
+          </div>
+        ) : (
+          // The first import names the first setup.
+          <TextField value={imp.setup} onChange={(e) => impSet({ setup: e.target.value })} aria-label="Setup" />
+        )}
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FLAT-FIELD FRAME</SectionLabel>

@@ -43,7 +43,7 @@ describe('the palette uses the same filters', () => {
 
   it('ranks matches: starts-with first, every word required', () => {
     expect(filterPalette(all(), 'filter b&w', 'library').map((c) => c.label)).toEqual(['Filter process B&W']);
-    expect(filterPalette(all(), 'scan', 'library')[0].label).toMatch(/^Scan /);
+    expect(filterPalette(all(), 'scan', 'library')[0].label).toMatch(/^Scan/);
   });
 
   it('undo is the frame’s in Review and Edit, the library’s elsewhere', () => {

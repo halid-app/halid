@@ -19,6 +19,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   inactive: (e) => `${e.control.toUpperCase()} is inactive on B&W rolls`,
   lastVariant: () => 'A scan needs at least one variant',
   emptyName: () => 'A name can’t be empty',
+  nameTaken: (e) => `A setup is already called “${e.name}”`,
   emptyFolder: () => 'No RAW files in this folder',
   unreadable: (e) => `Can’t read ${baseName(e.file)} as a RAW file`,
   alreadyInLibrary: () => 'This scan is already in the library',
