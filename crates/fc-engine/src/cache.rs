@@ -13,8 +13,9 @@
 //! detection is named by what it knew of the roll (its format, and its
 //! frame size) and by the detection's version.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use fc_core::detect::{self, Detection, Prior};
@@ -57,15 +58,17 @@ pub struct Proxies {
 
 pub struct Cache {
     root: PathBuf,
+    /// The key of each RAW file's last proxies, as written under `keys/`.
+    last: Mutex<HashMap<PathBuf, String>>,
 }
 
 impl Cache {
     pub fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self { root, last: Mutex::default() }
     }
 
     /// The key of a RAW file's proxies with this flat-field.
-    pub fn key(raw: &Path, flat: Option<&Path>) -> Result<String, CacheError> {
+    fn key(raw: &Path, flat: Option<&Path>) -> Result<String, CacheError> {
         let identity = |p: &Path| -> Result<(String, u64, u128), CacheError> {
             let m = std::fs::metadata(p).map_err(io(p))?;
             let modified = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
@@ -84,6 +87,7 @@ impl Cache {
     /// same from memory as from disk.
     pub fn proxies(&self, raw: &Path, flat: Option<(&Path, &Flat)>) -> Result<Proxies, CacheError> {
         let key = Self::key(raw, flat.map(|(p, _)| p))?;
+        self.remember(raw, &key);
         if let (Ok(meta), Ok(tile)) = (self.meta(&key), self.tile(&key)) {
             return Ok(Proxies { key, meta, tile, detail: None });
         }
@@ -105,6 +109,42 @@ impl Cache {
         let json = serde_json::to_vec(&meta).expect("serialises");
         fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))?;
         Ok(Proxies { key, meta, tile, detail: Some(detail) })
+    }
+
+    /// The proxies a RAW file that's gone last had (its scan offline,
+    /// FR-LIB-11), with whatever flat-field: the frame as it last was.
+    pub fn last_proxies(&self, raw: &Path) -> Result<Proxies, CacheError> {
+        let missing = || CacheError::Io { path: raw.to_owned(), error: std::io::ErrorKind::NotFound.into() };
+        let key = self.last_key(raw).ok_or_else(missing)?;
+        Ok(Proxies { meta: self.meta(&key)?, tile: self.tile(&key)?, key, detail: None })
+    }
+
+    /// Note a RAW file's proxies' key, on disk when it's new.
+    fn remember(&self, raw: &Path, key: &str) {
+        let mut last = self.last.lock().unwrap();
+        if last.get(raw).map(String::as_str) == Some(key) {
+            return;
+        }
+        let p = self.key_file(raw);
+        let written = p.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok())
+            && fc_io::atomic::write_atomic(&p, fc_io::Overwrite::Replace, |w| std::io::Write::write_all(w, key.as_bytes())).is_ok();
+        if written {
+            last.insert(raw.to_owned(), key.to_owned());
+        }
+    }
+
+    fn last_key(&self, raw: &Path) -> Option<String> {
+        if let Some(key) = self.last.lock().unwrap().get(raw) {
+            return Some(key.clone());
+        }
+        let key = std::fs::read_to_string(self.key_file(raw)).ok()?;
+        self.last.lock().unwrap().insert(raw.to_owned(), key.clone());
+        Some(key)
+    }
+
+    /// Where a RAW file's last key is kept: named by its path.
+    fn key_file(&self, raw: &Path) -> PathBuf {
+        self.root.join("keys").join(fc_core::digest::digest(&raw.display().to_string()))
     }
 
     /// Whether a RAW file's proxies with this flat-field are cached.

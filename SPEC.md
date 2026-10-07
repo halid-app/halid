@@ -719,10 +719,11 @@ film-converter/
     proxies/<key>/tile.fcpx, detail.fcpx   the two proxies
     proxies/<key>/meta.json                what rendering needs from the RAW
     proxies/<key>/detect-<prior>.json      the frame found on it, with its film base sample
+    keys/<digest of the RAW's path>        the key of that RAW's last proxies
     thumbs/<scan>/<frame>/<look>.jpg       the thumbnails
     ```
 
-    A proxy's key is a digest of its RAW file (path, size and modification time) and its flat-field, so a changed file or flat makes new proxies. A detection is named by what it knew of the roll (its format, and the frame size of the second look) and by the detection's version.
+    A proxy's key is a digest of its RAW file (path, size and modification time) and its flat-field, so a changed file or flat makes new proxies. A RAW that's gone (its scan offline, FR-LIB-11) renders from the proxies it last had, found by its path under `keys/`: an offline frame shows in Review and Edit as it last was, at full preview size. What needs the RAW itself (zoomed regions, fit's sharp density) waits until it's back. A detection is named by what it knew of the roll (its format, and the frame size of the second look) and by the detection's version.
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.
 - **A correction keypress** re-bakes the active frame's per-channel lookup tables (stages 6–8) and runs stages 9–10 on that frame only: at tile size first, then at detail size for Edit. Targets: under 50 ms for the tile (NFR-PERF-01), under 100 ms for the detail (NFR-PERF-02).
 - **Coalescing:** each frame has a render revision number. A frame has at most one render waiting; a newer revision replaces it, so holding a key never builds a backlog. An analysis goes ahead of the renders.
