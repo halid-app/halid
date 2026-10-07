@@ -73,9 +73,23 @@ pub enum Command {
     /// the shell, which lists the folder, leaves the setup's flat-field out
     /// of the frames, and passes the import on as [`Fact::Import`].
     ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, scan_date: Option<Date> },
-    /// Check a flat-field frame against a folder's frames (FR-LENS-03).
-    /// Handled by the shell; the reply is [`Reply::FlatChecked`].
-    CheckFlat { flat: PathBuf, folder: PathBuf },
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's frames when there is one. Handled by the shell; the reply is
+    /// [`Reply::FlatChecked`].
+    CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
+    /// The scan-setup library (FR-LENS-02): a new setup, its fields, its
+    /// flat-field (checked first), and deleting it. Scans keep their own
+    /// copies, so none of these changes a scan.
+    CreateSetup { name: String },
+    UpdateSetup { setup: String, patch: SetupPatch },
+    SetSetupFlat { setup: String, flat: Option<PathBuf> },
+    DeleteSetup { setup: String },
+    /// "Change setup…": copy a setup into a scan, and render every variant
+    /// of it again.
+    SetScanSetup { scan: ScanId, setup: String },
+    /// "Locate…": where a scan's missing flat-field file is now. The scan's
+    /// copy of its setup points to it, and the scan renders with it again.
+    RelinkFlat { scan: ScanId, flat: PathBuf },
     /// A new variant: a duplicate of another, or from auto (FR-VER-02).
     CreateVariant { scan: ScanId, from: VariantSource, name: Option<String> },
     RenameVariant { scan: ScanId, variant: VariantId, name: String },
@@ -140,6 +154,64 @@ pub enum Command {
     GpuFixtures,
     /// What the UI found out about the GPU; the preview mode follows.
     ReportGpu { report: GpuReport },
+}
+
+/// A scan setup's fields to change; those left out stay. An empty lens, or
+/// a magnification of 0, is none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetupPatch {
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<String>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magnification: Option<f32>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub k1: Option<f32>,
+}
+
+/// A setup in the library, with how it has been used.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetupView {
+    #[serde(flatten)]
+    #[cfg_attr(feature = "ts", ts(flatten))]
+    pub setup: ScanSetup,
+    /// The library's scans made with it.
+    pub scans: u32,
+    /// The newest of their scan dates.
+    pub last_used: Option<Date>,
+    /// The newest scan's folder: what a new flat-field is checked against.
+    pub folder: Option<PathBuf>,
+}
+
+/// A flat-field file as the shell found it (FR-LENS-03).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FlatState {
+    /// Well exposed.
+    Ok,
+    /// Clipped or underexposed: its warnings.
+    Warned { warnings: Vec<FlatWarning> },
+    /// Not there, or not readable: scans render without it.
+    Missing,
+}
+
+/// A flat-field file and its state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FlatCheck {
+    pub flat: PathBuf,
+    pub state: FlatState,
 }
 
 /// What the UI found out about the GPU (FR-VIEW-05, §9.4).
@@ -238,6 +310,8 @@ pub enum Fact {
     /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
     /// on, and its base when there is film.
     BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
+    /// Flat-field files the core asked about ([`Effect::CheckFlats`]).
+    FlatsChecked { flats: Vec<FlatCheck> },
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -479,8 +553,10 @@ pub enum Reply {
     Folder { listing: FolderListing },
     /// A custom stock, saved.
     Stock { stock: Stock },
-    /// What is wrong with a flat-field frame, if anything (FR-LENS-03).
-    FlatChecked { warnings: Vec<FlatWarning> },
+    /// What is wrong with a flat-field frame, if anything (FR-LENS-03); its
+    /// brightest channel's peak, as a share of full scale; and, checked
+    /// against a folder, the camera of its frames.
+    FlatChecked { warnings: Vec<FlatWarning>, peak: f32, camera: Option<String> },
     Imported { roll: RollId, scan: ScanId },
     /// Pick neutral, not applied: the steps it would set, as the user reads
     /// them (FR-LAB-05).
@@ -500,6 +576,8 @@ pub enum Reply {
     Changed { frames: u32 },
     /// The GPU self-test's patches.
     GpuFixtures { c41: GpuPatch, bw: GpuPatch },
+    /// A new scan setup.
+    Setup { setup: ScanSetup },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).
@@ -547,6 +625,9 @@ pub enum CommandError {
     LastVariant,
     #[error("a name can't be empty")]
     EmptyName,
+    /// Another scan setup has that name.
+    #[error("a setup is already called {name}")]
+    NameTaken { name: String },
     /// A folder to import holds no RAW files.
     #[error("the folder holds no RAW files")]
     EmptyFolder,
@@ -597,6 +678,7 @@ pub enum Thing {
     Scan,
     Variant,
     Frame,
+    Setup,
 }
 
 /// Every event an input produced, applied by the UI as one change.
@@ -615,7 +697,8 @@ pub struct Batch {
 pub enum Event {
     /// The whole library: every roll, which scans are offline, the custom
     /// stocks and the scan setups.
-    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock>, setups: Vec<ScanSetup> },
+    /// The flat-field files the setups and scans use, as checked.
+    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
     /// These rolls changed (`library_updated`).
     RollsChanged { rolls: Vec<RollEntry> },
     RollsRemoved { rolls: Vec<RollId> },
@@ -623,7 +706,9 @@ pub enum Event {
     ScanStatus { scan: ScanId, offline: bool },
     CustomStocks { stocks: Vec<Stock> },
     /// The scan setups, the last used first (FR-IMP-06).
-    Setups { setups: Vec<ScanSetup> },
+    Setups { setups: Vec<SetupView> },
+    /// Flat-field files checked again (FR-LENS-03).
+    Flats { flats: Vec<FlatCheck> },
     /// The user's preferences: at start-up, and whenever they change.
     Preferences { preferences: Preferences, controls: Values },
     /// An import's progress (FR-IMP-04), by stage: of its `total` frames,
@@ -804,6 +889,9 @@ pub enum Effect {
     /// Render these frames of a variant, each at its revision, with these
     /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
     Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
+    /// Check these flat-field files: are they there, and how are they
+    /// exposed? The shell reports [`Fact::FlatsChecked`].
+    CheckFlats { flats: Vec<PathBuf> },
 }
 
 /// What a scan's frames are rendered from: its files, and its lens and

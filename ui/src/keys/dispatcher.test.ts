@@ -551,15 +551,15 @@ describe('Import', () => {
   it('suggests the folder’s flat-field on the last used setup, and saves them as a setup', async () => {
     vi.useFakeTimers();
     await toSetup();
-    expect(s().imp.setup).toBe('Copy stand · LED panel');
+    expect(s().imp.setup).toBe('Copy stand · LED panel · 60mm macro 1:1');
     expect(suggestedFlat(s().imp, d().setups)).toEqual({ path: `${FOLDER}/DSC_0001.NEF`, from: 'folder' });
     await press('Enter'); // start import
     await vi.advanceTimersByTimeAsync(READ_MS * 40);
     await press('Enter');
     // The flat-field is not a frame.
     expect(d().open!.frameIds).toHaveLength(36);
-    // A new flat for the last used setup: a new setup, the last used now.
-    expect(d().setups[0]).toMatchObject({ name: 'Copy stand · LED panel', flatField: `${FOLDER}/DSC_0001.NEF` });
+    // A new flat for the last used setup: its flat from now on.
+    expect(d().setups[0]).toMatchObject({ name: 'Copy stand · LED panel · 60mm macro 1:1', flatField: `${FOLDER}/DSC_0001.NEF` });
     expect(d().open!.scan.scanSetupId).toBe(d().setups[0].id);
   });
 
@@ -569,13 +569,13 @@ describe('Import', () => {
     await press('KeyJ');
     expect(s().imp.flat).toBe('file');
     await press('Enter'); // no file yet: the picker
-    expect(s().imp).toMatchObject({ step: 3, flatFile: '/Users/eva/Scans/Flats/2026-09 LED panel.NEF' });
+    expect(s().imp).toMatchObject({ step: 3, flatFile: '/Users/eva/Scans/flats/flat_2026-10-02.NEF' });
     await press('Enter'); // start import
     await vi.advanceTimersByTimeAsync(READ_MS * 40);
     await press('Enter');
     // The folder's own candidate stays a frame.
     expect(d().open!.frameIds).toHaveLength(37);
-    expect(d().setups[0].flatField).toBe('/Users/eva/Scans/Flats/2026-09 LED panel.NEF');
+    expect(d().setups[0].flatField).toBe('/Users/eva/Scans/flats/flat_2026-10-02.NEF');
   });
 
   it('a folder dropped on the window starts an import of it', async () => {

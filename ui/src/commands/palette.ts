@@ -66,6 +66,7 @@ export function paletteItems({ rolls, roll: r, offline, values, screen, prefs }:
     item('Go', 'Import a roll…', 'import.open'),
     item('Go', 'Export…', 'export.open'),
     item('Go', 'Back one level', 'nav.up'),
+    item('Go', 'Scan-setup library', 'setups.open'),
     ...rolls.flatMap((x) => [
       item('Roll', `Scan ${x.name}`, 'scan.open', { id: x.id }),
       item('Roll', `Roll page ${x.name}`, 'rollPage.open', { id: x.id }),

@@ -11,6 +11,7 @@ import type {
   ControlSpec,
   ControlValue,
   Event,
+  FlatCheck,
   FormatInfo,
   FrameId,
   FrameView,
@@ -21,10 +22,11 @@ import type {
   RollId,
   Scan,
   ScanId,
-  ScanSetup,
+  SetupView,
   Stock,
   VariantView,
 } from '../backend/contract.gen';
+import type { Flats } from '../domain/setups';
 
 /** The scan open in Review and Edit. */
 export interface OpenScan {
@@ -59,8 +61,10 @@ export interface DataState {
   order: RollId[];
   offline: Record<ScanId, true>;
   customStocks: Stock[];
-  /** The last used first. */
-  setups: ScanSetup[];
+  /** The last used first, with how each has been used. */
+  setups: SetupView[];
+  /** The flat-field files the setups and scans use, as the backend checked them (FR-LENS-03). */
+  flats: Flats;
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
   /** The user's preferences: step sizes, the step convention, the key preset. Null until the backend sends them. */
@@ -86,6 +90,7 @@ export const emptyData = (): DataState => ({
   offline: {},
   customStocks: [],
   setups: [],
+  flats: {},
   imports: {},
   preferences: null,
   preferenceValues: {},
@@ -97,6 +102,8 @@ export const emptyData = (): DataState => ({
 });
 
 export const useData = create<DataState>()(emptyData);
+
+const flatsOf = (checks: FlatCheck[]): Flats => Object.fromEntries(checks.map((c) => [c.flat, c.state]));
 
 const byId = <T, K extends string>(items: T[], id: (t: T) => K) =>
   Object.fromEntries(items.map((t) => [id(t), t])) as Record<K, T>;
@@ -111,6 +118,7 @@ function apply(s: DataState, e: Event): DataState {
         offline: Object.fromEntries(e.offline.map((id) => [id, true])),
         customStocks: e.customStocks,
         setups: e.setups,
+        flats: flatsOf(e.flats),
       };
     case 'rollsChanged': {
       const rolls = { ...s.rolls };
@@ -134,6 +142,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, customStocks: e.stocks };
     case 'setups':
       return { ...s, setups: e.setups };
+    case 'flats':
+      return { ...s, flats: flatsOf(e.flats) };
     case 'preferences':
       return { ...s, preferences: e.preferences, preferenceValues: e.controls };
     case 'importProgress': {

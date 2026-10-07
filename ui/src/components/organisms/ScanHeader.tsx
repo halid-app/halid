@@ -58,7 +58,12 @@ export function ScanHeader() {
         <span className="font-mono text-[11.5px]">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
         {LEVELS[open.variant.levels.mode]}
       </span>
-      {!scan.flat && <Badge size="md">NO FLAT-FIELD</Badge>}
+      {scan.flat === 'none' && <Badge size="md">NO FLAT-FIELD</Badge>}
+      {scan.flat === 'missing' && (
+        <Badge tone="bright" size="md" title="The flat-field file is missing: frames render without it. Locate it on the roll page.">
+          FLAT-FIELD MISSING
+        </Badge>
+      )}
       {open.offline && <Badge size="md">OFFLINE</Badge>}
       {cpuFallback && (
         <Badge
