@@ -804,6 +804,25 @@ pub enum Event {
     SaveFailed { doc: DocRef, error: String },
     /// Where previews render: at start-up, and whenever that changes.
     PreviewMode { mode: PreviewMode },
+    /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,
+    /// -02): when a frame is copied, and when a paste chooses other groups.
+    Clipboard { copied: Box<Copied> },
+}
+
+/// A frame's settings kept to paste (FR-ROLL-01), as the paste dialog shows
+/// them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Copied {
+    pub frame: FrameId,
+    /// Its frame number, from 1.
+    pub index: u32,
+    pub edit: FrameEdit,
+    /// Its Lab steps as the user reads them (FR-LAB-05).
+    pub steps: LabCorrection,
+    /// What a plain paste takes: the last groups chosen, every group at first.
+    pub groups: Vec<PasteGroup>,
 }
 
 /// The open scan, whole.

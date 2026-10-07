@@ -494,7 +494,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Go to the library | `Ctrl+L` | All |
 | Leave a text field, close a picker or overlay, or cancel a mode; otherwise go back to the previous page | `Esc` | All |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
-| Copy / paste settings | `Ctrl+C` / `Ctrl+V` | Review, Edit |
+| Copy / paste settings (the clipboard's keys: the native menu's Copy and Paste on macOS; text fields keep theirs) | `Ctrl+C` / `Ctrl+V` | Review, Edit |
 | Paste settings, choosing what (`1`–`3` toggle the groups) | `Ctrl+Shift+V` | Review, Edit |
 | Shortcut overlay | `?` | All |
 
@@ -688,6 +688,7 @@ film-converter/
   - `preferences`: the user's preferences, at start-up and when they change
   - `preview_mode`: where previews render (the GPU or the CPU), whether that fell back, and what the GPU's self-test found: at start-up and when it changes
   - `variant_updated`: the open variant's own settings
+  - `clipboard`: what "Copy" kept (the frame, its settings, and its steps as the user reads them) and the groups a plain paste takes: when a frame is copied, and when a paste chooses other groups (FR-ROLL-01, -02)
   - `import_progress { scan_id, total, read, detected, rendered, failed, check }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage, and the import is done when every frame is rendered.
   - `frame_rendered`, `roll_stats_updated`, `export_progress`
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
@@ -1179,9 +1180,9 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - **Keyboard end-to-end test:** WebdriverIO drives the Tauri app on a 36-frame fixture roll (`fc-cli golden synth --frames 36`, with its flat-field) using **only key events**. It corrects frames, carries steps over (`=` and `Ctrl+Shift+Enter`), skips, accepts a frame and a strip, undoes and redoes, and opens the export dialog to check its counts. Then it checks the saved variant file (`variants/<id>.json`) against the expected states and steps. The roll is imported through the engine's own `import_scan`, because WebDriver can't drive the native folder picker. Exporting files, and checking them, join the test in M3.
 - **Persistence:** kill the app in the middle of a session, with one edit made after the last autosave, then relaunch it and check that the state matches the last autosave, and that the roll reopens where the cursor was.
 - **Latency:** the keyboard test also times a keypress to its tile on screen, against a threshold sized for CI's runners (750 ms p95). NFR-PERF-01's own measurements are in `docs/performance.md`.
-- **The driver:** WebdriverIO with `@wdio/tauri-service`, on the WebDriver server embedded in the app (`tauri-plugin-wdio-webdriver`), on all three platforms.
+- **The driver:** WebdriverIO with `@wdio/tauri-service`. On macOS and Linux it uses the WebDriver server embedded in the app (`tauri-plugin-wdio-webdriver`), since macOS's WKWebView has no driver of its own. On Windows it uses WebView2's own driver (`msedgedriver`, through `tauri-driver`).
   - It sends key events from JavaScript, with `code` and the modifiers, so they take the whole path: the dispatcher, the key map, Rust and the files. The one thing they skip is the native menu's handling of Cmd shortcuts, which the menu test covers.
-  - The embedded server, and a command that aborts the app for the persistence test, are in the app's `e2e` feature, which only test builds enable (`npm run app:build:e2e`). CI checks that release builds don't depend on them.
+  - The embedded server (not on Windows), and a command that aborts the app for the persistence test, are in the app's `e2e` feature, which only test builds enable (`npm run app:build:e2e`). CI checks that release builds don't depend on them.
 - Playwright stays for the browser build on the mock: its keyboard tests and the prototype comparison.
 
 ### GPU preview parity

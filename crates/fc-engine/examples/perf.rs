@@ -12,6 +12,9 @@
 //!   rendered (NFR-PERF-04);
 //! - 300 correction keypresses: from the command to the new tile's JPEG,
 //!   and to the detail's (NFR-PERF-01, -02);
+//! - every other kind of change in Edit, 40 of each, to the detail's JPEG
+//!   (NFR-PERF-02): a level lock, the fine-tune, a crop commit, straighten,
+//!   perspective and a paste (M2, #48);
 //! - the next strip's tiles (NFR-PERF-03).
 //!
 //! The webview's decode and paint come on top: the app's probe measures
@@ -25,6 +28,7 @@ use fc_core::model::{FrameId, RollMeta, VariantId};
 use fc_core::LabControl;
 use fc_engine::{Dirs, Engine, Size, View};
 use fc_state::*;
+use fc_state::controls::{Control, Op};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -107,6 +111,56 @@ fn main() {
     println!("keypress → tile JPEG        p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&tile, 50.0), pct(&tile, 95.0), pct(&tile, 100.0));
     println!("keypress → detail JPEG      p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&detail, 50.0), pct(&detail, 95.0), pct(&detail, 100.0));
 
+    // Every other kind of change in Edit, each to frame 7's detail (NFR-PERF-02).
+    let to_detail = |command: Command| {
+        let t = Instant::now();
+        events.lock().unwrap().clear();
+        send(command);
+        let rev = events
+            .lock()
+            .unwrap()
+            .iter()
+            .find_map(|(_, e)| if let Event::FramesChanged { frames } = e { frames.iter().find(|f| f.id == frame).map(|f| f.rev) } else { None })
+            .expect("the change reached frame 7");
+        previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(10)).expect("its detail");
+        ms(t.elapsed())
+    };
+    let act = |action: Action| Command::ApplyAction { frame: frame.clone(), action };
+    let control = |control: Control, up: bool| {
+        act(Action::Control { control, op: Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }, drag: false })
+    };
+    // Frames 6 and 8 to paste from: one lighter, one darker.
+    for (f, direction) in [(6, Direction::Increase), (8, Direction::Decrease)] {
+        send(Command::ApplyAction { frame: FrameId::for_index(f), action: Action::Step { control: LabControl::D, direction, coarse: true } });
+    }
+    let crop = |i: usize| fc_core::geometry::Crop { x: 0.05 + 0.002 * (i % 2) as f32, y: 0.05, w: 0.8, h: 0.8 };
+    let kinds: [(&str, Change); 6] = [
+        ("level lock", &|_| vec![control(Control::Levels, true)]),
+        ("fine-tune", &|i| vec![control(Control::BlackR, i % 2 == 0)]),
+        ("crop commit", &|i| vec![act(Action::SetCrop { crop: crop(i) })]),
+        ("straighten", &|i| vec![control(Control::Straighten, i % 2 == 0)]),
+        ("perspective", &|i| vec![control(Control::Perspective, i % 2 == 0)]),
+        ("paste", &|i| {
+            vec![
+                Command::CopySettings { frame: FrameId::for_index(if i % 2 == 0 { 6 } else { 8 }) },
+                Command::Paste { frames: vec![frame.clone()], groups: None },
+            ]
+        }),
+    ];
+    for (name, commands) in kinds {
+        let times: Vec<f64> = (0..40)
+            .map(|i| {
+                let mut cs = commands(i);
+                let last = cs.pop().expect("a change");
+                for c in cs {
+                    send(c);
+                }
+                to_detail(last)
+            })
+            .collect();
+        println!("{:<27} p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", format!("{name} → detail JPEG"), pct(&times, 50.0), pct(&times, 95.0), pct(&times, 100.0));
+    }
+
     // The next strip's tiles, rendered at open: served from memory.
     let t = Instant::now();
     for f in &frames[6..12.min(frames.len())] {
@@ -119,6 +173,9 @@ fn main() {
 
 /// Every event so far, with when it came.
 type Seen = Vec<(Instant, Event)>;
+
+/// A kind of change in Edit: the commands for its `i`th time, the last one the change.
+type Change<'a> = &'a dyn Fn(usize) -> Vec<Command>;
 
 /// `n` copies of one RAW file, named as a camera names them.
 fn roll(raw: &Path, dir: &Path, n: u32) -> PathBuf {

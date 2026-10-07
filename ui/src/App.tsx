@@ -8,12 +8,14 @@ import {
   PreferencesSheet,
   SetupLibrary,
   RemoveDialog,
+  PasteDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveScanDialog,
   ShortcutSheet,
   SleeveOverlay,
 } from './components/organisms';
+import { listenForClipboard } from './keys/clipboard';
 import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -29,6 +31,7 @@ export function App() {
   // Key labels come from the key map as components render: a new preset renders them all again.
   const keys = useData((d) => preferences(d).keys);
   useEffect(() => listenForKeys(), []);
+  useEffect(() => listenForClipboard(), []);
 
   return (
     <Fragment key={keys}>
@@ -51,6 +54,7 @@ export function App() {
           <RemoveScanDialog />
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
+          <PasteDialog />
           <CommandPalette />
         </>
       )}

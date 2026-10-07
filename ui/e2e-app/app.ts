@@ -3,7 +3,16 @@ import { browser } from '@wdio/globals';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Command, FrameEdit, ImportTarget, Pick, Reply, RollId } from '../src/backend/contract.gen';
+import type {
+  Command,
+  FrameEdit,
+  ImportTarget,
+  LevelsSettings,
+  Pick,
+  Reply,
+  RollId,
+} from '../src/backend/contract.gen';
+import { DRIVER } from './driver';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
@@ -70,11 +79,12 @@ const NAMED: Record<string, string> = { Equal: '=', Space: ' ' };
 /**
  * Press keys by physical code, e.g. "KeyQ", "Shift+Enter", "Ctrl+Shift+KeyZ".
  *
- * The embedded WebDriver sends key events from JavaScript too, but gives
- * punctuation the key as its `code` ("=" for Equal), and the app matches
- * codes (FR-KEY-01). So the tests send the same events, with the right code,
- * and do what a browser does with a real key that no binding took: a focused
- * button's Enter (and Space, on its way up) clicks it.
+ * WebDriver's own key actions differ by driver: the embedded one sends them
+ * from JavaScript too, but gives punctuation the key as its `code` ("=" for
+ * Equal), and the app matches codes (FR-KEY-01). So the tests send the same
+ * events everywhere, with the right code, and do what a browser does with a
+ * real key that no binding took: a focused button's Enter (and Space, on its
+ * way up) clicks it.
  */
 export async function press(...combos: string[]) {
   for (const combo of combos) {
@@ -125,31 +135,69 @@ export async function crash() {
 }
 
 /**
- * Start the app again after a crash, on the same library and WebDriver
- * port, and move the session over to it. (The service started the first
- * one; this one lives until the test's worker exits.) Resolves to when it
- * was started, in `Date.now()` time.
+ * Start the app again after a crash, on the same library, and move the
+ * session over to it. The embedded driver is the app's, so the test starts
+ * the app itself, on the same port (the service started the first one; this
+ * one lives until the test's worker exits); tauri-driver starts one for each
+ * session. Resolves to when it was started, in `Date.now()` time.
  */
 export async function relaunch() {
-  const port = browser.options.port ?? 4445;
   const started = Date.now();
-  const app = spawn(process.env.FC_E2E_APP!, [], {
-    env: { ...process.env, TAURI_WEBDRIVER_PORT: String(port), WDIO_EMBEDDED_SERVER: 'true' },
-    stdio: 'ignore',
-  });
-  process.once('exit', () => app.kill());
-  await browser.waitUntil(
-    async () => {
-      try {
-        return (await fetch(`http://127.0.0.1:${port}/status`)).ok;
-      } catch {
-        return false;
-      }
-    },
-    { timeout: 60_000, timeoutMsg: 'the app never came back' },
-  );
+  if (DRIVER === 'embedded') {
+    const port = browser.options.port ?? 4445;
+    const app = spawn(process.env.FC_E2E_APP!, [], {
+      env: { ...process.env, TAURI_WEBDRIVER_PORT: String(port), WDIO_EMBEDDED_SERVER: 'true' },
+      stdio: 'ignore',
+    });
+    process.once('exit', () => app.kill());
+    await browser.waitUntil(
+      async () => {
+        try {
+          return (await fetch(`http://127.0.0.1:${port}/status`)).ok;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 60_000, timeoutMsg: 'the app never came back' },
+    );
+  }
   await browser.reloadSession();
   return started;
+}
+
+/**
+ * Move a folder, as a user would. Windows won't while a file in it is open,
+ * and the app reads a scan's RAW files for a moment after a change (its
+ * previews), so try again until it can.
+ */
+export async function moveFolder(from: string, to: string) {
+  const start = Date.now();
+  for (;;) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if ((code !== 'EPERM' && code !== 'EBUSY') || Date.now() - start > 30_000) throw e;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** Type into the focused text field, as a user's typing changes it. */
+export async function typeText(text: string) {
+  await browser.execute((t) => {
+    const input = document.activeElement as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, t);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, text);
+}
+
+/** The clipboard's Copy or Paste, as the menu (or Ctrl C, Ctrl V) sends it to the page. */
+export async function clipboard(type: 'copy' | 'paste') {
+  await browser.execute((t) => {
+    (document.activeElement ?? document.body).dispatchEvent(new Event(t, { bubbles: true, cancelable: true }));
+  }, type);
 }
 
 /** The text of an element, once it exists. */
@@ -157,6 +205,7 @@ export const text = async (selector: string) => (await browser.$(selector)).getT
 
 interface VariantFile {
   variant: { id: string; name: string };
+  levels: LevelsSettings;
   frames: Record<string, FrameEdit>;
   strip: { activeFrame: number };
 }

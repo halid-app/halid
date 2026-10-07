@@ -15,6 +15,8 @@
 //!   crop changed (FR-LVL-06): its statistics anew, the others' cached.
 //! * `crop_commit`: the detail of a frame whose crop just changed
 //!   (NFR-PERF-02): stages 3–5 at ~2560 px, then 6–10 and its JPEG.
+//! * `region_100`: a 512 px piece of a 24 MP frame at full resolution, as
+//!   zooming to 100% asks for one (FR-VIEW-03).
 //!
 //! `examples/perf.rs` measures a whole 36-frame import on real files.
 
@@ -219,5 +221,44 @@ fn crop_commit(c: &mut Criterion) {
     previews.stop();
 }
 
-criterion_group!(benches, previews, import, crop_commit);
+/// A frame of a synthetic 24 MP DNG, rendered once and analysed: its key, and the previews.
+fn rendered() -> (tempfile::TempDir, Previews, (fc_core::model::ScanId, fc_core::model::VariantId, FrameId)) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("roll");
+    std::fs::create_dir_all(&folder).unwrap();
+    synthetic_raw(&folder.join("DSC_0001.dng"));
+    let (tx, rx) = mpsc::channel();
+    let tx = std::sync::Mutex::new(tx);
+    let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
+        let _ = tx.lock().unwrap().send(f);
+    });
+    let source = Source { folder, flat: None, optics: Default::default() };
+    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false };
+    previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), vec![frame]);
+    let (base, roll) = loop {
+        if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+            break (base, roll);
+        }
+    };
+    let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..look(None) };
+    let job = fc_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev: 1, edit: FrameEdit::default(), look: "look".into() };
+    previews.render("s-1".into(), "default".into(), source, look, LabConfig::default(), vec![job]);
+    let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
+    previews.frame(&key, Size::Detail, 1, None, View::Final, Duration::from_secs(60)).expect("the detail");
+    (dir, previews, key)
+}
+
+/// Zoomed to 100%: a 512×512 piece at full resolution, from the frame's middle.
+fn region(c: &mut Criterion) {
+    let (_dir, previews, key) = rendered();
+    let rect = fc_core::geometry::Crop { x: 0.45, y: 0.43, w: 512.0 / 6000.0, h: 512.0 / 4000.0 };
+    previews.region(&key, rect, 1.0, None).expect("a region");
+    let mut g = c.benchmark_group("region");
+    g.sample_size(20);
+    g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, 1.0, None).expect("a region"))));
+    g.finish();
+    previews.stop();
+}
+
+criterion_group!(benches, previews, import, crop_commit, region);
 criterion_main!(benches);

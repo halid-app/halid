@@ -105,8 +105,14 @@ class FrameRenderer {
     this.drawnWidth = density.width;
     this.canvas.dataset.frame = d.ref.frame;
     this.canvas.dataset.rev = String(d.rev);
-    this.canvas.dispatchEvent(new CustomEvent('fc-drawn', { detail: d }));
+    // It bubbles: a test can hear it from the document, the canvas then wherever it is.
+    this.canvas.dispatchEvent(new CustomEvent('fc-drawn', { detail: d, bubbles: true }));
     return true;
+  }
+
+  /** The revision drawn last. */
+  drawnRev(): number {
+    return this.drawn?.rev ?? -1;
   }
 
   /** The width of the density drawn last: how sharp the frame on show is. */
@@ -142,4 +148,8 @@ export const gpuFrame = (): FrameRenderer => (instance ??= new FrameRenderer());
 // The real-app tests' builds (`vite build --mode e2e`): the parity tests
 // read the GPU's frame back through this (SPEC §12).
 if (import.meta.env.MODE === 'e2e')
-  (window as unknown as { filmConverterGpu: unknown }).filmConverterGpu = { readBack: () => instance?.readBack() ?? null };
+  (window as unknown as { filmConverterGpu: unknown }).filmConverterGpu = {
+    readBack: () => instance?.readBack() ?? null,
+    /** The revision drawn last, without reading the pixels back. */
+    drawnRev: () => instance?.drawnRev() ?? -1,
+  };

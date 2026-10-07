@@ -1,7 +1,7 @@
 // Frame commands for Review and Edit: corrections, accepting, moving, undo.
 // The backend applies them (fc-state); the step sizes, and what Shift
 // multiplies them by, are its preferences.
-import type { LabControl } from '../backend/contract.gen';
+import type { LabControl, PasteGroup } from '../backend/contract.gen';
 import { STEP_KEYS, STEP_NAMES } from '../domain/steps';
 import { useApp } from '../store/app';
 import { defineCommands, type CommandSpec } from './define';
@@ -44,6 +44,13 @@ export const frameCommands = defineCommands({
   'frame.skip': { title: 'Skip / unskip frame', run: () => s().skip() },
   'frame.copyPrevious': { title: "Copy previous frame's steps", run: () => s().copyPrev() },
   'frame.reset': { title: 'Reset frame to auto', run: () => s().reset() },
+  'frame.resetCorrections': { title: 'Reset all but geometry', run: () => s().resetCorrections() },
+  // FR-ROLL-01, -02: Copy and Paste are the clipboard's keys (keys/clipboard.ts).
+  'frame.copySettings': { title: 'Copy the frame’s settings', run: () => void s().copySettings() },
+  'frame.paste': { title: 'Paste settings', run: () => void s().pasteSettings() },
+  'frame.pasteChoose': { title: 'Paste settings, choose what…', run: () => s().openPaste() },
+  'paste.toggle': { title: 'Paste this group or not', run: (a: { group: PasteGroup }) => s().togglePasteGroup(a.group) },
+  'paste.confirm': { title: 'Paste', run: () => void s().pasteSettings(s().pasteChoice ?? undefined) },
   // Each frame has its own history (FR-LAB-11).
   'frame.undo': { title: 'Undo on this frame', run: () => void s().undo() },
   'frame.redo': { title: 'Redo on this frame', run: () => void s().redo() },

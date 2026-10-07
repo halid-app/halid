@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use fc_core::model::{FrameId, FrameState, Pick, Process, RollEntry, RollId, RollMeta, ScanId, ShotDates, Stock, VariantId};
 use fc_core::LabControl;
@@ -107,6 +107,24 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     match app.ok(Command::ImportScan { path: folder.to_owned(), target, setup: None, scan_date: None }) {
         Reply::Imported { roll, scan } => (roll, scan),
         other => panic!("{other:?}"),
+    }
+}
+
+/// Move a folder, as a user would: a drive renamed, or a folder moved.
+/// Windows won't while a file in it is open, and the previews' workers read
+/// a scan's RAW files for a moment after it's imported or opened, so try
+/// again until it can.
+fn move_folder(from: impl AsRef<Path>, to: impl AsRef<Path>) {
+    let (from, to) = (from.as_ref(), to.as_ref());
+    let start = Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && start.elapsed() < Duration::from_secs(10) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => panic!("{} → {}: {e}", from.display(), to.display()),
+        }
     }
 }
 
@@ -363,13 +381,13 @@ fn a_missing_folder_is_offline_and_comes_back() {
         scan
     };
     let moved = lab.root.join("unplugged");
-    std::fs::rename(&folder, &moved).unwrap();
+    move_folder(&folder, &moved);
     let app = lab.start();
     app.ok(Command::Snapshot);
     assert_eq!(app.last(|e| if let Event::Library { offline, .. } = e { Some(offline.clone()) } else { None }), Some(vec![scan.clone()]));
     assert_eq!(app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }), Err(CommandError::Offline { scan: scan.clone() }));
     // The drive is back.
-    std::fs::rename(&moved, &folder).unwrap();
+    move_folder(&moved, &folder);
     app.ok(Command::CheckScans);
     assert!(app.send(Command::OpenScan { scan, variant: VariantId::first() }).is_ok());
 }
@@ -412,7 +430,7 @@ fn a_moved_scan_is_relinked_with_all_its_settings() {
     // Moved while the app runs: offline once it looks again (the window got focus).
     let moved = lab.root.join("elsewhere/portra");
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
-    std::fs::rename(&folder, &moved).unwrap();
+    move_folder(&folder, &moved);
     app.ok(Command::CheckScans);
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     assert_eq!(app.relink(&scan, &moved), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: false }));
@@ -436,7 +454,7 @@ fn after_a_relink_the_other_scans_on_a_renamed_drive_follow() {
         (a, b)
     };
     let drive = lab.root.join("scans/ARCHIVE-2026");
-    std::fs::rename(lab.root.join("scans/ARCHIVE-02"), &drive).unwrap();
+    move_folder(lab.root.join("scans/ARCHIVE-02"), &drive);
     let app = lab.start();
     let mut both = vec![scan_a.clone(), scan_b.clone()];
     both.sort();
@@ -459,7 +477,7 @@ fn a_folder_that_holds_another_scan_is_refused() {
     let (_, scan_a) = import(&app, &a, None);
     let (_, scan_b) = import(&app, &b, None);
     app.ok(Command::CloseScan); // everything saved
-    std::fs::rename(&a, lab.root.join("unplugged")).unwrap();
+    move_folder(&a, lab.root.join("unplugged"));
     app.ok(Command::CheckScans);
     match app.relink(&scan_a, &b) {
         Err(CommandError::NotThisScan { expected, found }) => {
@@ -524,7 +542,7 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     let (roll, scan) = import(&app, &folder, None);
     app.open(&scan, "default");
     let away = lab.root.join("unplugged");
-    std::fs::rename(&folder, &away).unwrap();
+    move_folder(&folder, &away);
     app.ok(Command::CheckScans);
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     // Edits are refused, the roll's metadata isn't.
@@ -532,7 +550,7 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     assert_eq!(app.send(Command::ApplyAction { frame: frame.clone(), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
     app.ok(Command::UpdateRollMeta { roll, patch: RollPatch { notes: Some("Back from the lab".into()), ..Default::default() } });
     // Plugged in again: its files are the core's, and the folder gets the notes (§9.6).
-    std::fs::rename(&away, &folder).unwrap();
+    move_folder(&away, &folder);
     app.ok(Command::CheckScans);
     assert!(app.offline().is_empty());
     app.act(1, STEP_D);
@@ -548,7 +566,7 @@ fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     let app = lab.start();
     let (_, scan) = import(&app, &folder, None);
     app.ok(Command::CloseScan);
-    std::fs::rename(&folder, lab.root.join("unplugged")).unwrap();
+    move_folder(&folder, lab.root.join("unplugged"));
     // Its files are loaded, so it opens, offline: to look at, not to edit.
     let opened = app.open(&scan, "default");
     assert!(opened.offline);

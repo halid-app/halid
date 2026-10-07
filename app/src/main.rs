@@ -94,7 +94,9 @@ fn main() {
         })
         .invoke_handler(handlers());
     #[cfg(feature = "e2e")]
-    let app = app.plugin(tauri_plugin_wdio::init()).plugin(tauri_plugin_wdio_webdriver::init());
+    let app = app.plugin(tauri_plugin_wdio::init());
+    #[cfg(all(feature = "e2e", not(windows)))]
+    let app = app.plugin(tauri_plugin_wdio_webdriver::init());
     #[cfg(target_os = "macos")]
     let app = app.menu(menu::build);
     let app = app.build(tauri::generate_context!()).expect("film-converter failed to start");

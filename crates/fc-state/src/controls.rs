@@ -757,6 +757,16 @@ mod tests {
     }
 
     #[test]
+    fn the_clip_points_stay_between_0_and_5_percent() {
+        // FR-LVL-04: 0.1% at each end by default, from 0 to 5%, for every frame.
+        let look = VariantLook::default();
+        assert_eq!(variant_value(Control::ClipLow, &look), Some(ControlValue::Number(0.1)));
+        let set = |control, x: f32| apply_variant(control, &Op::Set { value: ControlValue::Number(x) }, &look).unwrap();
+        assert!((set(Control::ClipLow, 9.0).levels.clip_low - 0.05).abs() < 1e-6, "5% at most");
+        assert_eq!(set(Control::ClipHigh, -1.0).levels.clip_high, 0.0, "0 at least");
+    }
+
+    #[test]
     fn a_nudge_up_then_down_returns_the_frame() {
         let mut rng = fc_core::synth::SplitMix64(7);
         for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame && *c != Control::Levels) {

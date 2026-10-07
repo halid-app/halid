@@ -142,6 +142,99 @@ in Edit and moves strips in Review, timing each change until the image has
 loaded. #17's real-app tests check the same latencies in CI, with
 thresholds sized for its runners.
 
+# M2 performance (SPEC §11, #48)
+
+**Question.** On the finished milestone, with detection at import, a
+second renderer and every new kind of change in Edit, are the targets
+still met?
+
+**Answer.** Yes, all of them. Every kind of change in Edit shows at full
+detail within 73 ms (p95) on 24 MP files, against 100 ms: a crop commit
+on the GPU is the slowest. M1's targets hold with the same margins as in
+M1.
+
+Measured on 2026-10-03 on the Apple M5 Pro above (macOS 26.7), release
+builds, on the roll M1 used: 36 copies of the CC0 Nikon Z 6 NEF from
+raw.pixls.us (`DSC_0751.NEF`, 6048×4024), in the page cache.
+
+| Target | | Result |
+|---|---|---|
+| NFR-PERF-01: a keypress to its tile on screen | p95 < 50 ms | **p95 23 ms** (the app, CPU previews) |
+| NFR-PERF-02: every kind of change in Edit, at full detail | p95 < 100 ms | **p95 11–73 ms** (below) |
+| NFR-PERF-03: Review's next strip on screen | < 100 ms | **4 ms** |
+| NFR-PERF-04: the import's embedded previews | < 1 s | **0.28 s** (the engine) |
+| NFR-PERF-04: import and roll-wide auto correction | < 10 s | **2.2 s** in the engine, every frame found on its capture at 1.7–2.0 s; the converted thumbnails on screen at **2.7 s** in the app |
+| NFR-PERF-07: a correction keypress drawn by the GPU | p95 < 20 ms | **p95 12 ms** (below, and #43's section) |
+| NFR-PERF-08: 500 rolls open, and scroll at 60 fps | < 1 s, 60 fps | **0.53–0.6 s**, 60 fps (#46's section) |
+
+## Every change in Edit (NFR-PERF-02)
+
+**In the app** (`e2e-app/edit.perf.ts`): from the key event in the page to
+the changed frame on screen at full detail. On the GPU, until the draw of
+its new revision is handed to the browser (`fc-drawn`); on the CPU, until
+its new detail JPEG is decoded. 20 of each, on frame 7.
+
+| Change | GPU p50 | GPU p95 | CPU p50 | CPU p95 |
+|---|---|---|---|---|
+| A step | 9 ms | 12 ms | 29 ms | 32 ms |
+| A level lock | 10 ms | 12 ms | 29 ms | 33 ms |
+| The fine-tune | 11 ms | 13 ms | 29 ms | 34 ms |
+| Straighten | 50 ms | 51 ms | 49 ms | 57 ms |
+| Perspective | 27 ms | 41 ms | 50 ms | 58 ms |
+| A crop commit | 41 ms | 73 ms | 30 ms | 58 ms |
+| A paste | 8 ms | 11 ms | 28 ms | 32 ms |
+
+**In the engine** (`examples/perf.rs`): from the command to the detail's
+JPEG, without the webview, 40 of each (300 for the step).
+
+| Change | p50 | p95 | max |
+|---|---|---|---|
+| A step | 27.5 ms | 28.5 ms | 47.0 ms |
+| A level lock | 18.5 ms | 19.2 ms | 23.3 ms |
+| The fine-tune | 18.5 ms | 19.4 ms | 19.8 ms |
+| A crop commit | 23.0 ms | 34.9 ms | 37.6 ms |
+| Straighten | 22.5 ms | 31.9 ms | 33.4 ms |
+| Perspective | 21.1 ms | 28.3 ms | 36.6 ms |
+| A paste | 13.0 ms | 13.6 ms | 13.9 ms |
+
+- **Geometry costs the most.** A crop, straighten and perspective run
+  stages 3–5 again on the detail proxy. On the CPU, stages 6–10 and the
+  JPEG follow; on the GPU, the new density comes over before the draw,
+  which is why a crop is slower there than on the CPU.
+- **The rest only change the look,** which the GPU draws without the CPU.
+- **Measured from the key in the page,** a crop commit (`↵`) first closes
+  crop mode, whose frame view is the CPU's; the timer waits for the
+  committed revision, not that redraw.
+
+## M1's targets again
+
+Detection now runs at import, on every frame's detail proxy (`detect`
+benchmark: 70 ms a frame, in parallel). In the engine, the import reads
+every frame in 1.7–1.9 s, finds them all on their captures within 60 ms
+more, and has every tile at 2.15–2.3 s (M1: 2.10 s). The folder summary
+(280 ms) and the embedded previews (278 ms) are as in M1. In the app, the
+import's first screen of converted thumbnails is up 2.7 s after the
+command, which includes WebDriver's polling.
+
+## Benchmarks added
+
+| Benchmark | Result |
+|---|---|
+| `detect/frame/2560x1707`: frame detection on a 35mm capture's detail proxy | 70 ms |
+| `region/region_100`: a 512 px piece of a 24 MP frame at full resolution | 5.5 ms |
+
+`prepare/warped/2560x1707` (stage 3 with perspective, straighten and k1)
+and `crop/crop_commit` came with #36 and #41. CI reports every benchmark,
+as in M1.
+
+## Reproducing
+
+```sh
+cargo run --release -p fc-engine --example perf -- path/to/24mp.NEF
+cd ui && cargo build --release -p fc-cli && npm run app:build:e2e
+FC_PERF_RAW=path/to/24mp.NEF npm run e2e:app:edit
+```
+
 # M2 GPU previews (NFR-PERF-07, #43)
 
 **Question.** In GPU preview mode, does a correction keypress update the
