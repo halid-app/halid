@@ -26,6 +26,9 @@ const release = (code: string, key: string) =>
     );
   });
 
+/** A zoom has settled: tiles take its scale once it has (a pinch would ask for each step's). */
+const zoomSettled = () => act(() => new Promise((r) => setTimeout(r, 200)));
+
 /** The detail preview has loaded, this many pixels wide. */
 async function detailLoaded(width: number) {
   const img = document.querySelector<HTMLImageElement>(
@@ -80,6 +83,7 @@ describe('zoom', () => {
     await openEdit('Lab');
     await press('Ctrl+Digit1');
     await detailLoaded(Math.round(output()[0] * 0.43));
+    await zoomSettled();
     expect(region).toHaveBeenCalled();
     const [, rev, rect, scale, before] = region.mock.calls.at(-1)!;
     expect([rev, scale, before]).toEqual([frame().rev, 1, null]);
@@ -93,6 +97,7 @@ describe('zoom', () => {
     await press('Ctrl+Minus');
     await press('Ctrl+Minus');
     expect(s().zoom).toBe(0.25);
+    await zoomSettled();
     expect(region.mock.calls.at(-1)![3]).toBe(0.25);
     // A detail with twice them is sharp enough: no tiles.
     await detailLoaded(Math.round(output()[0] * 0.6));
@@ -127,6 +132,71 @@ describe('zoom', () => {
     },
   );
 
+  it('a double click zooms to 100% where it is, and back to fit', async () => {
+    await openEdit('Lab');
+    const el = document.querySelector('[data-component="ZoomedFrame"]')!;
+    // Right of the middle: the view's centre follows the frame's point there.
+    fireEvent.doubleClick(el, { clientX: 700, clientY: 300 });
+    await settle();
+    expect(s().zoom).toBe(1);
+    expect(s().centre[0]).toBeGreaterThan(0.5);
+    fireEvent.doubleClick(el, { clientX: 700, clientY: 300 });
+    await settle();
+    expect(s().zoom).toBe('fit');
+  });
+
+  it('a pinch zooms about its point, as WebKit sends it or as a Ctrl wheel; two fingers pan; the page never zooms', async () => {
+    await openEdit('Lab');
+    const el = document.querySelector('[data-component="ZoomedFrame"]')!;
+    const fit = Number(/FIT · (\d+)%/.exec(readout() ?? '')![1]) / 100;
+    // WebKit's gesture events, the scale since the gesture began.
+    const gesture = (type: string, scale: number) => {
+      const e = Object.assign(new Event(type, { cancelable: true }), { scale, clientX: 500, clientY: 300 });
+      el.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(gesture('gesturestart', 1)).toBe(true);
+    gesture('gesturechange', 1.5);
+    await settle();
+    const half = s().zoom as number;
+    expect(half).toBeCloseTo(fit * 1.5, 1);
+    gesture('gesturechange', 2);
+    expect(gesture('gestureend', 2)).toBe(true);
+    await settle();
+    // Each change scales by its own step: 2 after 1.5 is another 4/3.
+    expect((s().zoom as number) / half).toBeCloseTo(4 / 3, 6);
+    // A Ctrl wheel (Chromium's pinch), in: and the page isn't zoomed.
+    const before = s().zoom as number;
+    expect(fireEvent.wheel(el, { ctrlKey: true, deltaY: -40, clientX: 500, clientY: 300 })).toBe(false);
+    await settle();
+    expect(s().zoom as number).toBeCloseTo(before * Math.exp(0.4), 3);
+    // Two fingers pan when zoomed.
+    const centre = s().centre;
+    expect(fireEvent.wheel(el, { deltaX: 120, deltaY: 0 })).toBe(false);
+    await settle();
+    expect(s().centre[0]).toBeGreaterThan(centre[0]);
+    // Out past fit is fit; there, two fingers do nothing and aren't held back.
+    fireEvent.wheel(el, { ctrlKey: true, deltaY: 50 });
+    fireEvent.wheel(el, { ctrlKey: true, deltaY: 50 });
+    fireEvent.wheel(el, { ctrlKey: true, deltaY: 50 });
+    await settle();
+    expect(s().zoom).toBe('fit');
+    expect(fireEvent.wheel(el, { deltaX: 120, deltaY: 0 })).toBe(true);
+  });
+
+  it('in Pick neutral a pinch zooms, as Ctrl = does; a double click leaves the zoom to the keys', async () => {
+    await openEdit('Lab');
+    await act(async () => s().startMode('neutral'));
+    await settle();
+    const el = document.querySelector('[data-component="ZoomedFrame"]')!;
+    fireEvent.doubleClick(el, { clientX: 500, clientY: 300 });
+    await settle();
+    expect(s().zoom).toBe('fit');
+    expect(fireEvent.wheel(el, { ctrlKey: true, deltaY: -40, clientX: 500, clientY: 300 })).toBe(false);
+    await settle();
+    expect(typeof s().zoom).toBe('number');
+  });
+
   it('fits until the frame’s size is known, then zooms as sharp as the detail is', async () => {
     const region = vi.spyOn(backend().previews, 'region');
     await openEdit('Lab');
@@ -141,6 +211,7 @@ describe('zoom', () => {
     expect(region).not.toHaveBeenCalled();
     await setLayout(layout);
     expect(readout()).toBe('100%');
+    await zoomSettled();
     expect(region).toHaveBeenCalled();
     region.mockRestore();
   });

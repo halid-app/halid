@@ -339,7 +339,7 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 |---|---|---|
 | FR-VIEW-01 | Hold `\` for a before/after view: the auto result (every correction off, geometry kept), or the uncorrected inversion. Preferences chooses which. | P0 |
 | FR-VIEW-02 | An RGB histogram in the detail view's sidebar. | P0 |
-| FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out in steps from 25% to 400%, and pan. 100% is the frame's full resolution. | P0 |
+| FR-VIEW-03 | Zoom to fit and to 100%, plus zoom in and out in steps from 25% to 400%, and pan. 100% is the frame's full resolution. With a pointer: a double click goes from fit to 100% at the point clicked, and back; a trackpad's pinch (or a Ctrl wheel) zooms smoothly about its point, from fit to 400%; two fingers pan when zoomed. | P0 |
 | FR-VIEW-04 | Clipping warnings overlaid on the image (`P`), in neutral patterns: stripes for clipped highlights, dots for clipped shadows. | P1 |
 | FR-VIEW-05 | **GPU-accelerated previews:** a *Preview rendering* preference of Auto (the default), GPU or CPU. Auto uses the GPU when a startup self-test passes and otherwise falls back to CPU. Export always uses the CPU path (§9.4). | P1 |
 | FR-VIEW-06 | **Surround** setting for color-critical work: the background behind photos is black (the default), dark grey or mid grey. A black surround makes photos look lighter and flatter than they will print (§10). | P1 |

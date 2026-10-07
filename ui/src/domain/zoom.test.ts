@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roomOf, stepZoom, tiles, tileScale, zoomText, zoomView } from './zoom';
+import { centreKeeping, doubleClicked, pinched, roomOf, stepZoom, tiles, tileScale, zoomText, zoomView } from './zoom';
 
 const output = { w: 6000, h: 4000 };
 const table = { w: 1060, h: 824 };
@@ -51,6 +51,30 @@ describe('stepZoom', () => {
     // A frame that fits at 60%: 50% would be smaller than fit.
     expect(stepZoom(1, 0.6, false)).toBe('fit');
     expect(stepZoom('fit', 0.6, true)).toBe(1);
+  });
+});
+
+describe('pointer zoom', () => {
+  it('a pinch zooms by its factor, up to 400% and down to fit', () => {
+    expect(pinched({ zoom: 0.5, fit: 0.3 }, 1.5)).toBeCloseTo(0.75);
+    expect(pinched({ zoom: 3, fit: 0.3 }, 2)).toBe(4);
+    expect(pinched({ zoom: 0.4, fit: 0.3 }, 0.5)).toBe('fit');
+  });
+
+  it('a double click goes from fit to 100%, or the next step when fit is that close, and back', () => {
+    expect(doubleClicked('fit', 0.46)).toBe(1);
+    expect(doubleClicked('fit', 1.2)).toBe(2);
+    expect(doubleClicked(0.75, 0.46)).toBe('fit');
+  });
+
+  it('keeps the frame’s point under the pointer where it was', () => {
+    const now = zoomView('fit', [0.5, 0.5], output, table);
+    const point: [number, number] = [now.left + now.w * 0.8, now.top + now.h * 0.3];
+    const centre = centreKeeping(now, zoomView(1, [0.5, 0.5], output, table), point, table);
+    const next = zoomView(1, centre, output, table);
+    // The same frame point, (0.8, 0.3), under the pointer at 100%.
+    expect((point[0] - next.left) / next.w).toBeCloseTo(0.8, 6);
+    expect((point[1] - next.top) / next.h).toBeCloseTo(0.3, 6);
   });
 });
 
