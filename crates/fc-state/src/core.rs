@@ -877,7 +877,8 @@ impl Core {
         }
         let (scan, variant) = (scan.clone(), variant.clone());
         // A variant's setting changes the variant; a preference isn't an action.
-        let drag = matches!(action, Action::Control { drag: true, .. });
+        // A drag's later steps, and a run's, amend the change they began with.
+        let drag = matches!(action, Action::Control { drag: true, .. } | Action::Step { run: true, .. });
         if let Action::Control { control, op, .. } = &action {
             match control.spec().scope {
                 Scope::Variant => {

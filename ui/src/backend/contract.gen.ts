@@ -7,7 +7,13 @@
  * the ×4 multiplier come from the preferences; the UI never computes a
  * correction itself.
  */
-export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
+export type Action = { "type": "step", control: LabControl, direction: Direction, coarse: boolean, 
+/**
+ * A step of a run after its first (the key held, or pressed again
+ * quickly, on the same frame): it amends the change the run began
+ * with, so a whole run is one step to undo.
+ */
+run?: boolean, } | { "type": "accept" } | { "type": "toggleAccept" } | { "type": "toggleSkip" } | { "type": "copyPrevious" } | { "type": "reset" } | { "type": "acceptStrip" } | { "type": "applyToRemaining" } | { "type": "control", control: Control, op: Op, 
 /**
  * A step of a drag after its first: it amends the change the drag
  * began with, so a whole drag is one step to undo.
@@ -443,10 +449,8 @@ orientation: Orientation | null,
  */
 rotate90: number, 
 /**
- * Horizontal flip (FR-GEO-03), applied before `rotate90`.
- *
- * SPEC: the order of flip and 90° rotation is not specified; we flip
- * first, i.e. the flip mirrors the film as scanned.
+ * Horizontal flip (FR-GEO-03), applied after `rotate90`: it mirrors
+ * the output left to right as it is shown, portrait or landscape.
  */
 flip: boolean, };
 
