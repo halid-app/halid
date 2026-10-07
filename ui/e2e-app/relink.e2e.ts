@@ -2,6 +2,7 @@
 // offline when the window gets focus, and "Locate…" brings it back with
 // every setting. WebDriver can't drive the native folder picker, so the
 // relink goes straight to the engine.
+import fs from 'node:fs';
 import { browser, expect } from '@wdio/globals';
 import {
   dispatch,
@@ -49,6 +50,11 @@ describe('relinking (FR-LIB-11)', function () {
 
     const moved = `${folder} moved`;
     await moveFolder(folder, moved);
+    // An edit before the window's focus finds the folder gone: refused, and no folder made in its place.
+    await press('KeyW');
+    await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('OFFLINE'));
+    await browser.pause(1500);
+    expect(fs.existsSync(folder)).toBe(false);
     await browser.execute(() => window.dispatchEvent(new Event('focus')));
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('OFFLINE'));
 
