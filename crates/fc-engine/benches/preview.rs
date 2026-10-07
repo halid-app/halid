@@ -19,6 +19,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
+use fc_core::geometry::{ScanOptics, Stage3};
 use fc_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLook};
 use fc_core::synth::{textured_scene, SyntheticFilm};
 use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
@@ -51,8 +52,8 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     };
     let mut edit = FrameEdit::default();
     edit.lab.d = 2;
-    let settings = look(Some(film.base)).conversion_settings(&edit, None, LabConfig::default()).unwrap();
-    let prepared = frame.prepare(&PrepareParams { geometry: &Geometry::default(), base: film.base, film: FilmType::C41, bw_source: settings.bw_source, luma: meta.luma });
+    let settings = look(Some(film.base)).conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default()).unwrap();
+    let prepared = frame.prepare(&PrepareParams { stage3: Stage3::cropped(&Geometry::default(), ScanOptics::default()), base: film.base, film: FilmType::C41, bw_source: settings.bw_source, luma: meta.luma });
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
@@ -132,7 +133,7 @@ fn import(c: &mut Criterion) {
                 let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
                     let _ = tx.lock().unwrap().send(f);
                 });
-                previews.analyse("s-1".into(), "default".into(), Source { folder: folder.clone(), flat: None }, look(None), frames.clone());
+                previews.analyse("s-1".into(), "default".into(), Source { folder: folder.clone(), flat: None, optics: Default::default() }, look(None), frames.clone());
                 loop {
                     match rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
                         Fact::Analysed { .. } => break,

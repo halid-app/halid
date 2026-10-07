@@ -743,9 +743,15 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
     let mut core = opened(2);
     let out = ok(act(&mut core, 1, Action::Accept));
     let rev = changed_frames(&out)[0].rev;
-    let rendered = |rev| Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5) });
+    let rendered = |rev| Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5), capture: [6000, 4000] });
     let out = ok(core.handle(rendered(rev)));
-    assert_eq!(out.batch.events, [Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) }]);
+    // The first render says how big the capture is: the frame comes again,
+    // with where its overlays sit (a 6000 × 4000 capture, 35mm: 3:2).
+    let [Event::FramesChanged { frames }, last] = out.batch.events.as_slice() else { panic!("{:?}", out.batch.events) };
+    assert_eq!(frames[0].layout.as_ref().map(|l| l.output_size), Some([6000.0, 4000.0]));
+    assert_eq!(last, &Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) });
+    let out = ok(core.handle(rendered(rev)));
+    assert_eq!(out.batch.events, [Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) }], "the size is known now");
     // A render of an older revision arrives late: dropped.
     let out = ok(core.handle(rendered(rev - 1)));
     assert!(out.batch.events.is_empty());

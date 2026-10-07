@@ -77,6 +77,32 @@ impl OutputTransform {
     }
 }
 
+/// A capture as the negative it is, for §9.4's capture view (the base
+/// eyedropper and the frame's corners, FR-CONV-03, FR-LENS-04): stage 2's
+/// linear camera RGB, balanced on its brightest light (the light through
+/// sprocket holes, or the film base where none shows), through the camera
+/// matrix to sRGB. Nothing is inverted: the rebate shows as the film's base
+/// colour, the holder as black.
+pub fn negative_preview(img: &RgbImage, clipped: &crate::image::Mask, cam_to_2020: &Mat3) -> RgbImage {
+    // Each channel's 99.9th percentile of unclipped pixels, on a subsample.
+    let step = (img.data.len() / 200_000).max(1);
+    let mut white = [1f32; 3];
+    for (c, w) in white.iter_mut().enumerate() {
+        let mut v: Vec<f32> = img.data.iter().zip(&clipped.data).step_by(step).filter(|(_, &clip)| !clip).map(|(p, _)| p[c]).collect();
+        if v.is_empty() {
+            continue;
+        }
+        let k = ((v.len() - 1) as f64 * 0.999) as usize;
+        *w = *v.select_nth_unstable_by(k, f32::total_cmp).1;
+        if w.is_nan() || *w <= 0.0 {
+            *w = 1.0;
+        }
+    }
+    let xf = OutputTransform::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation: 1.0 }, OutputSpace::Srgb);
+    let data = img.data.par_iter().map(|p| xf.apply_rgb([p[0] / white[0], p[1] / white[1], p[2] / white[2]])).collect();
+    RgbImage::from_vec(img.width, img.height, data)
+}
+
 /// Run stages 6–10 on one pixel of a density frame.
 #[inline]
 fn pixel(density: &DensityImage, lut: &Lut, xf: &OutputTransform, i: usize) -> [f32; 3] {
@@ -254,6 +280,21 @@ mod tests {
         let out = xf.apply_rgb([0.18, 0.18, 0.18]);
         assert!((out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4, "{out:?}");
         assert!((out[0] - OutputSpace::ProPhoto.encode(0.18)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_negative_shows_the_brightest_light_as_white_and_keeps_the_base_colour() {
+        // Light through a hole (a few pixels), the orange base and the black
+        // holder.
+        let light = [0.5, 0.9, 0.6];
+        let base = [0.45, 0.4, 0.15];
+        let px: Vec<[f32; 3]> = (0..2000).map(|i| if i < 10 { light } else if i < 1000 { base } else { [0.0; 3] }).collect();
+        let img = RgbImage::from_vec(2000, 1, px);
+        let out = negative_preview(&img, &crate::image::Mask::none(2000, 1), &color::IDENTITY);
+        let [l, b, h] = [out.data[0], out.data[500], out.data[1500]];
+        assert!(l.iter().all(|v| (v - 1.0).abs() < 1e-3), "{l:?}");
+        assert!(b[0] > b[1] && b[1] > b[2], "orange: {b:?}");
+        assert!(h.iter().all(|v| *v < 1e-3), "{h:?}");
     }
 
     #[test]

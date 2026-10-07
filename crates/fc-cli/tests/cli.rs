@@ -53,7 +53,8 @@ fn exit_criterion_command_produces_tiffs() {
 
     // 16-bit RGB with an embedded sRGB profile.
     let t = fc_io::read_tiff16(&out.join("DSC_0012.tif")).unwrap();
-    assert_eq!((t.width, t.height), (600, 396));
+    // The 600 × 396 frame, cropped to 35mm's 3:2 (FR-GEO-02).
+    assert_eq!((t.width, t.height), (594, 396));
     let icc = t.icc.expect("ICC profile embedded");
     assert_eq!(icc, fc_io::icc::icc_bytes(OutputSpace::Srgb).unwrap());
 
@@ -99,7 +100,7 @@ fn works_without_flat_and_writes_jpeg_in_other_spaces() {
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--space", "prophoto", "--size", "proxy", "--out"]).arg(&out));
     assert!(ok, "{log}");
     let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
-    assert_eq!((t.width, t.height), (240, 159));
+    assert_eq!((t.width, t.height), (238, 159), "3:2 (FR-GEO-02)");
     assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::ProPhoto).unwrap());
 }
 
@@ -298,7 +299,8 @@ fn renders_the_picked_or_named_variant() {
     assert!(!ok && log.contains("no variant 'v-nope'") && log.contains("default, v-0000beef"), "{log}");
 }
 
-/// Manual crop, per-frame rotation and print-curve overrides from the CLI.
+/// Manual corners, per-frame rotation and straightening, orientation, lens
+/// and print-curve overrides from the CLI.
 #[test]
 fn crop_rotate_and_print_overrides() {
     let d = tempfile::tempdir().unwrap();
@@ -309,9 +311,17 @@ fn crop_rotate_and_print_overrides() {
         assert!(ok, "{log}");
         (fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap(), fc_io::read_tiff16(&out.join("DSC_0002.tif")).unwrap())
     };
+    // A 400 × 300 frame, cropped to 35mm's 3:2 (FR-GEO-02).
     let (a1, a2) = base("crop", &["--crop", "100,50,500,350", "--rotate", "f002:1"]);
-    assert_eq!((a1.width, a1.height), (400, 300));
-    assert_eq!((a2.width, a2.height), (300, 400), "f002 turned a quarter clockwise");
+    assert_eq!((a1.width, a1.height), (400, 266));
+    assert_eq!((a2.width, a2.height), (266, 400), "f002 turned a quarter clockwise");
+    let (p1, _) = base("portrait", &["--crop", "100,50,500,350", "--orient", "portrait"]);
+    assert_eq!((p1.width, p1.height), (200, 300), "a portrait 2:3 crop in the landscape frame");
+    let (s1, s2) = base("straight", &["--crop", "100,50,500,350", "--straighten", "f001:3"]);
+    assert!(s1.width < 400 && s1.height < 266 && (s1.width as f64 / s1.height as f64 - 1.5).abs() < 0.02, "{}×{}", s1.width, s1.height);
+    assert_eq!((s2.width, s2.height), (400, 266), "only f001 is straightened");
+    let (lens, _) = base("lens", &["--k1", "-0.04", "--perspective", "off"]);
+    assert!(lens.width > 0);
     let (plain, _) = base("plain", &[]);
     let (soft, _) = base("soft", &["--print-gamma", "3", "--print-n0", "0.3"]);
     assert_ne!(plain.rgb, soft.rgb);

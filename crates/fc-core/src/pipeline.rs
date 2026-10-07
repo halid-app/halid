@@ -17,7 +17,7 @@
 use crate::base::{self, AutoBaseOptions};
 use crate::density::{self, BwSource, DensityImage};
 use crate::flatfield::FlatField;
-use crate::geometry::{self, Geometry};
+use crate::geometry::{self, Geometry, Stage3};
 use crate::image::{Mask, PixelRect, RgbImage};
 use crate::levels::{levels_from_stats, roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
 use crate::model::FilmType;
@@ -45,7 +45,7 @@ pub struct PreparedFrame {
 /// Parameters of stages 3–5.
 #[derive(Clone, Copy, Debug)]
 pub struct PrepareParams<'a> {
-    pub geometry: &'a Geometry,
+    pub stage3: Stage3<'a>,
     pub base: [f32; 3],
     pub film: FilmType,
     pub bw_source: BwSource,
@@ -120,14 +120,14 @@ impl LinearFrame {
 
     /// Stages 3–5.
     pub fn prepare(&self, p: &PrepareParams) -> PreparedFrame {
-        let (img, excluded) = geometry::apply(p.geometry, &self.image, &self.clipped, self.scale);
+        let (img, excluded) = geometry::apply(&p.stage3, &self.image, &self.clipped, self.scale);
         Self::to_density(img, excluded, p)
     }
 
     /// Stages 3–5, consuming the frame: with identity geometry the linear
     /// buffer becomes the density buffer in place (full-resolution exports).
     pub fn into_prepared(self, p: &PrepareParams) -> PreparedFrame {
-        let (img, excluded) = geometry::apply_owned(p.geometry, self.image, self.clipped, self.scale);
+        let (img, excluded) = geometry::apply_owned(&p.stage3, self.image, self.clipped, self.scale);
         Self::to_density(img, excluded, p)
     }
 
@@ -195,7 +195,7 @@ mod tests {
         let scene = textured_scene(W, H, seed, 0.5, 0.5);
         let lin = LinearFrame::new(f.expose(&scene, W, H, 0.9, 0.0), None, 1.0);
         let p = lin.prepare(&PrepareParams {
-            geometry: &Geometry::default(),
+            stage3: Stage3::cropped(&Geometry::default(), Default::default()),
             base: f.base,
             film,
             bw_source: BwSource::Luminance,
@@ -401,6 +401,7 @@ mod tests {
             lab_config: cfg,
             print: PrintCurve::default(),
             geometry: Geometry::default(),
+            optics: Default::default(),
             bw_source: BwSource::Luminance,
         };
         assert_eq!(settings.output_transform(&cam_matrix(), OutputSpace::Srgb), settings.output_transform(&color::IDENTITY, OutputSpace::Srgb));
@@ -413,7 +414,7 @@ mod tests {
         let lin = LinearFrame::new(f.expose(&scene, W, H, 0.9, 0.0), None, 1.0);
         let run = |base: [f32; 3]| {
             let p = lin.prepare(&PrepareParams {
-                geometry: &Geometry::default(),
+                stage3: Stage3::cropped(&Geometry::default(), Default::default()),
                 base,
                 film: FilmType::C41,
                 bw_source: BwSource::Luminance,
@@ -447,7 +448,7 @@ mod tests {
     fn prep_synthetic(scene: Vec<[f32; 3]>) -> PreparedFrame {
         let film = SyntheticFilm::c41();
         LinearFrame::new(film.expose(&scene, 300, 200, 0.9, 0.0), None, 1.0).prepare(&PrepareParams {
-            geometry: &Geometry::default(),
+            stage3: Stage3::cropped(&Geometry::default(), Default::default()),
             base: film.base,
             film: FilmType::C41,
             bw_source: BwSource::Luminance,

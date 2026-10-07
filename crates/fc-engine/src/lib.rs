@@ -34,7 +34,7 @@ pub use autosave::DELAY as AUTOSAVE_DELAY;
 pub use fc_io::StoreError;
 use fc_state::{Batch, Command, Fact, Response};
 pub use files::{Dirs, DIR_VAR};
-pub use previews::{Previews, Size};
+pub use previews::{Previews, Size, View};
 use shell::Shell;
 
 enum Msg {

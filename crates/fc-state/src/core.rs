@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
+use fc_core::geometry::ScanOptics;
 use fc_core::model::{
     BaseMode, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile,
     ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantMeta, CONFIG_SCHEMA_VERSION,
@@ -102,6 +103,9 @@ pub struct Core {
     deleted: (Vec<Deleted>, Vec<Deleted>),
     revs: HashMap<(ScanId, VariantId, FrameId), u64>,
     stats: HashMap<(ScanId, VariantId, FrameId), RenderStats>,
+    /// Each frame's capture size, from its renders: what lays out its
+    /// overlays.
+    captures: HashMap<(ScanId, FrameId), [u32; 2]>,
     importing: BTreeMap<ScanId, Importing>,
     next_rev: u64,
     seq: u64,
@@ -130,6 +134,7 @@ impl Core {
             deleted: (Vec::new(), Vec::new()),
             revs: HashMap::new(),
             stats: HashMap::new(),
+            captures: HashMap::new(),
             importing: BTreeMap::new(),
             next_rev: 0,
             seq: 0,
@@ -460,7 +465,9 @@ impl Core {
 
     /// Bring a loaded scan's copy of its roll's metadata up to the library's,
     /// which wins (§9.6). A new stock moves variants that still had the old
-    /// stock's film type to the new one's (FR-IMP-05).
+    /// stock's film type to the new one's (FR-IMP-05). A new format gives
+    /// every frame a crop at its aspect (FR-GEO-02): every variant is
+    /// analysed and rendered again.
     fn sync_roll_copy(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some((roll, _)) = self.scan_entry(scan) else { return };
         let meta = roll.meta.clone();
@@ -470,8 +477,18 @@ impl Core {
         }
         let film = |m: &RollMeta| m.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
         let (old, new) = (film(&docs.file.roll), film(&meta));
+        let reformatted = docs.file.roll.format.aspect() != meta.format.aspect();
         docs.file.roll = meta;
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        if reformatted {
+            let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+            for variant in variants {
+                tx.analyse(scan, &variant);
+                self.render_all(scan, &variant, tx);
+            }
+            self.refresh_summary(scan, tx);
+        }
+        let Some(docs) = self.docs.get_mut(scan) else { return };
         if old == new {
             return;
         }
@@ -748,6 +765,7 @@ impl Core {
         let docs = self.docs.get(scan)?;
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
         let edit = docs.variants.iter().find(|v| &v.meta.id == variant)?.frame(frame)?.clone();
+        let edit_geometry = edit.geometry.clone();
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -758,7 +776,14 @@ impl Core {
             can_undo: history.is_some_and(|h| h.can_undo(frame)),
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
             stats: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).cloned(),
+            layout: self.layout(scan, frame, &edit_geometry),
         })
+    }
+
+    /// A frame's layout, once its capture's size is known.
+    fn layout(&self, scan: &ScanId, frame: &FrameId, geometry: &fc_core::Geometry) -> Option<fc_core::geometry::FrameLayout> {
+        let [w, h] = *self.captures.get(&(scan.clone(), frame.clone()))?;
+        Some(geometry.resolve([w as f64, h as f64], self.source(scan)?.optics).layout())
     }
 
     fn scan_snapshot(&mut self) -> Option<ScanSnapshot> {
@@ -800,12 +825,14 @@ impl Core {
         tx.render(scan, variant, ids);
     }
 
-    /// The files a scan renders from: its folder, and the flat-field of its
-    /// own copy of its setup.
+    /// What a scan renders from: its folder, and the flat-field and k1 of
+    /// its own copy of its setup, and its roll's format.
     fn source(&self, scan: &ScanId) -> Option<Source> {
         let docs = self.docs.get(scan)?;
-        let flat = docs.file.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from);
-        Some(Source { folder: self.folder(scan)?, flat })
+        let setup = docs.file.scan.setup.as_ref();
+        let flat = setup.and_then(|s| s.flat_field.clone()).map(PathBuf::from);
+        let optics = ScanOptics { k1: setup.map_or(0.0, |s| s.k1), aspect: docs.file.roll.format.aspect() };
+        Some(Source { folder: self.folder(scan)?, flat, optics })
     }
 
     fn analyse_effect(&self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
@@ -838,7 +865,7 @@ impl Core {
             .map(|f| {
                 let edit = v.frame(&f.id).expect("conformed").clone();
                 let rev = self.revs.get(&(scan.clone(), variant.clone(), f.id.clone())).copied().unwrap_or_default();
-                let digest = look.digest(&edit, &lab, source.flat.as_deref());
+                let digest = look.digest(&edit, &lab, source.flat.as_deref(), &source.optics);
                 RenderFrame { frame: f.id.clone(), index: f.index, file: f.file.clone(), rev, edit, look: digest }
             })
             .collect();
@@ -848,8 +875,8 @@ impl Core {
     /// Rebuild a scan's cached summary in the library (§9.6).
     fn refresh_summary(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some(docs) = self.docs.get(scan) else { return };
-        let flat = self.source(scan).and_then(|s| s.flat);
-        let summary = ScanSummary::of(&docs.file.scan, &docs.variants, &self.prefs.lab, flat.as_deref());
+        let Some(source) = self.source(scan) else { return };
+        let summary = ScanSummary::of(&docs.file.scan, &docs.variants, &self.prefs.lab, source.flat.as_deref(), &source.optics);
         let Some(roll) = self.rolls.iter_mut().find(|r| r.scans.iter().any(|s| &s.id == scan)) else { return };
         let entry = roll.scans.iter_mut().find(|s| &s.id == scan).expect("found above");
         if entry.summary.as_ref() != Some(&summary) {
@@ -919,14 +946,21 @@ impl Core {
                 tx.events.push(Event::ImportProgress { scan, done, total, failed });
                 Ok(Reply::Done)
             }
-            Fact::Rendered { scan, variant, frame, rev, stats } => {
+            Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
                 let key = (scan.clone(), variant.clone(), frame.clone());
+                let new_capture = self.captures.insert((scan.clone(), frame.clone()), capture) != Some(capture);
                 // A render of an older revision is superseded: a newer one is coming.
                 if self.revs.get(&key).is_some_and(|&current| rev < current) {
                     return Ok(Reply::Done);
                 }
                 self.stats.insert(key, stats.clone());
-                if self.open.as_ref() == Some(&(scan, variant)) {
+                if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+                    // The first render tells the frame's size: its layout follows.
+                    if new_capture {
+                        if let Some(view) = self.frame_view(&scan, &variant, &frame) {
+                            tx.events.push(Event::FramesChanged { frames: vec![view] });
+                        }
+                    }
                     tx.events.push(Event::FrameRendered { frame, rev, stats });
                 }
                 Ok(Reply::Done)
