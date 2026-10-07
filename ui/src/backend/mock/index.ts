@@ -145,8 +145,8 @@ class MockShell implements Transport {
       // round them.
       case 'pickNeutral': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });
-        const sample = { n: [0.52, 0.5, 0.48] as [number, number, number], span: [1, 1, 1] as [number, number, number] };
-        return this.run({ kind: 'fact', input: { type: 'neutralSampled', ...this.open, frame: command.frame, ...sample, apply: command.apply } });
+        const n: [number, number, number] = [0.52, 0.5, 0.48];
+        return this.run({ kind: 'fact', input: { type: 'neutralSampled', ...this.open, frame: command.frame, n, apply: command.apply } });
       }
       case 'sampleBase': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });

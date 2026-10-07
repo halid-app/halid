@@ -166,7 +166,7 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "scanAvailable", scan: ScanId, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], span: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "scanAvailable", scan: ScanId, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, };
 
 /**
  * The film a format is shot on.
@@ -486,15 +486,17 @@ export type KeyPreset = "letters" | "numpad";
 
 /**
  * What a step is worth in the render (FR-LAB-04, §5.2): a user
- * preference (FR-DATA-06), not per-roll state.
+ * preference (FR-DATA-06), not per-roll state. D and C/M/Y steps are
+ * print density at mid-grey, so a step looks the same on every roll.
  */
 export type LabConfig = { 
 /**
- * Density per D step, `s_D` (default 0.05 ≈ ⅙ stop of print exposure).
+ * Print density per D step at mid-grey, `s_D` (default 0.05 ≈ ⅙ stop).
  */
 stepDensity: number, 
 /**
- * Density per C/M/Y step, `s_col` (default 0.025 ≈ 2.5 CC).
+ * Print density per C/M/Y step at mid-grey, in its channel, `s_col`
+ * (default 0.02, CC2).
  */
 stepColor: number, 
 /**

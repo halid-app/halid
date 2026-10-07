@@ -193,17 +193,17 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | Control | Meaning | Default step | Range |
 |---|---|---|---|
-| **D** | Density (overall brightness, the way a print responds to exposure) | 0.05 density (≈ ⅙ stop) | ±40 |
-| **C** | Cyan ↔ red | 0.025 density (≈ 2.5 CC) | ±40 |
-| **M** | Magenta ↔ green | 0.025 density | ±40 |
-| **Y** | Yellow ↔ blue | 0.025 density | ±40 |
+| **D** | Density (overall brightness, the way a print responds to exposure) | 0.05 print density at mid-grey (≈ ⅙ stop) | ±40 |
+| **C** | Cyan ↔ red | 0.02 print density at mid-grey, in red (CC2) | ±40 |
+| **M** | Magenta ↔ green | 0.02, in green | ±40 |
+| **Y** | Yellow ↔ blue | 0.02, in blue | ±40 |
 | **K** | Contrast (slope of the print curve) | ×1.05 slope | ±10 |
 | **S** | Saturation (colour intensity of the positive) | 0.025 of the saturation factor (2.5%) | ±40; −40 is greyscale |
 
 - Holding **Shift** applies coarse steps: ×4 by default, set in Preferences.
 - Step sizes are user-configurable.
 - **Sign convention (lab / print density, decided in §14.1):** `+D` makes the frame **darker** and `−D` makes it **lighter**. `+C` makes it **more cyan**. `+M` and `+Y` work the same way for magenta and yellow. Lab conventions differ, so a setting flips the convention for density and color independently. `+K` is more contrast and `+S` more saturation; no setting flips them.
-- D, C, M and Y are density offsets applied inside the pipeline (§8, step 6), K scales the print curve's slope (step 8), and S scales saturation in the working space (step 9). They behave the same on every frame, whatever it contains.
+- D, C, M and Y are measured on the print: one step moves mid-grey by its size in print density, whatever the roll's levels (§8, steps 6 and 7). A D step moves every channel alike, so it never shifts colour. K scales the print curve's slope (step 8), and S scales saturation in the working space (step 9). They behave the same on every frame, whatever it contains.
 - They are the app's only tone and colour controls (§2).
 
 ### 5.3 Accept, skip, carry over
@@ -538,8 +538,8 @@ flowchart LR
  3  I''   = warp(I', geometry)                            distortion → perspective → rotation → crop, one resample
  4  T_c   = I''_c / B_c                                   B = film base RGB (sampled in uncropped coordinates)
  5  D_c   = −log10(max(T_c, ε))                           negative density above base
- 6  D'_c  = D_c − Δ_c,   Δ_c = s_D·d + s_col·k_c           k_R = c, k_G = m, k_B = y   (Lab steps)
- 7  N_c   = (D'_c − Lo_c) / (Hi_c − Lo_c)                  Lo/Hi from UNCORRECTED D_c (roll or frame)
+ 6  Δ_c   = s_D·d + s_col·k_c                             k_R = c, k_G = m, k_B = y   (Lab steps, print density at mid-grey)
+ 7  N_c   = (D_c − Lo_c) / (Hi_c − Lo_c) − Δ_c / g         Lo/Hi from UNCORRECTED D_c (roll or frame); g = print slope at mid-grey
  8  P_c   = print(N_c; γ·1.05^k, N₀, Dp_range)             linear positive
  9  RGB   = sat(M_cam→2020 · P;  1 + s_S·s)                          linear Rec.2020 working space   (S step)
 10  out   = OETF(M_2020→export · RGB)                     encode to sRGB / Adobe RGB-compatible / ProPhoto, 8 or 16 bit
@@ -557,14 +557,16 @@ flowchart LR
    - The crop has the format's aspect (FR-GEO-02).
 4. **Base normalization.** Dividing by the base removes the orange mask. `T` is transmittance relative to clear film base.
 5. **Density.** `D` is ≈ 0 at the film base (scene shadows) and rises toward the highlights.
-6. **Lab steps.** Negative density maps to positive brightness, so **lowering** density darkens the positive:
+6. **Lab steps.** Negative density maps to positive brightness, so **lowering** it darkens the positive:
    - `+d` lowers every channel, so the positive gets darker.
-   - `+c` lowers red density. The positive has less red, which means **more cyan**, just like adding cyan to a print.
+   - `+c` lowers red. The positive has less red, which means **more cyan**, just like adding cyan to a print.
    - Cyan dye absorbs red, magenta absorbs green and yellow absorbs blue. That is why each color step works on the complementary channel.
-   - The default step sizes are `s_D = 0.05` and `s_col = 0.025` (FR-LAB-04).
+   - The step sizes are print density at mid-grey (18% reflectance): `s_D = 0.05` (≈ ⅙ stop) and `s_col = 0.02` (CC2) by default (FR-LAB-04).
+   - Stage 7 turns them into a shift of `N`, through `g`, the standard print curve's slope at mid-grey (≈ 3.1 with the defaults below). So a step means the same on every roll and in every channel. In the negative's density, a step would grow as a channel's levels narrowed: a roll's red, green and blue ranges differ, so a D step would shift colour too.
+   - K changes the curve, not `g`: on a harder curve a step moves mid-grey further, as an exposure change does on harder paper.
    - Steps are stored in this convention. The sign-inversion settings (FR-LAB-05) don't enter the render: they flip what a key does to `d` and/or to `c, m, y`, and how those steps read.
    - The step sizes do enter it: they are the user's preferences, and new ones render every frame again.
-7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The steps are applied before normalization but excluded from the statistics, so auto levels never undo the operator.
+7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The steps shift `N` after normalization and stay out of the statistics, so auto levels never undo the operator.
    - **The levels in use** are the frame's own when locked; else its auto levels, from its statistics inside its crop, when the variant takes them from each frame; else the roll's (FR-LVL-02, -03).
    - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. Locking takes the levels in use without it, so it never counts twice.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
@@ -584,7 +586,7 @@ flowchart LR
 
 **B&W path.** Stages 1–5 run on RGB, then collapse to one channel: luminance by default, or R, G or B (FR-CONV-05). Stages 6–8 apply only `d` and `k`, stage 9 is skipped (S is off on B&W), and the output is written as grayscale or RGB.
 
-**Why density.** Every density and colour correction (D, C, M, Y) is an additive offset in density. That makes the corrections cheap to apply (a lookup table), predictable (one step always means the same amount), independent of the image content, and physically the same as a print exposure correction.
+**Why density.** Every density and colour correction (D, C, M, Y) is an additive offset in the print's exposure. That makes the corrections cheap to apply (a lookup table), predictable (one step always means the same amount on the print, whatever the roll), independent of the image content, and physically the same as a print exposure correction.
 
 ## 9. Architecture
 
@@ -916,6 +918,7 @@ film-converter/
 - Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy, which the library's summary of the scan carries too, so the roll page shows it offline. A setup's ID is made from its name.
 - **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses, once (`check_flats` effect, `flats_checked` fact): is it there, and how is it exposed? A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention and the key preset. A field the file leaves out keeps its default.
+  - `preferences.json` has its own schema version. Version 1's D and colour step sizes were negative density; version 2's are print density at mid-grey (§5.2). Migrating drops the two, so they take the new defaults: there's no roll to convert them through.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
   - The roll and the scan get new IDs. The variant is named `default`, and the format defaults to 35mm.
@@ -928,6 +931,7 @@ film-converter/
   - In each frame, `geometry.quad` becomes `corners` placed by hand, `fineRotate` becomes `straighten`, and `k1` and `adjust` are dropped (M1 had no way to set them). `lab` gains `s` at 0, and `fineTune` starts at none.
   - A v2 crop could have any aspect; from v3 on, the crop inside the corners keeps the format's (FR-GEO-02).
   - The variant gains `bwSource`, luminance.
+  - Each frame's D, C, M and Y steps change unit, from M1's negative density to print density at mid-grey (§5.2). They're converted through the levels the frame rendered with: its own when locked, else the roll's. The frame keeps its look, to the nearest step. With no levels saved, the steps stay as they are. M1's step sizes are assumed, because a folder doesn't record whether its user changed them.
 
 **Changes to M0's code (done in M1)**
 
@@ -1155,7 +1159,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 - The math of each stage: flat-field division, base normalization, density, levels, the print curve, and the output transfer functions.
 - **Step-correction invariants:**
-  - `+D` lowers mean luminance, by roughly the configured step at mid-grey.
+  - `+D` lowers mean luminance. A step moves mid-grey on the print by its size in print density: a D step in every channel alike, a C, M or Y step in its own, whatever the channels' levels.
   - `+C` lowers red relative to green and blue, and the same holds for M/green and Y/blue.
   - `+S` raises chroma at mid-grey, and S at −40 gives greyscale.
   - Steps add up and undo each other: `+n` then `−n` gives back the original output, bit for bit.
@@ -1213,6 +1217,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 | Topic | Decision |
 |---|---|
+| Step sizes | **Measured on the print, at mid-grey** (§5.2, §8): one D step is 0.05 print density (⅙ stop), and one C/M/Y step 0.02 (CC2), on every roll and in every channel. M0 found that a step in the negative's density looked like 0.4 to 0.7 stop, and differently on each roll; testing M2 on a real roll, 0.005 of negative density felt right for colour, which is CC2 on the print. |
 | Sign convention | **Print density:** `+D` darkens and `−D` lightens; `+C` adds cyan, and M and Y work the same way (§5.2). The invert toggles (FR-LAB-05) stay for people coming from labs with the opposite convention. They turn the keys and readouts round; steps are stored in print density. |
 | Frontend framework | **React**, with TypeScript and Vite (§9.1). |
 | GPU previews | **Available as an option:** a *Preview rendering* setting of Auto, GPU or CPU, using WebGL2 in the webview. Export stays on the CPU (FR-VIEW-05, §9.4). |
@@ -1228,15 +1233,12 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### 14.2 Still open
 
-1. **Step sizes and the "≈ ⅙ stop" wording.** Calibrate the defaults of 0.05 density for D and 0.025 for color against real lab scanner use.
-   - M0 found that a D step is ⅙ stop of print *exposure*, but the visible change is about 0.4 stop at mid-grey, because the print curve's slope multiplies it.
-   - §5.2 should describe the step by what you see, once it's calibrated.
-2. **Outlier frames in roll-wide levels.** Plain pooling (FR-LVL-01) fails the §12 stability test: one overexposed snow frame moves the roll's levels by about 12%.
+1. **Outlier frames in roll-wide levels.** Plain pooling (FR-LVL-01) fails the §12 stability test: one overexposed snow frame moves the roll's levels by about 12%.
    - M0 now leaves outlier frames out of the roll statistics by default, which brings the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1).
    - Decide: adopt this into FR-LVL-01 (and make it a per-roll setting?), tune its constants on real rolls, or replace it.
-3. **What K means.** With the new N₀ = 0.1, K (which scales the curve's slope at N₀) mostly changes the upper tones. Should K be redefined as contrast around a mid-grey pivot?
-4. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
-5. **Name.** "film-converter" is a working title.
+2. **What K means.** With the new N₀ = 0.1, K (which scales the curve's slope at N₀) mostly changes the upper tones. Should K be redefined as contrast around a mid-grey pivot?
+3. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
+4. **Name.** "film-converter" is a working title.
 
 ## 15. Glossary
 

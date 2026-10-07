@@ -115,11 +115,15 @@ export const CONTROLS = {
     choices: { '0': '0°', '90': '90°', '180': '180°', '270': '270°' },
   },
   flip: { label: 'Flip', place: 'frame', short: 'FLIP' },
-  stepDensity: { label: 'Density step', place: 'preferences', tip: 'What one D step changes: print density.' },
+  stepDensity: {
+    label: 'Density step',
+    place: 'preferences',
+    tip: 'What one D step changes: print density at mid-grey. 0.05 is ⅙ stop.',
+  },
   stepColor: {
     label: 'Colour step',
     place: 'preferences',
-    tip: 'What one C, M or Y step changes: print density in that colour.',
+    tip: 'What one C, M or Y step changes: print density at mid-grey, in that colour. 0.02 is CC2.',
   },
   stepContrast: {
     label: 'Contrast step',

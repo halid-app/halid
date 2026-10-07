@@ -15,6 +15,7 @@ use fc_core::geometry::{CornerOrigin, Corners, ScanOptics};
 use fc_core::model::{
     BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
+    PREFERENCES_SCHEMA_VERSION,
 };
 use fc_core::LabControl;
 use serde::{Deserialize, Serialize};
@@ -1309,13 +1310,13 @@ impl Core {
                 self.detected(scan, frame, corners, tx);
                 Ok(Reply::Done)
             }
-            Fact::NeutralSampled { scan, variant, frame, n, span, apply } => {
+            Fact::NeutralSampled { scan, variant, frame, n, apply } => {
                 let v = self.variant_mut(&scan, &variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
                 if v.meta.film_type == FilmType::Bw {
                     return Err(CommandError::Inactive { control: LabControl::C });
                 }
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
-                let lab = controls::neutral(edit.lab, n, span, &self.prefs.lab);
+                let lab = controls::neutral(edit.lab, n, &self.prefs.lab);
                 if !apply {
                     return Ok(Reply::NeutralPicked { steps: self.prefs.steps.read(lab) });
                 }
@@ -1577,7 +1578,7 @@ impl Core {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
-            DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: CONFIG_SCHEMA_VERSION, preferences: self.prefs } },
+            DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: self.prefs } },
             DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: Box::new(self.docs.get(scan)?.file.clone()) },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,

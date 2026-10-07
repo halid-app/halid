@@ -41,8 +41,9 @@ stated requirement; they fill gaps with the smallest reasonable choice.
 2. **"≈ ⅙ stop" per D step (§5.2).** 0.05 negative density is ⅙ stop of
    print *exposure*. The visible change is that times the print-curve slope:
    with the §8 defaults and Hi − Lo ≈ 1.1, about 0.12 print density, or 0.4
-   stop at mid-grey. The §12 test checks the exposure relationship. Step
-   calibration is already open (§14.2 #1).
+   stop at mid-grey. The §12 test checks the exposure relationship.
+   Resolved in M2 (#66): a step is now print density at mid-grey (§5.2), so
+   a D step is ⅙ stop on the print, on every roll.
 3. **rawler is LGPL-2.1.** `fc-raw` stays MIT OR Apache-2.0, but
    distributed binaries link rawler statically. Resolved in SPEC v0.4: the
    §14.1 licence row now lists rawler.

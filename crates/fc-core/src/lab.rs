@@ -68,14 +68,16 @@ impl LabControl {
 }
 
 /// What a step is worth in the render (FR-LAB-04, §5.2): a user
-/// preference (FR-DATA-06), not per-roll state.
+/// preference (FR-DATA-06), not per-roll state. D and C/M/Y steps are
+/// print density at mid-grey, so a step looks the same on every roll.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct LabConfig {
-    /// Density per D step, `s_D` (default 0.05 ≈ ⅙ stop of print exposure).
+    /// Print density per D step at mid-grey, `s_D` (default 0.05 ≈ ⅙ stop).
     pub step_density: f32,
-    /// Density per C/M/Y step, `s_col` (default 0.025 ≈ 2.5 CC).
+    /// Print density per C/M/Y step at mid-grey, in its channel, `s_col`
+    /// (default 0.02, CC2).
     pub step_color: f32,
     /// Print-curve slope factor per K step (default ×1.05).
     pub step_contrast: f32,
@@ -85,7 +87,7 @@ pub struct LabConfig {
 
 impl Default for LabConfig {
     fn default() -> Self {
-        Self { step_density: 0.05, step_color: 0.025, step_contrast: 1.05, step_saturation: 0.025 }
+        Self { step_density: 0.05, step_color: 0.02, step_contrast: 1.05, step_saturation: 0.025 }
     }
 }
 
@@ -177,11 +179,11 @@ impl LabCorrection {
         *self == Self::default()
     }
 
-    /// Stage 6 density offsets `Δ_c = s_D·d + s_col·k_c` with `k_R = c`,
-    /// `k_G = m`, `k_B = y`. `D' = D − Δ`, so positive offsets darken and add
-    /// the complementary colour. On B&W only `d` applies; the returned array
-    /// then has the same value in every slot.
-    pub fn density_offsets(&self, cfg: &LabConfig, film: FilmType) -> [f32; 3] {
+    /// Stage 6's offsets `Δ_c = s_D·d + s_col·k_c`, with `k_R = c`,
+    /// `k_G = m` and `k_B = y`: print density at mid-grey, per channel.
+    /// Positive offsets darken and add the complementary colour. On B&W only
+    /// `d` applies, and every slot holds the same value.
+    pub fn print_offsets(&self, cfg: &LabConfig, film: FilmType) -> [f32; 3] {
         let base = cfg.step_density * self.d as f32;
         match film {
             FilmType::Bw => [base; 3],
@@ -222,7 +224,7 @@ mod tests {
     fn defaults_match_spec_5_2() {
         let cfg = LabConfig::default();
         assert_eq!(cfg.step_density, 0.05);
-        assert_eq!(cfg.step_color, 0.025);
+        assert_eq!(cfg.step_color, 0.02);
         assert_eq!(cfg.step_contrast, 1.05);
         assert_eq!(cfg.step_saturation, 0.025);
         let conv = StepConvention::default();
@@ -234,9 +236,9 @@ mod tests {
     fn offsets_follow_print_density_convention() {
         let cfg = LabConfig::default();
         let lab = LabCorrection { d: 2, c: 1, m: -1, ..Default::default() };
-        let o = lab.density_offsets(&cfg, FilmType::C41);
-        assert!((o[0] - (0.10 + 0.025)).abs() < 1e-6);
-        assert!((o[1] - (0.10 - 0.025)).abs() < 1e-6);
+        let o = lab.print_offsets(&cfg, FilmType::C41);
+        assert!((o[0] - (0.10 + 0.02)).abs() < 1e-6);
+        assert!((o[1] - (0.10 - 0.02)).abs() < 1e-6);
         assert!((o[2] - 0.10).abs() < 1e-6);
     }
 
@@ -281,7 +283,7 @@ mod tests {
         // Even if colour values are present (e.g. roll switched from C-41),
         // the B&W offsets ignore them.
         let lab = LabCorrection { d: 1, c: 9, m: -9, y: 5, ..Default::default() };
-        let o = lab.density_offsets(&LabConfig::default(), FilmType::Bw);
+        let o = lab.print_offsets(&LabConfig::default(), FilmType::Bw);
         assert_eq!(o, [0.05; 3]);
     }
 

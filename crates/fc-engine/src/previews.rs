@@ -410,12 +410,10 @@ impl Previews {
         made.map(|j| j.as_ref().clone())
     }
 
-    /// Stop the workers; jobs still waiting are dropped.
     /// Pick neutral's sample (FR-LAB-18): a region of a frame's final view,
     /// normalised, as its mean `N` per channel with the frame's levels and
-    /// no Lab steps (stage 5's density, before stage 6), and each channel's
-    /// levels span.
-    pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<([f32; 3], [f32; 3]), String> {
+    /// no Lab steps (stage 5's density, before stages 6 and 7's steps).
+    pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<[f32; 3], String> {
         let s = &self.shared;
         let job = Job::of(job);
         let p = proxies(s, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
@@ -445,8 +443,7 @@ impl Previews {
             return Err("the region has no pixels to sample".into());
         }
         let l = settings.levels;
-        let span: [f32; 3] = std::array::from_fn(|c| l.hi[c] - l.lo[c]);
-        Ok((std::array::from_fn(|c| ((sum[c] / n as f64) as f32 - l.lo[c]) / span[c]), span))
+        Ok(std::array::from_fn(|c| ((sum[c] / n as f64) as f32 - l.lo[c]) / (l.hi[c] - l.lo[c])))
     }
 
     /// The base eyedropper's sample (FR-CONV-03): a region of a frame's
@@ -462,6 +459,7 @@ impl Previews {
         fc_core::detect::sample_region(&detail, job.frame.edit.geometry.quad(), px).ok_or_else(|| "the region has no pixels to sample".into())
     }
 
+    /// Stop the workers; jobs still waiting are dropped.
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);
         self.shared.wake.notify_all();

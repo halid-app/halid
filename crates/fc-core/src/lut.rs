@@ -1,10 +1,14 @@
 //! Stages 6–8 baked into one per-channel lookup table (§8, §9.4).
 //!
 //! ```text
-//! 6  D'_c = D_c − Δ_c
-//! 7  N_c  = (D'_c − Lo_c) / (Hi_c − Lo_c)
+//! 6  Δ_c  = s_D·d + s_col·k_c                     print density at mid-grey
+//! 7  N_c  = (D_c − Lo_c) / (Hi_c − Lo_c) − Δ_c / g
 //! 8  P_c  = print(N_c; γ·1.05^k, N₀, Dp_range)
 //! ```
+//!
+//! `g` is the print curve's slope at mid-grey ([`PrintCurve::mid_grey_gain`]),
+//! so a step moves mid-grey on the print by its size, whatever the
+//! channel's levels.
 //!
 //! Each channel's LUT is sampled uniformly in `N` over the range where the
 //! print curve is not yet saturated, and indexed by density. Outside that
@@ -69,16 +73,22 @@ pub struct LutParams<'a> {
 /// Reference (unbaked) stages 6–8 for one channel value. The LUT must agree
 /// with this to well below 16-bit precision.
 pub fn eval_exact(p: &LutParams, channel: usize, d: f32) -> f32 {
-    let delta = p.lab.density_offsets(p.lab_config, p.film)[channel];
+    let shift = shifts(p)[channel];
     let lo = p.levels.lo[channel] as f64;
     let hi = p.levels.hi[channel] as f64;
-    let n = ((d as f64 - delta as f64) - lo) / (hi - lo);
+    let n = (d as f64 - lo) / (hi - lo) - shift;
     p.print.eval_prepared(p.lab.contrast_scale(p.lab_config)).positive(n) as f32
+}
+
+/// Stage 7's shift of `N` per channel: the Lab offsets over `g`.
+fn shifts(p: &LutParams) -> [f64; 3] {
+    let gain = p.print.mid_grey_gain();
+    p.lab.print_offsets(p.lab_config, p.film).map(|o| o as f64 / gain)
 }
 
 /// Bake stages 6–8.
 pub fn bake(p: &LutParams) -> Lut {
-    let delta = p.lab.density_offsets(p.lab_config, p.film);
+    let shift = shifts(p);
     let curve = p.print.eval_prepared(p.lab.contrast_scale(p.lab_config));
     let (n_lo, n_hi) = curve.saturation_range(SATURATION_TOL);
     let n_channels = match p.film {
@@ -89,8 +99,8 @@ pub fn bake(p: &LutParams) -> Lut {
         .map(|c| {
             let lo = p.levels.lo[c] as f64;
             let range = (p.levels.hi[c] - p.levels.lo[c]) as f64;
-            // D' = D − Δ → D = N·range + lo + Δ.
-            let d_of = |n: f64| n * range + lo + delta[c] as f64;
+            // N = (D − lo)/range − shift → D = (N + shift)·range + lo.
+            let d_of = |n: f64| (n + shift[c]) * range + lo;
             let d0 = d_of(n_lo);
             let d1 = d_of(n_hi);
             let step = (d1 - d0) / (LUT_SIZE - 1) as f64;
