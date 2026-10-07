@@ -119,6 +119,70 @@ pub struct Crop {
     pub h: f32,
 }
 
+/// What a crop drawn by hand holds on to as it is fitted inside the
+/// picture at its aspect (FR-GEO-02, crop mode).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum CropHold {
+    /// Its centre: it shrinks about it as little as it takes. A crop set
+    /// from outside.
+    #[default]
+    Centre,
+    /// Its size: the box was moved, so it stops at the picture's edge and
+    /// slides along it.
+    Size,
+    /// One of its sides, on its line in the frame view (`at` is x for left
+    /// and right, y for top and bottom): the opposite edge was dragged, so
+    /// this side stays on its line and the box grows from it as far as it
+    /// can, sliding along it when it must.
+    Side { side: CropSide, at: f32 },
+    /// A point of it, in the frame view: a corner was dragged, so the
+    /// opposite one stays where it is and the box stops growing at the
+    /// picture's edge.
+    Point { at: [f32; 2] },
+}
+
+/// How the frame view is turned and flipped: a box drawn in it is in its
+/// coordinates (FR-GEO-03, -04).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ViewTurn {
+    pub rotate90: i32,
+    pub flip: bool,
+}
+
+/// A side of a crop box, as the frame view shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "lowercase")]
+pub enum CropSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// How far, in pixels, a held side or a box at the largest size may read
+/// outside the picture and still count as on it: they come from boxes
+/// fitted before, through the view's `f32` coordinates, which are off by
+/// far less than this.
+const SLACK: f64 = 1e-3;
+
+/// What [`Resolved::crop_px`] keeps of a crop, in the straightened frame's
+/// pixels.
+#[derive(Clone, Copy, Debug)]
+enum Keep {
+    /// The largest crop, centred.
+    Largest,
+    Centre,
+    Size,
+    /// A side on the line where coordinate `k` is `v`.
+    Line { k: usize, v: f64 },
+    Point(P2),
+}
+
 /// A crop's orientation at the format's aspect (FR-GEO-02).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -385,7 +449,7 @@ impl Geometry {
             rotate90: self.rotate90,
             flip: self.flip,
         };
-        r.crop = r.crop_px(self.crop.unwrap_or(Crop::WHOLE), self.crop.is_none());
+        r.crop = r.crop_px(self.crop.unwrap_or(Crop::WHOLE), if self.crop.is_none() { Keep::Largest } else { Keep::Centre });
         r
     }
 }
@@ -405,8 +469,12 @@ impl Resolved {
     /// A straightened-frame point in the frame (undoing the straightening).
     fn unstraighten(&self, p: P2) -> P2 {
         let c = mul(self.frame, 0.5);
-        let d = sub(p, c);
-        add(c, [self.cos * d[0] + self.sin * d[1], -self.sin * d[0] + self.cos * d[1]])
+        add(c, self.unturn(sub(p, c)))
+    }
+
+    /// [`Self::unstraighten`] on an offset: the turn alone.
+    fn unturn(&self, d: P2) -> P2 {
+        [self.cos * d[0] + self.sin * d[1], -self.sin * d[0] + self.cos * d[1]]
     }
 
     /// A frame point in the straightened frame.
@@ -429,11 +497,12 @@ impl Resolved {
         f[0] >= -EPS && f[1] >= -EPS && f[0] <= self.frame[0] + EPS && f[1] <= self.frame[1] + EPS
     }
 
-    /// A crop in pixels, at the crop's aspect and inside the picture: the
-    /// largest centred one when `largest`, else `crop` moved and shrunk
-    /// about its centre as little as it takes. A crop set from outside is
-    /// clamped, never refused.
-    fn crop_px(&self, crop: Crop, largest: bool) -> [f64; 4] {
+    /// A crop in pixels, at the crop's aspect and inside the picture, keeping
+    /// what `keep` says: the largest centred one; `crop` moved and shrunk
+    /// about its centre as little as it takes; `crop` at its size, moved in
+    /// as little as it takes; or `crop` shrunk about a point of it. A crop
+    /// set from outside is clamped, never refused.
+    fn crop_px(&self, crop: Crop, keep: Keep) -> [f64; 4] {
         let [fw, fh] = self.frame;
         let (c, s) = (self.cos.abs(), self.sin.abs());
         let a = self.aspect;
@@ -441,17 +510,31 @@ impl Resolved {
         // stay within it.
         let w = (fw / (c + s / a)).min(fh / (s + c / a));
         let biggest = [(fw - w) / 2.0, (fh - w / a) / 2.0, w, w / a];
-        if largest {
+        if matches!(keep, Keep::Largest) {
             return biggest;
         }
-        let (cw, ch) = (crop.w as f64 * fw, crop.h as f64 * fh);
+        let [x, y, cw, ch] = [crop.x as f64 * fw, crop.y as f64 * fh, crop.w as f64 * fw, crop.h as f64 * fh];
         // The aspect, keeping the area.
         let w = (cw * ch * a).sqrt().min(biggest[2]);
         let h = w / a;
         if w.is_nan() || w <= 0.0 {
             return biggest;
         }
-        let mut centre = [crop.x as f64 * fw + cw / 2.0, crop.y as f64 * fh + ch / 2.0];
+        let mut centre = [x + cw / 2.0, y + ch / 2.0];
+        let held = match keep {
+            Keep::Size => self.slid(centre, w, h),
+            Keep::Line { k, v } => self.grown_from(k, v, centre, w, h),
+            Keep::Point(p) => {
+                let p = self.onto_picture(p);
+                // The point keeps its place in the box as the box takes the aspect.
+                let t = [((p[0] - x) / cw).clamp(0.0, 1.0), ((p[1] - y) / ch).clamp(0.0, 1.0)];
+                self.scaled_about(p, [p[0] - t[0] * w, p[1] - t[1] * h, w, h], SLACK)
+            }
+            _ => None,
+        };
+        if let Some(b) = held {
+            return b;
+        }
         let mid = mul(self.frame, 0.5);
         if !self.inside(centre) {
             // Towards the frame's centre until it is in the picture.
@@ -466,31 +549,118 @@ impl Resolved {
             }
             centre = add(mid, mul(sub(centre, mid), lo));
         }
-        // The largest scale about the centre that keeps every corner in.
-        let f0 = self.unstraighten(centre);
+        self.scaled_about(centre, [centre[0] - w / 2.0, centre[1] - h / 2.0, w, h], 0.0).unwrap_or(biggest)
+    }
+
+    /// The picture's nearest point to `p`. A held corner comes from a box
+    /// fitted before, through the view's `f32` coordinates: on a tilted
+    /// picture's edge it can read as a hair outside.
+    fn onto_picture(&self, p: P2) -> P2 {
+        let f = self.unstraighten(p);
+        self.straighten([f[0].clamp(0.0, self.frame[0]), f[1].clamp(0.0, self.frame[1])])
+    }
+
+    /// Where the centre of a box of this size can be with every corner in
+    /// the picture: unstraightened, each corner is the centre plus a fixed
+    /// offset, so it's a rectangle there, `lo` to `hi`. None when the box
+    /// is too big.
+    fn room(&self, w: f64, h: f64) -> Option<(P2, P2)> {
+        let offsets = [[-w / 2.0, -h / 2.0], [w / 2.0, -h / 2.0], [w / 2.0, h / 2.0], [-w / 2.0, h / 2.0]].map(|q| self.unturn(q));
+        let (mut lo, mut hi) = ([0.0; 2], [0.0; 2]);
+        for k in 0..2 {
+            lo[k] = offsets.iter().map(|v| -v[k]).fold(f64::MIN, f64::max);
+            hi[k] = offsets.iter().map(|v| self.frame[k] - v[k]).fold(f64::MAX, f64::min);
+            if lo[k] > hi[k] + SLACK {
+                return None;
+            }
+            hi[k] = hi[k].max(lo[k]);
+        }
+        Some((lo, hi))
+    }
+
+    /// The box of this size nearest to `centre` with every corner in the
+    /// picture, if there is one: the turn keeps distances, so the nearest
+    /// centre is clamped into its room.
+    fn slid(&self, centre: P2, w: f64, h: f64) -> Option<[f64; 4]> {
+        let (lo, hi) = self.room(w, h)?;
+        let f = self.unstraighten(centre);
+        let c = self.straighten([f[0].clamp(lo[0], hi[0]), f[1].clamp(lo[1], hi[1])]);
+        Some([c[0] - w / 2.0, c[1] - h / 2.0, w, h])
+    }
+
+    /// The largest box up to this size with a side on the line where
+    /// coordinate `k` is `v`, on `centre`'s side of it, slid along the line
+    /// as little as it takes from `centre`. Smaller boxes fit wherever a
+    /// larger one does (the picture is convex), so the size is bisected.
+    fn grown_from(&self, k: usize, v: f64, centre: P2, w: f64, h: f64) -> Option<[f64; 4]> {
+        let (o, dir) = (1 - k, if centre[k] >= v { 1.0 } else { -1.0 });
+        let at = |s: f64| -> Option<[f64; 4]> {
+            let size = [w * s, h * s];
+            let (lo, hi) = self.room(size[0], size[1])?;
+            // The centre slides along a line: c(t), its other coordinate t.
+            let mut c = [0.0; 2];
+            c[k] = v + dir * size[k] / 2.0;
+            let a = self.unstraighten(c);
+            let mut e = [0.0; 2];
+            e[o] = 1.0;
+            let b = self.unturn(e);
+            let (mut t0, mut t1) = (f64::MIN, f64::MAX);
+            for j in 0..2 {
+                if b[j].abs() < 1e-12 {
+                    if a[j] < lo[j] - SLACK || a[j] > hi[j] + SLACK {
+                        return None;
+                    }
+                } else {
+                    let (p, q) = ((lo[j] - a[j]) / b[j], (hi[j] - a[j]) / b[j]);
+                    (t0, t1) = (t0.max(p.min(q)), t1.min(p.max(q)));
+                }
+            }
+            if t0 > t1 + SLACK {
+                return None;
+            }
+            c[o] = centre[o].clamp(t0, t1.max(t0));
+            Some([c[0] - size[0] / 2.0, c[1] - size[1] / 2.0, size[0], size[1]])
+        };
+        if let Some(b) = at(1.0) {
+            return Some(b);
+        }
+        let (mut lo, mut hi, mut best) = (0.0, 1.0, None);
+        for _ in 0..50 {
+            let s = (lo + hi) / 2.0;
+            match at(s) {
+                Some(b) => (lo, best) = (s, Some(b)),
+                None => hi = s,
+            }
+        }
+        best.filter(|b| b[2] > 1e-6)
+    }
+
+    /// `b` scaled about `p` as far as it can go, up to its size, with every
+    /// corner in the picture, to `slack` pixels; none smaller than a pixel.
+    /// `p` must be in the picture. A held corner on a tilted picture's edge
+    /// can have the box's own corner a hair from it, pointing out: [`SLACK`]
+    /// keeps that from stopping the box dead.
+    fn scaled_about(&self, p: P2, b: [f64; 4], slack: f64) -> Option<[f64; 4]> {
+        let fp = self.unstraighten(p);
         let mut scale: f64 = 1.0;
-        for q in [[-w / 2.0, -h / 2.0], [w / 2.0, -h / 2.0], [w / 2.0, h / 2.0], [-w / 2.0, h / 2.0]] {
-            let v = [self.cos * q[0] + self.sin * q[1], -self.sin * q[0] + self.cos * q[1]];
+        for q in [[b[0], b[1]], [b[0] + b[2], b[1]], [b[0] + b[2], b[1] + b[3]], [b[0], b[1] + b[3]]] {
+            let v = self.unturn(sub(q, p));
             for k in 0..2 {
                 if v[k] > 0.0 {
-                    scale = scale.min((self.frame[k] - f0[k]) / v[k]);
+                    scale = scale.min((self.frame[k] - fp[k] + slack) / v[k]);
                 } else if v[k] < 0.0 {
-                    scale = scale.min(-f0[k] / v[k]);
+                    scale = scale.min((fp[k] + slack) / -v[k]);
                 }
             }
         }
-        if scale.is_nan() || scale <= 1e-6 {
-            return biggest;
-        }
-        let (w, h) = (w * scale, h * scale);
-        [centre[0] - w / 2.0, centre[1] - h / 2.0, w, h]
+        (scale.is_finite() && b[2] * scale >= 1.0).then(|| [p[0] + (b[0] - p[0]) * scale, p[1] + (b[1] - p[1]) * scale, b[2] * scale, b[3] * scale])
     }
 
     /// `crop` clamped as a crop set from outside is: at the crop's aspect,
     /// inside the picture.
     pub fn clamp(&self, crop: Crop) -> Crop {
         let mut r = self.clone();
-        r.crop = self.crop_px(crop, false);
+        r.crop = self.crop_px(crop, Keep::Centre);
         r.crop()
     }
 
@@ -561,15 +731,46 @@ impl Resolved {
     }
 
     /// A crop drawn in the frame view as the frame would keep it, in the
-    /// frame view: at the crop's aspect, inside the picture. Without one,
-    /// the largest: the crop the detected frame gives. Crop mode's draft.
-    pub fn fit_view_crop(&self, view: Option<Crop>) -> Crop {
+    /// frame view: at the crop's aspect, inside the picture, holding what
+    /// the hand did (`hold`). The box and its hold are read in the view as
+    /// it was turned when they were drawn (`drawn_in`). Without one, the largest: the crop the
+    /// detected frame gives. Crop mode's draft.
+    pub fn fit_view_crop(&self, view: Option<Crop>, hold: CropHold, drawn_in: ViewTurn) -> Crop {
+        // Read in the view it was drawn in, which may have turned since; the
+        // answer is in the frame view as it is.
+        let drawn = Resolved { rotate90: drawn_in.rotate90, flip: drawn_in.flip, ..self.clone() };
         let mut r = self.clone();
         r.crop = match view {
-            Some(v) => self.crop_px(self.crop_from_view(v), false),
-            None => self.crop_px(Crop::WHOLE, true),
+            None => self.crop_px(Crop::WHOLE, Keep::Largest),
+            Some(v) => {
+                let keep = match hold {
+                    CropHold::Centre => Keep::Centre,
+                    CropHold::Size => Keep::Size,
+                    CropHold::Side { side, at } => {
+                        // The side's line in the view, un-turned: one coordinate stays put.
+                        let at = at as f64;
+                        let ends = match side {
+                            CropSide::Left | CropSide::Right => [[at, 0.0], [at, 1.0]],
+                            CropSide::Top | CropSide::Bottom => [[0.0, at], [1.0, at]],
+                        }
+                        .map(|p| drawn.unorient(p));
+                        let k = if (ends[0][0] - ends[1][0]).abs() < 1e-9 { 0 } else { 1 };
+                        Keep::Line { k, v: ends[0][k] * self.frame[k] }
+                    }
+                    CropHold::Point { at } => {
+                        let p = drawn.unorient([at[0] as f64, at[1] as f64]);
+                        Keep::Point([p[0] * self.frame[0], p[1] * self.frame[1]])
+                    }
+                };
+                self.crop_px(drawn.unoriented_crop(v), keep)
+            }
         };
         r.view_crop()
+    }
+
+    /// How the frame view is turned and flipped now.
+    pub fn view_turn(&self) -> ViewTurn {
+        ViewTurn { rotate90: self.rotate90, flip: self.flip }
     }
 
     /// A region of the final view (normalised to the crop as shown, turned
@@ -583,7 +784,12 @@ impl Resolved {
 
     /// A crop drawn in the frame view, as stored: un-turned and clamped.
     pub fn crop_from_view(&self, view: Crop) -> Crop {
-        self.clamp(Self::bounds(Self::corners_of(view).map(|p| self.unorient(p))))
+        self.clamp(self.unoriented_crop(view))
+    }
+
+    /// A crop drawn in the frame view, un-turned: in the straightened frame.
+    fn unoriented_crop(&self, view: Crop) -> Crop {
+        Self::bounds(Self::corners_of(view).map(|p| self.unorient(p)))
     }
 
     /// The map for an image of this capture at `scale` image pixels per
@@ -1115,6 +1321,178 @@ mod tests {
         assert_eq!(r.clamp(inside), inside);
     }
 
+    /// A frame 3000 × 2000, straightened by `straighten`, with a 3:2 crop
+    /// set in the middle; the view isn't turned, so view and frame agree.
+    fn crop_mode(straighten: f32) -> (Resolved, Crop) {
+        let g = Geometry {
+            corners: Some(Geometry::placed_rect(0.0, 0.0, 3000.0, 2000.0)),
+            straighten,
+            crop: Some(Crop { x: 0.35, y: 0.35, w: 0.3, h: 0.3 }),
+            ..Default::default()
+        };
+        let r = g.resolve([3000.0, 2000.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
+        let draft = r.layout(None).crop;
+        (r, draft)
+    }
+
+    /// Whether a crop in the view (not turned) is in the picture, to a hair.
+    fn shows_only_picture(r: &Resolved, c: Crop) -> bool {
+        let mut probe = r.clone();
+        probe.crop = [c.x as f64 * 3000.0, c.y as f64 * 2000.0, c.w as f64 * 3000.0 * (1.0 - 1e-6), c.h as f64 * 2000.0 * (1.0 - 1e-6)];
+        crop_is_inside(&probe)
+    }
+
+    fn close(a: f32, b: f32) -> bool {
+        (a - b).abs() < 1e-5
+    }
+
+    #[test]
+    fn a_moved_crop_keeps_its_size_and_slides_along_the_edge() {
+        for straighten in [0.0, 3.0, -2.5] {
+            let (r, draft) = crop_mode(straighten);
+            // Far to the right and a little down.
+            let moved = Crop { x: draft.x + 0.6, y: draft.y + 0.05, ..draft };
+            let fit = r.fit_view_crop(Some(moved), CropHold::Size, r.view_turn());
+            assert!(close(fit.w, draft.w) && close(fit.h, draft.h), "{straighten}°: the same size, {draft:?} → {fit:?}");
+            assert!(shows_only_picture(&r, fit), "{straighten}°: {fit:?}");
+            assert!(fit.x > draft.x + 0.1 && fit.x < moved.x, "{straighten}°: as far right as it goes, {fit:?}");
+            if straighten == 0.0 {
+                assert!(close(fit.x + fit.w, 1.0), "at the right edge: {fit:?}");
+                assert!(close(fit.y, moved.y), "and down as far as it was moved: {fit:?}");
+                let further = r.fit_view_crop(Some(Crop { x: moved.x + 0.2, ..moved }), CropHold::Size, r.view_turn());
+                assert_eq!(further, fit, "pushing on doesn't change it");
+            }
+        }
+    }
+
+    #[test]
+    fn a_dragged_edge_grows_the_box_from_the_opposite_side_sliding_along_it() {
+        for straighten in [0.0, 2.0] {
+            let (r, draft) = crop_mode(straighten);
+            // Moved up against the top first, so growing about its middle would hit the top at once.
+            let high = r.fit_view_crop(Some(Crop { y: 0.0, ..draft }), CropHold::Size, r.view_turn());
+            let grown = |w: f32| high.h * w / high.w;
+            // The right edge pushed far out: the left side holds its line.
+            let (w, mid) = (high.w + 0.9, high.y + high.h / 2.0);
+            let pushed = Crop { x: high.x, y: mid - grown(w) / 2.0, w, h: grown(w) };
+            let fit = r.fit_view_crop(Some(pushed), CropHold::Side { side: CropSide::Left, at: high.x }, r.view_turn());
+            assert!(close(fit.x, high.x), "{straighten}°: the left side stays, {fit:?}");
+            assert!(shows_only_picture(&r, fit) && close((fit.w * 3000.0) / (fit.h * 2000.0), 1.5), "{straighten}°: {fit:?}");
+            // Holding the left edge's middle instead stops as soon as the top is reached.
+            let middle = r.fit_view_crop(Some(pushed), CropHold::Point { at: [high.x, mid] }, r.view_turn());
+            assert!(fit.w > middle.w + 0.1, "{straighten}°: slides down to grow, {fit:?} vs {middle:?}");
+            if straighten == 0.0 {
+                assert!(close(fit.x + fit.w, 1.0) && close(fit.y, 0.0), "to the right edge, still at the top: {fit:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_held_side_stays_on_its_line_in_a_turned_and_flipped_view() {
+        for (rotate90, flip) in [(1, false), (2, true), (3, true)] {
+            let g = Geometry {
+                corners: Some(Geometry::placed_rect(0.0, 0.0, 3000.0, 2000.0)),
+                straighten: 1.0,
+                crop: Some(Crop { x: 0.35, y: 0.35, w: 0.3, h: 0.3 }),
+                rotate90,
+                flip,
+                ..Default::default()
+            };
+            let r = g.resolve([3000.0, 2000.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
+            let draft = r.layout(None).crop;
+            // The bottom edge pushed far down: the top side holds its line.
+            let h = draft.h + 0.9;
+            let w = draft.w * h / draft.h;
+            let pushed = Crop { x: draft.x + draft.w / 2.0 - w / 2.0, y: draft.y, w, h };
+            let fit = r.fit_view_crop(Some(pushed), CropHold::Side { side: CropSide::Top, at: draft.y }, r.view_turn());
+            assert!(close(fit.y, draft.y) && fit.h > draft.h + 0.05, "rot {rotate90} flip {flip}: {draft:?} → {fit:?}");
+            // In the picture at the aspect: fitting it again changes nothing.
+            let again = r.fit_view_crop(Some(fit), CropHold::Centre, r.view_turn());
+            for (a, b) in [(fit.x, again.x), (fit.y, again.y), (fit.w, again.w), (fit.h, again.h)] {
+                assert!((a - b).abs() < 1e-4, "rot {rotate90} flip {flip}: {fit:?} vs {again:?}");
+            }
+        }
+    }
+
+    /// At a tilt the largest box touches the picture's edges with its
+    /// corners, and the view's `f32` puts them a hair either side. Held,
+    /// they stay where they are and the box can't grow: it doesn't shrink
+    /// or wander off.
+    #[test]
+    fn a_corner_or_side_held_on_a_tilted_pictures_edge_stays_put() {
+        for straighten in [3.0, -3.0, 0.7, -0.7] {
+            let g = Geometry { corners: Some(Geometry::placed_rect(0.0, 0.0, 3000.0, 2000.0)), straighten, ..Default::default() };
+            let r = g.resolve([3000.0, 2000.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
+            let largest = r.layout(None).crop;
+            let same = |c: Crop, what: &str| {
+                for (a, b) in [(c.x, largest.x), (c.y, largest.y), (c.w, largest.w), (c.h, largest.h)] {
+                    assert!((a - b).abs() < 1e-5, "{straighten}° {what}: {largest:?} → {c:?}");
+                }
+            };
+            let (x0, y0, x1, y1) = (largest.x, largest.y, largest.x + largest.w, largest.y + largest.h);
+            let (w, h) = (largest.w + 0.2, largest.h + 0.2);
+            // Each corner held, the opposite one dragged well out.
+            for (at, out) in [
+                ([x0, y0], Crop { x: x0, y: y0, w, h }),
+                ([x1, y0], Crop { x: x1 - w, y: y0, w, h }),
+                ([x1, y1], Crop { x: x1 - w, y: y1 - h, w, h }),
+                ([x0, y1], Crop { x: x0, y: y1 - h, w, h }),
+            ] {
+                same(r.fit_view_crop(Some(out), CropHold::Point { at }, r.view_turn()), &format!("corner {at:?}"));
+            }
+            // Each side held, the opposite edge pushed well out.
+            let mid = |a: f32, b: f32, len: f32| (a + b) / 2.0 - len / 2.0;
+            for (side, at, out) in [
+                (CropSide::Left, x0, Crop { x: x0, y: mid(y0, y1, h), w, h }),
+                (CropSide::Right, x1, Crop { x: x1 - w, y: mid(y0, y1, h), w, h }),
+                (CropSide::Top, y0, Crop { x: mid(x0, x1, w), y: y0, w, h }),
+                (CropSide::Bottom, y1, Crop { x: mid(x0, x1, w), y: y1 - h, w, h }),
+            ] {
+                same(r.fit_view_crop(Some(out), CropHold::Side { side, at }, r.view_turn()), &format!("{side:?} side"));
+            }
+        }
+    }
+
+    #[test]
+    fn a_box_drawn_before_the_view_turned_lands_where_that_crop_is_now() {
+        let at = |rotate90, flip| {
+            let g = Geometry { corners: Some(Geometry::placed_rect(0.0, 0.0, 3000.0, 2000.0)), straighten: 2.0, rotate90, flip, ..Default::default() };
+            g.resolve([3000.0, 2000.0], ScanOptics { k1: 0.0, aspect: Some(1.5) })
+        };
+        let before = at(0, false);
+        let drawn = before.fit_view_crop(Some(Crop { x: 0.2, y: 0.15, w: 0.5, h: 0.5 }), CropHold::Centre, before.view_turn());
+        let kept = before.crop_from_view(drawn);
+        for (rotate90, flip) in [(1, false), (2, false), (3, true), (0, true)] {
+            let after = at(rotate90, flip);
+            let fit = after.fit_view_crop(Some(drawn), CropHold::Centre, before.view_turn());
+            let now = after.crop_from_view(fit);
+            for (a, b) in [(kept.x, now.x), (kept.y, now.y), (kept.w, now.w), (kept.h, now.h)] {
+                assert!((a - b).abs() < 1e-5, "rot {rotate90} flip {flip}: {kept:?} vs {now:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_dragged_corner_stops_at_the_picture_and_the_opposite_one_stays() {
+        for straighten in [0.0, 2.0] {
+            let (r, draft) = crop_mode(straighten);
+            let w = draft.w + 0.9;
+            let dragged = Crop { w, h: draft.h * w / draft.w, ..draft };
+            let fit = r.fit_view_crop(Some(dragged), CropHold::Point { at: [draft.x, draft.y] }, r.view_turn());
+            assert!(close(fit.x, draft.x) && close(fit.y, draft.y), "{straighten}°: the corner stays, {fit:?}");
+            assert!(fit.w > draft.w + 0.05 && shows_only_picture(&r, fit), "{straighten}°: {fit:?}");
+        }
+    }
+
+    #[test]
+    fn a_box_moved_bigger_than_the_picture_is_the_largest_crop() {
+        let (r, _) = crop_mode(4.0);
+        let (fit, largest) = (r.fit_view_crop(Some(Crop { x: -0.1, y: -0.1, w: 1.2, h: 1.2 }), CropHold::Size, r.view_turn()), r.fit_view_crop(None, CropHold::Size, r.view_turn()));
+        for (a, b) in [(fit.x, largest.x), (fit.y, largest.y), (fit.w, largest.w), (fit.h, largest.h)] {
+            assert!(close(a, b), "{fit:?} vs {largest:?}");
+        }
+    }
+
     #[test]
     fn view_coordinates_round_trip_through_every_turn_and_flip() {
         for rotate90 in 0..4 {
@@ -1140,16 +1518,16 @@ mod tests {
                 assert!(layout.corners.iter().flatten().all(|v| (0.0..=1.0).contains(v)));
                 // Crop mode's draft fits as the crop is kept: a crop drawn
                 // where it is stays put, one too big comes back inside.
-                let fit = r.fit_view_crop(Some(layout.crop));
+                let fit = r.fit_view_crop(Some(layout.crop), CropHold::Centre, r.view_turn());
                 for (a, b) in [(fit.x, layout.crop.x), (fit.y, layout.crop.y), (fit.w, layout.crop.w), (fit.h, layout.crop.h)] {
                     assert!((a - b).abs() < 1e-5, "rot {rotate90} flip {flip}: {fit:?} vs {:?}", layout.crop);
                 }
                 let mut wide = r.clone();
-                wide.crop = wide.crop_px(r.crop_from_view(r.fit_view_crop(Some(Crop { x: -0.2, y: 0.0, w: 1.4, h: 1.0 }))), false);
+                wide.crop = wide.crop_px(r.crop_from_view(r.fit_view_crop(Some(Crop { x: -0.2, y: 0.0, w: 1.4, h: 1.0 }), CropHold::Centre, r.view_turn())), Keep::Centre);
                 assert!(crop_is_inside(&wide), "rot {rotate90} flip {flip}");
                 // None is the largest: the default crop.
                 let default = Geometry { crop: None, ..g.clone() }.resolve([3200.0, 2200.0], ScanOptics { k1: 0.0, aspect: Some(1.5) });
-                assert_eq!(r.fit_view_crop(None), default.layout(None).crop);
+                assert_eq!(r.fit_view_crop(None, CropHold::Centre, r.view_turn()), default.layout(None).crop);
             }
         }
     }

@@ -5,7 +5,7 @@ use fc_core::model::{
     stock::catalog, CountingIds, FilmType, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ScanSetup, ShotDates, Stock, Variant, VariantId, VariantMeta,
 };
-use fc_core::geometry::{CornerOrigin, Corners, Crop};
+use fc_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use fc_core::model::BaseMode;
 use fc_core::synth::SplitMix64;
 use fc_core::{Geometry, LabControl, LabCorrection, Levels};
@@ -1019,11 +1019,12 @@ fn opening_a_scan_finds_its_frames_again() {
 #[test]
 fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     let mut core = opened(1);
-    let fit = |core: &mut Core, crop| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop }).response.outcome {
-        Outcome::Ok(Reply::Crop { crop }) => crop,
+    let fit_holding = |core: &mut Core, crop, hold| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop, hold, drawn_in: None }).response.outcome {
+        Outcome::Ok(Reply::Crop { crop, .. }) => crop,
         other => panic!("{other:?}"),
     };
-    assert_eq!(err(&command(&mut core, Command::FitCrop { frame: FrameId::for_index(1), crop: None })), &CommandError::NoCapture);
+    let fit = |core: &mut Core, crop| fit_holding(core, crop, CropHold::Centre);
+    assert_eq!(err(&command(&mut core, Command::FitCrop { frame: FrameId::for_index(1), crop: None, hold: CropHold::Centre, drawn_in: None })), &CommandError::NoCapture);
     let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
     ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
     // Detection: the layout says where it found the frame.
@@ -1034,6 +1035,9 @@ fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     assert_eq!(fit(&mut core, None), layout.crop, "none: the largest, as the frame has it");
     // A draft drawn in the frame view, fitted and set, is where the view shows the crop.
     let draft = fit(&mut core, Some(Crop { x: 0.3, y: 0.2, w: 0.45, h: 0.3 }));
+    // Moved past the picture's edge, it keeps its size (#68).
+    let moved = fit_holding(&mut core, Some(Crop { x: draft.x + 0.5, ..draft }), CropHold::Size);
+    assert!((moved.w - draft.w).abs() < 1e-5 && (moved.x + moved.w - 1.0).abs() < 1e-5, "{draft:?} → {moved:?}");
     ok(act(&mut core, 1, Action::SetCrop { crop: draft }));
     let shown = frame_views(&mut core)[0].layout.clone().expect("rendered").crop;
     for (a, b) in [(draft.x, shown.x), (draft.y, shown.y), (draft.w, shown.w), (draft.h, shown.h)] {

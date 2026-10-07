@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Crop } from '../../backend/contract.gen';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
-import { aspectOf } from '../../domain/crop';
+import { aspectOf, MOVED } from '../../domain/crop';
 import type { CornersMode, CropMode } from '../../store/mode';
 import { useApp } from '../../store/app';
 import { focusControl, frame, openEdit, press, s, settle } from '../../test/edit';
@@ -46,6 +46,75 @@ describe('crop mode', () => {
     // One change: one undo.
     await press('Ctrl+KeyZ');
     expect(frame().edit.geometry.crop).toBeNull();
+  });
+
+  it('the box keeps its size at the picture’s edge: moved, it stops there; an edge pushed, the opposite one stays', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    const small = cropMode().draft;
+    // Moved right, well past the edge: the same size, stopped at it.
+    for (let i = 0; i < 12; i++) await press('Shift+ArrowRight');
+    const moved = cropMode().draft;
+    expect([moved.w, moved.h].map((v, i) => v - [small.w, small.h][i]).every((v) => Math.abs(v) < 1e-4)).toBe(true);
+    expect(moved.x + moved.w).toBeCloseTo(1, 4);
+    // The right edge pushed out there: nothing moves.
+    await press('Alt+ArrowRight');
+    close(cropMode().draft, moved);
+    // The left edge pushed out: the right edge stays, the box grows.
+    for (let i = 0; i < 3; i++) await press('Alt+ArrowLeft');
+    const grown = cropMode().draft;
+    expect(grown.w).toBeGreaterThan(moved.w);
+    expect(grown.x + grown.w).toBeCloseTo(1, 4);
+  });
+
+  it('the box only ever shows as the frame keeps it: never past the picture’s edge, even for a moment', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    const small = cropMode().draft;
+    // Dragged far past the right edge: what the hand did isn't drawn, only what comes back fitted.
+    s().setCropDraft({ ...small, x: small.x + 0.5 }, MOVED);
+    expect(cropMode().draft).toBe(small);
+    await settle();
+    const fitted = cropMode().draft;
+    expect(fitted.w).toBeCloseTo(small.w, 4);
+    expect(fitted.x + fitted.w).toBeCloseTo(1, 4);
+  });
+
+  it('an edge pushed out grows the box from the opposite side, sliding along it to reach the picture’s edge', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    const start = layout().crop;
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    // Up against the top: growing about its middle, it couldn't grow at all.
+    await press('Shift+ArrowUp');
+    const high = cropMode().draft;
+    expect(high.y).toBeCloseTo(0, 4);
+    for (let i = 0; i < 8; i++) await press('Alt+ArrowRight');
+    const grown = cropMode().draft;
+    expect(grown.x).toBeCloseTo(high.x, 4);
+    expect(grown.w).toBeCloseTo(start.w, 3);
+  });
+
+  it('the box follows the picture when the Frame tab changes it underneath: the Straighten slider, a turn', async () => {
+    await openEdit('Frame');
+    await press('KeyC');
+    // The slider dragged to 10°, as the mouse does: the box goes in with the picture.
+    await s().control('straighten', { type: 'set', value: 10 }, true);
+    await settle();
+    close(cropMode().draft, layout().crop);
+    expect(cropMode().draft.w).toBeLessThan(0.85);
+    // Off the centre, then a quarter turn and back: the box turns with the view, and comes back.
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    await press('Shift+ArrowLeft');
+    const box = cropMode().draft;
+    await s().control('rotate', { type: 'set', value: '90' });
+    await settle();
+    expect(cropMode().turn.rotate90).toBe(1);
+    await s().control('rotate', { type: 'set', value: '0' });
+    await settle();
+    close(cropMode().draft, box);
   });
 
   it('`,` `.` straighten and `O` turns the box; ⌫ goes back to the detected frame; Esc cancels', async () => {

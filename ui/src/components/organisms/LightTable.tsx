@@ -117,7 +117,7 @@ function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef })
       </div>
       <div className="relative overflow-hidden" style={{ width: box.w, height: box.h, marginTop: READOUT }}>
         <Frame picture={picture} width={box.w} height={box.h} />
-        <CropOverlay draft={mode.draft} size={size} onSet={(c) => app().setCropDraft(c)} />
+        <CropOverlay draft={mode.draft} size={size} onSet={(c, hold) => app().setCropDraft(c, hold)} />
       </div>
     </>
   );
