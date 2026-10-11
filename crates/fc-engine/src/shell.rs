@@ -11,6 +11,7 @@ use fc_core::model::ScanId;
 use fc_io::{RandomIds, StoreError};
 use fc_state::{
     Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FoundFolder, FoundScan, Init, Input, Outcome, Reply, Response,
+    ScanToLoad,
 };
 
 use crate::autosave::Autosave;
@@ -160,13 +161,18 @@ impl Shell {
                     self.save_all();
                 }
                 let needs = self.core.needs(&command);
-                let loading = !needs.is_empty();
-                for (scan, folder) in needs {
+                let loading = !needs.scans.is_empty();
+                for ScanToLoad { scan, folder } in needs.scans {
                     self.load(scan, folder);
                 }
                 // A scan just read: its flat-field may be beside its RAWs, not where it says.
                 if loading {
                     self.find_flats_beside_scans();
+                }
+                // An export's destination: can it be written to (FR-EXP-10)?
+                if let Some(folder) = needs.writable {
+                    let writable = files::writable(&folder);
+                    self.run(Input::Fact(Fact::DestinationChecked { folder, writable }));
                 }
                 let closing = matches!(command, Command::CloseScan);
                 let response = self.run(Input::Command(command));

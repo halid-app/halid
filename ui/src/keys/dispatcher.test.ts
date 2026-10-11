@@ -695,6 +695,16 @@ describe('Export dialog', () => {
     expect(s().toastMsg).toBe('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
   });
 
+  it('says why an export can’t start, and exports nothing', async () => {
+    // v7's Harbour: its scan is on a read-only drive.
+    s().openRoll('hp2');
+    await press('Ctrl+KeyE');
+    expect(s().overlay).toBe('export');
+    expect(s().exportPlan?.blocked).toEqual({ type: 'notWritable', folder: '/Users/eva/Scans/2026-07 hp5 b/export' });
+    await press('Enter');
+    expect(s().overlay).toBe('export');
+  });
+
   it('refuses to export an offline roll', async () => {
     s().openRoll('tx');
     await press('Ctrl+KeyE');

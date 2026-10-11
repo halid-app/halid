@@ -12,6 +12,7 @@ import type {
   PasteGroup,
   Control,
   VariantView,
+  ExportPlan,
   Filters,
   FolderListing,
   Format,
@@ -33,10 +34,10 @@ import type {
   Stock,
 } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
-import { exportCount } from '../domain/exportSummary';
+import { NOTES } from '../domain/exportPlan';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
-import { isOffline, scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
 import { catalogStock, PROCESS_NOTICES } from '../domain/stocks';
@@ -181,6 +182,8 @@ export interface AppState extends SetupState, RelinkState {
   imp: ImportState;
 
   overlay: Overlay;
+  /** What the export dialog shows: the core's plan (FR-LAB-12). */
+  exportPlan: ExportPlan | null;
   palette: { open: boolean; q: string; hi: number };
   toastMsg: string | null;
 }
@@ -385,19 +388,11 @@ export const isSingleDay = (s: Pick<AppState, 'shotMode'>, r: RollEntry | undefi
   s.shotMode ? s.shotMode === 'single' : !r?.shot.end;
 
 /** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
-export function exportTarget(s: AppState) {
+export function exportSubject(s: AppState): VariantRef | null {
   const d = data();
-  if (onScan(s) && d.open) return { states: openStates(), path: pathOf(d.open.scan.id) };
-  const r = curRoll(s);
-  if (!r) return null;
-  const { scan, variant } = variantOf(scansOf(r, d.setups, d.flats), r.pick);
-  return { states: summaryFrames(scan, variant).map((f) => f.state), path: scan?.entry.path };
+  if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
+  return curRoll(s)?.pick ?? null;
 }
-
-const pathOf = (scan: ScanId) => {
-  for (const r of Object.values(data().rolls)) for (const s of r.scans) if (s.id === scan) return s.path;
-  return undefined;
-};
 
 // ---- module-level effects ------------------------------------------------------
 
@@ -507,6 +502,7 @@ export const initialState = (): AppState => ({
   dp: null,
   imp: initialImport(),
   overlay: null,
+  exportPlan: null,
   palette: { open: false, q: '', hi: 0 },
   toastMsg: null,
 });
@@ -1368,28 +1364,36 @@ export const useApp = create<Store>()((set, get) => {
         ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }),
       });
     },
-    openExport() {
+    async openExport() {
       const s = get();
       if (s.screen === 'library') {
         const lib = libList();
         const r = lib[Math.min(s.libSel, lib.length - 1)];
         if (!r) return;
         set({ rollId: r.id });
-      } else {
-        const r = curRoll(s);
-        const offline = onScan(s) ? !!data().open?.offline : !!r && isOffline(r, data().offline);
-        if (offline) {
-          s.toast(OFFLINE.export);
-          return;
-        }
       }
-      set({ overlay: 'export' });
+      const subject = exportSubject(get());
+      if (!subject) return;
+      // The core plans it (FR-LAB-12): an offline roll gets no dialog.
+      const reply = await send({ type: 'planExport', ...subject, scope: { type: 'roll' } }, { offline: OFFLINE.export });
+      if (reply?.type !== 'exportPlan') return;
+      if (reply.plan.blocked?.type === 'offline') {
+        get().toast(OFFLINE.export);
+        return;
+      }
+      set({ exportPlan: reply.plan, overlay: 'export' });
     },
     doExport(all) {
       const s = get();
-      const target = exportTarget(s);
+      const plan = s.exportPlan;
+      if (!plan || plan.blocked) return;
+      const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
+      if (!offer) {
+        if (!all) s.toast(NOTES.everySkipped);
+        return;
+      }
       set({ overlay: null });
-      if (target) s.toast(`Exporting ${exportCount(target.states, all)} frames → ${target.path}/export`);
+      s.toast(`Exporting ${offer.count} frames → ${plan.destination ?? ''}`);
     },
     openPalette() {
       set({ palette: { open: true, q: '', hi: 0 }, overlay: null });

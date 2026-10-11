@@ -16,12 +16,14 @@ fc-state.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# Checking an export's destination can be written to; the export runner's
+# temporary files (§9.5).
+tempfile.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
 flate2 = "1"
-tempfile.workspace = true
 
 [[bench]]
 name = "preview"

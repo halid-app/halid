@@ -35,6 +35,7 @@ export class MockDisk {
   /** Copies of scans' RAW files without their saved state. */
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
+  private readOnly: string[];
 
   constructor(seed: Seed) {
     this.library = seed.rolls;
@@ -46,6 +47,12 @@ export class MockDisk {
       });
     for (const s of seed.samples) this.samples.set(s.listing.path, s);
     this.disconnected = new Set(seed.offline);
+    this.readOnly = seed.readOnly;
+  }
+
+  /** Whether files can be written into `path` (an export's destination): not under a read-only folder. */
+  writable(path: string) {
+    return !this.readOnly.some((r) => path === r || path.startsWith(`${r}/`));
   }
 
   /** The drive holding `path`, if it's one that can be disconnected. */
