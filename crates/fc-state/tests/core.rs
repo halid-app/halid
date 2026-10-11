@@ -9,6 +9,7 @@ use fc_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use fc_core::model::BaseMode;
 use fc_core::synth::SplitMix64;
 use fc_core::{Geometry, LabControl, LabCorrection, Levels};
+use fc_state::template::{TemplateProblem, Token};
 use fc_state::*;
 
 // ---- fixtures ----------------------------------------------------------------
@@ -1524,4 +1525,31 @@ fn a_relink_decides_from_what_the_folder_holds() {
     assert!(writes(&out).contains(&DocRef::Scan { scan: SCAN.into() }));
     assert!(writes(&out).contains(&DocRef::Library), "its new place");
     assert_eq!(library(&mut core)[0].scans[0].path, std::path::PathBuf::from("/usb/portra"));
+}
+
+/// The Export tab's preview (FR-EXP-04): the template, as the user set
+/// it, names the frame on show; a broken one says what's wrong.
+#[test]
+fn a_frame_is_named_by_the_template() {
+    let mut core = opened(12);
+    let preview = |core: &mut Core| match ok(command(core, Command::NamePreview { frame: FrameId::for_index(7) })).response.outcome {
+        Outcome::Ok(Reply::NamePreview { preview }) => preview,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(preview(&mut core).name.as_deref(), Some("dsc_0007.tif"), "{{original}} by default");
+    let set = |core: &mut Core, control, value: ControlValue| ok(command(core, Command::SetPreference { control, op: Op::Set { value } }));
+    set(&mut core, Control::ExportTemplate, ControlValue::Text("{roll}_{frame:02}".into()));
+    set(&mut core, Control::ExportFormat, ControlValue::Text("jpeg".into()));
+    let p = preview(&mut core);
+    assert_eq!(p.name.as_deref(), Some("portra_400_aug_2026_07.jpg"));
+    let value = |token| p.tokens.iter().find(|t| t.token == token).unwrap().value.clone();
+    assert_eq!((value(Token::Scan), value(Token::ShotDate), value(Token::Stock)), ("1".into(), "2026_08_12".into(), "kodak_portra_400".into()));
+    set(&mut core, Control::ExportTemplate, ControlValue::Text("{rol}".into()));
+    let broken = preview(&mut core);
+    assert_eq!(broken.name, None);
+    assert!(matches!(broken.error.unwrap().problem, TemplateProblem::UnknownToken { suggestion: Some(Token::Roll), .. }));
+    // The catalog carries every token, with its kind.
+    let Outcome::Ok(Reply::Catalog { tokens, .. }) = ok(command(&mut core, Command::GetCatalog)).response.outcome else { panic!() };
+    assert_eq!(tokens.len(), Token::ALL.len());
+    assert!(tokens.iter().any(|t| t.name == "shotDate"));
 }

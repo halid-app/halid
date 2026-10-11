@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
 use crate::query::{LibraryQuery, LibraryView};
+use crate::template::{NamePreview, TokenSpec};
 
 #[cfg(feature = "ts")]
 use ts_rs::TS;
@@ -37,7 +38,8 @@ pub enum Command {
     /// The whole state again, as one batch: at start-up, or to resync after
     /// a missed batch.
     Snapshot,
-    /// The film formats and the stock catalog (FR-LIB-03, FR-LIB-04).
+    /// The film formats, the stock catalog, the controls and the file name
+    /// template's tokens (FR-LIB-03, FR-LIB-04, FR-EXP-04).
     GetCatalog,
     /// Filter, sort and search the library (FR-LIB-09, -10). The result
     /// arrives as [`Event::LibraryView`], and again whenever the library
@@ -169,6 +171,10 @@ pub enum Command {
     /// The frame the UI shows as active, saved so reopening returns to it
     /// (FR-DATA-04). The UI owns the cursor; this only writes it through.
     SetActiveFrame { frame: FrameId },
+    /// A frame of the open scan, named by the export settings' template:
+    /// each token's value and the name, or what's wrong with the template
+    /// (FR-EXP-04; the Export tab's token list and result).
+    NamePreview { frame: FrameId },
     /// The GPU self-test's patches (FR-VIEW-05, §9.4), C-41 and B&W, as the
     /// renderer takes them.
     GpuFixtures,
@@ -597,9 +603,9 @@ pub enum Reply {
     Done,
     /// What the app knows about film and files: the formats, the stock
     /// catalog, and the RAW file types it imports (FR-IMP-02).
-    /// The formats, the stocks, the RAW extensions, and every control the
-    /// UI builds (the settings registry).
-    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String>, controls: Vec<ControlSpec> },
+    /// The formats, the stocks, the RAW extensions, every control the UI
+    /// builds (the settings registry), and the template's tokens.
+    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String>, controls: Vec<ControlSpec>, tokens: Vec<TokenSpec> },
     RollName {
         name: String,
         /// Its order among the rolls shot that day, when there are others.
@@ -640,6 +646,8 @@ pub enum Reply {
     Setup { setup: ScanSetup },
     /// A variant's own settings.
     Variant { variant: VariantView },
+    /// A frame's name by the template.
+    NamePreview { preview: NamePreview },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).
