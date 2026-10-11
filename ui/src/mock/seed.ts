@@ -119,6 +119,10 @@ export interface Seed {
   offline: string[];
   /** Folders that can't be written to: a read-only drive (v7's "Harbour"). */
   readOnly: string[];
+  /** Files already exported, which an export keeps both of, skips or replaces. */
+  exported: string[];
+  /** Files that can't be written, and why (v7's "frame 22: the disk is full"). */
+  failing: Record<string, string>;
 }
 
 interface ScanSpec {
@@ -463,5 +467,7 @@ export function seed(rolls = ROLLS.length): Seed {
     ],
     offline: ['/Volumes/ARCHIVE-02'],
     readOnly: ['/Users/eva/Scans/2026-07 hp5 b'],
+    exported: ['/Users/eva/Scans/2026-09 cinestill/export/dsc_0001.tif', '/Users/eva/Scans/2026-09 cinestill/export/dsc_0002.tif'],
+    failing: { '/Users/eva/Scans/2026-09 cinestill/export/dsc_0022.tif': 'the disk is full' },
   };
 }

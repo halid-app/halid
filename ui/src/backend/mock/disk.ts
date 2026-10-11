@@ -5,6 +5,8 @@ import type {
   Doc,
   FolderListing,
   FoundFolder,
+  FrameOutcome,
+  IfExists,
   Preferences,
   RollEntry,
   ScanFile,
@@ -36,6 +38,9 @@ export class MockDisk {
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
   private readOnly: string[];
+  /** Files exported, by path. */
+  private exported: Set<string>;
+  private failing: Record<string, string>;
 
   constructor(seed: Seed) {
     this.library = seed.rolls;
@@ -48,6 +53,31 @@ export class MockDisk {
     for (const s of seed.samples) this.samples.set(s.listing.path, s);
     this.disconnected = new Set(seed.offline);
     this.readOnly = seed.readOnly;
+    this.exported = new Set(seed.exported);
+    this.failing = seed.failing;
+  }
+
+  /**
+   * Export a file to `path` as the shell would (§9.5): a file already there
+   * is kept (the new one under the next free `_N`), left, or replaced.
+   */
+  writeExport(path: string, ifExists: IfExists): FrameOutcome {
+    const reason = this.failing[path];
+    if (reason) return { type: 'failed', reason };
+    if (!this.exported.has(path)) {
+      this.exported.add(path);
+      return { type: 'written', path, renamed: false };
+    }
+    if (ifExists === 'skip') return { type: 'skipped', path };
+    if (ifExists === 'replace') return { type: 'replaced', path };
+    const dot = path.lastIndexOf('.');
+    for (let n = 2; ; n++) {
+      const next = `${path.slice(0, dot)}_${n}${path.slice(dot)}`;
+      if (!this.exported.has(next)) {
+        this.exported.add(next);
+        return { type: 'written', path: next, renamed: true };
+      }
+    }
   }
 
   /** Whether files can be written into `path` (an export's destination): not under a read-only folder. */

@@ -121,6 +121,32 @@ impl Default for ExportSettings {
     }
 }
 
+/// What an export writes (FR-EXP-01, -02, -06): the part of the settings
+/// the files depend on. A job keeps the one it was started with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct OutputSpec {
+    pub format: ExportFormat,
+    pub compression: TiffCompression,
+    pub quality: u8,
+    pub space: OutputSpace,
+    /// The long edge in pixels; none for full size. Never enlarged.
+    pub long_edge: Option<u32>,
+}
+
+impl ExportSettings {
+    pub fn output(&self) -> OutputSpec {
+        OutputSpec {
+            format: self.format,
+            compression: self.compression,
+            quality: self.quality,
+            space: self.space,
+            long_edge: (self.size == ExportSize::LongEdge).then_some(self.long_edge),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -27,7 +27,7 @@ mod variant;
 use serde::{Deserialize, Serialize};
 
 pub use date::{Date, DateError, DateTime};
-pub use export::{Destination, ExportFormat, ExportSettings, ExportSize, IfExists, TiffCompression, DEFAULT_TEMPLATE};
+pub use export::{Destination, ExportFormat, ExportSettings, ExportSize, IfExists, OutputSpec, TiffCompression, DEFAULT_TEMPLATE};
 pub use files::{LibraryFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONFIG_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION, SCHEMA_VERSION};
 pub use format::{FilmSize, Format};
 pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};

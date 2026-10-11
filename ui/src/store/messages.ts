@@ -2,6 +2,7 @@
 // (a `CommandError`); the words are the UI's.
 import type { CommandError } from '../backend/contract.gen';
 import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
+import { blockText } from '../domain/exportPlan';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { baseName } from '../lib/paths';
 
@@ -36,6 +37,8 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notThisScan: () => 'That folder holds a different scan',
   noSavedState: () =>
     'That folder has the scan’s RAW files but not its saved settings — copy its .filmconv folder there too, or import it as a new scan',
+  exportBlocked: (e) => blockText(e.block),
+  nothingToExport: () => 'Nothing to export',
 };
 
 /** The message for `error`: from `overrides` when it has one (`null` says nothing), else the default. */

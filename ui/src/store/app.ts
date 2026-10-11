@@ -1383,7 +1383,7 @@ export const useApp = create<Store>()((set, get) => {
       }
       set({ exportPlan: reply.plan, overlay: 'export' });
     },
-    doExport(all) {
+    async doExport(all) {
       const s = get();
       const plan = s.exportPlan;
       if (!plan || plan.blocked) return;
@@ -1393,7 +1393,9 @@ export const useApp = create<Store>()((set, get) => {
         return;
       }
       set({ overlay: null });
-      s.toast(`Exporting ${offer.count} frames → ${plan.destination ?? ''}`);
+      // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
+      const reply = await send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
+      if (reply?.type === 'exportStarted') get().toast(`Exporting ${offer.count} frames → ${plan.destination ?? ''}`);
     },
     openPalette() {
       set({ palette: { open: true, q: '', hi: 0 }, overlay: null });

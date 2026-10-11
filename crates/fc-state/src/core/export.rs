@@ -9,9 +9,10 @@ use std::path::PathBuf;
 
 use fc_core::model::{Destination, FilmType, FrameId, FrameState, ScanId, VariantId};
 
-use super::{not_found, Core, Result};
+use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
-use crate::export::{self, ExportBlock, ExportPlan, ExportScope};
+use crate::export::{self, ExportBlock, ExportOffer, ExportPlan, ExportScope};
+use crate::jobs::{ExportFrame, ExportJob, JobTitle, Next};
 use crate::template::{self, Naming, Template};
 
 impl Core {
@@ -130,5 +131,66 @@ impl Core {
             names: names.unwrap_or_default(),
             blocked,
         })
+    }
+
+    /// Export an offer of a variant's plan (FR-EXP-05): the job takes its
+    /// frames, their names, what renders each and the settings now, and
+    /// waits its turn.
+    pub(super) fn export(&mut self, scan: &ScanId, variant: &VariantId, offer: ExportOffer, tx: &mut Tx) -> Result<Reply> {
+        let scope = match &offer {
+            ExportOffer::Frame { frame } => ExportScope::Frame { frame: frame.clone() },
+            ExportOffer::Accepted | ExportOffer::All => ExportScope::Roll,
+        };
+        let plan = self.plan_export(scan, variant, &scope)?;
+        if let Some(block) = plan.blocked {
+            return Err(CommandError::ExportBlocked { block });
+        }
+        if !plan.offers.iter().any(|o| o.offer == offer) {
+            return Err(CommandError::NothingToExport);
+        }
+        let ids = export::frames_of(&offer, &self.states(scan, variant)?);
+        let names = self.file_names(scan, variant, &ids).map_err(|error| CommandError::ExportBlocked { block: ExportBlock::Template { error } })?;
+        let Some(Effect::Render { source, look, lab, frames, .. }) = self.render_effect(scan, variant, &ids.iter().cloned().collect()) else {
+            return Err(not_found(Thing::Variant, variant));
+        };
+        // Both in frame order.
+        let frames: Vec<ExportFrame> = frames.into_iter().zip(names).map(|(render, name)| ExportFrame { render, name }).collect();
+        let listed = frames.iter().map(|f| (f.render.frame.clone(), f.render.index, f.name.clone())).collect();
+        let destination = plan.destination.expect("an export that isn't blocked has a destination");
+        let entry = &self.rolls[self.roll_index(&plan.roll)?];
+        let title = JobTitle {
+            roll: plan.roll.clone(),
+            roll_name: entry.meta.name.clone(),
+            scan_number: plan.scan_number,
+            variant_name: plan.variant_name.clone(),
+            destination: destination.clone(),
+            settings: plan.settings.clone(),
+            greyscale: plan.greyscale,
+        };
+        let effect = ExportJob {
+            job: 0,
+            source,
+            look,
+            lab,
+            destination,
+            output: plan.settings.output(),
+            if_exists: plan.settings.if_exists,
+            frames,
+        };
+        let (job, next) = self.exports.add(title, listed, effect);
+        self.queue_changed(next, tx);
+        Ok(Reply::ExportStarted { job })
+    }
+
+    /// Carry out what the queue decided, and show it.
+    pub(super) fn queue_changed(&mut self, next: Next, tx: &mut Tx) {
+        tx.effects.extend(next.cancel.into_iter().map(|job| Effect::CancelExport { job }));
+        tx.effects.extend(next.start.map(|job| Effect::Export { job: Box::new(job) }));
+        tx.events.push(Event::Exports { jobs: self.exports.views() });
+    }
+
+    /// Whether an export is running or waiting: quitting asks first.
+    pub fn exporting(&self) -> bool {
+        self.exports.busy()
     }
 }
