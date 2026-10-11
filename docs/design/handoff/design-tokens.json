@@ -97,7 +97,17 @@
       "border": "#3a3a3a",
       "underline": "#5a5a58"
     },
-    "framePanel": "#0d0d0d"
+    "framePanel": "#0d0d0d",
+    "export": {
+      "progressTrack": "#242424",
+      "progressFill": "#a3a3a0",
+      "indicatorBg": "#0b0b0b",
+      "jobSelected": "#161616",
+      "errorTagBg": "#e6e6e3",
+      "errorTagFg": "#0b0b0b",
+      "blockedBorder": "#6a6a68",
+      "blockedBorderStyle": "dashed"
+    }
   },
   "font": {
     "sans": "'IBM Plex Sans', system-ui, sans-serif",
@@ -262,5 +272,28 @@
     "Everything drawn on a photo (crop box, handles, corners, sample rectangles, clipping patterns, zoom viewport) is neutral #f2f2f2 with a dark outline — never orange.",
     "Controls that change every frame of the variant carry an ALL tag and sit under an ALL FRAMES group heading.",
     "Clipping is shown by pattern, not colour: diagonal stripes = highlights, dots = shadows."
-  ]
+  ],
+  "export": {
+    "progressBarHeight": "2px",
+    "indicatorHeight": "32px",
+    "indicatorBarWidth": "72px",
+    "queuePanelWidth": "540px",
+    "queueOffsetBottom": "44px",
+    "toastWidth": "460px",
+    "toastMs": 9000,
+    "dialogWidth": "580px",
+    "labelColumn": "104px",
+    "fileNameRule": "lowercase; [^a-z0-9_] → _; collapse __; trim _",
+    "defaults": {
+      "format": "TIFF 16-bit",
+      "compression": "Deflate",
+      "quality": 92,
+      "colourSpace": "Adobe RGB",
+      "size": "Full",
+      "longEdge": 3000,
+      "template": "{original}",
+      "destination": "beside the RAW files (<scan folder>/export)",
+      "ifExists": "Keep both"
+    }
+  }
 }
