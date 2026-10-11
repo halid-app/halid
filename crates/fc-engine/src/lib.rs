@@ -73,13 +73,19 @@ impl Engine {
 
     /// [`Engine::start`] with `workers` preview threads.
     pub fn start_with(dirs: Dirs, workers: usize, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
+        Self::start_sized(dirs, workers, export::Sizing::here(), on_batch)
+    }
+
+    /// [`Engine::start`] with `workers` preview threads and the export
+    /// runner sized as `exports` says (the export measurements, #116).
+    pub fn start_sized(dirs: Dirs, workers: usize, exports: export::Sizing, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
         let facts = Mutex::new(tx.clone());
         let previews = Arc::new(Previews::start(dirs.cache.clone(), workers, move |fact| {
             let _ = facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
         }));
         let export_facts = Mutex::new(tx.clone());
-        let exports = Arc::new(export::Exports::start(previews.clone(), move |fact| {
+        let exports = Arc::new(export::Exports::start_with(previews.clone(), exports, move |fact| {
             let _ = export_facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
         }));
         let (started, ready) = mpsc::channel();

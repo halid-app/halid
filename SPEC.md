@@ -823,7 +823,7 @@ film-converter/
 
   Export always runs on the CPU (FR-VIEW-05).
 - **A temporary file, then a rename.** Each file is written to a temporary file in the destination, then renamed. The rename applies the existing-file setting itself, so nothing can appear between a check and the write: Keep both takes the next free `_2`, `_3`; Skip leaves the file; Replace replaces it. Exported files get the usual permissions of a new file.
-- **A bounded worker pool.** Exports have threads of their own: all but two of the cores. Frames start as a memory budget allows. About 27 bytes per sensor pixel are in use while a frame is written: a 24 MP frame takes about 0.65 GB, a 60 MP one about 1.6 GB (NFR-MEM-01). At most one frame per four cores is written at a time, and always at least one.
+- **A bounded worker pool.** Exports have threads of their own: all but two of the cores. Frames start as a memory budget of 1.5 GB allows, each counted at 44 bytes per sensor pixel, as measured (docs/performance.md): a 24 MP frame about 1.05 GB, so frames over 18 MP are written one at a time, which is as fast, and smaller ones two or three at a time (NFR-MEM-01). At most one frame per four cores is written at a time, and always at least one. `RAYON_NUM_THREADS` stands in for another machine's cores, for exports as for previews.
 - **The app stays usable** (FR-EXP-05). Between stages, a frame waits while a render a view is waiting on is in flight, as full-resolution regions do (§9.4).
 - **Cancel** is checked between frames and between strips. A cancelled frame's temporary file goes.
 - **Failures:** a full disk, a folder that can't be written to or a RAW file gone fails that frame, with its reason, and the others go on.
