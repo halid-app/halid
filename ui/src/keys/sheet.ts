@@ -232,7 +232,6 @@ export function shortcutSheet(): SheetGroup[] {
         row(['export.all'], 'Dialog: export all'),
         // Typed, not bound: the field's own text opens the list.
         { caps: ['{'], label: 'File name: list the tokens' },
-        row(['template.listTokens'], 'File name: list tokens at the cursor'),
         row(['app.quit'], 'Quit (asks while exporting)'),
       ],
     },

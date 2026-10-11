@@ -28,23 +28,6 @@ export function completion(text: string, caret: number, tokens: readonly TokenSp
   return matches.length ? { start, query, matches } : null;
 }
 
-/** The token list: as typing opens it (`{`), opened on every token (Ctrl Space), or closed (Esc). */
-export type TokenListState = 'typed' | 'all' | 'closed';
-
-/** The token list on show: a `{`'s completion, or every token at the caret when opened so. */
-export function tokenList(
-  text: string,
-  caret: number,
-  tokens: readonly TokenSpec[],
-  list: TokenListState,
-): Completion | null {
-  if (list === 'closed') return null;
-  return (
-    completion(text, caret, tokens) ??
-    (list === 'all' && tokens.length ? { start: caret, query: '', matches: [...tokens] } : null)
-  );
-}
-
 /**
  * The text with a token at the caret: replacing what an open brace has
  * typed (`{ro` → `{roll}`), or inserted whole. The caret after it.

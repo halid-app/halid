@@ -38,7 +38,7 @@ import type {
 import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
 import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
 import { NOTES } from '../domain/exportPlan';
-import { insertToken, tokenList, type TokenListState } from '../domain/template';
+import { completion, insertToken } from '../domain/template';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import { scansOf, variantOf } from '../domain/rolls';
@@ -202,7 +202,7 @@ export interface AppState extends SetupState, RelinkState {
    * The file name field being typed in (v7's TemplateField): its text and
    * caret, the token list's choice, and whether Esc closed the list.
    */
-  templateEdit: { text: string; caret: number; hi: number; list: TokenListState };
+  templateEdit: { text: string; caret: number; hi: number; closed: boolean };
   palette: { open: boolean; q: string; hi: number };
   toastMsg: string | null;
 }
@@ -367,8 +367,6 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
   tokenMove(delta: number): void;
   /** A token into the template at the caret: `name` (a chip), or the token list's choice. */
   insertTemplateToken(name?: string): void;
-  /** Ctrl Space: every token, at the caret. */
-  openTokenList(): void;
   closeTokenList(): void;
   /** "Choose…": a folder to export into (FR-EXP-10), through the system's picker. */
   chooseExportFolder(): Promise<void>;
@@ -573,7 +571,7 @@ export const initialState = (): AppState => ({
   queueSel: 0,
   exportToast: null,
   namePreview: null,
-  templateEdit: { text: '', caret: 0, hi: 0, list: 'typed' },
+  templateEdit: { text: '', caret: 0, hi: 0, closed: false },
   palette: { open: false, q: '', hi: 0 },
   toastMsg: null,
 });
@@ -1542,10 +1540,10 @@ export const useApp = create<Store>()((set, get) => {
       if (reply?.type === 'namePreview') set({ namePreview: reply.preview });
     },
     beginTemplateEdit(text, caret) {
-      set({ templateEdit: { text, caret, hi: 0, list: 'typed' } });
+      set({ templateEdit: { text, caret, hi: 0, closed: false } });
     },
     editTemplate(text, caret) {
-      set({ templateEdit: { text, caret, hi: 0, list: 'typed' } });
+      set({ templateEdit: { text, caret, hi: 0, closed: false } });
       void get().setPreference('exportTemplate', { type: 'set', value: text });
     },
     moveTemplateCaret(caret) {
@@ -1553,21 +1551,18 @@ export const useApp = create<Store>()((set, get) => {
     },
     tokenMove(delta) {
       const e = get().templateEdit;
-      const n = tokenList(e.text, e.caret, data().catalog.tokens, e.list)?.matches.length ?? 0;
+      const n = completion(e.text, e.caret, data().catalog.tokens)?.matches.length ?? 0;
       if (n) set({ templateEdit: { ...e, hi: (e.hi + delta + n) % n } });
     },
     insertTemplateToken(name) {
       const e = get().templateEdit;
-      const chosen = name ?? tokenList(e.text, e.caret, data().catalog.tokens, e.list)?.matches[e.hi]?.name;
+      const chosen = name ?? completion(e.text, e.caret, data().catalog.tokens)?.matches[e.hi]?.name;
       if (!chosen) return;
       const r = insertToken(e.text, e.caret, chosen);
       get().editTemplate(r.text, r.caret);
     },
-    openTokenList() {
-      set((s) => ({ templateEdit: { ...s.templateEdit, hi: 0, list: 'all' } }));
-    },
     closeTokenList() {
-      set((s) => ({ templateEdit: { ...s.templateEdit, list: 'closed' } }));
+      set((s) => ({ templateEdit: { ...s.templateEdit, closed: true } }));
     },
     async chooseExportFolder() {
       const folder = await backend().platform.chooseExportFolder();

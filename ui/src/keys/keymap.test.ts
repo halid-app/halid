@@ -367,7 +367,6 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['F'], 'Dialog: whole roll ↔ this frame'],
       [['A'], 'Dialog: export all'],
       [['{'], 'File name: list the tokens'],
-      [['Ctrl', 'Space'], 'File name: list tokens at the cursor'],
       [['Ctrl', 'Q'], 'Quit (asks while exporting)'],
     ],
   },
