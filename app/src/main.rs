@@ -142,3 +142,14 @@ fn main() {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    /// One version (#117): the bundles take the workspace's, and the UI's
+    /// package says the same.
+    #[test]
+    fn the_ui_has_the_apps_version() {
+        let ui: serde_json::Value = serde_json::from_str(include_str!("../../ui/package.json")).unwrap();
+        assert_eq!(ui["version"].as_str(), Some(env!("CARGO_PKG_VERSION")), "ui/package.json's version");
+    }
+}
