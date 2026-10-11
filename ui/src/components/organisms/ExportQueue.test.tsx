@@ -1,0 +1,219 @@
+// The export dialog, the queue and its progress (§6.9, §10.6; v7): on the
+// rendered app and the mock backend (the real core, as WebAssembly), which
+// writes an export's frames one after another.
+import { act, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../App';
+import { EXPORT_MS, quits, requestQuit, revealed } from '../../backend/mock';
+import { REVEAL } from '../../domain/exportJobs';
+import { d, press, s, settle } from '../../test/edit';
+
+const text = (component: string) => document.querySelector(`[data-component="${component}"]`)?.textContent ?? null;
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label)) as HTMLButtonElement;
+const click = async (label: string) => {
+  act(() => button(label).click());
+  await settle();
+};
+const set = async (control: Parameters<ReturnType<typeof s>['setPreference']>[0], value: string) => {
+  await act(() => s().setPreference(control, { type: 'set', value }));
+  await settle();
+};
+
+/** CineStill in Review, on frame 16: 1–15 accepted but 3 (skipped). */
+async function review() {
+  await s().openScan('cs', 15);
+  render(<App />);
+  await settle();
+}
+
+const CINESTILL = '/Users/eva/Scans/2026-09 cinestill/export';
+
+afterEach(() => vi.useRealTimers());
+
+describe('the export dialog (v7)', () => {
+  it('shows the settings in one line, and S opens them; the plan follows a change', async () => {
+    await review();
+    await press('Ctrl+KeyE');
+    expect(text('ExportSettingsLine')).toContain('TIFF 16-bit · Adobe RGB · full size');
+    expect(document.querySelector('[data-component="TemplateField"]')).toBeNull();
+    await press('KeyS');
+    expect(text('Dialog')).toContain('Your settings — every export, from any roll, uses them.');
+    expect(document.querySelector('[data-component="TemplateField"]')).not.toBeNull();
+    await set('exportFormat', 'jpeg');
+    expect(text('ExportSettingsLine')).toContain('JPEG 92 · Adobe RGB · full size');
+    expect(text('ExportTarget')).toContain('dsc_0001.jpg, dsc_0002.jpg, …');
+    // Remembered, as v7's `xsOpen`.
+    await press('Escape');
+    await press('Ctrl+KeyE');
+    expect(document.querySelector('[data-component="TemplateField"]')).not.toBeNull();
+  });
+
+  it('says where the files go, and what the first are called', async () => {
+    await review();
+    await press('Ctrl+KeyE');
+    expect(text('ExportTarget')).toContain(`→ ${CINESTILL}/`);
+    expect(text('ExportTarget')).toContain('dsc_0001.tif, dsc_0002.tif, …');
+    expect(document.querySelector('[data-component="ExportTarget"] [title^="14 files"]')).not.toBeNull();
+  });
+
+  it('F switches between the whole roll and the frame on show', async () => {
+    await review();
+    await press('Ctrl+KeyE');
+    expect(s().exportPlan?.scope).toEqual({ type: 'roll' });
+    await press('KeyF');
+    expect(s().exportPlan?.scope.type).toBe('frame');
+    expect(text('Dialog')).toContain('Frame 16 · CORRECTED');
+    expect(text('Dialog')).toContain('Exports with the current settings.');
+    expect(text('ExportTarget')).toContain('dsc_0016.tif');
+    await press('KeyF');
+    expect(s().exportPlan?.scope).toEqual({ type: 'roll' });
+  });
+
+  it('a read-only scan folder: ↵ chooses another, and the export can start', async () => {
+    // v7's Harbour: its scan is on a read-only drive.
+    s().openRoll('hp2');
+    render(<App />);
+    await press('Ctrl+KeyE');
+    expect(text('ExportBlocked')).toContain('The scan’s folder can’t be written to');
+    expect(button('Choose a folder…')).toBeDefined();
+    expect((document.getElementById('dlg-export') as HTMLButtonElement).disabled).toBe(true);
+    await press('Enter');
+    expect(d().preferenceValues.exportDestination).toBe('folder');
+    expect(s().exportPlan).toMatchObject({ blocked: null, destination: '/Users/eva/Pictures/film' });
+    expect(text('ExportBlocked')).toBeNull();
+  });
+
+  it('a broken file name: no names, and the button opens the field', async () => {
+    await review();
+    await set('exportTemplate', '{rol}');
+    await press('Ctrl+KeyE');
+    expect(text('ExportBlocked')).toContain('The file name has an error: Unknown token {rol} — did you mean {roll}?');
+    expect(text('ExportTarget')).toContain('no file names until the template is fixed');
+    await press('Enter');
+    expect(s().exportSettingsOpen).toBe(true);
+    expect(text('TemplateError')).toContain('NAME ERROR');
+    expect(d().exports).toEqual([]);
+  });
+});
+
+describe('the export queue (v7)', () => {
+  it('shows its progress at the end of the key-hint line, and a toast when it ends', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    expect(text('ExportIndicator')).toMatch(/^EXPORTING\d+\/14/);
+    expect(text('ReviewBar')).toMatch(/EXPORTING \d+\/14/);
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 16);
+    await settle();
+    expect(text('ExportIndicator')).toContain('EXPORTS1 finished');
+    expect(text('ReviewBar')).not.toContain('EXPORTING');
+    // Frames 1 and 2 were there already: kept both.
+    expect(text('ExportToast')).toContain('14 frames exported → …/2026-09 cinestill/export');
+    expect(text('ExportToast')).toContain('2 kept both (_2)');
+    await click(REVEAL);
+    expect(revealed.at(-1)).toBe(CINESTILL);
+    expect(text('ExportToast')).toBeNull();
+  });
+
+  it('the toast goes after 9 s', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 16);
+    await settle();
+    expect(text('ExportToast')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(9000);
+    await settle();
+    expect(text('ExportToast')).toBeNull();
+  });
+
+  it('Ctrl J opens it: j k choose, ⌫ cancels, C clears the finished', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('KeyA');
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    await press('Ctrl+KeyJ');
+    expect(s().overlay).toBe('queue');
+    const panel = () => text('ExportQueue')!;
+    expect(panel()).toContain('1 exporting · 1 waiting');
+    expect(panel()).toContain('EXPORTING');
+    expect(panel()).toContain('WAITING · 1');
+    expect(panel()).toContain('Waits its turn · 14 frames');
+    expect(panel()).toMatch(/writing dsc_\d{4}\.tif · frame \d+/);
+    expect(panel()).toContain('TIFF 16-bit · Adobe RGB · full size · 35 frames · if it exists: keep both');
+    // The waiting one: dropped, nothing written.
+    await press('KeyJ');
+    await press('Backspace');
+    expect(s().toastMsg).toBe('Removed CineStill 400D · Sep 2026 from the queue — nothing was written');
+    // The running one: stopped, what's written stays.
+    await press('KeyK');
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 3);
+    await press('Backspace');
+    expect(s().toastMsg).toMatch(
+      /^Export cancelled · the \d+ frames already written stay in …\/2026-09 cinestill\/export$/,
+    );
+    expect(d().exports.map((j) => j.state.type)).toEqual(['cancelled', 'cancelled']);
+    expect(panel()).toContain('CANCELLED');
+    expect(panel()).toMatch(/Cancelled at \d+\/35 · the \d+ frames already written stay/);
+    expect(panel()).toContain('Cancelled before it started · nothing was written');
+    await press('KeyC');
+    expect(d().exports).toEqual([]);
+    expect(panel()).toContain('No exports.');
+    await press('Escape');
+    expect(s().overlay).toBe(null);
+    expect(text('ExportIndicator')).toBeNull();
+  });
+
+  it('a frame that fails leaves the others; Show what failed opens the queue on it', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('KeyA');
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 40);
+    await settle();
+    expect(text('ExportToast')).toContain('34 of 35 exported · 1 failed → …/2026-09 cinestill/export');
+    expect(text('ExportToast')).toContain('frame 22: the disk is full');
+    expect(text('ExportIndicator')).toContain('1 finished · 1 failed');
+    await click('Show what failed');
+    expect(s().overlay).toBe('queue');
+    expect(text('ExportJob')).toContain('DONE · 1 FAILED');
+    expect(text('ExportJob')).toContain('34 of 35 written · 2 kept both (_2)');
+    expect(text('FailedFrames')).toBe('FRAME 22dsc_0022.tif — the disk is full');
+    await press('Enter');
+    expect(revealed.at(-1)).toBe(CINESTILL);
+  });
+
+  it('quitting while it exports asks first: Esc keeps exporting, ↵ cancels and quits', async () => {
+    vi.useFakeTimers();
+    await review();
+    await press('Ctrl+KeyE');
+    await press('KeyA');
+    const before = quits.length;
+    act(() => requestQuit());
+    await settle();
+    expect(s().overlay).toBe('quit');
+    expect(text('QuitWhileExporting')).toMatch(/The export of CineStill 400D · Sep 2026 · Scan 1 stops at \d+ of 35/);
+    expect(text('QuitWhileExporting')).toContain(`${CINESTILL}/`);
+    await press('Escape');
+    expect(s().overlay).toBe(null);
+    expect(quits.length).toBe(before);
+    await press('Ctrl+KeyQ');
+    expect(s().overlay).toBe('quit');
+    await press('Enter');
+    expect(d().exports.map((j) => j.state.type)).toEqual(['cancelled']);
+    expect(quits.length).toBe(before + 1);
+  });
+
+  it('quits at once when nothing exports', async () => {
+    await review();
+    const before = quits.length;
+    await press('Ctrl+KeyQ');
+    expect(s().overlay).toBe(null);
+    expect(quits.length).toBe(before + 1);
+  });
+});

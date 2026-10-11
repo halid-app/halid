@@ -4,11 +4,12 @@
 //! What the menu holds is data, in `app/menu.json`. The UI's key-map tests
 //! read the same file and check that none of the menu's shortcuts is bound
 //! in the key map outside text fields, so a key never means one thing to the
-//! menu and another to the app. The items are native ones: Cut, Copy, Paste
-//! and Select All are what make those keys work in text fields.
+//! menu and another to the app. The items are native ones (Cut, Copy, Paste
+//! and Select All are what make those keys work in text fields), except
+//! Quit: the app's own, so quitting while an export runs asks first (§10.6).
 
 use serde::{Deserialize, Serialize};
-use tauri::menu::{IsMenuItem, Menu, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
 const MENU_JSON: &str = include_str!("../menu.json");
@@ -29,19 +30,26 @@ enum Item {
     SelectAll,
 }
 
+/// The app's own Quit, by its menu event's id.
+pub const QUIT: &str = "quit";
+
 impl Item {
-    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<PredefinedMenuItem<R>> {
+    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
+        let native = |item: tauri::Result<PredefinedMenuItem<R>>| item.map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
         match self {
-            Item::About => PredefinedMenuItem::about(app, None, None),
-            Item::Separator => PredefinedMenuItem::separator(app),
-            Item::Hide => PredefinedMenuItem::hide(app, None),
-            Item::HideOthers => PredefinedMenuItem::hide_others(app, None),
-            Item::ShowAll => PredefinedMenuItem::show_all(app, None),
-            Item::Quit => PredefinedMenuItem::quit(app, None),
-            Item::Cut => PredefinedMenuItem::cut(app, None),
-            Item::Copy => PredefinedMenuItem::copy(app, None),
-            Item::Paste => PredefinedMenuItem::paste(app, None),
-            Item::SelectAll => PredefinedMenuItem::select_all(app, None),
+            Item::About => native(PredefinedMenuItem::about(app, None, None)),
+            Item::Separator => native(PredefinedMenuItem::separator(app)),
+            Item::Hide => native(PredefinedMenuItem::hide(app, None)),
+            Item::HideOthers => native(PredefinedMenuItem::hide_others(app, None)),
+            Item::ShowAll => native(PredefinedMenuItem::show_all(app, None)),
+            Item::Quit => {
+                let label = format!("Quit {}", app.package_info().name);
+                MenuItem::with_id(app, QUIT, label, true, Some("CmdOrCtrl+Q")).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
+            }
+            Item::Cut => native(PredefinedMenuItem::cut(app, None)),
+            Item::Copy => native(PredefinedMenuItem::copy(app, None)),
+            Item::Paste => native(PredefinedMenuItem::paste(app, None)),
+            Item::SelectAll => native(PredefinedMenuItem::select_all(app, None)),
         }
     }
 }
@@ -65,7 +73,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let spec = spec();
     let submenu = |title: &str, items: &[Item]| -> tauri::Result<Submenu<R>> {
         let built = items.iter().map(|item| item.build(app)).collect::<tauri::Result<Vec<_>>>()?;
-        let refs: Vec<&dyn IsMenuItem<R>> = built.iter().map(|item| item as &dyn IsMenuItem<R>).collect();
+        let refs: Vec<&dyn IsMenuItem<R>> = built.iter().map(|item| item.as_ref()).collect();
         Submenu::with_items(app, title, true, &refs)
     };
     let app_menu = submenu(&app.package_info().name, &spec.app)?;
@@ -80,8 +88,8 @@ mod tests {
     use super::*;
 
     /// The shortcut macOS gives each item: muda's predefined accelerators
-    /// (`muda::PredefinedMenuItemType::accelerator`), in the key map's
-    /// notation, where Ctrl means Cmd.
+    /// (`muda::PredefinedMenuItemType::accelerator`), and Quit's own, in
+    /// the key map's notation, where Ctrl means Cmd.
     fn macos_shortcut(item: Item) -> Option<&'static str> {
         match item {
             Item::Hide => Some("Ctrl+H"),

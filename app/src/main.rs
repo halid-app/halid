@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use fc_engine::{Dirs, Engine};
 use fc_state::{Batch, Command, Response};
 use tauri::ipc::Channel;
-use tauri::{Manager, RunEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
 /// Where the engine's batches go: the UI's channel, once it has subscribed.
 /// Batches before that (the engine's start) are covered by the UI's first
@@ -31,6 +31,25 @@ fn subscribe(events: tauri::State<'_, Events>, on_batch: Channel<Batch>) {
 #[tauri::command(async)]
 fn dispatch(engine: tauri::State<'_, Engine>, command: Command) -> Result<Response, String> {
     engine.dispatch(command).map_err(|e| e.to_string())
+}
+
+/// What the UI hears when quitting would stop an export: it asks first
+/// (§10.6, v7's QuitWhileExporting), and quits with `quit`.
+const QUIT_REQUESTED: &str = "quit-requested";
+
+/// Quit, or, while an export runs, ask the UI first.
+fn quit_or_ask<R: Runtime>(app: &AppHandle<R>) {
+    if app.state::<Engine>().exporting() {
+        let _ = app.emit(QUIT_REQUESTED, ());
+    } else {
+        app.exit(0);
+    }
+}
+
+/// Quit: what the UI does once it has cancelled the exports, or was asked to.
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
 }
 
 /// End the process at once, with no chance to save: the real-app tests'
@@ -62,12 +81,12 @@ fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>
 
 #[cfg(not(feature = "e2e"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch]
+    tauri::generate_handler![subscribe, dispatch, quit]
 }
 
 #[cfg(feature = "e2e")]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, e2e_crash, e2e_parity]
+    tauri::generate_handler![subscribe, dispatch, quit, e2e_crash, e2e_parity]
 }
 
 fn main() {
@@ -75,6 +94,22 @@ fn main() {
     let sink = events.clone();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // "Show in Finder" for an export's folder.
+        .plugin(tauri_plugin_opener::init())
+        .on_menu_event(|app, event| {
+            if event.id() == menu::QUIT {
+                quit_or_ask(app);
+            }
+        })
+        .on_window_event(|window, event| {
+            // Closing the window quits: while an export runs, the UI asks first.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<Engine>().exporting() {
+                    api.prevent_close();
+                    let _ = window.emit(QUIT_REQUESTED, ());
+                }
+            }
+        })
         .register_asynchronous_uri_scheme_protocol("fc", |ctx, request, responder| {
             let previews = ctx.app_handle().state::<Engine>().previews();
             // A tile waits for its render: off the protocol's thread.

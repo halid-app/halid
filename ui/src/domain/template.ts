@@ -2,7 +2,7 @@
 // token list opens, and what inserting a token does to the text. The
 // template's grammar and errors are the core's (`name_preview`); this only
 // edits text.
-import type { TokenSpec } from '../backend/contract.gen';
+import type { TemplateProblem, TokenSpec } from '../backend/contract.gen';
 
 export interface Completion {
   /** Where the open brace is. */
@@ -28,6 +28,23 @@ export function completion(text: string, caret: number, tokens: readonly TokenSp
   return matches.length ? { start, query, matches } : null;
 }
 
+/** The token list: as typing opens it (`{`), opened on every token (Ctrl Space), or closed (Esc). */
+export type TokenListState = 'typed' | 'all' | 'closed';
+
+/** The token list on show: a `{`'s completion, or every token at the caret when opened so. */
+export function tokenList(
+  text: string,
+  caret: number,
+  tokens: readonly TokenSpec[],
+  list: TokenListState,
+): Completion | null {
+  if (list === 'closed') return null;
+  return (
+    completion(text, caret, tokens) ??
+    (list === 'all' && tokens.length ? { start: caret, query: '', matches: [...tokens] } : null)
+  );
+}
+
 /**
  * The text with a token at the caret: replacing what an open brace has
  * typed (`{ro` → `{roll}`), or inserted whole. The caret after it.
@@ -47,4 +64,22 @@ export function middleCut(path: string, max = 44): string {
   const keep = max - 1;
   const head = Math.ceil(keep / 2);
   return `${path.slice(0, head)}…${path.slice(path.length - (keep - head))}`;
+}
+
+/** What's wrong with a template, in words (the core says which and where). */
+export function problemText(p: TemplateProblem): string {
+  switch (p.type) {
+    case 'unknownToken':
+      return `Unknown token {${p.name}}${p.suggestion ? ` — did you mean {${p.suggestion}}?` : ''}`;
+    case 'unclosed':
+      return 'A { is never closed';
+    case 'strayClose':
+      return 'A } has no {';
+    case 'widthOnText':
+      return `{${p.token}} is text: it takes no width`;
+    case 'badWidth':
+      return `{${p.token}} takes a width from 1 to 9, as {${p.token}:02}`;
+    case 'empty':
+      return 'The name comes out empty';
+  }
 }

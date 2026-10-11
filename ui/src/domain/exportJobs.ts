@@ -1,0 +1,195 @@
+// The export queue's words (§10.6; v7's ExportQueue, ExportIndicator,
+// ExportToast and QuitWhileExporting): what the core's job views say. The
+// queue's rules (its order, the places, the counts) are the core's; nothing
+// is decided here.
+import type { ExportSettings, JobView } from '../backend/contract.gen';
+import { choiceLabel } from './controls';
+import { middleCut } from './template';
+
+/** The file manager's name: "Show in Finder" on a Mac, "Show in folder" elsewhere. */
+export const REVEAL =
+  typeof navigator !== 'undefined' && /Mac|darwin/i.test(navigator.userAgent) ? 'Show in Finder' : 'Show in folder';
+
+/** The settings an export uses, in one line: "TIFF 16-bit · Adobe RGB · full size · greyscale". */
+export function settingsLine(s: ExportSettings, greyscale: boolean): string {
+  const format =
+    s.format === 'jpeg'
+      ? `JPEG ${s.quality}`
+      : `${choiceLabel('exportFormat', s.format) ?? s.format}${s.compression === 'none' ? ' · uncompressed' : ''}`;
+  const size = s.size === 'longEdge' ? `${s.longEdge} px` : 'full size';
+  return [format, choiceLabel('exportSpace', s.space) ?? s.space, size, ...(greyscale ? ['greyscale'] : [])].join(
+    ' · ',
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The last two folders of a path: "…/scan-2/export". */
+export function tailPath(path: string): string {
+  const parts = path.split(/[/\\]/).filter(Boolean);
+  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : path;
+}
+
+/** Frames that ran to an outcome: written, skipped or failed; not cancelled. */
+export const ran = (j: JobView) => j.finished - j.cancelled;
+
+export const isActive = (j: JobView) => j.state.type === 'running' || j.state.type === 'waiting';
+export const isFinished = (j: JobView) => !isActive(j);
+/** Whether its folder has something of it to show. */
+export const canReveal = (j: JobView) => j.state.type === 'done' || (j.state.type === 'cancelled' && j.written > 0);
+
+/** "Portra 400 · Aug 2026 · scan 2 · default" */
+export const jobName = (j: JobView) => `${j.title.rollName} · Scan ${j.title.scanNumber} · ${j.title.variantName}`;
+
+export type TagLook = 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+
+/** The job's state tag: EXPORTING, WAITING · 2, DONE, DONE · 1 FAILED, CANCELLED. */
+export function jobTag(j: JobView): { text: string; look: TagLook } {
+  switch (j.state.type) {
+    case 'running':
+      return { text: 'EXPORTING', look: 'running' };
+    case 'waiting':
+      return { text: `WAITING · ${j.state.place}`, look: 'waiting' };
+    case 'cancelled':
+      return { text: 'CANCELLED', look: 'cancelled' };
+    case 'done':
+      return j.failed.length
+        ? { text: `DONE · ${j.failed.length} FAILED`, look: 'failed' }
+        : { text: 'DONE', look: 'done' };
+  }
+}
+
+const IF_EXISTS = { keepBoth: 'keep both', skip: 'skip', replace: 'replace' } as const;
+
+/** Its settings, as taken when it started: "TIFF 16-bit · Adobe RGB · full size · 36 frames · if it exists: keep both". */
+export const jobSettings = (j: JobView) =>
+  [
+    settingsLine(j.title.settings, j.title.greyscale),
+    plural(j.total, 'frame'),
+    `if it exists: ${IF_EXISTS[j.title.settings.ifExists]}`,
+  ].join(' · ');
+
+/** What happened to the files that were there: "2 kept both (_2)", "3 skipped (already there)", "1 replaced". */
+export function placedNotes(j: JobView): string[] {
+  return [
+    ...(j.keptBoth ? [`${j.keptBoth} kept both (_2)`] : []),
+    ...(j.skipped ? [`${j.skipped} skipped (already there)`] : []),
+    ...(j.replaced ? [`${j.replaced} replaced`] : []),
+  ];
+}
+
+/** "writing dsc_0751.tif · frame 16" */
+export const writingText = (j: JobView) => {
+  const w = j.writing[0];
+  return w ? `writing ${w.name} · frame ${w.number}` : '';
+};
+
+/** A finished job's line: "34 of 36 written · 2 kept both (_2)", or how a cancel left it. */
+export function jobNote(j: JobView): string {
+  if (j.state.type === 'done') return [`${j.written} of ${j.total} written`, ...placedNotes(j)].join(' · ');
+  if (j.state.type === 'cancelled')
+    return ran(j)
+      ? `Cancelled at ${ran(j)}/${j.total} · the ${plural(j.written, 'frame')} already written stay`
+      : 'Cancelled before it started · nothing was written';
+  return '';
+}
+
+/** A failed frame: "FRAME 22", "dsc_0022.tif — the disk is full". */
+export const failedLine = (f: JobView['failed'][number]) => ({
+  frame: `FRAME ${f.number}`,
+  text: `${f.name} — ${f.reason}`,
+});
+
+/** The panel's header: "1 exporting · 1 waiting · 2 finished". */
+export function queueSummary(jobs: readonly JobView[]): string {
+  const running = jobs.filter((j) => j.state.type === 'running').length;
+  const waiting = jobs.filter((j) => j.state.type === 'waiting').length;
+  const finished = jobs.filter(isFinished).length;
+  return [
+    running ? `${running} exporting` : '',
+    waiting ? `${waiting} waiting` : '',
+    finished ? `${finished} finished` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** v7's ExportIndicator: none without jobs. */
+export interface Indicator {
+  label: string;
+  count: string;
+  /** The running job's progress, 0–1. */
+  progress: number | null;
+  more: string;
+}
+
+export function indicator(jobs: readonly JobView[]): Indicator | null {
+  if (!jobs.length) return null;
+  const run = jobs.find((j) => j.state.type === 'running');
+  const waiting = jobs.filter((j) => j.state.type === 'waiting').length;
+  if (run)
+    return {
+      label: 'EXPORTING',
+      count: `${run.finished}/${run.total}`,
+      progress: run.total ? run.finished / run.total : 0,
+      more: waiting ? `+${waiting} waiting` : '',
+    };
+  if (waiting) return { label: 'EXPORT WAITING', count: '', progress: null, more: '' };
+  const finished = jobs.filter(isFinished);
+  const failed = finished.reduce((n, j) => n + j.failed.length, 0);
+  return {
+    label: 'EXPORTS',
+    count: `${finished.length} finished${failed ? ` · ${failed} failed` : ''}`,
+    progress: null,
+    more: '',
+  };
+}
+
+/** Review's bottom bar while this roll exports: "EXPORTING 12/36", "EXPORT WAITING", and what, where. */
+export function rollExporting(jobs: readonly JobView[], roll: string): { text: string; title: string } | null {
+  const j = jobs.find((x) => x.title.roll === roll && isActive(x));
+  if (!j) return null;
+  return {
+    text: j.state.type === 'running' ? `EXPORTING ${j.finished}/${j.total}` : 'EXPORT WAITING',
+    title: `Scan ${j.title.scanNumber} · ${j.title.variantName} → ${j.title.destination}`,
+  };
+}
+
+/** v7's ExportToast for a finished job: its title and up to four lines more. */
+export function finishedToast(j: JobView): { title: string; extra: string[] } {
+  const to = ` → ${tailPath(j.title.destination)}`;
+  const failed = j.failed.length;
+  const title = failed
+    ? `${j.written} of ${j.total} exported · ${failed} failed${to}`
+    : `${plural(j.written, 'frame')} exported${to}`;
+  const extra = [...placedNotes(j), ...j.failed.slice(0, 2).map((f) => `frame ${f.number}: ${f.reason}`)];
+  return { title, extra };
+}
+
+/** An export that has joined the queue, running at once or after the others; `queueKey` shows the queue. */
+export const startedToast = (frames: number, destination: string, queued: boolean, queueKey: string) =>
+  queued
+    ? `Queued — waits its turn · ${plural(frames, 'frame')} · ${queueKey} shows the queue`
+    : `Exporting ${plural(frames, 'frame')} → ${tailPath(destination)} · keep working · ${queueKey} shows progress`;
+
+/** A cancelled job's toast. */
+export const cancelledToast = (j: JobView) =>
+  ran(j)
+    ? `Export cancelled · the ${plural(j.written, 'frame')} already written stay in ${tailPath(j.title.destination)}`
+    : `Removed ${j.title.rollName} from the queue — nothing was written`;
+
+/** v7's QuitWhileExporting: what stops, what stays, what's dropped. */
+export function quitText(jobs: readonly JobView[]): { text: string; destination: string | null; dropped: string } {
+  const run = jobs.find((j) => j.state.type === 'running');
+  const waiting = jobs.filter((j) => j.state.type === 'waiting').length;
+  if (!run)
+    return { text: 'The waiting exports are dropped. Nothing has been written yet.', destination: null, dropped: '' };
+  return {
+    text: `The export of ${run.title.rollName} · Scan ${run.title.scanNumber} stops at ${run.finished} of ${run.total}. The ${plural(run.written, 'frame')} already written stay in:`,
+    destination: `${run.title.destination}/`,
+    dropped: waiting ? `${waiting} waiting export${waiting > 1 ? 's are' : ' is'} dropped too.` : '',
+  };
+}
+
+/** A destination for a line: "→ /Users/eva/…/scan-2/export/". */
+export const destinationLine = (path: string, max = 62) => `→ ${middleCut(`${path}/`, max)}`;

@@ -10,6 +10,7 @@ import { KEYMAPS, LETTERS } from './keymap';
 import { screenScopes } from './scopes';
 import { shortcutSheet } from './sheet';
 import { scanHints } from '../components/organisms/scanHints';
+import { REVEAL } from '../domain/exportJobs';
 import { preferences, useData } from '../store/data';
 import type { Preferences } from '../backend/contract.gen';
 
@@ -236,8 +237,6 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', '['], 'Back one level'],
       [['Ctrl', 'L'], 'Library'],
       [['Ctrl', 'E'], 'Export'],
-      // v7 (M3): the frame on show.
-      [['Ctrl', '⇧', 'E'], 'Export this frame'],
       [['Ctrl', 'I'], 'Import'],
       // Redo (Ctrl ⇧Z, SPEC §7.4) is new since the handoff.
       [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo'],
@@ -355,6 +354,31 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['U'], 'Change the scan’s setup'],
       [['⇧', '⌫'], 'Remove the scan from the library'],
       [['⌫'], 'Delete the variant'],
+    ],
+  },
+  // v7 (M3).
+  {
+    t: 'EXPORT',
+    rows: [
+      [['Ctrl', 'E'], 'Export… (open variant · selected roll’s pick)'],
+      [['Ctrl', '⇧', 'E'], 'Export this frame… (review, edit)'],
+      [['Ctrl', 'J'], 'Export queue, everywhere'],
+      [['S'], 'Dialog: show / hide the settings'],
+      [['F'], 'Dialog: whole roll ↔ this frame'],
+      [['A'], 'Dialog: export all'],
+      [['{'], 'File name: list the tokens'],
+      [['Ctrl', 'Space'], 'File name: list tokens at the cursor'],
+      [['Ctrl', 'Q'], 'Quit (asks while exporting)'],
+    ],
+  },
+  {
+    t: 'EXPORT QUEUE',
+    rows: [
+      [['J', 'K'], 'Choose a job (also ↑ ↓)'],
+      [['⌫'], 'Cancel the job — written frames stay'],
+      [['↵'], REVEAL],
+      [['C'], 'Clear finished jobs'],
+      [['Esc'], 'Close'],
     ],
   },
 ];

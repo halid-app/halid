@@ -1,31 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { TemplateError, TemplateProblem } from '../../backend/contract.gen';
+import type { TemplateError } from '../../backend/contract.gen';
 import type { Row } from '../../controls/rows';
-import { completion } from '../../domain/template';
+import { problemText, tokenList } from '../../domain/template';
 import { TOKENS } from '../../domain/tokens';
+import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { LabelTip } from './LabelTip';
 
 const app = () => useApp.getState();
-
-/** What's wrong with a template, in words (the core says which and where). */
-export function problemText(p: TemplateProblem): string {
-  switch (p.type) {
-    case 'unknownToken':
-      return `Unknown token {${p.name}}${p.suggestion ? ` — did you mean {${p.suggestion}}?` : ''}`;
-    case 'unclosed':
-      return 'A { is never closed';
-    case 'strayClose':
-      return 'A } has no {';
-    case 'widthOnText':
-      return `{${p.token}} is text: it takes no width`;
-    case 'badWidth':
-      return `{${p.token}} takes a width from 1 to 9, as {${p.token}:02}`;
-    case 'empty':
-      return 'The name comes out empty';
-  }
-}
 
 /** v7's TemplateError: the tag, what's wrong, the template with the bad part underlined, and where. */
 function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
@@ -65,7 +48,7 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
   const [focused, setFocused] = useState(false);
   const edit = useApp((s) => s.templateEdit);
   const text = focused ? edit.text : row.value;
-  const open = focused && !edit.closed ? completion(edit.text, edit.caret, row.tokens) : null;
+  const open = focused ? tokenList(edit.text, edit.caret, row.tokens, edit.list) : null;
   const valueOf = (token: string) => row.preview?.tokens.find((t) => t.token === token)?.value ?? '';
 
   // An inserted token moves the caret after it.
@@ -93,7 +76,8 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
           <input
             ref={input}
             data-ctl={row.key}
-            data-key-scope={open ? 'tokenList' : undefined}
+            // Its list's keys, and Ctrl Space to open it; the field's own otherwise.
+            data-key-scope="tokenList"
             aria-label={row.label}
             spellCheck={false}
             value={text}
@@ -157,7 +141,9 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
               </button>
             ))}
           </div>
-          <span className="font-mono text-[10.5px] text-fg-muted">Click a token, or type {'{'} in the field</span>
+          <span className="font-mono text-[10.5px] text-fg-muted">
+            Click a token, or type {'{'} or {keyLabel('template.listTokens')} in the field
+          </span>
           {row.preview?.error ? (
             <ErrorNote error={row.preview.error} text={row.value} />
           ) : (

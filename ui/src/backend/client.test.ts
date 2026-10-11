@@ -9,6 +9,10 @@ const platform: Platform = {
   chooseRaw: async () => null,
   onDropFolder: () => () => {},
   onFocus: () => () => {},
+  chooseExportFolder: async () => null,
+  reveal: async () => {},
+  quit: async () => {},
+  onQuitRequested: () => () => {},
 };
 
 /** A transport whose responses and batches the test releases by hand. */

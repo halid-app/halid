@@ -1,10 +1,12 @@
 export { CommandPalette } from './CommandPalette';
 export { DetailControls } from './DetailControls';
+export { ExportDialog } from './ExportDialog';
+export { ExportQueue } from './ExportQueue';
 export {
   ConfirmSetupDialog,
   DeleteVariantDialog,
-  ExportDialog,
   PasteDialog,
+  QuitDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveDialog,
