@@ -13,6 +13,7 @@ use fc_state::{
     Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FoundFolder, FoundScan, Init, Input, Outcome, Reply, Response,
     ScanToLoad,
 };
+use fc_state::jobs::FrameOutcome;
 
 use crate::autosave::Autosave;
 use crate::files::{self, Dirs};
@@ -222,13 +223,19 @@ impl Shell {
         let out = self.core.handle(input);
         // Renders are queued before the UI hears of the change, so a preview
         // it asks for is already on its way.
-        self.carry_out(out.effects);
+        let known = self.carry_out(out.effects);
         (self.on_batch)(out.batch);
+        // What the shell knew at once, after the change it answers.
+        for fact in known {
+            self.run(Input::Fact(fact));
+        }
         out.response
     }
 
-    fn carry_out(&mut self, effects: Vec<Effect>) {
+    /// Carry out effects; returns the facts known at once.
+    fn carry_out(&mut self, effects: Vec<Effect>) -> Vec<Fact> {
         let now = Instant::now();
+        let mut known = Vec::new();
         for effect in effects {
             match effect {
                 Effect::Write { doc } => self.autosave.schedule(doc, now),
@@ -241,8 +248,18 @@ impl Shell {
                 Effect::Analyse { scan, variant, source, look, frames } => self.previews.analyse(scan, variant, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
+                // The export runner comes with #113: until then each frame says so.
+                Effect::Export { job } => {
+                    for f in &job.frames {
+                        let reason = "exporting isn't built yet (#113)".to_string();
+                        let fact = Fact::ExportFrameEnded { job: job.job, frame: f.render.frame.clone(), outcome: FrameOutcome::Failed { reason } };
+                        known.push(fact);
+                    }
+                }
+                Effect::CancelExport { .. } => {}
             }
         }
+        known
     }
 
     /// When the next autosave is due.

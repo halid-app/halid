@@ -16,6 +16,7 @@ import type {
   FormatInfo,
   FrameId,
   FrameView,
+  JobView,
   LibraryView,
   Preferences,
   PreviewMode,
@@ -85,6 +86,8 @@ export interface DataState {
   /** What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01, -02). */
   clipboard: Copied | null;
   catalog: Catalog;
+  /** The export queue: running, waiting, then finished jobs (FR-EXP-05). */
+  exports: JobView[];
 }
 
 /** Settings by control, as the registry reads them. */
@@ -106,6 +109,7 @@ export const emptyData = (): DataState => ({
   frames: {},
   clipboard: null,
   catalog: { formats: [], stocks: [], rawExtensions: [], controls: [], tokens: [] },
+  exports: [],
 });
 
 export const useData = create<DataState>()(emptyData);
@@ -159,6 +163,8 @@ function apply(s: DataState, e: Event): DataState {
     }
     case 'libraryView':
       return { ...s, view: e.view };
+    case 'exports':
+      return { ...s, exports: e.jobs };
     case 'scanOpened': {
       const { snapshot: o } = e;
       return {

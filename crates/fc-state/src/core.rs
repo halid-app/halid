@@ -171,6 +171,8 @@ pub struct Core {
     /// Export destinations the shell checked: whether each can be written
     /// to (FR-EXP-10).
     writable: BTreeMap<PathBuf, bool>,
+    /// The export queue (FR-EXP-05).
+    exports: crate::jobs::Queue,
     next_rev: u64,
     seq: u64,
     ids: Box<dyn IdSource + Send>,
@@ -219,6 +221,7 @@ impl Core {
             checking: BTreeSet::new(),
             last_setups: Vec::new(),
             writable: BTreeMap::new(),
+            exports: crate::jobs::Queue::default(),
             next_rev: 0,
             seq: 0,
             ids,
@@ -239,7 +242,8 @@ impl Core {
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
             | Command::VariantControl { scan, .. }
-            | Command::PlanExport { scan, .. } => scan,
+            | Command::PlanExport { scan, .. }
+            | Command::Export { scan, .. } => scan,
             _ => return Needs::default(),
         };
         let scans = match self.scan_entry(scan) {
@@ -247,7 +251,7 @@ impl Core {
             _ => Vec::new(),
         };
         let writable = match command {
-            Command::PlanExport { .. } if !self.offline.contains(scan) => self.export_destination(scan),
+            Command::PlanExport { .. } | Command::Export { .. } if !self.offline.contains(scan) => self.export_destination(scan),
             _ => None,
         };
         Needs { scans, writable }
@@ -366,6 +370,22 @@ impl Core {
                 tokens: Token::ALL.map(Token::spec).to_vec(),
             }),
             Command::PlanExport { scan, variant, scope } => self.plan_export(&scan, &variant, &scope).map(|plan| Reply::ExportPlan { plan: Box::new(plan) }),
+            Command::Export { scan, variant, offer } => self.export(&scan, &variant, offer, tx),
+            Command::CancelJob { job } => {
+                let next = self.exports.cancel(job).ok_or_else(|| not_found(Thing::Job, job))?;
+                self.queue_changed(next, tx);
+                Ok(Reply::Done)
+            }
+            Command::CancelAll => {
+                let next = self.exports.cancel_all();
+                self.queue_changed(next, tx);
+                Ok(Reply::Done)
+            }
+            Command::ClearJobs => {
+                self.exports.clear();
+                self.queue_changed(Default::default(), tx);
+                Ok(Reply::Done)
+            }
             Command::NamePreview { frame } => {
                 let (scan, variant, _) = self.open_docs()?;
                 let naming = self.naming(scan, variant, &frame, 1).ok_or_else(|| not_found(Thing::Frame, &frame))?;
@@ -507,6 +527,7 @@ impl Core {
             tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
         }
         tx.events.extend(self.clipboard_event());
+        tx.events.push(Event::Exports { jobs: self.exports.views() });
     }
 
     /// What "Copy" kept, as the UI shows it.
@@ -1273,6 +1294,18 @@ impl Core {
             }
             Fact::DestinationChecked { folder, writable } => {
                 self.writable.insert(folder, writable);
+                Ok(Reply::Done)
+            }
+            Fact::ExportFrameStarted { job, frame } => {
+                if self.exports.started(job, &frame) {
+                    self.queue_changed(Default::default(), tx);
+                }
+                Ok(Reply::Done)
+            }
+            Fact::ExportFrameEnded { job, frame, outcome } => {
+                if let Some(next) = self.exports.ended(job, &frame, outcome) {
+                    self.queue_changed(next, tx);
+                }
                 Ok(Reply::Done)
             }
             Fact::ScanAvailable { scan } => {

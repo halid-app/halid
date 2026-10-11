@@ -4,7 +4,7 @@
 // command is awaited: the state is read once the backend is idle.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backend, CommandFailure } from '../backend';
-import { READ_MS } from '../backend/mock';
+import { EXPORT_MS, READ_MS } from '../backend/mock';
 import { runCommand } from '../commands';
 import { visiblePalette } from '../commands/palette';
 import { curRoll, importProgress, suggestedFlat, useApp } from '../store/app';
@@ -693,6 +693,26 @@ describe('Export dialog', () => {
     await press('Ctrl+KeyE');
     await press('KeyA');
     expect(s().toastMsg).toBe('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
+  });
+
+  it('queues the export, which the mock writes frame by frame', async () => {
+    vi.useFakeTimers();
+    await openCineStill();
+    await press('Ctrl+KeyE');
+    await press('KeyA');
+    expect(s().toastMsg).toBe('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
+    expect(d().exports.map((j) => j.state.type)).toEqual(['running']);
+    // A second export waits its turn.
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    expect(d().exports.map((j) => j.state)).toEqual([{ type: 'running' }, { type: 'waiting', place: 1 }]);
+    await vi.advanceTimersByTimeAsync(EXPORT_MS * 60);
+    const [second, first] = d().exports;
+    expect([first.state.type, second.state.type]).toEqual(['done', 'done']);
+    // The sample folder already had frames 1 and 2: kept both; frame 22: the disk is full.
+    expect([first.total, first.written, first.keptBoth]).toEqual([35, 34, 2]);
+    expect(first.failed).toEqual([{ number: 22, name: 'dsc_0022.tif', reason: 'the disk is full' }]);
+    vi.useRealTimers();
   });
 
   it('says why an export can’t start, and exports nothing', async () => {
