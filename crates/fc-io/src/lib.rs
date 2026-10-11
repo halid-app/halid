@@ -1,10 +1,10 @@
 //! `fc-io`: file formats and persistence for film-converter.
 //!
 //! * [`image_io`]: 16-bit TIFF (uncompressed or Deflate) and 8-bit JPEG
-//!   writers with embedded ICC profiles (FR-EXP-01/02), and a TIFF reader
-//!   for golden comparisons.
-//! * [`icc`]: sRGB, Adobe RGB (1998)-compatible and ProPhoto profiles built
-//!   with Little CMS.
+//!   writers, RGB or greyscale, with embedded ICC profiles (FR-EXP-01/02),
+//!   and a TIFF reader for golden comparisons.
+//! * [`icc`]: sRGB, Adobe RGB (1998)-compatible and ProPhoto profiles, and
+//!   grey profiles on their tone curves, built with Little CMS.
 //! * [`scan_store`]: a scan folder's `scan.json` and variant files, the
 //!   read-only fallback, and the migration of M0 folders (FR-DATA-02/03/05).
 //! * [`library_store`]: `library.json`, custom stocks and scan setups.
@@ -34,6 +34,6 @@ pub mod versioned;
 
 pub use atomic::Overwrite;
 pub use ids::RandomIds;
-pub use image_io::{encode_jpeg, encode_png_mask, read_tiff16, write_jpeg, write_tiff16, Tiff16, TiffCompression};
+pub use image_io::{encode_jpeg, encode_png_mask, read_tiff16, write_jpeg, write_tiff16, Channels, Layout, Tiff16, TiffCompression};
 pub use scan_store::{LoadedScan, ScanStore};
 pub use versioned::StoreError;

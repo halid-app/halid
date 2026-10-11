@@ -1,8 +1,11 @@
 //! 16-bit TIFF and 8-bit JPEG output with embedded ICC profiles
-//! (FR-EXP-01/02), plus a TIFF reader for golden comparisons.
+//! (FR-EXP-01/02), in RGB or, for B&W frames, greyscale; plus a TIFF reader
+//! for golden comparisons.
 
 use std::io::{self, Seek, Write};
 use std::path::Path;
+
+pub use fc_core::Channels;
 
 use tiff::encoder::TiffEncoder;
 use tiff::tags::{Predictor, Tag, Type};
@@ -23,41 +26,61 @@ fn to_io(e: tiff::TiffError) -> io::Error {
     }
 }
 
+/// A picture's size, and the samples each pixel has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub width: u32,
+    pub height: u32,
+    pub channels: Channels,
+}
+
+impl Layout {
+    pub const fn rgb(width: u32, height: u32) -> Self {
+        Self { width, height, channels: Channels::Rgb }
+    }
+
+    /// Samples in a row.
+    pub fn row_samples(self) -> usize {
+        self.width as usize * self.channels.count()
+    }
+
+    /// Samples in the whole picture.
+    pub fn samples(self) -> usize {
+        self.row_samples() * self.height as usize
+    }
+}
+
 /// Target uncompressed strip size. Strips are compressed independently and
 /// in parallel, so this also sets the parallelism (≈ 140 strips for 24 MP).
 const STRIP_BYTES: usize = 1 << 20;
 
-/// Encode interleaved 16-bit RGB as TIFF into `w`.
-pub fn encode_tiff16<W: Write + Seek>(w: W, width: u32, height: u32, rgb: &[u16], icc: Option<&[u8]>, compression: TiffCompression) -> io::Result<()> {
-    assert_eq!(rgb.len(), width as usize * height as usize * 3);
-    let row_samples = width as usize * 3;
-    encode_tiff16_with(w, width, height, icc, compression, |row0, out| {
-        out.copy_from_slice(&rgb[row0 * row_samples..row0 * row_samples + out.len()]);
+/// Encode interleaved 16-bit samples as TIFF into `w`.
+pub fn encode_tiff16<W: Write + Seek>(w: W, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression) -> io::Result<()> {
+    assert_eq!(samples.len(), layout.samples());
+    let row_samples = layout.row_samples();
+    encode_tiff16_with(w, layout, icc, compression, |row0, out| {
+        out.copy_from_slice(&samples[row0 * row_samples..row0 * row_samples + out.len()]);
     })
 }
 
-/// Encode a 16-bit RGB TIFF whose pixels are produced strip by strip:
-/// `fill(row0, out)` writes interleaved RGB for rows `row0..` into `out`
-/// (a whole number of rows). No full-frame 16-bit buffer is ever held.
+/// Encode a 16-bit TIFF, RGB or greyscale, whose pixels are produced strip
+/// by strip: `fill(row0, out)` writes interleaved samples for rows `row0..`
+/// into `out` (a whole number of rows). No full-frame 16-bit buffer is ever
+/// held.
 ///
 /// Strips are filled and Deflate-compressed in parallel (with the horizontal
 /// differencing predictor), then laid out by the `tiff` crate's directory
 /// writer. The `tiff` crate's own image encoder compresses strip by strip on
 /// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
 /// NFR-PERF-05 (< 2 s per export).
-pub fn encode_tiff16_with<W: Write + Seek>(
-    w: W,
-    width: u32,
-    height: u32,
-    icc: Option<&[u8]>,
-    compression: TiffCompression,
-    fill: impl Fn(usize, &mut [u16]) + Sync,
-) -> io::Result<()> {
+pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, fill: impl Fn(usize, &mut [u16]) + Sync) -> io::Result<()> {
     use rayon::prelude::*;
     use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration};
 
-    let (wu, hu) = (width as usize, height as usize);
-    let row_samples = wu * 3;
+    let Layout { width, height, channels } = layout;
+    let hu = height as usize;
+    let n = channels.count();
+    let row_samples = layout.row_samples();
     let rows_per_strip = (STRIP_BYTES / (row_samples * 2)).clamp(1, hu.max(1));
     let strips: Vec<Vec<u8>> = (0..hu.div_ceil(rows_per_strip))
         .into_par_iter()
@@ -76,7 +99,7 @@ pub fn encode_tiff16_with<W: Write + Seek>(
                         // Predictor 2: each sample minus the same channel of
                         // the previous pixel, modulo 2^16.
                         for (i, v) in row.iter().enumerate() {
-                            let d = if i >= 3 { v.wrapping_sub(row[i - 3]) } else { *v };
+                            let d = if i >= n { v.wrapping_sub(row[i - n]) } else { *v };
                             bytes.extend_from_slice(&d.to_le_bytes());
                         }
                     }
@@ -104,15 +127,19 @@ pub fn encode_tiff16_with<W: Write + Seek>(
     }
     dir.write_tag(Tag::ImageWidth, width).map_err(to_io)?;
     dir.write_tag(Tag::ImageLength, height).map_err(to_io)?;
-    dir.write_tag(Tag::BitsPerSample, &[16u16, 16, 16][..]).map_err(to_io)?;
+    dir.write_tag(Tag::BitsPerSample, &[16u16, 16, 16][..n]).map_err(to_io)?;
     let method = match compression {
         TiffCompression::None => CompressionMethod::None,
         TiffCompression::Deflate => CompressionMethod::Deflate,
     };
     dir.write_tag(Tag::Compression, method.to_u16()).map_err(to_io)?;
-    dir.write_tag(Tag::PhotometricInterpretation, PhotometricInterpretation::RGB.to_u16()).map_err(to_io)?;
+    let photometric = match channels {
+        Channels::Rgb => PhotometricInterpretation::RGB,
+        Channels::Grey => PhotometricInterpretation::BlackIsZero,
+    };
+    dir.write_tag(Tag::PhotometricInterpretation, photometric.to_u16()).map_err(to_io)?;
     dir.write_tag(Tag::StripOffsets, &offsets[..]).map_err(to_io)?;
-    dir.write_tag(Tag::SamplesPerPixel, 3u16).map_err(to_io)?;
+    dir.write_tag(Tag::SamplesPerPixel, n as u16).map_err(to_io)?;
     dir.write_tag(Tag::RowsPerStrip, rows_per_strip as u32).map_err(to_io)?;
     dir.write_tag(Tag::StripByteCounts, &counts[..]).map_err(to_io)?;
     dir.write_tag(Tag::PlanarConfiguration, PlanarConfiguration::Chunky.to_u16()).map_err(to_io)?;
@@ -133,28 +160,20 @@ pub fn encode_tiff16_with<W: Write + Seek>(
     dir.finish().map_err(to_io)
 }
 
-/// Write a 16-bit RGB TIFF atomically.
-pub fn write_tiff16(path: &Path, width: u32, height: u32, rgb: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
-    write_atomic(path, overwrite, |w| encode_tiff16(w, width, height, rgb, icc, compression))
+/// Write a 16-bit TIFF atomically.
+pub fn write_tiff16(path: &Path, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
+    write_atomic(path, overwrite, |w| encode_tiff16(w, layout, samples, icc, compression))
 }
 
-/// Write a 16-bit RGB TIFF atomically, rendering strip by strip (see
+/// Write a 16-bit TIFF atomically, rendering strip by strip (see
 /// [`encode_tiff16_with`]).
-pub fn write_tiff16_with(
-    path: &Path,
-    width: u32,
-    height: u32,
-    icc: Option<&[u8]>,
-    compression: TiffCompression,
-    overwrite: Overwrite,
-    fill: impl Fn(usize, &mut [u16]) + Sync,
-) -> io::Result<()> {
-    write_atomic(path, overwrite, |w| encode_tiff16_with(w, width, height, icc, compression, fill))
+pub fn write_tiff16_with(path: &Path, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite, fill: impl Fn(usize, &mut [u16]) + Sync) -> io::Result<()> {
+    write_atomic(path, overwrite, |w| encode_tiff16_with(w, layout, icc, compression, fill))
 }
 
-/// Write an 8-bit RGB JPEG atomically.
-pub fn write_jpeg(path: &Path, width: u32, height: u32, rgb: &[u8], quality: u8, icc: Option<&[u8]>, overwrite: Overwrite) -> io::Result<()> {
-    let out = encode_jpeg(width, height, rgb, quality, icc)?;
+/// Write an 8-bit JPEG atomically.
+pub fn write_jpeg(path: &Path, layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8]>, overwrite: Overwrite) -> io::Result<()> {
+    let out = encode_jpeg(layout, samples, quality, icc)?;
     write_atomic(path, overwrite, |w| w.write_all(&out))
 }
 
@@ -193,50 +212,74 @@ pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<
     Ok(out)
 }
 
-/// Encode 8-bit RGB as a JPEG in memory (previews, §9.4).
-pub fn encode_jpeg(width: u32, height: u32, rgb: &[u8], quality: u8, icc: Option<&[u8]>) -> io::Result<Vec<u8>> {
-    assert_eq!(rgb.len(), width as usize * height as usize * 3);
+/// Encode 8-bit samples, RGB or greyscale, as a JPEG in memory.
+pub fn encode_jpeg(layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8]>) -> io::Result<Vec<u8>> {
+    assert_eq!(samples.len(), layout.samples());
+    let Layout { width, height, channels } = layout;
     let (w16, h16) = (u16::try_from(width), u16::try_from(height));
     let (Ok(w16), Ok(h16)) = (w16, h16) else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "JPEG is limited to 65535 pixels per side"));
     };
-    let mut out = Vec::with_capacity(rgb.len() / 4);
+    let mut out = Vec::with_capacity(samples.len() / 4);
     let mut enc = jpeg_encoder::Encoder::new(&mut out, quality.clamp(1, 100));
     if let Some(icc) = icc {
         enc.add_icc_profile(icc).map_err(|e| io::Error::other(e.to_string()))?;
     }
-    enc.encode(rgb, w16, h16, jpeg_encoder::ColorType::Rgb).map_err(|e| io::Error::other(e.to_string()))?;
+    let color = match channels {
+        Channels::Rgb => jpeg_encoder::ColorType::Rgb,
+        Channels::Grey => jpeg_encoder::ColorType::Luma,
+    };
+    enc.encode(samples, w16, h16, color).map_err(|e| io::Error::other(e.to_string()))?;
     Ok(out)
 }
 
-/// A decoded 16-bit RGB TIFF.
+/// A decoded 16-bit TIFF, RGB or greyscale.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tiff16 {
-    pub width: u32,
-    pub height: u32,
-    pub rgb: Vec<u16>,
+    pub layout: Layout,
+    /// Interleaved samples, `layout.channels` per pixel.
+    pub samples: Vec<u16>,
     pub icc: Option<Vec<u8>>,
 }
 
-/// Read a 16-bit RGB TIFF (golden references and round-trip tests).
+impl Tiff16 {
+    /// Its pixels as RGB: a greyscale file's as equal R, G and B.
+    pub fn rgb(&self) -> Vec<u16> {
+        match self.layout.channels {
+            Channels::Rgb => self.samples.clone(),
+            Channels::Grey => self.samples.iter().flat_map(|&v| [v; 3]).collect(),
+        }
+    }
+}
+
+/// Read a 16-bit TIFF, RGB or greyscale (golden references and round-trip
+/// tests).
 pub fn read_tiff16(path: &Path) -> io::Result<Tiff16> {
     let file = io::BufReader::new(std::fs::File::open(path)?);
     let mut dec = tiff::decoder::Decoder::new(file).map_err(to_io)?;
     let (width, height) = dec.dimensions().map_err(to_io)?;
-    let ct = dec.colortype().map_err(to_io)?;
-    if ct != tiff::ColorType::RGB(16) {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{}: expected 16-bit RGB, got {ct:?}", path.display())));
-    }
+    let channels = match dec.colortype().map_err(to_io)? {
+        tiff::ColorType::RGB(16) => Channels::Rgb,
+        tiff::ColorType::Gray(16) => Channels::Grey,
+        ct => return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{}: expected 16-bit RGB or grey, got {ct:?}", path.display()))),
+    };
     let icc = dec.get_tag_u8_vec(Tag::IccProfile).ok();
-    let rgb = match dec.read_image().map_err(to_io)? {
+    let samples = match dec.read_image().map_err(to_io)? {
         tiff::decoder::DecodingResult::U16(v) => v,
         _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected sample type")),
     };
-    Ok(Tiff16 { width, height, rgb, icc })
+    Ok(Tiff16 { layout: Layout { width, height, channels }, samples, icc })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use fc_core::color::{delta_e_2000, mat_vec};
+    use fc_core::render::{quantize_u16, ColorParams, OutputTransform};
+    use fc_core::OutputSpace;
+    use lcms2::{CIExyY, GlobalContext, Intent, PixelFormat, Profile, Transform};
+
+    const SPACES: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
 
     #[test]
     fn a_png_mask_is_white_with_its_alpha() {
@@ -252,41 +295,148 @@ mod tests {
         assert_eq!(raw, [0, 255, 0, 255, 255], "no filter, then grey and alpha per pixel");
         assert_eq!(&png[png.len() - 12..], &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]);
     }
-    use super::*;
-    use fc_core::OutputSpace;
 
     #[test]
     fn tiff_round_trip_with_icc() {
         let dir = tempfile::tempdir().unwrap();
-        // Tall enough for several strips, with a partial last strip.
-        let (w, h) = (1501u32, 523u32);
-        let rgb: Vec<u16> = (0..w * h * 3).map(|i| (i.wrapping_mul(2_654_435_761) >> 16) as u16).collect();
-        let icc = crate::icc::icc_bytes(OutputSpace::ProPhoto).unwrap();
-        for compression in [TiffCompression::None, TiffCompression::Deflate] {
-            let p = dir.path().join(format!("{compression:?}.tif"));
-            write_tiff16(&p, w, h, &rgb, Some(&icc), compression, Overwrite::Refuse).unwrap();
-            let back = read_tiff16(&p).unwrap();
-            assert_eq!((back.width, back.height), (w, h));
-            assert_eq!(back.rgb, rgb);
-            assert_eq!(back.icc.as_deref(), Some(&icc[..]));
-            let mut dec = tiff::decoder::Decoder::new(std::fs::File::open(&p).unwrap()).unwrap();
-            assert_eq!(dec.get_tag_u32(Tag::ResolutionUnit).unwrap(), 2);
-            assert!(dec.find_tag(Tag::XResolution).unwrap().is_some() && dec.find_tag(Tag::YResolution).unwrap().is_some());
-            // Refuses to overwrite.
-            assert!(write_tiff16(&p, w, h, &rgb, None, compression, Overwrite::Refuse).is_err());
+        for channels in [Channels::Rgb, Channels::Grey] {
+            // Tall enough for several strips, with a partial last strip.
+            let layout = Layout { width: 1501, height: 523, channels };
+            let samples: Vec<u16> = (0..layout.samples() as u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 16) as u16).collect();
+            let icc = crate::icc::icc_bytes(OutputSpace::ProPhoto, channels).unwrap();
+            for compression in [TiffCompression::None, TiffCompression::Deflate] {
+                let p = dir.path().join(format!("{channels:?}-{compression:?}.tif"));
+                write_tiff16(&p, layout, &samples, Some(&icc), compression, Overwrite::Refuse).unwrap();
+                let back = read_tiff16(&p).unwrap();
+                assert_eq!(back.layout, layout);
+                assert_eq!(back.samples, samples);
+                assert_eq!(back.icc.as_deref(), Some(&icc[..]));
+                let mut dec = tiff::decoder::Decoder::new(std::fs::File::open(&p).unwrap()).unwrap();
+                assert_eq!(dec.get_tag_u32(Tag::ResolutionUnit).unwrap(), 2);
+                assert!(dec.find_tag(Tag::XResolution).unwrap().is_some() && dec.find_tag(Tag::YResolution).unwrap().is_some());
+                // Refuses to overwrite.
+                assert!(write_tiff16(&p, layout, &samples, None, compression, Overwrite::Refuse).is_err());
+            }
         }
     }
 
     #[test]
-    fn jpeg_has_icc_app2_segment() {
+    fn a_grey_tiff_reads_back_as_rgb_with_equal_channels() {
+        let t = Tiff16 { layout: Layout { width: 2, height: 1, channels: Channels::Grey }, samples: vec![7, 9], icc: None };
+        assert_eq!(t.rgb(), [7, 7, 7, 9, 9, 9]);
+    }
+
+    #[test]
+    fn jpeg_has_icc_app2_segment_in_rgb_and_grey() {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("x.jpg");
-        let rgb = vec![128u8; 64 * 48 * 3];
-        let icc = crate::icc::icc_bytes(OutputSpace::Srgb).unwrap();
-        write_jpeg(&p, 64, 48, &rgb, 90, Some(&icc), Overwrite::Refuse).unwrap();
-        let bytes = std::fs::read(&p).unwrap();
-        assert_eq!(&bytes[..2], &[0xFF, 0xD8]);
-        let marker = b"ICC_PROFILE\0";
-        assert!(bytes.windows(marker.len()).any(|w| w == marker), "APP2 ICC_PROFILE marker present");
+        for channels in [Channels::Rgb, Channels::Grey] {
+            let p = dir.path().join(format!("{channels:?}.jpg"));
+            let layout = Layout { width: 64, height: 48, channels };
+            let icc = crate::icc::icc_bytes(OutputSpace::Srgb, channels).unwrap();
+            write_jpeg(&p, layout, &vec![128u8; layout.samples()], 90, Some(&icc), Overwrite::Refuse).unwrap();
+            let bytes = std::fs::read(&p).unwrap();
+            assert_eq!(&bytes[..2], &[0xFF, 0xD8]);
+            let marker = b"ICC_PROFILE\0";
+            assert!(bytes.windows(marker.len()).any(|w| w == marker), "APP2 ICC_PROFILE marker present");
+            let decoded = image::load_from_memory(&bytes).unwrap();
+            let want = match channels {
+                Channels::Rgb => image::ColorType::Rgb8,
+                Channels::Grey => image::ColorType::L8,
+            };
+            assert_eq!(decoded.color(), want);
+        }
+    }
+
+    /// Lab (D50) through a profile, from samples in `format`.
+    fn to_lab<T: Copy + lcms2::Pod>(profile: &Profile, format: PixelFormat, px: &[T]) -> Vec<[f64; 3]> {
+        let lab = Profile::new_lab4_context(GlobalContext::new(), &CIExyY { x: 0.3457, y: 0.3585, Y: 1.0 }).unwrap();
+        let xf: Transform<T, [f64; 3]> = Transform::new(profile, format, &lab, PixelFormat::Lab_DBL, Intent::RelativeColorimetric).unwrap();
+        let mut out = vec![[0f64; 3]; px.len()];
+        xf.transform_pixels(px, &mut out);
+        out
+    }
+
+    /// Linear Rec.2020 colours inside `space`'s gamut, from a fixed seed.
+    fn working_colours(space: OutputSpace, n: usize) -> Vec<[f32; 3]> {
+        let to_export = space.from_rec2020();
+        let mut rng = fc_core::synth::SplitMix64(9);
+        let mut out = Vec::with_capacity(n);
+        while out.len() < n {
+            let lin = [rng.next_f32(), rng.next_f32(), rng.next_f32()];
+            if mat_vec(&to_export, lin.map(|v| v as f64)).iter().all(|v| (0.0..=1.0).contains(v)) {
+                out.push(lin);
+            }
+        }
+        out
+    }
+
+    /// A 16-bit file, read back and decoded through the profile it embeds,
+    /// is the working-space render it was written from (FR-EXP-02).
+    #[test]
+    fn a_16_bit_tiff_means_what_its_profile_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let working = crate::icc::linear_rec2020().unwrap();
+        for space in SPACES {
+            // Colour: stage 10, as an export runs it.
+            let colours = working_colours(space, 2048);
+            let xf = OutputTransform::color(&ColorParams::default(), space);
+            let samples: Vec<u16> = colours.iter().flat_map(|&c| xf.apply_rgb(c).map(quantize_u16)).collect();
+            let layout = Layout { width: 64, height: 32, channels: Channels::Rgb };
+            let p = dir.path().join(format!("{space:?}.tif"));
+            write_tiff16(&p, layout, &samples, Some(&crate::icc::icc_bytes(space, Channels::Rgb).unwrap()), TiffCompression::Deflate, Overwrite::Refuse).unwrap();
+            let back = read_tiff16(&p).unwrap();
+            let embedded = Profile::new_icc(back.icc.as_deref().unwrap()).unwrap();
+            let px: Vec<[u16; 3]> = back.samples.as_chunks::<3>().0.to_vec();
+            let got = to_lab(&embedded, PixelFormat::RGB_16, &px);
+            let want = to_lab(&working, PixelFormat::RGB_FLT, &colours);
+            let worst = got.iter().zip(&want).map(|(a, b)| delta_e_2000(*a, *b)).fold(0f64, f64::max);
+            assert!(worst <= 0.5, "{space:?} RGB: max ΔE2000 {worst:.3}");
+
+            // Grey: a B&W frame's linear positive, encoded on the space's curve.
+            let levels: Vec<f32> = (0..2048).map(|i| i as f32 / 2047.0).collect();
+            let grey: Vec<u16> = levels.iter().map(|&v| quantize_u16(OutputTransform::mono(space).apply_mono(v))).collect();
+            let layout = Layout { width: 64, height: 32, channels: Channels::Grey };
+            let p = dir.path().join(format!("{space:?}-grey.tif"));
+            write_tiff16(&p, layout, &grey, Some(&crate::icc::icc_bytes(space, Channels::Grey).unwrap()), TiffCompression::Deflate, Overwrite::Refuse).unwrap();
+            let back = read_tiff16(&p).unwrap();
+            assert_eq!(back.layout.channels, Channels::Grey);
+            let embedded = Profile::new_icc(back.icc.as_deref().unwrap()).unwrap();
+            let got = to_lab(&embedded, PixelFormat::GRAY_16, &back.samples);
+            let want = to_lab(&crate::icc::linear_grey(space).unwrap(), PixelFormat::GRAY_FLT, &levels);
+            let worst = got.iter().zip(&want).map(|(a, b)| delta_e_2000(*a, *b)).fold(0f64, f64::max);
+            assert!(worst <= 0.5, "{space:?} grey: max ΔE2000 {worst:.3}");
+        }
+    }
+
+    /// An 8-bit JPEG at quality 100, decoded through its profile: flat
+    /// patches keep their colour (FR-EXP-02).
+    #[test]
+    fn a_jpeg_means_what_its_profile_says() {
+        const PATCH: u32 = 16;
+        let working = crate::icc::linear_rec2020().unwrap();
+        for space in SPACES {
+            let colours = working_colours(space, 64);
+            let xf = OutputTransform::color(&ColorParams::default(), space);
+            let layout = Layout { width: 8 * PATCH, height: 8 * PATCH, channels: Channels::Rgb };
+            let mut rgb = vec![0u8; layout.samples()];
+            for y in 0..layout.height {
+                for x in 0..layout.width {
+                    let c = xf.apply_rgb(colours[((y / PATCH) * 8 + x / PATCH) as usize]);
+                    let i = ((y * layout.width + x) * 3) as usize;
+                    for k in 0..3 {
+                        rgb[i + k] = (c[k] * 255.0).round() as u8;
+                    }
+                }
+            }
+            let jpeg = encode_jpeg(layout, &rgb, 100, Some(&crate::icc::icc_bytes(space, Channels::Rgb).unwrap())).unwrap();
+            let decoded = image::load_from_memory(&jpeg).unwrap().to_rgb8();
+            let embedded = Profile::new_icc(&crate::icc::icc_bytes(space, Channels::Rgb).unwrap()).unwrap();
+            // Each patch's centre pixel.
+            let px: Vec<[u8; 3]> = (0..64u32).map(|k| decoded.get_pixel((k % 8) * PATCH + PATCH / 2, (k / 8) * PATCH + PATCH / 2).0).collect();
+            let got = to_lab(&embedded, PixelFormat::RGB_8, &px);
+            let want = to_lab(&working, PixelFormat::RGB_FLT, &colours);
+            let mean = got.iter().zip(&want).map(|(a, b)| delta_e_2000(*a, *b)).sum::<f64>() / 64.0;
+            assert!(mean <= 1.0, "{space:?}: mean ΔE2000 {mean:.3}");
+        }
     }
 }
