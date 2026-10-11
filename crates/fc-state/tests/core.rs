@@ -858,7 +858,7 @@ fn the_preview_mode_follows_the_gpu_reports_and_the_preference() {
     let out = ok(command(&mut core, Command::ReportGpu { report }));
     assert!(modes(&out)[0].gpu);
     // Forced to the CPU, then back to Auto.
-    let cpu = ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Set { value: ControlValue::Choice("cpu".into()) } }));
+    let cpu = ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Set { value: ControlValue::Text("cpu".into()) } }));
     assert_eq!(modes(&cpu).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, false)]);
     ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Reset }));
     // A lost context: the CPU, with the badge.
@@ -964,14 +964,14 @@ fn preferences_are_set_whole_and_clamped() {
     let mut p = Preferences::default();
     p.lab.step_density = 9.0;
     let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
-    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences, .. } = e { Some(*preferences) } else { None }).unwrap();
+    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }).unwrap();
     assert_eq!(saved.lab.step_density, 0.2);
 }
 
 #[test]
 fn levels_lock_at_the_last_render() {
     let mut core = opened(1);
-    let lock = control(Control::Levels, Op::Set { value: ControlValue::Choice("locked".into()) });
+    let lock = control(Control::Levels, Op::Set { value: ControlValue::Text("locked".into()) });
     assert_eq!(err(&act(&mut core, 1, lock.clone())), &CommandError::NotRendered);
     let levels = Levels { lo: [0.1, 0.2, 0.3], hi: [1.1, 1.2, 1.3] };
     let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
@@ -1137,11 +1137,11 @@ fn the_views_carry_each_controls_value() {
     let mut core = opened(1);
     let out = ok(act(&mut core, 1, control(Control::Flip, nudge(true))));
     assert_eq!(changed_frames(&out)[0].controls.get(&Control::Flip), Some(&ControlValue::Toggle(true)));
-    assert_eq!(variant_view(&mut core).controls.get(&Control::LevelsFrom), Some(&ControlValue::Choice("roll".into())));
+    assert_eq!(variant_view(&mut core).controls.get(&Control::LevelsFrom), Some(&ControlValue::Text("roll".into())));
     // A preference, changed by its control.
     let out = ok(command(&mut core, Command::SetPreference { control: Control::CoarseMultiplier, op: nudge(true) }));
     let controls = out.batch.events.iter().find_map(|e| if let Event::Preferences { controls, .. } = e { Some(controls.clone()) } else { None }).unwrap();
-    assert_eq!(controls.get(&Control::CoarseMultiplier), Some(&ControlValue::Choice("8".into())));
+    assert_eq!(controls.get(&Control::CoarseMultiplier), Some(&ControlValue::Text("8".into())));
     assert_eq!(err(&command(&mut core, Command::SetPreference { control: Control::Flip, op: Op::Reset })), &CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame });
 }
 
@@ -1414,9 +1414,9 @@ fn the_roll_page_reads_and_changes_any_variant() {
         panic!()
     };
     let Outcome::Ok(Reply::Variant { variant: v }) = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: variant.clone() }).response.outcome else { panic!() };
-    assert_eq!(v.controls.get(&Control::Process), Some(&ControlValue::Choice("c41".into())));
+    assert_eq!(v.controls.get(&Control::Process), Some(&ControlValue::Text("c41".into())));
     // Not the open variant: it changes, is saved and analysed, and says so.
-    let set = |control, value: &str| Command::VariantControl { scan: SCAN.into(), variant: variant.clone(), control, op: Op::Set { value: ControlValue::Choice(value.into()) } };
+    let set = |control, value: &str| Command::VariantControl { scan: SCAN.into(), variant: variant.clone(), control, op: Op::Set { value: ControlValue::Text(value.into()) } };
     let out = ok(command(&mut core, set(Control::Process, "bw")));
     let Outcome::Ok(Reply::Variant { variant: v }) = &out.response.outcome else { panic!() };
     assert_eq!(v.meta.film_type, FilmType::Bw);

@@ -188,16 +188,24 @@ fn preferences_come_back_after_quitting() {
         lab: fc_core::LabConfig { step_density: 0.04, ..Default::default() },
         preview: fc_core::model::PreviewRendering::Cpu,
         before: fc_core::model::BeforeShows::Uncorrected,
+        // The export settings too (§6.9).
+        export: fc_core::model::ExportSettings {
+            format: fc_core::model::ExportFormat::Jpeg,
+            destination: fc_core::model::Destination::Folder,
+            folder: Some("/Volumes/Prints/film".into()),
+            template: "{roll}_{frame:02}".into(),
+            ..Default::default()
+        },
     };
     {
         let app = lab.start();
-        app.ok(Command::SetPreferences { preferences: prefs });
+        app.ok(Command::SetPreferences { preferences: prefs.clone() });
         app.engine.shutdown();
     }
     assert!(lab.dirs().config.join("preferences.json").is_file());
     let app = lab.start();
     app.ok(Command::Snapshot);
-    assert_eq!(app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(*preferences) } else { None }), Some(prefs));
+    assert_eq!(app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }), Some(prefs));
 }
 
 #[test]

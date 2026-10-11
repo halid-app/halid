@@ -9,7 +9,7 @@
 //! What a control does is one of three [`Op`]s: set it, nudge it a step
 //! (or to the next choice), or reset it to its default.
 
-use fc_core::model::{FilmType, FrameEdit, Preferences, VariantLook};
+use fc_core::model::{FilmType, FrameEdit, Preferences, VariantLook, DEFAULT_TEMPLATE};
 use fc_core::Levels;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -72,10 +72,27 @@ pub enum Control {
     PreviewRendering,
     /// What holding `\` shows (FR-VIEW-01).
     BeforeShows,
+    /// The export settings (§6.9): the file format (FR-EXP-01), a TIFF's
+    /// compression and a JPEG's quality.
+    ExportFormat,
+    ExportCompression,
+    ExportQuality,
+    /// The colour space (FR-EXP-02).
+    ExportSpace,
+    /// Full size or a long edge (FR-EXP-06).
+    ExportSize,
+    ExportLongEdge,
+    /// Beside the RAW files or a folder (FR-EXP-10).
+    ExportDestination,
+    ExportFolder,
+    /// The file name template (FR-EXP-04).
+    ExportTemplate,
+    /// What happens to a file that's already there (FR-EXP-04).
+    ExportIfExists,
 }
 
 impl Control {
-    pub const ALL: [Control; 28] = [
+    pub const ALL: [Control; 38] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -104,11 +121,22 @@ impl Control {
         Control::KeyPreset,
         Control::PreviewRendering,
         Control::BeforeShows,
+        Control::ExportFormat,
+        Control::ExportCompression,
+        Control::ExportQuality,
+        Control::ExportSpace,
+        Control::ExportSize,
+        Control::ExportLongEdge,
+        Control::ExportDestination,
+        Control::ExportFolder,
+        Control::ExportTemplate,
+        Control::ExportIfExists,
     ];
 
     pub fn spec(self) -> ControlSpec {
         let d = declaration(self);
-        ControlSpec { control: self, scope: d.access.scope(), group: d.group, kind: d.kind.spec() }
+        let applies = d.applies.map(|(control, is)| Applies { control, is: is.iter().map(|c| c.to_string()).collect() });
+        ControlSpec { control: self, scope: d.access.scope(), group: d.group, kind: d.kind.spec(), applies }
     }
 }
 
@@ -143,15 +171,15 @@ impl PasteGroup {
     pub const ALL: [PasteGroup; 3] = [PasteGroup::Lab, PasteGroup::Levels, PasteGroup::Geometry];
 }
 
-/// A setting's value: a number, a choice (named as in the contract) or a
-/// toggle.
+/// A setting's value: a toggle, a number, or text: a choice (named as in
+/// the contract) or a text setting's own. Its control's kind says which.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(untagged)]
 pub enum ControlValue {
     Toggle(bool),
     Number(f32),
-    Choice(String),
+    Text(String),
 }
 
 /// How a range's numbers read.
@@ -164,6 +192,9 @@ pub enum Unit {
     Degrees,
     /// A factor: ×1.05.
     Times,
+    Pixels,
+    /// A plain number, such as a JPEG's quality.
+    Number,
 }
 
 /// A control's values.
@@ -177,6 +208,18 @@ pub enum ControlKind {
     Choice { choices: Vec<String>, default: String },
     /// On or off.
     Toggle { default: bool },
+    /// Text, at most `max_length` characters.
+    Text { default: String, max_length: u32 },
+}
+
+/// When a control applies: while another of its scope has one of these
+/// values. Shown only then; its value is kept meanwhile.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Applies {
+    pub control: Control,
+    pub is: Vec<String>,
 }
 
 /// A control as the UI builds it (the catalog carries them all).
@@ -188,6 +231,8 @@ pub struct ControlSpec {
     pub scope: Scope,
     pub group: Option<PasteGroup>,
     pub kind: ControlKind,
+    /// None: it always applies.
+    pub applies: Option<Applies>,
 }
 
 /// What a control does.
@@ -262,6 +307,7 @@ enum Kind {
     Range { min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit },
     Choice { choices: &'static [&'static str], default: &'static str },
     Toggle { default: bool },
+    Text { default: &'static str, max_length: u32 },
 }
 
 impl Kind {
@@ -270,13 +316,14 @@ impl Kind {
             Kind::Range { min, max, step, coarse, default, unit } => ControlKind::Range { min, max, step, coarse, default, unit },
             Kind::Choice { choices, default } => ControlKind::Choice { choices: choices.iter().map(|c| c.to_string()).collect(), default: default.into() },
             Kind::Toggle { default } => ControlKind::Toggle { default },
+            Kind::Text { default, max_length } => ControlKind::Text { default: default.into(), max_length },
         }
     }
 
     fn default(self) -> ControlValue {
         match self {
             Kind::Range { default, .. } => ControlValue::Number(default),
-            Kind::Choice { default, .. } => ControlValue::Choice(default.into()),
+            Kind::Choice { default, .. } | Kind::Text { default, .. } => ControlValue::Text(default.into()),
             Kind::Toggle { default } => ControlValue::Toggle(default),
         }
     }
@@ -286,6 +333,8 @@ struct Declaration {
     group: Option<PasteGroup>,
     kind: Kind,
     access: Access,
+    /// When it applies: while this control has one of these values.
+    applies: Option<(Control, &'static [&'static str])>,
 }
 
 const fn range(min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit) -> Kind {
@@ -297,9 +346,22 @@ const POINT: Kind = range(-0.5, 0.5, 0.01, 0.1, 0.0, Unit::Density);
 /// A clip point's range.
 const CLIP: Kind = range(0.0, 5.0, 0.05, 0.5, 0.1, Unit::Percent);
 
+/// A JPEG's quality.
+const QUALITY: Kind = range(1.0, 100.0, 1.0, 10.0, 92.0, Unit::Number);
+/// A long edge, in pixels.
+const LONG_EDGE: Kind = range(500.0, 20000.0, 100.0, 1000.0, 3000.0, Unit::Pixels);
+
 /// Every control, declared.
 fn declaration(control: Control) -> Declaration {
     use Control as C;
+    let applies = match control {
+        C::BwSource => Some((C::Process, &["bw"][..])),
+        C::ExportCompression => Some((C::ExportFormat, &["tiff16"][..])),
+        C::ExportQuality => Some((C::ExportFormat, &["jpeg"][..])),
+        C::ExportLongEdge => Some((C::ExportSize, &["longEdge"][..])),
+        C::ExportFolder => Some((C::ExportDestination, &["folder"][..])),
+        _ => None,
+    };
     let (group, kind, access) = match control {
         C::Process => (None, Kind::Choice { choices: &["c41", "bw"], default: "c41" }, Access::Variant(|l| named(l.film_type), |l, v, _| assign(&mut l.film_type, v))),
         C::BwSource => (
@@ -343,7 +405,7 @@ fn declaration(control: Control) -> Declaration {
             Some(PasteGroup::Levels),
             Kind::Choice { choices: &["auto", "locked"], default: "auto" },
             Access::Frame(
-                |e| ControlValue::Choice(if e.levels.is_some() { "locked" } else { "auto" }.into()),
+                |e| ControlValue::Text(if e.levels.is_some() { "locked" } else { "auto" }.into()),
                 |e, v, ctx| {
                     e.levels = match choice(v)? {
                         "auto" => None,
@@ -387,7 +449,7 @@ fn declaration(control: Control) -> Declaration {
             Some(PasteGroup::Geometry),
             Kind::Choice { choices: &["0", "90", "180", "270"], default: "0" },
             Access::Frame(
-                |e| ControlValue::Choice((e.geometry.rotate90.rem_euclid(4) * 90).to_string()),
+                |e| ControlValue::Text((e.geometry.rotate90.rem_euclid(4) * 90).to_string()),
                 |e, v, _| {
                     let degrees: i32 = choice(v)?.parse().map_err(|_| Refused::Value)?;
                     e.geometry.rotate90 = degrees / 90;
@@ -420,7 +482,7 @@ fn declaration(control: Control) -> Declaration {
             None,
             Kind::Choice { choices: &["2", "4", "8", "10"], default: "4" },
             Access::Preferences(
-                |p| ControlValue::Choice(p.steps.coarse_multiplier.to_string()),
+                |p| ControlValue::Text(p.steps.coarse_multiplier.to_string()),
                 |p, v, _| store(&mut p.steps.coarse_multiplier, choice(v)?.parse().map_err(|_| Refused::Value)?),
             ),
         ),
@@ -445,8 +507,61 @@ fn declaration(control: Control) -> Declaration {
             Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" },
             Access::Preferences(|p| named(p.before), |p, v, _| assign(&mut p.before, v)),
         ),
+        C::ExportFormat => (
+            None,
+            Kind::Choice { choices: &["tiff16", "jpeg"], default: "tiff16" },
+            Access::Preferences(|p| named(p.export.format), |p, v, _| assign(&mut p.export.format, v)),
+        ),
+        C::ExportCompression => (
+            None,
+            Kind::Choice { choices: &["deflate", "none"], default: "deflate" },
+            Access::Preferences(|p| named(p.export.compression), |p, v, _| assign(&mut p.export.compression, v)),
+        ),
+        C::ExportQuality => (
+            None,
+            QUALITY,
+            Access::Preferences(|p| ControlValue::Number(p.export.quality as f32), |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8)),
+        ),
+        C::ExportSpace => (
+            None,
+            Kind::Choice { choices: &["srgb", "adobergb", "prophoto"], default: "adobergb" },
+            Access::Preferences(|p| named(p.export.space), |p, v, _| assign(&mut p.export.space, v)),
+        ),
+        C::ExportSize => (
+            None,
+            Kind::Choice { choices: &["full", "longEdge"], default: "full" },
+            Access::Preferences(|p| named(p.export.size), |p, v, _| assign(&mut p.export.size, v)),
+        ),
+        C::ExportLongEdge => (
+            None,
+            LONG_EDGE,
+            Access::Preferences(|p| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32)),
+        ),
+        C::ExportDestination => (
+            None,
+            Kind::Choice { choices: &["beside", "folder"], default: "beside" },
+            Access::Preferences(|p| named(p.export.destination), |p, v, _| assign(&mut p.export.destination, v)),
+        ),
+        C::ExportFolder => (
+            None,
+            Kind::Text { default: "", max_length: 4096 },
+            Access::Preferences(
+                |p| ControlValue::Text(p.export.folder.clone().unwrap_or_default()),
+                |p, v, _| store(&mut p.export.folder, Some(text(v)?.to_owned()).filter(|f| !f.is_empty())),
+            ),
+        ),
+        C::ExportTemplate => (
+            None,
+            Kind::Text { default: DEFAULT_TEMPLATE, max_length: 200 },
+            Access::Preferences(|p| ControlValue::Text(p.export.template.clone()), |p, v, _| store(&mut p.export.template, text(v)?.to_owned())),
+        ),
+        C::ExportIfExists => (
+            None,
+            Kind::Choice { choices: &["keepBoth", "skip", "replace"], default: "keepBoth" },
+            Access::Preferences(|p| named(p.export.if_exists), |p, v, _| assign(&mut p.export.if_exists, v)),
+        ),
     };
-    Declaration { group, kind, access }
+    Declaration { group, kind, access, applies }
 }
 
 /// A fine-tune point set: with the channels linked (always on B&W), the
@@ -468,7 +583,7 @@ fn set_point(e: &mut FrameEdit, white: bool, channel: usize, v: &ControlValue, c
 
 /// A contract enum's value as its choice: its name in the contract.
 fn named<T: Serialize>(value: T) -> ControlValue {
-    ControlValue::Choice(serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default())
+    ControlValue::Text(serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default())
 }
 
 /// A choice as the contract enum it names.
@@ -486,8 +601,12 @@ fn store<T>(slot: &mut T, value: T) -> Result<(), Refused> {
 }
 
 fn choice(v: &ControlValue) -> Result<&str, Refused> {
+    text(v)
+}
+
+fn text(v: &ControlValue) -> Result<&str, Refused> {
     match v {
-        ControlValue::Choice(c) => Ok(c),
+        ControlValue::Text(t) => Ok(t),
         _ => Err(Refused::Value),
     }
 }
@@ -519,13 +638,14 @@ fn value_after(control: Control, kind: Kind, current: &ControlValue, op: &Op) ->
             // On the step's grid, so a nudge up and down comes back exactly.
             ControlValue::Number((((x + by) / step).round() * step).clamp(min, max))
         }
-        (Kind::Choice { choices, .. }, Op::Set { value: ControlValue::Choice(c) }) if choices.contains(&c.as_str()) => ControlValue::Choice(c.clone()),
+        (Kind::Choice { choices, .. }, Op::Set { value: ControlValue::Text(c) }) if choices.contains(&c.as_str()) => ControlValue::Text(c.clone()),
         (Kind::Choice { choices, .. }, Op::Nudge { direction, .. }) => {
             let at = choices.iter().position(|c| Some(*c) == choice(current).ok()).unwrap_or(0) as i32;
             let n = choices.len() as i32;
-            ControlValue::Choice(choices[(at + sign(*direction) as i32).rem_euclid(n) as usize].into())
+            ControlValue::Text(choices[(at + sign(*direction) as i32).rem_euclid(n) as usize].into())
         }
         (Kind::Toggle { .. }, Op::Set { value: ControlValue::Toggle(t) }) => ControlValue::Toggle(*t),
+        (Kind::Text { max_length, .. }, Op::Set { value: ControlValue::Text(t) }) if t.chars().count() <= max_length as usize => ControlValue::Text(t.clone()),
         (Kind::Toggle { .. }, Op::Nudge { .. }) => ControlValue::Toggle(!toggle(current).map_err(|e| e.into_error(control))?),
         _ => return Err(bad()),
     })
@@ -612,7 +732,7 @@ pub fn apply_preferences(control: Control, op: &Op, prefs: &Preferences) -> Resu
     let d = declaration(control);
     let Access::Preferences(get, put) = d.access else { return Err(wrong_scope(control)) };
     let value = value_after(control, d.kind, &get(prefs), op)?;
-    let mut next = *prefs;
+    let mut next = prefs.clone();
     put(&mut next, &value, &Context { film: FilmType::C41, rendered_levels: None }).map_err(|e| e.into_error(control))?;
     Ok(next)
 }
@@ -691,7 +811,7 @@ mod tests {
         for control in Control::ALL {
             let ControlKind::Choice { choices, .. } = control.spec().kind else { continue };
             for c in choices {
-                let set = Op::Set { value: ControlValue::Choice(c.clone()) };
+                let set = Op::Set { value: ControlValue::Text(c.clone()) };
                 let read = match control.spec().scope {
                     Scope::Frame => frame_value(control, &apply_frame(control, &set, &FrameEdit::default(), &ctx()).unwrap()),
                     Scope::Variant => {
@@ -700,7 +820,7 @@ mod tests {
                     }
                     Scope::Preferences => preference_value(control, &apply_preferences(control, &set, &Preferences::default()).unwrap()),
                 };
-                assert_eq!(read, Some(ControlValue::Choice(c.clone())), "{control:?}");
+                assert_eq!(read, Some(ControlValue::Text(c.clone())), "{control:?}");
             }
         }
     }
@@ -712,7 +832,7 @@ mod tests {
             let spec = control.spec();
             let default = match spec.kind {
                 ControlKind::Range { default, .. } => ControlValue::Number(default),
-                ControlKind::Choice { default, .. } => ControlValue::Choice(default),
+                ControlKind::Choice { default, .. } | ControlKind::Text { default, .. } => ControlValue::Text(default),
                 ControlKind::Toggle { default } => ControlValue::Toggle(default),
             };
             let read = frame_value(control, &FrameEdit::default()).or_else(|| variant_value(control, &look)).or_else(|| preference_value(control, &Preferences::default()));
@@ -771,9 +891,9 @@ mod tests {
         let e = FrameEdit::default();
         let r = apply_frame(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
         assert_eq!(r.geometry.rotate90, 3, "0 → 270");
-        let bad = Op::Set { value: ControlValue::Choice("45".into()) };
+        let bad = Op::Set { value: ControlValue::Text("45".into()) };
         assert_eq!(apply_frame(Control::Rotate, &bad, &e, &ctx()), Err(CommandError::BadValue { control: Control::Rotate }));
-        let e6 = Op::Set { value: ControlValue::Choice("e6".into()) };
+        let e6 = Op::Set { value: ControlValue::Text("e6".into()) };
         assert!(apply_variant(Control::Process, &e6, &VariantLook::default()).is_err(), "E-6 isn't converted");
     }
 
@@ -790,7 +910,7 @@ mod tests {
 
     #[test]
     fn levels_lock_at_the_last_render_and_need_one() {
-        let lock = Op::Set { value: ControlValue::Choice("locked".into()) };
+        let lock = Op::Set { value: ControlValue::Text("locked".into()) };
         let e = apply_frame(Control::Levels, &lock, &FrameEdit::default(), &ctx()).unwrap();
         assert_eq!(e.levels, ctx().rendered_levels);
         let unrendered = Context { rendered_levels: None, ..ctx() };
@@ -823,7 +943,7 @@ mod tests {
 
     #[test]
     fn the_bw_source_is_for_bw() {
-        let set = Op::Set { value: ControlValue::Choice("r".into()) };
+        let set = Op::Set { value: ControlValue::Text("r".into()) };
         assert_eq!(apply_variant(Control::BwSource, &set, &VariantLook::default()), Err(CommandError::InactiveControl { control: Control::BwSource }));
         let bw = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
         assert_eq!(apply_variant(Control::BwSource, &set, &bw).unwrap().bw_source, BwSource::R);
@@ -834,6 +954,63 @@ mod tests {
         let flip = Op::Set { value: ControlValue::Toggle(true) };
         assert_eq!(apply_variant(Control::Flip, &flip, &VariantLook::default()), Err(CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame }));
         assert!(apply_frame(Control::KeyPreset, &Op::Reset, &FrameEdit::default(), &ctx()).is_err());
+    }
+
+    /// Every `applies` names a choice of its own scope, by values it has.
+    #[test]
+    fn a_control_applies_while_another_of_its_scope_has_a_value_it_has() {
+        for control in Control::ALL {
+            let spec = control.spec();
+            let Some(applies) = spec.applies else { continue };
+            let other = applies.control.spec();
+            assert_eq!(other.scope, spec.scope, "{control:?}");
+            let ControlKind::Choice { choices, .. } = other.kind else { panic!("{control:?} applies by a choice") };
+            assert!(!applies.is.is_empty() && applies.is.iter().all(|v| choices.contains(v)), "{control:?}: {:?}", applies.is);
+        }
+        let compression = Control::ExportCompression.spec().applies.unwrap();
+        assert_eq!((compression.control, compression.is), (Control::ExportFormat, vec!["tiff16".to_string()]));
+    }
+
+    #[test]
+    fn the_export_settings_are_declared_with_their_ranges() {
+        // FR-EXP-01, -02, -06, -10 and their defaults (§6.9).
+        let p = Preferences::default();
+        let read = |c| preference_value(c, &p).unwrap();
+        assert_eq!(read(Control::ExportFormat), ControlValue::Text("tiff16".into()));
+        assert_eq!(read(Control::ExportSpace), ControlValue::Text("adobergb".into()));
+        assert_eq!(read(Control::ExportQuality), ControlValue::Number(92.0));
+        assert_eq!(read(Control::ExportTemplate), ControlValue::Text("{original}".into()));
+        assert_eq!(read(Control::ExportFolder), ControlValue::Text(String::new()));
+        let set = |c, v: f32| apply_preferences(c, &Op::Set { value: ControlValue::Number(v) }, &p).unwrap();
+        assert_eq!(set(Control::ExportQuality, 0.0).export.quality, 1);
+        assert_eq!(set(Control::ExportQuality, 250.0).export.quality, 100);
+        assert_eq!(set(Control::ExportLongEdge, 120.0).export.long_edge, 500);
+        let typed = set(Control::ExportLongEdge, 3449.0);
+        assert_eq!(typed.export.long_edge, 3449, "a typed value is kept");
+        let nudged = apply_preferences(Control::ExportLongEdge, &nudge(true), &typed).unwrap();
+        assert_eq!(nudged.export.long_edge, 3500, "↑ goes onto the 100 px grid");
+        let up = apply_preferences(Control::ExportLongEdge, &Op::Nudge { direction: Direction::Increase, coarse: true }, &p).unwrap();
+        assert_eq!(up.export.long_edge, 4000, "⇧ moves 1000 px");
+        // A setting that doesn't apply keeps its value: a JPEG's quality
+        // while the format is TIFF.
+        assert_eq!(p.export.format, fc_core::model::ExportFormat::Tiff16);
+        assert_eq!(set(Control::ExportQuality, 80.0).export.quality, 80);
+    }
+
+    #[test]
+    fn text_settings_keep_what_is_typed_within_their_length() {
+        let p = Preferences::default();
+        let set = |c, t: &str| apply_preferences(c, &Op::Set { value: ControlValue::Text(t.into()) }, &p);
+        // The template keeps even a broken one: its errors are reported where it's used.
+        assert_eq!(set(Control::ExportTemplate, "{rol}_{frame:02").unwrap().export.template, "{rol}_{frame:02");
+        assert_eq!(set(Control::ExportTemplate, &"x".repeat(201)), Err(CommandError::BadValue { control: Control::ExportTemplate }));
+        assert_eq!(set(Control::ExportFolder, "/Volumes/Prints").unwrap().export.folder.as_deref(), Some("/Volumes/Prints"));
+        assert_eq!(set(Control::ExportFolder, "").unwrap().export.folder, None, "empty is none chosen");
+        assert!(apply_preferences(Control::ExportTemplate, &nudge(true), &p).is_err(), "text has no steps");
+        let typed = set(Control::ExportTemplate, "{roll}").unwrap();
+        assert_eq!(apply_preferences(Control::ExportTemplate, &Op::Reset, &typed).unwrap().export.template, "{original}");
+        assert_eq!(set(Control::ExportTemplate, "a").err(), None);
+        assert!(apply_preferences(Control::ExportTemplate, &Op::Set { value: ControlValue::Number(1.0) }, &p).is_err());
     }
 
     #[test]

@@ -138,6 +138,7 @@ pub fn rgb_to_rgb(src: &Primaries, dst: &Primaries) -> Mat3 {
 
 /// Export colour spaces (FR-EXP-02).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum OutputSpace {
     #[default]
