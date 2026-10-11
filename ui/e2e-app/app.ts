@@ -64,7 +64,7 @@ async function importCopy(name: string, target: ImportTarget) {
     scanDate: null,
   });
   if (reply.type !== 'imported') throw new Error(`not imported: ${JSON.stringify(reply)}`);
-  return { folder, roll: reply.roll };
+  return { folder, roll: reply.roll, scan: reply.scan };
 }
 
 /** The library, with its first roll selected. */
@@ -281,4 +281,33 @@ export const brief = (f: FrameEdit) => ({ state: f.state, ...f.lab });
 export function percentile(values: number[], p: number) {
   const v = [...values].sort((a, b) => a - b);
   return v[Math.round((p / 100) * (v.length - 1))];
+}
+
+/** What a TIFF file says about itself: its size, samples and bits, and its ICC profile's length. */
+export function tiffInfo(file: string) {
+  const b = fs.readFileSync(file);
+  if (b.toString('latin1', 0, 2) !== 'II' || b.readUInt16LE(2) !== 42)
+    throw new Error(`${file} isn't a little-endian TIFF`);
+  const ifd = b.readUInt32LE(4);
+  const tags = new Map<number, { type: number; count: number; at: number }>();
+  for (let i = 0; i < b.readUInt16LE(ifd); i++) {
+    const e = ifd + 2 + i * 12;
+    tags.set(b.readUInt16LE(e), { type: b.readUInt16LE(e + 2), count: b.readUInt32LE(e + 4), at: e + 8 });
+  }
+  /** A tag's first value: a SHORT or a LONG, in the entry or where it points. */
+  const first = (tag: number) => {
+    const t = tags.get(tag);
+    if (!t) return undefined;
+    const size = t.type === 3 ? 2 : 4;
+    const at = t.count * size > 4 ? b.readUInt32LE(t.at) : t.at;
+    return size === 2 ? b.readUInt16LE(at) : b.readUInt32LE(at);
+  };
+  return {
+    width: first(256),
+    height: first(257),
+    bits: first(258),
+    samples: first(277),
+    icc: tags.get(34675)?.count ?? 0,
+    bytes: b.length,
+  };
 }
