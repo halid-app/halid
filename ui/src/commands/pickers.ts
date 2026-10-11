@@ -1,7 +1,7 @@
 // Keyboard control of the stock picker and the date picker. Focus stays in
 // their text fields, so these run from the fields' key scopes.
 import { pickerStocks } from '../domain/stocks';
-import { tokenList } from '../domain/template';
+import { completion } from '../domain/template';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { blurActive } from '../store/dom';
@@ -14,21 +14,16 @@ const dateOpen = () => !!s().dp;
 const listing = () => !s().stock.custom;
 
 /** The file name field's token list is open (v7's TokenCompletion). */
-const listOpen = () => {
+const tokenList = () => {
   const e = s().templateEdit;
-  return !!tokenList(e.text, e.caret, useData.getState().catalog.tokens, e.list);
+  return !e.closed && !!completion(e.text, e.caret, useData.getState().catalog.tokens);
 };
 
 export const pickerCommands = defineCommands({
-  'template.listTokens': {
-    title: 'List the tokens at the cursor',
-    enabled: () => !listOpen(),
-    run: () => s().openTokenList(),
-  },
-  'template.nextToken': { title: 'Next token', enabled: listOpen, run: () => s().tokenMove(1) },
-  'template.previousToken': { title: 'Previous token', enabled: listOpen, run: () => s().tokenMove(-1) },
-  'template.insertToken': { title: 'Insert the token', enabled: listOpen, run: () => s().insertTemplateToken() },
-  'template.closeTokens': { title: 'Close the token list', enabled: listOpen, run: () => s().closeTokenList() },
+  'template.nextToken': { title: 'Next token', enabled: tokenList, run: () => s().tokenMove(1) },
+  'template.previousToken': { title: 'Previous token', enabled: tokenList, run: () => s().tokenMove(-1) },
+  'template.insertToken': { title: 'Insert the token', enabled: tokenList, run: () => s().insertTemplateToken() },
+  'template.closeTokens': { title: 'Close the token list', enabled: tokenList, run: () => s().closeTokenList() },
 
   'stock.next': { title: 'Next stock', enabled: listing, run: () => s().stockMove(1, stocks().length) },
   'stock.previous': { title: 'Previous stock', enabled: listing, run: () => s().stockMove(-1, stocks().length) },

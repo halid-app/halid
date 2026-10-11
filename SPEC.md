@@ -522,7 +522,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 **Exporting** (§10.6):
 - **The export dialog:** `Enter` does what its main button says, `A` exports all, `F` switches between the whole roll and this frame, and `S` opens the settings.
 - **The export queue:** `j` / `k` or `↑` / `↓` choose a job, `Backspace` cancels it (the frames written stay), `Enter` shows its folder in the file manager, `C` clears the finished jobs, and `Esc` closes it.
-- **The file name field:** `{` opens the list of tokens, and `Ctrl+Space` lists every token at the cursor: `↑` / `↓` choose, `Enter` or `Tab` insert, `Esc` closes.
+- **The file name field:** `{` opens the list of tokens: `↑` / `↓` choose, `Enter` or `Tab` insert, `Esc` closes.
 - `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, or cancels a mode. Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
 - While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
 

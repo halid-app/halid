@@ -146,7 +146,6 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('stockPicker', 'Down', 'stock.next'),
   bind('stockPicker', 'Enter', 'stock.pick'),
   bind('stockPicker', 'Esc', 'stock.close'),
-  bind('tokenList', 'Ctrl+Space', 'template.listTokens'),
   bind('tokenList', 'Up', 'template.previousToken'),
   bind('tokenList', 'Down', 'template.nextToken'),
   bind('tokenList', 'Enter', 'template.insertToken'),
