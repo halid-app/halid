@@ -32,7 +32,7 @@ pub mod proxy;
 pub mod scan_store;
 pub mod versioned;
 
-pub use atomic::Overwrite;
+pub use atomic::{write_new, Overwrite, Placed};
 pub use ids::RandomIds;
 pub use image_io::{encode_jpeg, encode_png_mask, read_tiff16, write_jpeg, write_tiff16, Channels, Layout, Tiff16, TiffCompression};
 pub use scan_store::{LoadedScan, ScanStore};

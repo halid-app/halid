@@ -114,7 +114,7 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
         opts.space = space;
         opts.format = OutputFormat::Tiff;
         opts.data_dir = None;
-        opts.overwrite = true;
+        opts.if_exists = fc_core::model::IfExists::Replace;
         let report = convert::convert(&opts, log)?;
         for (i, fr) in report.frames.iter().enumerate() {
             let out = fr.output.as_ref().context("synthetic frame was not exported")?;
@@ -247,7 +247,7 @@ fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> 
     };
     opts.space = parse_space(case.space.as_deref())?;
     opts.format = OutputFormat::Tiff;
-    opts.overwrite = true;
+    opts.if_exists = fc_core::model::IfExists::Replace;
     // Golden runs never read or write state outside the fixture tree.
     opts.data_dir = None;
     Ok(opts)

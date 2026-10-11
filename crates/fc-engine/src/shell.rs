@@ -13,9 +13,9 @@ use fc_state::{
     Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FoundFolder, FoundScan, Init, Input, Outcome, Reply, Response,
     ScanToLoad,
 };
-use fc_state::jobs::FrameOutcome;
 
 use crate::autosave::Autosave;
+use crate::export::Exports;
 use crate::files::{self, Dirs};
 use crate::folder;
 use crate::previews::Previews;
@@ -27,6 +27,7 @@ pub struct Shell {
     dirs: Dirs,
     autosave: Autosave,
     previews: Arc<Previews>,
+    exports: Arc<Exports>,
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
@@ -38,11 +39,11 @@ impl Shell {
     /// Start from the files the app saved, and mark the scans whose
     /// folders are gone offline (FR-LIB-11). A scan's files are read when a
     /// command needs them.
-    pub fn start(dirs: Dirs, previews: Arc<Previews>, on_batch: OnBatch) -> Result<Self, StoreError> {
+    pub fn start(dirs: Dirs, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
         let saved = files::load(&dirs)?;
         let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences };
         let core = Core::new(init, Box::new(RandomIds));
-        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, on_batch, ids: RandomIds, listed: None };
+        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -223,19 +224,13 @@ impl Shell {
         let out = self.core.handle(input);
         // Renders are queued before the UI hears of the change, so a preview
         // it asks for is already on its way.
-        let known = self.carry_out(out.effects);
+        self.carry_out(out.effects);
         (self.on_batch)(out.batch);
-        // What the shell knew at once, after the change it answers.
-        for fact in known {
-            self.run(Input::Fact(fact));
-        }
         out.response
     }
 
-    /// Carry out effects; returns the facts known at once.
-    fn carry_out(&mut self, effects: Vec<Effect>) -> Vec<Fact> {
+    fn carry_out(&mut self, effects: Vec<Effect>) {
         let now = Instant::now();
-        let mut known = Vec::new();
         for effect in effects {
             match effect {
                 Effect::Write { doc } => self.autosave.schedule(doc, now),
@@ -248,18 +243,10 @@ impl Shell {
                 Effect::Analyse { scan, variant, source, look, frames } => self.previews.analyse(scan, variant, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
-                // The export runner comes with #113: until then each frame says so.
-                Effect::Export { job } => {
-                    for f in &job.frames {
-                        let reason = "exporting isn't built yet (#113)".to_string();
-                        let fact = Fact::ExportFrameEnded { job: job.job, frame: f.render.frame.clone(), outcome: FrameOutcome::Failed { reason } };
-                        known.push(fact);
-                    }
-                }
-                Effect::CancelExport { .. } => {}
+                Effect::Export { job } => self.exports.run(*job),
+                Effect::CancelExport { job } => self.exports.cancel(job),
             }
         }
-        known
     }
 
     /// When the next autosave is due.

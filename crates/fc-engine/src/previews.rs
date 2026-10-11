@@ -215,6 +215,23 @@ impl Previews {
         Self { shared, workers: Mutex::new(workers) }
     }
 
+    /// The cache previews share with exports (§9.5).
+    pub(crate) fn frames(&self) -> Arc<Frames> {
+        self.shared.frames.clone()
+    }
+
+    /// Wait, at most `at_most`, until no render a view is waiting on is in
+    /// flight: an export lets them go first (FR-EXP-05).
+    pub(crate) fn wait_for_views(&self, at_most: Duration) {
+        let s = &self.shared;
+        let until = Instant::now() + at_most;
+        let mut busy = s.busy.lock().unwrap();
+        while *busy > 0 && !s.stop.load(Ordering::SeqCst) {
+            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
+            busy = s.quiet.wait_timeout(busy, left).unwrap().0;
+        }
+    }
+
     /// The number of workers that leaves the engine and the UI room.
     pub fn default_workers() -> usize {
         std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4))

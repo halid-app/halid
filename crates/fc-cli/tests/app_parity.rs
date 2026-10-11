@@ -1,7 +1,7 @@
 //! The app and the CLI convert the same way (#13): on a synthetic roll, the
-//! engine's analysis finds the CLI's base and roll levels, and a frame
-//! rendered with the app's settings has the pixels of one rendered with the
-//! CLI's.
+//! engine's analysis finds the CLI's base and roll levels, a frame rendered
+//! with the app's settings has the pixels of one rendered with the CLI's,
+//! and the app's export writes the CLI's files (#113, §9.5).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -90,6 +90,32 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     assert_eq!(render(&app_settings), render(&cli_settings));
 
     // And the app served it.
-    let tile = engine.previews().frame(&(scan, VariantId::first(), frame), Size::Tile, 0, None, View::Final, Duration::from_secs(30));
+    let tile = engine.previews().frame(&(scan.clone(), VariantId::first(), frame), Size::Tile, 0, None, View::Final, Duration::from_secs(30));
     assert!(tile.is_some_and(|jpeg| jpeg.starts_with(&[0xFF, 0xD8])));
+
+    // The app's export and the CLI's files: full resolution, 16-bit, in
+    // the app's default space, the same samples.
+    let mut full = ConvertOptions::new(&roll.roll_dir, d.path().join("cli-full"));
+    full.space = fc_core::OutputSpace::AdobeRgb;
+    full.data_dir = None;
+    convert(&full, &|_| {}).unwrap();
+    let Reply::ExportStarted { job } = send(Command::Export { scan, variant: VariantId::first(), offer: fc_state::export::ExportOffer::All }) else { panic!() };
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let done = batches.lock().unwrap().iter().flat_map(|b| &b.events).any(|e| {
+            matches!(e, Event::Exports { jobs } if jobs.iter().any(|j| j.job == job && j.state == fc_state::jobs::JobState::Done))
+        });
+        if done {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the export didn't finish");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for name in ["dsc_0001.tif", "dsc_0002.tif", "dsc_0003.tif", "dsc_0004.tif"] {
+        let app = fc_io::read_tiff16(&roll.roll_dir.join("export").join(name)).unwrap();
+        let cli = fc_io::read_tiff16(&d.path().join("cli-full").join(name)).unwrap();
+        assert_eq!(app.layout, cli.layout, "{name}");
+        assert!(app.samples == cli.samples, "{name}: the app's export differs from the CLI's");
+        assert_eq!(app.icc, cli.icc);
+    }
 }
