@@ -60,6 +60,11 @@ pub fn encode_tiff16<W: Write + Seek>(w: W, layout: Layout, samples: &[u16], icc
     })
 }
 
+/// The TIFFs' Deflate level. Film scans are grainy, so their 16-bit
+/// samples hardly compress at any level: on a real roll, level 1 writes the
+/// same size as level 6 in 60% of the time (#116, docs/performance.md).
+const DEFLATE_LEVEL: u32 = 1;
+
 /// Encode a 16-bit TIFF, RGB or greyscale, whose pixels are produced strip
 /// by strip: `fill(row0, out)` writes interleaved samples for rows `row0..`
 /// into `out` (a whole number of rows). No full-frame 16-bit buffer is ever
@@ -105,7 +110,7 @@ pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u
             match compression {
                 TiffCompression::None => Ok(bytes),
                 TiffCompression::Deflate => {
-                    let mut z = flate2::write::ZlibEncoder::new(Vec::with_capacity(bytes.len() / 2), flate2::Compression::new(6));
+                    let mut z = flate2::write::ZlibEncoder::new(Vec::with_capacity(bytes.len() / 2), flate2::Compression::new(DEFLATE_LEVEL));
                     z.write_all(&bytes)?;
                     z.finish()
                 }

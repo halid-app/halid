@@ -9,6 +9,10 @@
 //! * `tiff_deflate`: 16-bit TIFF encode with Deflate + ICC (in memory)
 //! * `end_to_end`: decode, stages 2–5, then stages 6–10 fused with the
 //!   strip-parallel TIFF encoder, as `fc-cli convert` does
+//!
+//! And `xtrans_24mp`: a synthetic 6000×4000 X-Trans DNG decoded at full
+//! resolution with Markesteijn's 1 and 3 passes (#116), the time the
+//! choice of passes costs.
 
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -109,5 +113,18 @@ fn export(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, export);
+fn xtrans(c: &mut Criterion) {
+    let dir = tempfile::tempdir().unwrap();
+    let spec = SynthSpec { cfa: synthroll::Cfa::XTrans, ..SynthSpec::c41(1, 6000, 4000) };
+    let roll = synthroll::write_roll(dir.path(), &spec).unwrap();
+    let mut g = c.benchmark_group("xtrans_24mp");
+    g.sample_size(10);
+    for passes in [1, 3] {
+        let opts = DecodeOptions { xtrans_passes: passes, ..DecodeOptions::full() };
+        g.bench_function(format!("markesteijn_{passes}"), |b| b.iter(|| black_box(fc_raw::decode_file(&roll.files[0], &opts).unwrap())));
+    }
+    g.finish();
+}
+
+criterion_group!(benches, export, xtrans);
 criterion_main!(benches);

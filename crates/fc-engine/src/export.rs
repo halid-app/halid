@@ -43,13 +43,40 @@ use crate::frames::{self, Frames, Job};
 use crate::previews::Previews;
 
 /// The memory a frame takes while it's written, per sensor pixel: the RAW,
-/// the demosaiced f32 RGB, the resampled frame and its density (§9.5).
-pub const BYTES_PER_PIXEL: usize = 27;
+/// the demosaiced f32 RGB, the resampled frame and its density, and the
+/// encoded file (§9.5). Measured on the engine: a 24 MP frame adds about
+/// 1.05 GB to the app's footprint (#116, docs/performance.md).
+pub const BYTES_PER_PIXEL: usize = 44;
 
 /// What exports may have in memory at once: with the previews' caches, the
 /// app stays under NFR-MEM-01's 3 GB. A frame larger than this is written
 /// alone.
 pub const BUDGET_BYTES: usize = 1536 << 20;
+
+/// How the runner is sized for a machine (§9.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sizing {
+    /// Frames written at once, at most.
+    pub workers: usize,
+    /// The threads they share.
+    pub threads: usize,
+    /// What they may have in memory at once, in bytes.
+    pub budget: usize,
+}
+
+impl Sizing {
+    /// For `cores` cores: a frame per four cores at once, on all but two
+    /// of the cores (the screen keeps the rest), within [`BUDGET_BYTES`].
+    pub fn for_cores(cores: usize) -> Self {
+        Self { workers: (cores / 4).max(1), threads: cores.saturating_sub(2).max(1), budget: BUDGET_BYTES }
+    }
+
+    /// For the cores rayon uses: this machine's, or another's that
+    /// `RAYON_NUM_THREADS` stands in for (`=8` for an M1).
+    pub fn here() -> Self {
+        Self::for_cores(rayon::current_num_threads())
+    }
+}
 
 /// Stages 1–5 of a frame for export: decoded at full resolution with the
 /// full demosaic, or as superpixels when the long edge needs no more, then
@@ -164,32 +191,30 @@ pub struct Exports {
 }
 
 impl Exports {
-    /// Start the runner on the previews' cache, yielding to the previews a
-    /// view is waiting on. Facts go to `report`, from the workers.
+    /// Start the runner on the previews' cache, sized for this machine,
+    /// yielding to the previews a view is waiting on. Facts go to
+    /// `report`, from the workers.
     pub fn start(previews: Arc<Previews>, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
-        Self::start_with(previews, BUDGET_BYTES, report)
+        Self::start_with(previews, Sizing::here(), report)
     }
 
-    /// [`Exports::start`] with a memory budget of `budget` bytes.
-    pub fn start_with(previews: Arc<Previews>, budget: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
-        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    /// [`Exports::start`], sized as `sizing` says.
+    pub fn start_with(previews: Arc<Previews>, sizing: Sizing, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             frames: previews.frames(),
             previews,
             state: Mutex::default(),
             wake: Condvar::new(),
-            // All but two of the cores: the screen keeps the rest.
             pool: rayon::ThreadPoolBuilder::new()
-                .num_threads(cores.saturating_sub(2).max(1))
+                .num_threads(sizing.threads.max(1))
                 .thread_name(|i| format!("fc-export-{i}"))
                 .build()
                 .expect("can build the export threads"),
-            budget,
+            budget: sizing.budget,
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
-        // At most one frame per four cores at once.
-        let workers = (0..(cores / 4).max(1))
+        let workers = (0..sizing.workers.max(1))
             .map(|i| {
                 let shared = shared.clone();
                 std::thread::Builder::new().name(format!("fc-exports-{i}")).spawn(move || work(&shared)).expect("can spawn an export worker")
@@ -341,4 +366,17 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, k
 /// Let renders a view is waiting on go first (FR-EXP-05), for a moment.
 fn yield_to_views(s: &Shared) {
     s.previews.wait_for_views(Duration::from_millis(250));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_runner_is_sized_by_the_cores() {
+        // An M5 Pro, an M1, and a small machine: a frame per four cores, two cores left over.
+        assert_eq!(Sizing::for_cores(15), Sizing { workers: 3, threads: 13, budget: BUDGET_BYTES });
+        assert_eq!(Sizing::for_cores(8), Sizing { workers: 2, threads: 6, budget: BUDGET_BYTES });
+        assert_eq!(Sizing::for_cores(2), Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES });
+    }
 }

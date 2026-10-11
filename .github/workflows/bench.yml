@@ -1,5 +1,5 @@
 # Benchmarks (SPEC §12): the criterion benchmarks of the keypress, the
-# previews and import, on a shared GitHub runner.
+# previews and import, and the export (#116), on a shared GitHub runner.
 #
 # - Pushes to main: the benchmarks, kept as main's baseline for the runs
 #   that follow.
@@ -29,7 +29,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # Short runs: the spread across runs, not criterion's own precision, is what counts here.
-  BENCH: cargo bench --locked -p fc-core --bench pipeline -p fc-engine --bench preview --
+  BENCH: cargo bench --locked -p fc-core --bench pipeline -p fc-engine --bench preview -p fc-cli --bench export --
   TIMES: --warm-up-time 1 --measurement-time 3
 
 jobs:
