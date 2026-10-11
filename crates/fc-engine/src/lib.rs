@@ -21,6 +21,7 @@ pub mod analysis;
 mod autosave;
 mod cache;
 mod files;
+mod frames;
 pub mod folder;
 pub mod previews;
 mod shell;
