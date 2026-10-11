@@ -1,0 +1,338 @@
+//! Exports (§9.5): the runner that carries out the core's export jobs, and
+//! writing one frame, which `fc-cli convert` shares.
+//!
+//! The core decides what a job includes and what each file is called; the
+//! runner writes. One job runs at a time (the core hands the next when one
+//! finishes). Its frames are written by a few workers at once, each frame
+//! admitted by a memory budget from its sensor size, on threads of their
+//! own, so a long export doesn't take the cores the screen needs
+//! (FR-EXP-05, NFR-MEM-01).
+//!
+//! Each frame:
+//! 1. its settings, from the same code and cached statistics as its
+//!    previews ([`frames::conversion`]): the file is what Edit showed;
+//! 2. decoded with the full demosaic (or as superpixels, when a long edge
+//!    needs no more), and flat-fielded;
+//! 3. stages 3–5, at the long edge's scale;
+//! 4. stages 6–10 strip by strip into the encoder, greyscale for B&W;
+//! 5. a temporary file in the destination, renamed as the existing-file
+//!    setting says ([`fc_io::write_new`]).
+//!
+//! Cancel is checked between frames, between stages and between strips; a
+//! cancelled frame leaves no file.
+
+use std::collections::VecDeque;
+use std::io;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use fc_core::color::Mat3;
+use fc_core::geometry::{Extent, Stage3};
+use fc_core::model::{ExportFormat, IfExists, OutputSpec};
+use fc_core::render::{render_rows_u16, render_u8};
+use fc_core::{ConversionSettings, PrepareParams, PreparedFrame};
+use fc_io::{Layout, Placed};
+use fc_state::jobs::{ExportFrame, ExportJob, FrameOutcome, JobId};
+use fc_state::Fact;
+
+use crate::analysis::{self, Flat, FrameMeta};
+use crate::frames::{self, Frames, Job};
+use crate::previews::Previews;
+
+/// The memory a frame takes while it's written, per sensor pixel: the RAW,
+/// the demosaiced f32 RGB, the resampled frame and its density (§9.5).
+pub const BYTES_PER_PIXEL: usize = 27;
+
+/// What exports may have in memory at once: with the previews' caches, the
+/// app stays under NFR-MEM-01's 3 GB. A frame larger than this is written
+/// alone.
+pub const BUDGET_BYTES: usize = 1536 << 20;
+
+/// Stages 1–5 of a frame for export: decoded at full resolution with the
+/// full demosaic, or as superpixels when the long edge needs no more, then
+/// flat-fielded, then stages 3–5 at the long edge's scale (never enlarged).
+pub fn prepare(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, meta: &FrameMeta, long_edge: Option<u32>) -> Result<PreparedFrame, analysis::AnalysisError> {
+    let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
+    let scale = match long_edge {
+        None => 1.0,
+        Some(edge) => {
+            let full = settings.geometry.resolve([meta.width as f64, meta.height as f64], settings.optics).inverse_map(1.0, Extent::Crop);
+            (edge as f32 / full.out_w.max(full.out_h).max(1) as f32).min(1.0)
+        }
+    };
+    // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
+    let superpixels = if scale <= 0.5 { Some(analysis::decode(raw, flat)?.0).filter(|p| p.scale >= scale * 0.999) } else { None };
+    let frame = match superpixels {
+        Some(p) => p,
+        None => analysis::decode_full(raw, flat)?,
+    };
+    let params = PrepareParams { stage3, base: settings.base, film: settings.film, bw_source: settings.bw_source, luma: meta.luma };
+    Ok(if scale >= 1.0 && frame.scale >= 1.0 { frame.into_prepared(&params) } else { frame.prepare_at(&params, scale) })
+}
+
+fn cancelled() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "cancelled")
+}
+
+/// Write a prepared frame to `path` (FR-EXP-01, -02): stages 6–10 strip by
+/// strip into the TIFF encoder, or into the JPEG's samples, dithered with
+/// `seed`; greyscale for a B&W frame, with its ICC profile; placed as
+/// `if_exists` says. `cancel` stops it between strips.
+#[allow(clippy::too_many_arguments)]
+pub fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2020: &Mat3, output: &OutputSpec, seed: u32, path: &Path, if_exists: IfExists, cancel: &AtomicBool) -> io::Result<Placed> {
+    let check = || if cancel.load(Ordering::Relaxed) { Err(cancelled()) } else { Ok(()) };
+    let lut = settings.lut();
+    let xf = settings.output_transform(cam_to_2020, output.space);
+    let (w, h) = prepared.density.dims();
+    let layout = Layout { width: w as u32, height: h as u32, channels: prepared.density.layout() };
+    let icc = fc_io::icc::icc_bytes(output.space, layout.channels).map_err(io::Error::other)?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    match output.format {
+        ExportFormat::Tiff16 => fc_io::write_new(path, if_exists, |out| {
+            fc_io::image_io::encode_tiff16_with(out, layout, Some(&icc), output.compression, |row0, strip| {
+                check()?;
+                render_rows_u16(&prepared.density, &lut, &xf, row0, strip);
+                Ok(())
+            })
+        }),
+        ExportFormat::Jpeg => {
+            check()?;
+            let samples = render_u8(&prepared.density, &lut, &xf, seed);
+            check()?;
+            let jpeg = fc_io::encode_jpeg(layout, &samples, output.quality, Some(&icc))?;
+            fc_io::write_new(path, if_exists, |out| io::Write::write_all(out, &jpeg))
+        }
+    }
+}
+
+/// A placed file, as the core counts it.
+fn outcome(placed: Placed) -> FrameOutcome {
+    match placed {
+        Placed::Written(path) => FrameOutcome::Written { path, renamed: false },
+        Placed::KeptBoth(path) => FrameOutcome::Written { path, renamed: true },
+        Placed::Replaced(path) => FrameOutcome::Replaced { path },
+        Placed::Skipped(path) => FrameOutcome::Skipped { path },
+    }
+}
+
+/// Why a frame couldn't be written, in words.
+fn reason(e: &io::Error) -> String {
+    match e.kind() {
+        io::ErrorKind::StorageFull => "the disk is full".into(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => "the folder can't be written to".into(),
+        _ => e.to_string(),
+    }
+}
+
+/// A job being written.
+struct Running {
+    job: ExportJob,
+    /// The next frame to start.
+    next: AtomicUsize,
+    cancel: AtomicBool,
+}
+
+#[derive(Default)]
+struct State {
+    jobs: VecDeque<Arc<Running>>,
+    /// Bytes of the frames being written now.
+    in_flight: usize,
+}
+
+type Report = Box<dyn Fn(Fact) + Send + Sync>;
+
+struct Shared {
+    frames: Arc<Frames>,
+    previews: Arc<Previews>,
+    state: Mutex<State>,
+    wake: Condvar,
+    pool: rayon::ThreadPool,
+    budget: usize,
+    report: Report,
+    stop: AtomicBool,
+}
+
+/// The export runner (§9.5).
+pub struct Exports {
+    shared: Arc<Shared>,
+    workers: Mutex<Vec<JoinHandle<()>>>,
+}
+
+impl Exports {
+    /// Start the runner on the previews' cache, yielding to the previews a
+    /// view is waiting on. Facts go to `report`, from the workers.
+    pub fn start(previews: Arc<Previews>, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+        Self::start_with(previews, BUDGET_BYTES, report)
+    }
+
+    /// [`Exports::start`] with a memory budget of `budget` bytes.
+    pub fn start_with(previews: Arc<Previews>, budget: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+        let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let shared = Arc::new(Shared {
+            frames: previews.frames(),
+            previews,
+            state: Mutex::default(),
+            wake: Condvar::new(),
+            // All but two of the cores: the screen keeps the rest.
+            pool: rayon::ThreadPoolBuilder::new()
+                .num_threads(cores.saturating_sub(2).max(1))
+                .thread_name(|i| format!("fc-export-{i}"))
+                .build()
+                .expect("can build the export threads"),
+            budget,
+            report: Box::new(report),
+            stop: AtomicBool::new(false),
+        });
+        // At most one frame per four cores at once.
+        let workers = (0..(cores / 4).max(1))
+            .map(|i| {
+                let shared = shared.clone();
+                std::thread::Builder::new().name(format!("fc-exports-{i}")).spawn(move || work(&shared)).expect("can spawn an export worker")
+            })
+            .collect();
+        Self { shared, workers: Mutex::new(workers) }
+    }
+
+    /// Write a job's frames (an `Effect::Export`).
+    pub fn run(&self, job: ExportJob) {
+        let running = Arc::new(Running { job, next: AtomicUsize::new(0), cancel: AtomicBool::new(false) });
+        self.shared.state.lock().unwrap().jobs.push_back(running);
+        self.shared.wake.notify_all();
+    }
+
+    /// Stop a job (an `Effect::CancelExport`): the frames being written end
+    /// cancelled, unless they finish first; no others start.
+    pub fn cancel(&self, job: JobId) {
+        let mut state = self.shared.state.lock().unwrap();
+        for r in state.jobs.iter().filter(|r| r.job.job == job) {
+            r.cancel.store(true, Ordering::SeqCst);
+        }
+        state.jobs.retain(|r| r.job.job != job);
+        drop(state);
+        self.shared.wake.notify_all();
+    }
+
+    /// Stop every job and the workers; frames being written leave no file.
+    pub fn stop(&self) {
+        self.shared.stop.store(true, Ordering::SeqCst);
+        for r in self.shared.state.lock().unwrap().jobs.drain(..) {
+            r.cancel.store(true, Ordering::SeqCst);
+        }
+        self.shared.wake.notify_all();
+        for w in self.workers.lock().unwrap().drain(..) {
+            let _ = w.join();
+        }
+    }
+}
+
+impl Drop for Exports {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// A worker: the next frame of the running job, admitted by the budget.
+fn work(s: &Shared) {
+    loop {
+        let Some((running, i)) = next_frame(s) else { return };
+        let frame = &running.job.frames[i];
+        let job = running.job.job;
+        let id = frame.render.frame.clone();
+        // Its proxies tell its size: what it takes in memory.
+        let src = Job {
+            raw: running.job.source.folder.join(&frame.render.file),
+            flat: running.job.source.flat.clone(),
+            optics: running.job.source.optics,
+            look: running.job.look,
+            lab: running.job.lab,
+            frame: frame.render.clone(),
+        };
+        let proxies = frames::proxies(&s.frames, &src.raw, src.flat.as_deref());
+        let bytes = proxies.as_ref().map_or(0, |p| p.meta.frame.width * p.meta.frame.height * BYTES_PER_PIXEL);
+        if !admit(s, bytes, &running) {
+            continue;
+        }
+        (s.report)(Fact::ExportFrameStarted { job, frame: id.clone() });
+        let result = proxies.map_err(|e| e.to_string()).and_then(|p| s.pool.install(|| export_frame(s, &running, frame, &src, &p.key, &p.meta.frame)));
+        release(s, bytes);
+        let outcome = match result {
+            Ok(placed) => outcome(placed),
+            Err(_) if running.cancel.load(Ordering::SeqCst) => FrameOutcome::Cancelled,
+            Err(reason) => FrameOutcome::Failed { reason },
+        };
+        (s.report)(Fact::ExportFrameEnded { job, frame: id, outcome });
+    }
+}
+
+/// The running job's next frame, waiting for one; none once stopped.
+fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
+    let mut state = s.state.lock().unwrap();
+    loop {
+        if s.stop.load(Ordering::SeqCst) {
+            return None;
+        }
+        if let Some(running) = state.jobs.front().cloned() {
+            let i = running.next.fetch_add(1, Ordering::SeqCst);
+            if i < running.job.frames.len() {
+                return Some((running, i));
+            }
+            // Every frame started: the job leaves the runner's list; its
+            // last frames are still being written.
+            state.jobs.pop_front();
+            continue;
+        }
+        state = s.wake.wait(state).unwrap();
+    }
+}
+
+/// Wait until `bytes` fit the budget, or nothing else is being written. False
+/// when the job was cancelled meanwhile.
+fn admit(s: &Shared, bytes: usize, running: &Running) -> bool {
+    let mut state = s.state.lock().unwrap();
+    while state.in_flight > 0 && state.in_flight + bytes > s.budget && !running.cancel.load(Ordering::SeqCst) && !s.stop.load(Ordering::SeqCst) {
+        state = s.wake.wait(state).unwrap();
+    }
+    if running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst) {
+        return false;
+    }
+    state.in_flight += bytes;
+    true
+}
+
+fn release(s: &Shared, bytes: usize) {
+    s.state.lock().unwrap().in_flight -= bytes;
+    s.wake.notify_all();
+}
+
+/// A frame from its settings to its file: stages 1–10, yielding between
+/// stages to renders a view is waiting on.
+fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, key: &str, meta: &FrameMeta) -> Result<Placed, String> {
+    let job = &running.job;
+    let check = || if running.cancel.load(Ordering::SeqCst) { Err("cancelled".to_string()) } else { Ok(()) };
+    let path = job.destination.join(&frame.name);
+    // Skipped, a file there costs no decode.
+    if job.if_exists == IfExists::Skip && path.exists() {
+        return Ok(Placed::Skipped(path));
+    }
+    if !src.raw.exists() {
+        return Err(format!("{} is gone: its drive or folder isn't there", frame.render.file));
+    }
+    let (settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| e.to_string())?;
+    let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| e.to_string())?;
+    yield_to_views(s);
+    check()?;
+    let prepared = prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge).map_err(|e| e.to_string())?;
+    yield_to_views(s);
+    check()?;
+    write_frame(&prepared, &settings, &meta.cam_to_2020, &job.output, frame.render.index, &path, job.if_exists, &running.cancel).map_err(|e| reason(&e))
+}
+
+/// Let renders a view is waiting on go first (FR-EXP-05), for a moment.
+fn yield_to_views(s: &Shared) {
+    s.previews.wait_for_views(Duration::from_millis(250));
+}

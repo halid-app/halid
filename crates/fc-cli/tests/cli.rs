@@ -70,9 +70,15 @@ fn exit_criterion_command_produces_tiffs() {
     assert_eq!(f12.state, fc_core::FrameState::Corrected);
     assert!(saved.base.rgb.is_some() && saved.levels.roll.is_some());
 
-    // Exports never overwrite silently (FR-EXP-04)…
+    // Exports never overwrite silently (FR-EXP-04): both kept by default,
+    // or the file there skipped, or replaced when asked…
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--flat"]).arg(&roll.flat).arg("--out").arg(&out));
-    assert!(!ok && log.contains("already exists"), "{log}");
+    assert!(ok && log.contains("dsc_0012_2.tif (a file was there: both kept)"), "{log}");
+    assert_eq!(names(&out).len(), 24);
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--if-exists", "skip", "--flat"]).arg(&roll.flat).arg("--out").arg(&out));
+    assert!(ok && log.contains("(skipped: a file is there)") && names(&out).len() == 24, "{log}");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--if-exists", "replace", "--flat"]).arg(&roll.flat).arg("--out").arg(&out));
+    assert!(ok && log.contains("(replaced the file there)") && names(&out).len() == 24, "{log}");
     // …and a re-run from the saved state reproduces the same pixels.
     let out2 = d.path().join("out2");
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));

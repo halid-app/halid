@@ -56,20 +56,21 @@ pub fn encode_tiff16<W: Write + Seek>(w: W, layout: Layout, samples: &[u16], icc
     let row_samples = layout.row_samples();
     encode_tiff16_with(w, layout, icc, compression, |row0, out| {
         out.copy_from_slice(&samples[row0 * row_samples..row0 * row_samples + out.len()]);
+        Ok(())
     })
 }
 
 /// Encode a 16-bit TIFF, RGB or greyscale, whose pixels are produced strip
 /// by strip: `fill(row0, out)` writes interleaved samples for rows `row0..`
 /// into `out` (a whole number of rows). No full-frame 16-bit buffer is ever
-/// held.
+/// held. An error from `fill` (a cancelled export, say) stops the encoding.
 ///
 /// Strips are filled and Deflate-compressed in parallel (with the horizontal
 /// differencing predictor), then laid out by the `tiff` crate's directory
 /// writer. The `tiff` crate's own image encoder compresses strip by strip on
 /// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
 /// NFR-PERF-05 (< 2 s per export).
-pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, fill: impl Fn(usize, &mut [u16]) + Sync) -> io::Result<()> {
+pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, fill: impl Fn(usize, &mut [u16]) -> io::Result<()> + Sync) -> io::Result<()> {
     use rayon::prelude::*;
     use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration};
 
@@ -84,7 +85,7 @@ pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u
             let row0 = strip * rows_per_strip;
             let rows = rows_per_strip.min(hu - row0);
             let mut chunk = vec![0u16; rows * row_samples];
-            fill(row0, &mut chunk);
+            fill(row0, &mut chunk)?;
             let chunk = &chunk[..];
             // Little-endian samples, as the encoder writes an "II" file.
             let mut bytes = Vec::with_capacity(chunk.len() * 2);
@@ -163,7 +164,7 @@ pub fn write_tiff16(path: &Path, layout: Layout, samples: &[u16], icc: Option<&[
 
 /// Write a 16-bit TIFF atomically, rendering strip by strip (see
 /// [`encode_tiff16_with`]).
-pub fn write_tiff16_with(path: &Path, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite, fill: impl Fn(usize, &mut [u16]) + Sync) -> io::Result<()> {
+pub fn write_tiff16_with(path: &Path, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite, fill: impl Fn(usize, &mut [u16]) -> io::Result<()> + Sync) -> io::Result<()> {
     write_atomic(path, overwrite, |w| encode_tiff16_with(w, layout, icc, compression, fill))
 }
 

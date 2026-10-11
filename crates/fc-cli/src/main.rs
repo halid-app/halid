@@ -195,9 +195,10 @@ enum Command {
         /// of read-only scan folders. Default: the app's own.
         #[arg(long, value_name = "DIR")]
         data_dir: Option<PathBuf>,
-        /// Replace existing output files.
-        #[arg(long)]
-        overwrite: bool,
+        /// What to do with a file that's there (FR-EXP-04): keep both (the
+        /// new one gets `_2`), skip it, or replace it.
+        #[arg(long, value_enum, default_value = "keep-both")]
+        if_exists: IfExistsArg,
         /// File name template (FR-EXP-04), e.g. `{roll}_{frame:02}`: tokens
         /// {original} {roll} {stock} {scan} {variant} {frame} {n}
         /// {shotDate} {scanDate}; a width on a number, `{frame:02}`; `/`
@@ -220,6 +221,13 @@ enum Command {
 enum Format {
     Tiff,
     Jpeg,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum IfExistsArg {
+    KeepBoth,
+    Skip,
+    Replace,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -332,7 +340,7 @@ fn run() -> Result<bool> {
             print_range,
             save,
             data_dir,
-            overwrite,
+            if_exists,
             template,
         } => {
             let mut opts = ConvertOptions::new(scan_dir, out);
@@ -411,7 +419,11 @@ fn run() -> Result<bool> {
                     dp_range: print_range.unwrap_or(d.dp_range),
                 });
             }
-            opts.overwrite = overwrite;
+            opts.if_exists = match if_exists {
+                IfExistsArg::KeepBoth => fc_core::model::IfExists::KeepBoth,
+                IfExistsArg::Skip => fc_core::model::IfExists::Skip,
+                IfExistsArg::Replace => fc_core::model::IfExists::Replace,
+            };
             opts.template = template;
             let report = convert::convert(&opts, &log)?;
             let exported = report.frames.iter().filter(|f| f.output.is_some()).count();

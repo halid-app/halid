@@ -99,7 +99,8 @@ fn export(c: &mut Criterion) {
             let (w, h) = prepared.density.dims();
             let mut buf = std::io::Cursor::new(Vec::new());
             fc_io::image_io::encode_tiff16_with(&mut buf, fc_io::Layout::rgb(w as u32, h as u32), Some(&icc), TiffCompression::Deflate, |row0, strip| {
-                render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
+                render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip);
+                Ok(())
             })
             .unwrap();
             black_box(buf)
