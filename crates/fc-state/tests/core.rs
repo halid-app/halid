@@ -1593,6 +1593,10 @@ fn the_plan_offers_what_the_guard_allows_and_names_the_files() {
     assert_eq!(offers, [(ExportOffer::Accepted, 3), (ExportOffer::All, 5)]);
     assert_eq!(p.note, None);
     assert_eq!(p.names, ["dsc_0001.tif", "dsc_0002.tif", "dsc_0004.tif"], "the main offer's files");
+    // The file name field's preview: the first of them, with its tokens.
+    let preview = p.preview.as_ref().unwrap();
+    assert_eq!((preview.name.as_deref(), preview.destination.as_deref()), (Some("dsc_0001.tif"), Some(std::path::Path::new("/scans/portra/export"))));
+    assert!(preview.tokens.iter().any(|t| t.token == fc_state::template::Token::Frame && t.value == "1"));
     assert_eq!(p.destination.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
     assert_eq!((p.scan_number, p.pick, p.greyscale, p.blocked.clone()), (1, true, false, None));
     // One frame, even a skipped one.
@@ -1616,6 +1620,7 @@ fn the_plan_says_what_stops_an_export() {
     set(&mut core, Control::ExportTemplate, "{rol}");
     let p = plan(&mut core, ExportScope::Roll);
     assert!(matches!(p.blocked, Some(ExportBlock::Template { .. })) && p.names.is_empty(), "{:?}", p.blocked);
+    assert!(p.preview.unwrap().error.is_some(), "the field shows what's wrong");
     set(&mut core, Control::ExportTemplate, "{roll}_{frame:02}");
     assert_eq!(plan(&mut core, ExportScope::Roll).names, ["portra_400_aug_2026_01.tif", "portra_400_aug_2026_02.tif", "portra_400_aug_2026_03.tif"]);
     // "A folder…" with none chosen.
@@ -1647,6 +1652,7 @@ fn every_frame_skipped_offers_nothing_and_none_accepted_offers_all() {
     ok(act(&mut core, 2, Action::ToggleSkip));
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!((p.offers.len(), p.note, p.names.len()), (0, Some(ExportNote::EverySkipped), 0));
+    assert_eq!(p.preview.unwrap().name.as_deref(), Some("dsc_0001.tif"), "the first frame shows the name");
 }
 
 /// The library's `Ctrl+E` plans a roll's pick that isn't open: its scan is

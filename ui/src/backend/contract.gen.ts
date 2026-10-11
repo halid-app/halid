@@ -244,6 +244,10 @@ scanNumber: number, variant: VariantId, variantName: string,
  */
 pick: boolean, 
 /**
+ * What it covers: the whole roll, or one frame.
+ */
+scope: ExportScope, 
+/**
  * The frames by state, as frame numbers, in order.
  */
 accepted: Array<number>, corrected: Array<number>, auto: Array<number>, skipped: Array<number>, 
@@ -264,7 +268,13 @@ destination: string | null,
  * The main offer's file names, in order (folders and extension
  * included), when the template works.
  */
-names: Array<string>, blocked: ExportBlock | null, };
+names: Array<string>, 
+/**
+ * The first of them, as the file name field shows it: each token's
+ * value, and the name or what's wrong with the template. None for a
+ * scan without frames.
+ */
+preview: NamePreview | null, blocked: ExportBlock | null, };
 
 /**
  * What an export covers (FR-EXP-03): the whole roll, or one frame (the
@@ -648,7 +658,12 @@ finished: number,
 /**
  * The frames being written now, in order.
  */
-writing: Array<Writing>, written: number, keptBoth: number, replaced: number, skipped: number, cancelled: number, failed: Array<FailedFrame>, };
+writing: Array<Writing>, 
+/**
+ * Files written: new ones, and of them, those numbered beside one
+ * that was there (kept both) and those put in its place (replaced).
+ */
+written: number, keptBoth: number, replaced: number, skipped: number, cancelled: number, failed: Array<FailedFrame>, };
 
 /**
  * The built-in key presets (FR-KEY-02, §7.2, §7.3).

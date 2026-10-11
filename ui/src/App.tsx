@@ -1,14 +1,16 @@
 import { Fragment, useEffect } from 'react';
-import { InfoTipPopover, Toast } from './components/molecules';
+import { ExportIndicator, ExportToast, InfoTipPopover, Toast } from './components/molecules';
 import {
   CommandPalette,
   ConfirmSetupDialog,
   DeleteVariantDialog,
   ExportDialog,
+  ExportQueue,
   PreferencesSheet,
   SetupLibrary,
   RemoveDialog,
   PasteDialog,
+  QuitDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveScanDialog,
@@ -41,6 +43,8 @@ export function App() {
         {screen === 'import' && <ImportPage />}
         {(screen === 'scan' || screen === 'detail') && <ScanPage />}
         {screen === 'library' && <SleeveOverlay />}
+        {/* Over the right end of the key-hint line, on every page but import's. */}
+        {screen !== 'import' && <ExportIndicator />}
       </div>
       <ShortcutSheet />
       <PreferencesSheet />
@@ -58,7 +62,10 @@ export function App() {
           <CommandPalette />
         </>
       )}
+      <ExportQueue />
+      <QuitDialog />
       <Toast />
+      <ExportToast />
       <InfoTipPopover />
     </Fragment>
   );

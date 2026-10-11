@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import type { JobView } from '../backend/contract.gen';
+import { finishedToast, indicator, jobNote, jobSettings, jobTag, quitText, settingsLine, tailPath } from './exportJobs';
+
+const job = (over: Partial<JobView> = {}): JobView => ({
+  job: 1,
+  title: {
+    roll: 'pt',
+    rollName: 'Portra 400 · Aug 2026',
+    scanNumber: 2,
+    variantName: 'neutral',
+    destination: '/Users/eva/Scans/2026-08 portra/scan-2/export',
+    settings: {
+      format: 'tiff16',
+      compression: 'deflate',
+      quality: 92,
+      space: 'adobergb',
+      size: 'full',
+      longEdge: 3000,
+      destination: 'beside',
+      folder: null,
+      template: '{original}',
+      ifExists: 'keepBoth',
+    },
+    greyscale: false,
+  },
+  state: { type: 'done' },
+  total: 36,
+  finished: 36,
+  writing: [],
+  written: 36,
+  keptBoth: 0,
+  replaced: 0,
+  skipped: 0,
+  cancelled: 0,
+  failed: [],
+  ...over,
+});
+
+describe('the export queue’s words', () => {
+  it('says the settings as v7 does', () => {
+    const s = job().title.settings;
+    expect(settingsLine(s, false)).toBe('TIFF 16-bit · Adobe RGB · full size');
+    expect(settingsLine({ ...s, compression: 'none' }, true)).toBe(
+      'TIFF 16-bit · uncompressed · Adobe RGB · full size · greyscale',
+    );
+    expect(settingsLine({ ...s, format: 'jpeg', quality: 85, space: 'srgb', size: 'longEdge' }, false)).toBe(
+      'JPEG 85 · sRGB · 3000 px',
+    );
+    expect(jobSettings(job({ total: 1 }))).toBe(
+      'TIFF 16-bit · Adobe RGB · full size · 1 frame · if it exists: keep both',
+    );
+  });
+
+  it('a finished job: what was written, and what happened to the files there', () => {
+    const j = job({ written: 33, replaced: 2, skipped: 3 });
+    expect(jobNote(j)).toBe('33 of 36 written · 3 skipped (already there) · 2 replaced');
+    expect(finishedToast(job({ total: 1, finished: 1, written: 1 })).title).toBe('1 frame exported → …/scan-2/export');
+    const failed = job({
+      written: 34,
+      failed: [1, 2, 3].map((n) => ({ number: n, name: `${n}.tif`, reason: 'the disk is full' })),
+    });
+    expect(finishedToast(failed)).toEqual({
+      title: '34 of 36 exported · 3 failed → …/scan-2/export',
+      extra: ['frame 1: the disk is full', 'frame 2: the disk is full'],
+    });
+    expect(jobTag(failed)).toEqual({ text: 'DONE · 3 FAILED', look: 'failed' });
+  });
+
+  it('the indicator: running, only waiting, or what finished', () => {
+    expect(indicator([])).toBeNull();
+    const running = job({ state: { type: 'running' }, finished: 12, written: 12 });
+    const waiting = job({ job: 2, state: { type: 'waiting', place: 1 }, finished: 0, written: 0 });
+    expect(indicator([running, waiting])).toEqual({
+      label: 'EXPORTING',
+      count: '12/36',
+      progress: 1 / 3,
+      more: '+1 waiting',
+    });
+    expect(indicator([waiting])).toEqual({ label: 'EXPORT WAITING', count: '', progress: null, more: '' });
+    expect(indicator([job(), job({ failed: [{ number: 4, name: 'a.tif', reason: 'gone' }] })])?.count).toBe(
+      '2 finished · 1 failed',
+    );
+  });
+
+  it('quitting: what stops, where the written frames stay, what is dropped', () => {
+    const running = job({ state: { type: 'running' }, finished: 12, written: 12 });
+    const waiting = (place: number) =>
+      job({ job: place + 1, state: { type: 'waiting', place }, finished: 0, written: 0 });
+    expect(quitText([running, waiting(1), waiting(2)])).toEqual({
+      text: 'The export of Portra 400 · Aug 2026 · Scan 2 stops at 12 of 36. The 12 frames already written stay in:',
+      destination: '/Users/eva/Scans/2026-08 portra/scan-2/export/',
+      dropped: '2 waiting exports are dropped too.',
+    });
+    expect(quitText([waiting(1)]).destination).toBeNull();
+  });
+
+  it('cuts a path to its last two folders', () => {
+    expect(tailPath('/a/b/c/d')).toBe('…/c/d');
+    expect(tailPath('/a/b')).toBe('/a/b');
+    expect(tailPath('C:\\Users\\eva\\export')).toBe('…/eva/export');
+  });
+});

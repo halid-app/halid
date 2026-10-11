@@ -2,6 +2,7 @@
 // commands. `dispatch` sends one command; `subscribe` hands the engine a
 // channel that carries every batch of events, in order (SPEC §9.3).
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
@@ -96,6 +97,22 @@ export async function createTauriBackend(): Promise<Backend> {
         // The webview's window gets focus as the app's does.
         window.addEventListener('focus', listener);
         return () => window.removeEventListener('focus', listener);
+      },
+      async chooseExportFolder() {
+        const path = await open({ directory: true, title: 'Choose a folder to export into' });
+        return typeof path === 'string' ? path : null;
+      },
+      // The opener plugin's command, as its JavaScript package calls it.
+      reveal: (path) => invoke('plugin:opener|reveal_item_in_dir', { paths: [path] }),
+      quit: () => invoke('quit'),
+      onQuitRequested(listener) {
+        let stop: (() => void) | undefined;
+        let stopped = false;
+        void listen('quit-requested', () => listener()).then((unlisten) => (stopped ? unlisten() : (stop = unlisten)));
+        return () => {
+          stopped = true;
+          stop?.();
+        };
       },
     },
   );

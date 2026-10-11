@@ -33,11 +33,14 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopDrops = b.platform.onDropFolder((path) => void useApp.getState().dropFolder(path));
   // Back in the window: drives may have come and gone (FR-LIB-11).
   const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
+  // Quitting would stop an export: ask first (§10.6).
+  const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
   disconnect = () => {
     stopData();
     stopWarnings();
     stopDrops();
     stopFocus();
+    stopQuit();
   };
   await b.call({ type: 'snapshot' });
   // The catalog doesn't change while the app runs, so it isn't an event.

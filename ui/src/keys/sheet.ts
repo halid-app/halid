@@ -7,6 +7,7 @@ import { PANS } from '../commands/view';
 import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
+import { REVEAL } from '../domain/exportJobs';
 import { DETAIL_TABS } from '../domain/types';
 import { keyCaps, modifierCap, parseKeys } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
@@ -96,7 +97,6 @@ export function shortcutSheet(): SheetGroup[] {
         row(['nav.up'], 'Back one level'),
         row(['nav.library'], 'Library'),
         row(['export.open'], 'Export'),
-        row(['export.frame'], 'Export this frame'),
         row(['import.open'], 'Import'),
         // The frame's history in Review and Edit, the library's elsewhere: the same keys.
         row(['frame.undo', 'frame.redo'], 'Undo / redo'),
@@ -219,6 +219,33 @@ export function shortcutSheet(): SheetGroup[] {
         row(['roll.changeSetup'], 'Change the scan’s setup'),
         row(['roll.removeScan'], 'Remove the scan from the library'),
         row(['roll.deleteVariant'], 'Delete the variant'),
+      ],
+    },
+    {
+      title: 'EXPORT',
+      rows: [
+        row(['export.open'], 'Export… (open variant · selected roll’s pick)'),
+        row(['export.frame'], 'Export this frame… (review, edit)'),
+        row(['queue.toggle'], 'Export queue, everywhere'),
+        row(['export.toggleSettings'], 'Dialog: show / hide the settings'),
+        row(['export.switchScope'], 'Dialog: whole roll ↔ this frame'),
+        row(['export.all'], 'Dialog: export all'),
+        // Typed, not bound: the field's own text opens the list.
+        { caps: ['{'], label: 'File name: list the tokens' },
+        row(['template.listTokens'], 'File name: list tokens at the cursor'),
+        row(['app.quit'], 'Quit (asks while exporting)'),
+      ],
+    },
+    {
+      title: 'EXPORT QUEUE',
+      rows: [
+        row(['queue.next', 'queue.previous'], `Choose a job (also ${named('queue.previous', 'queue.next')})`, {
+          family: 'letter',
+        }),
+        row(['queue.cancel'], 'Cancel the job — written frames stay'),
+        row(['queue.reveal'], REVEAL),
+        row(['queue.clear'], 'Clear finished jobs'),
+        row(['dialog.close'], 'Close', { scopes: ['dialog'] }),
       ],
     },
   ];

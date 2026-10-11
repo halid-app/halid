@@ -3,7 +3,7 @@
 // has focus, as a browser sends them, and the state read once the backend
 // is idle.
 import { act, render } from '@testing-library/react';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { App } from '../App';
 import { backend } from '../backend';
 import { useApp } from '../store/app';
@@ -37,7 +37,9 @@ const KEYS: Record<string, string> = {
 export const settle = () =>
   act(async () => {
     await backend().idle();
-    await new Promise((r) => setTimeout(r, 0));
+    // A macrotask: every chained continuation of the actions has run by then.
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+    else await new Promise((r) => setTimeout(r, 0));
   });
 
 /** Press "KeyW", "Shift+ArrowUp", "Ctrl+Comma" … on the focused element. */

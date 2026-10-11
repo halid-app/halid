@@ -110,6 +110,11 @@ impl Engine {
         self.previews.clone()
     }
 
+    /// Whether an export is being written: quitting asks first (§10.6).
+    pub fn exporting(&self) -> bool {
+        self.exports.busy()
+    }
+
     /// Handle one command; returns once the core has, its batch already
     /// sent. Commands are handled one at a time, in the order they arrive.
     pub fn dispatch(&self, command: Command) -> Result<Response, Stopped> {
