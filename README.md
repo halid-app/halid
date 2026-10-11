@@ -64,6 +64,11 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
   Signs follow print density: `+d` darker, `+c` more cyan.
 - `--levels roll|frame`: roll-wide (default) or per-frame auto levels.
 - `--space srgb|adobergb|prophoto`, `--format tiff|jpeg`, `--size full|proxy`.
+- `--template TEMPLATE`: file names (FR-EXP-04), `{original}` by default.
+  Tokens: `{original}`, `{roll}`, `{stock}`, `{scan}`, `{variant}`, `{frame}`,
+  `{n}`, `{shotDate}`, `{scanDate}`; numbers take a width (`{frame:02}`), and
+  `/` makes a folder. Names are lowercase with underscores (`DSC_0751.NEF`
+  exports as `dsc_0751.tif`), and names that clash get `_2`, `_3`.
 - `--base r,g,b` or `--base-region FRAME:x,y,w,h`: manual film base, typed
   in or sampled from a region.
 - `--invert-density`, `--invert-color`: read `--steps` and the readouts the
