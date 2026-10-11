@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import { useEffect, type MouseEvent } from 'react';
 import { invocation, runCommand } from '../../commands';
 import { correctionCommand } from '../../commands/frame';
 import { useSidebarTabs } from '../../controls/live';
@@ -122,9 +122,22 @@ function LabTab() {
   );
 }
 
+/**
+ * On the Export tab, the name the template gives the frame on show and
+ * where it would go, asked again when either could change.
+ */
+function useNamePreview(on: boolean) {
+  const { id } = useActive();
+  const v = useData((d) => d.preferenceValues);
+  useEffect(() => {
+    if (on) void app().refreshNamePreview();
+  }, [on, id, v.exportTemplate, v.exportFormat, v.exportDestination, v.exportFolder]);
+}
+
 /** The tabs, what's changed on this one, and its controls. */
 function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   const view = tabs.find((t) => t.tab === tab);
+  useNamePreview(tab === 'Export');
   return (
     <div
       data-component="SidebarControls"

@@ -16,6 +16,8 @@ export const SCOPES = [
   'librarySearch',
   'customStock',
   'stockPicker',
+  // The file name field, its token list open (v7's TokenCompletion).
+  'tokenList',
   'dateField',
   'palette',
   // From state.

@@ -22,7 +22,10 @@ const ACTIONS: SidebarActions = {
   cancelMode: () => app().cancelMode(),
   detectAgain: () => void app().detectAgain(),
   resetCrop: () => app().resetCrop(),
-  openExport: () => app().openExport(),
+  openExport: () => void app().openExport(),
+  exportFrame: () => void app().openExport('frame'),
+  setPreference: (control, op) => void app().setPreference(control, op),
+  chooseExportFolder: () => void app().chooseExportFolder(),
 };
 
 const PREFERENCE_ACTIONS: PreferenceActions = {
@@ -38,13 +41,14 @@ function specsOf(controls: readonly ControlSpec[]): Specs {
   return specs;
 }
 
-type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'mode'>;
+type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'mode' | 'namePreview'>;
 
 const viewPart = (s: AppState): ViewPart => ({
   active: s.active,
   clipping: s.clipping,
   fineTune: s.fineTune,
   mode: s.mode,
+  namePreview: s.namePreview,
 });
 
 /** The open scan's part: the active frame (clamped to the scan) and its variant. */
@@ -56,13 +60,15 @@ const dataPart = (d: DataState, active: number) => {
     frame: id ? d.frames[id] : undefined,
     variant: d.open?.variant,
     frames: ids.length,
+    preferences: d.preferenceValues,
+    tokens: d.catalog.tokens,
   };
 };
 
 function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInput | null {
   const { frame, variant } = data;
   if (!frame || !variant) return null;
-  return { ...data, frame, variant, clipping: view.clipping, fineTune: view.fineTune, mode: view.mode };
+  return { ...data, frame, variant, clipping: view.clipping, fineTune: view.fineTune, mode: view.mode, namePreview: view.namePreview };
 }
 
 /** Edit's sidebar: every tab, with its rows and changes. Null without an open frame. */

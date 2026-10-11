@@ -734,13 +734,22 @@ rolls: Array<RollId>, values: FilterValues, };
 
 /**
  * What the Export tab shows for a frame: each token's value, and the
- * name the template gives it, or what's wrong (`name_preview`, §9.3).
+ * name the template gives it, or what's wrong (`name_preview`, §9.3); and
+ * where its scan's files would go.
  */
 export type NamePreview = { tokens: Array<TokenValue>, 
 /**
  * The file name, extension included, when the template works.
  */
-name: string | null, error: TemplateError | null, };
+name: string | null, error: TemplateError | null, 
+/**
+ * The destination (FR-EXP-10); none while "A folder…" has none.
+ */
+destination: string | null, 
+/**
+ * Whether it can be written to, once the shell has checked.
+ */
+writable: boolean | null, };
 
 /**
  * What a command needs from the shell before the core sees it
