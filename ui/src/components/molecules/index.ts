@@ -15,3 +15,4 @@ export { ExposureReadout } from './ExposureReadout';
 export { DeckControl } from './DeckControl';
 export { InfoTipPopover, LabelTip } from './LabelTip';
 export { LevelsHistogram } from './LevelsHistogram';
+export { TemplateField } from './TemplateField';

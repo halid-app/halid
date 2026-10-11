@@ -1,0 +1,50 @@
+// Editing the file name template (FR-EXP-04; v7's TemplateField): where the
+// token list opens, and what inserting a token does to the text. The
+// template's grammar and errors are the core's (`name_preview`); this only
+// edits text.
+import type { TokenSpec } from '../backend/contract.gen';
+
+export interface Completion {
+  /** Where the open brace is. */
+  start: number;
+  /** What's typed after it. */
+  query: string;
+  /** The tokens that start with it, in the catalog's order. */
+  matches: TokenSpec[];
+}
+
+/**
+ * The token list for a caret: open while a `{` before it isn't closed and
+ * only a name's letters follow it (`{ro` → roll). None when no token fits.
+ */
+export function completion(text: string, caret: number, tokens: readonly TokenSpec[]): Completion | null {
+  const before = text.slice(0, caret);
+  const start = before.lastIndexOf('{');
+  if (start < 0) return null;
+  const query = before.slice(start + 1);
+  if (!/^[A-Za-z]*$/.test(query)) return null;
+  const q = query.toLowerCase();
+  const matches = tokens.filter((t) => t.name.toLowerCase().startsWith(q));
+  return matches.length ? { start, query, matches } : null;
+}
+
+/**
+ * The text with a token at the caret: replacing what an open brace has
+ * typed (`{ro` → `{roll}`), or inserted whole. The caret after it.
+ */
+export function insertToken(text: string, caret: number, name: string): { text: string; caret: number } {
+  const open = completion(text, caret, [{ token: 'roll', name, kind: 'text' }]);
+  const start = open ? open.start : caret;
+  // A `}` already after the caret closes it.
+  const after = text.slice(caret).startsWith('}') ? text.slice(caret + 1) : text.slice(caret);
+  const token = `{${name}}`;
+  return { text: text.slice(0, start) + token + after, caret: start + token.length };
+}
+
+/** A path cut in the middle when long: "/Users/eva/Scans/2…8 portra/scan-2/export". */
+export function middleCut(path: string, max = 44): string {
+  if (path.length <= max) return path;
+  const keep = max - 1;
+  const head = Math.ceil(keep / 2);
+  return `${path.slice(0, head)}…${path.slice(path.length - (keep - head))}`;
+}

@@ -1,6 +1,7 @@
 import type { NoteTone, Row } from '../../controls/rows';
+import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
-import { DeckControl } from '../molecules';
+import { DeckControl, TemplateField } from '../molecules';
 
 const TONES = {
   accent: 'text-accent',
@@ -42,6 +43,22 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
             )}
           >
             {row.text}
+          </span>
+        </div>
+      );
+    case 'line':
+      return <p className="flex-none text-small leading-[1.45] text-pretty text-fg-tertiary">{row.text}</p>;
+    case 'template':
+      return <TemplateField row={row} labelWidth={labelWidth} />;
+    case 'path':
+      return (
+        <div data-component="DestinationPath" className="flex min-h-6 flex-none flex-wrap items-center gap-x-2.5">
+          <span className="text-small text-fg-tertiary" style={{ flex: `0 0 ${labelWidth}px` }}>
+            {row.label}
+          </span>
+          <span title={row.path} className="min-w-0 flex-[1_1_200px] truncate font-mono text-[11.5px] text-fg-soft">
+            {middleCut(row.path, 30)}
+            {row.warning && <span className="text-fg"> · {row.warning}</span>}
           </span>
         </div>
       );

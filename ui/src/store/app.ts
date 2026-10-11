@@ -13,6 +13,7 @@ import type {
   Control,
   VariantView,
   ExportPlan,
+  NamePreview,
   Filters,
   FolderListing,
   Format,
@@ -35,6 +36,7 @@ import type {
 } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
 import { NOTES } from '../domain/exportPlan';
+import { completion, insertToken } from '../domain/template';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import { scansOf, variantOf } from '../domain/rolls';
@@ -184,6 +186,13 @@ export interface AppState extends SetupState, RelinkState {
   overlay: Overlay;
   /** What the export dialog shows: the core's plan (FR-LAB-12). */
   exportPlan: ExportPlan | null;
+  /** The Export tab's preview of the frame on show: its file name, and where it goes. */
+  namePreview: NamePreview | null;
+  /**
+   * The file name field being typed in (v7's TemplateField): its text and
+   * caret, the token list's choice, and whether Esc closed the list.
+   */
+  templateEdit: { text: string; caret: number; hi: number; closed: boolean };
   palette: { open: boolean; q: string; hi: number };
   toastMsg: string | null;
 }
@@ -330,8 +339,23 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
 
   // overlays
   setOverlay(o: Overlay): void;
-  openExport(): void;
+  /** The export dialog for the whole roll, or the frame on show (`Ctrl+Shift+E`). */
+  openExport(scope?: 'roll' | 'frame'): Promise<void>;
   doExport(all: boolean): void;
+  /** The name the template gives the frame on show, and where it would go (the Export tab). */
+  refreshNamePreview(): Promise<void>;
+  /** The file name field gets focus: typing starts from the template as set. */
+  beginTemplateEdit(text: string, caret: number): void;
+  /** The file name field's text and caret, as typed: the template is set to it. */
+  editTemplate(text: string, caret: number): void;
+  /** The field's caret moved: the token list follows it. */
+  moveTemplateCaret(caret: number): void;
+  tokenMove(delta: number): void;
+  /** A token into the template at the caret: `name` (a chip), or the token list's choice. */
+  insertTemplateToken(name?: string): void;
+  closeTokenList(): void;
+  /** "Choose…": a folder to export into (FR-EXP-10), through the system's picker. */
+  chooseExportFolder(): Promise<void>;
   openPalette(): void;
   closePalette(): void;
   setPaletteQuery(q: string): void;
@@ -503,6 +527,8 @@ export const initialState = (): AppState => ({
   imp: initialImport(),
   overlay: null,
   exportPlan: null,
+  namePreview: null,
+  templateEdit: { text: '', caret: 0, hi: 0, closed: false },
   palette: { open: false, q: '', hi: 0 },
   toastMsg: null,
 });
@@ -1364,7 +1390,7 @@ export const useApp = create<Store>()((set, get) => {
         ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }),
       });
     },
-    async openExport() {
+    async openExport(scope = 'roll') {
       const s = get();
       if (s.screen === 'library') {
         const lib = libList();
@@ -1374,8 +1400,10 @@ export const useApp = create<Store>()((set, get) => {
       }
       const subject = exportSubject(get());
       if (!subject) return;
+      const frame = activeFrame(get());
+      const planScope = scope === 'frame' && onScan(get()) && frame ? { type: 'frame' as const, frame } : { type: 'roll' as const };
       // The core plans it (FR-LAB-12): an offline roll gets no dialog.
-      const reply = await send({ type: 'planExport', ...subject, scope: { type: 'roll' } }, { offline: OFFLINE.export });
+      const reply = await send({ type: 'planExport', ...subject, scope: planScope }, { offline: OFFLINE.export });
       if (reply?.type !== 'exportPlan') return;
       if (reply.plan.blocked?.type === 'offline') {
         get().toast(OFFLINE.export);
@@ -1396,6 +1424,44 @@ export const useApp = create<Store>()((set, get) => {
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
       if (reply?.type === 'exportStarted') get().toast(`Exporting ${offer.count} frames → ${plan.destination ?? ''}`);
+    },
+    async refreshNamePreview() {
+      const frame = activeFrame(get());
+      if (!frame) return;
+      const reply = await send({ type: 'namePreview', frame }, { noOpenScan: null, notFound: null });
+      if (reply?.type === 'namePreview') set({ namePreview: reply.preview });
+    },
+    beginTemplateEdit(text, caret) {
+      set({ templateEdit: { text, caret, hi: 0, closed: false } });
+    },
+    editTemplate(text, caret) {
+      set({ templateEdit: { text, caret, hi: 0, closed: false } });
+      void get().setPreference('exportTemplate', { type: 'set', value: text });
+    },
+    moveTemplateCaret(caret) {
+      set((s) => (s.templateEdit.caret === caret ? s : { templateEdit: { ...s.templateEdit, caret, hi: 0 } }));
+    },
+    tokenMove(delta) {
+      const e = get().templateEdit;
+      const n = completion(e.text, e.caret, data().catalog.tokens)?.matches.length ?? 0;
+      if (n) set({ templateEdit: { ...e, hi: (e.hi + delta + n) % n } });
+    },
+    insertTemplateToken(name) {
+      const e = get().templateEdit;
+      const chosen = name ?? completion(e.text, e.caret, data().catalog.tokens)?.matches[e.hi]?.name;
+      if (!chosen) return;
+      const r = insertToken(e.text, e.caret, chosen);
+      get().editTemplate(r.text, r.caret);
+    },
+    closeTokenList() {
+      set((s) => ({ templateEdit: { ...s.templateEdit, closed: true } }));
+    },
+    async chooseExportFolder() {
+      const folder = await backend().platform.chooseFolder();
+      if (!folder) return;
+      await get().setPreference('exportFolder', { type: 'set', value: folder });
+      await get().setPreference('exportDestination', { type: 'set', value: 'folder' });
+      void get().refreshNamePreview();
     },
     openPalette() {
       set({ palette: { open: true, q: '', hi: 0 }, overlay: null });

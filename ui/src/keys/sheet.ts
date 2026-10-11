@@ -96,6 +96,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['nav.up'], 'Back one level'),
         row(['nav.library'], 'Library'),
         row(['export.open'], 'Export'),
+        row(['export.frame'], 'Export this frame'),
         row(['import.open'], 'Import'),
         // The frame's history in Review and Edit, the library's elsewhere: the same keys.
         row(['frame.undo', 'frame.redo'], 'Undo / redo'),

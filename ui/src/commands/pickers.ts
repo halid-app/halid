@@ -1,7 +1,9 @@
 // Keyboard control of the stock picker and the date picker. Focus stays in
 // their text fields, so these run from the fields' key scopes.
 import { pickerStocks } from '../domain/stocks';
+import { completion } from '../domain/template';
 import { useApp } from '../store/app';
+import { useData } from '../store/data';
 import { blurActive } from '../store/dom';
 import { defineCommands } from './define';
 
@@ -11,7 +13,18 @@ const dateOpen = () => !!s().dp;
 /** The list's keys are its own while a custom stock is being entered. */
 const listing = () => !s().stock.custom;
 
+/** The file name field's token list is open (v7's TokenCompletion). */
+const tokenList = () => {
+  const e = s().templateEdit;
+  return !e.closed && !!completion(e.text, e.caret, useData.getState().catalog.tokens);
+};
+
 export const pickerCommands = defineCommands({
+  'template.nextToken': { title: 'Next token', enabled: tokenList, run: () => s().tokenMove(1) },
+  'template.previousToken': { title: 'Previous token', enabled: tokenList, run: () => s().tokenMove(-1) },
+  'template.insertToken': { title: 'Insert the token', enabled: tokenList, run: () => s().insertTemplateToken() },
+  'template.closeTokens': { title: 'Close the token list', enabled: tokenList, run: () => s().closeTokenList() },
+
   'stock.next': { title: 'Next stock', enabled: listing, run: () => s().stockMove(1, stocks().length) },
   'stock.previous': { title: 'Previous stock', enabled: listing, run: () => s().stockMove(-1, stocks().length) },
   'stock.pick': {

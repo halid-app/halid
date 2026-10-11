@@ -236,6 +236,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Ctrl', '['], 'Back one level'],
       [['Ctrl', 'L'], 'Library'],
       [['Ctrl', 'E'], 'Export'],
+      // v7 (M3): the frame on show.
+      [['Ctrl', '⇧', 'E'], 'Export this frame'],
       [['Ctrl', 'I'], 'Import'],
       // Redo (Ctrl ⇧Z, SPEC §7.4) is new since the handoff.
       [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo'],

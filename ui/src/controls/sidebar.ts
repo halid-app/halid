@@ -1,11 +1,13 @@
 // Edit's sidebar tabs as rows (SPEC §10.2, the v6 handoff): what each tab
 // holds, from the active frame, its variant and the view. Lab is drawn by
 // its own component (the steps); every other tab is rows.
-import type { Control, CornerOrigin, FrameView, Op, VariantView } from '../backend/contract.gen';
+import type { Control, CornerOrigin, FrameView, NamePreview, Op, TokenSpec, VariantView } from '../backend/contract.gen';
 import { baseText, levelsText } from '../domain/density';
 import type { DetailTab } from '../domain/types';
 import { keyLabel, keysText } from '../keys/describe';
+import type { Values } from '../store/data';
 import type { EditMode, ModeKind } from '../store/mode';
+import { exportRows } from './export';
 import { settingControl, viewToggle, type Overrides, type Specs } from './model';
 import { controlRow, diffText, changedIn, group, note, type Row } from './rows';
 
@@ -19,6 +21,11 @@ export interface SidebarInput {
   clipping: boolean;
   fineTune: boolean;
   mode: EditMode | null;
+  /** The user's settings (the Export tab's), and the template's tokens. */
+  preferences: Values;
+  tokens: TokenSpec[];
+  /** The Export tab's preview of the frame on show. */
+  namePreview: NamePreview | null;
 }
 
 /** What the rows do. */
@@ -31,6 +38,9 @@ export interface SidebarActions {
   detectAgain(): void;
   resetCrop(): void;
   openExport(): void;
+  exportFrame(): void;
+  setPreference(control: Control, op: Op): void;
+  chooseExportFolder(): void;
 }
 
 const allFrames = (n: number) => `APPLIES TO ALL ${n} FRAMES`;
@@ -197,14 +207,10 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
     }
 
     case 'Export':
-      return [
-        group('EXPORT'),
-        {
-          type: 'buttons',
-          key: 'export',
-          buttons: [{ id: 'export', label: 'Export…', keys: keyLabel('export.open'), run: act.openExport }],
-        },
-      ];
+      return exportRows(
+        { specs, values: input.preferences, tokens: input.tokens, preview: input.namePreview },
+        { set: act.setPreference, chooseFolder: act.chooseExportFolder, exportFrame: act.exportFrame, exportRoll: act.openExport },
+      );
   }
 }
 
