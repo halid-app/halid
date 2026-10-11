@@ -47,7 +47,7 @@ fn fixture() -> Fixture {
 fn export(c: &mut Criterion) {
     let fx = fixture();
     let geometry = Geometry::default();
-    let icc = fc_io::icc::icc_bytes(OutputSpace::Srgb).unwrap();
+    let icc = fc_io::icc::icc_bytes(OutputSpace::Srgb, fc_io::Channels::Rgb).unwrap();
 
     // Levels and base as the CLI would get them from the proxy analysis.
     let proxy = fc_raw::decode_file(&fx.raw, &DecodeOptions::proxy()).unwrap();
@@ -85,7 +85,7 @@ fn export(c: &mut Criterion) {
     g.bench_function("tiff_deflate", |b| {
         b.iter(|| {
             let mut buf = std::io::Cursor::new(Vec::new());
-            fc_io::image_io::encode_tiff16(&mut buf, w, h, &rgb, Some(&icc), TiffCompression::Deflate).unwrap();
+            fc_io::image_io::encode_tiff16(&mut buf, fc_io::Layout::rgb(w, h), &rgb, Some(&icc), TiffCompression::Deflate).unwrap();
             black_box(buf)
         })
     });
@@ -98,7 +98,7 @@ fn export(c: &mut Criterion) {
             let lut = settings.lut();
             let (w, h) = prepared.density.dims();
             let mut buf = std::io::Cursor::new(Vec::new());
-            fc_io::image_io::encode_tiff16_with(&mut buf, w as u32, h as u32, Some(&icc), TiffCompression::Deflate, |row0, strip| {
+            fc_io::image_io::encode_tiff16_with(&mut buf, fc_io::Layout::rgb(w as u32, h as u32), Some(&icc), TiffCompression::Deflate, |row0, strip| {
                 render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
             })
             .unwrap();

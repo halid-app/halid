@@ -42,7 +42,7 @@ pub use color::OutputSpace;
 pub use density::{BwSource, DensityImage};
 pub use flatfield::{FlatField, FlatFieldParams, FlatWarning, SourceInfo};
 pub use geometry::Geometry;
-pub use image::{GrayImage, Image, Mask, PixelRect, RgbImage};
+pub use image::{Channels, GrayImage, Image, Mask, PixelRect, RgbImage};
 pub use lab::{LabConfig, LabControl, LabCorrection, StepConvention};
 pub use levels::{ClipFractions, FrameStats, Levels};
 pub use lut::Lut;
