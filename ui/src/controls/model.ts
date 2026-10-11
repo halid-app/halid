@@ -61,6 +61,17 @@ export function settingControl(
   };
 }
 
+/**
+ * Whether a setting applies, as the registry declares it: while another of
+ * its scope has one of the values it names (a TIFF's compression, the B&W
+ * source on B&W). One that doesn't is left out of its panel.
+ */
+export function applies(spec: ControlSpec, values: Partial<Record<Control, ControlValue>>, specs: Specs): boolean {
+  const when = spec.applies;
+  if (!when) return true;
+  return when.is.includes(String(values[when.control] ?? specs[when.control]?.kind.default));
+}
+
 /** The value an op gives a toggle: set, flipped, or back off. */
 export function toggled(on: boolean, op: Op): boolean {
   switch (op.type) {

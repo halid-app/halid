@@ -30,6 +30,12 @@ export type AnalyseFrame = { frame: FrameId, file: string, geometry: Geometry,
  */
 skipped: boolean, };
 
+/**
+ * When a control applies: while another of its scope has one of these
+ * values. Shown only then; its value is kept meanwhile.
+ */
+export type Applies = { control: Control, is: Array<string>, };
+
 export type BaseMode = "auto" | "manual";
 
 export type BaseSettings = { mode: BaseMode, 
@@ -87,21 +93,25 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
 
 /**
  * A control's values.
  */
-export type ControlKind = { "type": "range", min: number, max: number, step: number, coarse: number, default: number, unit: Unit, } | { "type": "choice", choices: Array<string>, default: string, } | { "type": "toggle", default: boolean, };
+export type ControlKind = { "type": "range", min: number, max: number, step: number, coarse: number, default: number, unit: Unit, } | { "type": "choice", choices: Array<string>, default: string, } | { "type": "toggle", default: boolean, } | { "type": "text", default: string, maxLength: number, };
 
 /**
  * A control as the UI builds it (the catalog carries them all).
  */
-export type ControlSpec = { control: Control, scope: Scope, group: PasteGroup | null, kind: ControlKind, };
+export type ControlSpec = { control: Control, scope: Scope, group: PasteGroup | null, kind: ControlKind, 
+/**
+ * None: it always applies.
+ */
+applies: Applies | null, };
 
 /**
- * A setting's value: a number, a choice (named as in the contract) or a
- * toggle.
+ * A setting's value: a toggle, a number, or text: a choice (named as in
+ * the contract) or a text setting's own. Its control's kind says which.
  */
 export type ControlValue = boolean | number | string;
 
@@ -154,6 +164,11 @@ export type CropHold = { "type": "centre" } | { "type": "size" } | { "type": "si
  */
 export type CropSide = "left" | "right" | "top" | "bottom";
 
+/**
+ * Where the files go (FR-EXP-10).
+ */
+export type Destination = "beside" | "folder";
+
 export type Direction = "increase" | "decrease";
 
 /**
@@ -179,6 +194,43 @@ export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array
  * library doesn't have it (FR-LIB-12).
  */
 export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
+
+/**
+ * The file format (FR-EXP-01).
+ */
+export type ExportFormat = "tiff16" | "jpeg";
+
+/**
+ * The export settings. A field `preferences.json` leaves out keeps its
+ * default.
+ */
+export type ExportSettings = { format: ExportFormat, 
+/**
+ * A TIFF's.
+ */
+compression: TiffCompression, 
+/**
+ * A JPEG's, from 1 to 100.
+ */
+quality: number, space: OutputSpace, size: ExportSize, 
+/**
+ * In pixels, with [`ExportSize::LongEdge`].
+ */
+longEdge: number, destination: Destination, 
+/**
+ * With [`Destination::Folder`]; none until one is chosen.
+ */
+folder: string | null, 
+/**
+ * The file name template. It keeps what is typed; its errors are
+ * reported where it's used.
+ */
+template: string, ifExists: IfExists, };
+
+/**
+ * The output size (FR-EXP-06).
+ */
+export type ExportSize = "full" | "longEdge";
 
 /**
  * The facts the shell reports: results of file I/O and background work.
@@ -466,6 +518,12 @@ export type GpuReport = { "type": "unavailable", reason: string, } | { "type": "
  */
 export type GpuStatus = { "type": "untested" } | { "type": "unavailable", reason: string, } | { "type": "tested", renderer: string, ms: number, mean: number, max: number, passed: boolean, } | { "type": "lost" };
 
+/**
+ * What happens to a file that's already there (FR-EXP-04): never
+ * overwritten silently.
+ */
+export type IfExists = "keepBoth" | "skip" | "replace";
+
 export type ImportTarget = { "type": "newRoll", meta: RollMeta, } | { "type": "existingRoll", roll: RollId, };
 
 /**
@@ -585,6 +643,11 @@ export type Outcome = { "status": "ok", "value": Reply } | { "status": "error", 
 export type Output = { response: Response, batch: Batch, effects: Array<Effect>, };
 
 /**
+ * Export colour spaces (FR-EXP-02).
+ */
+export type OutputSpace = "srgb" | "adobergb" | "prophoto";
+
+/**
  * What pasting copies, in groups (FR-ROLL-02). The crop and the corners
  * are never pasted.
  */
@@ -609,7 +672,11 @@ lab: LabConfig,
  * How keys and readouts express steps: Shift's multiplier and the
  * sign conventions (FR-LAB-04, -05).
  */
-steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, };
+steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, 
+/**
+ * The export settings (§6.9).
+ */
+export: ExportSettings, };
 
 /**
  * `preferences.json`.
@@ -1011,9 +1078,14 @@ export type Surface = "rebate" | "image" | "hole" | "holder";
 export type Thing = "roll" | "scan" | "variant" | "frame" | "setup";
 
 /**
+ * A TIFF's compression (FR-EXP-01).
+ */
+export type TiffCompression = "deflate" | "none";
+
+/**
  * How a range's numbers read.
  */
-export type Unit = "density" | "percent" | "degrees" | "times";
+export type Unit = "density" | "percent" | "degrees" | "times" | "pixels" | "number";
 
 export type Variant = { variant: VariantMeta, base: BaseSettings, levels: LevelsSettings, strip: StripState, 
 /**

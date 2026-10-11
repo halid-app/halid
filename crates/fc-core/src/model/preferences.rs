@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::lab::{LabConfig, StepConvention};
 
+use super::ExportSettings;
+
 /// The built-in key presets (FR-KEY-02, §7.2, §7.3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -39,7 +41,7 @@ pub enum BeforeShows {
     Uncorrected,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
@@ -51,6 +53,8 @@ pub struct Preferences {
     pub keys: KeyPreset,
     pub preview: PreviewRendering,
     pub before: BeforeShows,
+    /// The export settings (§6.9).
+    pub export: ExportSettings,
 }
 
 /// `preferences.json`.
