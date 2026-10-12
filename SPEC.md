@@ -1265,7 +1265,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 - `criterion` benchmarks for tile render (NFR-PERF-01), detail render, import and export. CI runs them on pushes to main, which become the baseline, and on pull requests that change them, and reports each against main's last run. It doesn't fail on a regression: on a shared runner, running the same code twice moved one benchmark by 15% (`docs/performance.md`). A gate waits for a dedicated runner, or for a regression confirmed by a second run.
 - CI matrix: macOS (arm64 and x64), Windows x64, Ubuntu LTS. It runs unit, synthetic and golden tests. The real-app end-to-end tests run on Ubuntu, under Xvfb, for every pull request, and on all three platforms for pushes to main.
-- Release builds (`.github/workflows/release.yml`, by hand and on `v*` tags): the macOS universal .app and .dmg, the Windows NSIS installer and the Linux AppImage and .deb. Each is checked (both slices and `minos` 13.0 on macOS, the licence files, WebKitGTK 4.1 in the .deb's dependencies), and its app is started on a scratch library (`ui/scripts/smoke.mjs`). The bundles and their SHA-256 sums go to a draft GitHub Release.
+- Release builds (`.github/workflows/release.yml`, by hand and on `v*` tags): the macOS universal .app and .dmg, the Windows NSIS installer and the Linux AppImage and .deb. Each is checked (both slices and `minos` 13.0 on macOS, and an ad hoc signature as the app until #118 signs it, so macOS remembers the folders it was allowed; the licence files; WebKitGTK 4.1 in the .deb's dependencies), and its app is started on a scratch library (`ui/scripts/smoke.mjs`). The bundles and their SHA-256 sums go to a draft GitHub Release.
 
 ## 13. Milestones
 
