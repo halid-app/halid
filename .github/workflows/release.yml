@@ -98,6 +98,9 @@ jobs:
             test "$minos" = "13.0"
           done
           for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md; do test -s "$app/Contents/Resources/$f"; done
+          # Ad hoc until #118: signed as the app, so macOS remembers what it was allowed (Documents, …).
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -q '^Identifier=io.github.draxnoid.film-converter$'
           node ui/scripts/smoke.mjs "$exe"
       - name: Check the Windows installer
         if: runner.os == 'Windows'
