@@ -77,7 +77,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     assert!(app_frame.geometry.corners.is_some());
     let look = VariantLook { film_type: app.meta.film_type, bw_source: app.meta.bw_source, base: app.base, levels: app.levels };
     // The synthetic roll is 35mm, without a setup.
-    let optics = ScanOptics { k1: 0.0, aspect: Format::Mm35.aspect() };
+    let optics = ScanOptics { aspect: Format::Mm35.aspect(), ..Default::default() };
     let app_settings = look.conversion_settings(&app_frame, None, LabConfig::default(), optics).unwrap();
     let cli_settings = report.variant.conversion_settings(&frame, None, LabConfig::default(), optics).unwrap();
     let (proxy, meta) = analysis::decode(&roll.files[0], None).unwrap();

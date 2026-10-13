@@ -12,7 +12,7 @@ mod setups;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use fc_core::geometry::{CornerOrigin, Corners, ScanOptics};
+use fc_core::geometry::{CornerOrigin, Corners};
 use fc_core::model::{
     BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
@@ -1224,15 +1224,13 @@ impl Core {
         tx.render(scan, variant, ids);
     }
 
-    /// What a scan renders from: its folder, and the flat-field and k1 of
-    /// its own copy of its setup, and its roll's format.
-    /// What a scan renders from. A flat-field file that is missing is left
-    /// out until it is found again.
+    /// What a scan renders from: its folder, the flat-field of its own copy
+    /// of its setup, and its optics. A flat-field file that is missing is
+    /// left out until it is found again.
     fn source(&self, scan: &ScanId) -> Option<Source> {
         let docs = self.docs.get(scan)?;
-        let setup = docs.file.scan.setup.as_ref();
-        let flat = setup.and_then(|s| s.flat_field.clone()).map(PathBuf::from).filter(|f| !self.flat_missing(f));
-        let optics = ScanOptics { k1: setup.map_or(0.0, |s| s.k1), aspect: docs.file.roll.format.aspect() };
+        let flat = docs.file.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from).filter(|f| !self.flat_missing(f));
+        let optics = docs.file.scan.optics(docs.file.roll.format);
         Some(Source { folder: self.folder(scan)?, flat, optics })
     }
 

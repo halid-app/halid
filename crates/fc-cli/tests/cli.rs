@@ -347,6 +347,11 @@ fn crop_rotate_and_print_overrides() {
     let (s1, s2) = base("straight", &["--crop", "100,50,500,350", "--straighten", "f001:3"]);
     assert!(s1.layout.width < 400 && s1.layout.height < 266 && (s1.layout.width as f64 / s1.layout.height as f64 - 1.5).abs() < 0.02, "{}×{}", s1.layout.width, s1.layout.height);
     assert_eq!((s2.layout.width, s2.layout.height), (400, 266), "only f001 is straightened");
+    // Mirrored captures come out flipped back, pixel for pixel (FR-GEO-03).
+    let (m1, _) = base("mirrored", &["--crop", "100,50,500,350", "--mirrored"]);
+    assert_eq!(m1.layout, a1.layout);
+    let flipped: Vec<u16> = a1.samples.chunks(a1.layout.width as usize * 3).flat_map(|row| row.chunks(3).rev().flatten().copied()).collect();
+    assert!(m1.samples == flipped, "f001 mirrored left to right");
     let (lens, _) = base("lens", &["--k1", "-0.04", "--perspective", "off"]);
     assert!(lens.layout.width > 0);
     let (plain, _) = base("plain", &[]);

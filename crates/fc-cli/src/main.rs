@@ -178,6 +178,11 @@ enum Command {
         /// (FR-LENS-05).
         #[arg(long, allow_hyphen_values = true)]
         k1: Option<f32>,
+        /// The captures are mirror images of the film (loaded emulsion side
+        /// to the camera): flip every frame back, as a scan setup that says
+        /// so does (FR-GEO-03).
+        #[arg(long)]
+        mirrored: bool,
         /// Print-curve slope γ (default 4), for tuning.
         #[arg(long)]
         print_gamma: Option<f32>,
@@ -335,6 +340,7 @@ fn run() -> Result<bool> {
             straighten,
             perspective,
             k1,
+            mirrored,
             print_gamma,
             print_n0,
             print_range,
@@ -411,6 +417,7 @@ fn run() -> Result<bool> {
                 PerspectiveArg::Off => Perspective::Off,
             });
             opts.k1 = k1;
+            opts.mirrored = mirrored;
             if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {
                 let d = fc_core::PrintCurve::default();
                 opts.print = Some(fc_core::PrintCurve {

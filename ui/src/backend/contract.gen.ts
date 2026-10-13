@@ -505,7 +505,12 @@ picture: [[number, number], [number, number], [number, number], [number, number]
 /**
  * The output's size in full-resolution pixels.
  */
-outputSize: [number, number], };
+outputSize: [number, number], 
+/**
+ * How the frame view is turned and flipped: the frame's quarter turns,
+ * and its flip on top of its scan's mirror.
+ */
+turn: ViewTurn, };
 
 /**
  * How a frame's export ended, as the shell reports it.
@@ -587,7 +592,8 @@ crop: Crop | null,
 rotate90: number, 
 /**
  * Horizontal flip (FR-GEO-03), applied after `rotate90`: it mirrors
- * the output left to right as it is shown, portrait or landscape.
+ * the output left to right as it is shown, portrait or landscape. On a
+ * mirrored scan ([`ScanOptics::mirrored`]) it undoes the scan's flip.
  */
 flip: boolean, };
 
@@ -998,8 +1004,8 @@ scanDate: IsoDate | null,
 scanSetupId: string | null, 
 /**
  * A copy of that setup as it was when the scan was made or last given
- * a setup (FR-LENS-02, schema v3): its flat-field, lens and k1 are the
- * ones the scan renders with. Editing the library's setup never changes
+ * a setup (FR-LENS-02, schema v3): its flat-field, lens, k1 and mirror
+ * are the ones the scan renders with. Editing the library's setup never changes
  * it, and the folder still describes itself in another library
  * (FR-LIB-12).
  */
@@ -1068,7 +1074,14 @@ k1: number,
  * The format's frame, width over height as it lies in the strip
  * (FR-LIB-04). `None` for other formats: the frame's own.
  */
-aspect: number | null, };
+aspect: number | null, 
+/**
+ * The captures are mirror images of the film, from the scan's copy of
+ * its setup: every frame's output is flipped back (FR-GEO-03). Left out
+ * when off, so the looks of scans that aren't keep their digests
+ * (§9.4).
+ */
+mirrored?: boolean, };
 
 /**
  * A reusable scanning setup, stored in the app config directory; scans
@@ -1082,7 +1095,12 @@ flatField: string | null, lens: string | null, magnification: number | null,
 /**
  * The lens's radial distortion (FR-LENS-05). 0 is none.
  */
-k1: number, };
+k1: number, 
+/**
+ * Its captures are mirror images of the film: film loaded emulsion side
+ * to the camera. Every frame is flipped back (FR-GEO-03).
+ */
+mirrored: boolean, };
 
 /**
  * The open scan, whole.
@@ -1125,7 +1143,7 @@ export type SetupDraft = { name: string, flat: string | null, };
  * A scan setup's fields to change; those left out stay. An empty lens, or
  * a magnification of 0, is none.
  */
-export type SetupPatch = { name?: string, lens?: string, magnification?: number, k1?: number, };
+export type SetupPatch = { name?: string, lens?: string, magnification?: number, k1?: number, mirrored?: boolean, };
 
 /**
  * A setup in the library, with how it has been used.
@@ -1150,7 +1168,12 @@ flatField: string | null, lens: string | null, magnification: number | null,
 /**
  * The lens's radial distortion (FR-LENS-05). 0 is none.
  */
-k1: number, };
+k1: number, 
+/**
+ * Its captures are mirror images of the film: film loaded emulsion side
+ * to the camera. Every frame is flipped back (FR-GEO-03).
+ */
+mirrored: boolean, };
 
 /**
  * `setups.json` in the app config directory (FR-LENS-02).
@@ -1179,7 +1202,7 @@ export type Source = { folder: string,
  */
 flat: string | null, 
 /**
- * The scan setup's k1 and the roll's format, for stage 3.
+ * The scan setup's k1 and mirror, and the roll's format, for stage 3.
  */
 optics: ScanOptics, };
 
