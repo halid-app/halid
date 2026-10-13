@@ -91,10 +91,18 @@ function RollScope({ plan }: { plan: ExportPlan }) {
           ))}
         </div>
       ) : (
-        exportable > 0 && <div className="text-body text-fg-soft">All {plan.accepted.length} frames are accepted.</div>
+        exportable > 0 && (
+          <div className="text-body text-fg-soft">
+            {plan.skipped.length
+              ? `The ${plan.accepted.length} frames that aren't skipped are all accepted.`
+              : `All ${plan.accepted.length} frames are accepted.`}
+          </div>
+        )
       )}
       <div className="font-mono text-small text-fg-muted">
-        {plan.skipped.length ? `Skipped, never exported: ${frameRanges(plan.skipped)}` : 'No skipped frames'}
+        {plan.skipped.length
+          ? `Skipped: ${frameRanges(plan.skipped)} · only “Export all” includes them`
+          : 'No skipped frames'}
       </div>
     </>
   );
