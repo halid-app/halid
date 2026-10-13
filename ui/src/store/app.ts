@@ -37,7 +37,6 @@ import type {
 } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
 import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
-import { NOTES } from '../domain/exportPlan';
 import { completion, insertToken } from '../domain/template';
 import type { NamedFormat } from '../domain/formats';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
@@ -1523,10 +1522,8 @@ export const useApp = create<Store>()((set, get) => {
       // Blocked, ↵ and A do what its button says (v7's ExportBlocked).
       if (plan.blocked) return s.exportBlockAction();
       const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
-      if (!offer) {
-        if (!all) s.toast(NOTES.everySkipped);
-        return;
-      }
+      // A scan without frames offers nothing.
+      if (!offer) return;
       set({ overlay: null });
       const busy = exporting(data().exports);
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
