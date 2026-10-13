@@ -125,6 +125,11 @@ export type Copied = { frame: FrameId,
  */
 index: number, edit: FrameEdit, 
 /**
+ * Its settings as its controls read them: straighten and rotate as its
+ * scan showed them (FR-GEO-03, -04).
+ */
+controls: { [key in Control]?: ControlValue }, 
+/**
  * Its Lab steps as the user reads them (FR-LAB-05).
  */
 steps: LabCorrection, 
@@ -558,7 +563,7 @@ density: string,
 controls: { [key in Control]?: ControlValue }, };
 
 /**
- * Per-frame geometry, as stored in a variant file (§9.6, schema v3).
+ * Per-frame geometry, as stored in a variant file (§9.6, schema v4).
  */
 export type Geometry = { 
 /**
@@ -571,11 +576,11 @@ corners: Corners | null,
  */
 perspective: Perspective, 
 /**
- * Degrees, clockwise positive, ±10 (FR-GEO-04). Schema v2 called it
- * `fineRotate`.
- *
- * SPEC: the sign convention is not specified; clockwise-positive matches
- * `rotate90`.
+ * Degrees, clockwise positive, ±10 (FR-GEO-04), in the frame's own
+ * orientation: before the flip, so a flip mirrors the frame and never
+ * tilts it. On a flipped output it shows the other way
+ * ([`Self::shown_straighten`]). Schema v2 called it `fineRotate`, and
+ * v3 kept it as shown.
  */
 straighten: number, 
 /**
@@ -584,10 +589,9 @@ straighten: number,
  */
 crop: Crop | null, 
 /**
- * Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
- *
- * SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
- * of 90° clockwise turns (`]` adds one, `[` subtracts one).
+ * Quarter turns clockwise (FR-GEO-03), before the flip, like
+ * `straighten`: on a flipped output they show the other way
+ * ([`Self::shown_turns`]). Any integer; taken mod 4.
  */
 rotate90: number, 
 /**

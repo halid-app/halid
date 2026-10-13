@@ -157,8 +157,9 @@ pub struct Core {
     detections: HashMap<(ScanId, FrameId), Option<Corners>>,
     /// The settings copied to paste (FR-ROLL-01), and the groups the last
     /// paste chose.
-    /// The frame "Copy" kept, its number, and its settings then (FR-ROLL-01).
-    clipboard: Option<(FrameId, u32, FrameEdit)>,
+    /// The frame "Copy" kept, its number, and its settings then, with how
+    /// its controls read them (FR-ROLL-01).
+    clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
     /// The GPU, as the UI reported it (FR-VIEW-05).
@@ -487,11 +488,13 @@ impl Core {
                 Ok(Reply::Crop { crop: resolved.fit_view_crop(crop, hold, drawn_in.unwrap_or(turn)), turn })
             }
             Command::CopySettings { frame } => {
-                let (_, variant, docs) = self.open_docs()?;
+                let (scan, variant, docs) = self.open_docs()?;
                 let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).map_or(0, |f| f.index);
-                self.clipboard = Some((frame, index, edit));
+                let (scan, variant) = (scan.clone(), variant.clone());
+                let read = self.frame_rules(&scan, &variant, &frame).map(|rules| controls::frame_values(&edit, &rules)).unwrap_or_default();
+                self.clipboard = Some((frame, index, edit, read));
                 tx.events.extend(self.clipboard_event());
                 Ok(Reply::Done)
             }
@@ -536,12 +539,13 @@ impl Core {
 
     /// What "Copy" kept, as the UI shows it.
     fn clipboard_event(&self) -> Option<Event> {
-        let (frame, index, edit) = self.clipboard.as_ref()?;
+        let (frame, index, edit, read) = self.clipboard.as_ref()?;
         Some(Event::Clipboard {
             copied: Box::new(Copied {
                 frame: frame.clone(),
                 index: *index,
                 edit: edit.clone(),
+                controls: read.clone(),
                 steps: self.prefs.steps.read(edit.lab),
                 groups: self.paste_groups.clone(),
             }),
@@ -947,7 +951,7 @@ impl Core {
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
             rendered_levels: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).and_then(|s| s.levels),
             capture: self.captures.get(&(scan.clone(), frame.clone())).copied(),
-            optics: self.source(&scan).map(|s| s.optics).unwrap_or_default(),
+            optics: docs.file.scan.optics(docs.file.roll.format),
         };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
         let source = (frame.clone(), frames[at].clone());
@@ -1011,7 +1015,7 @@ impl Core {
     /// The copied settings pasted onto frames of the open variant
     /// (FR-ROLL-02), in the groups given or the last ones.
     fn paste(&mut self, frames: &[FrameId], groups: Option<Vec<PasteGroup>>, tx: &mut Tx) -> Result<Reply> {
-        let (_, _, from) = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
+        let (_, _, from, _) = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
         let (scan, variant, docs) = self.open_docs()?;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
@@ -1155,7 +1159,7 @@ impl Core {
         let edit = v.frame(frame)?.clone();
         let density = self.source(scan).map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics)).unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
-        let controls = controls::frame_values(&edit);
+        let controls = controls::frame_values(&edit, &self.frame_rules(scan, variant, frame)?);
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -1169,6 +1173,18 @@ impl Core {
             layout: self.layout(scan, frame, &edit_geometry),
             density,
             controls,
+        })
+    }
+
+    /// What a frame's settings read and change by: its film, the levels of
+    /// its last render, and its scan's mirror.
+    fn frame_rules(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<controls::Context> {
+        let docs = self.docs.get(scan)?;
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        Some(controls::Context {
+            film: v.meta.film_type,
+            rendered_levels: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).and_then(|s| s.levels),
+            mirrored: docs.file.scan.optics(docs.file.roll.format).mirrored,
         })
     }
 

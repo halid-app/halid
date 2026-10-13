@@ -115,7 +115,7 @@ mod tests {
     }"#;
 
     const SCAN_EXAMPLE: &str = r#"{
-      "schemaVersion": 3,
+      "schemaVersion": 4,
       "scan": {
         "id": "s-a41b77",
         "scanDate": "2026-09-02",
@@ -126,7 +126,8 @@ mod tests {
           "flatField": "/Volumes/Film/flats/flat-2026-09.NEF",
           "lens": "100mm f/2.8 Macro",
           "magnification": 1.0,
-          "k1": 0.0
+          "k1": 0.0,
+          "mirrored": false
         },
         "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
       },
@@ -140,7 +141,7 @@ mod tests {
     }"#;
 
     const VARIANT_EXAMPLE: &str = r#"{
-      "schemaVersion": 3,
+      "schemaVersion": 4,
       "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
       "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
       "levels": {
@@ -192,7 +193,7 @@ mod tests {
     #[test]
     fn scan_example() {
         let (file, _): (ScanFile, _) = round_trips(SCAN_EXAMPLE);
-        assert_eq!(file.schema_version, 3);
+        assert_eq!(file.schema_version, 4);
         assert_eq!(file.scan.frames[0].id, FrameId::for_index(12));
         let setup = file.scan.setup.as_ref().unwrap();
         assert_eq!((setup.id.as_str(), setup.magnification, setup.k1), ("macro100-1to1-panel", Some(1.0), 0.0));
@@ -217,7 +218,7 @@ mod tests {
         assert!(f.fine_tune.is_zero() && f.fine_tune.linked);
         // Key names on disk match the spec.
         for key in [
-            "\"schemaVersion\": 3",
+            "\"schemaVersion\": 4",
             "\"variant\": {",
             "\"filmType\"",
             "\"bwSource\"",

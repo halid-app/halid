@@ -124,6 +124,12 @@ describe('crop mode', () => {
     await s().applySetup();
     await settle();
     expect(layout().turn).toEqual({ rotate90: 0, flip: true });
+    // `]` turns it a quarter clockwise as shown, `[` back.
+    await press('BracketRight');
+    expect(frame().controls.rotate).toBe('90');
+    expect(frame().edit.geometry.rotate90).toBe(3); // before the flip: three turns, then mirrored
+    await press('BracketLeft');
+    expect(frame().controls.rotate).toBe('0');
     await press('KeyC');
     expect(cropMode().turn).toEqual({ rotate90: 0, flip: true });
     // Off the centre, then the frame's flip: the box flips with the view, and comes back.

@@ -1371,6 +1371,15 @@ fn a_mirrored_setup_renders_the_open_scan_again_and_its_view_shows_the_flip() {
     assert_eq!(renders(&out).len(), 2);
     let frames = out.batch.events.iter().find_map(|e| if let Event::FramesChanged { frames } = e { Some(frames) } else { None }).expect("the frames, again");
     assert_eq!(frames[0].layout.as_ref().map(|l| l.turn.flip), Some(true), "the view shows the frame flipped back");
+    // `]` and `.` turn it clockwise as shown, and Copy reads it as shown.
+    ok(act(&mut core, 1, control(Control::Rotate, nudge(true))));
+    let out = ok(act(&mut core, 1, control(Control::Straighten, nudge(true))));
+    let view = &changed_frames(&out)[0];
+    assert_eq!((view.edit.geometry.rotate90, view.edit.geometry.straighten), (3, -0.1), "kept before the flip");
+    assert_eq!((&view.controls[&Control::Rotate], &view.controls[&Control::Straighten]), (&ControlValue::Text("90".into()), &ControlValue::Number(0.1)));
+    let out = ok(command(&mut core, Command::CopySettings { frame: FrameId::for_index(1) }));
+    let copied = out.batch.events.iter().find_map(|e| if let Event::Clipboard { copied } = e { Some(copied.controls.clone()) } else { None }).unwrap();
+    assert_eq!(copied[&Control::Rotate], ControlValue::Text("90".into()));
 }
 
 #[test]

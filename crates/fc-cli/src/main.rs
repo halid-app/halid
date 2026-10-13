@@ -163,11 +163,12 @@ enum Command {
         /// pixels), for frames that have no corners in the variant yet.
         #[arg(long, value_name = "X0,Y0,X1,Y1")]
         crop: Option<String>,
-        /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
+        /// Rotate a frame by quarter turns clockwise as it shows, flipped or
+        /// not, e.g. `f006:-1`.
         #[arg(long, value_name = "FRAME:TURNS")]
         rotate: Vec<String>,
-        /// Straighten a frame by degrees, clockwise positive, e.g. `f003:-0.8`
-        /// (FR-GEO-04, ±10).
+        /// Straighten a frame by degrees, clockwise positive as it shows,
+        /// e.g. `f003:-0.8` (FR-GEO-04, ±10).
         #[arg(long, value_name = "FRAME:DEGREES")]
         straighten: Vec<String>,
         /// Rectify every frame from its corners (`auto`, the default) or only
