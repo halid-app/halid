@@ -1336,25 +1336,41 @@ fn editing_or_deleting_a_setup_leaves_every_scan_as_it_was() {
 }
 
 #[test]
-fn change_setup_renders_every_variant_with_the_new_flat_and_k1() {
+fn change_setup_renders_every_variant_with_the_new_flat_k1_and_mirror() {
     let mut core = opened(1);
     let scan = led_scan(&mut core);
     ok(command(&mut core, Command::CreateVariant { scan: scan.clone(), from: VariantSource::Duplicate { variant: VariantId::first() }, name: None }));
     let b = new_setup(&mut core, "Old light box");
-    ok(command(&mut core, Command::UpdateSetup { setup: b.id.clone(), patch: SetupPatch { k1: Some(0.011), ..Default::default() } }));
+    ok(command(&mut core, Command::UpdateSetup { setup: b.id.clone(), patch: SetupPatch { k1: Some(0.011), mirrored: Some(true), ..Default::default() } }));
     ok(command(&mut core, Command::SetSetupFlat { setup: b.id.clone(), flat: Some("/flats/old.NEF".into()) }));
     let out = ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: b.id.clone() }));
     let s = sources(&out, &scan);
     assert_eq!(s.len(), 2, "both variants");
-    assert!(s.iter().all(|s| s.flat.as_deref() == Some(std::path::Path::new("/flats/old.NEF")) && s.optics.k1 == 0.011));
+    assert!(s.iter().all(|s| s.flat.as_deref() == Some(std::path::Path::new("/flats/old.NEF")) && s.optics.k1 == 0.011 && s.optics.mirrored));
     let copy = written(&core, &out).into_iter().find_map(|d| if let Doc::Scan { file, .. } = d { file.scan.setup.clone() } else { None }).unwrap();
-    assert_eq!((copy.id.as_str(), copy.k1), (b.id.as_str(), 0.011), "the scan's own copy");
+    assert_eq!((copy.id.as_str(), copy.k1, copy.mirrored), (b.id.as_str(), 0.011, true), "the scan's own copy");
     let views = setup_views(&mut core);
     assert_eq!(views[0].setup.id, b.id, "now the last used");
     assert_eq!((views[0].scans, views[1].scans), (1, 0), "the scan counts as Old light box's now");
     // The same setup again changes nothing.
     let out = ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: b.id }));
     assert!(sources(&out, &scan).is_empty());
+}
+
+#[test]
+fn a_mirrored_setup_renders_the_open_scan_again_and_its_view_shows_the_flip() {
+    let mut core = opened(2);
+    // The first render tells the capture's size: the frame has a layout.
+    let rev = changed_frames(&ok(act(&mut core, 1, Action::Accept)))[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
+    let mirror = new_setup(&mut core, "Base side");
+    ok(command(&mut core, Command::UpdateSetup { setup: mirror.id.clone(), patch: SetupPatch { mirrored: Some(true), ..Default::default() } }));
+    let out = ok(command(&mut core, Command::SetScanSetup { scan: SCAN.into(), setup: mirror.id }));
+    // A mirror leaves the base and levels as they were, so the analysis
+    // won't render the frames again: they render now.
+    assert_eq!(renders(&out).len(), 2);
+    let frames = out.batch.events.iter().find_map(|e| if let Event::FramesChanged { frames } = e { Some(frames) } else { None }).expect("the frames, again");
+    assert_eq!(frames[0].layout.as_ref().map(|l| l.turn.flip), Some(true), "the view shows the frame flipped back");
 }
 
 #[test]

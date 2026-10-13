@@ -1,6 +1,6 @@
 // The scan-setup library by keyboard and its buttons (FR-LENS-02, -03), on
 // the rendered app and the mock backend (the real core, as WebAssembly).
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { runCommand } from '../../commands';
@@ -75,6 +75,12 @@ describe('the scan-setup library', () => {
     expect(setup('Copy stand · LED').magnification).toBeCloseTo(0.9);
     expect(copyOf('pt-2').k1).toBeCloseTo(0.004);
     expect(copyOf('pt-2').magnification).toBe(1);
+    // Mirrored (FR-GEO-03): shown on its row, and its scans keep theirs too.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mirrored' })).getByRole('button', { name: 'Yes' }));
+    await settle();
+    expect(setup('Copy stand · LED').mirrored).toBe(true);
+    expect(document.getElementById('setup-led')?.textContent).toContain('k1 +0.010 · mirrored');
+    expect(copyOf('pt-2').mirrored).toBe(false);
   });
 
   it('a new flat-field is checked against the scans: one with problems, then a good one', async () => {
@@ -128,6 +134,9 @@ describe('a scan’s setup on the roll page', () => {
     await press('Enter');
     expect(copyOf('pt-2').id).toBe('old');
     expect(copyOf('pt-2').k1).toBeCloseTo(0.011);
+    expect(copyOf('pt-2').mirrored).toBe(true);
+    const cards = [...document.querySelectorAll('[data-component="ScanCard"]')];
+    expect(cards.map((c) => c.textContent?.includes('0.8× · mirrored'))).toEqual([true, true]);
     expect(s().toastMsg).toBe('Scan 2 now uses “Old light box” — rendering 36 frames × 2 variants');
     expect(d().setups[0].id).toBe('old');
   });

@@ -57,8 +57,17 @@ export const SETUPS: ScanSetup[] = [
     lens: 'Nikkor 60mm f/2.8 Micro',
     magnification: 1,
     k1: 0.004,
+    mirrored: false,
   },
-  { id: 'valoi', name: 'Copy stand · Valoi', flatField: null, lens: 'Sigma 70mm f/2.8 Macro', magnification: 0.9, k1: -0.002 },
+  {
+    id: 'valoi',
+    name: 'Copy stand · Valoi',
+    flatField: null,
+    lens: 'Sigma 70mm f/2.8 Macro',
+    magnification: 0.9,
+    k1: -0.002,
+    mirrored: false,
+  },
   {
     id: 'old',
     name: 'Old light box',
@@ -66,6 +75,8 @@ export const SETUPS: ScanSetup[] = [
     lens: 'Nikkor 55mm f/3.5 Micro',
     magnification: 0.8,
     k1: 0.011,
+    // Film loaded emulsion side to the camera: its scans are flipped back.
+    mirrored: true,
   },
 ];
 

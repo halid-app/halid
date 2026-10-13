@@ -140,7 +140,7 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
         }
 
         // The summary the core would keep, and the thumbnails its looks name.
-        let optics = ScanOptics { k1: 0.0, aspect: format.aspect() };
+        let optics = ScanOptics { aspect: format.aspect(), ..Default::default() };
         let summary = ScanSummary::of(&scan, std::slice::from_ref(&variant), &lab, None, &optics);
         for (k, (frame, look)) in scan.frames.iter().zip(&summary.variants[0].looks).enumerate() {
             let path = cache.thumb_path(id.as_str(), frame.id.as_str(), look).expect("plain names");

@@ -12,6 +12,8 @@ import {
   flatStatus,
   k1Text,
   magnificationText,
+  MIRRORED_HINT,
+  MIRRORED_OPTIONS,
   parseNumber,
   setupSub,
   usageText,
@@ -24,7 +26,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, SelectionMarker, TextField } from '../atoms';
+import { Button, ButtonKey, Segmented, SelectionMarker, TextField } from '../atoms';
 import { DialogShell } from './Dialog';
 
 const app = () => useApp.getState();
@@ -150,6 +152,16 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
           parse={(t) => parseNumber(t) !== null}
           commit={(t) => void app().updateSetup({ k1: parseNumber(t)! })}
         />
+        <span className="text-[12.5px] text-fg-tertiary">Mirrored</span>
+        <Segmented
+          size="lg"
+          options={MIRRORED_OPTIONS}
+          value={s.mirrored ? 'yes' : 'no'}
+          onChange={(v) => void app().updateSetup({ mirrored: v === 'yes' })}
+          aria-label="Mirrored"
+          className="justify-self-start"
+        />
+        <span className="col-start-2 -mt-1 text-small text-fg-muted">{MIRRORED_HINT}</span>
       </div>
       <div data-component="FlatFieldCheck" className="flex flex-col gap-2 rounded-control border border-line-card px-3.5 py-3">
         <div className="flex items-center gap-2.5">

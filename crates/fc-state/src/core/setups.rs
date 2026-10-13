@@ -104,11 +104,14 @@ impl Core {
         }
     }
 
-    /// Every variant of a scan analysed and rendered again: its source changed.
+    /// Every variant of a scan analysed and rendered again: its source
+    /// changed, and with it every frame's look and layout, whether or not
+    /// the analysis finds a new base or levels (a mirror doesn't).
     pub(super) fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
         let variants: Vec<_> = self.docs.get(scan).map(|d| d.variants.iter().map(|v| v.meta.id.clone()).collect()).unwrap_or_default();
         for v in &variants {
             tx.analyse(scan, v);
+            self.render_all(scan, v, tx);
         }
         self.refresh_summary(scan, tx);
     }
@@ -159,6 +162,9 @@ impl Core {
         if let Some(k1) = patch.k1 {
             s.k1 = k1;
         }
+        if let Some(mirrored) = patch.mirrored {
+            s.mirrored = mirrored;
+        }
         if s != self.setups[i] {
             self.setups[i] = s;
             self.setups_changed(tx);
@@ -186,7 +192,8 @@ impl Core {
     }
 
     /// "Change setup…": a copy of the setup into the scan, which renders
-    /// again with its flat-field and k1. The setup becomes the last used.
+    /// again with its flat-field, k1 and mirror. The setup becomes the last
+    /// used.
     pub(super) fn set_scan_setup(&mut self, scan: &ScanId, id: &str, tx: &mut Tx) -> Result<Reply> {
         let i = self.setup_index(id)?;
         self.docs(scan)?;

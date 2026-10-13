@@ -117,6 +117,28 @@ describe('crop mode', () => {
     close(cropMode().draft, box);
   });
 
+  it('on a mirrored scan the view shows the frame flipped back, and the frame’s own flip undoes it', async () => {
+    await openEdit('Frame');
+    // The scan's setup captures film mirrored (FR-GEO-03).
+    useApp.setState({ pendingSetup: { scan: 'cs-1', name: 'Scan 1', setup: 'old' } });
+    await s().applySetup();
+    await settle();
+    expect(layout().turn).toEqual({ rotate90: 0, flip: true });
+    await press('KeyC');
+    expect(cropMode().turn).toEqual({ rotate90: 0, flip: true });
+    // Off the centre, then the frame's flip: the box flips with the view, and comes back.
+    for (let i = 0; i < 6; i++) await press('Alt+Shift+ArrowRight');
+    await press('Shift+ArrowLeft');
+    const box = cropMode().draft;
+    await s().control('flip', { type: 'set', value: true });
+    await settle();
+    expect(cropMode().turn).toEqual({ rotate90: 0, flip: false });
+    close(cropMode().draft, { ...box, x: 1 - box.x - box.w });
+    await s().control('flip', { type: 'set', value: false });
+    await settle();
+    close(cropMode().draft, box);
+  });
+
   it('a box shrunk by straightening grows back when straightened back: in the mode, and once applied', async () => {
     await openEdit('Frame');
     await press('KeyC');

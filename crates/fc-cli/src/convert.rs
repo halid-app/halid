@@ -142,6 +142,9 @@ pub struct ConvertOptions {
     pub perspective: Option<Perspective>,
     /// The lens's k1 (FR-LENS-05); `None`: the scan's setup's.
     pub k1: Option<f32>,
+    /// The captures are mirror images of the film, whatever the scan's
+    /// setup says (FR-GEO-03).
+    pub mirrored: bool,
     /// Print-curve override for tuning experiments; `None` = the look's.
     pub print: Option<fc_core::PrintCurve>,
     /// What to do with a file that's there (FR-EXP-04): never overwritten
@@ -182,6 +185,7 @@ impl ConvertOptions {
             straighten: Vec::new(),
             perspective: None,
             k1: None,
+            mirrored: false,
             print: None,
             if_exists: IfExists::KeepBoth,
             template: fc_core::model::DEFAULT_TEMPLATE.into(),
@@ -421,9 +425,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     }
     let State { store, scan: scan_file, mut variant, others } = load_state(opts, &files, &mut warnings, log)?;
     let scan = &scan_file.scan;
-    // Stage 3's lens and format: the scan's setup's k1 unless --k1, and the
-    // roll's format.
-    let optics = ScanOptics { k1: opts.k1.unwrap_or_else(|| scan.setup.as_ref().map_or(0.0, |s| s.k1)), aspect: scan_file.roll.format.aspect() };
+    // Stage 3's optics: the scan's, with --k1 and --mirrored instead of its
+    // setup's.
+    let own = scan.optics(scan_file.roll.format);
+    let optics = ScanOptics { k1: opts.k1.unwrap_or(own.k1), mirrored: own.mirrored || opts.mirrored, ..own };
     let film = variant.meta.film_type;
     log(&format!(
         "roll '{}', variant '{}': {} frames, film {:?}, levels {:?}",
