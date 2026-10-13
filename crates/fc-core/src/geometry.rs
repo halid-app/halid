@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::image::{Image, Mask, RgbImage};
 
-/// Per-frame geometry, as stored in a variant file (§9.6, schema v3).
+/// Per-frame geometry, as stored in a variant file (§9.6, schema v4).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -48,19 +48,18 @@ pub struct Geometry {
     pub corners: Option<Corners>,
     /// Rectify the frame from its corners (FR-LENS-04).
     pub perspective: Perspective,
-    /// Degrees, clockwise positive, ±10 (FR-GEO-04). Schema v2 called it
-    /// `fineRotate`.
-    ///
-    /// SPEC: the sign convention is not specified; clockwise-positive matches
-    /// `rotate90`.
+    /// Degrees, clockwise positive, ±10 (FR-GEO-04), in the frame's own
+    /// orientation: before the flip, so a flip mirrors the frame and never
+    /// tilts it. On a flipped output it shows the other way
+    /// ([`Self::shown_straighten`]). Schema v2 called it `fineRotate`, and
+    /// v3 kept it as shown.
     pub straighten: f32,
     /// The crop in the straightened frame (FR-GEO-02). `None`: the largest
     /// one at the format's aspect.
     pub crop: Option<Crop>,
-    /// Quarter turns clockwise (FR-GEO-03). Any integer; taken mod 4.
-    ///
-    /// SPEC: §9.6 shows `"rotate90": 0` without units. We read it as a count
-    /// of 90° clockwise turns (`]` adds one, `[` subtracts one).
+    /// Quarter turns clockwise (FR-GEO-03), before the flip, like
+    /// `straighten`: on a flipped output they show the other way
+    /// ([`Self::shown_turns`]). Any integer; taken mod 4.
     pub rotate90: i32,
     /// Horizontal flip (FR-GEO-03), applied after `rotate90`: it mirrors
     /// the output left to right as it is shown, portrait or landscape. On a
@@ -348,10 +347,8 @@ pub struct Resolved {
     placement: Placement,
     /// The frame's size, W × H.
     frame: P2,
-    /// The straightening the resample does: `straighten`, negated when the
-    /// output is flipped. The flip is applied to the resampled and turned
-    /// image, and mirroring reverses a turn, so this keeps "turn clockwise
-    /// by `straighten`" true as seen.
+    /// The straightening the resample does: `straighten`, in the frame's own
+    /// orientation, before the turns and the flip.
     cos: f64,
     sin: f64,
     /// The crop's aspect, width over height.
@@ -367,6 +364,38 @@ impl Geometry {
     /// The frame's corners in source pixels, when it has any.
     pub fn quad(&self) -> Option<[[f32; 2]; 4]> {
         self.corners.map(|c| c.points)
+    }
+
+    /// Whether the output is mirrored: the frame's flip on top of its scan's
+    /// mirror ([`ScanOptics::mirrored`]).
+    pub fn flipped(&self, mirrored: bool) -> bool {
+        self.flip != mirrored
+    }
+
+    /// `straighten` as the output shows it, clockwise positive: a mirror
+    /// reverses a turn (FR-GEO-04).
+    pub fn shown_straighten(&self, mirrored: bool) -> f32 {
+        if self.flipped(mirrored) {
+            0.0 - self.straighten // never −0
+        } else {
+            self.straighten
+        }
+    }
+
+    /// Straighten by `degrees` as the output shows them.
+    pub fn set_shown_straighten(&mut self, degrees: f32, mirrored: bool) {
+        self.straighten = if self.flipped(mirrored) { 0.0 - degrees } else { degrees };
+    }
+
+    /// The quarter turns clockwise as the output shows them, 0–3: `]` adds
+    /// one, `[` takes one away (FR-GEO-03).
+    pub fn shown_turns(&self, mirrored: bool) -> i32 {
+        (if self.flipped(mirrored) { -self.rotate90 } else { self.rotate90 }).rem_euclid(4)
+    }
+
+    /// Turn by `turns` quarter turns clockwise as the output shows them.
+    pub fn set_shown_turns(&mut self, turns: i32, mirrored: bool) {
+        self.rotate90 = (if self.flipped(mirrored) { -turns } else { turns }).rem_euclid(4);
     }
 
     /// Whether it is the geometry a frame is found with: corners detected
@@ -423,9 +452,8 @@ impl Geometry {
             }
             _ => Placement::square_to(q),
         };
-        let flip = self.flip != optics.mirrored;
-        let angle = if flip { -self.straighten } else { self.straighten };
-        let (sin, cos) = (angle as f64).to_radians().sin_cos();
+        let flip = self.flipped(optics.mirrored);
+        let (sin, cos) = (self.straighten as f64).to_radians().sin_cos();
         let own = frame[0] / frame[1];
         let long = optics.aspect.map_or(own.max(1.0 / own), |a| (a as f64).max(1.0 / a as f64));
         // The format's aspect in the frame's own orientation: the quarter turns turn it.
@@ -1134,14 +1162,47 @@ mod tests {
     }
 
     #[test]
-    fn straightening_keeps_its_direction_when_flipped() {
-        // Scanned mirrored: after the flip, the band shows the same 2°
-        // counter-clockwise tilt, so the same +2° (clockwise, as seen)
-        // straightens it.
+    fn straightening_as_shown_levels_a_flipped_frame() {
+        // Captured mirrored: flipped back, the band shows a 2°
+        // counter-clockwise tilt, so 2° clockwise as shown straightens it,
+        // whichever flip it is.
         let img = flip_h(&ccw_tilted_band());
-        let g = Geometry { flip: true, straighten: 2.0, ..Default::default() };
-        let (out, _) = run(&g, &img, 1.0);
-        assert_band_is_level(&out);
+        for (flip, mirrored) in [(true, false), (false, true)] {
+            let mut g = Geometry { flip, ..Default::default() };
+            g.set_shown_straighten(2.0, mirrored);
+            assert_eq!((g.straighten, g.shown_straighten(mirrored)), (-2.0, 2.0), "kept before the flip");
+            let (out, _) = apply(&Stage3::cropped(&g, ScanOptics { mirrored, ..NONE }), &img, &Mask::none(img.width, img.height), 1.0);
+            assert_band_is_level(&out);
+        }
+    }
+
+    #[test]
+    fn a_flip_mirrors_the_frame_and_never_tilts_or_turns_it() {
+        let img = ccw_tilted_band();
+        let g = Geometry { straighten: 2.0, rotate90: 1, ..Default::default() };
+        let (plain, _) = run(&g, &img, 1.0);
+        for (flip, mirrored) in [(true, false), (false, true)] {
+            let g = Geometry { flip, ..g.clone() };
+            let (out, _) = apply(&Stage3::cropped(&g, ScanOptics { mirrored, ..NONE }), &img, &Mask::none(img.width, img.height), 1.0);
+            assert_eq!(out.data, flip_h(&plain).data, "flip {flip}, mirrored {mirrored}");
+        }
+    }
+
+    #[test]
+    fn turns_as_shown_go_clockwise_on_a_flipped_frame_too() {
+        let img = gradient(8, 6);
+        for (flip, mirrored) in [(false, false), (true, false), (false, true), (true, true)] {
+            let with = |turns| {
+                let mut g = Geometry { flip, ..Default::default() };
+                g.set_shown_turns(turns, mirrored);
+                assert_eq!(g.shown_turns(mirrored), turns.rem_euclid(4));
+                apply(&Stage3::cropped(&g, ScanOptics { mirrored, ..NONE }), &img, &Mask::none(img.width, img.height), 1.0).0
+            };
+            let unturned = with(0);
+            for turns in [1, 2, 3, -1] {
+                assert_eq!(with(turns).data, rotate90(&unturned, turns).data, "flip {flip}, mirrored {mirrored}, {turns} turns");
+            }
+        }
     }
 
     #[test]
@@ -1159,14 +1220,6 @@ mod tests {
         let g = Geometry::default();
         let (out, _) = apply_owned(&Stage3::cropped(&g, mirrored), img.clone(), Mask::none(img.width, img.height), 1.0);
         assert_eq!(out.data, flip_h(&img).data);
-    }
-
-    #[test]
-    fn straightening_keeps_its_direction_on_a_mirrored_scan() {
-        let img = flip_h(&ccw_tilted_band());
-        let g = Geometry { straighten: 2.0, ..Default::default() };
-        let (out, _) = apply(&Stage3::cropped(&g, ScanOptics { mirrored: true, ..NONE }), &img, &Mask::none(img.width, img.height), 1.0);
-        assert_band_is_level(&out);
     }
 
     #[test]

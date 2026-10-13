@@ -263,8 +263,8 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
 | FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), in the frame's own orientation (the quarter turns turn it, FR-GEO-03), always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is, and the box stays on its side of it. The box only ever shows as the frame keeps it. A straighten that leaves it past the picture's edge shrinks it about its centre, and straightening back gives it back: the crop is kept as it was set, and fitted inside the picture as the frame renders. There are no other aspect ratios: other crops are creative work (§2). | P0 |
-| FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`). The flip comes after the quarter turns: it mirrors the picture left to right as shown, portrait or landscape. A scan setup that captures film mirrored, loaded emulsion side to the camera, flips every frame of its scans back (FR-LENS-02); `H` flips a frame on top of that, for one loaded the other way. A turn shows once its picture is drawn: until then the picture on show keeps its shape, never stretched into the new one. | P0 |
-| FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
+| FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`). The flip comes after the quarter turns: it mirrors the picture left to right as shown, portrait or landscape. A scan setup that captures film mirrored, loaded emulsion side to the camera, flips every frame of its scans back (FR-LENS-02); `H` flips a frame on top of that, for one loaded the other way. `]` turns the picture clockwise as shown and `[` anticlockwise, flipped or not, and a flip never tilts or turns it. A turn shows once its picture is drawn: until then the picture on show keeps its shape, never stretched into the new one. | P0 |
+| FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps, clockwise positive as shown, flipped or not. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
 | FR-GEO-06 | Auto-straighten from the angle of the detected frame edges. Rectifying the frame from its corners (FR-LENS-04, Auto) does this. | P1 |
 | FR-GEO-07 | Crop edges can be nudged with the keyboard in crop mode. | P1 |
@@ -884,7 +884,7 @@ film-converter/
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "scan": {
     "id": "s-a41b77",
     "scanDate": "2026-09-02",
@@ -914,7 +914,7 @@ film-converter/
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
   "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
   "levels": {
@@ -948,7 +948,7 @@ film-converter/
 - **Geometry** (§8 stage 3):
   - `corners`: the frame's four corners on the capture, top-left first, in full-resolution source pixels, and their `origin`: `detected`, `unsure` (detected, but the crop needs a check) or `placed` by hand.
   - `perspective` is `auto` or `off` (FR-LENS-04).
-  - `straighten` is in degrees, clockwise positive (FR-GEO-04).
+  - `straighten` is in degrees, clockwise positive (FR-GEO-04). Like `rotate90`, it's in the frame's own orientation, before the flip, so a flip mirrors the frame and never tilts or turns it. Edit's controls show both as the output shows them: on a flipped output they read the other way.
   - `crop` is a rectangle `{x, y, w, h}` normalised to the straightened frame, at the format's aspect (FR-GEO-02); `null` is the largest one. It's in the frame's own orientation: a quarter turn turns it. (M2's `orientation`, a crop's own landscape or portrait, is gone: a file with one reads, and drops it.)
   - `rotate90` counts quarter turns clockwise, and `flip` mirrors the frame after them, as shown (FR-GEO-03). On a scan whose setup is `mirrored`, it undoes the scan's flip.
 - A variant file lists every frame of its scan under `frames`; the example shows one.
@@ -974,6 +974,8 @@ film-converter/
   - The variant gains `bwSource`, luminance.
   - A frame's flip comes after its quarter turns from v3 on (M1 flipped first). A flipped frame turned an odd number of times gains a half turn, which looks the same.
   - Each frame's D, C, M and Y steps change unit, from M1's negative density to print density at mid-grey (§5.2). They're converted through the levels the frame rendered with: its own when locked, else the roll's. The frame keeps its look, to the nearest step. With no levels saved, the steps stay as they are. M1's step sizes are assumed, because a folder doesn't record whether its user changed them.
+  - The variant then goes on to v4, below.
+- Migrating schema v3 (M2) to v4 (M3): `scan.json` doesn't change. v3 kept a frame's `straighten` as shown; v4 keeps it before the flip, like `rotate90`. A frame whose output was flipped, by its own flip or by its scan's mirror, has its `straighten` negated, so it looks the same. Whether the scan is mirrored is in its `scan.json`, so a variant file migrates with it.
 
 **Changes to M0's code (done in M1)**
 

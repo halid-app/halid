@@ -909,6 +909,9 @@ pub struct Copied {
     /// Its frame number, from 1.
     pub index: u32,
     pub edit: FrameEdit,
+    /// Its settings as its controls read them: straighten and rotate as its
+    /// scan showed them (FR-GEO-03, -04).
+    pub controls: Values,
     /// Its Lab steps as the user reads them (FR-LAB-05).
     pub steps: LabCorrection,
     /// What a plain paste takes: the last groups chosen, every group at first.

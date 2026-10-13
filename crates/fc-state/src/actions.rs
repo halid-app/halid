@@ -88,7 +88,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
                 .collect()
         }
         Action::Control { control, op, .. } => {
-            let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels };
+            let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels, mirrored: ctx.optics.mirrored };
             one(controls::apply_frame(control, &op, frame, &rules)?)
         }
         Action::ResetCorrections => one(controls::reset_corrections(frame)),

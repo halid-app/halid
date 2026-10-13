@@ -5,6 +5,8 @@ use std::process::Command;
 
 use fc_cli::synthroll::{self, SynthSpec};
 use fc_core::color::OutputSpace;
+use fc_core::geometry::{flip_h, rotate90};
+use fc_core::image::Image;
 use fc_core::model::{CountingIds, Variant, VariantId};
 use fc_io::ScanStore;
 
@@ -347,11 +349,13 @@ fn crop_rotate_and_print_overrides() {
     let (s1, s2) = base("straight", &["--crop", "100,50,500,350", "--straighten", "f001:3"]);
     assert!(s1.layout.width < 400 && s1.layout.height < 266 && (s1.layout.width as f64 / s1.layout.height as f64 - 1.5).abs() < 0.02, "{}×{}", s1.layout.width, s1.layout.height);
     assert_eq!((s2.layout.width, s2.layout.height), (400, 266), "only f001 is straightened");
-    // Mirrored captures come out flipped back, pixel for pixel (FR-GEO-03).
-    let (m1, _) = base("mirrored", &["--crop", "100,50,500,350", "--mirrored"]);
-    assert_eq!(m1.layout, a1.layout);
-    let flipped: Vec<u16> = a1.samples.chunks(a1.layout.width as usize * 3).flat_map(|row| row.chunks(3).rev().flatten().copied()).collect();
-    assert!(m1.samples == flipped, "f001 mirrored left to right");
+    // Mirrored captures come out flipped back, pixel for pixel, and a
+    // quarter turn is clockwise as shown (FR-GEO-03).
+    let pixels = |t: &fc_io::Tiff16| Image::from_vec(t.layout.width as usize, t.layout.height as usize, t.samples.chunks(3).map(|p| [p[0], p[1], p[2]]).collect());
+    let (m1, m2) = base("mirrored", &["--crop", "100,50,500,350", "--mirrored", "--rotate", "f002:1"]);
+    assert!(pixels(&m1) == flip_h(&pixels(&a1)), "f001 mirrored left to right");
+    let plain = rotate90(&pixels(&a2), -1);
+    assert!(pixels(&m2) == rotate90(&flip_h(&plain), 1), "f002 mirrored, then turned clockwise");
     let (lens, _) = base("lens", &["--k1", "-0.04", "--perspective", "off"]);
     assert!(lens.layout.width > 0);
     let (plain, _) = base("plain", &[]);

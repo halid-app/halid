@@ -255,11 +255,17 @@ pub struct Context {
     pub film: FilmType,
     /// The levels the frame's last render used, which locking takes.
     pub rendered_levels: Option<Levels>,
+    /// Its scan's captures are mirrored ([`fc_core::geometry::ScanOptics::mirrored`]): its
+    /// straighten and quarter turns read and change as the output shows
+    /// them (FR-GEO-03, -04).
+    pub mirrored: bool,
 }
 
 // ---- the declarations -------------------------------------------------------
 
 type Get<T> = fn(&T) -> ControlValue;
+/// A frame's settings read as its scan shows them.
+type FrameGet = fn(&FrameEdit, &Context) -> ControlValue;
 type Put<T> = fn(&mut T, &ControlValue, &Context) -> Result<(), Refused>;
 
 /// Why a setting refused a value: not one it takes, or a rule.
@@ -288,7 +294,7 @@ impl Refused {
 #[derive(Clone, Copy)]
 enum Access {
     Variant(Get<VariantLook>, Put<VariantLook>),
-    Frame(Get<FrameEdit>, Put<FrameEdit>),
+    Frame(FrameGet, Put<FrameEdit>),
     Preferences(Get<Preferences>, Put<Preferences>),
 }
 
@@ -405,7 +411,7 @@ fn declaration(control: Control) -> Declaration {
             Some(PasteGroup::Levels),
             Kind::Choice { choices: &["auto", "locked"], default: "auto" },
             Access::Frame(
-                |e| ControlValue::Text(if e.levels.is_some() { "locked" } else { "auto" }.into()),
+                |e, _| ControlValue::Text(if e.levels.is_some() { "locked" } else { "auto" }.into()),
                 |e, v, ctx| {
                     e.levels = match choice(v)? {
                         "auto" => None,
@@ -415,17 +421,17 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::BlackR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.black[0]), |e, v, ctx| set_point(e, false, 0, v, ctx))),
-        C::BlackG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.black[1]), |e, v, ctx| set_point(e, false, 1, v, ctx))),
-        C::BlackB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.black[2]), |e, v, ctx| set_point(e, false, 2, v, ctx))),
-        C::WhiteR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.white[0]), |e, v, ctx| set_point(e, true, 0, v, ctx))),
-        C::WhiteG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.white[1]), |e, v, ctx| set_point(e, true, 1, v, ctx))),
-        C::WhiteB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e| ControlValue::Number(e.fine_tune.white[2]), |e, v, ctx| set_point(e, true, 2, v, ctx))),
+        C::BlackR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.black[0]), |e, v, ctx| set_point(e, false, 0, v, ctx))),
+        C::BlackG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.black[1]), |e, v, ctx| set_point(e, false, 1, v, ctx))),
+        C::BlackB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.black[2]), |e, v, ctx| set_point(e, false, 2, v, ctx))),
+        C::WhiteR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.white[0]), |e, v, ctx| set_point(e, true, 0, v, ctx))),
+        C::WhiteG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.white[1]), |e, v, ctx| set_point(e, true, 1, v, ctx))),
+        C::WhiteB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.white[2]), |e, v, ctx| set_point(e, true, 2, v, ctx))),
         C::FineTuneLinked => (
             Some(PasteGroup::Levels),
             Kind::Toggle { default: true },
             Access::Frame(
-                |e| ControlValue::Toggle(e.fine_tune.linked),
+                |e, _| ControlValue::Toggle(e.fine_tune.linked),
                 |e, v, _| {
                     let linked = toggle(v)?;
                     // Linking puts each end's channels on their mean.
@@ -439,25 +445,31 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::Perspective => (None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, Access::Frame(|e| named(e.geometry.perspective), |e, v, _| assign(&mut e.geometry.perspective, v))),
+        C::Perspective => (None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, Access::Frame(|e, _| named(e.geometry.perspective), |e, v, _| assign(&mut e.geometry.perspective, v))),
         C::Straighten => (
             Some(PasteGroup::Geometry),
             range(-10.0, 10.0, 0.1, 1.0, 0.0, Unit::Degrees),
-            Access::Frame(|e| ControlValue::Number(e.geometry.straighten), |e, v, _| store(&mut e.geometry.straighten, number(v)?)),
+            Access::Frame(
+                |e, ctx| ControlValue::Number(e.geometry.shown_straighten(ctx.mirrored)),
+                |e, v, ctx| {
+                    e.geometry.set_shown_straighten(number(v)?, ctx.mirrored);
+                    Ok(())
+                },
+            ),
         ),
         C::Rotate => (
             Some(PasteGroup::Geometry),
             Kind::Choice { choices: &["0", "90", "180", "270"], default: "0" },
             Access::Frame(
-                |e| ControlValue::Text((e.geometry.rotate90.rem_euclid(4) * 90).to_string()),
-                |e, v, _| {
+                |e, ctx| ControlValue::Text((e.geometry.shown_turns(ctx.mirrored) * 90).to_string()),
+                |e, v, ctx| {
                     let degrees: i32 = choice(v)?.parse().map_err(|_| Refused::Value)?;
-                    e.geometry.rotate90 = degrees / 90;
+                    e.geometry.set_shown_turns(degrees / 90, ctx.mirrored);
                     Ok(())
                 },
             ),
         ),
-        C::Flip => (Some(PasteGroup::Geometry), Kind::Toggle { default: false }, Access::Frame(|e| ControlValue::Toggle(e.geometry.flip), |e, v, _| store(&mut e.geometry.flip, toggle(v)?))),
+        C::Flip => (Some(PasteGroup::Geometry), Kind::Toggle { default: false }, Access::Frame(|e, _| ControlValue::Toggle(e.geometry.flip), |e, v, _| store(&mut e.geometry.flip, toggle(v)?))),
         C::StepDensity => (
             None,
             range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density),
@@ -663,9 +675,9 @@ fn sign(direction: Direction) -> f32 {
 /// Every control's value in a scope, as the UI shows them.
 pub type Values = std::collections::BTreeMap<Control, ControlValue>;
 
-/// A frame's settings, by control.
-pub fn frame_values(edit: &FrameEdit) -> Values {
-    Control::ALL.into_iter().filter_map(|c| Some((c, frame_value(c, edit)?))).collect()
+/// A frame's settings, by control, as its scan shows them.
+pub fn frame_values(edit: &FrameEdit, ctx: &Context) -> Values {
+    Control::ALL.into_iter().filter_map(|c| Some((c, frame_value(c, edit, ctx)?))).collect()
 }
 
 /// A variant's own settings, by control.
@@ -678,10 +690,10 @@ pub fn preference_values(prefs: &Preferences) -> Values {
     Control::ALL.into_iter().filter_map(|c| Some((c, preference_value(c, prefs)?))).collect()
 }
 
-/// A frame's setting.
-pub fn frame_value(control: Control, edit: &FrameEdit) -> Option<ControlValue> {
+/// A frame's setting, as its scan shows it.
+pub fn frame_value(control: Control, edit: &FrameEdit, ctx: &Context) -> Option<ControlValue> {
     match declaration(control).access {
-        Access::Frame(get, _) => Some(get(edit)),
+        Access::Frame(get, _) => Some(get(edit, ctx)),
         _ => None,
     }
 }
@@ -711,7 +723,7 @@ fn wrong_scope(control: Control) -> CommandError {
 pub fn apply_frame(control: Control, op: &Op, edit: &FrameEdit, ctx: &Context) -> Result<FrameEdit, CommandError> {
     let d = declaration(control);
     let Access::Frame(get, put) = d.access else { return Err(wrong_scope(control)) };
-    let value = value_after(control, d.kind, &get(edit), op)?;
+    let value = value_after(control, d.kind, &get(edit, ctx), op)?;
     let mut next = edit.clone();
     put(&mut next, &value, ctx).map_err(|e| e.into_error(control))?;
     Ok(if next == *edit { next } else { next.reopen() })
@@ -723,7 +735,7 @@ pub fn apply_variant(control: Control, op: &Op, look: &VariantLook) -> Result<Va
     let Access::Variant(get, put) = d.access else { return Err(wrong_scope(control)) };
     let value = value_after(control, d.kind, &get(look), op)?;
     let mut next = *look;
-    put(&mut next, &value, &Context { film: look.film_type, rendered_levels: None }).map_err(|e| e.into_error(control))?;
+    put(&mut next, &value, &Context { film: look.film_type, rendered_levels: None, mirrored: false }).map_err(|e| e.into_error(control))?;
     Ok(next)
 }
 
@@ -733,7 +745,7 @@ pub fn apply_preferences(control: Control, op: &Op, prefs: &Preferences) -> Resu
     let Access::Preferences(get, put) = d.access else { return Err(wrong_scope(control)) };
     let value = value_after(control, d.kind, &get(prefs), op)?;
     let mut next = prefs.clone();
-    put(&mut next, &value, &Context { film: FilmType::C41, rendered_levels: None }).map_err(|e| e.into_error(control))?;
+    put(&mut next, &value, &Context { film: FilmType::C41, rendered_levels: None, mirrored: false }).map_err(|e| e.into_error(control))?;
     Ok(next)
 }
 
@@ -794,12 +806,13 @@ pub fn neutral(lab: fc_core::LabCorrection, n: [f32; 3], cfg: &fc_core::LabConfi
 #[cfg(test)]
 mod tests {
     use fc_core::density::BwSource;
+    use fc_core::geometry::Geometry;
     use fc_core::model::FrameState;
 
     use super::*;
 
     fn ctx() -> Context {
-        Context { film: FilmType::C41, rendered_levels: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }) }
+        Context { film: FilmType::C41, rendered_levels: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }), mirrored: false }
     }
 
     fn nudge(up: bool) -> Op {
@@ -813,7 +826,7 @@ mod tests {
             for c in choices {
                 let set = Op::Set { value: ControlValue::Text(c.clone()) };
                 let read = match control.spec().scope {
-                    Scope::Frame => frame_value(control, &apply_frame(control, &set, &FrameEdit::default(), &ctx()).unwrap()),
+                    Scope::Frame => frame_value(control, &apply_frame(control, &set, &FrameEdit::default(), &ctx()).unwrap(), &ctx()),
                     Scope::Variant => {
                         let look = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
                         variant_value(control, &apply_variant(control, &set, &look).unwrap())
@@ -835,7 +848,7 @@ mod tests {
                 ControlKind::Choice { default, .. } | ControlKind::Text { default, .. } => ControlValue::Text(default),
                 ControlKind::Toggle { default } => ControlValue::Toggle(default),
             };
-            let read = frame_value(control, &FrameEdit::default()).or_else(|| variant_value(control, &look)).or_else(|| preference_value(control, &Preferences::default()));
+            let read = frame_value(control, &FrameEdit::default(), &ctx()).or_else(|| variant_value(control, &look)).or_else(|| preference_value(control, &Preferences::default()));
             match (read.unwrap(), default) {
                 (ControlValue::Number(a), ControlValue::Number(b)) => assert!((a - b).abs() < 1e-5, "{control:?}: {a} vs {b}"),
                 (a, b) => assert_eq!(a, b, "{control:?}"),
@@ -881,7 +894,7 @@ mod tests {
                 }
                 let up = apply_frame(control, &nudge(true), &e, &ctx()).unwrap();
                 let back = apply_frame(control, &nudge(false), &up, &ctx()).unwrap();
-                assert_eq!(frame_value(control, &back), frame_value(control, &e), "{control:?}");
+                assert_eq!(frame_value(control, &back, &ctx()), frame_value(control, &e, &ctx()), "{control:?}");
             }
         }
     }
@@ -895,6 +908,26 @@ mod tests {
         assert_eq!(apply_frame(Control::Rotate, &bad, &e, &ctx()), Err(CommandError::BadValue { control: Control::Rotate }));
         let e6 = Op::Set { value: ControlValue::Text("e6".into()) };
         assert!(apply_variant(Control::Process, &e6, &VariantLook::default()).is_err(), "E-6 isn't converted");
+    }
+
+    #[test]
+    fn rotate_and_straighten_turn_clockwise_as_shown_on_a_flipped_frame() {
+        for (flip, mirrored) in [(true, false), (false, true), (true, true)] {
+            let shown = Context { mirrored, ..ctx() };
+            let e = FrameEdit { geometry: Geometry { flip, ..Default::default() }, ..Default::default() };
+            let flipped = flip != mirrored;
+            // `]`: a quarter turn clockwise as shown, kept before the flip.
+            let r = apply_frame(Control::Rotate, &nudge(true), &e, &shown).unwrap();
+            assert_eq!(frame_value(Control::Rotate, &r, &shown), Some(ControlValue::Text("90".into())), "flip {flip}, mirrored {mirrored}");
+            assert_eq!(r.geometry.rotate90, if flipped { 3 } else { 1 });
+            // `.`: clockwise as shown.
+            let s = apply_frame(Control::Straighten, &nudge(true), &e, &shown).unwrap();
+            assert_eq!(frame_value(Control::Straighten, &s, &shown), Some(ControlValue::Number(0.1)), "flip {flip}, mirrored {mirrored}");
+            assert_eq!(s.geometry.straighten, if flipped { -0.1 } else { 0.1 });
+            // The flip mirrors them as shown, and keeps them before it.
+            let unflipped = apply_frame(Control::Flip, &nudge(true), &r, &shown).unwrap();
+            assert_eq!((unflipped.geometry.rotate90, frame_value(Control::Rotate, &unflipped, &shown)), (r.geometry.rotate90, Some(ControlValue::Text("270".into()))));
+        }
     }
 
     #[test]
@@ -1058,7 +1091,7 @@ mod tests {
             for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame) {
                 let pasted = control.spec().group.is_some_and(|g| groups.contains(&g));
                 let expected = if pasted { &from } else { &to };
-                assert_eq!(frame_value(control, &p), frame_value(control, expected), "{control:?}");
+                assert_eq!(frame_value(control, &p, &ctx()), frame_value(control, expected, &ctx()), "{control:?}");
             }
             assert_eq!((p.geometry.crop, p.geometry.corners), (to.geometry.crop, to.geometry.corners));
             assert_eq!(p.lab == from.lab, groups.contains(&PasteGroup::Lab) || to.lab == from.lab);
