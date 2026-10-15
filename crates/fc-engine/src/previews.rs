@@ -689,8 +689,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
     let prior = Prior::of(job.source.optics);
-    let detected = |f: &AnalyseFrame, d: &Detection| (s.report)(Fact::FrameDetected { scan: job.scan.clone(), frame: f.frame.clone(), corners: d.corners });
-    // Each frame read, and found on its capture.
+    // Each frame read, and found on its capture: its first look.
     let made: Vec<Option<(Proxies, Detection)>> = job
         .frames
         .par_iter()
@@ -703,7 +702,6 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), error });
             let p = made.ok()?;
             let d = detection(s, &p.key, p.detail.as_ref(), prior);
-            detected(f, &d);
             Some((p, d))
         })
         .collect();
@@ -718,8 +716,15 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             })
             .collect();
         for (i, d) in found {
-            detected(&job.frames[i], &d);
             detections[i] = Some(d);
+        }
+    }
+    // Each frame's detection goes to the core once, as the second look left
+    // it: a first look reported too would move its crop and back again at
+    // every analysis, a change to the levels too.
+    for (f, d) in job.frames.iter().zip(&detections) {
+        if let Some(d) = d {
+            (s.report)(Fact::FrameDetected { scan: job.scan.clone(), frame: f.frame.clone(), corners: d.corners });
         }
     }
     // The statistics are taken inside the crops the core now has.
