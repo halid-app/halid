@@ -2,7 +2,8 @@
 // and where the view's centre is on the frame, normalised to its output so
 // it holds when the window changes. The light table's size comes from the
 // window, as the light table lays itself out.
-import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Size, type Zoom, type ZoomView } from '../domain/zoom';
+import type { Size } from '../domain/shape';
+import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Zoom, type ZoomView } from '../domain/zoom';
 import tokens from '../styles/design-tokens.json';
 import { useData } from './data';
 

@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  centreKeeping,
-  doubleClicked,
-  pinched,
-  roomOf,
-  shownOutput,
-  stepZoom,
-  tiles,
-  tileScale,
-  zoomText,
-  zoomView,
-} from './zoom';
+import { centreKeeping, doubleClicked, pinched, roomOf, stepZoom, tiles, tileScale, zoomText, zoomView } from './zoom';
 
 const output = { w: 6000, h: 4000 };
 const table = { w: 1060, h: 824 };
@@ -62,16 +51,6 @@ describe('stepZoom', () => {
     // A frame that fits at 60%: 50% would be smaller than fit.
     expect(stepZoom(1, 0.6, false)).toBe('fit');
     expect(stepZoom('fit', 0.6, true)).toBe(1);
-  });
-});
-
-describe('the shape on show', () => {
-  it('is the latest output’s, unless the picture on show has another: then that one’s, at the same long edge', () => {
-    expect(shownOutput({ w: 6000, h: 4000 }, [1512, 1008])).toEqual({ w: 6000, h: 4000 });
-    expect(shownOutput({ w: 6000, h: 4000 }, null)).toEqual({ w: 6000, h: 4000 });
-    // Turned to portrait, the landscape picture still on show: its shape, not stretched.
-    expect(shownOutput({ w: 4000, h: 6000 }, [1512, 1008])).toEqual({ w: 6000, h: 4000 });
-    expect(shownOutput({ w: 6000, h: 4000 }, [1008, 1512])).toEqual({ w: 4000, h: 6000 });
   });
 });
 
