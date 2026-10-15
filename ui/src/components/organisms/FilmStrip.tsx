@@ -5,8 +5,8 @@ import type { FormatSpec } from '../../domain/formats';
 import { THUMB_STRIP } from '../../domain/libraryLayout';
 import type { FrameSummary } from '../../domain/rolls';
 import { cn } from '../../lib/cn';
-import { Frame, SprocketBand } from '../atoms';
-import { EdgeLabel, EdgePrint } from '../molecules';
+import { SprocketBand } from '../atoms';
+import { EdgeLabel, EdgePrint, StripFrame } from '../molecules';
 
 interface FilmStripProps {
   /** One key per frame, in order. */
@@ -116,13 +116,13 @@ export const Thumb = memo(function Thumb({
   const picture = still
     ? backend().previews.thumb({ scan, variant, frame: frame.id, index: frame.index }, frame.look)
     : WAITING;
+  // Its place on the strip has the format's shape; the thumbnail shows its frame's own.
+  const place = width && height ? { width, height } : { aspect };
   return (
-    <Frame
+    <StripFrame
       picture={picture}
       dim={frame.state === 'skipped'}
-      width={width}
-      height={height}
-      aspect={width ? undefined : aspect}
+      {...place}
       lazy={lazy}
       className={className}
       onClick={

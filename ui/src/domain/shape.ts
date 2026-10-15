@@ -1,5 +1,6 @@
 // A frame's shape as it's drawn: in Edit's light table (FR-VIEW-03), and in
-// its place on a Review strip, which has its format's shape.
+// its place on a strip, which has its format's shape.
+import type { Crop } from '../backend/contract.gen';
 
 export interface Size {
   w: number;
@@ -25,13 +26,15 @@ export function shownOutput(latest: Size, drawn: readonly [number, number] | nul
 }
 
 /**
- * A frame's output in its place on a strip (`place`, at the format's
- * shape), in whole pixels. At that shape it fills it. Another shape (turned
- * to portrait, cropped square) shows whole, as large as fits: a portrait
- * 35mm frame stands as tall as the others, with the film either side.
+ * Where a frame's output sits in its place on a strip (`place`, at the
+ * format's shape), normalised to the place. At that shape it fills it.
+ * Another shape (turned to portrait, cropped square) shows whole, as large
+ * as fits, in the middle: a portrait 35mm frame stands as tall as the
+ * others, with the film either side.
  */
-export function placed(output: Size, place: Size): Size {
-  if (sameShape(output, place)) return place;
-  const scale = Math.min(place.w / output.w, place.h / output.h);
-  return { w: Math.round(output.w * scale), h: Math.round(output.h * scale) };
+export function placed(output: Size, place: Size): Crop {
+  if (sameShape(output, place)) return { x: 0, y: 0, w: 1, h: 1 };
+  const wider = output.w / output.h / (place.w / place.h);
+  const [w, h] = [Math.min(1, wider), Math.min(1, 1 / wider)];
+  return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 }

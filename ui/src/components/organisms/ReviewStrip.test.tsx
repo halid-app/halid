@@ -54,15 +54,19 @@ describe('Review tiles', () => {
     await useApp.getState().control('rotate', { type: 'set', value: '90' });
     await settle();
     const { container } = render(<ReviewGrid />);
-    const tiles = [...container.querySelectorAll<HTMLElement>('[data-component="ReviewTile"]')];
-    const size = (el: HTMLElement) => [parseFloat(el.style.width), parseFloat(el.style.height)];
-    const picture = (i: number) => tiles[i].querySelector<HTMLElement>('[data-component="Frame"]')!;
-    const [w, h] = size(tiles[15]);
-    // Its place on the strip is every frame's; a frame left as it is fills it.
-    expect(size(tiles[14])).toEqual([w, h]);
-    expect(size(picture(14))).toEqual([w, h]);
-    // The turned one is the format's height, two thirds of it wide, and the film shows either side.
-    expect(size(picture(15))).toEqual([Math.round((h * 2) / 3), h]);
-    expect(tiles[15].className).toContain('justify-center');
+    const places = [...container.querySelectorAll<HTMLElement>('[data-component="StripFrame"]')];
+    const box = (i: number) => {
+      const { left, top, width, height } = places[i].querySelector<HTMLElement>('[data-component="Frame"]')!.style;
+      return [left, top, width, height].map(parseFloat);
+    };
+    // Every frame's place on the strip is the same; a frame left as it is fills it.
+    expect(places[15].style.width).toBe(places[14].style.width);
+    expect(places[15].style.height).toBe(places[14].style.height);
+    expect(box(14)).toEqual([0, 0, 100, 100]);
+    // The turned one is its full height and four ninths of its width (2:3 in 3:2), the film either side.
+    const [left, top, width, height] = box(15);
+    expect([top, height]).toEqual([0, 100]);
+    expect(width).toBeCloseTo(44.4, 0);
+    expect(left).toBeCloseTo((100 - width) / 2);
   });
 });

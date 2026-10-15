@@ -13,16 +13,19 @@ describe('the shape on show', () => {
 
 describe('a frame in its place on a strip', () => {
   const place = { w: 230, h: 153 };
+  const close = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+    expect([a.x, a.y, a.w, a.h].every((v, i) => Math.abs(v - [b.x, b.y, b.w, b.h][i]) < 1e-3)).toBe(true);
 
   it('fills it at the format’s shape, give or take 2%', () => {
-    expect(placed({ w: 6000, h: 4000 }, place)).toEqual(place);
-    expect(placed({ w: 5940, h: 4000 }, place)).toEqual(place);
+    expect(placed({ w: 6000, h: 4000 }, place)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+    expect(placed({ w: 5940, h: 4000 }, place)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
   });
 
-  it('shows another shape whole, as large as fits: a portrait frame as tall as the others', () => {
-    expect(placed({ w: 4000, h: 6000 }, place)).toEqual({ w: 102, h: 153 });
-    expect(placed({ w: 4000, h: 4000 }, place)).toEqual({ w: 153, h: 153 });
-    // A panorama crop: as wide as the others.
-    expect(placed({ w: 6000, h: 2000 }, place)).toEqual({ w: 230, h: 77 });
+  it('shows another shape whole, as large as fits, in the middle: a portrait frame as tall as the others', () => {
+    // 2:3 in 3:2: four ninths of the width, the film either side.
+    close(placed({ w: 4000, h: 6000 }, { w: 1.5, h: 1 }), { x: 5 / 18, y: 0, w: 4 / 9, h: 1 });
+    close(placed({ w: 4000, h: 4000 }, { w: 1.5, h: 1 }), { x: 1 / 6, y: 0, w: 2 / 3, h: 1 });
+    // A panorama crop: as wide as the others, the film above and below.
+    close(placed({ w: 6000, h: 2000 }, { w: 1.5, h: 1 }), { x: 0, y: 0.25, w: 1, h: 0.5 });
   });
 });

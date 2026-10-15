@@ -169,7 +169,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
   - **Overview:** every strip of the scan, stacked. The active strip scrolls into view.
   - **Strip:** a few frames, as large as the window allows: 3 on 35mm, 2 on 120.
   - **Single:** one frame, as large as the window allows.
-- Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below).
+- Every frame has the same place on the strip, at its format's shape. A frame whose output has that shape (within 2%) fills its place. A frame with another shape, such as one turned to portrait or cropped square, shows whole, as large as fits, with the film either side (or above and below). The thumbnails in the library, on the roll page and in the sleeves follow the same rule, taking their shape from the thumbnail itself once it has loaded.
 - `←` / `→` move by frame in both views. In Review, `↑` / `↓` move to the previous or next strip in Overview, and by a page of frames in Strip and Single.
 - The **active frame** is marked **on the film edge**, with a marker and its frame number in the edge print. It is never marked with a colored border around the image (§10). Every key that acts on a frame acts on it.
 - Each frame shows:
