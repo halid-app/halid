@@ -1,0 +1,21 @@
+#!/bin/sh
+# Install the project's git hooks (commit-msg, pre-push) into this clone.
+# They go into the clone's shared hooks folder, so every worktree has them.
+# Run it again after the hooks change.
+set -e
+src=$(cd "$(dirname "$0")" && pwd)
+dst=$(git rev-parse --path-format=absolute --git-common-dir)/hooks
+if [ -n "$(git config core.hooksPath)" ]; then
+    echo "install: core.hooksPath is set ($(git config core.hooksPath)), so git won't run hooks from $dst. Unset it or copy the hooks there." >&2
+    exit 1
+fi
+mkdir -p "$dst"
+for hook in commit-msg pre-push; do
+    if [ -e "$dst/$hook" ] && ! cmp -s "$src/$hook" "$dst/$hook"; then
+        cp "$dst/$hook" "$dst/$hook.bak"
+        echo "install: kept your old $hook as $hook.bak"
+    fi
+    cp "$src/$hook" "$dst/$hook"
+    chmod +x "$dst/$hook"
+    echo "install: $hook"
+done

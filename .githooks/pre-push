@@ -1,0 +1,13 @@
+#!/bin/sh
+# pre-push: refuse pushes to main from this machine. main changes only by
+# merging a PR on GitHub. Installed by .githooks/install. To override once
+# (e.g. a planned history rewrite before going public):
+# ALLOW_MAIN_PUSH=1 git push ...
+[ "$ALLOW_MAIN_PUSH" = 1 ] && exit 0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = refs/heads/main ]; then
+        echo "pre-push: refusing to push to main. Merge a PR on GitHub instead (ALLOW_MAIN_PUSH=1 overrides)." >&2
+        exit 1
+    fi
+done
+exit 0
