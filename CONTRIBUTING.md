@@ -1,0 +1,154 @@
+# Contributing
+
+Thanks for helping. This is how changes are made here. [SPEC.md](SPEC.md) is
+the product and technical spec: read the part your change touches first.
+
+The project is being renamed from film-converter to Halid (#155). Until that
+lands, the code, the crates and the commands keep the old names.
+
+## Set up
+
+Build as the [README](README.md#building) says, then install the git hooks
+once per clone:
+
+```sh
+sh .githooks/install
+```
+
+It puts two hooks into the clone's shared hooks folder, so every worktree has
+them:
+
+- `commit-msg` checks each commit message (below).
+- `pre-push` refuses pushes to `main`.
+
+Run it again whenever `.githooks/` changes.
+
+## Issues, branches and pull requests
+
+- **Start from an issue.** For a change that isn't small, open or pick an
+  issue first, so the approach can be agreed. Ask there before adding a
+  dependency.
+- **One piece of work per branch and per pull request.** Branches are named
+  after the milestone and the piece: `m4/contributing`.
+- **Stacked pull requests:** a PR that builds on another one targets that
+  PR's branch, not `main`. When the lower PR merges, its branch is deleted
+  and GitHub moves the next PR onto `main`.
+- **`main` changes only by merging a PR on GitHub, with a merge commit.**
+  Squash and rebase merging are turned off.
+- **The spec follows the code.** A change to behaviour updates SPEC.md in the
+  same PR. Requirement IDs (`FR-…`, `NFR-…`) are never reused: a dropped
+  requirement is retired.
+- **Say what was tested.** The PR description lists the tests run, and the
+  ones that weren't, with the reason.
+
+## Commit messages
+
+Commits follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+type(scope): description (#issue)
+
+The body: what changed and why, wrapped at about 72 columns.
+
+Footers, such as Closes #141, Refs: #137, or BREAKING CHANGE: …
+```
+
+**Type:**
+
+| Type | For |
+|---|---|
+| `feat` | a new feature or user-visible behaviour |
+| `fix` | a bug fix |
+| `perf` | a speed or memory improvement |
+| `refactor` | a code change that changes no behaviour |
+| `test` | tests only |
+| `docs` | documentation, the README, the spec |
+| `build` | the build, bundles, dependencies |
+| `ci` | the GitHub Actions workflows |
+| `chore` | anything else, such as repository tooling |
+| `revert` | undoing an earlier commit |
+| `style` | formatting only |
+
+**Scope:** the area the change is in. Leave it out when a change spans
+several areas.
+
+| Scope | Covers |
+|---|---|
+| `core` | `crates/fc-core`: the pipeline and the data model |
+| `raw` | `crates/fc-raw`: RAW decoding |
+| `io` | `crates/fc-io`: files, writers, colour profiles, migrations |
+| `state` | `crates/fc-state`: the app's rules and its contract |
+| `engine` | `crates/fc-engine`: the backend, previews, import, export |
+| `cli` | `crates/fc-cli` |
+| `wasm` | `crates/fc-wasm`: the UI's mock backend |
+| `app` | `app/`: the Tauri shell |
+| `ui` | `ui/`: the React UI |
+| `spec` | SPEC.md |
+| `release` | the release workflow, bundles, signing |
+| `deps` | dependency updates |
+
+**Description:**
+
+- Use the imperative ("add", "fix", "turn"), and keep the subject to 100
+  characters, with no full stop.
+- Start lower-case, unless the first word is a name such as `K`, `SPEC` or
+  `GPU`.
+- End with the issue number in parentheses.
+
+**Breaking changes** take a `!` after the type or scope, and a
+`BREAKING CHANGE:` footer saying what breaks. Examples: a file format that
+older builds can't read, a removed CLI flag, a changed default.
+
+**No AI co-author lines.** Commits carry no `Co-Authored-By: Claude …`
+trailer. The repo's `.claude/settings.json` turns off Claude Code's.
+
+Git's own subjects pass as they are: merge commits, reverts and
+`fixup!`/`squash!` commits.
+
+Examples:
+
+```text
+feat(core): turn K's contrast about mid-grey (#154)
+fix(engine): report a frame's detection once, after the second look (#141)
+docs(spec): move signing to the first public release
+feat(io)!: write scan files as schema v4 (#139)
+
+BREAKING CHANGE: builds before v4 refuse a scan once this build saves it.
+```
+
+The `commit-msg` hook checks the type, the scope, the subject's form and
+length, the blank line before the body, and that there's no Claude co-author
+line. `git commit --no-verify` skips it, for a commit you will reword before
+pushing.
+
+Commits made before 2026-10-20 use plain subjects. They aren't reworded.
+
+## Tests
+
+Before opening a PR, run what your change touches:
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cd ui && npm run check        # tokens, typecheck, lint, unit tests
+cd ui && npm run e2e          # keyboard tests in Chrome, on the mock backend
+```
+
+The real-app tests and the benchmarks are listed in the
+[README](README.md#tests-and-benchmarks). Never point a test at a folder of
+real scans in place: work on a copy, because import writes the scan's state
+next to its RAW files.
+
+## Code style
+
+- Write code that reads like the code around it: its naming, its comment
+  density, its idioms.
+- Lines are long, and the workspace isn't formatted with `cargo fmt` as a
+  whole. Don't reformat lines you aren't changing, in Rust or in the UI.
+- Comments say why. Where the code implements the spec, name the
+  requirement (`FR-GEO-03`) or the section (`§8`).
+
+## Licence
+
+Contributions are licensed as the project is, under MIT OR Apache-2.0, as the
+[README](README.md#license) says. The RAW decoder, rawler, is LGPL-2.1.
