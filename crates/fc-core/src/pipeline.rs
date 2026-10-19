@@ -21,6 +21,10 @@ use crate::image::{Mask, RgbImage};
 use crate::levels::{levels_from_stats, roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
 use crate::model::FilmType;
 
+/// Bumped when the same settings render differently, so renders cached by
+/// their look's digest are made again (§9.4).
+pub const VERSION: u32 = 1;
+
 /// Stage-1 output: linear camera-native RGB with unity white balance, plus
 /// the mask of pixels clipped in the RAW.
 #[derive(Clone, Debug, PartialEq)]
