@@ -242,7 +242,7 @@ pub fn levels_from_stats<'a>(frames: impl IntoIterator<Item = &'a FrameStats>, c
 
 /// Outlier-frame rejection for roll-wide levels.
 ///
-/// SPEC: **prototype, changes FR-LVL-01.** With plain pooling a frame
+/// FR-LVL-01, §14.1 ("Outlier frames"). With plain pooling a frame
 /// carries 1/N of the pool, so one frame with more than 0.1%·N of its pixels
 /// beyond the rest of the roll moves a tail percentile: an overexposed snow
 /// scene moved Hi by ≈ 12% of the range, violating §12's stability
