@@ -302,7 +302,7 @@ Auto levels set each channel's black and white points in density, which also can
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. | P0 |
+| FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. **Outlier frames are left out of the pool:** a frame whose own black point lies far below the roll's median, or whose white point lies far above it, is left out of that end's pool, so one snow scene or night shot doesn't move the roll's levels. It is still rendered with the roll's levels. There is no setting for it. | P0 |
 | FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set on the roll page. | P0 |
 | FR-LVL-03 | **Per-frame lock:** a frame's levels are Auto or Locked. Locking freezes the levels in use, so later recalculations don't change them. | P0 |
 | FR-LVL-04 | Adjustable clip percentages, defaulting to 0.1% at the low end and 0.1% at the high end, from 0 to 5%. They are set for all frames in Edit's Levels tab. | P0 |
@@ -578,7 +578,7 @@ flowchart LR
    - K changes the curve, not `g`: on a harder curve a step moves mid-grey further, as an exposure change does on harder paper.
    - Steps are stored in this convention. The sign-inversion settings (FR-LAB-05) don't enter the render: they flip what a key does to `d` and/or to `c, m, y`, and how those steps read.
    - The step sizes do enter it: they are the user's preferences, and new ones render every frame again.
-7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The steps shift `N` after normalization and stay out of the statistics, so auto levels never undo the operator.
+7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The roll's are pooled without its outlier frames (FR-LVL-01). The steps shift `N` after normalization and stay out of the statistics, so auto levels never undo the operator.
    - **The levels in use** are the frame's own when locked; else its auto levels, from its statistics inside its crop, when the variant takes them from each frame; else the roll's (FR-LVL-02, -03).
    - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. Locking takes the levels in use without it, so it never counts twice.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
@@ -1289,6 +1289,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 |---|---|
 | Step sizes | **Measured on the print, at mid-grey** (§5.2, §8): one D step is 0.05 print density (⅙ stop), and one C/M/Y step 0.02 (CC2), on every roll and in every channel. M0 found that a step in the negative's density looked like 0.4 to 0.7 stop, and differently on each roll; testing M2 on a real roll, 0.005 of negative density felt right for colour, which is CC2 on the print. |
 | Sign convention | **Print density:** `+D` darkens and `−D` lightens; `+C` adds cyan, and M and Y work the same way (§5.2). The invert toggles (FR-LAB-05) stay for people coming from labs with the opposite convention. They turn the keys and readouts round; steps are stored in print density. |
+| Outlier frames | **Left out of the roll's levels** (FR-LVL-01), with no setting. Plain pooling failed the §12 stability test: one overexposed snow frame moved the roll's levels by about 12%. A frame that sits outward of the roll's median black or white point, by more than 3 robust standard deviations and by at least one D step (0.05), is left out of that end's pool. This takes rolls of 5 frames or more; smaller rolls are pooled plainly. That brought the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1). The constants were set on one roll, and are tuned on more with the print curve (§8, stage 8). |
 | Frontend framework | **React**, with TypeScript and Vite (§9.1). |
 | GPU previews | **Available as an option:** a *Preview rendering* setting of Auto, GPU or CPU, using WebGL2 in the webview. Export stays on the CPU (FR-VIEW-05, §9.4). |
 | Lensfun | **Acceptable.** The chosen route is to read the lensfun database directly in Rust instead of linking the LGPL C library, which avoids building a C dependency on three platforms. Linking the library stays as the fallback (FR-LENS-07, §9.7). |
@@ -1306,12 +1307,9 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### 14.2 Still open
 
-1. **Outlier frames in roll-wide levels.** Plain pooling (FR-LVL-01) fails the §12 stability test: one overexposed snow frame moves the roll's levels by about 12%.
-   - M0 now leaves outlier frames out of the roll statistics by default, which brings the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1).
-   - Decide: adopt this into FR-LVL-01 (and make it a per-roll setting?), tune its constants on real rolls, or replace it.
-2. **What K means.** With the new N₀ = 0.1, K (which scales the curve's slope at N₀) mostly changes the upper tones. Should K be redefined as contrast around a mid-grey pivot?
-3. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
-4. **Name.** "film-converter" is a working title.
+1. **What K means.** With the new N₀ = 0.1, K (which scales the curve's slope at N₀) mostly changes the upper tones. Should K be redefined as contrast around a mid-grey pivot?
+2. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
+3. **Name.** "film-converter" is a working title.
 
 ## 15. Glossary
 
