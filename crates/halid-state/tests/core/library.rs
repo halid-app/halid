@@ -1,0 +1,205 @@
+//! The library: roll metadata, custom stocks, the library query, the
+//! preferences, and removing rolls and scans.
+
+use super::*;
+
+#[test]
+fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: None,
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    // The folder's copy is older: edited while the scan was offline (§9.6).
+    let mut file = scan_file(2);
+    file.roll.name = "old name".into();
+    let v = variant("default", &file);
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
+    let scan_doc = written(&core, &out).into_iter().find_map(|d| match d {
+        Doc::Scan { file, folder } => Some((file.roll.name.clone(), folder.clone())),
+        _ => None,
+    });
+    assert_eq!(scan_doc, Some(("Portra 400 · Aug 2026".into(), "/scans/portra".into())), "the library's copy wins");
+    // And the library caches the scan's summary.
+    let summary = library(&mut core)[0].scans[0].summary.clone().unwrap();
+    assert_eq!((summary.frames.len(), summary.variants.len()), (2, 1));
+}
+
+#[test]
+fn a_new_stock_moves_variants_on_its_old_film_type() {
+    let mut core = opened(2);
+    let warm = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(stock("ilford-hp5-plus"))), ..Default::default() } }));
+    // Both variants were C-41, the old stock's film type: both become B&W.
+    let films: Vec<(String, FilmType)> = written(&core, &out)
+        .into_iter()
+        .filter_map(|d| match d {
+            Doc::Variant { variant, .. } => Some((variant.meta.id.to_string(), variant.meta.film_type)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(films, [("default".into(), FilmType::Bw), (warm.to_string(), FilmType::Bw)]);
+    assert!(out.effects.iter().filter(|e| matches!(e, Effect::Analyse { .. })).count() == 2);
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::VariantChanged { variant } if variant.meta.film_type == FilmType::Bw)), "the open one");
+    assert!(writes(&out).contains(&DocRef::Scan { scan: SCAN.into() }), "the scan's copy follows");
+}
+
+#[test]
+fn custom_stocks_are_remembered() {
+    let mut core = opened(1);
+    let custom = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { stock: Some(Some(custom.clone())), ..Default::default() } }));
+    assert!(out.batch.events.contains(&Event::CustomStocks { stocks: vec![custom.clone()] }));
+    assert!(writes(&out).contains(&DocRef::CustomStocks));
+    // Once.
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { notes: Some("x".into()), ..Default::default() } }));
+    assert!(!writes(&out).contains(&DocRef::CustomStocks));
+}
+
+#[test]
+fn adding_a_custom_stock_names_and_saves_it() {
+    let mut core = opened(1);
+    let add = |name: &str| Command::AddCustomStock { name: name.into(), process: Process::Bw, iso: Some(80) };
+    let out = ok(command(&mut core, add("  Rollei  Retro 80S ")));
+    let stock = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Stock { stock: stock.clone() }));
+    assert!(out.batch.events.contains(&Event::CustomStocks { stocks: vec![stock.clone()] }));
+    assert_eq!(writes(&out), vec![DocRef::CustomStocks]);
+    // The same name is the same stock: nothing new to save.
+    let out = ok(command(&mut core, add("Rollei Retro 80S")));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Stock { stock }));
+    assert!(out.effects.is_empty());
+    assert_eq!(err(&command(&mut core, add(" "))), &CommandError::EmptyName);
+    // Entered again with another speed, the saved one is replaced.
+    let out = ok(command(&mut core, Command::AddCustomStock { name: "Rollei Retro 80S".into(), process: Process::Bw, iso: Some(100) }));
+    let pushed = Stock::custom("Rollei Retro 80S", Process::Bw, Some(100));
+    assert!(out.batch.events.contains(&Event::CustomStocks { stocks: vec![pushed] }));
+    assert_eq!(writes(&out), vec![DocRef::CustomStocks]);
+}
+
+#[test]
+fn metadata_edits_are_validated() {
+    let mut core = opened(1);
+    let out = command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { name: Some("  ".into()), ..Default::default() } });
+    assert_eq!(err(&out), &CommandError::EmptyName);
+    let out = command(&mut core, Command::UpdateRollMeta { roll: "r-nope".into(), patch: RollPatch::default() });
+    assert!(matches!(err(&out), CommandError::NotFound { what: Thing::Roll, .. }));
+    // Shot dates are put in order.
+    let (a, b) = ("2026-08-19".parse().unwrap(), "2026-08-12".parse().unwrap());
+    ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { shot: Some(ShotDates { start: Some(a), end: Some(b) }), ..Default::default() } }));
+    assert_eq!(library(&mut core)[0].meta.shot, ShotDates { start: Some(b), end: Some(a) });
+}
+
+#[test]
+fn removing_a_roll_never_deletes_files() {
+    let mut core = opened(2);
+    let out = ok(command(&mut core, Command::RemoveFromLibrary { target: RemoveTarget::Roll { roll: ROLL.into() } }));
+    assert!(out.batch.events.contains(&Event::RollsRemoved { rolls: vec![ROLL.into()] }));
+    assert!(out.batch.events.contains(&Event::ScanClosed));
+    assert!(!out.effects.iter().any(|e| matches!(e, Effect::DeleteVariant { .. })));
+    assert_eq!(writes(&out), [DocRef::Library]);
+    assert!(library(&mut core).is_empty());
+}
+
+#[test]
+fn a_scan_removed_and_added_back_starts_afresh() {
+    // What the core learned of its frames goes with the scan: their undo
+    // histories, their renders and their captures' sizes.
+    let mut core = opened(2);
+    let out = ok(act(&mut core, 1, step(LabControl::D, true)));
+    let rev = changed_frames(&out)[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5), capture: [6000, 4000] })));
+    let before = frame_views(&mut core).remove(0);
+    assert!(before.can_undo && before.stats.is_some() && before.layout.is_some());
+    let Some(Doc::Scan { file, .. }) = core.document(&DocRef::Scan { scan: SCAN.into() }) else { panic!("loaded") };
+    let Some(Doc::Variant { variant, .. }) = core.document(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }) else { panic!("loaded") };
+    ok(command(&mut core, Command::RemoveFromLibrary { target: RemoveTarget::Roll { roll: ROLL.into() } }));
+    // Its folder, imported again: the same scan, as it was saved.
+    let state = FolderState::Saved { scan: Box::new(ExistingScan { file: (*file).clone(), variants: vec![variant] }) };
+    let import = FolderImport { path: "/scans/portra".into(), files: present(&file), target: ImportTarget::NewRoll { meta: meta() }, setup: None, scan_date: None, state };
+    ok(core.handle(Input::Fact(Fact::Import(Box::new(import)))));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let after = frame_views(&mut core).remove(0);
+    assert_eq!(after.edit, before.edit, "its settings, as saved");
+    assert!(!after.can_undo, "no history");
+    assert_eq!(after.stats, None, "no render yet");
+    assert!(after.layout.is_none(), "nor its capture's size");
+}
+
+#[test]
+fn the_query_result_follows_the_query_and_the_library() {
+    let mut core = opened(1);
+    let view = |out: &Output| out.batch.events.iter().find_map(|e| if let Event::LibraryView { view } = e { Some(view.clone()) } else { None });
+    let q = query::LibraryQuery { search: "portra".into(), ..Default::default() };
+    let out = ok(command(&mut core, Command::SetLibraryQuery { query: q.clone() }));
+    assert_eq!(view(&out).unwrap().rolls, [RollId::from(ROLL)]);
+    // The same query again: nothing new to say.
+    assert!(view(&ok(command(&mut core, Command::SetLibraryQuery { query: q }))).is_none());
+    // A change to the library that changes the result is sent.
+    let out = ok(command(&mut core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { name: Some("HP5 test".into()), stock: Some(None), ..Default::default() } }));
+    assert_eq!(view(&out).unwrap().rolls, Vec::<RollId>::new());
+}
+
+#[test]
+fn preferences_are_set_whole_and_clamped() {
+    let mut core = opened(1);
+    let out = act(&mut core, 1, control(Control::StepDensity, nudge(true)));
+    assert_eq!(err(&out), &CommandError::WrongScope { control: Control::StepDensity, scope: Scope::Preferences });
+    let mut p = Preferences::default();
+    p.lab.step_density = 9.0;
+    let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
+    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }).unwrap();
+    assert_eq!(saved.lab.step_density, 0.2);
+}
+
+fn set_prefs(core: &mut Core, f: impl FnOnce(&mut Preferences)) -> Output {
+    let mut p = Preferences::default();
+    f(&mut p);
+    ok(command(core, Command::SetPreferences { preferences: p }))
+}
+
+#[test]
+fn preferences_are_saved_and_sent_with_the_snapshot() {
+    let mut core = opened(2);
+    let out = set_prefs(&mut core, |p| p.keys = KeyPreset::Numpad);
+    assert!(writes(&out).contains(&DocRef::Preferences));
+    assert!(renders(&out).is_empty(), "a key preset changes no render");
+    let snap = command(&mut core, Command::Snapshot);
+    assert!(snap.batch.events.iter().any(|e| matches!(e, Event::Preferences { preferences, .. } if preferences.keys == KeyPreset::Numpad)));
+    // The same again: nothing to save.
+    assert!(set_prefs(&mut core, |p| p.keys = KeyPreset::Numpad).effects.is_empty());
+}
+
+#[test]
+fn an_inverted_convention_turns_the_keys_round_but_not_the_steps() {
+    let mut core = opened(2);
+    ok(act(&mut core, 2, step(LabControl::D, true)));
+    let out = set_prefs(&mut core, |p| p.steps.invert_density = true);
+    assert!(renders(&out).is_empty(), "the stored steps render as they did");
+    // Frame 2's D+1 reads D−1 now.
+    let f2 = changed_frames(&out).into_iter().find(|f| f.index == 2).unwrap();
+    assert_eq!((f2.edit.lab.d, f2.steps.d), (1, -1));
+    // +D now lightens: stored as −1 in print density, read as +1 (FR-LAB-05).
+    let out = ok(act(&mut core, 1, step(LabControl::D, true)));
+    assert_eq!((changed_frames(&out)[0].edit.lab.d, changed_frames(&out)[0].steps.d), (-1, 1));
+    let out = ok(act(&mut core, 1, step(LabControl::C, true)));
+    assert_eq!(changed_frames(&out)[0].edit.lab.c, 1, "colour keeps its convention");
+}
+
+#[test]
+fn new_step_sizes_render_every_loaded_frame_again_under_new_looks() {
+    let mut core = opened(3);
+    let looks = |core: &mut Core| library(core)[0].scans[0].summary.as_ref().unwrap().variants[0].looks.clone();
+    let before = looks(&mut core);
+    let out = set_prefs(&mut core, |p| p.lab.step_density = 0.04);
+    assert_eq!(renders(&out).len(), 3);
+    assert_eq!(changed_frames(&out).len(), 3, "the open frames' new revisions");
+    let after = looks(&mut core);
+    assert!(before.iter().zip(&after).all(|(a, b)| a != b), "new thumbnails");
+}

@@ -1,0 +1,244 @@
+//! The core end to end, through [`Core::handle`] as a backend drives it:
+//! the rules, and the events and effects that come out of them.
+//!
+//! The tests are in modules by area, as the core's rules are; the fixtures
+//! here are theirs to share.
+
+use halid_core::model::{
+    stock::catalog, CountingIds, FilmType, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
+    ScanFile, ScanId, ScanSetup, ShotDates, Stock, Variant, VariantId, VariantMeta,
+};
+use halid_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
+use halid_core::model::BaseMode;
+use halid_core::synth::SplitMix64;
+use halid_core::{Geometry, LabControl, LabCorrection, Levels};
+use halid_state::template::{TemplateProblem, Token};
+use halid_state::*;
+
+mod analysis;
+mod edit;
+mod export;
+mod import;
+mod ipc;
+mod library;
+mod relink;
+mod setups;
+mod variants;
+
+// ---- fixtures ----------------------------------------------------------------
+
+const ROLL: &str = "r-000000000aaa";
+const SCAN: &str = "s-000000000bbb";
+
+fn stock(id: &str) -> Stock {
+    catalog().iter().find(|c| c.id == id).unwrap().stock()
+}
+
+fn meta() -> RollMeta {
+    let mut m = RollMeta::new(ROLL.into(), "Portra 400 · Aug 2026");
+    m.stock = Some(stock("kodak-portra-400"));
+    m.shot = ShotDates { start: Some("2026-08-12".parse().unwrap()), end: None };
+    m
+}
+
+fn scan_file(frames: u32) -> ScanFile {
+    let files: Vec<String> = (1..=frames).map(|i| format!("DSC_{i:04}.NEF")).collect();
+    ScanFile::new(Scan::new(SCAN.into(), &files), meta())
+}
+
+fn variant(id: &str, file: &ScanFile) -> Variant {
+    Variant::new(VariantMeta { id: id.into(), name: id.into(), film_type: FilmType::C41, bw_source: Default::default() }, &file.scan)
+}
+
+/// RAW files a folder holds, by name, each of its own size.
+fn raws<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> Vec<RawFile> {
+    names.into_iter().enumerate().map(|(i, n)| RawFile { name: n.as_ref().into(), identity: RawIdentity { size: 1000 + i as u64, captured: None } }).collect()
+}
+
+/// A scan's folder with all of its RAW files there.
+fn present(file: &ScanFile) -> Vec<RawFile> {
+    raws(file.scan.frames.iter().map(|f| f.file.as_str()))
+}
+
+/// A core with one roll of `frames` frames, loaded, its `default` variant open.
+fn opened(frames: u32) -> Core {
+    opened_with(frames, |_| {})
+}
+
+/// A core with one roll in its library, its scan's files not read yet.
+fn unloaded() -> Core {
+    Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    )
+}
+
+/// The same, with `edit` made to the variant first.
+fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
+    let mut core = unloaded();
+    let file = scan_file(frames);
+    let mut v = variant("default", &file);
+    edit(&mut v);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    core
+}
+
+fn command(core: &mut Core, c: Command) -> Output {
+    core.handle(Input::Command(c))
+}
+
+fn ok(out: Output) -> Output {
+    assert!(matches!(out.response.outcome, Outcome::Ok(_)), "{:?}", out.response.outcome);
+    out
+}
+
+fn err(out: &Output) -> &CommandError {
+    match &out.response.outcome {
+        Outcome::Error(e) => e,
+        other => panic!("expected an error, got {other:?}"),
+    }
+}
+
+fn act(core: &mut Core, frame: u32, action: Action) -> Output {
+    command(core, Command::ApplyAction { frame: FrameId::for_index(frame), action })
+}
+
+fn step(control: LabControl, up: bool) -> Action {
+    Action::Step { control, direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false, run: false }
+}
+
+/// Every frame's settings, from a full snapshot.
+fn frames(core: &mut Core) -> Vec<FrameEdit> {
+    let out = command(core, Command::Snapshot);
+    out.batch
+        .events
+        .into_iter()
+        .find_map(|e| match e {
+            Event::ScanOpened { snapshot } => Some(snapshot.frames.into_iter().map(|f| f.edit).collect()),
+            _ => None,
+        })
+        .expect("a scan is open")
+}
+
+fn changed_frames(out: &Output) -> Vec<FrameView> {
+    out.batch.events.iter().filter_map(|e| if let Event::FramesChanged { frames } = e { Some(frames.clone()) } else { None }).flatten().collect()
+}
+
+fn writes(out: &Output) -> Vec<DocRef> {
+    out.effects.iter().filter_map(|e| if let Effect::Write { doc } = e { Some(doc.clone()) } else { None }).collect()
+}
+
+/// What `out` saves, as the shell writes it: the core's content now.
+fn written(core: &Core, out: &Output) -> Vec<Doc> {
+    writes(out).iter().filter_map(|d| core.document(d)).collect()
+}
+
+fn library(core: &mut Core) -> Vec<RollEntry> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.into_iter().find_map(|e| if let Event::Library { rolls, .. } = e { Some(rolls) } else { None }).unwrap()
+}
+
+fn control(control: Control, op: Op) -> Action {
+    Action::Control { control, op, drag: false }
+}
+
+fn nudge(up: bool) -> Op {
+    Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+}
+
+/// The open variant's own settings, from a full snapshot.
+fn variant_view(core: &mut Core) -> VariantView {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.into_iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.variant) } else { None }).expect("a scan is open")
+}
+
+fn created(out: &Output) -> VariantId {
+    match &out.response.outcome {
+        Outcome::Ok(Reply::VariantCreated { variant }) => variant.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<ExistingScan>) -> Input {
+    folder_with(path, target, files, saved(existing))
+}
+
+fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState) -> Input {
+    Input::Fact(Fact::Import(Box::new(FolderImport {
+        path: path.into(),
+        files: raws((1..=files).map(|i| format!("IMG_{i:04}.CR3"))),
+        target,
+        setup: Some(draft("Macro 100 · LED panel", Some("/flats/flat.NEF"))),
+        scan_date: Some("2026-09-22".parse().unwrap()),
+        state,
+    })))
+}
+
+/// A folder's state: its scan's, or none.
+fn saved(existing: Option<ExistingScan>) -> FolderState {
+    existing.map_or(FolderState::Fresh, |scan| FolderState::Saved { scan: Box::new(scan) })
+}
+
+/// A `scan.json` a newer build wrote.
+fn newer() -> StateProblem {
+    StateProblem::Newer { file: "/old/gold/.halid/scan.json".into(), found: 9, supported: 4 }
+}
+
+fn draft(name: &str, flat: Option<&str>) -> SetupDraft {
+    SetupDraft { name: name.into(), flat: flat.map(Into::into) }
+}
+
+fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
+    core.handle(folder("/scans/new", target, files, None))
+}
+
+/// The scan setups' IDs, the last used first.
+fn setups(core: &mut Core) -> Vec<String> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.iter().find_map(|e| if let Event::Library { setups, .. } = e { Some(setups.iter().map(|s| s.setup.id.clone()).collect()) } else { None }).unwrap()
+}
+
+fn import_with(core: &mut Core, setup: Option<SetupDraft>) -> Output {
+    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    f.setup = setup;
+    f.path = format!("/scans/{}", core.seq()).into();
+    ok(core.handle(Input::Fact(Fact::Import(f))))
+}
+
+fn corners(x: f32, origin: CornerOrigin) -> Corners {
+    Corners { points: [[x, 10.0], [500.0, 10.0], [500.0, 300.0], [x, 300.0]], origin }
+}
+
+fn detected(core: &mut Core, frame: u32, corners: Corners) -> Output {
+    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), frame: FrameId::for_index(frame), corners: Some(corners) })))
+}
+
+/// The open scan's frames as the UI gets them.
+fn frame_views(core: &mut Core) -> Vec<FrameView> {
+    let out = command(core, Command::Snapshot);
+    out.batch.events.into_iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.frames) } else { None }).expect("a scan is open")
+}
+
+fn stats(ev: f32) -> RenderStats {
+    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None, points: None, density: Vec::new() }
+}
+
+fn renders(out: &Output) -> Vec<&RenderFrame> {
+    out.effects.iter().filter_map(|e| if let Effect::Render { frames, .. } = e { Some(frames) } else { None }).flatten().collect()
+}
+
+/// A roll whose variant has been analysed: its base and roll levels known.
+fn analysed(frames: u32) -> Core {
+    opened_with(frames, |v| {
+        v.base.rgb = Some([0.8, 0.5, 0.3]);
+        v.levels.roll = Some(Levels { lo: [0.0; 3], hi: [1.2; 3] });
+    })
+}
