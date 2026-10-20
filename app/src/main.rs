@@ -90,6 +90,15 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
 }
 
 fn main() {
+    // The log first, before a plugin can take the logger (FR-HELP-04); the
+    // app goes on without one it can't write.
+    let dirs = Dirs::user_at_start();
+    if let Some(dirs) = &dirs {
+        match halid_io::log::start(&dirs.log) {
+            Ok(path) => log::info!("Halid {} on {} {}, logging to {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, path.display()),
+            Err(e) => eprintln!("halid: no log in {}: {e}", dirs.log.display()),
+        }
+    }
     let events = Events::default();
     let sink = events.clone();
     let app = tauri::Builder::default()
@@ -117,7 +126,7 @@ fn main() {
         })
         .manage(events)
         .setup(move |app| {
-            let dirs = Dirs::user_at_start().ok_or("no home directory for the library")?;
+            let dirs = dirs.ok_or("no home directory for the library")?;
             let engine = Engine::start(dirs, move |batch| {
                 if let Some(channel) = sink.0.lock().expect("not poisoned").as_ref() {
                     // A closed window can't receive it; the next snapshot will.

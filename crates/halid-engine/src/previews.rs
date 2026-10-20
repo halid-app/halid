@@ -598,7 +598,7 @@ fn work(s: &Shared) {
                     }
                     // Waits for the analysis, which renders every frame when it's done.
                     Err(RenderError::NotAnalysed) => {}
-                    Err(e) => eprintln!("halid: couldn't render {} {}: {e}", key.0, key.2),
+                    Err(e) => log::warn!("couldn't render {} {}: {e}", key.0, key.2),
                 }
             }
         }
@@ -677,14 +677,14 @@ fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -
                 &*loaded
             }
             Err(e) => {
-                eprintln!("halid: couldn't read a detail proxy to find its frame: {e}");
+                log::warn!("couldn't read a detail proxy to find its frame: {e}");
                 return Detection::default();
             }
         },
     };
     let d = halid_core::detect::detect(detail, prior);
     if let Err(e) = s.frames.cache.save_detection(key, &prior, &d) {
-        eprintln!("halid: couldn't cache a frame's detection: {e}");
+        log::warn!("couldn't cache a frame's detection: {e}");
     }
     d
 }
@@ -718,7 +718,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             let made = proxies(&s.frames, &job.source.folder.join(&f.file), flat_path);
             let error = made.as_ref().err().map(|e| e.to_string());
             if let Some(e) = &error {
-                eprintln!("halid: couldn't analyse {}: {e}", f.file);
+                log::warn!("couldn't analyse {}: {e}", f.file);
             }
             (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), error });
             let p = made.ok()?;
@@ -763,7 +763,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
     let base = if auto { analysis::roll_base(&samples, &skipped) } else { job.look.base.rgb };
     let Some(base) = base else {
-        eprintln!("halid: no film base could be sampled in {}", job.source.folder.display());
+        log::warn!("no film base could be sampled in {}", job.source.folder.display());
         return None;
     };
     let params = stats_params(&job.look, base, flat_path.is_some());

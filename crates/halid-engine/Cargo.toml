@@ -13,6 +13,7 @@ halid-core.workspace = true
 halid-io.workspace = true
 halid-raw.workspace = true
 halid-state.workspace = true
+log.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true

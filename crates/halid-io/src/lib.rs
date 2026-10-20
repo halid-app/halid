@@ -12,7 +12,8 @@
 //! * [`versioned`]: `schemaVersion`, migrations and atomic writes for every
 //!   one of those files.
 //! * [`folder`]: a scan folder's RAW files, in frame order.
-//! * [`dirs`]: the app's data, config and cache directories.
+//! * [`dirs`]: the app's data, config, cache and log directories.
+//! * [`log`]: the log file (FR-HELP-04).
 //! * [`atomic`]: temp-file-and-rename writes.
 //! * [`dng`]: a minimal DNG writer for synthetic test fixtures.
 //!
@@ -26,6 +27,7 @@ pub mod icc;
 mod ids;
 pub mod image_io;
 pub mod library_store;
+pub mod log;
 mod migrate_v1;
 mod migrate_v2;
 mod migrate_v3;

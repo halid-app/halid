@@ -5,8 +5,9 @@
 //! | data | `library.json`, read-only fallbacks | `~/Library/Application Support` | `%APPDATA%` | `$XDG_DATA_HOME` or `~/.local/share` |
 //! | config | custom stocks, scan setups, preferences | `~/Library/Application Support` | `%APPDATA%` | `$XDG_CONFIG_HOME` or `~/.config` |
 //! | cache | proxies and thumbnails | `~/Library/Caches` | `%LOCALAPPDATA%` | `$XDG_CACHE_HOME` or `~/.cache` |
+//! | log | the log file ([`crate::log`]) | `~/Library/Logs` | `%LOCALAPPDATA%` (`halid\logs`) | `$XDG_STATE_HOME` or `~/.local/state` |
 //!
-//! Each is the base above plus `halid`. Until M4 it was `film-converter`
+//! Each is the base above plus `halid`, but the log, which is new in M4. Until M4 it was `film-converter`
 //! (#155): [`move_from_old_name`], which the app runs once at start, moves
 //! a directory only the old name has. Finding the directories never moves
 //! anything: one only the old name has is used where it is.
@@ -68,6 +69,15 @@ pub fn config_dir() -> Option<PathBuf> {
 /// Proxies and thumbnails (§9.4): safe to delete.
 pub fn cache_dir() -> Option<PathBuf> {
     cache_base().map(|b| named(&b))
+}
+
+/// The log file (FR-HELP-04), where each system keeps apps' logs.
+pub fn log_dir() -> Option<PathBuf> {
+    for_this_os(
+        home().map(|h| h.join("Library/Logs").join(APP)),
+        env("LOCALAPPDATA").map(|b| b.join(APP).join("logs")),
+        env("XDG_STATE_HOME").or_else(|| home().map(|h| h.join(".local/state"))).map(|b| b.join(APP)),
+    )
 }
 
 /// `base`'s directory for the app: the new name's, or the old name's while

@@ -10,7 +10,7 @@ use std::time::Instant;
 use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
+    Action, Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
     Outcome, Reply, Request, Response, ScanToLoad, ShellCommand,
 };
 
@@ -185,7 +185,15 @@ impl Shell {
             self.run(Input::Fact(Fact::DestinationChecked { folder, writable }));
         }
         let closing = matches!(command, Command::CloseScan);
+        let accepting = match &command {
+            Command::ApplyAction { frame, action: Action::Accept | Action::ToggleAccept | Action::AcceptStrip } => Some(frame.clone()),
+            _ => None,
+        };
         let response = self.run(Input::Command(command));
+        // Each accept's time, for the usability test (FR-HELP-04, NFR-PERF-06).
+        if let (Some(frame), Outcome::Ok(Reply::Changed { frames: n @ 1.. })) = (accepting, &response.outcome) {
+            log::info!(target: "halid::accept", "frame {frame}: {n} changed");
+        }
         // Everything is saved when a scan closes (FR-DATA-03).
         if closing {
             self.save_all();
@@ -265,7 +273,7 @@ impl Shell {
                 Effect::DeleteVariant { folder, scan, variant } => {
                     self.autosave.cancel(&DocRef::Variant { scan, variant: variant.clone() });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {
-                        log(&format!("couldn't delete variant {variant} in {}: {e}", folder.display()));
+                        log::warn!("couldn't delete variant {variant} in {}: {e}", folder.display());
                     }
                 }
                 Effect::Analyse { scan, variant, source, look, frames } => self.previews.analyse(scan, variant, source, look, frames),
@@ -353,10 +361,6 @@ impl Shell {
     fn refuse(&self, error: CommandError) -> Response {
         Response { seq: self.core.seq(), outcome: Outcome::Error(error) }
     }
-}
-
-fn log(message: &str) {
-    eprintln!("halid: {message}");
 }
 
 /// The scan a document belongs to.
