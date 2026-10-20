@@ -33,6 +33,7 @@ criterion = "0.8"
 tauri = "2.12"
 tauri-build = "2.7"
 tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
 
 # tauri-plugin-wdio-webdriver 1.4.0 (the e2e build's WebDriver server) does not
 # compile on Windows against Tauri 2.12: it pins webview2-com 0.38 and

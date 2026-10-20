@@ -1,0 +1,167 @@
+# Release builds (#117, NFR-PLAT-01): the desktop app's bundles for the
+# three platforms, checked, with their SHA-256 sums, in a draft GitHub
+# Release.
+#
+# - macOS 13+: a universal .app and .dmg (arm64 and x86_64, minos 13.0).
+# - Windows 10+ x64: an NSIS installer; WebView2 through its download
+#   bootstrapper when it's missing.
+# - Linux: an AppImage and a .deb (WebKitGTK 4.1), built on the oldest
+#   Ubuntu runner for its glibc.
+#
+# Each bundle's app is started on a scratch library (ui/scripts/smoke.mjs).
+# The bundles are unsigned until #118, and stay internal (a draft release)
+# until rawler's LGPL-2.1 terms are met for distribution (SPEC §14.1).
+#
+# Runs by hand, and on `v*` tags.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  bundle:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            build: --target universal-apple-darwin --bundles app,dmg
+            out: target/universal-apple-darwin/release/bundle
+          - name: Windows x64
+            os: windows-latest
+            targets: ""
+            build: --bundles nsis
+            out: target/release/bundle
+          - name: Linux x64
+            os: ubuntu-22.04
+            targets: ""
+            build: --bundles appimage,deb
+            out: target/release/bundle
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Install the WebKitGTK build dependencies and Xvfb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev xvfb
+      - name: Release builds have no WebDriver server
+        run: |
+          set -o pipefail
+          tree=$(cargo tree -p fc-app --locked -e normal --prefix none)
+          if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
+            echo "fc-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
+            exit 1
+          fi
+      - run: npm ci
+        working-directory: ui
+      - name: Build the bundles
+        working-directory: ui
+        run: npm run app:build -- ${{ matrix.build }}
+
+      - name: Check the macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          app="${{ matrix.out }}/macos/film-converter.app"
+          exe="$app/Contents/MacOS/fc-app"
+          lipo "$exe" -verify_arch arm64 x86_64
+          for arch in arm64 x86_64; do
+            minos=$(vtool -arch "$arch" -show-build "$exe" | awk '/minos/ {print $2}')
+            echo "$arch: minos $minos"
+            test "$minos" = "13.0"
+          done
+          for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md; do test -s "$app/Contents/Resources/$f"; done
+          # Ad hoc until #118: signed as the app, so macOS remembers what it was allowed (Documents, …).
+          codesign --verify --deep --strict "$app"
+          codesign -dv "$app" 2>&1 | grep -q '^Identifier=io.github.draxnoid.film-converter$'
+          node ui/scripts/smoke.mjs "$exe"
+      - name: Check the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "${{ matrix.out }}/nsis/*.exe" | Select-Object -First 1
+          Start-Process -Wait -FilePath $installer.FullName -ArgumentList '/S'
+          $dir = Join-Path $env:LOCALAPPDATA 'film-converter'
+          $exe = Get-ChildItem $dir -Filter *.exe -Recurse | Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
+          foreach ($f in 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY-NOTICES.md') {
+            if (-not (Get-ChildItem $dir -Filter $f -Recurse)) { throw "$f isn't installed" }
+          }
+          node ui/scripts/smoke.mjs $exe.FullName
+      - name: Check the Linux bundles
+        if: runner.os == 'Linux'
+        run: |
+          deb=$(ls ${{ matrix.out }}/deb/*.deb)
+          dpkg-deb --field "$deb" Depends | grep -q 'libwebkit2gtk-4.1-0'
+          sudo apt-get install -y "./$deb"
+          exe=$(dpkg -L "$(dpkg-deb --field "$deb" Package)" | grep '^/usr/bin/' | head -n 1)
+          xvfb-run -a node ui/scripts/smoke.mjs "$exe"
+          appimage=$(ls ${{ matrix.out }}/appimage/*.AppImage)
+          chmod +x "$appimage"
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a node ui/scripts/smoke.mjs "$appimage"
+
+      - name: Collect the bundles
+        run: |
+          mkdir dist
+          case "$RUNNER_OS" in
+            macOS)
+              cp ${{ matrix.out }}/dmg/*.dmg dist/
+              tar -czf "dist/film-converter_universal.app.tar.gz" -C "${{ matrix.out }}/macos" film-converter.app ;;
+            Windows) cp ${{ matrix.out }}/nsis/*.exe dist/ ;;
+            Linux) cp ${{ matrix.out }}/appimage/*.AppImage ${{ matrix.out }}/deb/*.deb dist/ ;;
+          esac
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ runner.os }}
+          path: dist/
+          retention-days: 14
+
+  release:
+    name: Draft release
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA-256 sums
+        working-directory: dist
+        run: sha256sum * | tee SHA256SUMS.txt
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+        run: |
+          gh release create "$TAG" dist/* --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "film-converter $TAG (internal, unsigned)" \
+            --notes "Unsigned builds for testing. Not for distribution until rawler's LGPL-2.1 terms are met (SPEC §14.1)."
