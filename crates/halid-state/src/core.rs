@@ -41,7 +41,9 @@ pub struct Init {
     pub preferences: Preferences,
 }
 
-/// A loaded scan folder: `scan.json` and its variants, in display order.
+/// A loaded scan folder: `scan.json` and its variants, in display order,
+/// and what the core has learned of its frames this session. All of it is
+/// here, so none of it outlives the scan.
 #[derive(Clone, Debug)]
 struct ScanDocs {
     file: ScanFile,
@@ -51,20 +53,50 @@ struct ScanDocs {
     missing: BTreeSet<FrameId>,
     /// Where its state is kept when its folder can't take it (FR-DATA-02).
     kept_at: Option<PathBuf>,
+    /// Each frame's capture size, from its renders: what lays out its
+    /// overlays.
+    captures: HashMap<FrameId, [u32; 2]>,
+    /// Each frame's latest detection (FR-GEO-01): the corners its frames
+    /// have unless placed by hand.
+    detections: HashMap<FrameId, Option<Corners>>,
+    /// Each variant's session, which goes with the variant.
+    sessions: HashMap<VariantId, Session>,
+}
+
+/// What the core has learned of a variant this session: its undo history
+/// (FR-LAB-11), and each frame's revision and last render.
+#[derive(Clone, Debug, Default)]
+struct Session {
+    history: History,
+    revs: HashMap<FrameId, u64>,
+    stats: HashMap<FrameId, RenderStats>,
 }
 
 impl ScanDocs {
     fn new(file: ScanFile, variants: Vec<Variant>) -> Self {
-        Self { file, variants, missing: BTreeSet::new(), kept_at: None }
+        Self { file, variants, missing: BTreeSet::new(), kept_at: None, captures: HashMap::new(), detections: HashMap::new(), sessions: HashMap::new() }
+    }
+
+    /// A variant's session; `None` for a variant the scan doesn't have, so
+    /// a late report about a deleted one leaves nothing behind.
+    fn session(&mut self, variant: &VariantId) -> Option<&mut Session> {
+        self.variants.iter().any(|v| &v.meta.id == variant).then(|| self.sessions.entry(variant.clone()).or_default())
+    }
+
+    /// A frame's last render in a variant.
+    fn stats(&self, variant: &VariantId, frame: &FrameId) -> Option<&RenderStats> {
+        self.sessions.get(variant)?.stats.get(frame)
     }
 }
 
-/// A deleted variant, kept so the roll page's undo can bring it back.
+/// A deleted variant, kept so the roll page's undo can bring it back, with
+/// its session: its frames can be undone again as they could before.
 #[derive(Clone, Debug)]
 struct Deleted {
     scan: ScanId,
     position: usize,
     variant: Variant,
+    session: Session,
     /// The roll's pick before the delete.
     pick: Option<Pick>,
 }
@@ -159,16 +191,7 @@ pub struct Core {
     query: LibraryQuery,
     last_view: Option<LibraryView>,
     open: Option<(ScanId, VariantId)>,
-    histories: HashMap<(ScanId, VariantId), History>,
     deleted: (Vec<Deleted>, Vec<Deleted>),
-    revs: HashMap<(ScanId, VariantId, FrameId), u64>,
-    stats: HashMap<(ScanId, VariantId, FrameId), RenderStats>,
-    /// Each frame's capture size, from its renders: what lays out its
-    /// overlays.
-    captures: HashMap<(ScanId, FrameId), [u32; 2]>,
-    /// Each frame's latest detection (FR-GEO-01): the corners its frames
-    /// have unless placed by hand.
-    detections: HashMap<(ScanId, FrameId), Option<Corners>>,
     /// The settings copied to paste (FR-ROLL-01), and the groups the last
     /// paste chose.
     /// The frame "Copy" kept, its number, and its settings then, with how
@@ -223,12 +246,7 @@ impl Core {
             query: LibraryQuery::default(),
             last_view: None,
             open: None,
-            histories: HashMap::new(),
             deleted: (Vec::new(), Vec::new()),
-            revs: HashMap::new(),
-            stats: HashMap::new(),
-            captures: HashMap::new(),
-            detections: HashMap::new(),
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
@@ -845,6 +863,7 @@ impl Core {
     fn remove_variant(&mut self, roll: &RollId, scan: &ScanId, position: usize, tx: &mut Tx) -> Deleted {
         let docs = self.docs.get_mut(scan).expect("loaded");
         let variant = docs.variants.remove(position);
+        let session = docs.sessions.remove(&variant.meta.id).unwrap_or_default();
         let neighbour = docs.variants[position.saturating_sub(1).min(docs.variants.len() - 1)].meta.id.clone();
         let i = self.roll_index(roll).expect("exists");
         let pick = self.rolls[i].pick.clone();
@@ -861,11 +880,11 @@ impl Core {
         tx.dirty.remove(&DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() });
         tx.roll(roll);
         self.refresh_summary(scan, tx);
-        Deleted { scan: scan.clone(), position, variant, pick }
+        Deleted { scan: scan.clone(), position, variant, session, pick }
     }
 
     fn library_undo(&mut self, tx: &mut Tx) -> Result<Reply> {
-        let Some(d) = self.deleted.0.pop() else { return Ok(Reply::Nothing) };
+        let Some(mut d) = self.deleted.0.pop() else { return Ok(Reply::Nothing) };
         let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
             // The scan has left the library or isn't loaded: nothing to restore into.
             return Ok(Reply::Nothing);
@@ -873,6 +892,7 @@ impl Core {
         let docs = self.docs.get_mut(&d.scan).expect("loaded");
         let id = d.variant.meta.id.clone();
         docs.variants.insert(d.position.min(docs.variants.len()), d.variant.clone());
+        docs.sessions.insert(id.clone(), std::mem::take(&mut d.session));
         let i = self.roll_index(&roll).expect("exists");
         self.rolls[i].pick = d.pick.clone();
         tx.dirty.insert(DocRef::Variant { scan: d.scan.clone(), variant: id.clone() });
@@ -924,8 +944,6 @@ impl Core {
             self.offline.remove(scan);
             self.unreadable.remove(scan);
             self.importing.remove(scan);
-            self.detections.retain(|(s, _), _| s != scan);
-            self.histories.retain(|(s, _), _| s != scan);
             self.deleted.0.retain(|d| &d.scan != scan);
             self.deleted.1.retain(|d| &d.scan != scan);
             if self.open.as_ref().is_some_and(|(s, _)| s == scan) {
@@ -967,8 +985,8 @@ impl Core {
             film: v.meta.film_type,
             steps: self.prefs.steps,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
-            rendered_levels: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).and_then(|s| s.levels),
-            capture: self.captures.get(&(scan.clone(), frame.clone())).copied(),
+            rendered_levels: docs.stats(&variant, frame).and_then(|s| s.levels),
+            capture: docs.captures.get(frame).copied(),
             optics: docs.file.scan.optics(docs.file.roll.format),
         };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
@@ -1006,7 +1024,7 @@ impl Core {
         if look == before {
             return Reply::Changed { frames: 0 };
         }
-        let history = self.histories.entry((scan.clone(), variant.clone())).or_default();
+        let Some(history) = self.docs.get_mut(scan).and_then(|d| d.session(variant)).map(|s| &mut s.history) else { return Reply::Nothing };
         if drag {
             history.amend_variant(before, look);
         } else {
@@ -1090,7 +1108,7 @@ impl Core {
             return Err(not_found(Thing::Frame, frame));
         }
         let key = (scan.clone(), variant.clone());
-        let history = self.histories.entry(key.clone()).or_default();
+        let history = &mut self.docs.get_mut(&key.0).and_then(|d| d.session(&key.1)).ok_or(CommandError::NoOpenScan)?.history;
         match if undo { history.undo(frame) } else { history.redo(frame) } {
             None => Ok(Reply::Nothing),
             Some(Step::Frames(changes)) => Ok(Reply::Changed { frames: self.change_frames(&key.0, &key.1, changes, Record::Not, tx) }),
@@ -1114,13 +1132,14 @@ impl Core {
         let changes: Vec<(FrameId, FrameEdit)> = changes
             .into_iter()
             .map(|(id, mut edit)| {
-                if let Some(&corners) = self.detections.get(&(scan.clone(), id.clone())) {
+                if let Some(&corners) = self.docs.get(scan).and_then(|d| d.detections.get(&id)) {
                     edit.geometry.take_detected(corners);
                 }
                 (id, edit)
             })
             .collect();
-        let v = self.variant_mut(scan, variant).expect("open");
+        let docs = self.docs.get_mut(scan).expect("open");
+        let v = docs.variants.iter_mut().find(|v| &v.meta.id == variant).expect("open");
         let mut recorded = Vec::with_capacity(changes.len());
         // Skipping, and the geometry, change the base and the roll levels.
         let mut reanalyse = false;
@@ -1129,16 +1148,15 @@ impl Core {
             reanalyse |= slot.is_skipped() != edit.is_skipped() || slot.geometry != edit.geometry;
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
-        let history = self.histories.entry((scan.clone(), variant.clone())).or_default();
+        let session = docs.session(variant).expect("open");
         match &record {
             Record::Not => {}
-            Record::From((from, edit)) => history.record(Some((from, edit)), &recorded),
-            Record::Drag((from, edit)) => history.amend(Some((from, edit)), &recorded),
+            Record::From((from, edit)) => session.history.record(Some((from, edit)), &recorded),
+            Record::Drag((from, edit)) => session.history.amend(Some((from, edit)), &recorded),
         }
         let mut views = Vec::new();
         for (id, _, _) in &recorded {
-            self.next_rev += 1;
-            self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
+            self.new_rev(scan, variant, id);
             views.push(self.frame_view(scan, variant, id).expect("exists"));
         }
         tx.events.push(Event::FramesChanged { frames: views });
@@ -1155,12 +1173,23 @@ impl Core {
         self.docs.get_mut(scan)?.variants.iter_mut().find(|v| &v.meta.id == variant)
     }
 
-    fn rev(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> u64 {
+    /// A frame's revision in a variant, given it the first time it's asked
+    /// for.
+    fn rev(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<u64> {
         let next = &mut self.next_rev;
-        *self.revs.entry((scan.clone(), variant.clone(), frame.clone())).or_insert_with(|| {
+        let revs = &mut self.docs.get_mut(scan)?.session(variant)?.revs;
+        Some(*revs.entry(frame.clone()).or_insert_with(|| {
             *next += 1;
             *next
-        })
+        }))
+    }
+
+    /// A new revision of a frame in a variant: its settings or its look
+    /// changed, and its next render carries it.
+    fn new_rev(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) {
+        let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else { return };
+        self.next_rev += 1;
+        session.revs.insert(frame.clone(), self.next_rev);
     }
 
     /// Where previews render, from the preference and the GPU.
@@ -1169,9 +1198,9 @@ impl Core {
     }
 
     fn frame_view(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<FrameView> {
-        let rev = self.rev(scan, variant, frame);
-        let history = self.histories.get(&(scan.clone(), variant.clone()));
+        let rev = self.rev(scan, variant, frame)?;
         let docs = self.docs.get(scan)?;
+        let history = docs.sessions.get(variant).map(|s| &s.history);
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
         let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
         let edit = v.frame(frame)?.clone();
@@ -1187,7 +1216,7 @@ impl Core {
             rev,
             can_undo: history.is_some_and(|h| h.can_undo(frame)),
             can_redo: history.is_some_and(|h| h.can_redo(frame)),
-            stats: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).cloned(),
+            stats: docs.stats(variant, frame).cloned(),
             layout: self.layout(scan, frame, &edit_geometry),
             density,
             controls,
@@ -1202,21 +1231,20 @@ impl Core {
         let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
         Some(controls::Context {
             film: v.meta.film_type,
-            rendered_levels: self.stats.get(&(scan.clone(), variant.clone(), frame.clone())).and_then(|s| s.levels),
+            rendered_levels: docs.stats(variant, frame).and_then(|s| s.levels),
             mirrored: docs.file.scan.optics(docs.file.roll.format).mirrored,
         })
     }
 
     /// A frame's layout, once its capture's size is known.
     fn layout(&self, scan: &ScanId, frame: &FrameId, geometry: &halid_core::Geometry) -> Option<halid_core::geometry::FrameLayout> {
-        let key = (scan.clone(), frame.clone());
-        let detected = self.detections.get(&key).copied().flatten();
+        let detected = self.docs.get(scan)?.detections.get(frame).copied().flatten();
         Some(self.resolve(scan, frame, geometry)?.layout(detected.as_ref()))
     }
 
     /// A frame's geometry resolved against its capture, once its size is known.
     fn resolve(&self, scan: &ScanId, frame: &FrameId, geometry: &halid_core::Geometry) -> Option<halid_core::geometry::Resolved> {
-        let [w, h] = *self.captures.get(&(scan.clone(), frame.clone()))?;
+        let [w, h] = *self.docs.get(scan)?.captures.get(frame)?;
         Some(geometry.resolve([w as f64, h as f64], self.source(scan)?.optics))
     }
 
@@ -1250,8 +1278,7 @@ impl Core {
     fn render_all(&mut self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
         let ids: Vec<FrameId> = self.docs.get(scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
         for id in &ids {
-            self.next_rev += 1;
-            self.revs.insert((scan.clone(), variant.clone(), id.clone()), self.next_rev);
+            self.new_rev(scan, variant, id);
         }
         if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
             let views = ids.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
@@ -1299,7 +1326,7 @@ impl Core {
             .filter(|f| ids.contains(&f.id))
             .map(|f| {
                 let edit = v.frame(&f.id).expect("conformed").clone();
-                let rev = self.revs.get(&(scan.clone(), variant.clone(), f.id.clone())).copied().unwrap_or_default();
+                let rev = docs.sessions.get(variant).and_then(|s| s.revs.get(&f.id)).copied().unwrap_or_default();
                 let digest = look.digest(&edit, &lab, source.flat.as_deref(), &source.optics);
                 RenderFrame { frame: f.id.clone(), index: f.index, file: f.file.clone(), rev, edit, look: digest }
             })
@@ -1461,13 +1488,14 @@ impl Core {
                         self.import_progress(&scan, tx);
                     }
                 }
-                let key = (scan.clone(), variant.clone(), frame.clone());
-                let new_capture = self.captures.insert((scan.clone(), frame.clone()), capture) != Some(capture);
+                let Some(docs) = self.docs.get_mut(&scan) else { return Ok(Reply::Done) };
+                let new_capture = docs.captures.insert(frame.clone(), capture) != Some(capture);
+                let Some(session) = docs.session(&variant) else { return Ok(Reply::Done) };
                 // A render of an older revision is superseded: a newer one is coming.
-                if self.revs.get(&key).is_some_and(|&current| rev < current) {
+                if session.revs.get(&frame).is_some_and(|&current| rev < current) {
                     return Ok(Reply::Done);
                 }
-                self.stats.insert(key, stats.clone());
+                session.stats.insert(frame.clone(), stats.clone());
                 if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
                     // The first render tells the frame's size: its layout follows.
                     if new_capture {
@@ -1487,7 +1515,7 @@ impl Core {
     /// Like the roll levels, it is not a change to undo.
     fn detected(&mut self, scan: ScanId, frame: FrameId, corners: Option<Corners>, tx: &mut Tx) {
         let Some(docs) = self.docs.get_mut(&scan) else { return };
-        self.detections.insert((scan.clone(), frame.clone()), corners);
+        docs.detections.insert(frame.clone(), corners);
         let mut changed = Vec::new();
         for v in &mut docs.variants {
             // An accepted frame keeps the geometry it was accepted with: a
@@ -1498,8 +1526,7 @@ impl Core {
             }
         }
         for variant in changed {
-            self.next_rev += 1;
-            self.revs.insert((scan.clone(), variant.clone(), frame.clone()), self.next_rev);
+            self.new_rev(&scan, &variant, &frame);
             if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
                 let view = self.frame_view(&scan, &variant, &frame).expect("exists");
                 tx.events.push(Event::FramesChanged { frames: vec![view] });

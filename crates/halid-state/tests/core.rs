@@ -440,6 +440,20 @@ fn deleting_the_open_variant_closes_it() {
 }
 
 #[test]
+fn a_deleted_variant_comes_back_with_its_frames_undo() {
+    let mut core = opened(2);
+    let other = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: other.clone() }));
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(command(&mut core, Command::DeleteVariant { scan: SCAN.into(), variant: other.clone() }));
+    ok(command(&mut core, Command::LibraryUndo));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: other }));
+    assert!(frame_views(&mut core)[0].can_undo);
+    let out = ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }));
+}
+
+#[test]
 fn the_pick_must_exist() {
     let mut core = opened(2);
     let out = command(&mut core, Command::SetPick { roll: ROLL.into(), pick: Pick { scan: SCAN.into(), variant: "v-nope".into() } });
@@ -917,6 +931,31 @@ fn removing_a_roll_never_deletes_files() {
     assert!(!out.effects.iter().any(|e| matches!(e, Effect::DeleteVariant { .. })));
     assert_eq!(writes(&out), [DocRef::Library]);
     assert!(library(&mut core).is_empty());
+}
+
+#[test]
+fn a_scan_removed_and_added_back_starts_afresh() {
+    // What the core learned of its frames goes with the scan: their undo
+    // histories, their renders and their captures' sizes.
+    let mut core = opened(2);
+    let out = ok(act(&mut core, 1, step(LabControl::D, true)));
+    let rev = changed_frames(&out)[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5), capture: [6000, 4000] })));
+    let before = frame_views(&mut core).remove(0);
+    assert!(before.can_undo && before.stats.is_some() && before.layout.is_some());
+    let Some(Doc::Scan { file, .. }) = core.document(&DocRef::Scan { scan: SCAN.into() }) else { panic!("loaded") };
+    let Some(Doc::Variant { variant, .. }) = core.document(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }) else { panic!("loaded") };
+    ok(command(&mut core, Command::RemoveFromLibrary { target: RemoveTarget::Roll { roll: ROLL.into() } }));
+    // Its folder, imported again: the same scan, as it was saved.
+    let state = FolderState::Saved { scan: Box::new(ExistingScan { file: (*file).clone(), variants: vec![variant] }) };
+    let import = FolderImport { path: "/scans/portra".into(), files: present(&file), target: ImportTarget::NewRoll { meta: meta() }, setup: None, scan_date: None, state };
+    ok(core.handle(Input::Fact(Fact::Import(Box::new(import)))));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let after = frame_views(&mut core).remove(0);
+    assert_eq!(after.edit, before.edit, "its settings, as saved");
+    assert!(!after.can_undo, "no history");
+    assert_eq!(after.stats, None, "no render yet");
+    assert!(after.layout.is_none(), "nor its capture's size");
 }
 
 // ---- the library query -----------------------------------------------------------------------
