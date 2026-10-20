@@ -11,16 +11,20 @@
 //!   checking a flat-field, importing, and looking for an offline folder
 //!   again ([`folder`]);
 //! * previews (§9.4): proxies made at import and cached, the roll's
-//!   analysis, and renders on worker threads ([`previews`]).
+//!   analysis, and renders on worker threads ([`previews`]);
+//! * exports (§9.5): the core's export jobs, written in the background
+//!   ([`export`]).
 //!
 //! Every batch of events goes to one callback, in order. The desktop app
 //! (`app/`) sends commands from the UI to [`Engine::dispatch`] and the
 //! batches back over a channel.
 
 pub mod analysis;
+pub mod export;
 mod autosave;
 mod cache;
 mod files;
+mod frames;
 pub mod folder;
 pub mod previews;
 mod shell;
@@ -57,6 +61,7 @@ pub struct Engine {
     tx: Mutex<mpsc::Sender<Msg>>,
     thread: Mutex<Option<JoinHandle<()>>>,
     previews: Arc<Previews>,
+    exports: Arc<export::Exports>,
 }
 
 impl Engine {
@@ -73,12 +78,17 @@ impl Engine {
         let previews = Arc::new(Previews::start(dirs.cache.clone(), workers, move |fact| {
             let _ = facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
         }));
+        let export_facts = Mutex::new(tx.clone());
+        let exports = Arc::new(export::Exports::start(previews.clone(), move |fact| {
+            let _ = export_facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
+        }));
         let (started, ready) = mpsc::channel();
         let shell_previews = previews.clone();
+        let shell_exports = exports.clone();
         let thread = std::thread::Builder::new()
             .name("fc-engine".into())
             .spawn(move || {
-                let mut shell = match Shell::start(dirs, shell_previews, Box::new(on_batch)) {
+                let mut shell = match Shell::start(dirs, shell_previews, shell_exports, Box::new(on_batch)) {
                     Ok(shell) => {
                         let _ = started.send(Ok(()));
                         shell
@@ -92,7 +102,7 @@ impl Engine {
             })
             .expect("can spawn the engine thread");
         ready.recv().expect("the engine reports its start")?;
-        Ok(Self { tx: Mutex::new(tx), thread: Mutex::new(Some(thread)), previews })
+        Ok(Self { tx: Mutex::new(tx), thread: Mutex::new(Some(thread)), previews, exports })
     }
 
     /// The frames' previews, for the protocol that serves them (§9.4).
@@ -116,6 +126,8 @@ impl Engine {
             let _ = wait.recv();
         }
         let _ = thread.join();
+        // Frames being written leave no file.
+        self.exports.stop();
         self.previews.stop();
     }
 }

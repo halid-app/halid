@@ -24,19 +24,21 @@
 //! lowercase with underscores, clashes numbered `_2`, `_3`.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use fc_core::levels::OutlierRejection;
 use fc_core::model::{
+    ExportFormat, IfExists, OutputSpec,
     BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
 };
 use fc_core::detect::Prior;
 use fc_core::geometry::{CornerOrigin, Geometry, Perspective, ScanOptics, Stage3};
 use fc_core::pipeline::frame_levels;
-use fc_core::{render, BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
+use fc_core::{BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
 use fc_engine::analysis::{self, FrameAnalysis, StatsParams};
-use fc_io::{Overwrite, RandomIds, ScanStore, TiffCompression};
+use fc_io::{Placed, RandomIds, ScanStore, TiffCompression};
 use fc_raw::{DecodeOptions, Resolution};
 use rayon::prelude::*;
 
@@ -142,7 +144,9 @@ pub struct ConvertOptions {
     pub k1: Option<f32>,
     /// Print-curve override for tuning experiments; `None` = the look's.
     pub print: Option<fc_core::PrintCurve>,
-    pub overwrite: bool,
+    /// What to do with a file that's there (FR-EXP-04): never overwritten
+    /// silently.
+    pub if_exists: IfExists,
     /// The file name template (FR-EXP-04).
     pub template: String,
     /// The app data directory: where the library is read from (for the
@@ -179,7 +183,7 @@ impl ConvertOptions {
             perspective: None,
             k1: None,
             print: None,
-            overwrite: false,
+            if_exists: IfExists::KeepBoth,
             template: fc_core::model::DEFAULT_TEMPLATE.into(),
             data_dir: fc_io::dirs::data_dir(),
         }
@@ -571,7 +575,16 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
 
     // Export.
     std::fs::create_dir_all(&opts.out_dir).with_context(|| format!("creating {}", opts.out_dir.display()))?;
-    let overwrite = if opts.overwrite { Overwrite::Replace } else { Overwrite::Refuse };
+    let output = OutputSpec {
+        format: match opts.format {
+            OutputFormat::Tiff => ExportFormat::Tiff16,
+            OutputFormat::Jpeg => ExportFormat::Jpeg,
+        },
+        compression: opts.compression,
+        quality: opts.jpeg_quality,
+        space: opts.space,
+        long_edge: None,
+    };
     let mut reports = Vec::with_capacity(files.len());
     let names = file_names(opts, &scan_file, &variant)?;
     for (i, path) in files.iter().enumerate() {
@@ -612,38 +625,21 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         let luma = d.info.luma_weights();
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
         let prepared = d.frame.into_prepared(&PrepareParams { stage3, base: settings.base, film, bw_source: settings.bw_source, luma });
-        let lut = settings.lut();
-        let xf = settings.output_transform(&d.info.cam_to_rec2020(), opts.space);
         let (w, h) = prepared.density.dims();
-        // A B&W frame is written as greyscale (FR-EXP-01), with a grey profile.
-        let layout = fc_io::Layout { width: w as u32, height: h as u32, channels: prepared.density.layout() };
-        let icc = fc_io::icc::icc_bytes(opts.space, layout.channels)?;
         let name = names[i].as_deref().expect("every frame that isn't skipped is named");
-        let out = opts.out_dir.join(match opts.format {
-            OutputFormat::Tiff => format!("{name}.tif"),
-            OutputFormat::Jpeg => format!("{name}.jpg"),
-        });
-        if let Some(folder) = out.parent() {
-            std::fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
-        }
-        let out = match opts.format {
-            OutputFormat::Tiff => {
-                // Stages 6–10 run strip by strip inside the encoder.
-                fc_io::image_io::write_tiff16_with(&out, layout, Some(&icc), opts.compression, overwrite, |row0, strip| {
-                    render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
-                })
-                .with_context(|| format!("writing {}", out.display()))?;
-                out
-            }
-            OutputFormat::Jpeg => {
-                let samples = render::render_u8(&prepared.density, &lut, &xf, frame.index);
-                drop(prepared);
-                fc_io::write_jpeg(&out, layout, &samples, opts.jpeg_quality, Some(&icc), overwrite).with_context(|| format!("writing {}", out.display()))?;
-                out
-            }
+        let out = opts.out_dir.join(format!("{name}.{}", output.format.extension()));
+        // The app's writer (§9.5): stages 6–10 strip by strip into the
+        // encoder, greyscale for B&W, placed as --if-exists says.
+        let placed = fc_engine::export::write_frame(&prepared, &settings, &d.info.cam_to_rec2020(), &output, frame.index, &out, opts.if_exists, &AtomicBool::new(false))
+            .with_context(|| format!("writing {}", out.display()))?;
+        let (out, note) = match placed {
+            Placed::Written(p) => (p, ""),
+            Placed::KeptBoth(p) => (p, " (a file was there: both kept)"),
+            Placed::Replaced(p) => (p, " (replaced the file there)"),
+            Placed::Skipped(p) => (p, " (skipped: a file is there)"),
         };
         report.seconds = tf.elapsed().as_secs_f64();
-        log(&format!("{} {} [{}] → {} ({}x{}, {:.2}s)", frame.id, frame.file, report.readout, out.display(), w, h, report.seconds));
+        log(&format!("{} {} [{}] → {}{note} ({}x{}, {:.2}s)", frame.id, frame.file, report.readout, out.display(), w, h, report.seconds));
         report.output = Some(out);
         reports.push(report);
     }
