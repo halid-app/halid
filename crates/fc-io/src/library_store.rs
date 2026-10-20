@@ -1,7 +1,8 @@
 //! `library.json` in the app data directory (FR-LIB-02, §9.6), and the
 //! config directory's custom stocks, scan setups and preferences (FR-LIB-03,
 //! FR-LENS-02, FR-DATA-06). Each file is versioned and written atomically;
-//! a missing file reads as empty, or as the defaults.
+//! a missing file reads as empty, or as the defaults, and a damaged one
+//! comes back from its `.bak`, which [`Loaded::restored`] tells.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ use fc_core::model::{
 };
 use serde_json::Value;
 
-use crate::versioned::{self, Migration, StoreError};
+use crate::versioned::{self, Loaded, Migration, StoreError};
 
 pub const LIBRARY_FILE: &str = "library.json";
 pub const STOCKS_FILE: &str = "stocks.json";
@@ -46,10 +47,15 @@ pub fn library_path(data_dir: &Path) -> PathBuf {
     data_dir.join(LIBRARY_FILE)
 }
 
+/// A file as read, or `default` when there's none.
+fn or_default<T>(file: Option<Loaded<T>>, default: impl FnOnce() -> T) -> Loaded<T> {
+    file.unwrap_or_else(|| Loaded { value: default(), restored: None })
+}
+
 /// The library; empty when there is no `library.json` yet.
-pub fn load_library(data_dir: &Path) -> Result<LibraryFile, StoreError> {
+pub fn load_library(data_dir: &Path) -> Result<Loaded<LibraryFile>, StoreError> {
     let file = versioned::read(&library_path(data_dir), LIBRARY_MIGRATIONS, LIBRARY_SCHEMA_VERSION)?;
-    Ok(file.unwrap_or_else(|| LibraryFile::new(Vec::new())))
+    Ok(or_default(file, || LibraryFile::new(Vec::new())))
 }
 
 pub fn save_library(data_dir: &Path, library: &LibraryFile) -> Result<(), StoreError> {
@@ -57,18 +63,18 @@ pub fn save_library(data_dir: &Path, library: &LibraryFile) -> Result<(), StoreE
 }
 
 /// Custom stocks saved for reuse.
-pub fn load_custom_stocks(config_dir: &Path) -> Result<Vec<Stock>, StoreError> {
-    let file: Option<StocksFile> = versioned::read(&config_dir.join(STOCKS_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
-    Ok(file.map(|f| f.stocks).unwrap_or_default())
+pub fn load_custom_stocks(config_dir: &Path) -> Result<Loaded<Vec<Stock>>, StoreError> {
+    let file: Option<Loaded<StocksFile>> = versioned::read(&config_dir.join(STOCKS_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
+    Ok(or_default(file.map(|f| f.map(|f| f.stocks)), Vec::new))
 }
 
 pub fn save_custom_stocks(config_dir: &Path, stocks: &[Stock]) -> Result<(), StoreError> {
     versioned::write(&config_dir.join(STOCKS_FILE), &StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: stocks.to_vec() })
 }
 
-pub fn load_setups(config_dir: &Path) -> Result<Vec<ScanSetup>, StoreError> {
-    let file: Option<SetupsFile> = versioned::read(&config_dir.join(SETUPS_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
-    Ok(file.map(|f| f.setups).unwrap_or_default())
+pub fn load_setups(config_dir: &Path) -> Result<Loaded<Vec<ScanSetup>>, StoreError> {
+    let file: Option<Loaded<SetupsFile>> = versioned::read(&config_dir.join(SETUPS_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
+    Ok(or_default(file.map(|f| f.map(|f| f.setups)), Vec::new))
 }
 
 pub fn save_setups(config_dir: &Path, setups: &[ScanSetup]) -> Result<(), StoreError> {
@@ -77,9 +83,9 @@ pub fn save_setups(config_dir: &Path, setups: &[ScanSetup]) -> Result<(), StoreE
 
 /// The user's preferences; the defaults when there are none yet. A field
 /// the file leaves out keeps its default.
-pub fn load_preferences(config_dir: &Path) -> Result<Preferences, StoreError> {
-    let file: Option<PreferencesFile> = versioned::read(&config_dir.join(PREFERENCES_FILE), PREFERENCES_MIGRATIONS, PREFERENCES_SCHEMA_VERSION)?;
-    Ok(file.map(|f| f.preferences).unwrap_or_default())
+pub fn load_preferences(config_dir: &Path) -> Result<Loaded<Preferences>, StoreError> {
+    let file: Option<Loaded<PreferencesFile>> = versioned::read(&config_dir.join(PREFERENCES_FILE), PREFERENCES_MIGRATIONS, PREFERENCES_SCHEMA_VERSION)?;
+    Ok(or_default(file.map(|f| f.map(|f| f.preferences)), Preferences::default))
 }
 
 pub fn save_preferences(config_dir: &Path, preferences: &Preferences) -> Result<(), StoreError> {
@@ -95,7 +101,7 @@ mod tests {
     #[test]
     fn library_round_trips_and_starts_empty() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(load_library(dir.path()).unwrap().rolls.is_empty());
+        assert!(load_library(dir.path()).unwrap().value.rolls.is_empty());
         let roll = RollEntry {
             meta: RollMeta::new(RollId::from("r-81d0e4a93f2c"), "Portra 400 · Aug 2026"),
             scans: vec![ScanEntry { id: "s-3f9c2a000000".into(), path: "/Volumes/Film/portra/scan-1".into(), summary: None }],
@@ -104,28 +110,33 @@ mod tests {
         save_library(dir.path(), &LibraryFile::new(vec![roll.clone()])).unwrap();
         let text = std::fs::read_to_string(dir.path().join("library.json")).unwrap();
         assert!(text.contains("\"schemaVersion\": 1"), "{text}");
-        assert_eq!(load_library(dir.path()).unwrap().rolls, [roll]);
+        assert_eq!(load_library(dir.path()).unwrap().value.rolls, std::slice::from_ref(&roll));
+        // Damaged, it comes back from the copy the last save replaced.
+        save_library(dir.path(), &LibraryFile::new(vec![roll.clone(), roll.clone()])).unwrap();
+        std::fs::write(dir.path().join("library.json"), b"{\"schemaVersion\": 1, \"rol").unwrap();
+        let back = load_library(dir.path()).unwrap();
+        assert_eq!((back.value.rolls, back.restored), (vec![roll], Some(dir.path().join("library.json"))));
     }
 
     #[test]
     fn config_files_round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(load_custom_stocks(dir.path()).unwrap().is_empty());
-        assert!(load_setups(dir.path()).unwrap().is_empty());
+        assert!(load_custom_stocks(dir.path()).unwrap().value.is_empty());
+        assert!(load_setups(dir.path()).unwrap().value.is_empty());
         let stock = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
         save_custom_stocks(dir.path(), std::slice::from_ref(&stock)).unwrap();
-        assert_eq!(load_custom_stocks(dir.path()).unwrap(), [stock]);
+        assert_eq!(load_custom_stocks(dir.path()).unwrap().value, [stock]);
         let setup = ScanSetup { id: "macro100-panel".into(), name: "Macro 100 · LED panel".into(), flat_field: Some("/flats/flat.NEF".into()), ..Default::default() };
         save_setups(dir.path(), std::slice::from_ref(&setup)).unwrap();
-        assert_eq!(load_setups(dir.path()).unwrap(), [setup]);
-        assert_eq!(load_preferences(dir.path()).unwrap(), Preferences::default());
+        assert_eq!(load_setups(dir.path()).unwrap().value, [setup]);
+        assert_eq!(load_preferences(dir.path()).unwrap().value, Preferences::default());
         let prefs = Preferences {
             keys: fc_core::model::KeyPreset::Numpad,
             steps: fc_core::StepConvention { invert_color: true, ..Default::default() },
             ..Default::default()
         };
         save_preferences(dir.path(), &prefs).unwrap();
-        assert_eq!(load_preferences(dir.path()).unwrap(), prefs);
+        assert_eq!(load_preferences(dir.path()).unwrap().value, prefs);
     }
 
     #[test]
@@ -133,7 +144,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // Step sizes edited by hand, the rest not written (FR-LAB-04).
         std::fs::write(dir.path().join(PREFERENCES_FILE), r#"{ "schemaVersion": 2, "preferences": { "lab": { "stepDensity": 0.04 } } }"#).unwrap();
-        let p = load_preferences(dir.path()).unwrap();
+        let p = load_preferences(dir.path()).unwrap().value;
         assert_eq!((p.lab.step_density, p.lab.step_color, p.steps.coarse_multiplier), (0.04, 0.02, 4));
     }
 
@@ -142,7 +153,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let v1 = r#"{ "schemaVersion": 1, "preferences": { "lab": { "stepDensity": 0.04, "stepColor": 0.005, "stepContrast": 1.1 }, "keys": "numpad" } }"#;
         std::fs::write(dir.path().join(PREFERENCES_FILE), v1).unwrap();
-        let p = load_preferences(dir.path()).unwrap();
+        let p = load_preferences(dir.path()).unwrap().value;
         assert_eq!((p.lab.step_density, p.lab.step_color), (0.05, 0.02), "negative density meant something else");
         assert_eq!((p.lab.step_contrast, p.keys), (1.1, fc_core::model::KeyPreset::Numpad));
     }

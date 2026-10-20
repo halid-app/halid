@@ -10,8 +10,8 @@ use std::time::Instant;
 use fc_core::model::ScanId;
 use fc_io::{RandomIds, StoreError};
 use fc_state::{
-    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FoundFolder, FoundScan, Init, Input, Outcome, Reply, Response,
-    ScanToLoad,
+    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input, Outcome, Reply,
+    Response, ScanToLoad,
 };
 
 use crate::autosave::Autosave;
@@ -49,6 +49,7 @@ impl Shell {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
             }
         }
+        shell.restored(saved.restored);
         Ok(shell)
     }
 
@@ -76,16 +77,13 @@ impl Shell {
                         Err(e) => return self.refuse(e),
                     },
                 };
-                // A folder that carries its state keeps it (FR-LIB-12), an M0 one migrated.
-                let existing = match files::read_scan(&self.dirs, &path, &mut self.ids) {
-                    Ok(e) => e.map(|(file, variants)| ExistingScan { file, variants }),
-                    Err(e) => {
-                        log(&format!("couldn't read {}: {e}", path.display()));
-                        None
-                    }
-                };
-                let import = FolderImport { path, files, target, setup, scan_date, existing };
-                self.run(Input::Fact(Fact::Import(Box::new(import))))
+                // A folder that carries its state keeps it (FR-LIB-12), an M0
+                // one migrated; one whose state can't be read is refused.
+                let (state, restored) = files::read_scan(&self.dirs, &path, &mut self.ids);
+                let import = FolderImport { path, files, target, setup, scan_date, state };
+                let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
+                self.restored(restored);
+                response
             }
             // The samplers read the frame's pixels, then the core decides (§9.3).
             Command::PickNeutral { frame, region, apply } => {
@@ -137,17 +135,19 @@ impl Shell {
             // "Locate…": the chosen folder, and those the other offline scans
             // would be at if they moved with it; the core decides.
             Command::RelinkScan { scan, path } => {
+                let mut restored = Vec::new();
                 let others = self
                     .core
                     .relink_candidates(&scan, &path)
                     .into_iter()
                     .filter(|(_, p)| p.is_dir())
-                    .map(|(scan, p)| FoundScan { scan, folder: self.found(p) })
+                    .map(|(scan, p)| FoundScan { scan, folder: self.found(p, &mut restored) })
                     .collect();
-                let chosen = Box::new(self.found(path));
+                let chosen = Box::new(self.found(path, &mut restored));
                 let response = self.run(Input::Fact(Fact::Relink { scan, chosen, others }));
                 self.save_back_online();
                 self.find_flats_beside_scans();
+                self.restored(restored);
                 response
             }
             command => {
@@ -189,31 +189,39 @@ impl Shell {
     }
 
     /// A folder for a relink: its RAW files by name, and its saved state.
-    fn found(&mut self, path: PathBuf) -> FoundFolder {
+    /// The files of it that came back from their `.bak` go in `restored`.
+    fn found(&mut self, path: PathBuf, restored: &mut Vec<PathBuf>) -> FoundFolder {
         let files = fc_io::folder::list_raw_files(&path, None)
             .map(|fs| fs.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect())
             .unwrap_or_default();
-        let existing = match files::read_scan(&self.dirs, &path, &mut self.ids) {
-            Ok(e) => e.map(|(file, variants)| ExistingScan { file, variants }),
-            Err(e) => {
-                log(&format!("couldn't read {}: {e}", path.display()));
-                None
-            }
-        };
-        FoundFolder { path, files, existing }
+        let (state, back) = files::read_scan(&self.dirs, &path, &mut self.ids);
+        restored.extend(back);
+        FoundFolder { path, files, state }
     }
 
-    /// Read a scan's folder and tell the core what was found.
+    /// Read a scan's folder and tell the core what was found: its files,
+    /// none (it isn't this scan's folder any more), or why they can't be
+    /// read (NFR-REL-02).
     fn load(&mut self, scan: ScanId, folder: PathBuf) -> Response {
-        let fact = match files::read_scan(&self.dirs, &folder, &mut self.ids) {
-            Ok(Some((file, variants))) => Fact::ScanLoaded { scan, file: Box::new(file), variants },
-            Ok(None) => Fact::ScanUnavailable { scan },
-            Err(e) => {
-                log(&format!("couldn't read {}: {e}", folder.display()));
-                Fact::ScanUnavailable { scan }
+        let (state, restored) = files::read_scan(&self.dirs, &folder, &mut self.ids);
+        let fact = match state {
+            FolderState::Saved { scan: saved } => {
+                let ExistingScan { file, variants } = *saved;
+                Fact::ScanLoaded { scan, file: Box::new(file), variants }
             }
+            FolderState::Fresh => Fact::ScanUnavailable { scan },
+            FolderState::Unreadable { problem } => Fact::ScanUnreadable { scan, problem },
         };
-        self.run(Input::Fact(fact))
+        let response = self.run(Input::Fact(fact));
+        self.restored(restored);
+        response
+    }
+
+    /// Tell the user which damaged files came back from their `.bak`.
+    fn restored(&mut self, files: Vec<PathBuf>) {
+        if !files.is_empty() {
+            self.run(Input::Fact(Fact::Restored { files }));
+        }
     }
 
     /// A result of background work.

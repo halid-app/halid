@@ -262,6 +262,9 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
     if let Some(from) = loaded.as_ref().and_then(|l| l.migrated_from.as_ref()) {
         log(&format!("migrated {} to schema v{} (kept as {})", from.display(), fc_core::model::SCHEMA_VERSION, fc_io::scan_store::V1_KEPT));
     }
+    if let Some(l) = loaded.as_ref().filter(|l| l.restored) {
+        warnings.push(restored(&l.path));
+    }
     let mut scan = match loaded {
         Some(l) => l.file,
         None => {
@@ -275,8 +278,11 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         Some(id) => id.clone(),
         None => picked_variant(opts, &scan.scan.id, warnings).unwrap_or_else(VariantId::first),
     };
-    let mut variant = match store.load_variant(&variant_id)? {
-        Some(v) => v,
+    let mut variant = match store.read_variant(&variant_id)? {
+        Some(v) => {
+            warnings.extend(v.restored.map(|f| restored(&f)));
+            v.value
+        }
         None if variant_id == VariantId::first() => {
             let film = scan.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
             Variant::new(VariantMeta { id: variant_id, name: "default".into(), film_type: film, bw_source: Default::default() }, &scan.scan)
@@ -293,7 +299,9 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         let remap = scan.scan.reindex(&names);
         variant.remap(&remap);
         for id in store.variant_ids()?.into_iter().filter(|id| id != &variant.meta.id) {
-            if let Some(mut other) = store.load_variant(&id)? {
+            if let Some(other) = store.read_variant(&id)? {
+                warnings.extend(other.restored.map(|f| restored(&f)));
+                let mut other = other.value;
                 other.remap(&remap);
                 others.push(other);
             }
@@ -362,10 +370,15 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
     Ok(State { store, scan, variant, others })
 }
 
+/// A damaged file that came back from its `.bak` (NFR-REL-02).
+fn restored(file: &Path) -> String {
+    format!("{}: damaged; read from its .bak, the save before the last", file.display())
+}
+
 /// The scan's number in its roll, when the scan is in the library (the
 /// template's `{scan}`); 1 otherwise.
 fn scan_number(opts: &ConvertOptions, scan: &ScanId) -> u32 {
-    let library = opts.data_dir.as_deref().and_then(|dir| fc_io::library_store::load_library(dir).ok());
+    let library = opts.data_dir.as_deref().and_then(|dir| fc_io::library_store::load_library(dir).ok()).map(|l| l.value);
     library.and_then(|l| l.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan))).map_or(1, |i| i as u32 + 1)
 }
 
@@ -374,7 +387,10 @@ fn scan_number(opts: &ConvertOptions, scan: &ScanId) -> u32 {
 fn picked_variant(opts: &ConvertOptions, scan: &ScanId, warnings: &mut Vec<String>) -> Option<VariantId> {
     let dir = opts.data_dir.as_deref()?;
     match fc_io::library_store::load_library(dir) {
-        Ok(library) => library.picked_variant(scan).cloned(),
+        Ok(library) => {
+            warnings.extend(library.restored.map(|f| restored(&f)));
+            library.value.picked_variant(scan).cloned()
+        }
         Err(e) => {
             warnings.push(format!("library not read, using the default variant: {e}"));
             None

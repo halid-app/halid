@@ -214,7 +214,7 @@ mod tests {
         let lib = write_library(out.path(), 9).unwrap();
         assert_eq!((lib.rolls, lib.offline), (9, 1));
         let dirs = Dirs::under(&lib.app_dir);
-        let file = library_store::load_library(&dirs.data).unwrap();
+        let file = library_store::load_library(&dirs.data).unwrap().value;
         assert_eq!(file.rolls.len(), 9);
         let cache = Cache::new(dirs.cache);
         for roll in &file.rolls {

@@ -42,9 +42,9 @@ fn opened(frames: u32) -> Core {
     opened_with(frames, |_| {})
 }
 
-/// The same, with `edit` made to the variant first.
-fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
-    let mut core = Core::new(
+/// A core with one roll in its library, its scan's files not read yet.
+fn unloaded() -> Core {
+    Core::new(
         Init {
             library: LibraryFile::new(vec![RollEntry {
                 meta: meta(),
@@ -54,7 +54,12 @@ fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
             ..Default::default()
         },
         Box::new(CountingIds::default()),
-    );
+    )
+}
+
+/// The same, with `edit` made to the variant first.
+fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
+    let mut core = unloaded();
     let file = scan_file(frames);
     let mut v = variant("default", &file);
     edit(&mut v);
@@ -514,14 +519,28 @@ fn metadata_edits_are_validated() {
 // ---- import and removal ---------------------------------------------------------------------
 
 fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<ExistingScan>) -> Input {
+    folder_with(path, target, files, saved(existing))
+}
+
+fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState) -> Input {
     Input::Fact(Fact::Import(Box::new(FolderImport {
         path: path.into(),
         files: (1..=files).map(|i| format!("IMG_{i:04}.CR3")).collect(),
         target,
         setup: Some(draft("Macro 100 · LED panel", Some("/flats/flat.NEF"))),
         scan_date: Some("2026-09-22".parse().unwrap()),
-        existing,
+        state,
     })))
+}
+
+/// A folder's state: its scan's, or none.
+fn saved(existing: Option<ExistingScan>) -> FolderState {
+    existing.map_or(FolderState::Fresh, |scan| FolderState::Saved { scan: Box::new(scan) })
+}
+
+/// A `scan.json` a newer build wrote.
+fn newer() -> StateProblem {
+    StateProblem::Newer { file: "/old/gold/.filmconv/scan.json".into(), found: 9, supported: 4 }
 }
 
 fn draft(name: &str, flat: Option<&str>) -> SetupDraft {
@@ -808,6 +827,46 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
     assert_eq!((rolls.len(), rolls[0].scans.len()), (1, 2));
     assert_eq!(rolls[0].meta.notes, "", "the library's metadata wins");
     assert!(writes(&out).contains(&DocRef::Scan { scan: "s-00000000ccc2".into() }), "and is written back to the folder");
+}
+
+/// A folder whose saved state can't be read is never imported as new
+/// over it (NFR-REL-02).
+#[test]
+fn a_folder_whose_state_cant_be_read_isnt_imported() {
+    let mut core = opened(1);
+    let before = library(&mut core);
+    for problem in [newer(), StateProblem::Damaged { file: "/old/gold/.filmconv/variants/default.json".into(), error: "EOF".into() }] {
+        let out = core.handle(folder_with("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 3, FolderState::Unreadable { problem: problem.clone() }));
+        assert_eq!(err(&out), &CommandError::UnreadableState { problem });
+        assert!(out.effects.is_empty(), "nothing written, nothing analysed: {:?}", out.effects);
+    }
+    assert_eq!(library(&mut core), before);
+}
+
+/// A library scan whose saved state can't be read doesn't open, and says
+/// why; it isn't offline (NFR-REL-02). Once it reads, it opens.
+#[test]
+fn a_scan_whose_state_cant_be_read_doesnt_open() {
+    let mut core = unloaded();
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    let out = ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
+    assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: false }), "its folder is there");
+    assert!(out.effects.is_empty());
+    let open = command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() });
+    assert_eq!(err(&open), &CommandError::UnreadableState { problem: newer() });
+    let get = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: VariantId::first() });
+    assert_eq!(err(&get), &CommandError::UnreadableState { problem: newer() });
+    let file = scan_file(2);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+}
+
+#[test]
+fn files_restored_from_their_bak_are_told() {
+    let mut core = opened(1);
+    let files = vec![std::path::PathBuf::from("/scans/portra/.filmconv/scan.json")];
+    let out = ok(core.handle(Input::Fact(Fact::Restored { files: files.clone() })));
+    assert!(out.batch.events.contains(&Event::Restored { files }));
 }
 
 #[test]
@@ -1502,7 +1561,7 @@ fn with_second_scan(core: &mut Core, id: &str, path: &str) {
     let Input::Fact(Fact::Import(mut f)) = folder(path, ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
     let mut file = scan_file(2);
     file.scan.id = id.into();
-    f.existing = Some(ExistingScan { variants: vec![variant("default", &file)], file });
+    f.state = FolderState::Saved { scan: Box::new(ExistingScan { variants: vec![variant("default", &file)], file }) };
     ok(core.handle(Input::Fact(Fact::Import(f))));
 }
 
@@ -1551,7 +1610,7 @@ fn a_relink_decides_from_what_the_folder_holds() {
         other => panic!("{other:?}"),
     };
     let relink = |core: &mut Core, path: &str, files: &[&str], existing: Option<ExistingScan>| {
-        let chosen = FoundFolder { path: path.into(), files: files.iter().map(|f| f.to_string()).collect(), existing };
+        let chosen = FoundFolder { path: path.into(), files: files.iter().map(|f| f.to_string()).collect(), state: saved(existing) };
         core.handle(Input::Fact(Fact::Relink { scan: SCAN.into(), chosen: Box::new(chosen), others: Vec::new() }))
     };
     let mut core = opened(2);
@@ -1564,6 +1623,11 @@ fn a_relink_decides_from_what_the_folder_holds() {
     // Other RAW files, without state: refused too.
     let out = relink(&mut core, "/y", &["DSC_0001.NEF", "IMG_0002.CR3", "IMG_0003.CR3"], None);
     assert_eq!(brief_files(err(&out)), (2, 3, None));
+    // State that can't be read: refused, and nothing written there (NFR-REL-02).
+    let chosen = FoundFolder { path: "/z".into(), files: vec!["DSC_0001.NEF".into(), "DSC_0002.NEF".into()], state: FolderState::Unreadable { problem: newer() } };
+    let out = core.handle(Input::Fact(Fact::Relink { scan: SCAN.into(), chosen: Box::new(chosen), others: Vec::new() }));
+    assert_eq!(err(&out), &CommandError::UnreadableState { problem: newer() });
+    assert!(writes(&out).is_empty());
     // Its RAW files (and its flat-field): relinked, and its state written there.
     let out = ok(relink(&mut core, "/usb/portra", &["DSC_0001.NEF", "DSC_0002.NEF", "flat.NEF"], None));
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Relinked { scan: SCAN.into(), others: vec![], wrote_state: true }));

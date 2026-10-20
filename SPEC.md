@@ -749,6 +749,7 @@ film-converter/
   - `frame_rendered`, `roll_stats_updated`
   - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
+  - `restored { files }`: files that were damaged came back from their `.bak` (NFR-REL-02); the UI says so, and that the latest change may be missing
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
   - Save a document. The shell debounces (FR-DATA-03), and takes the document's content from the core when it writes it, so a change costs the same however large the library is (NFR-PERF-08). Before a scan leaves the library, and the core forgets it, the shell writes what it has still to save.
   - Delete a variant's file.
@@ -1001,7 +1002,10 @@ film-converter/
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention, the key preset, and the export settings (`export`). A field the file leaves out keeps its default.
   - `preferences.json` has its own schema version. Version 1's D and colour step sizes were negative density; version 2's are print density at mid-grey (§5.2). Migrating drops the two, so they take the new defaults: there's no roll to convert them through.
 - **The folder's name.** M0 to M3 kept a scan's files in `.filmconv/`. From M4 they're in `.halid/`: a folder with only `.filmconv/` is read from there, and its next save moves the folder to `.halid/`, so a scan only ever has one. The app's own directories are named `halid` from M4: on first start, `film-converter`'s data and config directories move over, and the cache is rebuilt.
-- **Files the app can't read** are never overwritten (NFR-REL-02): one with a newer `schemaVersion` than the app knows, or a damaged one, falls back to its `.bak`; with none usable, the scan doesn't open, and says why.
+- **Files the app can't read** are never overwritten (NFR-REL-02), whichever file it is (the scan's, the library's, the config's):
+  - A save refuses to replace a file of a newer `schemaVersion` than its own, and keeps the file it does replace as `.bak` when that one is a file of the app's (JSON with a `schemaVersion`), so a damaged file never takes the good copy's place.
+  - A damaged file (one that doesn't parse, or doesn't hold what it should) is read from its `.bak`, which then takes its place; the damaged file is kept as `.damaged`, to look at. A file of a newer version never falls back to its `.bak`, and an unreadable one (its permissions) neither.
+  - With no usable `.bak`, the scan doesn't open, says why, and stays as it is: import and "Locate…" refuse its folder, and a library scan that reads so isn't offline, but can't be opened until it reads.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
   - The roll and the scan get new IDs. The variant is named `default`, and the format defaults to 35mm.

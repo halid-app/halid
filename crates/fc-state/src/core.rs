@@ -139,6 +139,9 @@ pub struct Core {
     rolls: Vec<RollEntry>,
     docs: HashMap<ScanId, ScanDocs>,
     offline: BTreeSet<ScanId>,
+    /// Scans whose folders are there but whose saved state can't be read
+    /// (NFR-REL-02): they don't open until it can.
+    unreadable: BTreeMap<ScanId, StateProblem>,
     custom_stocks: Vec<Stock>,
     setups: Vec<ScanSetup>,
     prefs: Preferences,
@@ -202,6 +205,7 @@ impl Core {
             rolls: init.library.rolls,
             docs: HashMap::new(),
             offline: BTreeSet::new(),
+            unreadable: BTreeMap::new(),
             custom_stocks: init.custom_stocks,
             setups: init.setups,
             prefs: init.preferences,
@@ -327,7 +331,16 @@ impl Core {
 
     fn docs(&self, scan: &ScanId) -> Result<&ScanDocs> {
         self.scan_entry(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
-        self.docs.get(scan).ok_or_else(|| CommandError::NotLoaded { scan: scan.clone() })
+        self.docs.get(scan).ok_or_else(|| self.not_loaded(scan))
+    }
+
+    /// Why a library scan's files aren't loaded: its saved state can't be
+    /// read, or the shell hasn't read them yet.
+    fn not_loaded(&self, scan: &ScanId) -> CommandError {
+        match self.unreadable.get(scan) {
+            Some(problem) => CommandError::UnreadableState { problem: problem.clone() },
+            None => CommandError::NotLoaded { scan: scan.clone() },
+        }
     }
 
     fn folder(&self, scan: &ScanId) -> Option<PathBuf> {
@@ -454,7 +467,7 @@ impl Core {
                     if self.offline.contains(&scan) {
                         CommandError::Offline { scan: scan.clone() }
                     } else if self.scan_entry(&scan).is_some() {
-                        CommandError::NotLoaded { scan: scan.clone() }
+                        self.not_loaded(&scan)
                     } else {
                         not_found(Thing::Scan, &scan)
                     }
@@ -905,6 +918,7 @@ impl Core {
         for scan in &scans {
             self.docs.remove(scan);
             self.offline.remove(scan);
+            self.unreadable.remove(scan);
             self.importing.remove(scan);
             self.detections.retain(|(s, _), _| s != scan);
             self.histories.retain(|(s, _), _| s != scan);
@@ -1340,6 +1354,20 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
+            // Its folder is there: not offline, and not opened either.
+            Fact::ScanUnreadable { scan, problem } => {
+                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                if self.offline.remove(&scan) {
+                    tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
+                    tx.view = true;
+                }
+                self.unreadable.insert(scan, problem);
+                Ok(Reply::Done)
+            }
+            Fact::Restored { files } => {
+                tx.events.push(Event::Restored { files });
+                Ok(Reply::Done)
+            }
             Fact::Import(f) => self.import(*f, tx),
             Fact::FlatsChecked { flats } => {
                 self.flats_checked(flats, tx);
@@ -1480,9 +1508,12 @@ impl Core {
     }
 
     fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
-        let FolderImport { path, files, target, setup, scan_date, existing } = f;
-        if let Some(existing) = existing {
-            return self.adopt(path, existing, tx);
+        let FolderImport { path, files, target, setup, scan_date, state } = f;
+        match state {
+            FolderState::Saved { scan } => return self.adopt(path, *scan, tx),
+            // Nothing is written over what can't be read (NFR-REL-02).
+            FolderState::Unreadable { problem } => return Err(CommandError::UnreadableState { problem }),
+            FolderState::Fresh => {}
         }
         if files.is_empty() {
             return Err(CommandError::EmptyFolder);
@@ -1596,6 +1627,7 @@ impl Core {
             }
         }
         self.docs.insert(scan.clone(), ScanDocs { file, variants });
+        self.unreadable.remove(scan);
         if self.offline.remove(scan) {
             tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
             tx.view = true;

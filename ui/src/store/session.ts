@@ -5,6 +5,7 @@ import type { Batch, DocRef } from '../backend/contract.gen';
 import { applyBatch, emptyData, useData } from './data';
 import { gpuFrame } from '../gpu/frame';
 import { resetUi, useApp } from './app';
+import { baseName } from '../lib/paths';
 
 let disconnect: (() => void) | null = null;
 
@@ -17,10 +18,21 @@ const DOCS = {
   variant: 'a variant',
 } as const satisfies Record<DocRef['type'], string>;
 
-/** A save that failed is the user's to know about (FR-DATA-03). */
+/**
+ * A save that failed is the user's to know about (FR-DATA-03), and so is a
+ * damaged file that came back from its last good copy (NFR-REL-02).
+ */
 function warn(batch: Batch) {
-  for (const e of batch.events)
+  for (const e of batch.events) {
     if (e.type === 'saveFailed') useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${e.error}`);
+    if (e.type === 'restored') useApp.getState().toast(restoredText(e.files));
+  }
+}
+
+/** What a restore tells the user. */
+export function restoredText(files: string[]): string {
+  const names = files.map(baseName).join(', ');
+  return `${names} ${files.length === 1 ? 'was' : 'were'} damaged and came back from the last good copy — the latest change may be missing`;
 }
 
 /** Start (or restart) on a backend: the mock unless one is given. */

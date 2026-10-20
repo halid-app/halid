@@ -188,6 +188,7 @@ function apply(s: DataState, e: Event): DataState {
       return s.open ? { ...s, open: { ...s.open, variant: e.variant } } : s;
     // Not data: the session tells the user (store/session.ts).
     case 'saveFailed':
+    case 'restored':
       return s;
     case 'clipboard':
       return { ...s, clipboard: e.copied };

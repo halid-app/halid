@@ -724,3 +724,146 @@ fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan }));
 }
+
+// ---- saved state that can't be read (NFR-REL-02, #169) ----------------------------
+
+/// Every file under `dir`, with its bytes: what nothing may change.
+fn contents(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut todo = vec![dir.to_owned()];
+    while let Some(d) = todo.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                todo.push(path);
+            } else {
+                out.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    out
+}
+
+/// A scan folder another library imported and corrected, everything saved.
+fn corrected_elsewhere(lab: &Lab, name: &str) -> (PathBuf, ScanId) {
+    let folder = lab.folder(name, 2);
+    let elsewhere = Lab::new();
+    let app = elsewhere.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.engine.shutdown();
+    (folder, scan)
+}
+
+/// What a newer version of the app would write: a schema this one doesn't know.
+const NEWER: &[u8] = br#"{ "schemaVersion": 99, "scan": { "id": "s-000000000099" } }"#;
+
+#[test]
+fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
+    let lab = Lab::new();
+    let app = lab.start();
+    let damage: [(&str, &str, &[u8]); 3] = [("newer", "scan.json", NEWER), ("scan", "scan.json", b"{ \"schemaVersion\": 4, \"sc"), ("variant", "variants/default.json", b"")];
+    for (name, file, bytes) in damage {
+        let (folder, _) = corrected_elsewhere(&lab, name);
+        let state = folder.join(".filmconv");
+        std::fs::write(state.join(file), bytes).unwrap();
+        let _ = std::fs::remove_file(state.join(format!("{file}.bak")));
+        let before = contents(&folder);
+        let refused = app.send(Command::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, scan_date: None });
+        match (name, refused) {
+            ("newer", Err(CommandError::UnreadableState { problem: StateProblem::Newer { file, found: 99, supported } })) => {
+                assert_eq!((file, supported), (state.join("scan.json"), fc_core::model::SCHEMA_VERSION));
+            }
+            (_, Err(CommandError::UnreadableState { problem: StateProblem::Damaged { file: damaged, .. } })) => assert_eq!(damaged, state.join(file)),
+            (_, other) => panic!("{name}: {other:?}"),
+        }
+        std::thread::sleep(AUTOSAVE_DELAY * 3);
+        assert_eq!(contents(&folder), before, "{name}: nothing in the folder changed");
+    }
+    assert!(app.library().0.is_empty(), "nothing imported");
+}
+
+#[test]
+fn a_damaged_file_comes_back_from_its_bak_and_says_so() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.open(&scan, "default");
+        app.act(1, STEP_D);
+        app.ok(Command::CloseScan);
+        app.open(&scan, "default");
+        app.act(2, Action::Accept);
+        app.engine.shutdown();
+        scan
+    };
+    let variant = folder.join(".filmconv/variants/default.json");
+    let damaged = b"{ \"schemaVersion\": 4, \"variant\": ".to_vec();
+    std::fs::write(&variant, &damaged).unwrap();
+    let app = lab.start();
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Corrected, FrameState::Auto], "the save before the last");
+    assert_eq!(app.last(|e| if let Event::Restored { files } = e { Some(files.clone()) } else { None }), Some(vec![variant.clone()]));
+    assert_eq!(std::fs::read(folder.join(".filmconv/variants/default.json.damaged")).unwrap(), damaged, "kept");
+    assert!(std::fs::read_to_string(&variant).unwrap().contains("\"d\": 1"), "repaired");
+}
+
+#[test]
+fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.engine.shutdown();
+        scan
+    };
+    std::fs::write(folder.join(".filmconv/scan.json"), NEWER).unwrap();
+    let before = contents(&folder);
+    let app = lab.start();
+    match app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }) {
+        Err(CommandError::UnreadableState { problem: StateProblem::Newer { found: 99, .. } }) => {}
+        other => panic!("{other:?}"),
+    }
+    assert!(app.offline().is_empty(), "its folder is there");
+    app.ok(Command::CheckScans);
+    app.engine.shutdown();
+    assert_eq!(contents(&folder), before);
+}
+
+#[test]
+fn locate_refuses_a_folder_whose_state_cant_be_read() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.ok(Command::CloseScan);
+    let (other, _) = corrected_elsewhere(&lab, "copy");
+    std::fs::write(other.join(".filmconv/scan.json"), NEWER).unwrap();
+    let before = contents(&other);
+    move_folder(&folder, lab.root.join("unplugged"));
+    app.ok(Command::CheckScans);
+    assert!(matches!(app.relink(&scan, &other), Err(CommandError::UnreadableState { problem: StateProblem::Newer { .. } })));
+    assert_eq!(app.offline(), std::slice::from_ref(&scan), "still offline");
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(contents(&other), before);
+}
+
+#[test]
+fn a_save_never_writes_over_a_file_a_newer_version_wrote() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    // Meanwhile, a newer version of the app opened the folder too.
+    let variant = folder.join(".filmconv/variants/default.json");
+    std::fs::write(&variant, NEWER).unwrap();
+    app.act(1, STEP_D);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(std::fs::read(&variant).unwrap(), NEWER);
+    assert!(app.last(|e| if let Event::SaveFailed { doc, .. } = e { Some(doc.clone()) } else { None }).is_some(), "the save says it failed");
+}
