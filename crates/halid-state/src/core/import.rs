@@ -1,0 +1,234 @@
+//! Importing a folder (FR-IMP-01…06), and taking a scan's files as the
+//! shell read them. A folder that carries its own state is adopted: the
+//! scan keeps its ID, frames and variants (FR-LIB-12). An import's progress
+//! is counted by stage, as its frames are read, found and rendered
+//! (FR-IMP-04).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use halid_core::model::{FilmType, FrameId, Pick, RollEntry, RollId, Scan, ScanEntry, ScanFile, ScanId, ScanSummary, Variant, VariantId, VariantMeta};
+
+use super::{Core, Importing, Result, ScanDocs, Tx};
+use crate::contract::*;
+use crate::names;
+
+impl Core {
+    pub(super) fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
+        let FolderImport { path, mut files, target, setup, scan_date, state } = f;
+        // The setup's flat-field is not a frame, when it is in the folder (FR-IMP-06).
+        if let Some(flat) = setup.as_ref().and_then(|s| s.flat.as_deref()) {
+            files.retain(|f| path.join(&f.name) != flat);
+        }
+        match state {
+            FolderState::Saved { scan } => return self.adopt(path, *scan, &files, tx),
+            // Nothing is written over what can't be read (NFR-REL-02).
+            FolderState::Unreadable { problem } => return Err(CommandError::UnreadableState { problem }),
+            FolderState::Fresh => {}
+        }
+        if files.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
+        let existing = match &target {
+            ImportTarget::ExistingRoll { roll } => Some(self.roll_index(roll)?),
+            ImportTarget::NewRoll { .. } => None,
+        };
+        let scan_id = ScanId::generate(self.ids.as_mut());
+        let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
+        let mut scan = Scan::new(scan_id.clone(), &names);
+        // What each file is, to find it again if it's renamed (FR-DATA-07).
+        scan.reconcile(&files);
+        scan.scan_date = scan_date;
+        // The scan keeps its own copy of its setup (FR-LENS-02).
+        if let Some(setup) = setup.and_then(|d| self.use_setup(d, tx)) {
+            scan.scan_setup_id = Some(setup.id.clone());
+            scan.setup = Some(setup);
+        }
+        let entry = ScanEntry { id: scan_id.clone(), path, summary: None };
+        let meta = match (target, existing) {
+            (ImportTarget::NewRoll { mut meta }, _) => {
+                meta.id = RollId::generate(self.ids.as_mut());
+                meta.shot = halid_core::model::ShotDates::new(meta.shot.start, meta.shot.end);
+                if meta.name.trim().is_empty() {
+                    let (name, seq) = names::suggest(meta.stock.as_ref(), &meta.shot, &self.rolls);
+                    meta.name = name;
+                    meta.seq = meta.seq.or(seq);
+                }
+                if let Some(stock) = &meta.stock {
+                    self.remember_stock(&stock.clone(), tx);
+                }
+                self.rolls.insert(0, RollEntry { meta: meta.clone(), scans: vec![entry], pick: Some(Pick { scan: scan_id.clone(), variant: VariantId::first() }) });
+                meta
+            }
+            (ImportTarget::ExistingRoll { .. }, Some(i)) => {
+                self.rolls[i].scans.push(entry);
+                self.rolls[i].meta.clone()
+            }
+            (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked above"),
+        };
+        let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
+        let variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
+        let roll = meta.id.clone();
+        self.docs.insert(scan_id.clone(), ScanDocs::new(ScanFile::new(scan, meta), vec![variant]));
+        tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });
+        tx.dirty.insert(DocRef::Variant { scan: scan_id.clone(), variant: VariantId::first() });
+        tx.analyse(&scan_id, &VariantId::first());
+        tx.roll(&roll);
+        self.refresh_summary(&scan_id, tx);
+        self.track_import(&scan_id, tx);
+        Ok(Reply::Imported { roll, scan: scan_id })
+    }
+
+    /// Import a folder that carries its own state (FR-LIB-12): the scan
+    /// keeps its ID, frames and variants, and joins its roll, which comes
+    /// back with the folder's copy of its metadata if the library doesn't
+    /// have it. The import's target doesn't apply: the folder knows its roll.
+    fn adopt(&mut self, path: PathBuf, existing: ExistingScan, files: &[RawFile], tx: &mut Tx) -> Result<Reply> {
+        let ExistingScan { file, variants } = existing;
+        let scan = file.scan.id.clone();
+        if self.scan_entry(&scan).is_some() {
+            return Err(CommandError::AlreadyInLibrary { scan });
+        }
+        let roll = file.roll.id.clone();
+        let entry = ScanEntry { id: scan.clone(), path, summary: None };
+        match self.rolls.iter().position(|r| r.meta.id == roll) {
+            Some(i) => self.rolls[i].scans.push(entry),
+            None => {
+                if let Some(stock) = file.roll.stock.clone() {
+                    self.remember_stock(&stock, tx);
+                }
+                self.rolls.insert(0, RollEntry { meta: file.roll.clone(), scans: vec![entry], pick: None });
+            }
+        }
+        self.load(&scan, file, variants, tx);
+        self.take_files(&scan, files, tx);
+        let i = self.roll_index(&roll).expect("added above");
+        if self.rolls[i].pick.is_none() {
+            let first = self.docs[&scan].variants[0].meta.id.clone();
+            self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: first });
+        }
+        // Its previews are made at import too (§9.4). Analysing reads every
+        // frame, which the import's progress counts.
+        let ids: Vec<VariantId> = self.docs[&scan].variants.iter().map(|v| v.meta.id.clone()).collect();
+        for variant in ids {
+            tx.analyse(&scan, &variant);
+            self.render_all(&scan, &variant, tx);
+        }
+        tx.roll(&roll);
+        self.track_import(&scan, tx);
+        Ok(Reply::Imported { roll, scan })
+    }
+
+    /// Take a scan's files as read from its folder: its variants in display
+    /// order, conformed to its frames, with a first one if it has none.
+    pub(super) fn load(&mut self, scan: &ScanId, mut file: ScanFile, variants: Vec<Variant>, tx: &mut Tx) {
+        // A scan from before schema v3 has no copy of its setup: it takes the
+        // library's setup of that ID, as it is now.
+        if file.scan.setup.is_none() {
+            if let Some(setup) = file.scan.scan_setup_id.as_ref().and_then(|id| self.setups.iter().find(|s| &s.id == id)) {
+                file.scan.setup = Some(setup.clone());
+                tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+            }
+        }
+        let mut variants = order_variants(variants, self.scan_entry(scan).and_then(|(_, e)| e.summary.as_ref()));
+        if variants.is_empty() {
+            let film = file.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
+            variants.push(Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &file.scan));
+            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: VariantId::first() });
+        }
+        for v in &mut variants {
+            if v.conform(&file.scan) {
+                tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
+            }
+        }
+        self.docs.insert(scan.clone(), ScanDocs::new(file, variants));
+        self.unreadable.remove(scan);
+        if self.offline.remove(scan) {
+            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
+            tx.view = true;
+        }
+        self.sync_roll_copy(scan, tx);
+        self.refresh_summary(scan, tx);
+    }
+
+    /// Match a loaded scan's frames to the RAW files its folder holds now
+    /// (FR-DATA-07): a renamed file is found again, and its frame renders
+    /// from it; a gone one leaves its frame, shown as missing.
+    pub(super) fn take_files(&mut self, scan: &ScanId, files: &[RawFile], tx: &mut Tx) {
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let found = docs.file.scan.reconcile(files);
+        let missing: BTreeSet<FrameId> = found.missing.into_iter().collect();
+        let gone_or_back = missing != docs.missing;
+        docs.missing = missing;
+        if found.changed {
+            tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        }
+        if found.renamed.is_empty() && !gone_or_back {
+            return;
+        }
+        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+        for variant in variants {
+            tx.analyse(scan, &variant);
+            self.render_all(scan, &variant, tx);
+        }
+    }
+
+    /// Count an imported scan's frames as they are read (FR-IMP-04).
+    fn track_import(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let frames: BTreeSet<FrameId> = self.docs.get(scan).map(|d| d.file.scan.frame_ids().cloned().collect()).unwrap_or_default();
+        self.importing.insert(scan.clone(), Importing { frames, ..Default::default() });
+        self.import_progress(scan, tx);
+    }
+
+    /// An import's progress, after a stage moved on; a finished import is
+    /// no longer tracked.
+    pub(super) fn import_progress(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let Some(imp) = self.importing.get(scan) else { return };
+        let (event, done) = imp.progress(scan);
+        tx.events.push(event);
+        if done {
+            self.importing.remove(scan);
+        }
+    }
+
+    /// An imported frame read, or not (FR-IMP-04).
+    pub(super) fn frame_read(&mut self, scan: &ScanId, frame: FrameId, error: Option<String>, tx: &mut Tx) {
+        let Some(imp) = self.importing.get_mut(scan) else { return };
+        if !imp.frames.contains(&frame) || !imp.read.insert(frame.clone()) {
+            return;
+        }
+        if error.is_some() {
+            let file = self.docs.get(scan).and_then(|d| d.file.scan.frames.iter().find(|f| f.id == frame)).map(|f| f.file.clone());
+            imp.failed.push(file.unwrap_or_else(|| frame.to_string()));
+            imp.unreadable.insert(frame);
+        }
+        self.import_progress(scan, tx);
+    }
+}
+
+impl Importing {
+    /// Its progress (FR-IMP-04), and whether it is done: every frame
+    /// rendered.
+    fn progress(&self, scan: &ScanId) -> (Event, bool) {
+        let count = |stage: &BTreeSet<FrameId>| self.frames.iter().filter(|f| stage.contains(*f) || self.unreadable.contains(*f)).count() as u32;
+        let (total, rendered) = (self.frames.len() as u32, count(&self.rendered));
+        let event = Event::ImportProgress {
+            scan: scan.clone(),
+            total,
+            read: count(&self.read),
+            detected: count(&self.detected),
+            rendered,
+            failed: self.failed.clone(),
+            check: self.check.iter().cloned().collect(),
+        };
+        (event, rendered == total)
+    }
+}
+
+/// A scan's variants in display order: the library's order when it knows
+/// them, then `default`, then the rest by ID.
+fn order_variants(mut variants: Vec<Variant>, summary: Option<&ScanSummary>) -> Vec<Variant> {
+    let known: BTreeMap<VariantId, usize> = summary.map(|s| s.variants.iter().enumerate().map(|(i, v)| (v.id.clone(), i)).collect()).unwrap_or_default();
+    variants.sort_by_key(|v| (known.get(&v.meta.id).copied().unwrap_or(usize::MAX), v.meta.id != VariantId::first(), v.meta.id.clone()));
+    variants
+}

@@ -236,6 +236,40 @@ impl Core {
             scanned: self.docs.get(scan).and_then(|d| d.file.scan.scan_date).or(summary.and_then(|s| s.scan_date)),
         }
     }
+
+    /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
+    /// scan offline; one back brings it online, its files written back when
+    /// the core has them (they're newer than the folder's), or read again.
+    pub(super) fn folder_checked(&mut self, scan: &ScanId, there: bool, tx: &mut Tx) {
+        let Some(folder) = self.folder(scan) else { return };
+        match (there, self.offline.contains(scan), self.docs.contains_key(scan)) {
+            (true, true, true) => self.scan_available(scan, tx),
+            (true, true, false) => tx.effects.push(Effect::ReadScan { scan: scan.clone(), folder }),
+            (false, false, _) => self.gone_offline(scan, tx),
+            _ => {}
+        }
+    }
+
+    /// A scan whose folder is gone: offline, its frames out of reach until
+    /// it is back.
+    pub(super) fn gone_offline(&mut self, scan: &ScanId, tx: &mut Tx) {
+        if self.offline.insert(scan.clone()) {
+            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: true });
+            tx.view = true;
+        }
+    }
+
+    /// A scan's folder is there, but its saved state can't be read
+    /// (NFR-REL-02): not offline, and not opened either.
+    pub(super) fn scan_unreadable(&mut self, scan: ScanId, problem: StateProblem, tx: &mut Tx) -> Result<Reply> {
+        self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+        if self.offline.remove(&scan) {
+            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
+            tx.view = true;
+        }
+        self.unreadable.insert(scan, problem);
+        Ok(Reply::Done)
+    }
 }
 
 /// The scan a folder's saved state describes.

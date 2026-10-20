@@ -230,4 +230,33 @@ impl Core {
         }
         Ok(Reply::Done)
     }
+
+    /// The setup an import asks for (FR-IMP-06): the setup of that name, its
+    /// flat-field replaced by a new one the import brings (the newest of the
+    /// rig it stands for), or a new setup. Either way it becomes the last
+    /// used, first in the list. The scan's copy has the import's flat, or
+    /// none. A draft with no name and no flat is no setup.
+    pub(super) fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
+        let flat = draft.flat.map(|p| p.display().to_string());
+        let name = match draft.name.split_whitespace().collect::<Vec<_>>().join(" ") {
+            n if !n.is_empty() => n,
+            _ if flat.is_some() => "Scan setup".to_owned(),
+            _ => return None,
+        };
+        let found = self.setups.iter().position(|s| s.name == name);
+        let mut setup = match found {
+            Some(i) => self.setups.remove(i),
+            None => ScanSetup::new(&name, flat.clone(), &self.setups),
+        };
+        let was = setup.clone();
+        if flat.is_some() {
+            setup.flat_field = flat.clone();
+        }
+        self.setups.insert(0, setup.clone());
+        if found != Some(0) || setup != was {
+            tx.dirty.insert(DocRef::Setups);
+            tx.setups = true;
+        }
+        Some(ScanSetup { flat_field: flat, ..setup })
+    }
 }
