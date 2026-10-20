@@ -22,7 +22,7 @@ impl Core {
     pub(super) fn naming(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId, n: u32) -> Option<Naming> {
         let (roll, number) = self.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan).map(|i| (r, i as u32 + 1)))?;
         let docs = self.docs.get(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let v = docs.variant(variant)?;
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
         Some(Naming {
             roll: roll.meta.name.clone(),
@@ -61,8 +61,8 @@ impl Core {
     /// The frames of a loaded variant and their states, in order.
     fn states(&self, scan: &ScanId, variant: &VariantId) -> Result<Vec<(FrameId, FrameState)>> {
         let docs = self.docs(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
-        Ok(docs.file.scan.frames.iter().map(|f| (f.id.clone(), v.frame(&f.id).expect("conformed").state)).collect())
+        let v = docs.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        Ok(docs.edits(v).map(|(f, edit)| (f.id.clone(), edit.state)).collect())
     }
 
     /// The file names of these frames, by the template, in order (folders
@@ -99,7 +99,7 @@ impl Core {
             }
         }
         let docs = self.docs(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("found above");
+        let v = docs.variant(variant).expect("found above");
         let numbers = |want: FrameState| -> Vec<u32> {
             docs.file.scan.frames.iter().zip(&states).filter(|(_, (_, s))| *s == want).map(|(f, _)| f.index).collect()
         };

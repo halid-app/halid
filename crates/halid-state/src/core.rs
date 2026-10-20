@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{
     BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, FrameState, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
-    ScanFile, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
+    ScanFile, ScanFrame, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
     PREFERENCES_SCHEMA_VERSION,
 };
 use halid_core::LabControl;
@@ -86,6 +86,17 @@ impl ScanDocs {
     /// A frame's last render in a variant.
     fn stats(&self, variant: &VariantId, frame: &FrameId) -> Option<&RenderStats> {
         self.sessions.get(variant)?.stats.get(frame)
+    }
+
+    fn variant(&self, id: &VariantId) -> Option<&Variant> {
+        self.variants.iter().find(|v| &v.meta.id == id)
+    }
+
+    /// Each of the scan's frames with a variant's settings of it, in frame
+    /// order. A variant is conformed to its scan's frames when it is loaded
+    /// or made, so it has settings for every one.
+    fn edits<'a>(&'a self, v: &'a Variant) -> impl Iterator<Item = (&'a ScanFrame, &'a FrameEdit)> {
+        self.file.scan.frames.iter().map(move |f| (f, v.frame(&f.id).expect("conformed")))
     }
 }
 
@@ -305,7 +316,8 @@ impl Core {
     /// What the shell samples a frame of the open scan with (pick neutral,
     /// the base eyedropper, §9.3): its render's inputs.
     pub fn sample_job(&self, frame: &FrameId) -> Result<SampleJob> {
-        let (scan, variant, docs) = self.open_docs()?;
+        let (scan, docs, v) = self.opened()?;
+        let variant = &v.meta.id;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
@@ -376,9 +388,11 @@ impl Core {
         self.scan_entry(scan).map(|(_, e)| e.path.clone())
     }
 
-    fn open_docs(&self) -> Result<(&ScanId, &VariantId, &ScanDocs)> {
+    /// The open scan, and its open variant.
+    fn opened(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
-        Ok((scan, variant, self.docs.get(scan).ok_or(CommandError::NoOpenScan)?))
+        let docs = self.docs.get(scan).ok_or(CommandError::NoOpenScan)?;
+        Ok((scan, docs, docs.variant(variant).ok_or(CommandError::NoOpenScan)?))
     }
 
     // ---- commands -----------------------------------------------------------
@@ -435,8 +449,8 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::NamePreview { frame } => {
-                let (scan, variant, _) = self.open_docs()?;
-                let preview = self.name_preview(scan, variant, &frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
+                let (scan, _, v) = self.opened()?;
+                let preview = self.name_preview(scan, &v.meta.id, &frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
                 Ok(Reply::NamePreview { preview })
             }
             Command::SetLibraryQuery { query } => {
@@ -517,19 +531,17 @@ impl Core {
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
             Command::FitCrop { frame, crop, hold, drawn_in } => {
-                let (scan, variant, docs) = self.open_docs()?;
-                let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+                let (scan, _, v) = self.opened()?;
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
                 let resolved = self.resolve(scan, &frame, &edit.geometry).ok_or(CommandError::NoCapture)?;
                 let turn = resolved.view_turn();
                 Ok(Reply::Crop { crop: resolved.fit_view_crop(crop, hold, drawn_in.unwrap_or(turn)), turn })
             }
             Command::CopySettings { frame } => {
-                let (scan, variant, docs) = self.open_docs()?;
-                let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
+                let (scan, docs, v) = self.opened()?;
                 let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).map_or(0, |f| f.index);
-                let (scan, variant) = (scan.clone(), variant.clone());
+                let (scan, variant) = (scan.clone(), v.meta.id.clone());
                 let read = self.frame_rules(&scan, &variant, &frame).map(|rules| controls::frame_values(&edit, &rules)).unwrap_or_default();
                 self.clipboard = Some((frame, index, edit, read));
                 tx.events.extend(self.clipboard_event());
@@ -539,10 +551,10 @@ impl Core {
             Command::Undo { frame } => self.undo(&frame, true, tx),
             Command::Redo { frame } => self.undo(&frame, false, tx),
             Command::SetActiveFrame { frame } => {
-                let (scan, variant, docs) = self.open_docs()?;
+                let (scan, docs, v) = self.opened()?;
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;
-                let (scan, variant) = (scan.clone(), variant.clone());
-                let v = self.variant_mut(&scan, &variant).expect("open");
+                let (scan, variant) = (scan.clone(), v.meta.id.clone());
+                let v = self.variant_mut(&scan, &variant).ok_or(CommandError::NoOpenScan)?;
                 if v.strip.active_frame != index {
                     v.strip.active_frame = index;
                     tx.dirty.insert(DocRef::Variant { scan, variant });
@@ -780,7 +792,7 @@ impl Core {
     fn create_variant(&mut self, scan: &ScanId, from: VariantSource, name: Option<String>, tx: &mut Tx) -> Result<Reply> {
         let docs = self.docs(scan)?;
         let template = match &from {
-            VariantSource::Duplicate { variant } => docs.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?,
+            VariantSource::Duplicate { variant } => docs.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?,
             VariantSource::Auto => docs.variants.first().expect("a loaded scan has a variant"),
         };
         // Unnamed: "variant 3" from auto, "warm copy" (then "warm copy 2") for a duplicate.
@@ -957,11 +969,11 @@ impl Core {
     // ---- frames ---------------------------------------------------------------
 
     fn apply_action(&mut self, frame: &FrameId, action: Action, tx: &mut Tx) -> Result<Reply> {
-        let (scan, variant, docs) = self.open_docs()?;
+        let (scan, docs, v) = self.opened()?;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
-        let (scan, variant) = (scan.clone(), variant.clone());
+        let (scan, variant) = (scan.clone(), v.meta.id.clone());
         // A variant's setting changes the variant; a preference isn't an action.
         // A drag's later steps, and a run's, amend the change they began with.
         let drag = matches!(action, Action::Control { drag: true, .. } | Action::Step { run: true, .. });
@@ -969,7 +981,6 @@ impl Core {
             match control.spec().scope {
                 Scope::Variant => {
                     docs.file.scan.frame_ids().find(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
-                    let v = docs.variants.iter().find(|v| v.meta.id == variant).expect("open variant exists");
                     let look = controls::apply_variant(*control, op, &v.look())?;
                     return Ok(self.change_variant(&scan, &variant, look, drag, tx));
                 }
@@ -977,10 +988,8 @@ impl Core {
                 Scope::Frame => {}
             }
         }
-        let v = docs.variants.iter().find(|v| v.meta.id == variant).expect("open variant exists");
-        let order: Vec<&FrameId> = docs.file.scan.frame_ids().collect();
+        let (order, frames): (Vec<&FrameId>, Vec<&FrameEdit>) = docs.edits(v).map(|(f, edit)| (&f.id, edit)).unzip();
         let at = order.iter().position(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
-        let frames: Vec<&FrameEdit> = order.iter().map(|id| v.frame(id).expect("conformed")).collect();
         let ctx = Context {
             film: v.meta.film_type,
             steps: self.prefs.steps,
@@ -998,7 +1007,7 @@ impl Core {
     /// A variant of a loaded scan, as the UI shows it.
     fn variant_view(&self, scan: &ScanId, variant: &VariantId) -> Result<VariantView> {
         let docs = self.docs(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        let v = docs.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
         Ok(VariantView::of(scan, v))
     }
 
@@ -1011,7 +1020,7 @@ impl Core {
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
-        let v = self.docs(scan)?.variants.iter().find(|v| &v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
+        let v = self.docs(scan)?.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = controls::apply_variant(control, op, &v.look())?;
         self.change_variant(scan, variant, look, false, tx);
         self.variant_view(scan, variant).map(|variant| Reply::Variant { variant })
@@ -1052,12 +1061,11 @@ impl Core {
     /// (FR-ROLL-02), in the groups given or the last ones.
     fn paste(&mut self, frames: &[FrameId], groups: Option<Vec<PasteGroup>>, tx: &mut Tx) -> Result<Reply> {
         let (_, _, from, _) = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
-        let (scan, variant, docs) = self.open_docs()?;
+        let (scan, _, v) = self.opened()?;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
         let groups = groups.unwrap_or_else(|| self.paste_groups.clone());
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
         let mut changes = Vec::new();
         for id in frames {
             let to = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
@@ -1067,7 +1075,7 @@ impl Core {
             }
         }
         let record = frames.first().map_or(Record::Not, |id| Record::From((id.clone(), v.frame(id).expect("found above").clone())));
-        let (scan, variant) = (scan.clone(), variant.clone());
+        let (scan, variant) = (scan.clone(), v.meta.id.clone());
         if self.paste_groups != groups {
             self.paste_groups = groups;
             tx.events.extend(self.clipboard_event());
@@ -1079,11 +1087,10 @@ impl Core {
     /// Frames of the open variant back on their detected corners (FR-GEO-01):
     /// placed corners go, and `change_frames` gives them the detection's.
     fn detect_again(&mut self, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
-        let (scan, variant, docs) = self.open_docs()?;
+        let (scan, _, v) = self.opened()?;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant).expect("open variant exists");
         let mut changes = Vec::new();
         for id in frames {
             let edit = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
@@ -1094,20 +1101,20 @@ impl Core {
             }
         }
         let record = changes.first().map_or(Record::Not, |(id, _)| Record::From((id.clone(), v.frame(id).expect("found above").clone())));
-        let (scan, variant) = (scan.clone(), variant.clone());
+        let (scan, variant) = (scan.clone(), v.meta.id.clone());
         let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
     }
 
     fn undo(&mut self, frame: &FrameId, undo: bool, tx: &mut Tx) -> Result<Reply> {
-        let (scan, variant, docs) = self.open_docs()?;
+        let (scan, docs, v) = self.opened()?;
         if self.offline.contains(scan) {
             return Err(CommandError::Offline { scan: scan.clone() });
         }
         if docs.file.scan.frames.iter().all(|f| &f.id != frame) {
             return Err(not_found(Thing::Frame, frame));
         }
-        let key = (scan.clone(), variant.clone());
+        let key = (scan.clone(), v.meta.id.clone());
         let history = &mut self.docs.get_mut(&key.0).and_then(|d| d.session(&key.1)).ok_or(CommandError::NoOpenScan)?.history;
         match if undo { history.undo(frame) } else { history.redo(frame) } {
             None => Ok(Reply::Nothing),
@@ -1202,7 +1209,7 @@ impl Core {
         let docs = self.docs.get(scan)?;
         let history = docs.sessions.get(variant).map(|s| &s.history);
         let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let v = docs.variant(variant)?;
         let edit = v.frame(frame)?.clone();
         let density = self.source(scan).map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics)).unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
@@ -1228,7 +1235,7 @@ impl Core {
     /// its last render, and its scan's mirror.
     fn frame_rules(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<controls::Context> {
         let docs = self.docs.get(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let v = docs.variant(variant)?;
         Some(controls::Context {
             film: v.meta.film_type,
             rendered_levels: docs.stats(variant, frame).and_then(|s| s.levels),
@@ -1253,7 +1260,7 @@ impl Core {
         let ids: Vec<FrameId> = self.docs.get(&scan)?.file.scan.frame_ids().cloned().collect();
         let frames = ids.iter().map(|id| self.frame_view(&scan, &variant, id)).collect::<Option<Vec<_>>>()?;
         let docs = self.docs.get(&scan)?;
-        let v = docs.variants.iter().find(|v| v.meta.id == variant)?;
+        let v = docs.variant(&variant)?;
         Some(ScanSnapshot {
             roll: self.roll_of(&scan).ok()?,
             scan: docs.file.scan.clone(),
@@ -1267,7 +1274,7 @@ impl Core {
 
     fn variant_changed(&self, tx: &mut Tx) {
         let Some((scan, variant)) = &self.open else { return };
-        if let Some(v) = self.docs.get(scan).and_then(|d| d.variants.iter().find(|v| &v.meta.id == variant)) {
+        if let Some(v) = self.docs.get(scan).and_then(|d| d.variant(variant)) {
             tx.events.push(Event::VariantChanged { variant: VariantView::of(scan, v) });
         }
     }
@@ -1299,33 +1306,24 @@ impl Core {
 
     fn analyse_effect(&self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
         let docs = self.docs.get(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let v = docs.variant(variant)?;
         let frames = docs
-            .file
-            .scan
-            .frames
-            .iter()
-            .map(|f| {
-                let edit = v.frame(&f.id).expect("conformed");
-                AnalyseFrame { frame: f.id.clone(), file: f.file.clone(), geometry: edit.geometry.clone(), skipped: edit.is_skipped() }
-            })
+            .edits(v)
+            .map(|(f, edit)| AnalyseFrame { frame: f.id.clone(), file: f.file.clone(), geometry: edit.geometry.clone(), skipped: edit.is_skipped() })
             .collect();
         Some(Effect::Analyse { scan: scan.clone(), variant: variant.clone(), source: self.source(scan)?, look: v.look(), frames })
     }
 
     fn render_effect(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Effect> {
         let docs = self.docs.get(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let v = docs.variant(variant)?;
         let source = self.source(scan)?;
         let (look, lab) = (v.look(), self.prefs.lab);
         let frames = docs
-            .file
-            .scan
-            .frames
-            .iter()
-            .filter(|f| ids.contains(&f.id))
-            .map(|f| {
-                let edit = v.frame(&f.id).expect("conformed").clone();
+            .edits(v)
+            .filter(|(f, _)| ids.contains(&f.id))
+            .map(|(f, edit)| {
+                let edit = edit.clone();
                 let rev = docs.sessions.get(variant).and_then(|s| s.revs.get(&f.id)).copied().unwrap_or_default();
                 let digest = look.digest(&edit, &lab, source.flat.as_deref(), &source.optics);
                 RenderFrame { frame: f.id.clone(), index: f.index, file: f.file.clone(), rev, edit, look: digest }
@@ -1477,7 +1475,7 @@ impl Core {
                 let (Surface::Rebate, Some(base)) = (on, base) else { return Err(CommandError::NotOnRebate { on }) };
                 let docs = self.docs.get(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 let index = docs.file.scan.frames.iter().find(|f| f.id == frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.index;
-                let v = docs.variants.iter().find(|v| v.meta.id == variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
+                let v = docs.variant(&variant).ok_or_else(|| not_found(Thing::Variant, &variant))?;
                 // Manual, sampled from that frame, for every frame (FR-CONV-03).
                 let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: Some(base), frame: Some(index) }, ..v.look() };
                 Ok(self.change_variant(&scan, &variant, look, false, tx))
@@ -1785,7 +1783,7 @@ impl Core {
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,
                 scan: scan.clone(),
-                variant: self.docs.get(scan)?.variants.iter().find(|v| &v.meta.id == variant)?.clone(),
+                variant: self.docs.get(scan)?.variant(variant)?.clone(),
             },
         })
     }
