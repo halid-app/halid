@@ -1541,6 +1541,7 @@ fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
     assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: false }));
     assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }), "written back");
     assert_eq!(frames(&mut core)[0].lab.d, 1, "not the folder's older files");
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "frames it couldn't read while gone are read now");
 }
 
 #[test]
@@ -1569,6 +1570,7 @@ fn a_relink_decides_from_what_the_folder_holds() {
     assert!(writes(&out).contains(&DocRef::Scan { scan: SCAN.into() }));
     assert!(writes(&out).contains(&DocRef::Library), "its new place");
     assert_eq!(library(&mut core)[0].scans[0].path, std::path::PathBuf::from("/usb/portra"));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { scan, .. } if scan == &ScanId::from(SCAN))), "analysed where it is now");
 }
 
 /// The Export tab's preview (FR-EXP-04): the template, as the user set
