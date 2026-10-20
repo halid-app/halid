@@ -26,6 +26,7 @@ import type {
   SetupView,
   Stock,
   VariantView,
+  TokenSpec,
 } from '../backend/contract.gen';
 import type { Flats } from '../domain/setups';
 
@@ -47,6 +48,8 @@ export interface Catalog {
   rawExtensions: string[];
   /** Every setting's control: the settings registry (SPEC §9.3). */
   controls: ControlSpec[];
+  /** The file name template's tokens (FR-EXP-04). */
+  tokens: TokenSpec[];
 }
 
 /**
@@ -102,7 +105,7 @@ export const emptyData = (): DataState => ({
   open: null,
   frames: {},
   clipboard: null,
-  catalog: { formats: [], stocks: [], rawExtensions: [], controls: [] },
+  catalog: { formats: [], stocks: [], rawExtensions: [], controls: [], tokens: [] },
 });
 
 export const useData = create<DataState>()(emptyData);

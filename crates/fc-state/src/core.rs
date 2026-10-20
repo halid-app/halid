@@ -27,6 +27,7 @@ use crate::history::{History, Step};
 use crate::preview;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
+use crate::template::{self, Naming, Token};
 
 /// What the core starts from: the files the shell read at start-up.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -311,6 +312,27 @@ impl Core {
         self.scan_entry(scan).map(|(_, e)| e.path.clone())
     }
 
+    /// What a frame's file name is made from (FR-EXP-04): its roll, its
+    /// scan's number in the roll, the variant and the frame; `n` is its
+    /// place in the export.
+    fn naming(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId, n: u32) -> Option<Naming> {
+        let (roll, number) = self.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan).map(|i| (r, i as u32 + 1)))?;
+        let docs = self.docs.get(scan)?;
+        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
+        let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
+        Some(Naming {
+            roll: roll.meta.name.clone(),
+            stock: roll.meta.stock.as_ref().map(|s| s.name.clone()),
+            scan: number,
+            variant: v.meta.name.clone(),
+            frame: f.index,
+            n,
+            shot_date: roll.meta.shot.start,
+            scan_date: docs.file.scan.scan_date,
+            file: f.file.clone(),
+        })
+    }
+
     fn open_docs(&self) -> Result<(&ScanId, &VariantId, &ScanDocs)> {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
         Ok((scan, variant, self.docs.get(scan).ok_or(CommandError::NoOpenScan)?))
@@ -350,7 +372,14 @@ impl Core {
                 stocks: fc_core::model::stock::catalog().to_vec(),
                 raw_extensions: fc_core::model::RAW_EXTENSIONS.iter().map(|e| e.to_string()).collect(),
                 controls: Control::ALL.map(Control::spec).to_vec(),
+                tokens: Token::ALL.map(Token::spec).to_vec(),
             }),
+            Command::NamePreview { frame } => {
+                let (scan, variant, _) = self.open_docs()?;
+                let naming = self.naming(scan, variant, &frame, 1).ok_or_else(|| not_found(Thing::Frame, &frame))?;
+                let export = &self.prefs.export;
+                Ok(Reply::NamePreview { preview: template::preview(&export.template, &naming, export.format.extension()) })
+            }
             Command::SetLibraryQuery { query } => {
                 self.query = query;
                 tx.view = true;

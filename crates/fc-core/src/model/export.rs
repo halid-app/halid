@@ -17,6 +17,16 @@ pub enum ExportFormat {
     Jpeg,
 }
 
+impl ExportFormat {
+    /// Its files' extension, without the dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            ExportFormat::Tiff16 => "tif",
+            ExportFormat::Jpeg => "jpg",
+        }
+    }
+}
+
 /// A TIFF's compression (FR-EXP-01).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
