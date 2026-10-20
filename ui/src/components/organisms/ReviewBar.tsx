@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
 import { runCommand } from '../../commands';
+import { rollExporting } from '../../domain/exportJobs';
 import { assess, EMPTY_HISTOGRAM, histogramData, NOT_RENDERED } from '../../domain/exposure';
 import { countAccepted, isDone, stateCounts } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Button, ButtonKey, StateBadge } from '../atoms';
 import { KeyHintLine, MiniHistogram, RollNavigator } from '../molecules';
@@ -38,6 +40,9 @@ export function ReviewBar() {
   const states = useOpenStates();
   const reviewMode = useApp((s) => s.reviewMode);
   const { hist, verdict } = useActiveHistogram();
+  // This roll's export, beside the Export button: no marks on frames (v7).
+  const jobs = useData((d) => d.exports);
+  const exporting = useMemo(() => (open ? rollExporting(jobs, open.roll) : null), [jobs, open]);
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
   const counts = stateCounts(states);
@@ -61,6 +66,14 @@ export function ReviewBar() {
             <span>□ SKIPPED {counts.skipped}</span>
           </div>
         </div>
+        {exporting && (
+          <span
+            title={exporting.title}
+            className="flex-none font-mono text-badge font-semibold tracking-[.12em] text-fg-soft tabular-nums"
+          >
+            {exporting.text}
+          </span>
+        )}
         {/* Outlined until every frame is accepted or skipped, then an orange "Export N". */}
         <Button
           variant={done ? 'primary' : 'outline'}

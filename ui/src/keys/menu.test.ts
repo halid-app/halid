@@ -3,6 +3,7 @@
 // menu and another to the app (#9). The menu's Cut, Copy, Paste and Select All
 // are there for text fields, where the key map leaves those keys to the field.
 import { describe, expect, it } from 'vitest';
+import type { CommandId } from '../commands';
 import menuJson from '../../../app/menu.json';
 import { parseKeys, sameChord } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
@@ -14,12 +15,19 @@ interface MenuSpec {
 
 const MENU: MenuSpec = menuJson;
 
-/** Bindings outside text fields that use any of `menu`'s shortcuts, as readable lines. */
+/**
+ * Menu items the key map runs too, for Windows and Linux, which have no
+ * menu bar: the same key means the same there (the menu's Quit is the
+ * app's own, which asks first while exporting).
+ */
+const SAME: Record<string, CommandId> = { quit: 'app.quit' };
+
+/** Bindings outside text fields that use any of `menu`'s shortcuts for something else, as readable lines. */
 function clashes(menu: MenuSpec, keymap: readonly Binding[]): string[] {
   return Object.entries(menu.keys).flatMap(([item, keys]) => {
     const [chord] = parseKeys(keys);
     return keymap
-      .filter((b) => b.scope !== 'textInput' && b.keys.some((c) => sameChord(c, chord)))
+      .filter((b) => b.scope !== 'textInput' && b.command !== SAME[item] && b.keys.some((c) => sameChord(c, chord)))
       .map((b) => `menu "${item}" (${keys}) takes ${b.command} in ${b.scope}`);
   });
 }

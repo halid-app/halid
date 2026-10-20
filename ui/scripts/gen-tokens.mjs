@@ -69,6 +69,12 @@ add('color-scope-tag-border', t.color.scopeTag.border);
 for (const [k, v] of Object.entries(t.color.tooltip)) add(`color-tooltip-${k}`, v);
 add('color-frame-panel', t.color.framePanel);
 
+group('Export (v7): the blocked box, the chosen job in the queue, progress bars');
+add('color-blocked', t.color.export.blockedBorder);
+add('color-job-selected', t.color.export.jobSelected);
+add('color-progress-fill', t.color.export.progressFill);
+add('color-progress-track', t.color.export.progressTrack);
+
 group('Fonts: font-sans, font-mono');
 add('font-sans', t.font.sans);
 add('font-mono', t.font.mono);
@@ -91,6 +97,14 @@ for (const [k, v] of Object.entries(t.size)) {
   if (typeof v === 'object') for (const [k2, v2] of Object.entries(v)) add(`spacing-${kebab(k)}-${kebab(k2)}`, px(v2));
   else add(`spacing-${kebab(k)}`, px(v));
 }
+
+group('Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label');
+add('spacing-export-dialog', t.export.dialogWidth);
+add('spacing-queue-panel', t.export.queuePanelWidth);
+add('spacing-export-toast', t.export.toastWidth);
+add('spacing-indicator-bar', t.export.indicatorBarWidth);
+add('spacing-export-label', t.export.labelColumn);
+add('spacing-queue-offset', t.export.queueOffsetBottom);
 
 // The `space` tokens (2, 4, 6, 8, 12 … 40px) match Tailwind's default 4px
 // spacing scale (0.5, 1, 1.5, 2, 3 … 10), so they are used through it directly.

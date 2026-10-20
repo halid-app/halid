@@ -125,6 +125,8 @@ pub struct JobView {
     pub finished: u32,
     /// The frames being written now, in order.
     pub writing: Vec<Writing>,
+    /// Files written: new ones, and of them, those numbered beside one
+    /// that was there (kept both) and those put in its place (replaced).
     pub written: u32,
     pub kept_both: u32,
     pub replaced: u32,
@@ -295,7 +297,7 @@ impl Queue {
                     total: j.frames.len() as u32,
                     finished: count(|_| true),
                     writing: j.frames.iter().filter(|f| f.status == Status::Writing).map(|f| Writing { number: f.number, name: f.name.clone() }).collect(),
-                    written: count(|o| matches!(o, FrameOutcome::Written { .. })),
+                    written: count(|o| matches!(o, FrameOutcome::Written { .. } | FrameOutcome::Replaced { .. })),
                     kept_both: count(|o| matches!(o, FrameOutcome::Written { renamed: true, .. })),
                     replaced: count(|o| matches!(o, FrameOutcome::Replaced { .. })),
                     skipped: count(|o| matches!(o, FrameOutcome::Skipped { .. })),
@@ -391,7 +393,7 @@ mod tests {
         q.ended(a, &FrameId::for_index(3), FrameOutcome::Skipped { path: "/out/c.tif".into() });
         q.ended(a, &FrameId::for_index(4), written());
         let v = view(&q, a);
-        assert_eq!((v.written, v.kept_both, v.replaced, v.skipped, v.finished), (2, 1, 1, 1, 4));
+        assert_eq!((v.written, v.kept_both, v.replaced, v.skipped, v.finished), (3, 1, 1, 1, 4));
         assert_eq!(q.ended(a, &FrameId::for_index(4), written()), None, "an outcome counts once");
     }
 

@@ -66,6 +66,10 @@ export function paletteItems({ rolls, roll: r, offline, values, screen, prefs }:
     item('Go', 'Import a roll…', 'import.open'),
     item('Go', 'Export…', 'export.open'),
     ...(onScan ? [item('Go', 'Export this frame…', 'export.frame')] : []),
+    item('Go', 'Export queue', 'queue.toggle'),
+    item('Go', 'Export settings…', 'export.settings'),
+    item('Go', 'Clear finished exports', 'queue.clear'),
+    item('Go', 'Quit', 'app.quit'),
     item('Go', 'Back one level', 'nav.up'),
     item('Go', 'Scan-setup library', 'setups.open'),
     ...rolls.flatMap((x) => [

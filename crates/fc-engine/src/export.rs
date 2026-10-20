@@ -217,6 +217,12 @@ impl Exports {
         self.shared.wake.notify_all();
     }
 
+    /// Whether a job is being written.
+    pub fn busy(&self) -> bool {
+        let state = self.shared.state.lock().unwrap();
+        !state.jobs.is_empty() || state.in_flight > 0
+    }
+
     /// Stop every job and the workers; frames being written leave no file.
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);

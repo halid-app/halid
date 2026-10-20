@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-use crate::template::TemplateError;
+use crate::template::{NamePreview, TemplateError};
 
 /// What an export covers (FR-EXP-03): the whole roll, or one frame (the
 /// selection, until several frames can be selected, FR-ROLL-03).
@@ -85,6 +85,8 @@ pub struct ExportPlan {
     pub variant_name: String,
     /// Whether it is the roll's pick (FR-VER-03).
     pub pick: bool,
+    /// What it covers: the whole roll, or one frame.
+    pub scope: ExportScope,
     /// The frames by state, as frame numbers, in order.
     pub accepted: Vec<u32>,
     pub corrected: Vec<u32>,
@@ -102,6 +104,10 @@ pub struct ExportPlan {
     /// The main offer's file names, in order (folders and extension
     /// included), when the template works.
     pub names: Vec<String>,
+    /// The first of them, as the file name field shows it: each token's
+    /// value, and the name or what's wrong with the template. None for a
+    /// scan without frames.
+    pub preview: Option<NamePreview>,
     pub blocked: Option<ExportBlock>,
 }
 

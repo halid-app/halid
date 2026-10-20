@@ -2,12 +2,13 @@
 // read once for the keys (commands/controls.ts), from the same functions.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { Control, ControlSpec, Op, Pick as VariantRef, VariantView } from '../backend/contract.gen';
+import type { Control, ControlSpec, ExportPlan, Op, Pick as VariantRef, VariantView } from '../backend/contract.gen';
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { conversionRows, offlineConversionRows } from './conversion';
+import { exportRows, type ExportActions } from './export';
 import { preferenceRows, type PreferenceActions } from './preferences';
 import { controlsIn, type Row } from './rows';
 import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from './sidebar';
@@ -31,6 +32,13 @@ const ACTIONS: SidebarActions = {
 const PREFERENCE_ACTIONS: PreferenceActions = {
   set: (control, op) => void app().setPreference(control, op),
   selfTest: () => void app().selfTest(true),
+};
+
+const EXPORT_ACTIONS: ExportActions = {
+  set: (control, op) => void app().setPreference(control, op),
+  chooseFolder: () => void app().chooseExportFolder(),
+  exportFrame: () => void app().openExport('frame'),
+  exportRoll: () => void app().openExport(),
 };
 
 const specsCache = new WeakMap<readonly ControlSpec[], Specs>();
@@ -94,6 +102,25 @@ export function usePreferenceRows(): Row[] {
   );
 }
 
+/** The export dialog's settings (v7's Settings ▸): the Export tab's, without its buttons, named by the plan. */
+function dialogRows(plan: ExportPlan | null, d: Pick<DataState, 'catalog' | 'preferenceValues'>): Row[] {
+  if (!plan) return [];
+  const input = {
+    specs: specsOf(d.catalog.controls),
+    values: d.preferenceValues,
+    tokens: d.catalog.tokens,
+    preview: plan.preview,
+  };
+  return exportRows(input, EXPORT_ACTIONS, false);
+}
+
+export function useExportDialogRows(): Row[] {
+  const plan = useApp((s) => s.exportPlan);
+  const catalog = useData((d) => d.catalog);
+  const preferenceValues = useData((d) => d.preferenceValues);
+  return useMemo(() => dialogRows(plan, { catalog, preferenceValues }), [plan, catalog, preferenceValues]);
+}
+
 const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);
 
 /** The roll page's Conversion section: the selected variant's own settings. */
@@ -121,10 +148,11 @@ export function useConversionRows(): Row[] {
   return useMemo(() => rollRows(sel, view, controls, { rolls, offline }), [sel, view, controls, rolls, offline]);
 }
 
-/** The rows on show now: the Preferences sheet's when it's open, the roll page's, or Edit's tab's. */
+/** The rows on show now: an open dialog's settings, the roll page's, or Edit's tab's. */
 export function liveRows(): Row[] {
   const s = app();
   const d = useData.getState();
+  if (s.overlay === 'export') return s.exportSettingsOpen ? dialogRows(s.exportPlan, d) : [];
   if (s.overlay === 'prefs')
     return d.preferences
       ? preferenceRows(specsOf(d.catalog.controls), d.preferenceValues, d.preview, PREFERENCE_ACTIONS)
