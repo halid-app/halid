@@ -14,7 +14,7 @@ use std::path::PathBuf;
 
 use fc_core::geometry::{CornerOrigin, Corners};
 use fc_core::model::{
-    BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
+    BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, FrameState, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, RollMeta, Scan, ScanEntry,
     ScanFile, ScanId, ScanSetup, ScanSummary, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, VariantMeta, CONFIG_SCHEMA_VERSION,
     PREFERENCES_SCHEMA_VERSION,
 };
@@ -1450,7 +1450,10 @@ impl Core {
         self.detections.insert((scan.clone(), frame.clone()), corners);
         let mut changed = Vec::new();
         for v in &mut docs.variants {
-            if v.frame_mut(&frame).is_some_and(|edit| edit.geometry.take_detected(corners)) {
+            // An accepted frame keeps the geometry it was accepted with: a
+            // detection that comes later waits until the frame is changed
+            // again, when `change_frames` takes it (§5.3).
+            if v.frame_mut(&frame).is_some_and(|edit| edit.state != FrameState::Accepted && edit.geometry.take_detected(corners)) {
                 changed.push(v.meta.id.clone());
             }
         }
