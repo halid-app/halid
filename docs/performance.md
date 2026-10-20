@@ -343,3 +343,131 @@ npm run e2e:app:library
 # Or try it: fc-cli golden library --out /tmp/lib500, then run the app
 # with FILM_CONVERTER_DIR=/tmp/lib500/app. The browser build: /?rolls=500.
 ```
+
+# M3 export (NFR-PERF-05, NFR-MEM-01, #116)
+
+**Question.** With the app's runner, and previews running alongside:
+- Does a 24 MP frame export in under 2 s (NFR-PERF-05)?
+- Does exporting 60 MP files stay under 3 GB (NFR-MEM-01)?
+- Does Edit stay quick while an export runs (FR-EXP-05, NFR-PERF-01 and -02)?
+
+**Answer.** Yes, after two changes:
+- Frames are now counted at the memory they really take. Large frames are therefore written one at a time, which is as fast and takes half the memory.
+- TIFFs are compressed at Deflate level 1: film scans come out the same size as at level 6, in 60% of the time.
+
+A 24 MP frame takes 0.17 s on this machine and 0.30 s on eight threads. The export peaks at 2.0–2.7 GB, 60 MP files included. One thing is still open: in the app, on eight threads, the keys during an export varied too much between runs to give a number (below).
+
+## Results
+
+Measured on 2026-10-11 on the Apple M5 Pro above (15 cores, 24 GB, macOS 26.7), with release builds and the default settings (16-bit TIFF, Deflate, Adobe RGB, full size). The rolls are 36 frames, in the page cache, made from:
+- the test roll's Panasonic GX9 RW2 files: 20 MP camera scans of colour negatives, so with real grain;
+- synthetic DNGs from `fc-cli golden synth`: 6000×4000 Bayer and X-Trans, and 9504×6336 (60 MP) Bayer, with 24 frames of those.
+
+"8 threads" is `RAYON_NUM_THREADS=8`, M1's stand-in. The export runner now follows it too. An M1's cores are about 1.7× slower again (M1 section above).
+
+**NFR-PERF-05**, the whole export divided by its frames (`fc-engine`'s `export` example):
+
+| Roll | 15 cores | 8 threads | An M1, estimated |
+|---|---|---|---|
+| GX9, 20 MP | 0.18 s | 0.30 s | 0.5 s |
+| Bayer, 24 MP | 0.17 s | 0.30 s | 0.5 s |
+| X-Trans, 24 MP | 0.44 s | 0.74 s | 1.3 s |
+| Bayer, 60 MP | 0.41 s | 0.65 s | 1.1 s |
+
+In the app (`e2e-app/export.perf.ts`, from `Ctrl E` to the finished export's toast), the GX9 roll exported in 5.9 s, 0.16 s a frame; on 8 threads it took 9.2 s, 0.26 s a frame. Criterion's `export_24mp/end_to_end` takes 192 ms, of which `tiff_deflate` is 48 ms (they were 490 ms and 349 ms at level 6).
+
+**NFR-MEM-01:** the app's peak memory footprint while it exports, with Edit's keys asking for previews at the same time.
+
+| Roll | Before the export | During the export |
+|---|---|---|
+| GX9, 20 MP | 1.05–1.19 GB | 1.55–2.16 GB |
+| Bayer, 24 MP | 0.94–1.11 GB | 2.00–2.14 GB |
+| Bayer, 60 MP, 24 frames | 1.41 GB | 2.62 GB; 2.73 GB on 8 threads |
+
+Before the change, two 24 MP frames were written at once, and the export reached 3.1–3.2 GB.
+
+**Edit while exporting** (FR-EXP-05), p95 of a keypress on frame 7, about eight keys a second, for as long as the export ran:
+
+| | GX9, 15 cores | GX9, 8 threads | 24 MP, 15 cores | 24 MP, 8 threads | 60 MP, 15 cores | 60 MP, 8 threads |
+|---|---|---|---|---|---|---|
+| To the tile's JPEG (NFR-PERF-01: 50 ms) | 16.5 ms | 8.1 ms | 21.3 ms | 13.1 ms | 39.5 ms | 12.0 ms |
+| To the detail's JPEG (NFR-PERF-02: 100 ms) | 37.6 ms | 21.4 ms | 41.2 ms | 36.3 ms | 85.8 ms | 66.1 ms |
+
+In the app (on the GX9 roll, from the key event to the image on screen, CPU previews):
+- **15 cores:** three runs. The tile came at p95 30 ms and the detail at p95 29–32 ms.
+- **8 threads:** four runs that disagreed:
+  - p50 was 11–13 ms in the first two, with p95 67–204 ms: one burst of about six keys at 170–200 ms each, in the middle of the export.
+  - The third run was slow throughout: p50 103 ms and p95 216 ms, and its export took about 24 s instead of 9.
+  - The fourth hung on a probe that's now fixed, and gave no numbers.
+
+  When the whole app slows like that, the export included, the test window being in the background on a desktop in use is the likely cause. The engine's numbers above, for the same work without the webview, are 8–21 ms. This is to be checked again on an M1-class machine with the window in front, in #119.
+
+## What changed
+
+**The runner counts a frame at 44 bytes per sensor pixel, measured, instead of 27.**
+
+| 24 MP Bayer, 36 frames (Deflate 6) | Frames at once | A frame | First file | Added by the export |
+|---|---|---|---|---|
+| 15 cores | 1 | 0.40 s | 0.43 s | 1.0 GB |
+| 15 cores | 2 | 0.40 s | 0.84 s | 2.1 GB |
+| 15 cores | 3 (the old default) | 0.42 s | 0.84 s | 2.1 GB |
+| 8 threads | 1 | 0.76 s | 0.76 s | 1.05 GB |
+| 8 threads | 2 (the old default) | 0.77 s | 1.51 s | 2.1 GB |
+
+- Each frame already uses the whole export pool, so a second frame at once only adds memory, and makes the first file later.
+- JPEG is the exception, because its encoder runs on one thread: three 24 MP frames at once wrote 0.16 s a frame instead of 0.23 s, but added 3 GB.
+- Within the budget's 1.5 GB, frames over 18 MP are now written one at a time, those up to 18 MP two at a time, and those up to 12 MP three at a time, as the cores allow.
+- The rule is still one frame per four cores at most (`export::Sizing`). It now comes from rayon's thread count, so `RAYON_NUM_THREADS` sizes exports as it sizes previews.
+
+**Deflate level 1.** On 8 threads, each roll's time a frame and its size a frame:
+
+| Level | GX9 (real grain) | X-Trans (synthetic) | Bayer (synthetic) |
+|---|---|---|---|
+| 6 (before) | 0.45 s, 66.4 MB | 1.24 s, 30.4 MB | 0.75 s, 23.6 MB |
+| 3 | 0.43 s, 66.4 MB | 0.75 s, 31.3 MB | — |
+| 2 | 0.40 s, 66.4 MB | 0.67 s, 33.4 MB | 0.27 s, 26.6 MB |
+| 1 (now) | 0.26 s, 65.9 MB | 0.67 s, 43.8 MB | 0.27 s, 36.8 MB |
+
+- Grain makes 16-bit samples nearly incompressible, so on a real roll every level writes the same size, and level 1 takes 60% of level 6's time (0.17 s instead of 0.27 s on 15 cores).
+- The smooth synthetic frames do grow at level 1. A smooth, grainless frame is the case where level 2 would be the better choice.
+
+## X-Trans: one Markesteijn pass
+
+Criterion's `xtrans_24mp`, decoding a 24 MP X-Trans DNG at full resolution:
+
+| | 15 cores | 8 threads |
+|---|---|---|
+| 1 pass | 314 ms | 416 ms |
+| 3 passes | 778 ms | 1084 ms |
+
+Three passes would add about 0.67 s a frame on 8 threads. On an M1 that's about 1.1 s more, so an X-Trans frame would take about 2.4 s, over the target. Exports keep one pass, like the previews.
+
+## The import
+
+The import, not the export, is now the app's peak: 2.9–3.8 GB on a 36-frame roll of 20–24 MP files, and 5.0–6.7 GB on 24 frames of 60 MP. The analysis decodes as many frames at once as there are threads, and keeps every frame's proxies until the roll is analysed. This is #133 (M4).
+
+## Reproducing
+
+```sh
+# Synthetic rolls (each also has an X-Trans and a B&W roll)
+cargo run --release -p fc-cli -- golden synth --out /tmp/synth24 --width 6000 --height 4000 --frames 6
+cargo run --release -p fc-cli -- golden synth --out /tmp/synth60 --width 9504 --height 6336 --frames 4
+
+# The engine: 36 frames made from a RAW file or a folder's (only read), keys while exporting
+cargo build --release -p fc-engine --example export
+target/release/examples/export /tmp/synth24/c41-bayer/roll 36 --keys
+RAYON_NUM_THREADS=8 target/release/examples/export path/to/raw/folder 36 --keys
+# Tuning: --workers N, --threads N, --budget-mb N; --jpeg
+
+# Peak memory of the whole run, the import included
+/usr/bin/time -l target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --keys
+
+# Criterion, also in CI's benchmark report
+cargo bench -p fc-cli --bench export
+
+# The app
+npm --prefix ui run app:build:e2e
+FC_PERF_RAW=path/to/raw npm --prefix ui run e2e:app:export
+```
+
+The export's own peak above comes from sampling `footprint -p <pid>` (macOS) every 50 ms or so. It is the largest sample between the export's start and its end, which the example prints, after a second's pause that lets the import's memory go back.

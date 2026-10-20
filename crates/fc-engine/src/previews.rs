@@ -234,7 +234,8 @@ impl Previews {
 
     /// The number of workers that leaves the engine and the UI room.
     pub fn default_workers() -> usize {
-        std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4))
+        // The cores rayon uses: `RAYON_NUM_THREADS` stands in for another machine's.
+        (rayon::current_num_threads() / 2).clamp(1, 4)
     }
 
     /// Render these frames of a variant (an `Effect::Render`).
