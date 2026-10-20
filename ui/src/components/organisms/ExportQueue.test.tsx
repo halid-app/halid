@@ -49,6 +49,14 @@ describe('the export dialog (v7)', () => {
     expect(document.querySelector('[data-component="TemplateField"]')).not.toBeNull();
   });
 
+  it('offers all 36 frames, the skipped one too (#137)', async () => {
+    await review();
+    await press('Ctrl+KeyE');
+    expect(text('Dialog')).toContain('Export 14 accepted');
+    expect(text('Dialog')).toContain('Export all 36');
+    expect(text('Dialog')).toContain('Skipped: 3 · only “Export all” includes them');
+  });
+
   it('says where the files go, and what the first are called', async () => {
     await review();
     await press('Ctrl+KeyE');
@@ -145,7 +153,7 @@ describe('the export queue (v7)', () => {
     expect(panel()).toContain('WAITING · 1');
     expect(panel()).toContain('Waits its turn · 14 frames');
     expect(panel()).toMatch(/writing dsc_\d{4}\.tif · frame \d+/);
-    expect(panel()).toContain('TIFF 16-bit · Adobe RGB · full size · 35 frames · if it exists: keep both');
+    expect(panel()).toContain('TIFF 16-bit · Adobe RGB · full size · 36 frames · if it exists: keep both');
     // The waiting one: dropped, nothing written.
     await press('KeyJ');
     await press('Backspace');
@@ -159,7 +167,7 @@ describe('the export queue (v7)', () => {
     );
     expect(d().exports.map((j) => j.state.type)).toEqual(['cancelled', 'cancelled']);
     expect(panel()).toContain('CANCELLED');
-    expect(panel()).toMatch(/Cancelled at \d+\/35 · the \d+ frames already written stay/);
+    expect(panel()).toMatch(/Cancelled at \d+\/36 · the \d+ frames already written stay/);
     expect(panel()).toContain('Cancelled before it started · nothing was written');
     await press('KeyC');
     expect(d().exports).toEqual([]);
@@ -176,13 +184,13 @@ describe('the export queue (v7)', () => {
     await press('KeyA');
     await vi.advanceTimersByTimeAsync(EXPORT_MS * 40);
     await settle();
-    expect(text('ExportToast')).toContain('34 of 35 exported · 1 failed → …/2026-09 cinestill/export');
+    expect(text('ExportToast')).toContain('35 of 36 exported · 1 failed → …/2026-09 cinestill/export');
     expect(text('ExportToast')).toContain('frame 22: the disk is full');
     expect(text('ExportIndicator')).toContain('1 finished · 1 failed');
     await click('Show what failed');
     expect(s().overlay).toBe('queue');
     expect(text('ExportJob')).toContain('DONE · 1 FAILED');
-    expect(text('ExportJob')).toContain('34 of 35 written · 2 kept both (_2)');
+    expect(text('ExportJob')).toContain('35 of 36 written · 2 kept both (_2)');
     expect(text('FailedFrames')).toBe('FRAME 22dsc_0022.tif — the disk is full');
     await press('Enter');
     expect(revealed.at(-1)).toBe(CINESTILL);
@@ -197,7 +205,7 @@ describe('the export queue (v7)', () => {
     act(() => requestQuit());
     await settle();
     expect(s().overlay).toBe('quit');
-    expect(text('QuitWhileExporting')).toMatch(/The export of CineStill 400D · Sep 2026 · Scan 1 stops at \d+ of 35/);
+    expect(text('QuitWhileExporting')).toMatch(/The export of CineStill 400D · Sep 2026 · Scan 1 stops at \d+ of 36/);
     expect(text('QuitWhileExporting')).toContain(`${CINESTILL}/`);
     await press('Escape');
     expect(s().overlay).toBe(null);

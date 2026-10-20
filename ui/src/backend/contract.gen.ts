@@ -224,7 +224,7 @@ destination: string, output: OutputSpec, ifExists: IfExists, frames: Array<Expor
 /**
  * What the dialog says beside its offers.
  */
-export type ExportNote = "noneAccepted" | "everySkipped";
+export type ExportNote = "noneAccepted";
 
 /**
  * One of the export's choices (FR-LAB-12).
