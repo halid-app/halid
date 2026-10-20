@@ -36,19 +36,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Every platform takes wasm32 too: the UI's build makes the
+          # browser mock's core (ui's `prebuild`).
           - name: macOS universal
             os: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            targets: wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin
             build: --target universal-apple-darwin --bundles app,dmg
             out: target/universal-apple-darwin/release/bundle
           - name: Windows x64
             os: windows-latest
-            targets: ""
+            targets: wasm32-unknown-unknown
             build: --bundles nsis
             out: target/release/bundle
           - name: Linux x64
             os: ubuntu-22.04
-            targets: ""
+            targets: wasm32-unknown-unknown
             build: --bundles appimage,deb
             out: target/release/bundle
     runs-on: ${{ matrix.os }}
