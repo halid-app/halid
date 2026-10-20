@@ -43,6 +43,45 @@ function RangeControl({ c }: { c: ControlModel }) {
   );
 }
 
+/**
+ * A number in pixels, typed or stepped (v7's long edge): no slider over a
+ * range that wide. ↑ ↓ step it (⇧ coarse), ↵ types a value, ⌫ resets.
+ */
+function NumberControl({ c }: { c: ControlModel }) {
+  if (c.kind.type !== 'range') return null;
+  return (
+    <div
+      data-component="NumberControl"
+      data-ctl={c.id}
+      data-key-scope="controls"
+      tabIndex={c.disabled ? -1 : 0}
+      role="spinbutton"
+      aria-label={c.label}
+      aria-valuemin={c.kind.min}
+      aria-valuemax={c.kind.max}
+      aria-valuenow={Number(c.value)}
+      title="↑ ↓ adjust · ↵ type a value · ⌫ default"
+      className="flex-[0_1_auto] rounded-badge focus:outline focus:outline-offset-2 focus:outline-accent"
+    >
+      <input
+        key={c.text}
+        defaultValue={c.text}
+        data-ctl-input={c.id}
+        data-key-scope="controlField"
+        aria-label={`${c.label}, typed`}
+        tabIndex={-1}
+        disabled={c.disabled}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={(e) => commitField(e.currentTarget)}
+        className={cn(
+          'h-[22px] w-[92px] rounded-badge border border-selected bg-field px-1.5 text-right font-mono text-[11.5px] font-medium tabular-nums outline-none focus:border-accent',
+          c.changed ? 'text-accent' : 'text-fg-soft',
+        )}
+      />
+    </div>
+  );
+}
+
 /** A choice or a toggle: its options side by side, the control focusable as one. */
 function ChoiceControl({ c }: { c: ControlModel }) {
   const at = c.options.findIndex((o) => o.value === c.value);
@@ -88,7 +127,15 @@ export function DeckControl({ control: c, labelWidth }: { control: ControlModel;
         </LabelTip>
         {c.all && <ScopeTag />}
       </span>
-      {c.kind.type === 'range' ? <RangeControl c={c} /> : <ChoiceControl c={c} />}
+      {c.kind.type === 'range' ? (
+        c.kind.unit === 'pixels' ? (
+          <NumberControl c={c} />
+        ) : (
+          <RangeControl c={c} />
+        )
+      ) : (
+        <ChoiceControl c={c} />
+      )}
     </div>
   );
 }

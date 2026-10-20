@@ -358,7 +358,8 @@ pub fn without_clashes(names: Vec<String>) -> Vec<String> {
 }
 
 /// What the Export tab shows for a frame: each token's value, and the
-/// name the template gives it, or what's wrong (`name_preview`, §9.3).
+/// name the template gives it, or what's wrong (`name_preview`, §9.3); and
+/// where its scan's files would go.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -367,6 +368,10 @@ pub struct NamePreview {
     /// The file name, extension included, when the template works.
     pub name: Option<String>,
     pub error: Option<TemplateError>,
+    /// The destination (FR-EXP-10); none while "A folder…" has none.
+    pub destination: Option<std::path::PathBuf>,
+    /// Whether it can be written to, once the shell has checked.
+    pub writable: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -381,8 +386,8 @@ pub struct TokenValue {
 pub fn preview(template: &str, naming: &Naming, extension: &str) -> NamePreview {
     let tokens = Token::ALL.into_iter().map(|token| TokenValue { token, value: token.value(naming) }).collect();
     match Template::parse(template).and_then(|t| t.render(naming)) {
-        Ok(name) => NamePreview { tokens, name: Some(format!("{name}.{extension}")), error: None },
-        Err(e) => NamePreview { tokens, name: None, error: Some(e) },
+        Ok(name) => NamePreview { tokens, name: Some(format!("{name}.{extension}")), error: None, destination: None, writable: None },
+        Err(e) => NamePreview { tokens, name: None, error: Some(e), destination: None, writable: None },
     }
 }
 

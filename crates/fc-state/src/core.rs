@@ -233,6 +233,11 @@ impl Core {
     /// [`Fact::ScanUnavailable`]), and an export's destination to check,
     /// which it reports with [`Fact::DestinationChecked`].
     pub fn needs(&self, command: &Command) -> Needs {
+        // The Export tab's preview: where the open scan's files would go.
+        if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
+            let writable = if self.offline.contains(scan) { None } else { self.export_destination(scan) };
+            return Needs { scans: Vec::new(), writable };
+        }
         let scan = match command {
             Command::OpenScan { scan, .. }
             | Command::CreateVariant { scan, .. }
@@ -390,7 +395,10 @@ impl Core {
                 let (scan, variant, _) = self.open_docs()?;
                 let naming = self.naming(scan, variant, &frame, 1).ok_or_else(|| not_found(Thing::Frame, &frame))?;
                 let export = &self.prefs.export;
-                Ok(Reply::NamePreview { preview: template::preview(&export.template, &naming, export.format.extension()) })
+                let mut preview = template::preview(&export.template, &naming, export.format.extension());
+                preview.destination = self.export_destination(scan);
+                preview.writable = preview.destination.as_ref().and_then(|d| self.writable.get(d).copied());
+                Ok(Reply::NamePreview { preview })
             }
             Command::SetLibraryQuery { query } => {
                 self.query = query;
