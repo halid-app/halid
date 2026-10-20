@@ -1,0 +1,30 @@
+[package]
+name = "halid-engine"
+description = "The shell around halid-state: runs the core on its own thread, reads and writes the files, autosaves"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+halid-core.workspace = true
+halid-io.workspace = true
+halid-raw.workspace = true
+halid-state.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Checking an export's destination can be written to; the export runner's
+# temporary files (§9.5).
+tempfile.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+flate2 = "1"
+
+[[bench]]
+name = "preview"
+harness = false

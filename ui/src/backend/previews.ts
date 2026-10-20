@@ -63,7 +63,7 @@ export interface Previews {
   gpu?: GpuSource;
 }
 
-/** GPU previews' inputs, in `fc_core::gpu`'s formats (gpu/format.ts). */
+/** GPU previews' inputs, in `halid_core::gpu`'s formats (gpu/format.ts). */
 export interface GpuSource {
   /** A frame's stage 5 density at detail size; `key` is its `FrameView.density`. */
   density(ref: FrameRef, key: string): Promise<ArrayBuffer>;

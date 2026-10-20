@@ -1,5 +1,5 @@
 // What GPU previews are sent (§9.4), read from the engine's little-endian
-// formats (fc_core::gpu): a frame's stage 5 density, and its look, stages
+// formats (halid_core::gpu): a frame's stage 5 density, and its look, stages
 // 6–8 baked into tables and stages 9–10 as a matrix and an encoding.
 
 /** The formats' version: anything else is refused. */

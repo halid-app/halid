@@ -1,6 +1,6 @@
-// The mock backend: the real core (fc-state as WebAssembly) on the sample
+// The mock backend: the real core (halid-state as WebAssembly) on the sample
 // disk, with a stand-in for the shell around it (SPEC §9.3). It does what
-// fc-engine does with files: loads a scan's folder when a command needs it,
+// halid-engine does with files: loads a scan's folder when a command needs it,
 // saves documents, lists folders to import and renders frames, the renders
 // with the fake pixels of src/mock. Everything runs at once, so a command's
 // batch, and the renders it asked for, are applied before its call returns;

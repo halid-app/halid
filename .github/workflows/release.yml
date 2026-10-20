@@ -77,9 +77,9 @@ jobs:
       - name: Release builds have no WebDriver server
         run: |
           set -o pipefail
-          tree=$(cargo tree -p fc-app --locked -e normal --prefix none)
+          tree=$(cargo tree -p halid-app --locked -e normal --prefix none)
           if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
-            echo "fc-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
+            echo "halid-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
             exit 1
           fi
       - run: npm ci
@@ -91,8 +91,8 @@ jobs:
       - name: Check the macOS bundle
         if: runner.os == 'macOS'
         run: |
-          app="${{ matrix.out }}/macos/film-converter.app"
-          exe="$app/Contents/MacOS/fc-app"
+          app="${{ matrix.out }}/macos/Halid.app"
+          exe="$app/Contents/MacOS/halid-app"
           lipo "$exe" -verify_arch arm64 x86_64
           for arch in arm64 x86_64; do
             minos=$(vtool -arch "$arch" -show-build "$exe" | awk '/minos/ {print $2}')
@@ -102,7 +102,7 @@ jobs:
           for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md; do test -s "$app/Contents/Resources/$f"; done
           # Ad hoc until #118: signed as the app, so macOS remembers what it was allowed (Documents, …).
           codesign --verify --deep --strict "$app"
-          codesign -dv "$app" 2>&1 | grep -q '^Identifier=io.github.draxnoid.film-converter$'
+          codesign -dv "$app" 2>&1 | grep -q '^Identifier=io.github.halid-app.halid$'
           node ui/scripts/smoke.mjs "$exe"
       - name: Check the Windows installer
         if: runner.os == 'Windows'
@@ -110,7 +110,7 @@ jobs:
         run: |
           $installer = Get-ChildItem "${{ matrix.out }}/nsis/*.exe" | Select-Object -First 1
           Start-Process -Wait -FilePath $installer.FullName -ArgumentList '/S'
-          $dir = Join-Path $env:LOCALAPPDATA 'film-converter'
+          $dir = Join-Path $env:LOCALAPPDATA 'Halid'
           $exe = Get-ChildItem $dir -Filter *.exe -Recurse | Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
           foreach ($f in 'LICENSE-MIT', 'LICENSE-APACHE', 'THIRD-PARTY-NOTICES.md') {
             if (-not (Get-ChildItem $dir -Filter $f -Recurse)) { throw "$f isn't installed" }
@@ -134,7 +134,7 @@ jobs:
           case "$RUNNER_OS" in
             macOS)
               cp ${{ matrix.out }}/dmg/*.dmg dist/
-              tar -czf "dist/film-converter_universal.app.tar.gz" -C "${{ matrix.out }}/macos" film-converter.app ;;
+              tar -czf "dist/halid_universal.app.tar.gz" -C "${{ matrix.out }}/macos" Halid.app ;;
             Windows) cp ${{ matrix.out }}/nsis/*.exe dist/ ;;
             Linux) cp ${{ matrix.out }}/appimage/*.AppImage ${{ matrix.out }}/deb/*.deb dist/ ;;
           esac
@@ -165,5 +165,5 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
         run: |
           gh release create "$TAG" dist/* --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "film-converter $TAG (internal, unsigned)" \
+            --title "Halid $TAG (internal, unsigned)" \
             --notes "Unsigned builds for testing. Not for distribution until rawler's LGPL-2.1 terms are met (SPEC §14.1)."

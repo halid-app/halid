@@ -1,5 +1,5 @@
 // Frame commands for Review and Edit: corrections, accepting, moving, undo.
-// The backend applies them (fc-state); the step sizes, and what Shift
+// The backend applies them (halid-state); the step sizes, and what Shift
 // multiplies them by, are its preferences.
 import type { LabControl, PasteGroup } from '../backend/contract.gen';
 import { STEP_KEYS, STEP_NAMES } from '../domain/steps';

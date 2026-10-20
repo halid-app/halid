@@ -1,6 +1,6 @@
 // The mock backend's disk: the v3 prototype's five rolls as schema v2 files
 // (SPEC §9.6), and a folder of RAW files to import. The mock feeds them to
-// the real core (fc-state, compiled to WebAssembly), so the browser build
+// the real core (halid-state, compiled to WebAssembly), so the browser build
 // runs the same rules as the app. Only src/backend/mock imports this folder.
 import type {
   FilmType,
@@ -108,7 +108,7 @@ export const PICKED_FLATS = [`${FLATS}/flat_2026-10-02.NEF`, `${FLATS}/flat_2026
 /** The camera the sample scans were made with. */
 export const SCAN_CAMERA = 'Nikon Z 6II';
 
-/** A scan folder: its `.filmconv` files, and what its RAW files look like to the mock. */
+/** A scan folder: its `.halid` files, and what its RAW files look like to the mock. */
 export interface SeedFolder {
   path: string;
   file: ScanFile;

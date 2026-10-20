@@ -3,9 +3,6 @@
 Thanks for helping. This is how changes are made here. [SPEC.md](SPEC.md) is
 the product and technical spec: read the part your change touches first.
 
-The project is being renamed from film-converter to Halid (#155). Until that
-lands, the code, the crates and the commands keep the old names.
-
 ## Set up
 
 Build as the [README](README.md#building) says, then install the git hooks
@@ -74,13 +71,13 @@ several areas.
 
 | Scope | Covers |
 |---|---|
-| `core` | `crates/fc-core`: the pipeline and the data model |
-| `raw` | `crates/fc-raw`: RAW decoding |
-| `io` | `crates/fc-io`: files, writers, colour profiles, migrations |
-| `state` | `crates/fc-state`: the app's rules and its contract |
-| `engine` | `crates/fc-engine`: the backend, previews, import, export |
-| `cli` | `crates/fc-cli` |
-| `wasm` | `crates/fc-wasm`: the UI's mock backend |
+| `core` | `crates/halid-core`: the pipeline and the data model |
+| `raw` | `crates/halid-raw`: RAW decoding |
+| `io` | `crates/halid-io`: files, writers, colour profiles, migrations |
+| `state` | `crates/halid-state`: the app's rules and its contract |
+| `engine` | `crates/halid-engine`: the backend, previews, import, export |
+| `cli` | `crates/halid-cli` |
+| `wasm` | `crates/halid-wasm`: the UI's mock backend |
 | `app` | `app/`: the Tauri shell |
 | `ui` | `ui/`: the React UI |
 | `spec` | SPEC.md |

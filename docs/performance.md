@@ -27,7 +27,7 @@ probe, to the image decoded and on screen):
 The keypress times include up to a display frame (8 ms at 120 Hz) from
 polling with `requestAnimationFrame`.
 
-**In the engine** (`cargo run --release -p fc-engine --example perf -- <RAW>`:
+**In the engine** (`cargo run --release -p halid-engine --example perf -- <RAW>`:
 to the JPEG, without the webview):
 
 | | Nikon Z 6 NEF | Sony A7 III ARW | Z 6, 8 threads |
@@ -45,7 +45,7 @@ M1's cores are also slower, roughly 1.7× on this work, which would put its
 import at about 4 s and a keypress tile under 20 ms in the engine: still
 inside every target.
 
-**Criterion benchmarks** (`cargo bench -p fc-engine --bench preview`):
+**Criterion benchmarks** (`cargo bench -p halid-engine --bench preview`):
 
 | | Result |
 |---|---|
@@ -69,7 +69,7 @@ parallel load each step ran about 3× slower (half of this machine's cores
 are efficiency cores, and the work is memory-bound), so cutting work per
 frame paid off more than more threads would have.
 
-1. **Proxy files are uncompressed** (`fc_io::proxy`, version 3). zlib at its
+1. **Proxy files are uncompressed** (`halid_io::proxy`, version 3). zlib at its
    fastest level took 44 ms for a detail proxy and saved 18%: the samples
    carry the sensor's noise. A roll's cache grows from about 400 to 470 MB.
 2. **The film base is sampled on the detail proxy's size** (a quarter of the
@@ -129,11 +129,11 @@ synthetic import 2.4 s): its numbers are for comparing runs, not targets.
 
 ```sh
 # The engine: a 36-frame roll of one RAW file
-cargo run --release -p fc-engine --example perf -- path/to/24mp.NEF
+cargo run --release -p halid-engine --example perf -- path/to/24mp.NEF
 
 # Criterion, synthetic or real
-cargo bench -p fc-engine --bench preview
-FC_BENCH_RAW=path/to/24mp.NEF cargo bench -p fc-engine --bench preview -- import
+cargo bench -p halid-engine --bench preview
+FC_BENCH_RAW=path/to/24mp.NEF cargo bench -p halid-engine --bench preview -- import
 ```
 
 The app's numbers come from a temporary probe that isn't committed: it
@@ -230,8 +230,8 @@ as in M1.
 ## Reproducing
 
 ```sh
-cargo run --release -p fc-engine --example perf -- path/to/24mp.NEF
-cd ui && cargo build --release -p fc-cli && npm run app:build:e2e
+cargo run --release -p halid-engine --example perf -- path/to/24mp.NEF
+cd ui && cargo build --release -p halid-cli && npm run app:build:e2e
 FC_PERF_RAW=path/to/24mp.NEF npm run e2e:app:edit
 ```
 
@@ -273,7 +273,7 @@ mean 0.26, max 1.12.
 
 ```sh
 cd ui
-cargo build --release -p fc-cli && npm run app:build:e2e
+cargo build --release -p halid-cli && npm run app:build:e2e
 FC_E2E_MAX_DRAW_MS=20 npx wdio run e2e-app/wdio.conf.ts --spec e2e-app/gpu.e2e.ts
 ```
 
@@ -291,7 +291,7 @@ frames, the sleeves view about one in 200.
 
 Measured on 2026-10-03 on the Apple M5 Pro above, in the real app (the
 `e2e` build, WKWebView, release), on a library made by
-`fc-cli golden library --rolls 500`: 500 rolls (35mm, half-frame, 6×6 and
+`halid golden library --rolls 500`: 500 rolls (35mm, half-frame, 6×6 and
 6×7), 17,258 frames, every one with its cached thumbnail; 438 scans online
 and 62 offline.
 
@@ -338,10 +338,10 @@ What makes it hold:
 
 ```sh
 cd ui
-cargo build --release -p fc-cli && npm run app:build:e2e
+cargo build --release -p halid-cli && npm run app:build:e2e
 npm run e2e:app:library
-# Or try it: fc-cli golden library --out /tmp/lib500, then run the app
-# with FILM_CONVERTER_DIR=/tmp/lib500/app. The browser build: /?rolls=500.
+# Or try it: halid golden library --out /tmp/lib500, then run the app
+# with HALID_DIR=/tmp/lib500/app. The browser build: /?rolls=500.
 ```
 
 # M3 export (NFR-PERF-05, NFR-MEM-01, #116)
@@ -361,11 +361,11 @@ A 24 MP frame takes 0.17 s on this machine and 0.30 s on eight threads. The expo
 
 Measured on 2026-10-11 on the Apple M5 Pro above (15 cores, 24 GB, macOS 26.7), with release builds and the default settings (16-bit TIFF, Deflate, Adobe RGB, full size). The rolls are 36 frames, in the page cache, made from:
 - the test roll's Panasonic GX9 RW2 files: 20 MP camera scans of colour negatives, so with real grain;
-- synthetic DNGs from `fc-cli golden synth`: 6000×4000 Bayer and X-Trans, and 9504×6336 (60 MP) Bayer, with 24 frames of those.
+- synthetic DNGs from `halid golden synth`: 6000×4000 Bayer and X-Trans, and 9504×6336 (60 MP) Bayer, with 24 frames of those.
 
 "8 threads" is `RAYON_NUM_THREADS=8`, M1's stand-in. The export runner now follows it too. An M1's cores are about 1.7× slower again (M1 section above).
 
-**NFR-PERF-05**, the whole export divided by its frames (`fc-engine`'s `export` example):
+**NFR-PERF-05**, the whole export divided by its frames (`halid-engine`'s `export` example):
 
 | Roll | 15 cores | 8 threads | An M1, estimated |
 |---|---|---|---|
@@ -450,11 +450,11 @@ The import, not the export, is now the app's peak: 2.9–3.8 GB on a 36-frame ro
 
 ```sh
 # Synthetic rolls (each also has an X-Trans and a B&W roll)
-cargo run --release -p fc-cli -- golden synth --out /tmp/synth24 --width 6000 --height 4000 --frames 6
-cargo run --release -p fc-cli -- golden synth --out /tmp/synth60 --width 9504 --height 6336 --frames 4
+cargo run --release -p halid-cli -- golden synth --out /tmp/synth24 --width 6000 --height 4000 --frames 6
+cargo run --release -p halid-cli -- golden synth --out /tmp/synth60 --width 9504 --height 6336 --frames 4
 
 # The engine: 36 frames made from a RAW file or a folder's (only read), keys while exporting
-cargo build --release -p fc-engine --example export
+cargo build --release -p halid-engine --example export
 target/release/examples/export /tmp/synth24/c41-bayer/roll 36 --keys
 RAYON_NUM_THREADS=8 target/release/examples/export path/to/raw/folder 36 --keys
 # Tuning: --workers N, --threads N, --budget-mb N; --jpeg
@@ -463,7 +463,7 @@ RAYON_NUM_THREADS=8 target/release/examples/export path/to/raw/folder 36 --keys
 /usr/bin/time -l target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --keys
 
 # Criterion, also in CI's benchmark report
-cargo bench -p fc-cli --bench export
+cargo bench -p halid-cli --bench export
 
 # The app
 npm --prefix ui run app:build:e2e

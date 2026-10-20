@@ -1,0 +1,34 @@
+[package]
+name = "halid-cli"
+description = "Headless film negative conversion and golden-image harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "halid"
+path = "src/main.rs"
+
+[dependencies]
+halid-core.workspace = true
+halid-raw.workspace = true
+halid-io.workspace = true
+halid-engine.workspace = true
+halid-state.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "export"
+harness = false

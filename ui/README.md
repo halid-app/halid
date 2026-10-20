@@ -1,11 +1,11 @@
-# film-converter UI
+# Halid UI
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
 `../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). Every rule is the backend's (SPEC §9.3):
 the UI sends commands and renders the events that come back. In the desktop app (`npm run app:dev`, the Tauri shell in
-`../app`) the backend is the engine, `fc-engine`, on real files, and frames are its converted previews (`fc://`, SPEC §9.4).
-Everywhere else (`npm run dev`, the tests, the prototype comparison) it is the mock: the real core, `fc-state`, compiled
-to WebAssembly (`../crates/fc-wasm`), on sample data.
+`../app`) the backend is the engine, `halid-engine`, on real files, and frames are its converted previews (`fc://`, SPEC §9.4).
+Everywhere else (`npm run dev`, the tests, the prototype comparison) it is the mock: the real core, `halid-state`, compiled
+to WebAssembly (`../crates/halid-wasm`), on sample data.
 
 ## Stack
 
@@ -17,13 +17,13 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 
 | Command | What it does |
 |---|---|
-| `npm run wasm` | Build the mock backend's core (`fc-wasm`) to `src/backend/mock/fc_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
+| `npm run wasm` | Build the mock backend's core (`halid-wasm`) to `src/backend/mock/halid_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
 | `npm run dev` | Dev server on http://127.0.0.1:5173 |
 | `npm run build` | Typecheck and production build to `dist/` |
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
 | `npm run e2e` | Keyboard end-to-end tests in Chrome, on the mock (Playwright, SPEC §12) |
 | `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
-| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): the keyboard and persistence tests on that build, its saved files checked. They need `fc-cli` built (`cargo build --release -p fc-cli`) for their fixture |
+| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): the keyboard and persistence tests on that build, its saved files checked. They need `halid-cli` built (`cargo build --release -p halid-cli`) for their fixture |
 | `npm run check` | Tokens up to date, typecheck, lint, unit tests |
 | `npm run tokens` | Regenerate `src/styles/tokens.css` from `design-tokens.json` |
 | `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |
@@ -39,7 +39,7 @@ src/
 │   │            (commands one at a time, each resolved once its events are applied), how frames are drawn;
 │   │            tauri.ts, the desktop app's (Tauri commands, a channel to the engine, fc:// previews);
 │   │            latency.ts, in development, the time from a correction key to its image on screen
-│   └── mock/    the mock backend: fc-state as WebAssembly, a simulated disk and shell, fake renders
+│   └── mock/    the mock backend: halid-state as WebAssembly, a simulated disk and shell, fake renders
 ├── mock/        the mock's data: the sample library as schema v2 files, and the faked pipeline (CSS-filter looks,
 │                generated histograms, picsum photos). Only src/backend/mock may import it (a lint rule says so)
 ├── domain/      presentation: labels (states, processes, formats, filters, sorts), dates, the exposure verdict

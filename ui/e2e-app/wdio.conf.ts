@@ -2,11 +2,11 @@
 // events through WebdriverIO, with its saved state read back from disk.
 //
 //   npm run app:build:e2e     the app's e2e build (its WebDriver server, but on Windows)
-//   npm run e2e:app           these tests (they make their fixture with fc-cli;
+//   npm run e2e:app           these tests (they make their fixture with halid-cli;
 //                             on Windows, the service installs tauri-driver with cargo)
 //
 // The app runs once for the whole run, on a scratch library
-// (FILM_CONVERTER_DIR); the persistence test kills it and starts it again.
+// (HALID_DIR); the persistence test kills it and starts it again.
 import type { TauriCapabilities } from '@wdio/tauri-service';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,14 +16,14 @@ import { DRIVER } from './driver';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const exe = process.platform === 'win32' ? '.exe' : '';
-process.env.FC_E2E_APP ??= path.join(root, 'target/e2e/release', `fc-app${exe}`);
-const cli = process.env.FC_E2E_CLI ?? path.join(root, 'target/release', `fc-cli${exe}`);
+process.env.FC_E2E_APP ??= path.join(root, 'target/e2e/release', `halid-app${exe}`);
+const cli = process.env.FC_E2E_CLI ?? path.join(root, 'target/release', `halid${exe}`);
 
 // Made once, by the launcher; its workers inherit them.
-if (!process.env.FILM_CONVERTER_DIR) {
+if (!process.env.HALID_DIR) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-e2e-'));
   process.env.FC_E2E_WORK = work;
-  process.env.FILM_CONVERTER_DIR = path.join(work, 'app');
+  process.env.HALID_DIR = path.join(work, 'app');
   process.env.FC_E2E_FIXTURE = path.join(work, 'fixture');
   // A whole roll of synthetic negatives and its flat-field (SPEC §12).
   execFileSync(cli, [

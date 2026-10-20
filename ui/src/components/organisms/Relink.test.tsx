@@ -57,7 +57,7 @@ describe('Locate…', () => {
 
   it('says what came of the rest: its state written into a copy of its RAW files, or just back', async () => {
     await triX();
-    // The core's replies (its rules are fc-state's tests'), as the store words them.
+    // The core's replies (its rules are halid-state's tests'), as the store words them.
     const call = backend().call.bind(backend());
     const reply = (wroteState: boolean) =>
       vi.spyOn(backend(), 'call').mockImplementation(async (c) =>

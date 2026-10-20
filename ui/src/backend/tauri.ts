@@ -1,4 +1,4 @@
-// The desktop app's backend: the engine (crates/fc-engine) behind two Tauri
+// The desktop app's backend: the engine (crates/halid-engine) behind two Tauri
 // commands. `dispatch` sends one command; `subscribe` hands the engine a
 // channel that carries every batch of events, in order (SPEC §9.3).
 import { Channel, invoke } from '@tauri-apps/api/core';

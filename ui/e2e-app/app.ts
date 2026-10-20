@@ -238,7 +238,7 @@ interface VariantFile {
 export function savedVariant(folder: string): VariantFile | null {
   try {
     return JSON.parse(
-      fs.readFileSync(path.join(folder, '.filmconv', 'variants', 'default.json'), 'utf8'),
+      fs.readFileSync(path.join(folder, '.halid', 'variants', 'default.json'), 'utf8'),
     ) as VariantFile;
   } catch {
     return null;
@@ -247,7 +247,7 @@ export function savedVariant(folder: string): VariantFile | null {
 
 /** Every variant of a scan as saved in its folder, by name. */
 export function savedVariants(folder: string): Record<string, VariantFile> {
-  const dir = path.join(folder, '.filmconv', 'variants');
+  const dir = path.join(folder, '.halid', 'variants');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
   const variants = files.map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) as VariantFile);
   return Object.fromEntries(variants.map((v) => [v.variant.name, v]));
@@ -264,7 +264,7 @@ interface SavedRoll {
 export function savedRoll(name: string): SavedRoll | undefined {
   try {
     const library = JSON.parse(
-      fs.readFileSync(path.join(process.env.FILM_CONVERTER_DIR!, 'data', 'library.json'), 'utf8'),
+      fs.readFileSync(path.join(process.env.HALID_DIR!, 'data', 'library.json'), 'utf8'),
     ) as { rolls: SavedRoll[] };
     return library.rolls.find((r) => r.name === name);
   } catch {

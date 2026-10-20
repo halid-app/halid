@@ -1,5 +1,5 @@
 // Film stocks as the UI shows them (FR-LIB-03). The catalog itself is the
-// backend's (crates/fc-core/data/stocks.json).
+// backend's (crates/halid-core/data/stocks.json).
 import type { CatalogStock, Process, Stock } from '../backend/contract.gen';
 import { useData } from '../store/data';
 

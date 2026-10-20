@@ -13,14 +13,14 @@ const raw = process.env.FC_PERF_RAW;
 if (!raw) throw new Error('FC_PERF_RAW: a RAW file to make the roll of');
 
 // Made once, by the launcher; its worker inherits them. (The keyboard tests' config then makes no fixture.)
-if (!process.env.FILM_CONVERTER_DIR) {
+if (!process.env.HALID_DIR) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'fc-export-perf-'));
   process.env.FC_E2E_WORK = work;
   const roll = path.join(work, 'roll');
   fs.mkdirSync(roll);
   const ext = path.extname(raw);
   for (let i = 1; i <= 36; i++) fs.copyFileSync(raw, path.join(roll, `DSC_${String(i).padStart(4, '0')}${ext}`));
-  process.env.FILM_CONVERTER_DIR = path.join(work, 'app');
+  process.env.HALID_DIR = path.join(work, 'app');
   process.env.FC_PERF_ROLL = roll;
 }
 

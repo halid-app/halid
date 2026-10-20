@@ -6,5 +6,5 @@ test-results/
 playwright-report/
 # The real-app tests' logs (@wdio/tauri-service writes them here).
 logs/
-# Built by scripts/build-wasm.mjs from crates/fc-wasm.
-src/backend/mock/fc_wasm.wasm
+# Built by scripts/build-wasm.mjs from crates/halid-wasm.
+src/backend/mock/halid_wasm.wasm

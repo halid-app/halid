@@ -2,7 +2,7 @@
 // profile with the `e2e` feature (an embedded WebDriver server) and
 // app/tauri.e2e.conf.json merged in, into its own target folder so a
 // release build next to it is never the test build.
-//   npm run app:build:e2e   ->  ../target/e2e/release/fc-app
+//   npm run app:build:e2e   ->  ../target/e2e/release/halid-app
 import { fileURLToPath } from 'node:url';
 import cli from '@tauri-apps/cli';
 

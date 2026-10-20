@@ -1,5 +1,5 @@
-// Builds fc-state for WebAssembly (crates/fc-wasm) into
-// src/backend/mock/fc_wasm.wasm, where the mock backend loads it (#12).
+// Builds halid-state for WebAssembly (crates/halid-wasm) into
+// src/backend/mock/halid_wasm.wasm, where the mock backend loads it (#12).
 // `npm run wasm`; dev, test, build and e2e run it first. Needs the Rust
 // toolchain with the wasm32-unknown-unknown target.
 import { execFileSync } from 'node:child_process';
@@ -12,13 +12,13 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const target = path.resolve(root, process.env.CARGO_TARGET_DIR ?? 'target');
 execFileSync(
   'cargo',
-  ['build', '-p', 'fc-wasm', '--target', 'wasm32-unknown-unknown', '--profile', 'wasm', '--locked', '--quiet'],
+  ['build', '-p', 'halid-wasm', '--target', 'wasm32-unknown-unknown', '--profile', 'wasm', '--locked', '--quiet'],
   {
     cwd: root,
     stdio: 'inherit',
   },
 );
 copyFileSync(
-  path.join(target, 'wasm32-unknown-unknown', 'wasm', 'fc_wasm.wasm'),
-  new URL('../src/backend/mock/fc_wasm.wasm', import.meta.url),
+  path.join(target, 'wasm32-unknown-unknown', 'wasm', 'halid_wasm.wasm'),
+  new URL('../src/backend/mock/halid_wasm.wasm', import.meta.url),
 );

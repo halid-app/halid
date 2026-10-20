@@ -1,6 +1,6 @@
 // The file name template's tokens as the UI shows them (FR-EXP-04): what
 // each one gives. Which tokens exist, and which take a width, come from the
-// backend's catalog (the token registry, `fc_state::template`); their words
+// backend's catalog (the token registry, `halid_state::template`); their words
 // are here, one entry per token.
 import type { Token } from '../backend/contract.gen';
 

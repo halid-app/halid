@@ -23,7 +23,7 @@ function licenceTexts(dir) {
 /** The platforms the app ships for (NFR-PLAT-01). */
 const TARGETS = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu'];
 
-/** The crates `fc-app` links on one platform: its normal dependencies, without proc-macros or the workspace's own. */
+/** The crates `halid-app` links on one platform: its normal dependencies, without proc-macros or the workspace's own. */
 function cratesFor(target) {
   const meta = JSON.parse(
     execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', target], {
@@ -39,7 +39,7 @@ function cratesFor(target) {
     seen.add(id);
     for (const d of nodes.get(id).deps) if (d.dep_kinds.some((k) => k.kind === null)) walk(d.pkg);
   };
-  walk(meta.packages.find((p) => p.name === 'fc-app').id);
+  walk(meta.packages.find((p) => p.name === 'halid-app').id);
   const workspace = new Set(meta.workspace_members);
   return [...seen]
     .map((id) => byId.get(id))
@@ -114,7 +114,7 @@ const list = (items) =>
 const doc = [
   '# Third-party notices',
   '',
-  'film-converter is licensed under MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE). It includes the software below, under the licences shown; the texts the packages carry follow, each once.',
+  'Halid is licensed under MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE). It includes the software below, under the licences shown; the texts the packages carry follow, each once.',
   '',
   'rawler, the RAW decoder, is licensed under the LGPL-2.1 and is statically linked into the app.',
   '',

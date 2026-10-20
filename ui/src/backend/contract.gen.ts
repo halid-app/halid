@@ -1,6 +1,6 @@
 // The contract between the UI and the backend (SPEC §9.3), generated from the
-// Rust types in crates/fc-state and crates/fc-core. Do not edit: run
-//   FC_UPDATE_CONTRACT=1 cargo test -p fc-state --features ts --test contract
+// Rust types in crates/halid-state and crates/halid-core. Do not edit: run
+//   FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract
 
 /**
  * An action on a frame of the open scan (§5.3, §9.3). The step sizes and
@@ -607,7 +607,7 @@ flip: boolean, };
 
 /**
  * A GPU self-test patch: its density and its look, in the renderer's
- * formats (`fc_core::gpu`).
+ * formats (`halid_core::gpu`).
  */
 export type GpuPatch = { density: Array<number>, look: Array<number>, };
 
@@ -1048,7 +1048,7 @@ export type ScanEntry = { id: ScanId, path: string,
 summary?: ScanSummary, };
 
 /**
- * `<scan>/.filmconv/scan.json`: the scan, and a copy of its roll's
+ * `<scan>/.halid/scan.json`: the scan, and a copy of its roll's
  * metadata, so the folder describes itself (FR-LIB-12).
  */
 export type ScanFile = { schemaVersion: number, scan: Scan, roll: RollMeta, };

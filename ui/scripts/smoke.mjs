@@ -14,7 +14,7 @@ if (!exe || !existsSync(exe)) throw new Error(`usage: smoke.mjs <the app's execu
 
 // Never the user's library.
 const library = mkdtempSync(path.join(os.tmpdir(), 'fc-smoke-'));
-const app = spawn(exe, [], { env: { ...process.env, FILM_CONVERTER_DIR: library }, stdio: 'inherit' });
+const app = spawn(exe, [], { env: { ...process.env, HALID_DIR: library }, stdio: 'inherit' });
 let exited = null;
 app.on('exit', (code, signal) => (exited = { code, signal }));
 

@@ -645,26 +645,26 @@ flowchart LR
 ### 9.2 Workspace layout
 
 ```
-film-converter/
+halid/
 ├── crates/
-│   ├── fc-core/     # pipeline stages, data model (rolls, scans, variants, stocks), stats, LUT baking — no I/O, no UI
-│   ├── fc-raw/      # RAW decode + demosaic (rawler; a fallback decoder is a plan, §9.7)
-│   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), scan/variant/library files + migrations; EXIF/XMP to come (FR-EXP-07)
-│   ├── fc-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
-│   ├── fc-engine/   # the shell around fc-state: its thread, the files, autosave, folder listing and import, previews, exports
-│   ├── fc-wasm/     # fc-state compiled to WebAssembly, for the UI's mock backend
-│   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
+│   ├── halid-core/     # pipeline stages, data model (rolls, scans, variants, stocks), stats, LUT baking — no I/O, no UI
+│   ├── halid-raw/      # RAW decode + demosaic (rawler; a fallback decoder is a plan, §9.7)
+│   ├── halid-io/       # TIFF/JPEG writers, ICC (lcms2), scan/variant/library files + migrations; EXIF/XMP to come (FR-EXP-07)
+│   ├── halid-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
+│   ├── halid-engine/   # the shell around halid-state: its thread, the files, autosave, folder listing and import, previews, exports
+│   ├── halid-wasm/     # halid-state compiled to WebAssembly, for the UI's mock backend
+│   └── halid-cli/      # headless batch conversion; also the golden-image regression harness
 ├── app/             # Tauri shell: commands, events, preview protocol
 └── ui/              # React + TypeScript + Vite frontend: library, scanning strip, detail view, key maps
 ```
 
 ### 9.3 State and IPC
 
-- **The Rust side holds the source of truth.** `fc-state` holds the library, the loaded scans, the open scan and the undo histories, and every rule that changes them.
+- **The Rust side holds the source of truth.** `halid-state` holds the library, the loaded scans, the open scan and the undo histories, and every rule that changes them.
   - It is pure. It takes one input at a time: a command from the UI, or a fact from the shell, such as a scan's files having been read, a folder listed, a variant analysed or a frame rendered.
   - For each input it returns a reply, a batch of events and the side effects to carry out.
-  - `fc-engine`, the shell, does the I/O. The UI renders from the events.
-  - The browser build runs the same `fc-state`, compiled to WebAssembly, on mock data.
+  - `halid-engine`, the shell, does the I/O. The UI renders from the events.
+  - The browser build runs the same `halid-state`, compiled to WebAssembly, on mock data.
 - **One ordered stream.**
   - Every input produces one batch of events with a sequence number, and the UI applies each batch as one change.
   - A command's reply carries its batch's sequence number, and the UI's `await` resolves once that batch is applied.
@@ -701,7 +701,7 @@ film-converter/
   - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
   - `set_pick(roll_id, scan_id, variant_id)`
   - `remove_from_library(roll_id | scan_id)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll.
-- **The settings registry:** every setting besides the Lab steps is declared once, in `fc-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
+- **The settings registry:** every setting besides the Lab steps is declared once, in `halid-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
   - **The variant's** (every frame shares them): the process (the film type; E-6 isn't converted), the B&W source (B&W only), the base mode, auto levels from the whole roll or each frame, and the clip points.
   - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, straighten, rotate and flip.
   - **The user's:** the preferences above, and the export settings: the format, TIFF compression, JPEG quality, colour space, size and long edge, destination and folder, the file name template, and what to do with a file that exists (FR-EXP-01…06, -10). One that doesn't apply, such as the compression of a JPEG, is inactive. The template keeps what is typed; its errors are reported where it's used.
@@ -812,7 +812,7 @@ film-converter/
     - The engine renders regions one at a time, behind every render a view is waiting on (tiles, details, the GPU's density and look, clipping masks), so they never slow a correction.
     - A tile asked for at an older revision than the frame's is out of date: nothing is rendered, and the view asks again at the revision it gets. A frame stepped quickly doesn't queue up tiles of the steps it passed.
     - The frame is decoded once with the pixels a view needs: the superpixel decode (the proxies': 2 × 2 photosites, 3 × 3 for X-Trans) when it has them, as at fit, else full resolution with the export's demosaic. Then it's halved by box averages down to about 1024 px across. Stages 3–5 and 6–10 run on the region alone, from the level just above its scale: below 100% a region doesn't sample every few pixels of the whole frame, which would alias, and it costs its own pixels. One decoded frame is kept, with its halvings, the one last asked for; the one before is dropped before the next is decoded. The next frame's sharp density (GPU preview mode, below) is decoded without taking its place.
-    - Measured with `fc-engine`'s `region` example: on a 20 MP RW2, the first region (with the decode) takes 73 ms, then a 1060 × 780 view 11 ms and a quarter of it 5 ms, at 645 MB peak resident memory. On a synthetic 60 MP DNG: 133 ms, 24 ms and 8 ms, at 1.7 GB (NFR-MEM-01). A 24 MP NEF decodes in 147 ms as superpixels on the regions' two threads, and in 423 ms at full resolution.
+    - Measured with `halid-engine`'s `region` example: on a 20 MP RW2, the first region (with the decode) takes 73 ms, then a 1060 × 780 view 11 ms and a quarter of it 5 ms, at 645 MB peak resident memory. On a synthetic 60 MP DNG: 133 ms, 24 ms and 8 ms, at 1.7 GB (NFR-MEM-01). A 24 MP NEF decodes in 147 ms as superpixels on the regions' two threads, and in 423 ms at full resolution.
   - `clip`: where the detail render clips at one end (a channel at 0 or at 1, as the statistics count it), as a PNG mask: opaque where it clips. Edit lays the clipping warnings' patterns through it (FR-VIEW-04).
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
   - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03). An analysis makes them first for the frames it reads for the first time, all of them before any proxy, and a request waits for one being made: an import's grid fills at once (NFR-PERF-04).
@@ -835,13 +835,13 @@ film-converter/
 
   - `key` is the frame's `FrameView.density`, a digest of what stage 5 depends on (its geometry, the base, the film type and B&W source, the flat-field and the optics): the UI fetches the density again only when it changes. It keeps three: the active frame's, the next one's (fetched ahead) and the last one's.
   - With `scale`, fit's sharp density (above). Like a region it waits behind every render a view is waiting on, on the regions' threads, and asked for at a `key` the frame has moved on from it's out of date: nothing is made. With `ahead=1`, the next frame's: its decode isn't kept.
-  - Both are little-endian (`fc_core::gpu`):
+  - Both are little-endian (`halid_core::gpu`):
     - density: `FCDN`, then the version, width, height and channels (3, or 1 for B&W) as `u32`, then the values as `f32`, rows top first;
     - look: `FCLK`, then the version, channels, table size, output space and mono as `u32`, the matrix row by row, each channel's `d0` and `inv_step`, then the tables, all `f32`.
   - The webview's content security policy lets it fetch from `fc:` (`connect-src`).
 - **Why not wgpu in Rust:** GPU work in Rust would still need a readback, JPEG encoding and IPC transfer on every keypress. That is most of the latency this mode exists to remove.
 - **Why not WebGPU:** it isn't yet reliably available in all three system webviews.
-- **Setting:** *Preview rendering* can be Auto (the default), GPU or CPU. The rule is the core's (`fc_state::preview`), from the setting and what the UI reports (`report_gpu`):
+- **Setting:** *Preview rendering* can be Auto (the default), GPU or CPU. The rule is the core's (`halid_state::preview`), from the setting and what the UI reports (`report_gpu`):
   - **The self-test**, at start-up and from Preferences: the renderer draws two patches the core sends (`gpu_fixtures`: C-41 and B&W, 64 × 48, reaching past both ends of the tables), reads them back, and the core compares them with its own render with §12's comparison and limits. It also times a 1600 × 1067 draw, which Preferences shows with the GPU's name: "PASSED · Apple M5 Pro · 1.4 ms per preview".
   - **Auto** uses the GPU once the self-test has passed. **GPU** uses it whenever WebGL2 works, passed or not. **CPU** never does.
   - **Falling back:** when previews end up on the CPU though the setting isn't CPU (no WebGL2, a failed self-test, a lost context), the header shows CPU PREVIEW. That can happen on WebKitGTK with some drivers.
@@ -851,7 +851,7 @@ film-converter/
 
 ### 9.5 Export
 
-- **The core decides; the shell writes.** What an export includes, what each file is called, where it goes and what happens to a file already there are the core's rules (§6.9, §9.3). The export runner in `fc-engine` writes the frames it's given.
+- **The core decides; the shell writes.** What an export includes, what each file is called, where it goes and what happens to a file already there are the core's rules (§6.9, §9.3). The export runner in `halid-engine` writes the frames it's given.
 - **The same pixels as on screen.** A frame is exported from the description a render gets, and its settings come from the previews' own code: the same levels (its own when locked, its auto levels, or the roll's) from the same cached statistics. Previews and exports share one cache of proxies, statistics and flat-fields.
 - **Each frame:**
   1. It is decoded at full resolution with the full demosaic (§8, stage 1).
@@ -864,7 +864,7 @@ film-converter/
 - **The app stays usable** (FR-EXP-05). Between stages, a frame waits while a render a view is waiting on is in flight, as full-resolution regions do (§9.4).
 - **Cancel** is checked between frames and between strips. A cancelled frame's temporary file goes.
 - **Failures:** a full disk, a folder that can't be written to or a RAW file gone fails that frame, with its reason, and the others go on.
-- **The CLI:** `fc-cli convert` writes its files with the same code, and names them with the same templates (`--template`, `--if-exists`).
+- **The CLI:** `halid convert` writes its files with the same code, and names them with the same templates (`--template`, `--if-exists`).
 
 ### 9.6 Data model
 
@@ -1001,7 +1001,7 @@ film-converter/
 - **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses when it first meets it (`check_flats` effect, `flats_checked` fact), and the shell checks them all again when it looks for the scans' folders (`check_scans()`): is it there, and how is it exposed? One missing from where its setup says, but beside the scan's RAWs by its name, is found there: when the scan is read, when the window gets focus, and after a relink. "Locate…" for a flat-field points everything that used that file to its new place: the scan's copy, other scans' copies and the setup library. A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention, the key preset, and the export settings (`export`). A field the file leaves out keeps its default.
   - `preferences.json` has its own schema version. Version 1's D and colour step sizes were negative density; version 2's are print density at mid-grey (§5.2). Migrating drops the two, so they take the new defaults: there's no roll to convert them through.
-- **The folder's name.** M0 to M3 kept a scan's files in `.filmconv/`. From M4 they're in `.halid/`: a folder with only `.filmconv/` is read from there, and its next save moves the folder to `.halid/`, so a scan only ever has one. The app's own directories are named `halid` from M4: on first start, `film-converter`'s data and config directories move over, and the cache is rebuilt.
+- **The folder's name.** M0 to M3 kept a scan's files in `.filmconv/`. From M4 they're in `.halid/`: a folder with only `.filmconv/` is read from there, and its next save moves the folder to `.halid/`, so a scan only ever has one. The app's own directories are named `halid` from M4: the first time each is used, one that only has the old name, `film-converter`, is moved over, the cache included; one that can't be moved is used where it is.
 - **Files the app can't read** are never overwritten (NFR-REL-02), whichever file it is (the scan's, the library's, the config's):
   - A save refuses to replace a file of a newer `schemaVersion` than its own, and keeps the file it does replace as `.bak` when that one is a file of the app's (JSON with a `schemaVersion`), so a damaged file never takes the good copy's place.
   - A damaged file (one that doesn't parse, or doesn't hold what it should) is read from its `.bak`, which then takes its place; the damaged file is kept as `.damaged`, to look at. A file of a newer version never falls back to its `.bak`, and an unreadable one (its permissions) neither.
@@ -1027,17 +1027,17 @@ film-converter/
 
 The image pipeline doesn't change: stages 1–10, levels, the lookup tables, the writers and ICC handling all stay as they are. The layer around it does:
 
-- `crates/fc-core/src/model.rs`:
+- `crates/halid-core/src/model.rs`:
   - Split `Roll`, `RollInfo` and `Frame` into roll metadata, `Scan` and `Variant`.
   - `stock` changes from `Option<String>` to a stock record, and `format` and shot dates are added.
   - `film_type` moves to the variant.
   - `GridState { page_size, active_frame }` is replaced by strip state.
-- `crates/fc-io/src/roll_store.rs` becomes `scan_store.rs` and `library_store.rs`:
+- `crates/halid-io/src/roll_store.rs` becomes `scan_store.rs` and `library_store.rs`:
   - Raise `SCHEMA_VERSION` to 2. The v1→v2 migration splits one file into several, so it runs on the folder rather than as a per-file entry in `MIGRATIONS`, which stays for later versions.
   - Read and write `scan.json` and `variants/`.
   - Add stores for `library.json`, custom stocks and scan setups, all reusing `atomic.rs`.
-- `crates/fc-raw`: expose the capture time (EXIF `DateTimeOriginal`), for the scan date (FR-LIB-05) and for the file-order fallback (FR-IMP-01).
-- `crates/fc-cli`: `convert` still takes a scan folder, and gains `--variant <id>`. The default is the pick if the scan is in a library, and otherwise `default`. `--save-roll` becomes `--save`, and `--data-dir` names the library's directory.
+- `crates/halid-raw`: expose the capture time (EXIF `DateTimeOriginal`), for the scan date (FR-LIB-05) and for the file-order fallback (FR-IMP-01).
+- `crates/halid-cli`: `convert` still takes a scan folder, and gains `--variant <id>`. The default is the pick if the scan is in a library, and otherwise `default`. `--save-roll` becomes `--save`, and `--data-dir` names the library's directory.
 
 ### 9.7 Key libraries (candidates)
 
@@ -1273,7 +1273,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ## 12. Testing and validation
 
-### Unit tests (fc-core)
+### Unit tests (halid-core)
 
 - The math of each stage: flat-field division, base normalization, density, levels, the print curve, and the output transfer functions.
 - **Step-correction invariants:**
@@ -1292,20 +1292,20 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - **Distortion:** apply a known k1 to a synthetic frame border. Auto-estimation (FR-LENS-06) must recover it to within 5%. It waits for FR-LENS-06 (P2).
 - **Roll-wide stability:** a roll of similar frames plus one extreme outlier, such as a night shot. The roll levels must move less than a set threshold when the outlier is added or skipped.
 
-### Golden images (fc-cli)
+### Golden images (halid-cli)
 
-- **Synthetic cases:** `fc-cli golden check --synthetic` makes negatives with known densities, vignetting and a matching flat-field (C-41 on Bayer and X-Trans, and B&W), converts them through `convert`, and compares each output with a positive computed from §8's formulas, with a ΔE2000 limit (mean ≤ 1.0, max ≤ 3.0). They run in `cargo test` (#170), and every case reports, not only the first that fails.
+- **Synthetic cases:** `halid golden check --synthetic` makes negatives with known densities, vignetting and a matching flat-field (C-41 on Bayer and X-Trans, and B&W), converts them through `convert`, and compares each output with a positive computed from §8's formulas, with a ΔE2000 limit (mean ≤ 1.0, max ≤ 3.0). They run in `cargo test` (#170), and every case reports, not only the first that fails.
 - **Real negatives,** stored in Git LFS: C-41 and B&W, several cameras including X-Trans, and a **ColorChecker shot on film**, converted at fixed settings and compared with outputs reviewed by eye, with the same limits. None are in the repository yet (`tests/golden/README.md`).
 - ColorChecker neutrals are checked for neutrality after auto-neutral, once FR-LVL-07 is built.
 
 ### Export files
 
 - Each colour space, format and film type: a synthetic frame is written, read back, decoded through its own embedded profile with Little CMS, and compared in Lab with the working-space render. 16-bit TIFF: ΔE2000 max ≤ 0.5. 8-bit JPEG at quality 100, on flat patches: mean ≤ 1.0.
-- The app's export runner and `fc-cli convert` write the same file for the same frame: on a synthetic roll in CI, and on a real one by hand (`FC_PARITY_ROLL`, `crates/fc-cli/tests/app_parity.rs`).
+- The app's export runner and `halid convert` write the same file for the same frame: on a synthetic roll in CI, and on a real one by hand (`FC_PARITY_ROLL`, `crates/halid-cli/tests/app_parity.rs`).
 
 ### End-to-end tests
 
-- **Keyboard end-to-end test:** WebdriverIO drives the Tauri app on a 36-frame fixture roll (`fc-cli golden synth --frames 36`, with its flat-field) using **only key events**. It corrects frames, carries steps over (`=` and `Ctrl+Shift+Enter`), skips, accepts a frame and a strip, undoes and redoes, and opens the export dialog to check its counts. Then it checks the saved variant file (`variants/<id>.json`) against the expected states and steps. The roll is imported through the engine's own `import_scan`, because WebDriver can't drive the native folder picker. Its export (`e2e-app/export.e2e.ts`) exports the accepted frames and checks the files: their names, their number, 16-bit TIFF with the profile, no skipped frames, and a second export keeping both. A cancel partway leaves no temporary file, quitting while it exports asks first, and a finished export offers its folder.
+- **Keyboard end-to-end test:** WebdriverIO drives the Tauri app on a 36-frame fixture roll (`halid golden synth --frames 36`, with its flat-field) using **only key events**. It corrects frames, carries steps over (`=` and `Ctrl+Shift+Enter`), skips, accepts a frame and a strip, undoes and redoes, and opens the export dialog to check its counts. Then it checks the saved variant file (`variants/<id>.json`) against the expected states and steps. The roll is imported through the engine's own `import_scan`, because WebDriver can't drive the native folder picker. Its export (`e2e-app/export.e2e.ts`) exports the accepted frames and checks the files: their names, their number, 16-bit TIFF with the profile, no skipped frames, and a second export keeping both. A cancel partway leaves no temporary file, quitting while it exports asks first, and a finished export offers its folder.
 - **Persistence:** kill the app in the middle of a session, with one edit made after the last autosave, then relaunch it and check that the state matches the last autosave, and that the roll reopens where the cursor was.
 - **Latency:** the keyboard test also times a keypress to its tile on screen, against a threshold sized for CI's runners (750 ms p95). NFR-PERF-01's own measurements are in `docs/performance.md`.
 - **The driver:** WebdriverIO with `@wdio/tauri-service`. On macOS and Linux it uses the WebDriver server embedded in the app (`tauri-plugin-wdio-webdriver`), since macOS's WKWebView has no driver of its own. On Windows it uses WebView2's own driver (`msedgedriver`, through `tauri-driver`).
@@ -1337,7 +1337,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 | Milestone | Scope | Exit criteria |
 |---|---|---|
-| **M0: Pipeline** (done, [#4](https://github.com/halid-app/halid/pull/4)) | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
+| **M0: Pipeline** (done, [#4](https://github.com/halid-app/halid/pull/4)) | `halid-core`, `halid-raw`, `halid-io`, `halid-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `halid convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
 | **M1: Lab mode** (done, 2026-10-02) | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard and persistence end-to-end tests pass on the real app on all three platforms. NFR-PERF-01/03/04 are met (`docs/performance.md`). M0 folders migrate to schema v2 without losing state. |
 | **M2: Library, detail and lens** (done, 2026-10-07) | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. Edit's sidebar (the S step, the base, the levels, the frame), frame detection, crop and rotate, the scan-setup library, perspective and k1, roll tools, zoom and GPU preview mode, on the approved v6 design. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
 | **M3: Export and packaging** (done, 2026-10-20) | On the approved v7 design: the export settings, the dialog and the queue; colour spaces and ICC, and greyscale for B&W; file name templates; the export guard; release builds for all three platforms, internal and unsigned | FR-EXP P0s are done. NFR-PLAT-01 and NFR-PERF-05 are met. |

@@ -3,10 +3,10 @@
 # Fixtures (RAW rolls and flats) live under fixtures/ and reviewed 16-bit
 # TIFF references under reference/, both in Git LFS (see /.gitattributes).
 # No real reference negatives exist yet, so there are no cases. Synthetic
-# golden cases always run: `fc-cli golden check --synthetic`.
+# golden cases always run: `halid golden check --synthetic`.
 #
-# Run:   fc-cli golden check --manifest tests/golden/manifest.toml
-# Bless: fc-cli golden bless --manifest tests/golden/manifest.toml --case NAME
+# Run:   halid golden check --manifest tests/golden/manifest.toml
+# Bless: halid golden bless --manifest tests/golden/manifest.toml --case NAME
 #        (only after reviewing the converted output by eye)
 
 [defaults]

@@ -301,7 +301,7 @@ export const gpuFrame = (): FrameRenderer => (instance ??= new FrameRenderer());
 // The real-app tests' builds (`vite build --mode e2e`): the parity tests
 // read the GPU's frame back through this (SPEC §12).
 if (import.meta.env.MODE === 'e2e')
-  (window as unknown as { filmConverterGpu: unknown }).filmConverterGpu = {
+  (window as unknown as { halidGpu: unknown }).halidGpu = {
     readBack: () => instance?.readBack() ?? null,
     /** The revision drawn last, without reading the pixels back. */
     drawnRev: () => instance?.drawnRev() ?? -1,
