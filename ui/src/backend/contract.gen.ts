@@ -700,7 +700,8 @@ stepDensity: number,
  */
 stepColor: number, 
 /**
- * Print-curve slope factor per K step (default ×1.05).
+ * Contrast factor per K step: the print curve's slope at mid-grey
+ * (default ×1.05).
  */
 stepContrast: number, 
 /**
