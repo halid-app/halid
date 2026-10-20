@@ -174,9 +174,17 @@ class MockShell implements Transport {
         const chosen = this.disk.found(command.path);
         return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
       }
-      default:
-        for (const { scan, folder } of this.core.needs(command)) this.load(scan, folder);
+      default: {
+        const needs = this.core.needs(command);
+        for (const { scan, folder } of needs.scans) this.load(scan, folder);
+        // An export's destination: can it be written to (FR-EXP-10)?
+        if (needs.writable)
+          this.run({
+            kind: 'fact',
+            input: { type: 'destinationChecked', folder: needs.writable, writable: this.disk.writable(needs.writable) },
+          });
         return this.run({ kind: 'command', input: command });
+      }
     }
   }
 

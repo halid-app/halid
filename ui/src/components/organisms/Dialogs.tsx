@@ -1,6 +1,7 @@
 import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
-import { exportSummary } from '../../domain/exportSummary';
+import { blockText, NOTES, offerLabel, settingsLine } from '../../domain/exportPlan';
+import { frameRanges } from '../../domain/ranges';
 import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
 import { clipboardLabel } from '../../keys/clipboardKeys';
@@ -8,7 +9,7 @@ import { cn } from '../../lib/cn';
 import { variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
 import { keyLabel } from '../../keys/describe';
-import { exportTarget, useApp } from '../../store/app';
+import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { useCurRoll, useScans } from '../../store/hooks';
@@ -18,21 +19,20 @@ import { DialogActions, DialogShell } from './Dialog';
 const panel = 'w-[540px] max-w-full rounded-dialog border border-line bg-panel';
 const confirmPanel = 'flex flex-col gap-3 rounded-dialog border border-line bg-panel px-6 py-[22px]';
 
-/** Export (Ctrl E): lists frames that aren't accepted before exporting (FR-LAB-12). */
+/**
+ * Export (Ctrl E): the core's plan (FR-LAB-12): the frames that aren't
+ * accepted, the offers, where the files go, or what stops it.
+ */
 export function ExportDialog() {
   const open = useApp((s) => s.overlay === 'export');
-  const roll = useCurRoll();
-  const scans = useScans(roll);
-  const screen = useApp((s) => s.screen);
-  const view = useApp((s) => s.view);
-  // Re-read the target whenever the open scan's frames change.
-  useData((d) => d.frames);
+  const plan = useApp((s) => s.exportPlan);
+  const roll = useData((d) => (plan ? d.rolls[plan.roll] : undefined));
   const close = () => runCommand('dialog.close');
-  const onScan = screen === 'scan' || screen === 'detail';
-  const { scan, variant } = variantOf(scans, onScan ? view : roll?.pick);
-  const target = open ? exportTarget(useApp.getState()) : null;
-  const sum = exportSummary(target?.states ?? []);
-  const warn = sum.notAccepted > 0;
+  if (!plan) return null;
+  const notAccepted = plan.corrected.length + plan.auto.length;
+  const exportable = plan.accepted.length + notAccepted;
+  const [main, other] = plan.offers;
+  const blocked = !!plan.blocked || !main;
   return (
     <DialogShell
       open={open && !!roll}
@@ -45,45 +45,50 @@ export function ExportDialog() {
       <div className="flex flex-col gap-1.5 px-6 pt-[22px]">
         <span className="text-[16px] font-semibold">Export {roll?.name}</span>
         <span className="font-mono text-small text-fg-tertiary">
-          {scan?.name} · {variant?.name} · TIFF 16-bit · Adobe RGB
+          Scan {plan.scanNumber} · {plan.variantName}
+          {plan.pick ? ' · the roll’s pick' : ''} · {settingsLine(plan)}
         </span>
       </div>
       <div className="flex flex-col gap-3 px-6 py-[18px]">
-        {warn ? (
+        {notAccepted > 0 ? (
           <div className="flex flex-col gap-2.5 rounded-control border border-line-strong p-3.5">
             <div className="flex items-baseline gap-2.5">
               <Badge tone="bright" size="inline">
                 NOT ACCEPTED
               </Badge>
               <span className="text-body">
-                {sum.notAccepted} of {sum.exportable} frames haven't been accepted.
+                {notAccepted} of {exportable} frames haven't been accepted.
               </span>
             </div>
-            {[
-              ['CORRECTED', sum.corrected],
-              ['AUTO', sum.auto],
-            ].map(([k, v]) => (
+            {(
+              [
+                ['CORRECTED', plan.corrected],
+                ['AUTO', plan.auto],
+              ] as const
+            ).map(([k, v]) => (
               <div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-2.5 font-mono text-small">
                 <span className="text-fg-tertiary">{k}</span>
-                <span className="text-pretty text-fg">{v}</span>
+                <span className="text-pretty text-fg">{frameRanges(v)}</span>
               </div>
             ))}
           </div>
         ) : (
-          <div className="text-body text-fg-soft">All {sum.accepted} frames are accepted.</div>
+          exportable > 0 && <div className="text-body text-fg-soft">All {plan.accepted.length} frames are accepted.</div>
         )}
         <div className="font-mono text-small text-fg-muted">
-          {sum.skipped ? `Skipped, never exported: ${sum.skipped}` : 'No skipped frames'}
+          {plan.skipped.length ? `Skipped, never exported: ${frameRanges(plan.skipped)}` : 'No skipped frames'}
         </div>
-        <div className="font-mono text-small text-fg-muted">→ {target?.path}/export</div>
+        {plan.destination && <div className="font-mono text-small text-fg-muted">→ {plan.destination}</div>}
+        {plan.blocked && <div className="text-body text-fg">{blockText(plan.blocked)}</div>}
       </div>
       <DialogActions className="border-t border-well-line px-6 pt-3.5 pb-5">
+        {plan.note && <span className="mr-auto self-center text-body text-fg">{NOTES[plan.note]}</span>}
         <Button variant="ghost" size="lg" className="px-3" onClick={close}>
           Cancel
         </Button>
-        {warn && (
-          <Button size="lg" className="px-3" onClick={() => runCommand('export.all')}>
-            Export all {sum.exportable}
+        {other && (
+          <Button size="lg" className="px-3" disabled={blocked} onClick={() => runCommand('export.all')}>
+            {offerLabel(other, plan)}
           </Button>
         )}
         <Button
@@ -91,9 +96,10 @@ export function ExportDialog() {
           variant="primary"
           size="lg"
           className="focus:outline focus:outline-offset-2 focus:outline-accent"
+          disabled={blocked}
           onClick={() => runCommand('export.accepted')}
         >
-          {warn ? `Export ${sum.accepted} accepted` : `Export ${sum.accepted}`}
+          {main ? offerLabel(main, plan) : 'Export'}
         </Button>
       </DialogActions>
     </DialogShell>

@@ -85,3 +85,44 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> Result<O
     Ok(Some((loaded.file, store.load_variants()?)))
 }
 
+/// Whether files can be written into `folder` (an export's destination,
+/// FR-EXP-10): into it, or, while it isn't there yet, into its nearest
+/// parent that is, where it would be made. Found by trying: permissions
+/// alone miss a read-only drive and ACLs. Nothing is left behind.
+pub fn writable(folder: &Path) -> bool {
+    let mut dir = folder;
+    while !dir.is_dir() {
+        match dir.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => dir = parent,
+            _ => return false,
+        }
+    }
+    tempfile::tempfile_in(dir).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_is_writable_where_it_or_its_parent_takes_a_file() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(writable(d.path()));
+        assert!(writable(&d.path().join("not/there/yet")), "made in its nearest parent");
+        assert!(!d.path().join("not").exists(), "nothing is made");
+        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0, "nothing is left behind");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = d.path().join("locked");
+            std::fs::create_dir(&locked).unwrap();
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).unwrap();
+            // Root can write anywhere: then there's nothing to check.
+            if std::fs::File::create(locked.join("probe")).is_err() {
+                assert!(!writable(&locked));
+                assert!(!writable(&locked.join("export")));
+            }
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+}

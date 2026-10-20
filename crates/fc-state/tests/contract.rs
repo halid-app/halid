@@ -25,6 +25,8 @@ fn generate() -> String {
     fc_state::Init::export_all(&cfg).unwrap();
     // What the shell writes for a `write` effect: the mock's, too.
     fc_state::Doc::export_all(&cfg).unwrap();
+    // What a command needs from the shell first: the mock's, too.
+    fc_state::Needs::export_all(&cfg).unwrap();
     let mut files: Vec<PathBuf> = Vec::new();
     let mut stack = vec![dir.path().to_path_buf()];
     while let Some(d) = stack.pop() {
