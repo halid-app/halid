@@ -605,6 +605,12 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
     assert!(saved_variant(&folder).contains("\"d\": 1"));
 }
 
+/// A path as a saved JSON file holds it: quoted, with Windows' backslashes
+/// escaped.
+fn json_path(p: &Path) -> String {
+    serde_json::to_string(&p.display().to_string()).unwrap()
+}
+
 #[test]
 fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_focus() {
     let lab = Lab::new();
@@ -626,9 +632,9 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     let now = moved.join("flat.dng").display().to_string();
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     let scan_json = std::fs::read_to_string(moved.join(".filmconv/scan.json")).unwrap();
-    assert!(scan_json.contains(&now), "{scan_json}");
+    assert!(scan_json.contains(&json_path(&moved.join("flat.dng"))), "{scan_json}");
     let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
-    assert!(setups.contains(&now) && !setups.contains(&flat.display().to_string()), "{setups}");
+    assert!(setups.contains(&json_path(&moved.join("flat.dng"))) && !setups.contains(&json_path(&flat)), "{setups}");
     // Found there, and read.
     let state = |app: &App| app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat.display().to_string() == now).map(|f| f.state.clone()) } else { None });
     let until = |app: &App, missing: bool| {
@@ -667,14 +673,14 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     let renamed = lab.root.join("scans").join("fotos");
     move_folder(&folder, &renamed);
     let library = lab.dirs().data.join("library.json");
-    let path = |p: &Path| format!("\"path\": {}", serde_json::to_string(&p.display().to_string()).unwrap());
+    let path = |p: &Path| format!("\"path\": {}", json_path(p));
     let text = std::fs::read_to_string(&library).unwrap();
     assert!(text.contains(&path(&folder)));
     std::fs::write(&library, text.replace(&path(&folder), &path(&renamed))).unwrap();
     // Opened: the flat-field is found beside its RAWs, and every setup that used it follows.
     let app = lab.start();
     app.open(&scan, "default");
-    let now = renamed.join("flat.dng").display().to_string();
+    let now = json_path(&renamed.join("flat.dng"));
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     let scan_json = std::fs::read_to_string(renamed.join(".filmconv/scan.json")).unwrap();
     assert!(scan_json.contains(&now), "{scan_json}");
