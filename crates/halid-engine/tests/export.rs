@@ -74,7 +74,7 @@ fn start() -> App {
 }
 
 impl App {
-    fn ok(&self, command: Command) -> Reply {
+    fn ok(&self, command: impl Into<Request>) -> Reply {
         match self.engine.dispatch(command).unwrap().outcome {
             Outcome::Ok(reply) => reply,
             Outcome::Error(e) => panic!("{e:?}"),
@@ -99,7 +99,7 @@ impl App {
         meta.stock = Some(Stock::custom("Test 400", process, Some(400)));
         meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
         let target = ImportTarget::NewRoll { meta };
-        let Reply::Imported { scan, .. } = self.ok(Command::ImportScan { path: folder.to_owned(), target, setup: None, scan_date: None }) else { panic!() };
+        let Reply::Imported { scan, .. } = self.ok(ShellCommand::ImportScan { path: folder.to_owned(), target, setup: None, scan_date: None }) else { panic!() };
         self.wait_for(|e| match e {
             Event::ImportProgress { scan: s, total, rendered, .. } if *s == scan && rendered == total => Some(()),
             _ => None,

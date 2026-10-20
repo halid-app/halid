@@ -80,6 +80,10 @@ fn main() {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
+    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
+        Outcome::Ok(r) => r,
+        Outcome::Error(e) => panic!("{e:?}"),
+    };
     let wait = |what: &str, done: &dyn Fn(&Seen) -> bool| {
         let until = Instant::now() + Duration::from_secs(600);
         while !done(&events.lock().unwrap()) {
@@ -102,7 +106,7 @@ fn main() {
     // The roll, imported and analysed, its tiles rendered, as before an export.
     let t = Instant::now();
     let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: folder.clone(), target, setup: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { path: folder.clone(), target, setup: None, scan_date: None }) else { panic!() };
     let frames: Vec<FrameId> = (1..=n).map(FrameId::for_index).collect();
     send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());

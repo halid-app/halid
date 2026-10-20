@@ -500,17 +500,46 @@ fn adding_a_custom_stock_names_and_saves_it() {
     assert_eq!(writes(&out), vec![DocRef::CustomStocks]);
 }
 
+/// One union on the wire; the compiler routes them: the shell's commands
+/// never reach the core (§9.3).
 #[test]
-fn file_system_commands_are_the_shells() {
+fn a_request_is_the_cores_command_or_the_shells() {
+    let read = |json: &str| serde_json::from_str::<Request>(json).unwrap();
+    assert_eq!(read(r#"{"type":"checkScans"}"#), Request::Shell(ShellCommand::CheckScans));
+    assert_eq!(read(r#"{"type":"snapshot"}"#), Request::Core(Command::Snapshot));
+    assert_eq!(read(r#"{"type":"scanFolder","path":"/x"}"#), Request::Shell(ShellCommand::ScanFolder { path: "/x".into() }));
+    assert!(serde_json::from_str::<Request>(r#"{"type":"noSuchThing"}"#).is_err());
+    assert_eq!(serde_json::to_string(&Request::from(Command::CloseScan)).unwrap(), r#"{"type":"closeScan"}"#);
+}
+
+/// The shell says which folders are there; the core decides (FR-LIB-11).
+#[test]
+fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
+    let mut core = unloaded();
+    let gone = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: false }] })));
+    assert!(gone.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: true }));
+    let back = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
+    assert!(
+        back.effects.contains(&Effect::ReadScan { scan: SCAN.into(), folder: "/scans/portra".into() }),
+        "its files aren't the core's: read again"
+    );
+    // Read, it is online: another look changes nothing.
+    let file = scan_file(2);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    let again = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
+    assert!(again.effects.is_empty() && again.batch.events.is_empty());
+}
+
+/// The setup's flat-field is not a frame, when it is in the folder
+/// (FR-IMP-06): the core leaves it out, not the shell.
+#[test]
+fn an_imports_flat_field_in_the_folder_is_not_a_frame() {
     let mut core = opened(1);
-    for (c, name) in [
-        (Command::ScanFolder { path: "/x".into() }, "scanFolder"),
-        (Command::CheckScans, "checkScans"),
-        (Command::RelinkScan { scan: SCAN.into(), path: "/x".into() }, "relinkScan"),
-        (Command::CheckFlat { flat: "/x/flat.NEF".into(), folder: Some("/x".into()) }, "checkFlat"),
-    ] {
-        assert_eq!(err(&command(&mut core, c)), &CommandError::ShellCommand { command: name.into() });
-    }
+    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 3, None) else { unreachable!() };
+    f.setup = Some(draft("Copy stand", Some("/scans/new/IMG_0002.CR3")));
+    let out = ok(core.handle(Input::Fact(Fact::Import(f))));
+    let saved = scan_files(&core, &out).into_iter().next().unwrap();
+    assert_eq!(saved.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["IMG_0001.CR3", "IMG_0003.CR3"]);
 }
 
 #[test]
@@ -1606,7 +1635,7 @@ fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
     let mut core = opened(2);
     act(&mut core, 1, step(LabControl::D, true));
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    let out = ok(core.handle(Input::Fact(Fact::ScanAvailable { scan: SCAN.into() })));
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
     assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: false }));
     assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }), "written back");
     assert_eq!(frames(&mut core)[0].lab.d, 1, "not the folder's older files");
@@ -1800,7 +1829,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     // Its folder gone: offline, not "not loaded".
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
     assert!(matches!(err(&command(&mut core, cmd.clone())), CommandError::Offline { .. }));
-    ok(core.handle(Input::Fact(Fact::ScanAvailable { scan: SCAN.into() })));
+    ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
     let file = scan_file(4);
     let v = variant("default", &file);
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));

@@ -85,14 +85,14 @@ fn start(root: &Path) -> App {
 }
 
 impl App {
-    fn send(&self, command: Command) -> Result<Reply, CommandError> {
+    fn send(&self, command: impl Into<Request>) -> Result<Reply, CommandError> {
         match self.engine.dispatch(command).unwrap().outcome {
             Outcome::Ok(reply) => Ok(reply),
             Outcome::Error(e) => Err(e),
         }
     }
 
-    fn ok(&self, command: Command) -> Reply {
+    fn ok(&self, command: impl Into<Request>) -> Reply {
         self.send(command).unwrap()
     }
 
@@ -119,7 +119,7 @@ impl App {
 
     fn import(&self, folder: &Path, target: ImportTarget, flat: Option<PathBuf>) -> (RollId, ScanId) {
         let setup = Some(SetupDraft { name: "Copy stand · LED panel".into(), flat });
-        match self.ok(Command::ImportScan { path: folder.to_owned(), target, setup, scan_date: Some("2026-09-22".parse().unwrap()) }) {
+        match self.ok(ShellCommand::ImportScan { path: folder.to_owned(), target, setup, scan_date: Some("2026-09-22".parse().unwrap()) }) {
             Reply::Imported { roll, scan } => (roll, scan),
             other => panic!("{other:?}"),
         }
@@ -127,7 +127,7 @@ impl App {
 }
 
 fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, CommandError> {
-    app.send(Command::CheckFlat { flat: flat.to_owned(), folder: Some(folder.to_owned()) }).map(|r| match r {
+    app.send(ShellCommand::CheckFlat { flat: flat.to_owned(), folder: Some(folder.to_owned()) }).map(|r| match r {
         Reply::FlatChecked { warnings, .. } => warnings,
         other => panic!("{other:?}"),
     })
@@ -138,7 +138,7 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     let tmp = tempfile::tempdir().unwrap();
     let folder = roll(&tmp.path().join("scans/lomo"), true);
     let app = start(tmp.path());
-    let Reply::Folder { listing } = app.ok(Command::ScanFolder { path: folder.clone() }) else { panic!() };
+    let Reply::Folder { listing } = app.ok(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
     assert_eq!(listing.files, ["DSC_0001.dng", "DSC_0002.dng", "DSC_0003.dng", "DSC_0004.dng", "DSC_0005.dng"]);
     assert_eq!(listing.camera.as_deref(), Some("Halid synthetic"));
     let at = |m: u8| halid_core::model::DateTime::new("2026-09-22".parse().unwrap(), 14, m, 0).unwrap();
@@ -155,12 +155,12 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     assert!(matches!(warnings.as_slice(), [FlatWarning::Underexposed { .. }, FlatWarning::CameraMismatch { .. }]), "{warnings:?}");
     assert!(matches!(check(&app, &folder.join("notes.txt"), &folder), Err(CommandError::Unreadable { .. })));
     // Without a folder (a setup's new flat): its exposure alone.
-    let alone = app.send(Command::CheckFlat { flat: other.join("dark.dng"), folder: None }).unwrap();
+    let alone = app.send(ShellCommand::CheckFlat { flat: other.join("dark.dng"), folder: None }).unwrap();
     assert!(matches!(alone, Reply::FlatChecked { warnings, camera: None, peak } if matches!(warnings.as_slice(), [FlatWarning::Underexposed { .. }]) && peak < 0.25));
-    let Reply::FlatChecked { camera, peak, .. } = app.ok(Command::CheckFlat { flat: good.clone(), folder: Some(folder.clone()) }) else { panic!() };
+    let Reply::FlatChecked { camera, peak, .. } = app.ok(ShellCommand::CheckFlat { flat: good.clone(), folder: Some(folder.clone()) }) else { panic!() };
     assert_eq!(camera.as_deref(), Some("Halid synthetic"));
     assert!(peak > 0.25);
-    assert_eq!(app.send(Command::ScanFolder { path: tmp.path().join("nowhere") }), Err(CommandError::EmptyFolder));
+    assert_eq!(app.send(ShellCommand::ScanFolder { path: tmp.path().join("nowhere") }), Err(CommandError::EmptyFolder));
 }
 
 #[test]

@@ -1,10 +1,12 @@
 // "Locate…" on the rendered app and the mock backend (FR-LIB-11): the mock's
 // picker goes to v6's places in turn — a folder that holds another scan, the
-// drive renamed, a copy of the RAW files alone, the drive reconnected.
-import { render, screen } from '@testing-library/react';
+// drive renamed, a copy of the RAW files alone, the drive reconnected. And
+// the drive plugged back in while the window was away.
+import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { backend } from '../../backend';
+import { plugIn } from '../../backend/mock';
 import { d, press, s, settle } from '../../test/edit';
 
 const dialog = () => document.querySelector('[data-component="Dialog"]')?.textContent ?? '';
@@ -75,5 +77,23 @@ describe('Locate…', () => {
     await locate();
     expect(s().toastMsg).toBe('Tri-X · Jun 2026 is back online · /Volumes/USB-COPY/trix-june');
     vi.restoreAllMocks();
+  });
+});
+
+describe('a drive plugged back in (FR-LIB-11)', () => {
+  it('brings its scans back when the window gets focus again', async () => {
+    await triX();
+    const focus = async () => {
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await settle();
+    };
+    // Still gone: nothing changes.
+    await focus();
+    expect(screen.getByText('DRIVE NOT CONNECTED')).toBeTruthy();
+    plugIn(d().rolls.tx.scans[0].path);
+    await focus();
+    expect(screen.queryByText('DRIVE NOT CONNECTED')).toBeNull();
+    // Gold 200 is on the same drive.
+    expect(d().offline).toEqual({});
   });
 });
