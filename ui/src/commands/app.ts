@@ -28,7 +28,8 @@ export const appCommands = defineCommands({
   'review.open': { title: 'Review this roll', run: () => void showScan('scan') },
   'edit.open': { title: 'Edit the current frame', run: () => void showScan('detail') },
   'import.open': { title: 'Import a roll…', run: () => s().goImport() },
-  'export.open': { title: 'Export…', run: () => s().openExport() },
+  'export.open': { title: 'Export…', run: () => void s().openExport() },
+  'export.frame': { title: 'Export this frame…', run: () => void s().openExport('frame') },
   // The library's history: a deleted variant (the roll page's Ctrl Z).
   'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
   'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },

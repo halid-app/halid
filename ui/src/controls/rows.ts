@@ -1,6 +1,7 @@
 // A panel of controls as data: Edit's sidebar tabs and the Preferences
 // sheet are lists of rows, rendered by one component (DetailControls) and
 // driven by one set of keys (commands/controls.ts).
+import type { NamePreview, TokenSpec } from '../backend/contract.gen';
 import type { ControlModel } from './model';
 
 /** How a note's text reads: the accent for a value set by hand. */
@@ -18,9 +19,15 @@ export type Row =
   /** A heading: "2 · CLIPPING · APPLIES TO ALL 36 FRAMES"; `all` for what changes every frame. */
   | { type: 'group'; key: string; text: string; all: boolean }
   | { type: 'control'; key: string; control: ControlModel }
+  /** A sentence across the panel, label column and all: what a panel is for. */
+  | { type: 'line'; key: string; text: string }
   /** A readout or an explanation; `wrap` for sentences. */
   | { type: 'note'; key: string; label: string; text: string; tone: NoteTone; wrap?: boolean }
-  | { type: 'buttons'; key: string; buttons: RowButton[] };
+  | { type: 'buttons'; key: string; buttons: RowButton[] }
+  /** The file name template's field, its tokens and what it gives the frame on show (v7's TemplateField). */
+  | { type: 'template'; key: string; label: string; tip?: string; value: string; preview: NamePreview | null; tokens: TokenSpec[] }
+  /** A path, cut in the middle when long, whole in its tooltip; and what's wrong with it. */
+  | { type: 'path'; key: string; label: string; path: string; warning?: string };
 
 export const group = (text: string, all = false): Row => ({ type: 'group', key: `g:${text}`, text, all });
 

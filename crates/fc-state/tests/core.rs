@@ -1537,7 +1537,13 @@ fn a_frame_is_named_by_the_template() {
         Outcome::Ok(Reply::NamePreview { preview }) => preview,
         other => panic!("{other:?}"),
     };
-    assert_eq!(preview(&mut core).name.as_deref(), Some("dsc_0007.tif"), "{{original}} by default");
+    let first = preview(&mut core);
+    assert_eq!(first.name.as_deref(), Some("dsc_0007.tif"), "{{original}} by default");
+    assert_eq!((first.destination.as_deref(), first.writable), (Some(std::path::Path::new("/scans/portra/export")), None));
+    // The shell checks where it would go before the preview.
+    assert_eq!(core.needs(&Command::NamePreview { frame: FrameId::for_index(7) }).writable.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
+    ok(core.handle(Input::Fact(Fact::DestinationChecked { folder: "/scans/portra/export".into(), writable: false })));
+    assert_eq!(preview(&mut core).writable, Some(false));
     let set = |core: &mut Core, control, value: ControlValue| ok(command(core, Command::SetPreference { control, op: Op::Set { value } }));
     set(&mut core, Control::ExportTemplate, ControlValue::Text("{roll}_{frame:02}".into()));
     set(&mut core, Control::ExportFormat, ControlValue::Text("jpeg".into()));
