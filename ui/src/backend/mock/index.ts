@@ -12,9 +12,11 @@ import type {
   Corners,
   DocRef,
   Effect,
+  ExportJob,
   FlatCheck,
   FlatWarning,
   FormatInfo,
+  FrameId,
   Input,
   Reply,
   Response,
@@ -41,6 +43,8 @@ const exposure = (w: FlatWarning) => w.type === 'clipped' || w.type === 'underex
 
 /** How long the mock takes to read a frame at import: the prototype's pace. */
 export const READ_MS = 110;
+/** How long the mock takes to write one exported frame. */
+export const EXPORT_MS = 120;
 /** The film base the mock's analysis finds in a new import. */
 const SAMPLE_BASE: [number, number, number] = [0.8, 0.45, 0.25];
 
@@ -223,6 +227,8 @@ class MockShell implements Transport {
     if (!this.deferWrites) this.writeDue();
     for (const e of effects) if (e.type === 'analyse') this.analyse(e);
     for (const e of effects) if (e.type === 'checkFlats') this.checkFlats(e.flats);
+    for (const e of effects) if (e.type === 'export') this.exportJob(e.job);
+    for (const e of effects) if (e.type === 'cancelExport') this.cancelExport(e.job);
     for (const e of effects) {
       if (e.type !== 'render') continue;
       const bw = e.look.filmType === 'bw';
@@ -235,6 +241,42 @@ class MockShell implements Transport {
           });
       }
     }
+  }
+
+  /** Exports being written: each job's timer, and the frame it's on. */
+  private exporting = new Map<number, { timer: ReturnType<typeof setTimeout>; frame: FrameId | null }>();
+
+  /**
+   * An export job, as the runner writes it (§9.5): its frames one after
+   * another, each a moment, reported as it starts and as it ends.
+   */
+  private exportJob(job: ExportJob) {
+    const step = (i: number) => {
+      const f = job.frames[i];
+      if (!f) {
+        this.exporting.delete(job.job);
+        return;
+      }
+      const frame = f.render.frame;
+      this.run({ kind: 'fact', input: { type: 'exportFrameStarted', job: job.job, frame } });
+      const timer = setTimeout(() => {
+        const outcome = this.disk.writeExport(`${job.destination}/${f.name}`, job.ifExists);
+        this.exporting.set(job.job, { timer, frame: null });
+        this.run({ kind: 'fact', input: { type: 'exportFrameEnded', job: job.job, frame, outcome } });
+        step(i + 1);
+      }, EXPORT_MS);
+      this.exporting.set(job.job, { timer, frame });
+    };
+    step(0);
+  }
+
+  /** Stop an export: the frame being written ends cancelled (the core cancelled the rest). */
+  private cancelExport(job: number) {
+    const running = this.exporting.get(job);
+    if (!running) return;
+    clearTimeout(running.timer);
+    this.exporting.delete(job);
+    if (running.frame) this.run({ kind: 'fact', input: { type: 'exportFrameEnded', job, frame: running.frame, outcome: { type: 'cancelled' } } });
   }
 
   /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */

@@ -13,6 +13,7 @@
 //! * [`names`]: default roll names (FR-LIB-06).
 //! * [`export`]: what an export includes (the export guard, FR-LAB-12),
 //!   and what stops it.
+//! * [`jobs`]: the export queue (FR-EXP-05): one job at a time, cancel.
 //! * [`template`]: file name templates (FR-EXP-04): the tokens, the name
 //!   rule, and what a template gives a frame.
 //!
@@ -26,6 +27,7 @@ pub mod controls;
 mod core;
 pub mod export;
 pub mod history;
+pub mod jobs;
 pub mod names;
 pub mod preview;
 pub mod query;

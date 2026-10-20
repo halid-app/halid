@@ -833,10 +833,11 @@ fn a_snapshot_has_everything() {
             Event::PreviewMode { .. } => "previews",
             Event::LibraryView { .. } => "view",
             Event::ScanOpened { .. } => "scan",
+            Event::Exports { .. } => "exports",
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["library", "preferences", "previews", "scan", "view"]);
+    assert_eq!(kinds, ["library", "preferences", "previews", "scan", "exports", "view"]);
 }
 
 #[test]
@@ -1672,4 +1673,89 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!(p.auto, [1, 2, 3, 4]);
+}
+
+// ---- export jobs (FR-EXP-05) -------------------------------------------------
+
+fn export_effects(out: &Output) -> Vec<fc_state::jobs::ExportJob> {
+    out.effects.iter().filter_map(|e| if let Effect::Export { job } = e { Some((**job).clone()) } else { None }).collect()
+}
+
+fn jobs_event(out: &Output) -> Vec<fc_state::jobs::JobView> {
+    out.batch.events.iter().rev().find_map(|e| if let Event::Exports { jobs } = e { Some(jobs.clone()) } else { None }).expect("an exports event")
+}
+
+#[test]
+fn an_export_is_a_snapshot_that_waits_its_turn() {
+    use fc_state::export::ExportOffer;
+    use fc_state::jobs::{FrameOutcome, JobState};
+    let mut core = analysed(4);
+    for f in [1, 2] {
+        ok(act(&mut core, f, Action::Accept));
+    }
+    ok(act(&mut core, 3, step(LabControl::D, true)));
+    let export = |core: &mut Core, offer| ok(command(core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer }));
+    let out = export(&mut core, ExportOffer::Accepted);
+    let Outcome::Ok(Reply::ExportStarted { job: a }) = out.response.outcome else { panic!() };
+    let started = export_effects(&out);
+    assert_eq!(started.len(), 1, "it runs at once");
+    let job = &started[0];
+    assert_eq!(job.job, a);
+    assert_eq!(job.frames.iter().map(|f| (f.render.index, f.name.as_str())).collect::<Vec<_>>(), [(1, "dsc_0001.tif"), (2, "dsc_0002.tif")]);
+    assert_eq!(job.destination, std::path::PathBuf::from("/scans/portra/export"));
+    assert_eq!(jobs_event(&out)[0].state, JobState::Running);
+    assert!(core.exporting());
+
+    // A second waits; a change made meanwhile doesn't alter it.
+    let out = export(&mut core, ExportOffer::All);
+    let Outcome::Ok(Reply::ExportStarted { job: b }) = out.response.outcome else { panic!() };
+    assert!(export_effects(&out).is_empty(), "it waits");
+    assert_eq!(jobs_event(&out)[1].state, JobState::Waiting { place: 1 });
+    ok(act(&mut core, 3, step(LabControl::D, true)));
+
+    // The shell reports the first job's frames; finishing it starts the second.
+    let fact = |core: &mut Core, f: Fact| ok(core.handle(Input::Fact(f)));
+    let out = fact(&mut core, Fact::ExportFrameStarted { job: a, frame: FrameId::for_index(1) });
+    assert_eq!(jobs_event(&out)[0].writing.len(), 1);
+    let written = |n: u32| FrameOutcome::Written { path: format!("/scans/portra/export/dsc_{n:04}.tif").into(), renamed: false };
+    fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(1), outcome: written(1) });
+    let out = fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(2), outcome: FrameOutcome::Failed { reason: "the disk is full".into() } });
+    let next = export_effects(&out);
+    assert_eq!(next.iter().map(|j| j.job).collect::<Vec<_>>(), [b]);
+    let f3 = next[0].frames.iter().find(|f| f.render.index == 3).unwrap();
+    assert_eq!(f3.render.edit.lab.d, 1, "taken when Export was pressed, before the second step");
+    let jobs = jobs_event(&out);
+    assert_eq!((jobs[0].state, jobs[0].written, jobs[0].failed.len()), (JobState::Running, 0, 0), "the second, now running, comes first");
+    assert_eq!((jobs[1].state, jobs[1].written, jobs[1].failed[0].reason.as_str()), (JobState::Done, 1, "the disk is full"));
+}
+
+#[test]
+fn cancelling_an_export_stops_it_and_clearing_forgets_it() {
+    use fc_state::export::ExportOffer;
+    use fc_state::jobs::JobState;
+    let mut core = analysed(3);
+    let out = ok(command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::All }));
+    let Outcome::Ok(Reply::ExportStarted { job }) = out.response.outcome else { panic!() };
+    ok(core.handle(Input::Fact(Fact::ExportFrameStarted { job, frame: FrameId::for_index(1) })));
+    let out = ok(command(&mut core, Command::CancelJob { job }));
+    assert!(out.effects.contains(&Effect::CancelExport { job }));
+    assert!(core.exporting(), "until the frame being written ends");
+    let out = ok(core.handle(Input::Fact(Fact::ExportFrameEnded { job, frame: FrameId::for_index(1), outcome: fc_state::jobs::FrameOutcome::Cancelled })));
+    assert_eq!(jobs_event(&out)[0].state, JobState::Cancelled);
+    assert!(!core.exporting());
+    let out = ok(command(&mut core, Command::ClearJobs));
+    assert!(jobs_event(&out).is_empty());
+    assert!(matches!(err(&command(&mut core, Command::CancelJob { job })), CommandError::NotFound { what: Thing::Job, .. }));
+}
+
+#[test]
+fn an_export_that_cant_start_is_refused() {
+    use fc_state::export::{ExportBlock, ExportOffer};
+    let mut core = analysed(2);
+    // Nothing accepted: there's no "accepted" offer.
+    assert_eq!(err(&command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::Accepted })), &CommandError::NothingToExport);
+    ok(command(&mut core, Command::SetPreference { control: Control::ExportTemplate, op: Op::Set { value: ControlValue::Text("{rol}".into()) } }));
+    let out = command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::All });
+    assert!(matches!(err(&out), CommandError::ExportBlocked { block: ExportBlock::Template { .. } }));
+    assert!(out.effects.is_empty() && !core.exporting());
 }

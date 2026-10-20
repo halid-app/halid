@@ -25,7 +25,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
 use crate::query::{LibraryQuery, LibraryView};
-use crate::export::{ExportPlan, ExportScope};
+use crate::export::{ExportBlock, ExportOffer, ExportPlan, ExportScope};
+use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
 use crate::template::{NamePreview, TokenSpec};
 
 #[cfg(feature = "ts")]
@@ -182,6 +183,17 @@ pub enum Command {
     /// is read first when it isn't loaded (the library's `Ctrl+E` on a
     /// roll's pick).
     PlanExport { scan: ScanId, variant: VariantId, scope: ExportScope },
+    /// Export a variant's frames as an offer of its plan says (FR-EXP-05):
+    /// the plan is made again, and the job takes everything it needs now,
+    /// so a later change never alters it. It waits its turn in the queue.
+    Export { scan: ScanId, variant: VariantId, offer: ExportOffer },
+    /// Cancel an export: a waiting one is dropped, the running one stops
+    /// after the frames being written. The frames written stay.
+    CancelJob { job: JobId },
+    /// Cancel every export, before quitting.
+    CancelAll,
+    /// Finished exports leave the queue.
+    ClearJobs,
     /// The GPU self-test's patches (FR-VIEW-05, §9.4), C-41 and B&W, as the
     /// renderer takes them.
     GpuFixtures,
@@ -354,6 +366,10 @@ pub enum Fact {
     /// its nearest existing parent when it isn't there yet. The shell
     /// checks the one [`Needs::writable`] names, and creates nothing.
     DestinationChecked { folder: PathBuf, writable: bool },
+    /// The shell started writing a frame of an export.
+    ExportFrameStarted { job: JobId, frame: FrameId },
+    /// A frame of an export ended.
+    ExportFrameEnded { job: JobId, frame: FrameId, outcome: FrameOutcome },
 }
 
 /// What a command needs from the shell before the core sees it
@@ -681,6 +697,8 @@ pub enum Reply {
     NamePreview { preview: NamePreview },
     /// What an export would do.
     ExportPlan { plan: Box<ExportPlan> },
+    /// An export is queued.
+    ExportStarted { job: JobId },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).
@@ -780,6 +798,12 @@ pub enum CommandError {
     /// lost.
     #[error("the folder has scan {scan}'s RAW files but not its saved state")]
     NoSavedState { scan: ScanId },
+    /// An export can't start, for this reason (its plan's).
+    #[error("the export can't start: {block:?}")]
+    ExportBlocked { block: ExportBlock },
+    /// The offer isn't one the plan makes: nothing to export.
+    #[error("nothing to export")]
+    NothingToExport,
 }
 
 /// A scan as "Locate…" tells it apart: its roll, its frames and when it
@@ -804,6 +828,8 @@ pub enum Thing {
     Variant,
     Frame,
     Setup,
+    /// An export job.
+    Job,
 }
 
 /// Every event an input produced, applied by the UI as one change.
@@ -866,6 +892,8 @@ pub enum Event {
     /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,
     /// -02): when a frame is copied, and when a paste chooses other groups.
     Clipboard { copied: Box<Copied> },
+    /// Every export job: running, waiting, then finished (FR-EXP-05).
+    Exports { jobs: Vec<JobView> },
 }
 
 /// A frame's settings kept to paste (FR-ROLL-01), as the paste dialog shows
@@ -1040,6 +1068,13 @@ pub enum Effect {
     /// Check these flat-field files: are they there, and how are they
     /// exposed? The shell reports [`Fact::FlatsChecked`].
     CheckFlats { flats: Vec<PathBuf> },
+    /// Write an export job's frames (§9.5), when its turn comes. The shell
+    /// reports each frame as it starts ([`Fact::ExportFrameStarted`]) and
+    /// ends ([`Fact::ExportFrameEnded`]).
+    Export { job: Box<ExportJob> },
+    /// Stop an export after the frames being written, which the shell
+    /// still reports; the rest it reports cancelled.
+    CancelExport { job: JobId },
 }
 
 /// What a scan's frames are rendered from: its files, and its lens and
