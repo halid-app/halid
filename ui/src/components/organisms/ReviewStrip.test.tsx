@@ -48,4 +48,25 @@ describe('Review tiles', () => {
     await settle();
     expect(new Set(renders)).toEqual(new Set(['f016', 'f017']));
   });
+
+  it('a frame turned to portrait shows whole, as tall as the others, in the middle of its place', async () => {
+    await useApp.getState().openScan('cs', 15);
+    await useApp.getState().control('rotate', { type: 'set', value: '90' });
+    await settle();
+    const { container } = render(<ReviewGrid />);
+    const places = [...container.querySelectorAll<HTMLElement>('[data-component="StripFrame"]')];
+    const box = (i: number) => {
+      const { left, top, width, height } = places[i].querySelector<HTMLElement>('[data-component="Frame"]')!.style;
+      return [left, top, width, height].map(parseFloat);
+    };
+    // Every frame's place on the strip is the same; a frame left as it is fills it.
+    expect(places[15].style.width).toBe(places[14].style.width);
+    expect(places[15].style.height).toBe(places[14].style.height);
+    expect(box(14)).toEqual([0, 0, 100, 100]);
+    // The turned one is its full height and four ninths of its width (2:3 in 3:2), the film either side.
+    const [left, top, width, height] = box(15);
+    expect([top, height]).toEqual([0, 100]);
+    expect(width).toBeCloseTo(44.4, 0);
+    expect(left).toBeCloseTo((100 - width) / 2);
+  });
 });
