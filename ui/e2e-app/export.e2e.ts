@@ -10,6 +10,8 @@ import path from 'node:path';
 import { dispatch, importRoll, press, text, tiffInfo, toLibrary } from './app';
 
 const files = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
+/** The files finished in it: each is written as a hidden temporary file first, then renamed. */
+const exported = (dir: string) => files(dir).filter((f) => !f.startsWith('.'));
 
 /** Ctrl E, and the dialog once the engine has planned it. */
 async function openExport() {
@@ -27,7 +29,10 @@ async function finished() {
   return said;
 }
 
-describe('export, end to end', () => {
+describe('export, end to end', function () {
+  // An import and its analysis: past mocha's two minutes on a runner that draws in software.
+  this.timeout(10 * 60_000);
+
   let out = '';
   let roll = '';
 
@@ -96,9 +101,9 @@ describe('export, end to end', () => {
   it('a cancel partway keeps the frames written, whole, and leaves no temporary file', async () => {
     const before = files(out);
     await openExport();
-    // Export all, and cancel it from the queue once its first file is there.
+    // Export all, and cancel it from the queue once its first file is finished.
     await press('KeyA');
-    await browser.waitUntil(() => files(out).length > before.length, {
+    await browser.waitUntil(() => exported(out).length > before.length, {
       interval: 5,
       timeoutMsg: 'nothing was written',
     });

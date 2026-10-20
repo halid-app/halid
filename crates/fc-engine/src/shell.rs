@@ -18,7 +18,7 @@ use crate::autosave::Autosave;
 use crate::export::Exports;
 use crate::files::{self, Dirs};
 use crate::folder;
-use crate::previews::Previews;
+use crate::previews::{Previews, SampleError};
 
 pub type OnBatch = Box<dyn FnMut(Batch) + Send>;
 
@@ -95,7 +95,8 @@ impl Shell {
                 };
                 match self.previews.sample_neutral(&job, region) {
                     Ok(n) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })),
-                    Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
+                    Err(SampleError::NotAnalysed) => self.refuse(CommandError::NotAnalysed { scan: job.scan }),
+                    Err(SampleError::Unreadable(error)) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }
             Command::SampleBase { frame, region, apply } => {
