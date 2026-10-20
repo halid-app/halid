@@ -50,7 +50,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
 
   // Ctrl E, then ↵ exports.
   await page.keyboard.press('Control+KeyE');
-  await expect(page.getByText('All 35 frames are accepted.')).toBeVisible();
+  await expect(page.getByText("The 35 frames that aren't skipped are all accepted.")).toBeVisible();
   await expect(page.locator('#dlg-export')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-component="Toast"]')).toHaveText(

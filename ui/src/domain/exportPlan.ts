@@ -37,7 +37,6 @@ export function offerLabel(offer: Offer, plan: ExportPlan): string {
 
 export const NOTES = {
   noneAccepted: 'No frames accepted yet.',
-  everySkipped: 'Every frame is skipped — nothing to export.',
 } as const satisfies Record<ExportNote, string>;
 
 /** Why an export can't start (v7's ExportBlocked). */

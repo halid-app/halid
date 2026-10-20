@@ -1590,7 +1590,7 @@ fn the_plan_offers_what_the_guard_allows_and_names_the_files() {
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!((p.accepted.clone(), p.corrected.clone(), p.auto.clone(), p.skipped.clone()), (vec![1, 2, 4], vec![5], vec![6], vec![3]));
     let offers: Vec<(ExportOffer, u32)> = p.offers.iter().map(|o| (o.offer.clone(), o.count)).collect();
-    assert_eq!(offers, [(ExportOffer::Accepted, 3), (ExportOffer::All, 5)]);
+    assert_eq!(offers, [(ExportOffer::Accepted, 3), (ExportOffer::All, 6)], "all: the skipped frame too");
     assert_eq!(p.note, None);
     assert_eq!(p.names, ["dsc_0001.tif", "dsc_0002.tif", "dsc_0004.tif"], "the main offer's files");
     // The file name field's preview: the first of them, with its tokens.
@@ -1643,7 +1643,7 @@ fn the_plan_says_what_stops_an_export() {
 }
 
 #[test]
-fn every_frame_skipped_offers_nothing_and_none_accepted_offers_all() {
+fn none_accepted_offers_all_skipped_frames_included() {
     use fc_state::export::{ExportNote, ExportOffer, ExportScope};
     let mut core = analysed(2);
     let p = plan(&mut core, ExportScope::Roll);
@@ -1651,8 +1651,10 @@ fn every_frame_skipped_offers_nothing_and_none_accepted_offers_all() {
     ok(act(&mut core, 1, Action::ToggleSkip));
     ok(act(&mut core, 2, Action::ToggleSkip));
     let p = plan(&mut core, ExportScope::Roll);
-    assert_eq!((p.offers.len(), p.note, p.names.len()), (0, Some(ExportNote::EverySkipped), 0));
-    assert_eq!(p.preview.unwrap().name.as_deref(), Some("dsc_0001.tif"), "the first frame shows the name");
+    // Every frame skipped: "all" still exports them (#137).
+    assert_eq!((p.offers[0].offer.clone(), p.offers[0].count, p.note), (ExportOffer::All, 2, Some(ExportNote::NoneAccepted)));
+    assert_eq!(p.names, ["dsc_0001.tif", "dsc_0002.tif"]);
+    assert_eq!(p.preview.unwrap().name.as_deref(), Some("dsc_0001.tif"));
 }
 
 /// The library's `Ctrl+E` plans a roll's pick that isn't open: its scan is

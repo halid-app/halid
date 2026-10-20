@@ -692,7 +692,7 @@ describe('Export dialog', () => {
     expect(s().toastMsg).toBe('Exporting 14 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe('Queued — waits its turn · 35 frames · Ctrl J shows the queue');
+    expect(s().toastMsg).toBe('Queued — waits its turn · 36 frames · Ctrl J shows the queue');
   });
 
   it('queues the export, which the mock writes frame by frame', async () => {
@@ -700,7 +700,7 @@ describe('Export dialog', () => {
     await openCineStill();
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe('Exporting 35 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
+    expect(s().toastMsg).toBe('Exporting 36 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
     expect(d().exports.map((j) => j.state.type)).toEqual(['running']);
     // A second export waits its turn.
     await press('Ctrl+KeyE');
@@ -710,7 +710,7 @@ describe('Export dialog', () => {
     const [second, first] = d().exports;
     expect([first.state.type, second.state.type]).toEqual(['done', 'done']);
     // The sample folder already had frames 1 and 2: kept both; frame 22: the disk is full.
-    expect([first.total, first.written, first.keptBoth]).toEqual([35, 34, 2]);
+    expect([first.total, first.written, first.keptBoth]).toEqual([36, 35, 2]);
     expect(first.failed).toEqual([{ number: 22, name: 'dsc_0022.tif', reason: 'the disk is full' }]);
     vi.useRealTimers();
   });

@@ -62,8 +62,8 @@ describe('export, end to end', () => {
   it('exports the accepted frames, named by the template, as 16-bit TIFFs with their profile', async () => {
     const dialog = await openExport();
     expect(dialog).toContain('Export 3 accepted');
-    expect(dialog).toContain('Export all 35');
-    expect(dialog).toContain('Skipped, never exported: 4');
+    expect(dialog).toContain('Export all 36');
+    expect(dialog).toContain('Skipped: 4 · only “Export all” includes them');
     expect(dialog).toContain('dsc_0001.tif, dsc_0002.tif, …');
     await press('Enter');
     expect(await finished()).toContain('3 frames exported');
@@ -96,14 +96,19 @@ describe('export, end to end', () => {
   it('a cancel partway keeps the frames written, whole, and leaves no temporary file', async () => {
     const before = files(out);
     await openExport();
-    // Export all, then cancel it at once from the queue.
-    await press('KeyA', 'Ctrl+KeyJ', 'Backspace');
+    // Export all, and cancel it from the queue once its first file is there.
+    await press('KeyA');
+    await browser.waitUntil(() => files(out).length > before.length, {
+      interval: 5,
+      timeoutMsg: 'nothing was written',
+    });
+    await press('Ctrl+KeyJ', 'Backspace');
     const job = browser.$('[data-component="ExportJob"]');
     await expect(job).toHaveText(expect.stringContaining('CANCELLED'));
-    const note = /Cancelled at (\d+)\/35 · the (\d+) frames? already written stay/.exec(await job.getText());
+    const note = /Cancelled at (\d+)\/36 · the (\d+) frames? already written stay/.exec(await job.getText());
     expect(note).not.toBeNull();
     const written = Number(note![2]);
-    expect(written).toBeLessThan(35);
+    expect(written).toBeLessThan(36);
     // Nothing runs on: the folder holds what was written, and nothing else.
     await browser.pause(1_000);
     const now = files(out);
@@ -123,7 +128,7 @@ describe('export, end to end', () => {
     await press('Ctrl+KeyQ');
     const quit = browser.$('[data-component="QuitWhileExporting"]');
     await expect(quit).toHaveText(expect.stringContaining('Quit while exporting?'));
-    await expect(quit).toHaveText(expect.stringMatching(/stops at \d+ of 35/));
+    await expect(quit).toHaveText(expect.stringMatching(/stops at \d+ of 36/));
     await press('Escape');
     await expect(quit).not.toBeExisting();
     await dispatch({ type: 'cancelAll' });
