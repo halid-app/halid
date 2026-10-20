@@ -120,6 +120,8 @@ pub struct JobView {
     pub job: JobId,
     pub title: JobTitle,
     pub state: JobState,
+    /// Whether its turn came: a job cancelled while it waited never started.
+    pub started: bool,
     pub total: u32,
     /// Frames finished, whatever their outcome.
     pub finished: u32,
@@ -157,6 +159,7 @@ struct Job {
     frames: Vec<JobFrame>,
     /// Its effect, until its turn comes.
     pending: Option<ExportJob>,
+    started: bool,
     cancelled: bool,
 }
 
@@ -195,7 +198,10 @@ impl Queue {
     /// The running job's effect, when it hasn't been handed out yet.
     fn start_next(&mut self) -> Option<ExportJob> {
         let id = self.running()?;
-        self.job_mut(id)?.pending.take()
+        let job = self.job_mut(id)?;
+        let effect = job.pending.take()?;
+        job.started = true;
+        Some(effect)
     }
 
     /// Queue a job of `frames` (each its number and name, in order), with
@@ -205,7 +211,7 @@ impl Queue {
         let id = self.next_id;
         effect.job = id;
         let frames = frames.into_iter().map(|(id, number, name)| JobFrame { id, number, name, status: Status::Queued }).collect();
-        self.jobs.push(Job { id, title, frames, pending: Some(effect), cancelled: false });
+        self.jobs.push(Job { id, title, frames, pending: Some(effect), started: false, cancelled: false });
         (id, Next { cancel: Vec::new(), start: self.start_next() })
     }
 
@@ -294,6 +300,7 @@ impl Queue {
                     job: j.id,
                     title: j.title.clone(),
                     state,
+                    started: j.started,
                     total: j.frames.len() as u32,
                     finished: count(|_| true),
                     writing: j.frames.iter().filter(|f| f.status == Status::Writing).map(|f| Writing { number: f.number, name: f.name.clone() }).collect(),
@@ -416,7 +423,8 @@ mod tests {
         let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Cancelled).unwrap();
         assert_eq!(next.start.map(|e| e.job), Some(b));
         let v = view(&q, a);
-        assert_eq!((v.state, v.written, v.cancelled), (JobState::Cancelled, 1, 2));
+        assert_eq!((v.state, v.written, v.cancelled, v.started), (JobState::Cancelled, 1, 2, true));
+        assert!(!view(&q, c).started, "cancelled while it waited");
         // Finished ones last, the newest first.
         assert_eq!(q.views().iter().map(|v| v.job).collect::<Vec<_>>(), [b, c, a]);
         q.clear();
