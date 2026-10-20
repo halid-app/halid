@@ -1,6 +1,7 @@
 // A strip of the open scan in Review. Every tile, edge label and caption
 // subscribes to its own frame and is memoised, so a keypress re-renders only
-// the frame it changed (SPEC §9.1, NFR-PERF-01).
+// the frame it changed (SPEC §9.1, NFR-PERF-01). Each frame has a place of
+// its format's shape on the strip, and shows whole in it.
 import { memo, useMemo } from 'react';
 import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
@@ -8,8 +9,7 @@ import { shown } from '../../backend/latency';
 import { correctionsText } from '../../domain/steps';
 import { useData } from '../../store/data';
 import { useFrame } from '../../store/hooks';
-import { Frame } from '../atoms';
-import { EdgeLabel } from '../molecules';
+import { EdgeLabel, StripFrame } from '../molecules';
 import { FilmStrip } from './FilmStrip';
 import { FrameRail } from './FrameRail';
 
@@ -34,6 +34,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big,
   const rev = frame?.rev ?? 0;
   // Not rendered yet: the embedded preview stands in (FR-IMP-03).
   const rendered = !!frame?.stats;
+  const output = frame?.layout?.outputSize;
   const picture = useMemo(() => {
     if (!scan || !variant) return { src: '' };
     const ref = { scan, variant, frame: id, index: n };
@@ -41,8 +42,9 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big,
     return rendered ? p : { ...p, placeholder: backend().previews.embedded(ref).src };
   }, [scan, variant, id, n, rev, big, before, rendered]);
   return (
-    <Frame
+    <StripFrame
       picture={picture}
+      output={output && { w: output[0], h: output[1] }}
       dim={frame?.edit.state === 'skipped'}
       width={width}
       height={height}

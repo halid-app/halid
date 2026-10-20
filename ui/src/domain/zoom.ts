@@ -4,16 +4,12 @@
 // resolution pixel for pixel; a scale counts CSS pixels per output pixel,
 // as the light table lays the frame out (`dpr` screen pixels per CSS pixel).
 import type { Crop } from '../backend/contract.gen';
+import type { Size } from './shape';
 
 /** The zoom steps, 25% to 400%. */
 export const ZOOMS = [0.25, 0.5, 1, 2, 4] as const;
 
 export type Zoom = 'fit' | number;
-
-export interface Size {
-  w: number;
-  h: number;
-}
 
 /** Room round the photo when it fits: 24px each side, 14px above and below. */
 const FIT_PAD: Size = { w: 48, h: 28 };
@@ -33,20 +29,6 @@ export function stepZoom(zoom: Zoom, fit: number, inwards: boolean): Zoom {
   if (inwards) return ZOOMS.find((z) => z > now * 1.01) ?? ZOOMS[ZOOMS.length - 1];
   const next = [...ZOOMS].reverse().find((z) => z < now * 0.99);
   return next === undefined || next <= fit ? 'fit' : next;
-}
-
-/**
- * The output as the picture on show (`drawn`, its pixels) has it. A new
- * shape (a quarter turn) waits for its picture:
- * until then the frame keeps the shape of the one on show, at the same long
- * edge, so it's never stretched into the new one.
- */
-export function shownOutput(latest: Size, drawn: readonly [number, number] | null): Size {
-  if (!drawn || drawn[0] <= 0 || drawn[1] <= 0) return latest;
-  const shape = drawn[0] / drawn[1];
-  if (Math.abs(shape / (latest.w / latest.h) - 1) < 0.02) return latest;
-  const long = Math.max(latest.w, latest.h);
-  return shape >= 1 ? { w: long, h: long / shape } : { w: long * shape, h: long };
 }
 
 /** The largest zoom. */
