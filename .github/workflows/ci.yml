@@ -58,12 +58,12 @@ jobs:
   # The oldest Rust the workspace says it builds with (Cargo.toml's
   # rust-version): checked, not tested.
   msrv:
-    name: Rust 1.89 (check)
+    name: Rust 1.90 (check)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.89
+      - uses: dtolnay/rust-toolchain@1.90
       - uses: Swatinem/rust-cache@v2
       - uses: ./.github/actions/webkitgtk
       - run: cargo check --workspace --all-targets --locked

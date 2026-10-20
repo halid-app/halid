@@ -21,7 +21,7 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 
 ## Building
 
-Requires Rust 1.89 or newer and a C compiler. `lcms2` links a system
+Requires Rust 1.90 or newer and a C compiler. `lcms2` links a system
 Little CMS through `pkg-config` when available, and otherwise builds its
 vendored copy.
 
