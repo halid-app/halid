@@ -478,7 +478,7 @@ impl Core {
             setups: self.last_setups.clone(),
             flats: self.flat_checks(),
         });
-        tx.events.push(Event::Preferences { preferences: self.prefs, controls: controls::preference_values(&self.prefs) });
+        tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::preference_values(&self.prefs) });
         tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
         self.last_view = None;
         tx.view = true;
@@ -557,9 +557,9 @@ impl Core {
         let renders = preferences.lab != self.prefs.lab;
         let reads = preferences.steps != self.prefs.steps;
         let previews = preferences.preview != self.prefs.preview;
-        self.prefs = preferences;
         tx.dirty.insert(DocRef::Preferences);
-        tx.events.push(Event::Preferences { preferences, controls: controls::preference_values(&preferences) });
+        tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::preference_values(&preferences) });
+        self.prefs = preferences;
         if previews {
             tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
         }
@@ -1580,7 +1580,7 @@ impl Core {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
-            DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: self.prefs } },
+            DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: self.prefs.clone() } },
             DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: Box::new(self.docs.get(scan)?.file.clone()) },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,
