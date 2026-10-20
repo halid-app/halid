@@ -64,6 +64,10 @@ export function variantOf(scans: readonly ScanInfo[], ref: Pick | null | undefin
   return { scan, variant };
 }
 
+/** Whether two picks name the same variant of the same scan. */
+export const sameVariant = (a: Pick | null | undefined, b: Pick | null | undefined) =>
+  !!a && !!b && a.scan === b.scan && a.variant === b.variant;
+
 export interface FrameSummary {
   id: FrameId;
   /** Frame number, from 1. */

@@ -2,7 +2,8 @@
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { sleeveColumns } from '../domain/libraryLayout';
 import type { LibView } from '../domain/types';
-import { libList, useApp } from '../store/app';
+import { useApp } from '../store/app';
+import { libList } from '../store/library';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 

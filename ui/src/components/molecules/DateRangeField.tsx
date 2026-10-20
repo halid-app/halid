@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { parseDay } from '../../domain/dates';
 import { useDraft } from '../../hooks/useDraft';
-import { useApp, type DateField, type DateTarget } from '../../store/app';
+import { useApp } from '../../store/app';
+import type { DateField, DateTarget } from '../../store/pickers';
 import { IDS } from '../../store/dom';
 import { DatePicker } from './DatePicker';
 

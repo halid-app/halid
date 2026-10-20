@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { libList } from '../store/app';
+import { libList } from '../store/library';
 import { useData } from '../store/data';
 import { shotText } from './dates';
 import { fmt } from './formats';

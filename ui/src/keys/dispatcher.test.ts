@@ -7,7 +7,8 @@ import { backend, CommandFailure } from '../backend';
 import { EXPORT_MS, READ_MS } from '../backend/mock';
 import { runCommand } from '../commands';
 import { visiblePalette } from '../commands/palette';
-import { curRoll, importProgress, suggestedFlat, useApp } from '../store/app';
+import { curRoll, useApp } from '../store/app';
+import { importProgress, suggestedFlat } from '../store/import';
 import { useData } from '../store/data';
 import { onBlur, onKeyDown, onKeyUp } from './dispatcher';
 
