@@ -13,8 +13,8 @@ use super::variant::Variant;
 
 /// Schema version of a scan folder's files, `scan.json` and
 /// `variants/<id>.json`. Version 1 was M0's single `roll.json`; version 2
-/// was M1's.
-pub const SCHEMA_VERSION: u32 = 3;
+/// was M1's, and version 3 M2's, which kept a frame's straighten as shown.
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// Schema version of `library.json`.
 pub const LIBRARY_SCHEMA_VERSION: u32 = 1;

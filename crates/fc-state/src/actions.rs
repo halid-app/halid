@@ -88,7 +88,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
                 .collect()
         }
         Action::Control { control, op, .. } => {
-            let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels };
+            let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels, mirrored: ctx.optics.mirrored };
             one(controls::apply_frame(control, &op, frame, &rules)?)
         }
         Action::ResetCorrections => one(controls::reset_corrections(frame)),
@@ -131,7 +131,7 @@ mod tests {
 
     use super::*;
 
-    const CTX: Context = Context { film: FilmType::C41, steps: STEPS, frames_per_strip: 3, rendered_levels: None, capture: Some([6000, 4000]), optics: ScanOptics { k1: 0.0, aspect: Some(1.5) } };
+    const CTX: Context = Context { film: FilmType::C41, steps: STEPS, frames_per_strip: 3, rendered_levels: None, capture: Some([6000, 4000]), optics: ScanOptics { k1: 0.0, aspect: Some(1.5), mirrored: false } };
     const STEPS: StepConvention = StepConvention { coarse_multiplier: 4, invert_density: false, invert_color: false };
 
     fn frame(state: FrameState, d: i32) -> FrameEdit {

@@ -59,7 +59,7 @@ fn with(film: FilmType, geometry: &Geometry, optics: ScanOptics) -> PrepareParam
 fn warped() -> (Geometry, ScanOptics) {
     let points = [[120.0, 90.0], [2470.0, 140.0], [2440.0, 1660.0], [95.0, 1610.0]];
     let geometry = Geometry { corners: Some(Corners { points, origin: CornerOrigin::Detected }), straighten: 0.8, ..Default::default() };
-    (geometry, ScanOptics { k1: 0.01, aspect: Some(1.5) })
+    (geometry, ScanOptics { k1: 0.01, aspect: Some(1.5), mirrored: false })
 }
 
 fn keypress(c: &mut Criterion) {

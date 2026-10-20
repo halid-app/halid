@@ -2,7 +2,7 @@
 //!
 //! Unlike v1→v2, each file migrates on its own, as raw JSON, through
 //! [`crate::scan_store::SCAN_MIGRATIONS`] and
-//! [`crate::scan_store::VARIANT_MIGRATIONS`].
+//! [`crate::scan_store::parse_variant`].
 //!
 //! * `scan.json` only gains fields with defaults: the scan's copy of its
 //!   setup is filled in by the core when it loads the scan, from the
@@ -101,7 +101,7 @@ fn migrate_geometry(g: &mut Map<String, Value>) {
     }
 }
 
-fn set_version(file: &mut Value, version: u64) -> Result<(), String> {
+pub(crate) fn set_version(file: &mut Value, version: u64) -> Result<(), String> {
     let Some(obj) = file.as_object_mut() else { return Err("not a JSON object".into()) };
     obj.insert("schemaVersion".into(), version.into());
     Ok(())
@@ -115,7 +115,7 @@ mod tests {
     use fc_core::print::PrintCurve;
     use fc_core::LabCorrection;
 
-    use crate::scan_store::{SCAN_MIGRATIONS, VARIANT_MIGRATIONS};
+    use crate::scan_store::{parse_variant, SCAN_MIGRATIONS};
     use crate::versioned;
 
     /// A variant file as M1 wrote it.
@@ -151,16 +151,17 @@ mod tests {
 
     #[test]
     fn an_m1_variant_keeps_its_steps_states_levels_and_geometry() {
-        let file: VariantFile = versioned::parse(V2_VARIANT.as_bytes(), "v.json".as_ref(), VARIANT_MIGRATIONS, SCHEMA_VERSION).unwrap();
-        assert_eq!(file.schema_version, 3);
+        let file: VariantFile = parse_variant(V2_VARIANT.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
+        assert_eq!(file.schema_version, SCHEMA_VERSION);
         let v = &file.variant;
         assert_eq!((v.strip.active_frame, v.levels.roll.unwrap().hi[1]), (14, 1.38));
         let f12 = v.frame(&FrameId::for_index(12)).unwrap();
         // D+2 M−1 Y+1 in M1's steps, through the roll's levels (below).
         assert_eq!((f12.state, f12.lab), (FrameState::Accepted, LabCorrection { d: 5, c: 1, m: -4, y: 1, ..Default::default() }));
         let g = &f12.geometry;
-        // Flipped, then turned once, in M1: turned three times, then flipped, now.
-        assert_eq!((g.rotate90, g.flip, g.straighten), (3, true, -0.4));
+        // Flipped, then turned once, in M1: turned three times, then flipped,
+        // now; and −0.4° as shown is 0.4° before the flip (v4).
+        assert_eq!((g.rotate90, g.flip, g.straighten), (3, true, 0.4));
         let corners = g.corners.unwrap();
         assert_eq!((corners.origin, corners.points[2]), (CornerOrigin::Placed, [5886.0, 3930.0]));
         assert_eq!(g.crop, None);
@@ -184,7 +185,7 @@ mod tests {
 
     #[test]
     fn m1_steps_become_v3_steps_that_look_the_same_to_half_a_step() {
-        let file: VariantFile = versioned::parse(V2_VARIANT.as_bytes(), "v.json".as_ref(), VARIANT_MIGRATIONS, SCHEMA_VERSION).unwrap();
+        let file: VariantFile = parse_variant(V2_VARIANT.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
         let v = &file.variant;
         // f012 rendered with the roll's levels; f013 with its own, locked.
         let roll = [1.21 - 0.02, 1.38 - 0.03, 1.52 - 0.05];
@@ -211,7 +212,7 @@ mod tests {
             "f002": { "state": "corrected", "lab": { "d": -6, "c": 0, "m": 0, "y": 0, "k": 0 }, "levels": null }
           }
         }"#;
-        let file: VariantFile = versioned::parse(v2.as_bytes(), "v.json".as_ref(), VARIANT_MIGRATIONS, SCHEMA_VERSION).unwrap();
+        let file: VariantFile = parse_variant(v2.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
         let d = |i| file.variant.frame(&FrameId::for_index(i)).unwrap().lab.d;
         assert_eq!((d(1), d(2)), (-17, -8));
         // No levels saved: nothing to convert through.
@@ -224,7 +225,7 @@ mod tests {
     #[test]
     fn an_m1_scan_file_reads_with_no_setup_copy() {
         let file: ScanFile = versioned::parse(V2_SCAN.as_bytes(), "scan.json".as_ref(), SCAN_MIGRATIONS, SCHEMA_VERSION).unwrap();
-        assert_eq!((file.schema_version, file.scan.scan_setup_id.as_deref(), file.scan.setup.as_ref()), (3, Some("macro100"), None));
+        assert_eq!((file.schema_version, file.scan.scan_setup_id.as_deref(), file.scan.setup.as_ref()), (SCHEMA_VERSION, Some("macro100"), None));
     }
 
     #[test]

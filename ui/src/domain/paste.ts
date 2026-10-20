@@ -20,8 +20,9 @@ export const PASTE_GROUPS = [
     group: 'geometry',
     label: 'Straighten, rotate, flip',
     short: 'straighten, rotate, flip',
+    // As the copied frame's controls read them: straighten and rotate as shown.
     value: (c: Copied) =>
-      `${degrees(c.edit.geometry.straighten)} · ${c.edit.geometry.rotate90 * 90}° · flip ${c.edit.geometry.flip ? 'on' : 'off'}`,
+      `${degrees(Number(c.controls.straighten ?? 0))} · ${c.controls.rotate ?? 0}° · flip ${c.edit.geometry.flip ? 'on' : 'off'}`,
   },
 ] as const satisfies readonly {
   group: PasteGroup;

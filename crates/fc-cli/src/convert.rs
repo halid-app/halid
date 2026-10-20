@@ -142,6 +142,9 @@ pub struct ConvertOptions {
     pub perspective: Option<Perspective>,
     /// The lens's k1 (FR-LENS-05); `None`: the scan's setup's.
     pub k1: Option<f32>,
+    /// The captures are mirror images of the film, whatever the scan's
+    /// setup says (FR-GEO-03).
+    pub mirrored: bool,
     /// Print-curve override for tuning experiments; `None` = the look's.
     pub print: Option<fc_core::PrintCurve>,
     /// What to do with a file that's there (FR-EXP-04): never overwritten
@@ -182,6 +185,7 @@ impl ConvertOptions {
             straighten: Vec::new(),
             perspective: None,
             k1: None,
+            mirrored: false,
             print: None,
             if_exists: IfExists::KeepBoth,
             template: fc_core::model::DEFAULT_TEMPLATE.into(),
@@ -243,6 +247,13 @@ struct State {
 /// Load the folder's state, migrating an M0 folder (§9.6), or start a fresh
 /// one; reconcile it with the files on disk; choose the variant; and apply
 /// the command-line overrides to it.
+/// Stage 3's optics: the scan's, with --k1 and --mirrored instead of its
+/// setup's.
+fn scan_optics(opts: &ConvertOptions, file: &ScanFile) -> ScanOptics {
+    let own = file.scan.optics(file.roll.format);
+    ScanOptics { k1: opts.k1.unwrap_or(own.k1), mirrored: own.mirrored || opts.mirrored, ..own }
+}
+
 fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String>, log: &(dyn Fn(&str) + Sync)) -> Result<State> {
     let names: Vec<String> = files.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
     let store = ScanStore::new(&opts.scan_dir, opts.data_dir.as_deref());
@@ -316,13 +327,15 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
         let i = scan.scan.find_frame(key).with_context(|| format!("{flag}: no frame '{key}' in this roll"))?;
         Ok(scan.scan.frames[i].id.clone())
     };
+    // Clockwise as the output shows it, flipped or not.
+    let mirrored = scan_optics(opts, &scan).mirrored;
     for (key, turns) in &opts.rotate {
         let id = frame_id(key, "--rotate")?;
-        edit_mut(&mut variant, &id).geometry.rotate90 = *turns;
+        edit_mut(&mut variant, &id).geometry.set_shown_turns(*turns, mirrored);
     }
     for (key, degrees) in &opts.straighten {
         let id = frame_id(key, "--straighten")?;
-        edit_mut(&mut variant, &id).geometry.straighten = *degrees;
+        edit_mut(&mut variant, &id).geometry.set_shown_straighten(*degrees, mirrored);
     }
     for f in variant.frames.values_mut() {
         if let Some(p) = opts.perspective {
@@ -421,9 +434,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     }
     let State { store, scan: scan_file, mut variant, others } = load_state(opts, &files, &mut warnings, log)?;
     let scan = &scan_file.scan;
-    // Stage 3's lens and format: the scan's setup's k1 unless --k1, and the
-    // roll's format.
-    let optics = ScanOptics { k1: opts.k1.unwrap_or_else(|| scan.setup.as_ref().map_or(0.0, |s| s.k1)), aspect: scan_file.roll.format.aspect() };
+    let optics = scan_optics(opts, &scan_file);
     let film = variant.meta.film_type;
     log(&format!(
         "roll '{}', variant '{}': {} frames, film {:?}, levels {:?}",

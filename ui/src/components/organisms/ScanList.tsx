@@ -42,7 +42,9 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[12.5px] text-fg-soft">{sc.setup.name}</span>
                   <span className="text-[11.5px] text-fg-muted">
-                    {[sc.setup.lens, magnificationText(sc.setup.magnification)].filter(Boolean).join(' · ')}
+                    {[sc.setup.lens, magnificationText(sc.setup.magnification), sc.setup.mirrored && 'mirrored']
+                      .filter(Boolean)
+                      .join(' · ')}
                     {sc.removed && ' · its own copy · removed from the library'}
                   </span>
                 </span>

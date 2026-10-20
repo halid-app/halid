@@ -17,6 +17,10 @@ pub struct ScanSetup {
     /// The lens's radial distortion (FR-LENS-05). 0 is none.
     #[serde(default)]
     pub k1: f32,
+    /// Its captures are mirror images of the film: film loaded emulsion side
+    /// to the camera. Every frame is flipped back (FR-GEO-03).
+    #[serde(default)]
+    pub mirrored: bool,
 }
 
 impl ScanSetup {
@@ -28,7 +32,7 @@ impl ScanSetup {
             s => s,
         };
         let id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|id| !existing.iter().any(|s| &s.id == id)).expect("unbounded");
-        Self { id, name, flat_field, lens: None, magnification: None, k1: 0.0 }
+        Self { id, name, flat_field, lens: None, magnification: None, k1: 0.0, mirrored: false }
     }
 }
 
