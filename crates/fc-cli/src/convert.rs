@@ -558,7 +558,6 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
 
     // Export.
     std::fs::create_dir_all(&opts.out_dir).with_context(|| format!("creating {}", opts.out_dir.display()))?;
-    let icc = fc_io::icc::icc_bytes(opts.space)?;
     let overwrite = if opts.overwrite { Overwrite::Replace } else { Overwrite::Refuse };
     let mut reports = Vec::with_capacity(files.len());
     let names: Vec<String> = scan.frames.iter().map(|f| f.file.clone()).collect();
@@ -605,12 +604,15 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         let lut = settings.lut();
         let xf = settings.output_transform(&d.info.cam_to_rec2020(), opts.space);
         let (w, h) = prepared.density.dims();
+        // A B&W frame is written as greyscale (FR-EXP-01), with a grey profile.
+        let layout = fc_io::Layout { width: w as u32, height: h as u32, channels: prepared.density.layout() };
+        let icc = fc_io::icc::icc_bytes(opts.space, layout.channels)?;
         let stem = &stems[i];
         let out = match opts.format {
             OutputFormat::Tiff => {
                 let out = opts.out_dir.join(format!("{stem}.tif"));
                 // Stages 6–10 run strip by strip inside the encoder.
-                fc_io::image_io::write_tiff16_with(&out, w as u32, h as u32, Some(&icc), opts.compression, overwrite, |row0, strip| {
+                fc_io::image_io::write_tiff16_with(&out, layout, Some(&icc), opts.compression, overwrite, |row0, strip| {
                     render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
                 })
                 .with_context(|| format!("writing {}", out.display()))?;
@@ -618,10 +620,9 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
             }
             OutputFormat::Jpeg => {
                 let out = opts.out_dir.join(format!("{stem}.jpg"));
-                let rgb = render::render_u8(&prepared.density, &lut, &xf, frame.index);
+                let samples = render::render_u8(&prepared.density, &lut, &xf, frame.index);
                 drop(prepared);
-                fc_io::write_jpeg(&out, w as u32, h as u32, &rgb, opts.jpeg_quality, Some(&icc), overwrite)
-                    .with_context(|| format!("writing {}", out.display()))?;
+                fc_io::write_jpeg(&out, layout, &samples, opts.jpeg_quality, Some(&icc), overwrite).with_context(|| format!("writing {}", out.display()))?;
                 out
             }
         };

@@ -6,13 +6,12 @@
 //! ```
 //!
 //! Every step of stage 9 is linear, so stages 9–10 fold into one 3×3 matrix
-//! followed by clipping and the export OETF. B&W skips stage 9, and the
-//! result is written as equal R, G and B (white-preserving export matrices
-//! map grey to grey).
+//! followed by clipping and the export OETF. B&W skips stage 9.
 //!
-//! SPEC: §8 allows B&W output "as grayscale or RGB". M0 always writes RGB
-//! with the same colour profiles; single-channel grey output with a grey
-//! ICC profile is left for the export milestone (M3).
+//! Renders for files ([`render_u16`], [`render_rows_u16`], [`render_u8`])
+//! write the frame's own channels: one for B&W, which is exported as
+//! greyscale (FR-EXP-01), three for colour. Renders for the screen
+//! ([`render_encoded`]) are always RGB, a B&W frame as equal R, G and B.
 
 use rayon::prelude::*;
 
@@ -126,48 +125,43 @@ pub fn render_encoded(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -
     RgbImage::from_vec(w, h, data)
 }
 
-/// Stages 6–10 straight to interleaved 16-bit RGB (no f32 intermediate
-/// image, which keeps full-resolution export memory down).
+/// Stages 6–10 straight to interleaved 16-bit samples, the frame's own
+/// channels ([`DensityImage::layout`]), with no f32 intermediate image,
+/// which keeps full-resolution export memory down.
 pub fn render_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> Vec<u16> {
     let (w, h) = density.dims();
-    let mut out = vec![0u16; w * h * 3];
-    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
-        for x in 0..w {
-            let p = pixel(density, lut, xf, y * w + x);
-            for c in 0..3 {
-                row[x * 3 + c] = quantize_u16(p[c]);
-            }
-        }
-    });
+    let mut out = vec![0u16; w * h * density.channels()];
+    out.par_chunks_mut(w * density.channels()).enumerate().for_each(|(y, row)| render_rows_u16(density, lut, xf, y, row));
     out
 }
 
-/// Stages 6–10 for rows `row0..` into `out` (interleaved 16-bit RGB, a whole
-/// number of rows). Lets an encoder render strip by strip without a
-/// full-frame output buffer.
+/// Stages 6–10 for rows `row0..` into `out`: interleaved 16-bit samples of
+/// the frame's own channels, a whole number of rows. Lets an encoder render
+/// strip by strip without a full-frame output buffer.
 pub fn render_rows_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform, row0: usize, out: &mut [u16]) {
     let (w, _) = density.dims();
-    for (dy, row) in out.chunks_exact_mut(w * 3).enumerate() {
+    let n = density.channels();
+    for (dy, row) in out.chunks_exact_mut(w * n).enumerate() {
         let base = (row0 + dy) * w;
-        for x in 0..w {
+        for (x, px) in row.chunks_exact_mut(n).enumerate() {
             let p = pixel(density, lut, xf, base + x);
-            for c in 0..3 {
-                row[x * 3 + c] = quantize_u16(p[c]);
-            }
+            px.iter_mut().zip(p).for_each(|(o, v)| *o = quantize_u16(v));
         }
     }
 }
 
-/// Stages 6–10 to interleaved 8-bit RGB with TPDF dither (NFR-QUAL-01).
-/// The dither is a deterministic function of position and `seed`.
+/// Stages 6–10 to interleaved 8-bit samples of the frame's own channels,
+/// with TPDF dither (NFR-QUAL-01). The dither is a deterministic function
+/// of position and `seed`.
 pub fn render_u8(density: &DensityImage, lut: &Lut, xf: &OutputTransform, seed: u32) -> Vec<u8> {
     let (w, h) = density.dims();
-    let mut out = vec![0u8; w * h * 3];
-    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
-        for x in 0..w {
+    let n = density.channels();
+    let mut out = vec![0u8; w * h * n];
+    out.par_chunks_mut(w * n).enumerate().for_each(|(y, row)| {
+        for (x, px) in row.chunks_exact_mut(n).enumerate() {
             let p = pixel(density, lut, xf, y * w + x);
-            for c in 0..3 {
-                row[x * 3 + c] = quantize_u8_dither(p[c], x as u32, y as u32, c as u32, seed);
+            for (c, o) in px.iter_mut().enumerate() {
+                *o = quantize_u8_dither(p[c], x as u32, y as u32, c as u32, seed);
             }
         }
     });
@@ -421,6 +415,39 @@ mod tests {
         assert_eq!(quantize_u16(2.0), 65535);
         assert_eq!(quantize_u16(-1.0), 0);
         assert_eq!(quantize_u16(0.5), 32768);
+    }
+
+    /// A B&W frame is written with one channel (FR-EXP-01). A slow ramp
+    /// keeps its levels in 16 bits, and in 8 bits is dithered rather than
+    /// cut into bands (NFR-QUAL-01).
+    #[test]
+    fn a_bw_render_has_one_channel_and_a_ramp_survives_both_depths() {
+        let (w, h) = (1024usize, 64usize);
+        // Linear positive 0.20 → 0.22: about 3 levels apart in 8-bit sRGB.
+        let density = DensityImage::Gray(crate::image::GrayImage::from_vec(w, h, (0..w * h).map(|i| 0.20 + 0.02 * (i % w) as f32 / (w - 1) as f32).collect()));
+        // The identity, so the density is the linear positive.
+        let lut = Lut { channels: vec![crate::lut::ChannelLut { d0: 0.0, inv_step: 1.0, table: vec![0.0, 1.0] }] };
+        let xf = OutputTransform::mono(OutputSpace::Srgb);
+        assert_eq!(density.layout(), crate::image::Channels::Grey);
+        let u16s = render_u16(&density, &lut, &xf);
+        assert_eq!(u16s.len(), w * h, "one sample per pixel");
+        let row: std::collections::BTreeSet<u16> = u16s[..w].iter().copied().collect();
+        assert!(row.len() > 900, "16-bit keeps the ramp's levels: {}", row.len());
+        let mut rows = vec![0u16; w * 2];
+        render_rows_u16(&density, &lut, &xf, 3, &mut rows);
+        assert_eq!(rows, u16s[3 * w..5 * w], "strips render the same samples");
+        let u8s = render_u8(&density, &lut, &xf, 1);
+        assert_eq!(u8s.len(), w * h);
+        // Each column's mean over the rows follows the ramp to well under
+        // half a level, where plain rounding would step by up to half.
+        let worst = (0..w)
+            .map(|x| {
+                let mean = (0..h).map(|y| u8s[y * w + x] as f32).sum::<f32>() / h as f32;
+                let want = OutputSpace::Srgb.encode(0.20 + 0.02 * x as f32 / (w - 1) as f32) * 255.0;
+                (mean - want).abs()
+            })
+            .fold(0f32, f32::max);
+        assert!(worst < 0.3, "worst column error {worst} levels");
     }
 
     #[test]

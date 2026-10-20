@@ -383,10 +383,9 @@ mod tests {
         assert_eq!(render_u16(&p, &lv, cmy, cfg, FilmType::Bw), reference);
         assert_ne!(render_u16(&p, &lv, with(LabControl::D, 1), cfg, FilmType::Bw), reference);
         assert_ne!(render_u16(&p, &lv, with(LabControl::K, 1), cfg, FilmType::Bw), reference);
-        // Grey out: R = G = B.
-        for px in reference.as_chunks::<3>().0 {
-            assert!(px[0] == px[1] && px[1] == px[2]);
-        }
+        // Grey out: one sample per pixel (FR-EXP-01).
+        let (w, h) = p.density.dims();
+        assert_eq!(reference.len(), w * h);
         // B&W skips stage 9: the camera matrix doesn't apply.
         let settings = crate::model::ConversionSettings {
             film: FilmType::Bw,

@@ -702,7 +702,7 @@ fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -> StatsPara
 /// A RAW file's embedded preview, ~1024 px, as a JPEG.
 fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
     let p = fc_raw::embedded_preview(raw, analysis::TILE_LONG_EDGE as u32).ok()??;
-    fc_io::encode_jpeg(p.width as u32, p.height as u32, &p.rgb, JPEG_QUALITY, None).ok().map(Arc::new)
+    fc_io::encode_jpeg(fc_io::Layout::rgb(p.width as u32, p.height as u32), &p.rgb, JPEG_QUALITY, None).ok().map(Arc::new)
 }
 
 /// The embedded previews of the frames read for the first time, all of them
@@ -866,7 +866,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View, before: Option<BeforeSh
         let encoded = negative_preview(&lin.image, &lin.clipped, &meta.cam_to_2020);
         let st = output_stats(&encoded, OutputSpace::Srgb, false, 2);
         let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
-        let jpeg = fc_io::encode_jpeg(rgb.width as u32, rgb.height as u32, &rgb.data, JPEG_QUALITY, None)?;
+        let jpeg = fc_io::encode_jpeg(fc_io::Layout::rgb(rgb.width as u32, rgb.height as u32), &rgb.data, JPEG_QUALITY, None)?;
         let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() };
         return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta), encoded });
     }
@@ -883,7 +883,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View, before: Option<BeforeSh
     r.stats.levels = Some(in_use);
     r.stats.points = Some(settings.levels);
     r.stats.density = fc_core::render::density_histogram(&prepared.density, &prepared.excluded, 2);
-    let jpeg = fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?;
+    let jpeg = fc_io::encode_jpeg(fc_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, None)?;
     Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta), encoded: r.encoded })
 }
 
@@ -901,7 +901,7 @@ fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeSh
     let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
     let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
     let r = render_frame(&prepared, meta, &settings, job.frame.index);
-    Ok(fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None)?)
+    Ok(fc_io::encode_jpeg(fc_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, None)?)
 }
 
 /// The whole of a frame's final view at `scale`, stage 5, in the GPU's
@@ -1102,5 +1102,5 @@ fn thumbnail(rgb: &RgbFrame) -> Option<Vec<u8>> {
             }
         }
     }
-    fc_io::encode_jpeg(w as u32, h as u32, &out, JPEG_QUALITY, None).ok()
+    fc_io::encode_jpeg(fc_io::Layout::rgb(w as u32, h as u32), &out, JPEG_QUALITY, None).ok()
 }

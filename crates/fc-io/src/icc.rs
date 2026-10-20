@@ -1,12 +1,13 @@
 //! Output ICC profiles built with Little CMS (FR-EXP-02, §8 stage 10).
 //!
-//! Each profile is a matrix/shaper profile made from the same primaries,
-//! white point and transfer function that `fc-core` encodes with, so the
-//! embedded profile describes the pixels exactly (see the
-//! `fc_core_matches_lcms` test).
+//! Each RGB profile is a matrix/shaper profile made from the same
+//! primaries, white point and transfer function that `fc-core` encodes
+//! with, so the embedded profile describes the pixels exactly (see the
+//! `fc_core_matches_lcms` test). A greyscale export (a B&W frame) embeds a
+//! grey profile on the same space's white point and tone curve.
 
 use fc_core::color::{Primaries, Xy};
-use fc_core::OutputSpace;
+use fc_core::{Channels, OutputSpace};
 use lcms2::{CIExyY, CIExyYTRIPLE, Locale, Profile, Tag, TagSignature, ToneCurve, MLU};
 
 #[derive(Debug, thiserror::Error)]
@@ -30,9 +31,14 @@ fn trc(space: OutputSpace) -> Result<ToneCurve, IccError> {
     })
 }
 
-fn build(primaries: &Primaries, curve: &ToneCurve, description: &str) -> Result<Profile, IccError> {
-    let triple = CIExyYTRIPLE { Red: xyy(primaries.r), Green: xyy(primaries.g), Blue: xyy(primaries.b) };
-    let mut profile = Profile::new_rgb(&xyy(primaries.white), &triple, &[curve, curve, curve])?;
+fn build(primaries: &Primaries, channels: Channels, curve: &ToneCurve, description: &str) -> Result<Profile, IccError> {
+    let mut profile = match channels {
+        Channels::Rgb => {
+            let triple = CIExyYTRIPLE { Red: xyy(primaries.r), Green: xyy(primaries.g), Blue: xyy(primaries.b) };
+            Profile::new_rgb(&xyy(primaries.white), &triple, &[curve, curve, curve])?
+        }
+        Channels::Grey => Profile::new_gray(&xyy(primaries.white), curve)?,
+    };
     let mut desc = MLU::new(1);
     desc.set_text(description, Locale::none());
     profile.write_tag(TagSignature::ProfileDescriptionTag, Tag::MLU(&desc));
@@ -52,18 +58,21 @@ fn build(primaries: &Primaries, curve: &ToneCurve, description: &str) -> Result<
 /// some older viewers.
 pub const ICC_VERSION: f64 = 2.4;
 
-/// Profile description embedded for each export space.
-pub fn description(space: OutputSpace) -> &'static str {
-    match space {
-        OutputSpace::Srgb => "sRGB (film-converter)",
-        OutputSpace::AdobeRgb => "Adobe RGB (1998)-compatible (film-converter)",
-        OutputSpace::ProPhoto => "ProPhoto RGB (film-converter)",
+/// Profile description embedded for each export space, in RGB or grey.
+pub fn description(space: OutputSpace, channels: Channels) -> &'static str {
+    match (channels, space) {
+        (Channels::Rgb, OutputSpace::Srgb) => "sRGB (film-converter)",
+        (Channels::Rgb, OutputSpace::AdobeRgb) => "Adobe RGB (1998)-compatible (film-converter)",
+        (Channels::Rgb, OutputSpace::ProPhoto) => "ProPhoto RGB (film-converter)",
+        (Channels::Grey, OutputSpace::Srgb) => "Grey, sRGB tone curve (film-converter)",
+        (Channels::Grey, OutputSpace::AdobeRgb) => "Grey, Adobe RGB (1998)-compatible tone curve (film-converter)",
+        (Channels::Grey, OutputSpace::ProPhoto) => "Grey, ProPhoto RGB tone curve (film-converter)",
     }
 }
 
-/// The lcms2 profile for an export space.
-pub fn profile(space: OutputSpace) -> Result<Profile, IccError> {
-    build(space.primaries(), &trc(space)?, description(space))
+/// The lcms2 profile for an export space, in RGB or grey.
+pub fn profile(space: OutputSpace, channels: Channels) -> Result<Profile, IccError> {
+    build(space.primaries(), channels, &trc(space)?, description(space, channels))
 }
 
 /// Creation date written into every profile header (ICC.1 §7.2.1):
@@ -72,8 +81,8 @@ pub fn profile(space: OutputSpace) -> Result<Profile, IccError> {
 const HEADER_DATE: [u16; 6] = [2026, 9, 29, 0, 0, 0];
 
 /// Serialised ICC profile to embed in TIFF/JPEG output. Deterministic.
-pub fn icc_bytes(space: OutputSpace) -> Result<Vec<u8>, IccError> {
-    let mut bytes = profile(space)?.icc()?;
+pub fn icc_bytes(space: OutputSpace, channels: Channels) -> Result<Vec<u8>, IccError> {
+    let mut bytes = profile(space, channels)?.icc()?;
     for (i, v) in HEADER_DATE.iter().enumerate() {
         bytes[24 + 2 * i..26 + 2 * i].copy_from_slice(&v.to_be_bytes());
     }
@@ -85,7 +94,12 @@ pub fn icc_bytes(space: OutputSpace) -> Result<Vec<u8>, IccError> {
 
 /// Linear Rec.2020 (the working space), for cross-checks.
 pub fn linear_rec2020() -> Result<Profile, IccError> {
-    build(&fc_core::color::REC2020, &ToneCurve::new(1.0), "Linear Rec.2020 (film-converter working space)")
+    build(&fc_core::color::REC2020, Channels::Rgb, &ToneCurve::new(1.0), "Linear Rec.2020 (film-converter working space)")
+}
+
+/// Linear grey on a space's white point, for cross-checks.
+pub fn linear_grey(space: OutputSpace) -> Result<Profile, IccError> {
+    build(space.primaries(), Channels::Grey, &ToneCurve::new(1.0), "Linear grey (film-converter)")
 }
 
 #[cfg(test)]
@@ -94,19 +108,29 @@ mod tests {
     use fc_core::color::mat_vec;
     use lcms2::{Intent, PixelFormat, Transform};
 
+    const SPACES: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
+
     #[test]
     fn profiles_are_valid_and_described() {
-        for space in [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto] {
-            let bytes = icc_bytes(space).unwrap();
-            assert!(bytes.len() > 300);
-            assert_eq!(&bytes[36..40], b"acsp", "ICC signature");
-            assert_eq!(bytes, icc_bytes(space).unwrap(), "deterministic");
-            assert_eq!(&bytes[24..28], &[0x07, 0xEA, 0x00, 0x09]);
-            let parsed = Profile::new_icc(&bytes).unwrap();
-            assert!(parsed.is_matrix_shaper());
-            assert!((parsed.version() - ICC_VERSION).abs() < 0.05, "version {}", parsed.version());
-            let desc = parsed.info(lcms2::InfoType::Description, Locale::none()).unwrap();
-            assert_eq!(desc, description(space));
+        for space in SPACES {
+            for channels in [Channels::Rgb, Channels::Grey] {
+                let bytes = icc_bytes(space, channels).unwrap();
+                assert!(bytes.len() > 200);
+                assert_eq!(&bytes[36..40], b"acsp", "ICC signature");
+                assert_eq!(bytes, icc_bytes(space, channels).unwrap(), "deterministic");
+                assert_eq!(&bytes[24..28], &[0x07, 0xEA, 0x00, 0x09]);
+                let colour_space = match channels {
+                    Channels::Rgb => b"RGB ",
+                    Channels::Grey => b"GRAY",
+                };
+                assert_eq!(&bytes[16..20], colour_space, "{space:?} {channels:?}");
+                let parsed = Profile::new_icc(&bytes).unwrap();
+                // Little CMS counts a grey tone curve as a shaper too.
+                assert!(parsed.is_matrix_shaper());
+                assert!((parsed.version() - ICC_VERSION).abs() < 0.05, "version {}", parsed.version());
+                let desc = parsed.info(lcms2::InfoType::Description, Locale::none()).unwrap();
+                assert_eq!(desc, description(space, channels));
+            }
         }
     }
 
@@ -115,8 +139,8 @@ mod tests {
     #[test]
     fn fc_core_matches_lcms() {
         let src = linear_rec2020().unwrap();
-        for space in [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto] {
-            let dst = Profile::new_icc(&icc_bytes(space).unwrap()).unwrap();
+        for space in SPACES {
+            let dst = Profile::new_icc(&icc_bytes(space, Channels::Rgb).unwrap()).unwrap();
             let xf: Transform<[f32; 3], [f32; 3]> =
                 Transform::new(&src, PixelFormat::RGB_FLT, &dst, PixelFormat::RGB_FLT, Intent::RelativeColorimetric).unwrap();
             let to_export = space.from_rec2020();
@@ -139,6 +163,22 @@ mod tests {
             }
             // Measured: ≤ 4.9e-4 (s15.16 colorants, v2 tabulated curves),
             // i.e. about 0.1 of an 8-bit level.
+            assert!(worst < 1e-3, "{space:?}: max encoded difference {worst}");
+        }
+    }
+
+    /// A B&W export's grey values, encoded by `fc-core`, agree with Little
+    /// CMS's transform from linear grey into the embedded grey profile.
+    #[test]
+    fn fc_core_matches_lcms_in_grey() {
+        for space in SPACES {
+            let src = linear_grey(space).unwrap();
+            let dst = Profile::new_icc(&icc_bytes(space, Channels::Grey).unwrap()).unwrap();
+            let xf: Transform<f32, f32> = Transform::new(&src, PixelFormat::GRAY_FLT, &dst, PixelFormat::GRAY_FLT, Intent::RelativeColorimetric).unwrap();
+            let lin: Vec<f32> = (0..=1000).map(|i| i as f32 / 1000.0).collect();
+            let mut theirs = vec![0f32; lin.len()];
+            xf.transform_pixels(&lin, &mut theirs);
+            let worst = lin.iter().zip(&theirs).map(|(&v, &t)| (space.encode(v) - t).abs()).fold(0f32, f32::max);
             assert!(worst < 1e-3, "{space:?}: max encoded difference {worst}");
         }
     }
