@@ -25,6 +25,7 @@ const job = (over: Partial<JobView> = {}): JobView => ({
     greyscale: false,
   },
   state: { type: 'done' },
+  started: true,
   total: 36,
   finished: 36,
   writing: [],
@@ -65,6 +66,17 @@ describe('the export queue’s words', () => {
       extra: ['frame 1: the disk is full', 'frame 2: the disk is full'],
     });
     expect(jobTag(failed)).toEqual({ text: 'DONE · 3 FAILED', look: 'failed' });
+  });
+
+  it('a cancelled job: what it got to, if it started', () => {
+    const cancelled = (over: Partial<JobView>) => job({ state: { type: 'cancelled' }, written: 0, ...over });
+    expect(jobNote(cancelled({ finished: 36, cancelled: 31, written: 5 }))).toBe(
+      'Cancelled at 5/36 · the 5 frames already written stay',
+    );
+    expect(jobNote(cancelled({ finished: 36, cancelled: 36 }))).toBe('Cancelled at 0/36 · nothing was written');
+    expect(jobNote(cancelled({ started: false, finished: 36, cancelled: 36 }))).toBe(
+      'Cancelled before it started · nothing was written',
+    );
   });
 
   it('the indicator: running, only waiting, or what finished', () => {

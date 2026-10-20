@@ -660,7 +660,11 @@ export type JobTitle = { roll: RollId, rollName: string, scanNumber: number, var
 /**
  * A job in the `exports` event (FR-EXP-05).
  */
-export type JobView = { job: number, title: JobTitle, state: JobState, total: number, 
+export type JobView = { job: number, title: JobTitle, state: JobState, 
+/**
+ * Whether its turn came: a job cancelled while it waited never started.
+ */
+started: boolean, total: number, 
 /**
  * Frames finished, whatever their outcome.
  */
