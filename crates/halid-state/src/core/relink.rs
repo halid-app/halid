@@ -76,6 +76,12 @@ impl Core {
         self.docs.contains_key(scan)
     }
 
+    /// Where a loaded scan's state is kept when its folder can't take it
+    /// (FR-DATA-02).
+    pub fn kept_at(&self, scan: &ScanId) -> Option<&Path> {
+        self.docs.get(scan).and_then(|d| d.kept_at.as_deref())
+    }
+
     pub(super) fn relink(&mut self, scan: &ScanId, chosen: FoundFolder, others: Vec<FoundScan>, tx: &mut Tx) -> Result<Reply> {
         self.scan_entry(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
         let wrote_state = self.relink_to(scan, chosen, tx)?;
@@ -112,6 +118,7 @@ impl Core {
                 } else {
                     self.load(scan, e.file, e.variants, tx);
                 }
+                self.take_files(scan, &folder.files, tx);
                 Ok(false)
             }
             FolderState::Saved { scan: e } => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(brief_of(&e.file)) }),
@@ -119,12 +126,14 @@ impl Core {
             FolderState::Unreadable { problem } => Err(CommandError::UnreadableState { problem }),
             FolderState::Fresh => {
                 let Some(docs) = self.docs.get(scan) else { return Err(CommandError::NoSavedState { scan: scan.clone() }) };
-                if !docs.file.scan.frames.iter().all(|f| folder.files.contains(&f.file)) {
+                // Its RAW files, by name or, renamed, by what they are (FR-DATA-07).
+                if !docs.file.scan.clone().reconcile(&folder.files).missing.is_empty() {
                     let found = ScanBrief { roll: None, scan: None, files: folder.files.len() as u32, scanned: None };
                     return Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(found) });
                 }
                 self.set_folder(scan, folder.path, tx);
                 self.scan_available(scan, tx);
+                self.take_files(scan, &folder.files, tx);
                 Ok(true)
             }
         }

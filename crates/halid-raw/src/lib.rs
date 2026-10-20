@@ -221,6 +221,15 @@ pub fn glance(path: &Path) -> Result<Glance> {
     })
 }
 
+/// A RAW file's EXIF `DateTimeOriginal`, read from its metadata alone: what
+/// tells it apart once it's renamed (FR-DATA-07).
+pub fn captured(path: &Path) -> Result<Option<halid_core::model::DateTime>> {
+    with_decoder(path, |source, decoder, params| {
+        let meta = decoder.raw_metadata(source, params)?;
+        Ok(meta.exif.date_time_original.as_deref().and_then(halid_core::model::DateTime::from_exif))
+    })
+}
+
 /// Run `f` on a RAW file's decoder, its panics reported as decode errors.
 fn with_decoder<T: Send + 'static>(
     path: &Path,

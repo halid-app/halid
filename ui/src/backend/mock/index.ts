@@ -28,7 +28,7 @@ import { createBackend, type Backend, type Transport } from '../client';
 import { baseName, fileIn } from '../../lib/paths';
 import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
 import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
-import { MockDisk } from './disk';
+import { filesOf, MockDisk, rawFiles } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
@@ -82,7 +82,7 @@ class MockShell implements Transport {
         const folder = this.disk.folder(s.path)!;
         this.run({
           kind: 'fact',
-          input: { type: 'scanLoaded', scan: s.id, file: folder.file, variants: [...folder.variants.values()] },
+          input: { type: 'scanLoaded', scan: s.id, file: folder.file, variants: [...folder.variants.values()], files: filesOf(folder.file) },
         });
       }
     this.deferWrites = false;
@@ -134,7 +134,7 @@ class MockShell implements Transport {
         // The sample folder carries no state of its own yet.
         return this.run({
           kind: 'fact',
-          input: { type: 'import', path, files, target, setup, scanDate, state: { type: 'fresh' } },
+          input: { type: 'import', path, files: rawFiles(files), target, setup, scanDate, state: { type: 'fresh' } },
         });
       }
       case 'checkFlat': {
@@ -197,7 +197,7 @@ class MockShell implements Transport {
     return this.run({
       kind: 'fact',
       input: folder
-        ? { type: 'scanLoaded', scan, file: folder.file, variants: [...folder.variants.values()] }
+        ? { type: 'scanLoaded', scan, file: folder.file, variants: [...folder.variants.values()], files: filesOf(folder.file) }
         : { type: 'scanUnavailable', scan },
     });
   }

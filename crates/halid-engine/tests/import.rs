@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use halid_core::model::{Process, RollEntry, RollId, RollMeta, ScanId, ScanSetup, ShotDates, Stock};
+use halid_core::model::{FrameId, FrameState, Process, RollEntry, RollId, RollMeta, ScanId, ScanSetup, ShotDates, Stock, VariantId};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FlatWarning, RgbImage};
 use halid_engine::{Dirs, Engine};
@@ -253,4 +253,32 @@ fn a_scan_whose_flat_went_missing_renders_without_it_and_with_it_once_located() 
         Event::Flats { flats: f } => f.iter().any(|c| c.flat == flats.join("moved/led.dng") && c.state == FlatState::Ok).then_some(()),
         _ => None,
     });
+}
+
+/// A RAW renamed outside the app keeps its frame's settings, and one
+/// deleted keeps its frame, shown as missing (FR-DATA-07).
+#[test]
+fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&tmp.path().join("scans/trip"), false);
+    let scan = {
+        let app = start(tmp.path());
+        let (_, scan) = app.import(&folder, ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, None);
+        app.ok(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
+        app.ok(Command::ApplyAction { frame: FrameId::for_index(2), action: Action::Accept });
+        app.engine.shutdown();
+        scan
+    };
+    std::fs::rename(folder.join("DSC_0002.dng"), folder.join("trip_02.dng")).unwrap();
+    std::fs::remove_file(folder.join("DSC_0003.dng")).unwrap();
+    let app = start(tmp.path());
+    app.ok(Command::OpenScan { scan, variant: VariantId::first() });
+    let snapshot = app.wait_for(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None });
+    let files: Vec<&str> = snapshot.frames.iter().map(|f| f.file.as_str()).collect();
+    assert_eq!(files, ["DSC_0001.dng", "trip_02.dng", "DSC_0003.dng", "DSC_0004.dng"]);
+    assert_eq!(snapshot.frames[1].edit.state, FrameState::Accepted, "its settings followed it");
+    assert_eq!(snapshot.frames.iter().map(|f| f.missing).collect::<Vec<_>>(), [false, false, true, false]);
+    app.engine.shutdown();
+    let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
+    assert!(scan_json.contains("trip_02.dng") && scan_json.contains("DSC_0003.dng"), "{scan_json}");
 }

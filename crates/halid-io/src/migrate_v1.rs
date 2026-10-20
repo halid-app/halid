@@ -97,7 +97,7 @@ pub(crate) fn split(v1: RollFileV1, ids: &mut dyn IdSource) -> (ScanFile, Varian
         scan_date: None,
         scan_setup_id: info.scan_setup_id,
         setup: None,
-        frames: frames.iter().map(|f| ScanFrame { id: f.id.clone(), file: f.file.clone(), index: f.index }).collect(),
+        frames: frames.iter().map(|f| ScanFrame { id: f.id.clone(), file: f.file.clone(), index: f.index, identity: None }).collect(),
     };
     let mut roll = RollMeta::new(RollId::generate(ids), info.name);
     // The v1 stock was free text: match it against the catalog by name, and

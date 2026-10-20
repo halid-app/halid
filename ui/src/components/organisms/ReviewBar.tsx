@@ -8,7 +8,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, ButtonKey, StateBadge } from '../atoms';
+import { Button, ButtonKey, RawMissingNote, StateBadge } from '../atoms';
 import { KeyHintLine, MiniHistogram, RollNavigator } from '../molecules';
 import { scanHints } from './scanHints';
 
@@ -54,6 +54,7 @@ export function ReviewBar() {
           <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
           <span className="min-w-[30px] font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
           <StateBadge state={frame.edit.state} />
+          {frame.missing && <RawMissingNote />}
         </div>
         <MiniHistogram h={hist} verdict={verdict} />
         <div className="flex min-w-[120px] flex-1 flex-col gap-[5px]">

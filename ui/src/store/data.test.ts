@@ -55,4 +55,13 @@ describe('the data store', () => {
     });
     expect(d().frames.f016).toBe(f);
   });
+
+  it('knows where the open scan’s settings are kept when its folder can’t take them (FR-DATA-02)', async () => {
+    await backend().call({ type: 'openScan', scan: 'cs-1', variant: 'default' });
+    expect(d().open?.keptAt).toBeNull();
+    applyBatch({ seq: 1000, events: [{ type: 'scanKeptAt', scan: 'cs-1', at: '/data/scans/0123456789abcdef' }] });
+    expect(d().open?.keptAt).toBe('/data/scans/0123456789abcdef');
+    applyBatch({ seq: 1001, events: [{ type: 'scanKeptAt', scan: 'pt-1', at: '/elsewhere' }] });
+    expect(d().open?.keptAt).toBe('/data/scans/0123456789abcdef');
+  });
 });

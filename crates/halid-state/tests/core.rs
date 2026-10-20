@@ -37,6 +37,16 @@ fn variant(id: &str, file: &ScanFile) -> Variant {
     Variant::new(VariantMeta { id: id.into(), name: id.into(), film_type: FilmType::C41, bw_source: Default::default() }, &file.scan)
 }
 
+/// RAW files a folder holds, by name, each of its own size.
+fn raws<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> Vec<RawFile> {
+    names.into_iter().enumerate().map(|(i, n)| RawFile { name: n.as_ref().into(), identity: RawIdentity { size: 1000 + i as u64, captured: None } }).collect()
+}
+
+/// A scan's folder with all of its RAW files there.
+fn present(file: &ScanFile) -> Vec<RawFile> {
+    raws(file.scan.frames.iter().map(|f| f.file.as_str()))
+}
+
 /// A core with one roll of `frames` frames, loaded, its `default` variant open.
 fn opened(frames: u32) -> Core {
     opened_with(frames, |_| {})
@@ -63,7 +73,7 @@ fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
     let file = scan_file(frames);
     let mut v = variant("default", &file);
     edit(&mut v);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
     core
 }
@@ -337,7 +347,7 @@ fn commands_say_which_scans_they_need_loaded() {
     assert_eq!(err(&command(&mut core, open.clone())), &CommandError::NotLoaded { scan: SCAN.into() });
     let file = scan_file(2);
     let v = variant("default", &file);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
     assert_eq!(core.needs(&open), Needs::default());
     let out = ok(command(&mut core, open));
     assert!(matches!(&out.batch.events[0], Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6));
@@ -360,7 +370,7 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
     let mut file = scan_file(2);
     file.roll.name = "old name".into();
     let v = variant("default", &file);
-    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
     let scan_doc = written(&core, &out).into_iter().find_map(|d| match d {
         Doc::Scan { file, folder } => Some((file.roll.name.clone(), folder.clone())),
         _ => None,
@@ -525,7 +535,7 @@ fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<Existin
 fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState) -> Input {
     Input::Fact(Fact::Import(Box::new(FolderImport {
         path: path.into(),
-        files: (1..=files).map(|i| format!("IMG_{i:04}.CR3")).collect(),
+        files: raws((1..=files).map(|i| format!("IMG_{i:04}.CR3"))),
         target,
         setup: Some(draft("Macro 100 · LED panel", Some("/flats/flat.NEF"))),
         scan_date: Some("2026-09-22".parse().unwrap()),
@@ -656,7 +666,7 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     let mut file = scan_file(2);
     file.scan.scan_setup_id = Some(setup.id.clone());
     let v = variant("default", &file);
-    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
     let saved = scan_files(&core, &out).into_iter().map(|f| f.scan.setup).next().expect("scan.json is written again with its copy");
     assert_eq!(saved, Some(setup));
     let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
@@ -857,7 +867,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
     let get = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: VariantId::first() });
     assert_eq!(err(&get), &CommandError::UnreadableState { problem: newer() });
     let file = scan_file(2);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
 }
 
@@ -1610,7 +1620,7 @@ fn a_relink_decides_from_what_the_folder_holds() {
         other => panic!("{other:?}"),
     };
     let relink = |core: &mut Core, path: &str, files: &[&str], existing: Option<ExistingScan>| {
-        let chosen = FoundFolder { path: path.into(), files: files.iter().map(|f| f.to_string()).collect(), state: saved(existing) };
+        let chosen = FoundFolder { path: path.into(), files: raws(files), state: saved(existing) };
         core.handle(Input::Fact(Fact::Relink { scan: SCAN.into(), chosen: Box::new(chosen), others: Vec::new() }))
     };
     let mut core = opened(2);
@@ -1624,7 +1634,7 @@ fn a_relink_decides_from_what_the_folder_holds() {
     let out = relink(&mut core, "/y", &["DSC_0001.NEF", "IMG_0002.CR3", "IMG_0003.CR3"], None);
     assert_eq!(brief_files(err(&out)), (2, 3, None));
     // State that can't be read: refused, and nothing written there (NFR-REL-02).
-    let chosen = FoundFolder { path: "/z".into(), files: vec!["DSC_0001.NEF".into(), "DSC_0002.NEF".into()], state: FolderState::Unreadable { problem: newer() } };
+    let chosen = FoundFolder { path: "/z".into(), files: raws(["DSC_0001.NEF", "DSC_0002.NEF"]), state: FolderState::Unreadable { problem: newer() } };
     let out = core.handle(Input::Fact(Fact::Relink { scan: SCAN.into(), chosen: Box::new(chosen), others: Vec::new() }));
     assert_eq!(err(&out), &CommandError::UnreadableState { problem: newer() });
     assert!(writes(&out).is_empty());
@@ -1793,7 +1803,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     ok(core.handle(Input::Fact(Fact::ScanAvailable { scan: SCAN.into() })));
     let file = scan_file(4);
     let v = variant("default", &file);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!(p.auto, [1, 2, 3, 4]);
 }
@@ -1881,4 +1891,43 @@ fn an_export_that_cant_start_is_refused() {
     let out = command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::All });
     assert!(matches!(err(&out), CommandError::ExportBlocked { block: ExportBlock::Template { .. } }));
     assert!(out.effects.is_empty() && !core.exporting());
+}
+
+// ---- RAW files renamed or gone (FR-DATA-07), and read-only folders (FR-DATA-02) ----
+
+/// A scan of `frames` frames whose RAW files' identities were recorded.
+fn identified(frames: u32) -> ScanFile {
+    let mut file = scan_file(frames);
+    for (i, f) in file.scan.frames.iter_mut().enumerate() {
+        f.identity = Some(RawIdentity { size: 5000 + i as u64, captured: format!("2026-09-20T10:00:{i:02}").parse().ok() });
+    }
+    file
+}
+
+#[test]
+fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
+    let mut core = unloaded();
+    let file = identified(3);
+    let mut now: Vec<RawFile> = file.scan.frames.iter().map(|f| RawFile { name: f.file.clone(), identity: f.identity.unwrap() }).collect();
+    now[1].name = "renamed in Finder.NEF".into();
+    now.remove(2);
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: now, variants: vec![variant("default", &file)], file: Box::new(file) })));
+    let saved = scan_files(&core, &out).into_iter().next().expect("scan.json is saved with the new name");
+    assert_eq!(saved.scan.frames[1].file, "renamed in Finder.NEF");
+    assert_eq!(saved.scan.frames[2].file, "DSC_0003.NEF", "a gone file keeps its frame");
+    let open = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let Some(Event::ScanOpened { snapshot }) = open.batch.events.iter().find(|e| matches!(e, Event::ScanOpened { .. })) else { panic!() };
+    assert_eq!(snapshot.frames.iter().map(|f| f.missing).collect::<Vec<_>>(), [false, false, true]);
+    assert_eq!(snapshot.frames[1].file, "renamed in Finder.NEF");
+}
+
+#[test]
+fn a_scan_kept_in_the_data_directory_says_so() {
+    let mut core = opened(2);
+    let at = std::path::PathBuf::from("/data/scans/0123456789abcdef");
+    let out = ok(core.handle(Input::Fact(Fact::KeptAt { scan: SCAN.into(), at: Some(at.clone()) })));
+    assert!(out.batch.events.contains(&Event::ScanKeptAt { scan: SCAN.into(), at: Some(at.clone()) }));
+    assert_eq!(core.kept_at(&SCAN.into()), Some(at.as_path()));
+    let again = ok(core.handle(Input::Fact(Fact::KeptAt { scan: SCAN.into(), at: Some(at) })));
+    assert!(again.batch.events.is_empty(), "told once");
 }

@@ -8,6 +8,7 @@ import type {
   FrameOutcome,
   IfExists,
   Preferences,
+  RawFile,
   RollEntry,
   ScanFile,
   ScanId,
@@ -24,6 +25,16 @@ export interface ScanFolder {
   variants: Map<string, Variant>;
   pixels: PixelKeys;
 }
+
+/**
+ * The mock's RAW files as the shell reports them (FR-DATA-07). Its sample
+ * files are never renamed, so they need no identity of their own.
+ */
+export const rawFiles = (names: string[]): RawFile[] =>
+  names.map((name) => ({ name, identity: { size: 0, captured: null } }));
+
+/** A scan folder's RAW files, every frame's there. */
+export const filesOf = (file: ScanFile): RawFile[] => rawFiles(file.scan.frames.map((f) => f.file));
 
 export class MockDisk {
   library: RollEntry[];
@@ -125,7 +136,7 @@ export class MockDisk {
     const state: FoundFolder['state'] = f
       ? { type: 'saved', scan: { file: f.file, variants: [...f.variants.values()] } }
       : { type: 'fresh' };
-    return { path, files, state };
+    return { path, files: rawFiles(files), state };
   }
 
   /** Whether there's a folder at `path` now. */
