@@ -40,7 +40,7 @@ pub use cache::Cache;
 pub use fc_io::StoreError;
 use fc_state::{Batch, Command, Fact, Response};
 pub use files::{Dirs, DIR_VAR};
-pub use previews::{Previews, Size, View};
+pub use previews::{Previews, SampleError, Size, View};
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use fc_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
 use shell::Shell;

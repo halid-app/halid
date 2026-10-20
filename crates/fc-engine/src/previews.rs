@@ -72,6 +72,27 @@ pub enum Size {
 /// A frame of a variant.
 pub type FrameKey = (ScanId, VariantId, FrameId);
 
+/// Why pick neutral couldn't sample a frame.
+#[derive(Debug, thiserror::Error)]
+pub enum SampleError {
+    /// The roll's film base or levels aren't known yet: its analysis is
+    /// still running (FR-IMP-04).
+    #[error("not analysed yet")]
+    NotAnalysed,
+    /// The frame couldn't be read, or the region holds no pixels.
+    #[error("{0}")]
+    Unreadable(String),
+}
+
+impl From<RenderError> for SampleError {
+    fn from(e: RenderError) -> Self {
+        match e {
+            RenderError::NotAnalysed => Self::NotAnalysed,
+            e => Self::Unreadable(e.to_string()),
+        }
+    }
+}
+
 struct AnalyseJob {
     scan: ScanId,
     variant: VariantId,
@@ -475,14 +496,14 @@ impl Previews {
     /// Pick neutral's sample (FR-LAB-18): a region of a frame's final view,
     /// normalised, as its mean `N` per channel with the frame's levels and
     /// no Lab steps (stage 5's density, before stages 6 and 7's steps).
-    pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<[f32; 3], String> {
+    pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<[f32; 3], SampleError> {
         let s = &self.shared;
         let job = Job::of(job);
-        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
+        let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
         let meta = &p.meta.frame;
-        let (settings, _) = conversion(&s.frames, &job, &p.key, meta).map_err(|e| e.to_string())?;
+        let (settings, _) = conversion(&s.frames, &job, &p.key, meta)?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, settings.film, settings.bw_source).map_err(|e| e.to_string())?;
+        let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, settings.film, settings.bw_source)?;
         let (w, h) = prepared.density.dims();
         let (x0, y0) = ((region.x.clamp(0.0, 1.0) * w as f32) as usize, (region.y.clamp(0.0, 1.0) * h as f32) as usize);
         let (x1, y1) = ((((region.x + region.w) * w as f32).ceil() as usize).min(w), (((region.y + region.h) * h as f32).ceil() as usize).min(h));
@@ -502,7 +523,7 @@ impl Previews {
             }
         }
         if n == 0 {
-            return Err("the region has no pixels to sample".into());
+            return Err(SampleError::Unreadable("the region has no pixels to sample".into()));
         }
         let l = settings.levels;
         Ok(std::array::from_fn(|c| ((sum[c] / n as f64) as f32 - l.lo[c]) / (l.hi[c] - l.lo[c])))
