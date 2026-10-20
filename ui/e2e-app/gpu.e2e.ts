@@ -7,6 +7,7 @@
 // against its own lossless render (the `e2e` build's `e2e_parity`).
 import { browser, expect } from '@wdio/globals';
 import { importRoll, percentile, press, text } from './app';
+import { slow } from './slow';
 
 /** CI's runners draw in software: well above NFR-PERF-07's 20 ms, but still a check. */
 const MAX_DRAW_MS = Number(process.env.FC_E2E_MAX_DRAW_MS ?? 250);
@@ -35,7 +36,7 @@ interface Judged {
  * GPU hasn't drawn the latest revision yet.
  */
 async function judge(steps: Step[]): Promise<[number, number] | string> {
-  return browser.execute(async (steps: Step[]): Promise<[number, number] | string> => {
+  return browser.execute(async (steps: Step[], wait: number): Promise<[number, number] | string> => {
     type Draw = { ref: { scan: string; variant: string; frame: string }; rev: number };
     const w = window as unknown as {
       __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown, opts?: unknown): Promise<unknown> };
@@ -45,7 +46,7 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     // None until the frame's detail density has come.
     let first = w.halidGpu.readBack();
-    for (const until = performance.now() + 10_000; !first && performance.now() < until; first = w.halidGpu.readBack())
+    for (const until = performance.now() + wait; !first && performance.now() < until; first = w.halidGpu.readBack())
       await sleep(20);
     if (!first) return 'nothing drawn on the GPU';
     const frame = first.draw.ref.frame;
@@ -53,7 +54,7 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
     await act({ type: 'reset' });
     for (const [control, direction, n] of steps)
       for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
-    const until = performance.now() + 10_000;
+    const until = performance.now() + wait;
     while (performance.now() < until) {
       const r = w.halidGpu.readBack();
       if (!r) {
@@ -69,7 +70,7 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
       }
     }
     return 'the GPU never drew the latest revision';
-  }, steps);
+  }, steps, slow(10_000));
 }
 
 async function judgeFrames(count: number, controls: readonly Step[0][], label: string): Promise<Judged[]> {

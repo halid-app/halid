@@ -8,6 +8,7 @@ import { browser, expect } from '@wdio/globals';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, importRoll, press, text, tiffInfo, toLibrary } from './app';
+import { slow } from './slow';
 
 const files = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
 /** The files finished in it: each is written as a hidden temporary file first, then renamed. */
@@ -115,7 +116,7 @@ describe('export, end to end', function () {
     const written = Number(note![2]);
     expect(written).toBeLessThan(36);
     // Nothing runs on: the folder holds what was written, and nothing else.
-    await browser.pause(1_000);
+    await browser.pause(slow(1_000));
     const now = files(out);
     expect(now.filter((f) => !f.endsWith('.tif') || f.startsWith('.'))).toEqual([]);
     expect(now.length - before.length).toBe(written);

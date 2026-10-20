@@ -14,9 +14,17 @@ export function backend(): Backend {
 /** Running inside the Tauri window. */
 const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
-/** The backend for where the app runs. Each is loaded only where it's used. */
-const forHere = async (): Promise<Backend> =>
-  inTauri() ? (await import('./tauri')).createTauriBackend() : (await import('./mock')).createMockBackend();
+/**
+ * The backend for where the app runs. Each is loaded only where it's used,
+ * and the desktop app's builds (`--mode app`, `--mode e2e`) leave the mock
+ * and its WebAssembly core out altogether (#167): the modes are constants
+ * there, so what follows their return is dropped.
+ */
+const forHere = async (): Promise<Backend> => {
+  if (import.meta.env.MODE === 'app' || import.meta.env.MODE === 'e2e' || inTauri())
+    return (await import('./tauri')).createTauriBackend();
+  return (await import('./mock')).createMockBackend();
+};
 
 /** Start a backend: the one for where the app runs, unless one is given. */
 export async function startBackend(make: () => Promise<Backend> = forHere): Promise<Backend> {

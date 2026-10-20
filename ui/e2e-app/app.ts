@@ -14,6 +14,7 @@ import type {
   RollId,
 } from '../src/backend/contract.gen';
 import { DRIVER } from './driver';
+import { slow } from './slow';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
@@ -273,7 +274,7 @@ export function savedRoll(name: string): SavedRoll | undefined {
 }
 
 /** Wait until `ok` holds of what's on disk, re-reading it every poll. */
-export async function waitForDisk(ok: () => boolean, what: string, timeout = 10_000) {
+export async function waitForDisk(ok: () => boolean, what: string, timeout = slow(10_000)) {
   await browser.waitUntil(
     async () => {
       try {
@@ -293,7 +294,7 @@ export async function waitForSave(folder: string, ok: (v: VariantFile) => boolea
       const v = savedVariant(folder);
       return !!v && ok(v);
     },
-    { timeout: 10_000, timeoutMsg: `the variant in ${folder} was never saved as expected` },
+    { timeout: slow(10_000), timeoutMsg: `the variant in ${folder} was never saved as expected` },
   );
   return savedVariant(folder)!;
 }

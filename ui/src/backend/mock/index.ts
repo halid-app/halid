@@ -24,6 +24,7 @@ import type {
   Surface,
   VariantId,
 } from '../contract.gen';
+import { LIBRARY_SCHEMA_VERSION } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
 import { baseName, fileIn } from '../../lib/paths';
 import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
@@ -33,7 +34,6 @@ import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
 
-const LIBRARY_SCHEMA_VERSION = 1;
 
 /** Any other RAW file, as a flat-field: a good one. */
 const GOOD_FLAT: MockFlat = { peak: 0.72, warnings: [] };

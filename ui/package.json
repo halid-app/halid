@@ -10,7 +10,7 @@
     "dev": "vite",
     "prebuild": "npm run wasm",
     "build": "tsc -p . && vite build",
-    "prebuild:e2e": "npm run wasm",
+    "build:app": "tsc -p . && vite build --mode app",
     "build:e2e": "tsc -p . && vite build --mode e2e",
     "preview": "vite preview",
     "tauri": "node scripts/tauri.mjs",

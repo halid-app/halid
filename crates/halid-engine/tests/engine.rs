@@ -343,10 +343,9 @@ fn a_scan_saved_under_the_old_name_keeps_its_state() {
     let app = lab.start();
     assert_eq!(app.open(&scan, "default").frames[0].edit.lab.d, 1, "read from .filmconv");
     app.act(2, Action::Accept);
-    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let saved = saved_with(&folder.join(".halid/variants/default.json"), "accepted");
     assert!(!folder.join(".filmconv").exists());
-    let saved = std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap();
-    assert!(saved.contains("\"d\": 1") && saved.contains("accepted"), "{saved}");
+    assert!(saved.contains("\"d\": 1"), "{saved}");
     assert!(folder.join(".halid/variants/default.json.bak").exists(), "its .bak moved with it");
 }
 
@@ -445,10 +444,33 @@ impl App {
     }
 }
 
-/// A scan's saved variant, as text, once its autosave is done.
+/// A scan's saved variant, as text, once its autosave is surely done: for
+/// what must *not* have been saved.
 fn saved_variant(folder: &Path) -> String {
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap_or_default()
+}
+
+/// A file's text once it holds `wanted`, waiting for its autosave as long
+/// as a slow machine may take, and no longer than it does.
+fn saved_with(path: &Path, wanted: &str) -> String {
+    eventually(|| std::fs::read_to_string(path).ok().filter(|t| t.contains(wanted))).unwrap_or_else(|| {
+        panic!("{} never held {wanted}: {}", path.display(), std::fs::read_to_string(path).unwrap_or_default())
+    })
+}
+
+/// `f`'s answer as soon as it has one, within 10 s.
+fn eventually<T>(f: impl Fn() -> Option<T>) -> Option<T> {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(t) = f() {
+            return Some(t);
+        }
+        if Instant::now() > until {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]
@@ -543,7 +565,7 @@ fn a_folder_of_its_raw_files_only_is_relinked_and_gets_the_scans_state() {
     std::fs::remove_dir_all(&folder).unwrap();
     app.ok(Command::CheckScans);
     assert_eq!(app.relink(&scan, &copy), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: true }));
-    assert!(saved_variant(&copy).contains("\"d\": 1"), "the scan's state, written there");
+    saved_with(&copy.join(".halid/variants/default.json"), "\"d\": 1");
     assert!(copy.join(".halid/scan.json").is_file());
 }
 
@@ -588,7 +610,7 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     app.ok(Command::CheckScans);
     assert!(app.offline().is_empty());
     app.act(1, STEP_D);
-    assert!(saved_variant(&folder).contains("\"d\": 1"));
+    saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
     let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
     assert!(scan_json.contains("Back from the lab"), "{scan_json}");
 }
@@ -628,7 +650,7 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
     move_folder(&away, &folder);
     app.ok(Command::CheckScans);
     assert!(app.offline().is_empty());
-    assert!(saved_variant(&folder).contains("\"d\": 1"));
+    saved_with(&folder.join(".halid/variants/default.json"), "\"d\": 1");
 }
 
 /// A path as a saved JSON file holds it: quoted, with Windows' backslashes
@@ -656,11 +678,9 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     app.relink(&scan, &moved).unwrap();
     // The scan's copy of its setup, and the library's setup, point where the flat-field is now.
     let now = moved.join("flat.dng").display().to_string();
-    std::thread::sleep(AUTOSAVE_DELAY * 3);
-    let scan_json = std::fs::read_to_string(moved.join(".halid/scan.json")).unwrap();
-    assert!(scan_json.contains(&json_path(&moved.join("flat.dng"))), "{scan_json}");
-    let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
-    assert!(setups.contains(&json_path(&moved.join("flat.dng"))) && !setups.contains(&json_path(&flat)), "{setups}");
+    saved_with(&moved.join(".halid/scan.json"), &json_path(&moved.join("flat.dng")));
+    let setups = saved_with(&lab.dirs().config.join("setups.json"), &json_path(&moved.join("flat.dng")));
+    assert!(!setups.contains(&json_path(&flat)), "{setups}");
     // Found there, and read.
     let state = |app: &App| app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat.display().to_string() == now).map(|f| f.state.clone()) } else { None });
     let until = |app: &App, missing: bool| {
@@ -707,11 +727,8 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     let app = lab.start();
     app.open(&scan, "default");
     let now = json_path(&renamed.join("flat.dng"));
-    std::thread::sleep(AUTOSAVE_DELAY * 3);
-    let scan_json = std::fs::read_to_string(renamed.join(".halid/scan.json")).unwrap();
-    assert!(scan_json.contains(&now), "{scan_json}");
-    let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
-    assert!(setups.contains(&now), "{setups}");
+    saved_with(&renamed.join(".halid/scan.json"), &now);
+    saved_with(&lab.dirs().config.join("setups.json"), &now);
 }
 
 /// An even grey flat-field frame, as a small 14-bit RGGB DNG.
@@ -884,12 +901,12 @@ fn a_save_never_writes_over_a_file_a_newer_version_wrote() {
     let app = lab.start();
     let (_, scan) = import(&app, &folder, None);
     app.open(&scan, "default");
+    let variant = folder.join(".halid/variants/default.json");
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     // Meanwhile, a newer version of the app opened the folder too.
-    let variant = folder.join(".halid/variants/default.json");
     std::fs::write(&variant, NEWER).unwrap();
     app.act(1, STEP_D);
-    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let failed = eventually(|| app.last(|e| if let Event::SaveFailed { doc, .. } = e { Some(doc.clone()) } else { None }));
+    assert!(failed.is_some(), "the save says it failed");
     assert_eq!(std::fs::read(&variant).unwrap(), NEWER);
-    assert!(app.last(|e| if let Event::SaveFailed { doc, .. } = e { Some(doc.clone()) } else { None }).is_some(), "the save says it failed");
 }

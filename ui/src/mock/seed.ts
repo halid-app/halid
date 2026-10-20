@@ -16,6 +16,7 @@ import type {
   Stock,
   Variant,
 } from '../backend/contract.gen';
+import { SCHEMA_VERSION } from '../backend/contract.gen';
 import { mockPixels, type PixelKeys } from './preview';
 import { hash, rng } from './rng';
 
@@ -376,7 +377,7 @@ function folder(roll: RollSpec, s: ScanSpec): SeedFolder {
     path: s.path,
     // Every scan folder carries a copy of its roll's metadata (FR-LIB-12).
     file: {
-      schemaVersion: 3,
+      schemaVersion: SCHEMA_VERSION,
       // Each scan keeps a copy of the setup it was made with (FR-LENS-02).
       scan: { id: s.id, scanDate: s.date, scanSetupId: s.setup, setup: copyOf(s), frames },
       roll: rollMeta(roll),

@@ -15,6 +15,7 @@ import {
   waitForDisk,
   waitForSave,
 } from './app';
+import { slow } from './slow';
 
 describe('relinking (FR-LIB-11)', function () {
   // An import, renders and a relaunch: past mocha's two minutes on a slow runner,
@@ -53,7 +54,7 @@ describe('relinking (FR-LIB-11)', function () {
     // An edit before the window's focus finds the folder gone: refused, and no folder made in its place.
     await press('KeyW');
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('OFFLINE'));
-    await browser.pause(1500);
+    await browser.pause(slow(1500));
     expect(fs.existsSync(folder)).toBe(false);
     await browser.execute(() => window.dispatchEvent(new Event('focus')));
     await expect(browser.$('[data-component="ScanHeader"]')).toHaveText(expect.stringContaining('OFFLINE'));

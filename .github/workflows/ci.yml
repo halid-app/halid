@@ -46,11 +46,7 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      # The desktop app (app/) builds against the system webview: WebKitGTK on Linux.
-      - name: Install the WebKitGTK build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+      - uses: ./.github/actions/webkitgtk
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
@@ -58,6 +54,19 @@ jobs:
       # The UI's TypeScript contract is generated from the Rust types.
       - name: Contract up to date
         run: cargo test -p halid-state --features ts --test contract --locked
+
+  # The oldest Rust the workspace says it builds with (Cargo.toml's
+  # rust-version): checked, not tested.
+  msrv:
+    name: Rust 1.89 (check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/webkitgtk
+      - run: cargo check --workspace --all-targets --locked
 
   ui:
     name: UI (check, build, e2e)
@@ -79,10 +88,11 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
-      - name: Check (tokens, typecheck, lint, unit tests)
+      - name: Check (tokens, format, typecheck, lint, unit tests)
         run: npm run check
+      # The check has type-checked and built the mock's core: only Vite is left.
       - name: Build
-        run: npm run build
+        run: npx vite build
       # The Playwright tests use the runner's Google Chrome (`channel: 'chrome'`),
       # so there is no browser to download.
       - name: End-to-end tests
@@ -133,9 +143,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      # The app's own build: no browser mock, so no wasm32 (#167).
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -148,19 +157,11 @@ jobs:
           node-version-file: ui/.nvmrc
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - name: Install the WebKitGTK build dependencies and Xvfb
+      - uses: ./.github/actions/webkitgtk
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev xvfb
-      - name: Release builds have no WebDriver server
-        run: |
-          set -o pipefail
-          tree=$(cargo tree -p halid-app --locked -e normal --prefix none)
-          if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
-            echo "halid-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
-            exit 1
-          fi
+        with:
+          xvfb: true
+      - uses: ./.github/actions/no-webdriver
       - run: npm ci
         working-directory: ui
       # halid-cli makes the fixture (a 36-frame synthetic roll); the app is the e2e build.
