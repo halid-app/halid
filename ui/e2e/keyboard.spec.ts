@@ -53,7 +53,16 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.getByText('All 35 frames are accepted.')).toBeVisible();
   await expect(page.locator('#dlg-export')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
+  await expect(page.locator('[data-component="Toast"]')).toHaveText(
+    'Exporting 35 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress',
+  );
+  // It runs in the background (§10.6): the indicator, then the finished
+  // export's toast. The sample disk is full at frame 22.
+  await expect(page.locator('[data-component="ExportIndicator"]')).toContainText('EXPORTING');
+  await expect(page.locator('[data-component="ExportToast"]')).toContainText(
+    '34 of 35 exported · 1 failed → …/2026-09 cinestill/export',
+    { timeout: 10_000 },
+  );
 });
 
 test('Esc goes back through the pages visited; dialogs trap focus', async ({ page }) => {

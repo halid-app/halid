@@ -493,6 +493,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Export (the open variant, or the selected roll's pick) | `Ctrl+E` | All |
 | Export this frame | `Ctrl+Shift+E` | Review, Edit |
 | The export queue | `Ctrl+J` | All |
+| Quit (while an export runs, it asks first) | `Ctrl+Q` (the native menu's Quit on macOS) | All |
 | Scroll half a page down / up; in the library and Review's Overview, the selection moves with it | `Ctrl+D` / `Ctrl+U` | All |
 | Preferences | `Ctrl+,` | All |
 | Back one level (Edit → Review → roll page → library) | `Ctrl+[` | All |
@@ -690,7 +691,7 @@ film-converter/
 - **Export commands** (§6.9, §9.5):
   - `plan_export(scan, variant, scope)`: what exporting the whole roll, or one frame, would do. It changes nothing. The export dialog shows it:
     - the frames by state, and the offers (export N accepted, export all N, export frame N) with the one that comes first (FR-LAB-12);
-    - the settings, the destination and the first file names;
+    - the settings, the destination and the first file names, the first as `name_preview` gives it (the file name field in the dialog's settings);
     - or what stops it: the scan offline, not analysed yet, the template's error, no folder chosen, or a folder that can't be written to.
 
     A scan that isn't loaded is read first, as for `get_variant`. The shell checks whether the destination can be written to before the core plans, as it loads the scans a command needs; it creates nothing.

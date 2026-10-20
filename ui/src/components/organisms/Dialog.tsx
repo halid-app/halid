@@ -11,13 +11,13 @@ interface DialogShellProps {
   /** Element to focus on open: the main button (handoff: dialogs), by id or by a selector inside it. */
   focusId: string;
   focusSelector?: string;
-  component?: 'Dialog' | 'ShortcutSheet' | 'CommandPalette' | 'PreferencesSheet' | 'SetupLibrary';
+  component?: 'Dialog' | 'ShortcutSheet' | 'CommandPalette' | 'PreferencesSheet' | 'SetupLibrary' | 'ExportQueue';
   /** Key bindings that apply while focus is inside (the palette's own keys). */
   keyScope?: Scope;
   screenLabel?: string;
   backdrop?: string;
-  /** Centred (dialogs) or 14vh from the top (palette). */
-  placement?: 'center' | 'top';
+  /** Centred (dialogs), 14vh from the top (palette), or bottom right, over the export indicator (the queue). */
+  placement?: 'center' | 'top' | 'corner';
   className?: string;
   children: ReactNode;
 }
@@ -49,7 +49,9 @@ export function DialogShell({
           data-screen-label={screenLabel}
           className={cn(
             'fixed inset-0 z-50 flex justify-center',
-            placement === 'center' ? 'items-center p-8' : 'items-start pt-[14vh]',
+            placement === 'center' && 'items-center p-8',
+            placement === 'top' && 'items-start pt-[14vh]',
+            placement === 'corner' && 'items-end justify-end pt-14 pr-4 pb-queue-offset pl-4',
             backdrop,
           )}
         >

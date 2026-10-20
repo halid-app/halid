@@ -35,5 +35,10 @@ export const IDS = {
     relinkNotice: 'dlg-relink-ok',
     relinkError: 'dlg-relink-another',
     paste: 'dlg-paste',
+    queue: 'dlg-queue',
+    quit: 'dlg-quit',
   },
+  /** The export dialog's blocked button, and its Settings toggle. */
+  exportFix: 'dlg-xfix',
+  exportSettings: 'dlg-xs-toggle',
 } as const;

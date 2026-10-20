@@ -37,6 +37,14 @@ export interface Platform {
   onDropFolder(listener: (path: string) => void): () => void;
   /** Each time the window gets focus: drives may have come and gone (FR-LIB-11). Returns the way to stop listening. */
   onFocus(listener: () => void): () => void;
+  /** The folder picker for where exports go (FR-EXP-10); `null` when cancelled. */
+  chooseExportFolder(): Promise<string | null>;
+  /** Show a file or folder in the system's file manager: an export's ("Show in Finder"). */
+  reveal(path: string): Promise<void>;
+  /** Quit the app. */
+  quit(): Promise<void>;
+  /** Each time quitting would stop an export, so the UI asks first (§10.6). Returns the way to stop listening. */
+  onQuitRequested(listener: () => void): () => void;
 }
 
 export interface Backend {

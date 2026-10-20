@@ -415,5 +415,26 @@ export async function createMockBackend(): Promise<Backend> {
       window.addEventListener('focus', listener);
       return () => window.removeEventListener('focus', listener);
     },
+    // v7's sample folder.
+    chooseExportFolder: async () => '/Users/eva/Pictures/film',
+    async reveal(path) {
+      revealed.push(path);
+    },
+    async quit() {
+      quits.push(Date.now());
+    },
+    onQuitRequested(listener) {
+      quitListeners.add(listener);
+      return () => quitListeners.delete(listener);
+    },
   });
+}
+
+/** What the mock showed in the file manager, and when it quit: for the tests. */
+export const revealed: string[] = [];
+export const quits: number[] = [];
+const quitListeners = new Set<() => void>();
+/** As if the user quit the app (Cmd Q, or the window closed) while it exports. */
+export function requestQuit() {
+  for (const l of quitListeners) l();
 }

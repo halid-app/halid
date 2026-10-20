@@ -84,6 +84,12 @@
   --color-tooltip-underline: #5a5a58;
   --color-frame-panel: #0d0d0d;
 
+  /* Export (v7): the blocked box, the chosen job in the queue, progress bars */
+  --color-blocked: #6a6a68;
+  --color-job-selected: #161616;
+  --color-progress-fill: #a3a3a0;
+  --color-progress-track: #242424;
+
   /* Fonts: font-sans, font-mono */
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -144,4 +150,12 @@
   --spacing-step-button: 24px;
   --spacing-step-value: 19px;
   --spacing-tooltip-w: 240px;
+
+  /* Export sizes: w-export-dialog, w-queue-panel, w-export-toast, w-indicator-bar, w-export-label */
+  --spacing-export-dialog: 580px;
+  --spacing-queue-panel: 540px;
+  --spacing-export-toast: 460px;
+  --spacing-indicator-bar: 72px;
+  --spacing-export-label: 104px;
+  --spacing-queue-offset: 44px;
 }

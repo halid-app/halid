@@ -1,31 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { TemplateError, TemplateProblem } from '../../backend/contract.gen';
+import type { TemplateError } from '../../backend/contract.gen';
 import type { Row } from '../../controls/rows';
-import { completion } from '../../domain/template';
+import { completion, problemText } from '../../domain/template';
 import { TOKENS } from '../../domain/tokens';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { LabelTip } from './LabelTip';
 
 const app = () => useApp.getState();
-
-/** What's wrong with a template, in words (the core says which and where). */
-export function problemText(p: TemplateProblem): string {
-  switch (p.type) {
-    case 'unknownToken':
-      return `Unknown token {${p.name}}${p.suggestion ? ` — did you mean {${p.suggestion}}?` : ''}`;
-    case 'unclosed':
-      return 'A { is never closed';
-    case 'strayClose':
-      return 'A } has no {';
-    case 'widthOnText':
-      return `{${p.token}} is text: it takes no width`;
-    case 'badWidth':
-      return `{${p.token}} takes a width from 1 to 9, as {${p.token}:02}`;
-    case 'empty':
-      return 'The name comes out empty';
-  }
-}
 
 /** v7's TemplateError: the tag, what's wrong, the template with the bad part underlined, and where. */
 function ErrorNote({ error, text }: { error: TemplateError; text: string }) {

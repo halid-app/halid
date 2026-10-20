@@ -28,7 +28,7 @@ use crate::history::{History, Step};
 use crate::preview;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
-use crate::template::{self, Token};
+use crate::template::Token;
 
 /// What the core starts from: the files the shell read at start-up.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -393,11 +393,7 @@ impl Core {
             }
             Command::NamePreview { frame } => {
                 let (scan, variant, _) = self.open_docs()?;
-                let naming = self.naming(scan, variant, &frame, 1).ok_or_else(|| not_found(Thing::Frame, &frame))?;
-                let export = &self.prefs.export;
-                let mut preview = template::preview(&export.template, &naming, export.format.extension());
-                preview.destination = self.export_destination(scan);
-                preview.writable = preview.destination.as_ref().and_then(|d| self.writable.get(d).copied());
+                let preview = self.name_preview(scan, variant, &frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
                 Ok(Reply::NamePreview { preview })
             }
             Command::SetLibraryQuery { query } => {

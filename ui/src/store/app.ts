@@ -13,6 +13,7 @@ import type {
   Control,
   VariantView,
   ExportPlan,
+  JobView,
   NamePreview,
   Filters,
   FolderListing,
@@ -35,6 +36,7 @@ import type {
   Stock,
 } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, showTime, toIso } from '../domain/dates';
+import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
 import { NOTES } from '../domain/exportPlan';
 import { completion, insertToken } from '../domain/template';
 import type { NamedFormat } from '../domain/formats';
@@ -71,6 +73,8 @@ export type Overlay =
   | 'relinkNotice'
   | 'relinkError'
   | 'paste'
+  | 'queue'
+  | 'quit'
   | null;
 export type DateTarget = 'roll' | 'imp';
 export type DateField = 'from' | 'to';
@@ -186,6 +190,12 @@ export interface AppState extends SetupState, RelinkState {
   overlay: Overlay;
   /** What the export dialog shows: the core's plan (FR-LAB-12). */
   exportPlan: ExportPlan | null;
+  /** The export dialog's settings are open (v7's Settings ▸, `S`). */
+  exportSettingsOpen: boolean;
+  /** The export queue's chosen job, by its place in the list. */
+  queueSel: number;
+  /** A finished export's toast (v7's ExportToast): the job as it ended. */
+  exportToast: JobView | null;
   /** The Export tab's preview of the frame on show: its file name, and where it goes. */
   namePreview: NamePreview | null;
   /**
@@ -339,8 +349,12 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
 
   // overlays
   setOverlay(o: Overlay): void;
-  /** The export dialog for the whole roll, or the frame on show (`Ctrl+Shift+E`). */
-  openExport(scope?: 'roll' | 'frame'): Promise<void>;
+  /**
+   * The export dialog for the whole roll, or the frame on show
+   * (`Ctrl+Shift+E`); `settings`, with its settings open (the palette's
+   * "Export settings…").
+   */
+  openExport(scope?: 'roll' | 'frame', settings?: boolean): Promise<void>;
   doExport(all: boolean): void;
   /** The name the template gives the frame on show, and where it would go (the Export tab). */
   refreshNamePreview(): Promise<void>;
@@ -356,6 +370,26 @@ export interface Actions extends ModeActions, ZoomActions, SetupActions, RelinkA
   closeTokenList(): void;
   /** "Choose…": a folder to export into (FR-EXP-10), through the system's picker. */
   chooseExportFolder(): Promise<void>;
+  /** The dialog's plan again: its settings or scope changed. */
+  replanExport(): Promise<void>;
+  /** `F`: the whole roll ↔ the frame on show. */
+  switchExportScope(): void;
+  toggleExportSettings(): void;
+  /** What a blocked export's button does: fix the file name, or choose a folder. */
+  exportBlockAction(): Promise<void>;
+  /** The export queue (`Ctrl J`), open or closed. */
+  toggleQueue(): void;
+  queueMove(delta: number): void;
+  /** Cancel a job, the queue's chosen one or `job`: the frames written stay. */
+  cancelJob(job?: number): Promise<void>;
+  /** Show a job's folder in the file manager: the chosen one's, or `job`'s. */
+  revealJob(job?: number): Promise<void>;
+  clearJobs(): Promise<void>;
+  showExportToast(job: JobView): void;
+  /** Quit: while an export runs, ask first (v7's QuitWhileExporting). */
+  askQuit(): void;
+  /** Cancel every export, then quit. */
+  confirmQuit(): Promise<void>;
   openPalette(): void;
   closePalette(): void;
   setPaletteQuery(q: string): void;
@@ -421,6 +455,12 @@ export function exportSubject(s: AppState): VariantRef | null {
 // ---- module-level effects ------------------------------------------------------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let exportToastTimer: ReturnType<typeof setTimeout> | undefined;
+/** How long a finished export's toast stays (v7). */
+export const EXPORT_TOAST_MS = 9000;
+
+/** Whether any export is running or waiting. */
+export const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
 /** Pages visited, for Esc ("back to the page you came from"). */
 const navHistory: { screen: Screen; rollId: RollId | null; view: VariantRef | null }[] = [];
@@ -527,6 +567,9 @@ export const initialState = (): AppState => ({
   imp: initialImport(),
   overlay: null,
   exportPlan: null,
+  exportSettingsOpen: false,
+  queueSel: 0,
+  exportToast: null,
   namePreview: null,
   templateEdit: { text: '', caret: 0, hi: 0, closed: false },
   palette: { open: false, q: '', hi: 0 },
@@ -1390,7 +1433,7 @@ export const useApp = create<Store>()((set, get) => {
         ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }),
       });
     },
-    async openExport(scope = 'roll') {
+    async openExport(scope = 'roll', settings = false) {
       const s = get();
       if (s.screen === 'library') {
         const lib = libList();
@@ -1409,21 +1452,86 @@ export const useApp = create<Store>()((set, get) => {
         get().toast(OFFLINE.export);
         return;
       }
-      set({ exportPlan: reply.plan, overlay: 'export' });
+      set((s) => ({ exportPlan: reply.plan, overlay: 'export', exportSettingsOpen: settings || s.exportSettingsOpen }));
+    },
+    async replanExport() {
+      const plan = get().exportPlan;
+      if (!plan || get().overlay !== 'export') return;
+      const reply = await send(
+        { type: 'planExport', scan: plan.scan, variant: plan.variant, scope: plan.scope },
+        { offline: OFFLINE.export },
+      );
+      if (reply?.type === 'exportPlan' && get().overlay === 'export') set({ exportPlan: reply.plan });
+    },
+    switchExportScope() {
+      const plan = get().exportPlan;
+      if (!plan || !onScan(get())) return;
+      void get().openExport(plan.scope.type === 'frame' ? 'roll' : 'frame');
+    },
+    toggleExportSettings() {
+      set((s) => ({ exportSettingsOpen: !s.exportSettingsOpen }));
+    },
+    async exportBlockAction() {
+      const block = get().exportPlan?.blocked;
+      if (!block) return;
+      if (block.type === 'template') {
+        set({ exportSettingsOpen: true });
+        // Once it's drawn.
+        setTimeout(() => document.querySelector<HTMLElement>('[data-ctl="exportTemplate"]')?.focus(), 0);
+      } else if (block.type === 'noFolder' || block.type === 'notWritable') {
+        // The plan follows the preference (below).
+        await get().chooseExportFolder();
+      }
+    },
+    toggleQueue() {
+      // Open, it says what the finished export's toast said.
+      set((s) => (s.overlay === 'queue' ? { overlay: null } : { overlay: 'queue', queueSel: 0, exportToast: null }));
+    },
+    queueMove(delta) {
+      const n = data().exports.length;
+      if (n) set((s) => ({ queueSel: Math.max(0, Math.min(n - 1, s.queueSel + delta)) }));
+    },
+    async cancelJob(id) {
+      const job = id === undefined ? data().exports[get().queueSel] : data().exports.find((j) => j.job === id);
+      if (job && isActive(job)) await send({ type: 'cancelJob', job: job.job });
+    },
+    async revealJob(id) {
+      const job = id === undefined ? data().exports[get().queueSel] : data().exports.find((j) => j.job === id);
+      if (job && canReveal(job)) await backend().platform.reveal(job.title.destination);
+    },
+    async clearJobs() {
+      await send({ type: 'clearJobs' });
+      set({ queueSel: 0 });
+    },
+    showExportToast(job) {
+      clearTimeout(exportToastTimer);
+      set({ exportToast: job });
+      exportToastTimer = setTimeout(() => set({ exportToast: null }), EXPORT_TOAST_MS);
+    },
+    askQuit() {
+      if (exporting(data().exports)) set({ overlay: 'quit' });
+      else void backend().platform.quit();
+    },
+    async confirmQuit() {
+      await send({ type: 'cancelAll' });
+      await backend().platform.quit();
     },
     async doExport(all) {
       const s = get();
       const plan = s.exportPlan;
-      if (!plan || plan.blocked) return;
+      if (!plan) return;
+      // Blocked, ↵ and A do what its button says (v7's ExportBlocked).
+      if (plan.blocked) return s.exportBlockAction();
       const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
       if (!offer) {
         if (!all) s.toast(NOTES.everySkipped);
         return;
       }
       set({ overlay: null });
+      const busy = exporting(data().exports);
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
-      if (reply?.type === 'exportStarted') get().toast(`Exporting ${offer.count} frames → ${plan.destination ?? ''}`);
+      if (reply?.type === 'exportStarted') get().toast(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
     },
     async refreshNamePreview() {
       const frame = activeFrame(get());
@@ -1457,7 +1565,7 @@ export const useApp = create<Store>()((set, get) => {
       set((s) => ({ templateEdit: { ...s.templateEdit, closed: true } }));
     },
     async chooseExportFolder() {
-      const folder = await backend().platform.chooseFolder();
+      const folder = await backend().platform.chooseExportFolder();
       if (!folder) return;
       await get().setPreference('exportFolder', { type: 'set', value: folder });
       await get().setPreference('exportDestination', { type: 'set', value: 'folder' });
@@ -1505,9 +1613,29 @@ useApp.subscribe((s, prev) => {
     useApp.setState({ mode: null });
 });
 
+// A job that has just finished says so (v7's ExportToast); a cancelled one,
+// in a plain toast.
+useData.subscribe((d, prev) => {
+  if (d.exports === prev.exports) return;
+  const before = new Map(prev.exports.map((j) => [j.job, j.state.type]));
+  for (const job of d.exports) {
+    const was = before.get(job.job);
+    if (was !== 'running' && was !== 'waiting') continue;
+    if (job.state.type === 'done') useApp.getState().showExportToast(job);
+    else if (job.state.type === 'cancelled') useApp.getState().toast(cancelledToast(job));
+  }
+});
+
+// The export dialog follows the settings: changed in it, or anywhere else.
+useData.subscribe((d, prev) => {
+  if (d.preferenceValues !== prev.preferenceValues && useApp.getState().overlay === 'export')
+    void useApp.getState().replanExport();
+});
+
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
   clearTimeout(toastTimer);
+  clearTimeout(exportToastTimer);
   navHistory.length = 0;
   popping = false;
   useApp.setState(initialState());

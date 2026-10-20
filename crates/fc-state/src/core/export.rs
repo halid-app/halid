@@ -13,7 +13,7 @@ use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
 use crate::export::{self, ExportBlock, ExportOffer, ExportPlan, ExportScope};
 use crate::jobs::{ExportFrame, ExportJob, JobTitle, Next};
-use crate::template::{self, Naming, Template};
+use crate::template::{self, NamePreview, Naming, Template};
 
 impl Core {
     /// What a frame's file name is made from (FR-EXP-04): its roll, its
@@ -35,6 +35,17 @@ impl Core {
             scan_date: docs.file.scan.scan_date,
             file: f.file.clone(),
         })
+    }
+
+    /// A frame's file name, as the file name field shows it (v7's
+    /// TemplateField), with where it goes.
+    pub(super) fn name_preview(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<NamePreview> {
+        let naming = self.naming(scan, variant, frame, 1)?;
+        let export = &self.prefs.export;
+        let mut preview = template::preview(&export.template, &naming, export.format.extension());
+        preview.destination = self.export_destination(scan);
+        preview.writable = preview.destination.as_ref().and_then(|d| self.writable.get(d).copied());
+        Some(preview)
     }
 
     /// Where a scan's export goes (FR-EXP-10): a folder `export` in the
@@ -95,10 +106,13 @@ impl Core {
         let (offers, note) = export::offers(&states, scope);
         let destination = self.export_destination(scan);
         let look = v.look();
+        let frames = offers.first().map(|main| export::frames_of(&main.offer, &states)).unwrap_or_default();
         let names = match offers.first() {
-            Some(main) => self.file_names(scan, variant, &export::frames_of(&main.offer, &states)),
+            Some(_) => self.file_names(scan, variant, &frames),
             None => Template::parse(&self.prefs.export.template).map(|_| Vec::new()),
         };
+        // Nothing to export: the roll's first frame shows the name.
+        let preview = frames.first().or(states.first().map(|(f, _)| f)).and_then(|f| self.name_preview(scan, variant, f));
         let blocked = if self.offline.contains(scan) {
             Some(ExportBlock::Offline)
         } else if look.base.rgb.is_none() || (look.levels.mode == fc_core::model::LevelsMode::Roll && look.levels.roll.is_none()) {
@@ -119,6 +133,7 @@ impl Core {
             variant: variant.clone(),
             variant_name: v.meta.name.clone(),
             pick: entry.pick.as_ref().is_some_and(|p| &p.scan == scan && &p.variant == variant),
+            scope: scope.clone(),
             accepted: numbers(FrameState::Accepted),
             corrected: numbers(FrameState::Corrected),
             auto: numbers(FrameState::Auto),
@@ -129,6 +144,7 @@ impl Core {
             greyscale: v.meta.film_type == FilmType::Bw,
             destination,
             names: names.unwrap_or_default(),
+            preview,
             blocked,
         })
     }

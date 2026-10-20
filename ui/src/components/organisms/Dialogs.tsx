@@ -1,7 +1,7 @@
 import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
-import { blockText, NOTES, offerLabel, settingsLine } from '../../domain/exportPlan';
-import { frameRanges } from '../../domain/ranges';
+import { quitText } from '../../domain/exportJobs';
+import { middleCut } from '../../domain/template';
 import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
 import { clipboardLabel } from '../../keys/clipboardKeys';
@@ -16,95 +16,7 @@ import { useCurRoll, useScans } from '../../store/hooks';
 import { Badge, Button, KeyCap } from '../atoms';
 import { DialogActions, DialogShell } from './Dialog';
 
-const panel = 'w-[540px] max-w-full rounded-dialog border border-line bg-panel';
 const confirmPanel = 'flex flex-col gap-3 rounded-dialog border border-line bg-panel px-6 py-[22px]';
-
-/**
- * Export (Ctrl E): the core's plan (FR-LAB-12): the frames that aren't
- * accepted, the offers, where the files go, or what stops it.
- */
-export function ExportDialog() {
-  const open = useApp((s) => s.overlay === 'export');
-  const plan = useApp((s) => s.exportPlan);
-  const roll = useData((d) => (plan ? d.rolls[plan.roll] : undefined));
-  const close = () => runCommand('dialog.close');
-  if (!plan) return null;
-  const notAccepted = plan.corrected.length + plan.auto.length;
-  const exportable = plan.accepted.length + notAccepted;
-  const [main, other] = plan.offers;
-  const blocked = !!plan.blocked || !main;
-  return (
-    <DialogShell
-      open={open && !!roll}
-      onClose={close}
-      title={`Export ${roll?.name}`}
-      focusId={IDS.dialogPrimary.export}
-      screenLabel="Export dialog"
-      className={panel}
-    >
-      <div className="flex flex-col gap-1.5 px-6 pt-[22px]">
-        <span className="text-[16px] font-semibold">Export {roll?.name}</span>
-        <span className="font-mono text-small text-fg-tertiary">
-          Scan {plan.scanNumber} · {plan.variantName}
-          {plan.pick ? ' · the roll’s pick' : ''} · {settingsLine(plan)}
-        </span>
-      </div>
-      <div className="flex flex-col gap-3 px-6 py-[18px]">
-        {notAccepted > 0 ? (
-          <div className="flex flex-col gap-2.5 rounded-control border border-line-strong p-3.5">
-            <div className="flex items-baseline gap-2.5">
-              <Badge tone="bright" size="inline">
-                NOT ACCEPTED
-              </Badge>
-              <span className="text-body">
-                {notAccepted} of {exportable} frames haven't been accepted.
-              </span>
-            </div>
-            {(
-              [
-                ['CORRECTED', plan.corrected],
-                ['AUTO', plan.auto],
-              ] as const
-            ).map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[96px_minmax(0,1fr)] gap-2.5 font-mono text-small">
-                <span className="text-fg-tertiary">{k}</span>
-                <span className="text-pretty text-fg">{frameRanges(v)}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          exportable > 0 && <div className="text-body text-fg-soft">All {plan.accepted.length} frames are accepted.</div>
-        )}
-        <div className="font-mono text-small text-fg-muted">
-          {plan.skipped.length ? `Skipped, never exported: ${frameRanges(plan.skipped)}` : 'No skipped frames'}
-        </div>
-        {plan.destination && <div className="font-mono text-small text-fg-muted">→ {plan.destination}</div>}
-        {plan.blocked && <div className="text-body text-fg">{blockText(plan.blocked)}</div>}
-      </div>
-      <DialogActions className="border-t border-well-line px-6 pt-3.5 pb-5">
-        {plan.note && <span className="mr-auto self-center text-body text-fg">{NOTES[plan.note]}</span>}
-        <Button variant="ghost" size="lg" className="px-3" onClick={close}>
-          Cancel
-        </Button>
-        {other && (
-          <Button size="lg" className="px-3" disabled={blocked} onClick={() => runCommand('export.all')}>
-            {offerLabel(other, plan)}
-          </Button>
-        )}
-        <Button
-          id={IDS.dialogPrimary.export}
-          variant="primary"
-          size="lg"
-          className="focus:outline focus:outline-offset-2 focus:outline-accent"
-          disabled={blocked}
-          onClick={() => runCommand('export.accepted')}
-        >
-          {main ? offerLabel(main, plan) : 'Export'}
-        </Button>
-      </DialogActions>
-    </DialogShell>
-  );
-}
 
 /** Delete variant (⌫ on the roll page). A scan's last variant can't be deleted. */
 export function DeleteVariantDialog() {
@@ -481,6 +393,49 @@ export function PasteDialog() {
             onClick={() => runCommand('paste.confirm')}
           >
             Paste {keyLabel('paste.confirm')}
+          </Button>
+        </DialogActions>
+      </div>
+    </DialogShell>
+  );
+}
+
+/** Quitting while an export runs (§10.6, v7's QuitWhileExporting): what stops, and what stays. */
+export function QuitDialog() {
+  const open = useApp((s) => s.overlay === 'quit');
+  const jobs = useData((d) => d.exports);
+  const close = () => runCommand('dialog.close');
+  const q = quitText(jobs);
+  return (
+    <DialogShell
+      open={open}
+      onClose={close}
+      title="Quit while exporting"
+      focusId={IDS.dialogPrimary.quit}
+      screenLabel="Quit while exporting"
+      className={`w-[500px] max-w-full ${confirmPanel}`}
+    >
+      <div data-component="QuitWhileExporting" className="flex flex-col gap-3">
+        <span className="text-[16px] font-semibold">Quit while exporting?</span>
+        <span className="leading-[1.55] text-pretty text-fg-secondary">{q.text}</span>
+        {q.destination && (
+          <span title={q.destination} className="truncate font-mono text-small text-fg-soft">
+            {middleCut(q.destination, 64)}
+          </span>
+        )}
+        {q.dropped && <span className="text-[12.5px] text-fg">{q.dropped}</span>}
+        <DialogActions className="pt-1.5">
+          <Button variant="ghost" size="lg" className="px-3" onClick={close}>
+            Keep exporting {keyLabel('dialog.close')}
+          </Button>
+          <Button
+            id={IDS.dialogPrimary.quit}
+            variant="confirm"
+            size="lg"
+            className="focus:outline focus:outline-offset-2 focus:outline-accent"
+            onClick={() => runCommand('quit.confirm')}
+          >
+            Quit and cancel the export {keyLabel('quit.confirm')}
           </Button>
         </DialogActions>
       </div>

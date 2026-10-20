@@ -689,10 +689,10 @@ describe('Export dialog', () => {
     await press('Ctrl+KeyE');
     expect(s().overlay).toBe('export');
     await press('Enter');
-    expect(s().toastMsg).toBe('Exporting 14 frames → /Users/eva/Scans/2026-09 cinestill/export');
+    expect(s().toastMsg).toBe('Exporting 14 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
+    expect(s().toastMsg).toBe('Queued — waits its turn · 35 frames · Ctrl J shows the queue');
   });
 
   it('queues the export, which the mock writes frame by frame', async () => {
@@ -700,7 +700,7 @@ describe('Export dialog', () => {
     await openCineStill();
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe('Exporting 35 frames → /Users/eva/Scans/2026-09 cinestill/export');
+    expect(s().toastMsg).toBe('Exporting 35 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
     expect(d().exports.map((j) => j.state.type)).toEqual(['running']);
     // A second export waits its turn.
     await press('Ctrl+KeyE');

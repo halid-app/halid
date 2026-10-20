@@ -33,6 +33,8 @@ export const SCOPES = [
   'dialog.relinkNotice',
   'dialog.relinkError',
   'dialog.paste',
+  'dialog.queue',
+  'dialog.quit',
   'mode',
   'sleeve',
   'library',
