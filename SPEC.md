@@ -793,7 +793,7 @@ halid/
   - Pick neutral takes the region of the final view at detail size, as stage 5's density (before the Lab steps) through the frame's levels: each channel's mean `N`, and its levels span.
   - The base eyedropper takes the region of the capture on the detail proxy (stage 2), and says what it lies on from frame detection's classes: the holder, light (a sprocket hole), or film, which is the picture inside the frame's corners and the rebate outside them. Its base is the region's most common film density, as a rebate's is.
 - **Re-analysis:** a change to a frame's geometry (its corners, perspective, straighten, crop) analyses its variant again: its statistics anew, the other frames' from the cache (statistics are kept by the geometry they were taken with, and a base sampled outside placed corners by the corners), then the roll's levels, and renders of the frames whose levels changed.
-- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space.
+- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space. Each part of a path and each value in a query is percent-encoded. Requests are answered by two small pools of threads: one for those that wait, for something being made (a tile, a thumbnail, an embedded preview) or for the views to be answered first (a region, fit's sharp density); one for those worked out now (a detail, the GPU's density and look, a clipping mask), so a wait never holds up the work.
 
   ```
   fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
