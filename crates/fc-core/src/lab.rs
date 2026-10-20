@@ -79,7 +79,8 @@ pub struct LabConfig {
     /// Print density per C/M/Y step at mid-grey, in its channel, `s_col`
     /// (default 0.02, CC2).
     pub step_color: f32,
-    /// Print-curve slope factor per K step (default ×1.05).
+    /// Contrast factor per K step: the print curve's slope at mid-grey
+    /// (default ×1.05).
     pub step_contrast: f32,
     /// Saturation per S step, `s_S` (default 0.025, so −40 is greyscale).
     pub step_saturation: f32,
@@ -191,7 +192,7 @@ impl LabCorrection {
         }
     }
 
-    /// Stage 8 slope factor `1.05^k`.
+    /// Stage 8 contrast `1.05^k`, about mid-grey.
     pub fn contrast_scale(&self, cfg: &LabConfig) -> f32 {
         (cfg.step_contrast as f64).powi(self.k) as f32
     }

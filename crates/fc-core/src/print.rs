@@ -1,10 +1,16 @@
 //! Stage 8: the print curve (§8).
 //!
 //! ```text
-//! S(N)  = logistic(γ_k · (N − N₀)), rescaled so S(0) = 0 and S(1) = 1
-//! D_p   = Dp_range · (1 − S(N))
+//! N_k   = N_m + 1.05^k · (N − N_m)                 K: contrast about mid-grey
+//! S     = logistic(γ · (N_k − N₀)), rescaled so S = 0 at N = 0 and 1 at N = 1
+//! D_p   = Dp_range · (1 − S)
 //! P     = 10^(−D_p)
 //! ```
+//!
+//! `N_m` is where the curve prints mid-grey ([`PrintCurve::mid_grey_n`]). K
+//! keeps mid-grey where it is and scales the curve's slope there, as a
+//! harder or softer paper grade does: the curve keeps its shape, and its
+//! black and white ends move in (K+) or out (K−).
 
 use serde::{Deserialize, Serialize};
 
@@ -35,11 +41,23 @@ impl PrintCurve {
     /// mid-grey on the print by `s` in print density, whatever the roll's
     /// levels (§8, stage 7).
     pub fn mid_grey_gain(&self) -> f64 {
-        let c = self.eval_prepared(1.0);
+        let (c, l) = self.at_mid_grey();
         // D_p = Dp_range·(1 − S), S = (L − l0)·inv_span, dL/dN = g·L·(1 − L).
-        let s = 1.0 + MID_GREY.log10() / c.dp_range;
-        let l = s / c.inv_span + c.l0;
         c.dp_range * c.g * l * (1.0 - l) * c.inv_span
+    }
+
+    /// `N_m`, where this curve with no K prints mid-grey: the pivot of K's
+    /// contrast (§8, stage 8).
+    pub fn mid_grey_n(&self) -> f64 {
+        let (c, l) = self.at_mid_grey();
+        c.n0 + (l / (1.0 - l)).ln() / c.g
+    }
+
+    /// The curve with no K, and its logistic's value `L` at mid-grey.
+    fn at_mid_grey(&self) -> (PreparedCurve, f64) {
+        let c = self.k0();
+        let s = 1.0 + MID_GREY.log10() / c.dp_range;
+        (c, s / c.inv_span + c.l0)
     }
 }
 
@@ -56,10 +74,7 @@ impl Default for PrintCurve {
     /// rendered midtones about 20 L* too dark (N = 0.5 → L* 36, now 55).
     /// Blacks are deeper (N = 0 → L* 1 instead of 7).
     ///
-    /// Two consequences to know about:
-    /// - With N₀ near the black end, a K step (γ·1.05^k) mostly changes
-    ///   shadow contrast rather than midtone contrast.
-    /// - Colour was not part of the fit.
+    /// Colour was not part of the fit.
     ///
     /// Re-tune with more rolls and a ColorChecker on film (§12).
     fn default() -> Self {
@@ -68,18 +83,28 @@ impl Default for PrintCurve {
 }
 
 impl PrintCurve {
-    /// Curve with the slope scaled by `gamma_scale` (`1.05^k`).
-    pub fn eval_prepared(&self, gamma_scale: f32) -> PreparedCurve {
-        let g = self.gamma as f64 * gamma_scale as f64;
-        let n0 = self.n0 as f64;
+    /// The curve with K's `contrast` (`1.05^k`): `N` scaled about `N_m`, so
+    /// mid-grey stays where it is and the slope there scales by `contrast`.
+    /// The rescaling is the curve's with no K, so K moves its ends.
+    pub fn eval_prepared(&self, contrast: f32) -> PreparedCurve {
+        let k0 = self.k0();
+        // γ·(N_m + c·(N − N_m) − N₀) = γc·(N − N_c): the same logistic, steeper
+        // or flatter about N_m. At c = 1 it is K0's exactly.
+        let (c, pivot) = (contrast as f64, self.mid_grey_n());
+        PreparedCurve { g: k0.g * c, n0: k0.n0 + (pivot - k0.n0) * (1.0 - 1.0 / c), ..k0 }
+    }
+
+    /// The curve with no K.
+    fn k0(&self) -> PreparedCurve {
+        let (g, n0) = (self.gamma as f64, self.n0 as f64);
         let l0 = logistic(g * (0.0 - n0));
         let l1 = logistic(g * (1.0 - n0));
         PreparedCurve { g, n0, l0, inv_span: 1.0 / (l1 - l0), dp_range: self.dp_range as f64 }
     }
 
     /// Evaluate `P(N)` directly (reference path, `f64` inside).
-    pub fn eval(&self, n: f32, gamma_scale: f32) -> f32 {
-        self.eval_prepared(gamma_scale).positive(n as f64) as f32
+    pub fn eval(&self, n: f32, contrast: f32) -> f32 {
+        self.eval_prepared(contrast).positive(n as f64) as f32
     }
 }
 
@@ -183,23 +208,39 @@ mod tests {
     }
 
     #[test]
-    fn k_steps_scale_the_slope_at_the_midpoint() {
-        // §8: K scales γ, i.e. the slope at the logistic's midpoint N₀. With
-        // the spec's initial N₀ = 0.5 that is mid-tone contrast; with the
-        // tuned N₀ = 0.1 it is shadow contrast.
+    fn k_turns_contrast_about_mid_grey() {
+        // §8: K scales N about N_m, so mid-grey stays where it is and the
+        // slope there scales by 1.05^k, whatever the curve's N₀.
         for c in [PrintCurve::SPEC_INITIAL, PrintCurve::default()] {
+            let n_m = c.mid_grey_n();
             let slope = |scale: f32| {
-                let h = 1e-3;
-                let n = c.n0 as f64;
-                (c.eval_prepared(scale).print_density(n + h) - c.eval_prepared(scale).print_density(n - h)) / (2.0 * h)
+                let (p, h) = (c.eval_prepared(scale), 1e-6);
+                (p.print_density(n_m - h) - p.print_density(n_m + h)) / (2.0 * h)
             };
-            assert!(slope(1.05).abs() > slope(1.0).abs(), "{c:?}: K+1 steepens the curve at N₀");
+            for k in [-10, -3, 1, 4, 10] {
+                let scale = 1.05f32.powi(k);
+                let p = c.eval_prepared(scale);
+                assert!((p.positive(n_m) / MID_GREY - 1.0).abs() < 1e-9, "{c:?} k={k}: mid-grey moved");
+                assert!((slope(scale) / (slope(1.0) * scale as f64) - 1.0).abs() < 1e-6, "{c:?} k={k}: slope at mid-grey");
+                // The ends move: K+ deepens the black and lifts the white, K−
+                // gives a flatter print.
+                let k0 = c.eval_prepared(1.0);
+                assert_eq!(p.positive(0.0) < k0.positive(0.0), k > 0, "{c:?} k={k}: black end");
+                assert_eq!(p.positive(1.0) > k0.positive(1.0), k > 0, "{c:?} k={k}: white end");
+            }
         }
+        // With the tuned defaults the pivot sits mid-range, not at N₀ = 0.1.
+        assert!((PrintCurve::default().mid_grey_n() - 0.461).abs() < 0.001);
+    }
+
+    #[test]
+    fn k0_is_the_curve_itself() {
+        // No K renders exactly as the curve with no contrast applied.
         let c = PrintCurve::default();
-        // Endpoints stay pinned for every K.
-        for k in [-10, -3, 4, 10] {
-            let p = c.eval_prepared(1.05f32.powi(k));
-            assert!(p.s(0.0).abs() < 1e-12 && (p.s(1.0) - 1.0).abs() < 1e-12);
+        let (p, k0) = (c.eval_prepared(1.0), c.k0());
+        for i in -50..=150 {
+            let n = i as f64 / 100.0;
+            assert_eq!(p.positive(n).to_bits(), k0.positive(n).to_bits(), "n={n}");
         }
     }
 

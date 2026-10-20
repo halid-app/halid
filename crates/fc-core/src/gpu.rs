@@ -283,8 +283,10 @@ mod tests {
     fn a_render_that_matches_passes_and_one_that_differs_does_not() {
         let f = Fixture::new(FilmType::C41);
         let cpu = f.render();
+        // Rounding to 8 bits alone costs up to about 0.8 ΔE2000, in the
+        // fixture's dark browns: under half of the 2.0 allowed.
         let same = parity(&rgba(&cpu), &cpu).unwrap();
-        assert!(same.passes() && same.max < 0.5, "{same:?}");
+        assert!(same.passes() && same.max < 1.0, "{same:?}");
         // One channel off by 6 levels everywhere: well past the limits.
         let mut off = rgba(&cpu);
         off.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[0] = p[0].saturating_add(6));

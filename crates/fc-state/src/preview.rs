@@ -67,8 +67,10 @@ mod tests {
 
     #[test]
     fn a_self_test_is_judged_against_the_cpu() {
+        // A renderer that matches exactly still rounds to 8 bits: up to about
+        // 0.8 ΔE2000 (fc-core's gpu tests).
         let GpuStatus::Tested { passed, max, .. } = status(self_test(0)) else { panic!() };
-        assert!(passed && max < 0.5);
+        assert!(passed && max < 1.0);
         let GpuStatus::Tested { passed, .. } = status(self_test(8)) else { panic!() };
         assert!(!passed);
         let short = GpuReport::SelfTest { renderer: "x".into(), ms: 1.0, c41: vec![0; 16], bw: vec![0; 16] };

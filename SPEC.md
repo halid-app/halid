@@ -198,13 +198,13 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | **C** | Cyan ↔ red | 0.02 print density at mid-grey, in red (CC2) | ±40 |
 | **M** | Magenta ↔ green | 0.02, in green | ±40 |
 | **Y** | Yellow ↔ blue | 0.02, in blue | ±40 |
-| **K** | Contrast (slope of the print curve) | ×1.05 slope | ±10 |
+| **K** | Contrast (slope of the print curve at mid-grey) | ×1.05 slope | ±10 |
 | **S** | Saturation (colour intensity of the positive) | 0.025 of the saturation factor (2.5%) | ±40; −40 is greyscale |
 
 - Holding **Shift** applies coarse steps: ×4 by default, set in Preferences.
 - Step sizes are user-configurable.
 - **Sign convention (lab / print density, decided in §14.1):** `+D` makes the frame **darker** and `−D` makes it **lighter**. `+C` makes it **more cyan**. `+M` and `+Y` work the same way for magenta and yellow. Lab conventions differ, so a setting flips the convention for density and color independently. `+K` is more contrast and `+S` more saturation; no setting flips them.
-- D, C, M and Y are measured on the print: one step moves mid-grey by its size in print density, whatever the roll's levels (§8, steps 6 and 7). A D step moves every channel alike, so it never shifts colour. K scales the print curve's slope (step 8), and S scales saturation in the working space (step 9). They behave the same on every frame, whatever it contains.
+- D, C, M and Y are measured on the print: one step moves mid-grey by its size in print density, whatever the roll's levels (§8, steps 6 and 7). A D step moves every channel alike, so it never shifts colour. K scales the print curve's slope at mid-grey and leaves mid-grey where it is (step 8), and S scales saturation in the working space (step 9). They behave the same on every frame, whatever it contains.
 - They are the app's only tone and colour controls (§2).
 
 ### 5.3 Accept, skip, carry over
@@ -302,7 +302,7 @@ Auto levels set each channel's black and white points in density, which also can
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. | P0 |
+| FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. **Outlier frames are left out of the pool:** a frame whose own black point lies far below the roll's median, or whose white point lies far above it, is left out of that end's pool, so one snow scene or night shot doesn't move the roll's levels. It is still rendered with the roll's levels. There is no setting for it. | P0 |
 | FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set on the roll page. | P0 |
 | FR-LVL-03 | **Per-frame lock:** a frame's levels are Auto or Locked. Locking freezes the levels in use, so later recalculations don't change them. | P0 |
 | FR-LVL-04 | Adjustable clip percentages, defaulting to 0.1% at the low end and 0.1% at the high end, from 0 to 5%. They are set for all frames in Edit's Levels tab. | P0 |
@@ -552,7 +552,7 @@ flowchart LR
  5  D_c   = −log10(max(T_c, ε))                           negative density above base
  6  Δ_c   = s_D·d + s_col·k_c                             k_R = c, k_G = m, k_B = y   (Lab steps, print density at mid-grey)
  7  N_c   = (D_c − Lo_c) / (Hi_c − Lo_c) − Δ_c / g         Lo/Hi from UNCORRECTED D_c (roll or frame); g = print slope at mid-grey
- 8  P_c   = print(N_c; γ·1.05^k, N₀, Dp_range)             linear positive
+ 8  P_c   = print(N_m + 1.05^k·(N_c − N_m); γ, N₀, Dp_range)   linear positive   (K about mid-grey)
  9  RGB   = sat(M_cam→2020 · P;  1 + s_S·s)                          linear Rec.2020 working space   (S step)
 10  out   = OETF(M_2020→export · RGB)                     encode to sRGB / Adobe RGB-compatible / ProPhoto, 8 or 16 bit
 ```
@@ -578,19 +578,22 @@ flowchart LR
    - K changes the curve, not `g`: on a harder curve a step moves mid-grey further, as an exposure change does on harder paper.
    - Steps are stored in this convention. The sign-inversion settings (FR-LAB-05) don't enter the render: they flip what a key does to `d` and/or to `c, m, y`, and how those steps read.
    - The step sizes do enter it: they are the user's preferences, and new ones render every frame again.
-7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The steps shift `N` after normalization and stay out of the statistics, so auto levels never undo the operator.
+7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The roll's are pooled without its outlier frames (FR-LVL-01). The steps shift `N` after normalization and stay out of the statistics, so auto levels never undo the operator.
    - **The levels in use** are the frame's own when locked; else its auto levels, from its statistics inside its crop, when the variant takes them from each frame; else the roll's (FR-LVL-02, -03).
    - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. Locking takes the levels in use without it, so it never counts twice.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
 
    ```
-   S(N)  = logistic(γ_k · (N − N₀)), rescaled so S(0) = 0 and S(1) = 1
-   D_p   = Dp_range · (1 − S(N))           print density
+   N_k   = N_m + 1.05^k · (N − N_m)        K: contrast about mid-grey
+   S     = logistic(γ · (N_k − N₀)), rescaled so S = 0 at N = 0 and 1 at N = 1, with no K
+   D_p   = Dp_range · (1 − S)              print density
    P     = 10^(−D_p)                       linear positive (reflectance)
    ```
 
    - The defaults are `γ = 4.5`, `N₀ = 0.1` and `Dp_range = 3.0`, which gives about 10 stops of print range. They are **provisional**. M0 tuned them on a single roll (CineStill 400D, no flat-field), starting from 4 / 0.5 / 2.1, and color was not fitted (`docs/m0-notes.md`). More rolls and a ColorChecker shot on film are still needed.
-   - **K** steps scale γ by 1.05ᵏ.
+   - **K** turns the contrast about mid-grey. `N_m` is the `N` at which the curve with no K prints mid-grey (18% reflectance; ≈ 0.46 with the defaults), and K scales `N` about it by 1.05ᵏ before the curve. Mid-grey stays where it is and the slope there scales by 1.05ᵏ, as on a harder or softer paper grade:
+     - The curve keeps its shape, and its ends move. K+ blocks the shadows and burns out the highlights sooner. K− gives a flatter print, with lighter blacks and greyer whites.
+     - It is still a per-channel function of `N`, so it stays in the lookup table.
 9. **Working-space color.** The camera matrix comes from the RAW metadata or the decoder's database. After it comes saturation, from the S step: each channel moves away from the pixel's luminance by the factor `1 + s_S·s`, with `s_S = 0.025` by default, so `s = −40` is greyscale.
    - Neutral balance comes from the levels, which cancel each dye layer's own response, and from the C/M/Y steps, which pick neutral sets (FR-LAB-18).
    - Film dyes aren't colorimetric, so this matrix is an approximation. The operator's C/M/Y steps handle what's left.
@@ -1226,6 +1229,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - **Step-correction invariants:**
   - `+D` lowers mean luminance. A step moves mid-grey on the print by its size in print density: a D step in every channel alike, a C, M or Y step in its own, whatever the channels' levels.
   - `+C` lowers red relative to green and blue, and the same holds for M/green and Y/blue.
+  - `+K` scales the print's slope at mid-grey by its factor and leaves mid-grey where it is.
   - `+S` raises chroma at mid-grey, and S at −40 gives greyscale.
   - Steps add up and undo each other: `+n` then `−n` gives back the original output, bit for bit.
   - Auto levels are unchanged by any combination of steps (FR-LVL-06).
@@ -1290,6 +1294,8 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 |---|---|
 | Step sizes | **Measured on the print, at mid-grey** (§5.2, §8): one D step is 0.05 print density (⅙ stop), and one C/M/Y step 0.02 (CC2), on every roll and in every channel. M0 found that a step in the negative's density looked like 0.4 to 0.7 stop, and differently on each roll; testing M2 on a real roll, 0.005 of negative density felt right for colour, which is CC2 on the print. |
 | Sign convention | **Print density:** `+D` darkens and `−D` lightens; `+C` adds cyan, and M and Y work the same way (§5.2). The invert toggles (FR-LAB-05) stay for people coming from labs with the opposite convention. They turn the keys and readouts round; steps are stored in print density. |
+| Outlier frames | **Left out of the roll's levels** (FR-LVL-01), with no setting. Plain pooling failed the §12 stability test: one overexposed snow frame moved the roll's levels by about 12%. A frame that sits outward of the roll's median black or white point, by more than 3 robust standard deviations and by at least one D step (0.05), is left out of that end's pool. This takes rolls of 5 frames or more; smaller rolls are pooled plainly. That brought the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1). The constants were set on one roll, and are tuned on more with the print curve (§8, stage 8). |
+| What K means | **Contrast about mid-grey** (§5.2, §8): K scales the print curve's slope at mid-grey and leaves mid-grey where it is. Before, it scaled the slope at the logistic's midpoint `N₀` and kept the curve's ends. With the tuned `N₀` = 0.1, near the black end, it mostly moved mid-grey: K+10 lifted it from 18% to 52% reflectance. |
 | Signing | **From the first public release (M4), not M3** (NFR-DIST-01). M3's builds are internal drafts, so they stay unsigned. [#118](https://github.com/halid-app/halid/issues/118) holds the routes: on macOS, an Apple Developer ID, with notarization; on Windows, the SignPath Foundation's free signing for the open-source build, once the repo is public. Private lab builds need their own certificates. Homebrew doesn't replace signing: since Homebrew 5.0, casks must pass Gatekeeper. A CLI formula built from source needs none (NFR-DIST-03). |
 | Frontend framework | **React**, with TypeScript and Vite (§9.1). |
 | GPU previews | **Available as an option:** a *Preview rendering* setting of Auto, GPU or CPU, using WebGL2 in the webview. Export stays on the CPU (FR-VIEW-05, §9.4). |
@@ -1308,12 +1314,8 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### 14.2 Still open
 
-1. **Outlier frames in roll-wide levels.** Plain pooling (FR-LVL-01) fails the §12 stability test: one overexposed snow frame moves the roll's levels by about 12%.
-   - M0 now leaves outlier frames out of the roll statistics by default, which brings the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1).
-   - Decide: adopt this into FR-LVL-01 (and make it a per-roll setting?), tune its constants on real rolls, or replace it.
-2. **What K means.** With the new N₀ = 0.1, K (which scales the curve's slope at N₀) mostly changes the upper tones. Should K be redefined as contrast around a mid-grey pivot?
-3. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
-4. **Name.** "film-converter" is a working title.
+1. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output?
+2. **Name.** "film-converter" is a working title.
 
 ## 15. Glossary
 
