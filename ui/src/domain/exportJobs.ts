@@ -87,10 +87,13 @@ export const writingText = (j: JobView) => {
 /** A finished job's line: "34 of 36 written · 2 kept both (_2)", or how a cancel left it. */
 export function jobNote(j: JobView): string {
   if (j.state.type === 'done') return [`${j.written} of ${j.total} written`, ...placedNotes(j)].join(' · ');
-  if (j.state.type === 'cancelled')
-    return ran(j)
-      ? `Cancelled at ${ran(j)}/${j.total} · the ${plural(j.written, 'frame')} already written stay`
+  if (j.state.type === 'cancelled') {
+    if (ran(j)) return `Cancelled at ${ran(j)}/${j.total} · the ${plural(j.written, 'frame')} already written stay`;
+    // Stopped during its first frame, whose temporary file is removed: it started all the same.
+    return j.started
+      ? `Cancelled at 0/${j.total} · nothing was written`
       : 'Cancelled before it started · nothing was written';
+  }
   return '';
 }
 

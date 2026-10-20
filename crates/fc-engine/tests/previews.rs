@@ -9,7 +9,7 @@ use fc_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, VariantLoo
 use fc_core::synth::SyntheticFilm;
 use fc_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
 use fc_engine::previews::{FrameKey, Previews, Size, View};
-use fc_engine::{BeforeShows, ClipEnd, Crop};
+use fc_engine::{BeforeShows, ClipEnd, Crop, SampleError};
 use fc_state::{AnalyseFrame, Fact, RenderFrame, Source};
 
 const BLACK: u16 = 512;
@@ -328,11 +328,15 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     let mut edit = FrameEdit::default();
     edit.geometry.corners = Some(Geometry::placed_rect(0.0, 0.0, w as f32, h as f32));
     let frames = vec![AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: edit.geometry.clone(), skipped: false }];
+    let region = |y: f32| fc_core::geometry::Crop { x: 0.4, y, w: 0.2, h: 0.1 };
+    // Before the analysis has found the roll's base and levels, it's
+    // refused as that: the file itself is fine.
+    let early = sample_job(&lab, look(None, None), edit.clone());
+    assert!(matches!(lab.previews.sample_neutral(&early, region(0.1)), Err(SampleError::NotAnalysed)));
     lab.previews.analyse("s-1".into(), "default".into(), source(&lab), look(None, None), frames);
     let Some(Fact::Analysed { base, roll, .. }) = collect(&lab, |f| matches!(f, Fact::Analysed { .. })).pop() else { panic!() };
     let job = sample_job(&lab, look(base, roll), edit);
     let cfg = LabConfig::default();
-    let region = |y: f32| fc_core::geometry::Crop { x: 0.4, y, w: 0.2, h: 0.1 };
     let n = lab.previews.sample_neutral(&job, region(0.1)).unwrap();
     let grey = fc_state::controls::neutral(Default::default(), n, &cfg);
     assert!(grey.c.abs() <= 1 && grey.m.abs() <= 1 && grey.y.abs() <= 1, "grey, to a step: {grey:?} from {n:?}");
