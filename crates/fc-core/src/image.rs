@@ -21,6 +21,24 @@ pub type GrayImage = Image<f32>;
 /// the source, masked out of statistics).
 pub type Mask = Image<bool>;
 
+/// The samples a written pixel has: one for a B&W frame, which is exported
+/// as greyscale (FR-EXP-01), three for colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Channels {
+    Grey,
+    Rgb,
+}
+
+impl Channels {
+    /// Samples per pixel.
+    pub const fn count(self) -> usize {
+        match self {
+            Channels::Grey => 1,
+            Channels::Rgb => 3,
+        }
+    }
+}
+
 impl<T: Clone> Image<T> {
     pub fn new_filled(width: usize, height: usize, value: T) -> Self {
         Self { width, height, data: vec![value; width * height] }

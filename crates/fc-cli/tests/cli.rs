@@ -54,9 +54,9 @@ fn exit_criterion_command_produces_tiffs() {
     // 16-bit RGB with an embedded sRGB profile.
     let t = fc_io::read_tiff16(&out.join("DSC_0012.tif")).unwrap();
     // The 600 × 396 frame, cropped to 35mm's 3:2 (FR-GEO-02).
-    assert_eq!((t.width, t.height), (594, 396));
+    assert_eq!((t.layout.width, t.layout.height), (594, 396));
     let icc = t.icc.expect("ICC profile embedded");
-    assert_eq!(icc, fc_io::icc::icc_bytes(OutputSpace::Srgb).unwrap());
+    assert_eq!(icc, fc_io::icc::icc_bytes(OutputSpace::Srgb, fc_io::Channels::Rgb).unwrap());
 
     // The variant records the steps, the base and the roll levels, and
     // scan.json the frames.
@@ -77,7 +77,7 @@ fn exit_criterion_command_produces_tiffs() {
     let out2 = d.path().join("out2");
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));
     assert!(ok, "{log}");
-    assert_eq!(fc_io::read_tiff16(&out2.join("DSC_0012.tif")).unwrap().rgb, t.rgb);
+    assert_eq!(fc_io::read_tiff16(&out2.join("DSC_0012.tif")).unwrap().samples, t.samples);
 }
 
 #[test]
@@ -100,8 +100,8 @@ fn works_without_flat_and_writes_jpeg_in_other_spaces() {
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--space", "prophoto", "--size", "proxy", "--out"]).arg(&out));
     assert!(ok, "{log}");
     let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
-    assert_eq!((t.width, t.height), (238, 159), "3:2 (FR-GEO-02)");
-    assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::ProPhoto).unwrap());
+    assert_eq!((t.layout.width, t.layout.height), (238, 159), "3:2 (FR-GEO-02)");
+    assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::ProPhoto, fc_io::Channels::Rgb).unwrap());
 }
 
 #[test]
@@ -120,7 +120,8 @@ fn bw_roll_ignores_color_steps_with_a_warning() {
     assert!(log.contains("C/M/Y steps do nothing on B&W"), "{log}");
     assert!(log.contains("f001 DSC_0001.dng [D+1 K0]"), "{log}");
     let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
-    assert!(t.rgb.as_chunks::<3>().0.iter().all(|p| p[0] == p[1] && p[1] == p[2]), "grey output");
+    assert_eq!(t.layout.channels, fc_io::Channels::Grey, "B&W is written as greyscale (FR-EXP-01)");
+    assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::Srgb, fc_io::Channels::Grey).unwrap(), "with a grey profile (FR-EXP-02)");
 }
 
 /// FR-CONV-03: the eyedropper region sets a manual roll base. With auto
@@ -161,7 +162,7 @@ fn base_eyedropper_region() {
     }
     let a = fc_io::read_tiff16(&auto.join("DSC_0002.tif")).unwrap();
     let b = fc_io::read_tiff16(&picked.join("DSC_0002.tif")).unwrap();
-    let de = fc_cli::golden::compare_u16(&a.rgb, &b.rgb, a.width as usize, OutputSpace::Srgb, None);
+    let de = fc_cli::golden::compare_u16(&a.rgb(), &b.rgb(), a.layout.width as usize, OutputSpace::Srgb, None);
     assert!(de.mean < 0.05 && de.max < 0.5, "{de:?}");
 }
 
@@ -200,7 +201,7 @@ fn snow_outlier_does_not_shift_the_roll() {
     let (plain, log) = convert("plain", &["--no-outlier-rejection"]);
     assert!(!log.contains("ignores outlier"), "{log}");
 
-    let de = |a: &fc_io::Tiff16, b: &fc_io::Tiff16| fc_cli::golden::compare_u16(&a.rgb, &b.rgb, a.width as usize, OutputSpace::Srgb, None);
+    let de = |a: &fc_io::Tiff16, b: &fc_io::Tiff16| fc_cli::golden::compare_u16(&a.rgb(), &b.rgb(), a.layout.width as usize, OutputSpace::Srgb, None);
     let robust_de = de(&reference, &robust);
     let plain_de = de(&reference, &plain);
     assert!(robust_de.max < 0.5, "with rejection, f001 renders as before: {robust_de:?}");
@@ -313,16 +314,16 @@ fn crop_rotate_and_print_overrides() {
     };
     // A 400 × 300 frame, cropped to 35mm's 3:2 (FR-GEO-02).
     let (a1, a2) = base("crop", &["--crop", "100,50,500,350", "--rotate", "f002:1"]);
-    assert_eq!((a1.width, a1.height), (400, 266));
-    assert_eq!((a2.width, a2.height), (266, 400), "f002 turned a quarter clockwise");
+    assert_eq!((a1.layout.width, a1.layout.height), (400, 266));
+    assert_eq!((a2.layout.width, a2.layout.height), (266, 400), "f002 turned a quarter clockwise");
     let (s1, s2) = base("straight", &["--crop", "100,50,500,350", "--straighten", "f001:3"]);
-    assert!(s1.width < 400 && s1.height < 266 && (s1.width as f64 / s1.height as f64 - 1.5).abs() < 0.02, "{}×{}", s1.width, s1.height);
-    assert_eq!((s2.width, s2.height), (400, 266), "only f001 is straightened");
+    assert!(s1.layout.width < 400 && s1.layout.height < 266 && (s1.layout.width as f64 / s1.layout.height as f64 - 1.5).abs() < 0.02, "{}×{}", s1.layout.width, s1.layout.height);
+    assert_eq!((s2.layout.width, s2.layout.height), (400, 266), "only f001 is straightened");
     let (lens, _) = base("lens", &["--k1", "-0.04", "--perspective", "off"]);
-    assert!(lens.width > 0);
+    assert!(lens.layout.width > 0);
     let (plain, _) = base("plain", &[]);
     let (soft, _) = base("soft", &["--print-gamma", "3", "--print-n0", "0.3"]);
-    assert_ne!(plain.rgb, soft.rgb);
+    assert_ne!(plain.samples, soft.samples);
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--crop", "5,5,1", "--out"]).arg(d.path().join("bad")));
     assert!(!ok && log.contains("--crop"), "{log}");
 }

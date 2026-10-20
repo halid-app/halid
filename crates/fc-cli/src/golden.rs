@@ -118,13 +118,15 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
         let report = convert::convert(&opts, log)?;
         for (i, fr) in report.frames.iter().enumerate() {
             let out = fr.output.as_ref().context("synthetic frame was not exported")?;
-            let img = read_tiff16(out)?;
+            let tiff = read_tiff16(out)?;
             let chart = &roll.charts[i];
-            if (img.width as usize, img.height as usize) != (chart.width, chart.height) {
-                bail!("{}: output is {}x{}, expected {}x{}", out.display(), img.width, img.height, chart.width, chart.height);
+            let (width, height) = (tiff.layout.width as usize, tiff.layout.height as usize);
+            if (width, height) != (chart.width, chart.height) {
+                bail!("{}: output is {width}x{height}, expected {}x{}", out.display(), chart.width, chart.height);
             }
+            let img = tiff.rgb();
             let lab = report.variant.frames[&report.scan.scan.frames[i].id].lab;
-            let mut expected = vec![0u16; img.rgb.len()];
+            let mut expected = vec![0u16; img.len()];
             let interiors = chart.interiors(chart.width / 150 + 4);
             let mut inside = vec![false; chart.width * chart.height];
             for p in &interiors {
@@ -139,7 +141,7 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
                 }
             }
             let w = chart.width;
-            let de = compare_u16(&img.rgb, &expected, w, space, Some(&|x, y| inside[y * w + x]));
+            let de = compare_u16(&img, &expected, w, space, Some(&|x, y| inside[y * w + x]));
             results.push(CaseResult {
                 case: name.to_string(),
                 frame: format!("{} {}", fr.id, fr.readout),
@@ -284,10 +286,11 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
             } else {
                 let got = read_tiff16(output)?;
                 let want = read_tiff16(&reference)?;
-                if (got.width, got.height) != (want.width, want.height) {
-                    CaseResult { case: case.name.clone(), frame: fr.id.clone(), delta_e: None, passed: false, note: Some(format!("size {}x{} vs reference {}x{}", got.width, got.height, want.width, want.height)) }
+                let (g, w) = (got.layout, want.layout);
+                if (g.width, g.height) != (w.width, w.height) {
+                    CaseResult { case: case.name.clone(), frame: fr.id.clone(), delta_e: None, passed: false, note: Some(format!("size {}x{} vs reference {}x{}", g.width, g.height, w.width, w.height)) }
                 } else {
-                    let de = compare_u16(&got.rgb, &want.rgb, got.width as usize, opts.space, None);
+                    let de = compare_u16(&got.rgb(), &want.rgb(), g.width as usize, opts.space, None);
                     CaseResult { case: case.name.clone(), frame: fr.id.clone(), passed: de.passes(mean_max, max_max), delta_e: Some(de), note: None }
                 }
             };

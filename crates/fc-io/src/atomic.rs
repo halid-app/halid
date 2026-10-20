@@ -25,7 +25,15 @@ pub fn write_atomic(path: &Path, overwrite: Overwrite, write: impl FnOnce(&mut i
         return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already exists", path.display())));
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = tempfile::Builder::new().prefix(&format!(".{name}.")).suffix(".tmp").tempfile_in(dir)?;
+    let prefix = format!(".{name}.");
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(&prefix).suffix(".tmp");
+    // A temporary file is only for its owner (0600); the file it becomes is
+    // made like any new file (0666, less the umask), so an export can be
+    // shared, printed or served like any other.
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+    let tmp = builder.tempfile_in(dir)?;
     {
         let mut buf = io::BufWriter::with_capacity(1 << 20, tmp.as_file());
         write(&mut buf)?;
@@ -72,6 +80,22 @@ mod tests {
         // No temporary files are left behind.
         let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 1, "{names:?}");
+    }
+
+    /// Written atomically, a file gets the permissions a file created in
+    /// place would, not the temporary file's owner-only ones.
+    #[cfg(unix)]
+    #[test]
+    fn a_written_file_gets_the_usual_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let plain = dir.path().join("plain");
+        std::fs::write(&plain, b"x").unwrap();
+        let atomic = dir.path().join("atomic");
+        write_atomic(&atomic, Overwrite::Refuse, |w| w.write_all(b"x")).unwrap();
+        assert_eq!(mode(&atomic), mode(&plain));
+        assert_ne!(mode(&atomic), 0o600, "not the temporary file's mode");
     }
 
     #[test]

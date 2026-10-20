@@ -64,7 +64,7 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
-            fc_io::encode_jpeg(r.rgb.width as u32, r.rgb.height as u32, &r.rgb.data, JPEG_QUALITY, None).unwrap()
+            fc_io::encode_jpeg(fc_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, None).unwrap()
         })
     });
 }

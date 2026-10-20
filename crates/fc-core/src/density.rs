@@ -30,9 +30,14 @@ impl DensityImage {
     }
 
     pub fn channels(&self) -> usize {
+        self.layout().count()
+    }
+
+    /// The channels it renders to: an export of a B&W frame is greyscale.
+    pub fn layout(&self) -> crate::image::Channels {
         match self {
-            DensityImage::Rgb(_) => 3,
-            DensityImage::Gray(_) => 1,
+            DensityImage::Rgb(_) => crate::image::Channels::Rgb,
+            DensityImage::Gray(_) => crate::image::Channels::Grey,
         }
     }
 }
