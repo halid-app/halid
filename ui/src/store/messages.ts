@@ -34,6 +34,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notOnRebate: (e) => `That’s the ${SURFACES[e.on].toLowerCase()}: sample the unexposed film edge`,
   nothingCopied: () => `Nothing copied yet — ${clipboardLabel('copy')} copies the active frame’s settings`,
   noCapture: () => 'Wait for the frame to render',
+  notAnalysed: () => 'The roll is still being analysed — try again in a moment',
   notThisScan: () => 'That folder holds a different scan',
   noSavedState: () =>
     'That folder has the scan’s RAW files but not its saved settings — copy its .filmconv folder there too, or import it as a new scan',
