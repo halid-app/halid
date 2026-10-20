@@ -63,9 +63,28 @@ pub enum FrameOutcome {
     Skipped { path: PathBuf },
     /// It couldn't be written: a full disk, a folder that can't be written
     /// to, a RAW file gone.
-    Failed { reason: String },
+    Failed { reason: ExportFailure },
     /// The job was cancelled before it was written.
     Cancelled,
+}
+
+/// Why a frame couldn't be exported (NFR-REL-03), for the UI to word. What
+/// the system said, if anything, is in the log (FR-HELP-04).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ExportFailure {
+    /// Its RAW file isn't there: its drive or folder is gone.
+    RawGone { file: String },
+    /// A file it's made from (its RAW file, or the flat-field) can't be read.
+    Unreadable { file: String },
+    DiskFull,
+    /// The destination can't be written to.
+    NotWritable,
+    /// Writing the file failed otherwise.
+    WriteFailed,
+    /// Something went wrong in the app.
+    Internal,
 }
 
 /// A job as the queue shows it.
@@ -109,7 +128,7 @@ pub struct Writing {
 pub struct FailedFrame {
     pub number: u32,
     pub name: String,
-    pub reason: String,
+    pub reason: ExportFailure,
 }
 
 /// A job in the `exports` event (FR-EXP-05).
@@ -380,12 +399,12 @@ mod tests {
         assert!(q.started(a, &FrameId::for_index(1)));
         assert_eq!(view(&q, a).writing, [Writing { number: 1, name: "dsc_0001.tif".into() }]);
         assert_eq!(q.ended(a, &FrameId::for_index(1), written()).unwrap().start, None);
-        let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Failed { reason: "the disk is full".into() }).unwrap();
+        let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Failed { reason: ExportFailure::DiskFull }).unwrap();
         assert_eq!(next.start.map(|e| e.job), Some(b), "the next one's turn");
         let v = view(&q, a);
         assert_eq!((v.state, v.finished, v.written, v.failed.len()), (JobState::Done, 2, 1, 1));
         assert_eq!(states(&q), [JobState::Running, JobState::Done], "the running one first");
-        assert_eq!(v.failed[0], FailedFrame { number: 2, name: "dsc_0002.tif".into(), reason: "the disk is full".into() });
+        assert_eq!(v.failed[0], FailedFrame { number: 2, name: "dsc_0002.tif".into(), reason: ExportFailure::DiskFull });
         assert!(q.busy());
         q.ended(b, &FrameId::for_index(1), written());
         assert!(!q.busy());

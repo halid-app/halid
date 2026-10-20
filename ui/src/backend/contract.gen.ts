@@ -206,6 +206,12 @@ export type ExistingScan = { file: ScanFile, variants: Array<Variant>, };
 export type ExportBlock = { "type": "offline" } | { "type": "notAnalysed" } | { "type": "template", error: TemplateError, } | { "type": "noFolder" } | { "type": "notWritable", folder: string, };
 
 /**
+ * Why a frame couldn't be exported (NFR-REL-03), for the UI to word. What
+ * the system said, if anything, is in the log (FR-HELP-04).
+ */
+export type ExportFailure = { "type": "rawGone", file: string, } | { "type": "unreadable", file: string, } | { "type": "diskFull" } | { "type": "notWritable" } | { "type": "writeFailed" } | { "type": "internal" };
+
+/**
  * The file format (FR-EXP-01).
  */
 export type ExportFormat = "tiff16" | "jpeg";
@@ -324,7 +330,7 @@ export type ExportSize = "full" | "longEdge";
  */
 export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
 
-export type FailedFrame = { number: number, name: string, reason: string, };
+export type FailedFrame = { number: number, name: string, reason: ExportFailure, };
 
 /**
  * The film a format is shot on.
@@ -530,7 +536,7 @@ turn: ViewTurn, };
 /**
  * How a frame's export ended, as the shell reports it.
  */
-export type FrameOutcome = { "type": "written", path: string, renamed: boolean, } | { "type": "replaced", path: string, } | { "type": "skipped", path: string, } | { "type": "failed", reason: string, } | { "type": "cancelled" };
+export type FrameOutcome = { "type": "written", path: string, renamed: boolean, } | { "type": "replaced", path: string, } | { "type": "skipped", path: string, } | { "type": "failed", reason: ExportFailure, } | { "type": "cancelled" };
 
 export type FrameState = "auto" | "corrected" | "accepted" | "skipped";
 

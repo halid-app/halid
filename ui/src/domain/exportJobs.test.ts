@@ -59,7 +59,7 @@ describe('the export queue’s words', () => {
     expect(finishedToast(job({ total: 1, finished: 1, written: 1 })).title).toBe('1 frame exported → …/scan-2/export');
     const failed = job({
       written: 34,
-      failed: [1, 2, 3].map((n) => ({ number: n, name: `${n}.tif`, reason: 'the disk is full' })),
+      failed: [1, 2, 3].map((n) => ({ number: n, name: `${n}.tif`, reason: { type: 'diskFull' as const } })),
     });
     expect(finishedToast(failed)).toEqual({
       title: '34 of 36 exported · 3 failed → …/scan-2/export',
@@ -90,7 +90,8 @@ describe('the export queue’s words', () => {
       more: '+1 waiting',
     });
     expect(indicator([waiting])).toEqual({ label: 'EXPORT WAITING', count: '', progress: null, more: '' });
-    expect(indicator([job(), job({ failed: [{ number: 4, name: 'a.tif', reason: 'gone' }] })])?.count).toBe(
+    const gone = { type: 'rawGone' as const, file: 'A.NEF' };
+    expect(indicator([job(), job({ failed: [{ number: 4, name: 'a.tif', reason: gone }] })])?.count).toBe(
       '2 finished · 1 failed',
     );
   });

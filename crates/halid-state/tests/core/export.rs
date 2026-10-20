@@ -164,7 +164,7 @@ fn jobs_event(out: &Output) -> Vec<halid_state::jobs::JobView> {
 #[test]
 fn an_export_is_a_snapshot_that_waits_its_turn() {
     use halid_state::export::ExportOffer;
-    use halid_state::jobs::{FrameOutcome, JobState};
+    use halid_state::jobs::{ExportFailure, FrameOutcome, JobState};
     let mut core = analysed(4);
     for f in [1, 2] {
         ok(act(&mut core, f, Action::Accept));
@@ -195,14 +195,14 @@ fn an_export_is_a_snapshot_that_waits_its_turn() {
     assert_eq!(jobs_event(&out)[0].writing.len(), 1);
     let written = |n: u32| FrameOutcome::Written { path: format!("/scans/portra/export/dsc_{n:04}.tif").into(), renamed: false };
     fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(1), outcome: written(1) });
-    let out = fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(2), outcome: FrameOutcome::Failed { reason: "the disk is full".into() } });
+    let out = fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(2), outcome: FrameOutcome::Failed { reason: ExportFailure::DiskFull } });
     let next = export_effects(&out);
     assert_eq!(next.iter().map(|j| j.job).collect::<Vec<_>>(), [b]);
     let f3 = next[0].frames.iter().find(|f| f.render.index == 3).unwrap();
     assert_eq!(f3.render.edit.lab.d, 1, "taken when Export was pressed, before the second step");
     let jobs = jobs_event(&out);
     assert_eq!((jobs[0].state, jobs[0].written, jobs[0].failed.len()), (JobState::Running, 0, 0), "the second, now running, comes first");
-    assert_eq!((jobs[1].state, jobs[1].written, jobs[1].failed[0].reason.as_str()), (JobState::Done, 1, "the disk is full"));
+    assert_eq!((jobs[1].state, jobs[1].written, &jobs[1].failed[0].reason), (JobState::Done, 1, &ExportFailure::DiskFull));
 }
 
 #[test]
