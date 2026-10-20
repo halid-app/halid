@@ -24,11 +24,11 @@ function ErrorNote({ error, text }: { error: TemplateError; text: string }) {
       {chars.length > 0 && (
         <div className="font-mono text-[11.5px] text-fg-soft">
           {chars.slice(0, a).join('')}
-          <span className="text-fg underline decoration-fg underline-offset-[3px]">{chars.slice(a, b).join('') || ' '}</span>
-          {chars.slice(b).join('')}
-          <span className="ml-2 text-fg-muted">
-            {b - a > 1 ? `characters ${a + 1}–${b}` : `character ${a + 1}`}
+          <span className="text-fg underline decoration-fg underline-offset-[3px]">
+            {chars.slice(a, b).join('') || ' '}
           </span>
+          {chars.slice(b).join('')}
+          <span className="ml-2 text-fg-muted">{b - a > 1 ? `characters ${a + 1}–${b}` : `character ${a + 1}`}</span>
         </div>
       )}
       <span className="text-small text-fg-tertiary">Export is refused until the name is fixed.</span>

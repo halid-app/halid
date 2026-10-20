@@ -33,8 +33,6 @@ import { filesOf, MockDisk, rawFiles } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
-
-
 /** Any other RAW file, as a flat-field: a good one. */
 const GOOD_FLAT: MockFlat = { peak: 0.72, warnings: [] };
 
@@ -82,7 +80,13 @@ class MockShell implements Transport {
         const folder = this.disk.folder(s.path)!;
         this.run({
           kind: 'fact',
-          input: { type: 'scanLoaded', scan: s.id, file: folder.file, variants: [...folder.variants.values()], files: filesOf(folder.file) },
+          input: {
+            type: 'scanLoaded',
+            scan: s.id,
+            file: folder.file,
+            variants: [...folder.variants.values()],
+            files: filesOf(folder.file),
+          },
         });
       }
     this.deferWrites = false;
@@ -142,7 +146,12 @@ class MockShell implements Transport {
         if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, error: 'No such file' });
         // Without a folder, its exposure alone.
         const warnings = command.folder ? flat.warnings : flat.warnings.filter(exposure);
-        return this.reply({ type: 'flatChecked', warnings, peak: flat.peak, camera: command.folder ? SCAN_CAMERA : null });
+        return this.reply({
+          type: 'flatChecked',
+          warnings,
+          peak: flat.peak,
+          camera: command.folder ? SCAN_CAMERA : null,
+        });
       }
       // The samplers read the frame's pixels in the app (#39); the mock's
       // frames lean a touch red, and sit in a holder with a band of rebate
@@ -150,21 +159,28 @@ class MockShell implements Transport {
       case 'pickNeutral': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });
         const n: [number, number, number] = [0.52, 0.5, 0.48];
-        return this.run({ kind: 'fact', input: { type: 'neutralSampled', ...this.open, frame: command.frame, n, apply: command.apply } });
+        return this.run({
+          kind: 'fact',
+          input: { type: 'neutralSampled', ...this.open, frame: command.frame, n, apply: command.apply },
+        });
       }
       case 'sampleBase': {
         if (!this.open) return this.refuse({ type: 'noOpenScan' });
         const { x, y, w, h } = command.region;
         const on: Surface = surfaceAt(this.capture(this.disk.pathOf(this.open.scan)), [x + w / 2, y + h / 2]);
         const base = on === 'holder' ? null : SAMPLE_BASE;
-        return this.run({ kind: 'fact', input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply } });
+        return this.run({
+          kind: 'fact',
+          input: { type: 'baseSampled', ...this.open, frame: command.frame, on, base, apply: command.apply },
+        });
       }
       case 'checkScans': {
         // Folders gone and come back: the mock's core has every scan's files.
         for (const r of this.disk.library)
           for (const s of r.scans) {
             const there = this.disk.exists(s.path);
-            if (there && this.offline.has(s.id)) this.run({ kind: 'fact', input: { type: 'scanAvailable', scan: s.id } });
+            if (there && this.offline.has(s.id))
+              this.run({ kind: 'fact', input: { type: 'scanAvailable', scan: s.id } });
             else if (!there && !this.offline.has(s.id))
               this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan: s.id } });
           }
@@ -197,7 +213,13 @@ class MockShell implements Transport {
     return this.run({
       kind: 'fact',
       input: folder
-        ? { type: 'scanLoaded', scan, file: folder.file, variants: [...folder.variants.values()], files: filesOf(folder.file) }
+        ? {
+            type: 'scanLoaded',
+            scan,
+            file: folder.file,
+            variants: [...folder.variants.values()],
+            files: filesOf(folder.file),
+          }
         : { type: 'scanUnavailable', scan },
     });
   }
@@ -237,7 +259,15 @@ class MockShell implements Transport {
         if (stats)
           this.run({
             kind: 'fact',
-            input: { type: 'rendered', scan: e.scan, variant: e.variant, frame: f.frame, rev: f.rev, stats, capture: CAPTURE },
+            input: {
+              type: 'rendered',
+              scan: e.scan,
+              variant: e.variant,
+              frame: f.frame,
+              rev: f.rev,
+              stats,
+              capture: CAPTURE,
+            },
           });
       }
     }
@@ -276,7 +306,11 @@ class MockShell implements Transport {
     if (!running) return;
     clearTimeout(running.timer);
     this.exporting.delete(job);
-    if (running.frame) this.run({ kind: 'fact', input: { type: 'exportFrameEnded', job, frame: running.frame, outcome: { type: 'cancelled' } } });
+    if (running.frame)
+      this.run({
+        kind: 'fact',
+        input: { type: 'exportFrameEnded', job, frame: running.frame, outcome: { type: 'cancelled' } },
+      });
   }
 
   /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */

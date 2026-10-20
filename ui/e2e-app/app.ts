@@ -238,9 +238,7 @@ interface VariantFile {
 /** A scan's `default` variant as saved in its folder (SPEC §9.6). */
 export function savedVariant(folder: string): VariantFile | null {
   try {
-    return JSON.parse(
-      fs.readFileSync(path.join(folder, '.halid', 'variants', 'default.json'), 'utf8'),
-    ) as VariantFile;
+    return JSON.parse(fs.readFileSync(path.join(folder, '.halid', 'variants', 'default.json'), 'utf8')) as VariantFile;
   } catch {
     return null;
   }
@@ -264,9 +262,9 @@ interface SavedRoll {
 /** A roll as the library saved it, by name (SPEC §9.6), or `undefined` once it's removed. */
 export function savedRoll(name: string): SavedRoll | undefined {
   try {
-    const library = JSON.parse(
-      fs.readFileSync(path.join(process.env.HALID_DIR!, 'data', 'library.json'), 'utf8'),
-    ) as { rolls: SavedRoll[] };
+    const library = JSON.parse(fs.readFileSync(path.join(process.env.HALID_DIR!, 'data', 'library.json'), 'utf8')) as {
+      rolls: SavedRoll[];
+    };
     return library.rolls.find((r) => r.name === name);
   } catch {
     return undefined;

@@ -11,7 +11,12 @@ const TOKENS: TokenSpec[] = [
 
 describe('template editing', () => {
   it('opens the token list after an unclosed brace, filtered by what follows it', () => {
-    expect(completion('{roll}_{', 8, TOKENS)?.matches.map((t) => t.name)).toEqual(['original', 'roll', 'frame', 'scanDate']);
+    expect(completion('{roll}_{', 8, TOKENS)?.matches.map((t) => t.name)).toEqual([
+      'original',
+      'roll',
+      'frame',
+      'scanDate',
+    ]);
     expect(completion('{roll}_{s', 9, TOKENS)).toEqual({ start: 7, query: 's', matches: [TOKENS[3]] });
     expect(completion('{roll}', 6, TOKENS)).toBeNull();
     expect(completion('{frame:0', 8, TOKENS)).toBeNull();

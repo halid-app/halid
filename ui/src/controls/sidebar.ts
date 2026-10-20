@@ -1,7 +1,15 @@
 // Edit's sidebar tabs as rows (SPEC §10.2, the v6 handoff): what each tab
 // holds, from the active frame, its variant and the view. Lab is drawn by
 // its own component (the steps); every other tab is rows.
-import type { Control, CornerOrigin, FrameView, NamePreview, Op, TokenSpec, VariantView } from '../backend/contract.gen';
+import type {
+  Control,
+  CornerOrigin,
+  FrameView,
+  NamePreview,
+  Op,
+  TokenSpec,
+  VariantView,
+} from '../backend/contract.gen';
 import { baseText, levelsText } from '../domain/density';
 import type { DetailTab } from '../domain/types';
 import { keyLabel, keysText } from '../keys/describe';
@@ -209,7 +217,12 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
     case 'Export':
       return exportRows(
         { specs, values: input.preferences, tokens: input.tokens, preview: input.namePreview },
-        { set: act.setPreference, chooseFolder: act.chooseExportFolder, exportFrame: act.exportFrame, exportRoll: act.openExport },
+        {
+          set: act.setPreference,
+          chooseFolder: act.chooseExportFolder,
+          exportFrame: act.exportFrame,
+          exportRoll: act.openExport,
+        },
       );
   }
 }

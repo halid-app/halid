@@ -76,7 +76,15 @@ const dataPart = (d: DataState, active: number) => {
 function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInput | null {
   const { frame, variant } = data;
   if (!frame || !variant) return null;
-  return { ...data, frame, variant, clipping: view.clipping, fineTune: view.fineTune, mode: view.mode, namePreview: view.namePreview };
+  return {
+    ...data,
+    frame,
+    variant,
+    clipping: view.clipping,
+    fineTune: view.fineTune,
+    mode: view.mode,
+    namePreview: view.namePreview,
+  };
 }
 
 /** Edit's sidebar: every tab, with its rows and changes. Null without an open frame. */

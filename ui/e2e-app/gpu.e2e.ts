@@ -36,41 +36,50 @@ interface Judged {
  * GPU hasn't drawn the latest revision yet.
  */
 async function judge(steps: Step[]): Promise<[number, number] | string> {
-  return browser.execute(async (steps: Step[], wait: number): Promise<[number, number] | string> => {
-    type Draw = { ref: { scan: string; variant: string; frame: string }; rev: number };
-    const w = window as unknown as {
-      __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown, opts?: unknown): Promise<unknown> };
-      halidGpu: { readBack(): { draw: Draw; pixels: Uint8Array } | null };
-    };
-    const invoke = w.__TAURI_INTERNALS__.invoke;
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    // None until the frame's detail density has come.
-    let first = w.halidGpu.readBack();
-    for (const until = performance.now() + wait; !first && performance.now() < until; first = w.halidGpu.readBack())
-      await sleep(20);
-    if (!first) return 'nothing drawn on the GPU';
-    const frame = first.draw.ref.frame;
-    const act = (action: unknown) => invoke('dispatch', { command: { type: 'applyAction', frame, action } });
-    await act({ type: 'reset' });
-    for (const [control, direction, n] of steps)
-      for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
-    const until = performance.now() + wait;
-    while (performance.now() < until) {
-      const r = w.halidGpu.readBack();
-      if (!r) {
+  return browser.execute(
+    async (steps: Step[], wait: number): Promise<[number, number] | string> => {
+      type Draw = { ref: { scan: string; variant: string; frame: string }; rev: number };
+      const w = window as unknown as {
+        __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown, opts?: unknown): Promise<unknown> };
+        halidGpu: { readBack(): { draw: Draw; pixels: Uint8Array } | null };
+      };
+      const invoke = w.__TAURI_INTERNALS__.invoke;
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      // None until the frame's detail density has come.
+      let first = w.halidGpu.readBack();
+      for (const until = performance.now() + wait; !first && performance.now() < until; first = w.halidGpu.readBack())
         await sleep(20);
-        continue;
+      if (!first) return 'nothing drawn on the GPU';
+      const frame = first.draw.ref.frame;
+      const act = (action: unknown) => invoke('dispatch', { command: { type: 'applyAction', frame, action } });
+      await act({ type: 'reset' });
+      for (const [control, direction, n] of steps)
+        for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
+      const until = performance.now() + wait;
+      while (performance.now() < until) {
+        const r = w.halidGpu.readBack();
+        if (!r) {
+          await sleep(20);
+          continue;
+        }
+        const headers = {
+          'fc-scan': r.draw.ref.scan,
+          'fc-variant': r.draw.ref.variant,
+          'fc-frame': r.draw.ref.frame,
+          'fc-rev': String(r.draw.rev),
+        };
+        try {
+          return (await invoke('e2e_parity', r.pixels, { headers })) as [number, number];
+        } catch (e) {
+          if (!String(e).includes('stale')) return String(e);
+          await sleep(20);
+        }
       }
-      const headers = { 'fc-scan': r.draw.ref.scan, 'fc-variant': r.draw.ref.variant, 'fc-frame': r.draw.ref.frame, 'fc-rev': String(r.draw.rev) };
-      try {
-        return (await invoke('e2e_parity', r.pixels, { headers })) as [number, number];
-      } catch (e) {
-        if (!String(e).includes('stale')) return String(e);
-        await sleep(20);
-      }
-    }
-    return 'the GPU never drew the latest revision';
-  }, steps, slow(10_000));
+      return 'the GPU never drew the latest revision';
+    },
+    steps,
+    slow(10_000),
+  );
 }
 
 async function judgeFrames(count: number, controls: readonly Step[0][], label: string): Promise<Judged[]> {
@@ -86,7 +95,9 @@ async function judgeFrames(count: number, controls: readonly Step[0][], label: s
       out.push({ frame: `${label} ${i + 1}`, state, mean: r[0], max: r[1] });
     }
     const worst = Math.max(...out.slice(-states(controls).length).map((r) => r.max));
-    console.log(`${label} frame ${i + 1}: worst max ΔE ${worst.toFixed(3)} · ${((Date.now() - start) / 1000).toFixed(0)} s`);
+    console.log(
+      `${label} frame ${i + 1}: worst max ΔE ${worst.toFixed(3)} · ${((Date.now() - start) / 1000).toFixed(0)} s`,
+    );
   }
   await judge([]);
   return out;
@@ -118,10 +129,13 @@ describe('GPU previews', function () {
 
   it('draw Edit’s frame once the self-test has passed', async () => {
     await onGpu();
-    await browser.waitUntil(() => browser.execute(() => !!(window as unknown as { halidGpu: { readBack(): unknown } }).halidGpu.readBack()), {
-      timeout: 60_000,
-      timeoutMsg: 'the GPU never drew a frame',
-    });
+    await browser.waitUntil(
+      () => browser.execute(() => !!(window as unknown as { halidGpu: { readBack(): unknown } }).halidGpu.readBack()),
+      {
+        timeout: 60_000,
+        timeoutMsg: 'the GPU never drew a frame',
+      },
+    );
     await expect(browser.$('[data-component="CpuPreviewBadge"]')).not.toBeExisting();
   });
 
@@ -130,9 +144,15 @@ describe('GPU previews', function () {
     // A B&W variant: one channel, no matrix.
     await browser.execute(async () => {
       const w = window as unknown as { __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown): Promise<unknown> } };
-      const frame = (window as unknown as { halidGpu: { readBack(): { draw: { ref: { frame: string } } } } }).halidGpu.readBack().draw.ref.frame;
+      const frame = (
+        window as unknown as { halidGpu: { readBack(): { draw: { ref: { frame: string } } } } }
+      ).halidGpu.readBack().draw.ref.frame;
       await w.__TAURI_INTERNALS__.invoke('dispatch', {
-        command: { type: 'applyAction', frame, action: { type: 'control', control: 'process', op: { type: 'set', value: 'bw' } } },
+        command: {
+          type: 'applyAction',
+          frame,
+          action: { type: 'control', control: 'process', op: { type: 'set', value: 'bw' } },
+        },
       });
     });
     await press('Home');
@@ -140,7 +160,9 @@ describe('GPU previews', function () {
     const all = [...colour, ...bw];
     const mean = Math.max(...all.map((r) => r.mean));
     const max = all.reduce((a, b) => (b.max > a.max ? b : a));
-    console.log(`GPU parity: ${all.length} renders; ΔE2000 worst mean ${mean.toFixed(3)}, worst max ${max.max.toFixed(3)} (${max.frame}, ${max.state})`);
+    console.log(
+      `GPU parity: ${all.length} renders; ΔE2000 worst mean ${mean.toFixed(3)}, worst max ${max.max.toFixed(3)} (${max.frame}, ${max.state})`,
+    );
     for (const r of all) {
       expect(r.mean).toBeLessThanOrEqual(0.5);
       expect(r.max).toBeLessThanOrEqual(2.0);
@@ -174,7 +196,9 @@ describe('GPU previews', function () {
           return out;
         })),
       );
-    console.log(`keypress to GPU draw: p50 ${percentile(times, 50).toFixed(1)} ms, p95 ${percentile(times, 95).toFixed(1)} ms, max ${percentile(times, 100).toFixed(1)} ms`);
+    console.log(
+      `keypress to GPU draw: p50 ${percentile(times, 50).toFixed(1)} ms, p95 ${percentile(times, 95).toFixed(1)} ms, max ${percentile(times, 100).toFixed(1)} ms`,
+    );
     expect(percentile(times, 95)).toBeLessThan(MAX_DRAW_MS);
   });
 
@@ -189,20 +213,29 @@ describe('GPU previews', function () {
       });
     // Settled: the frame on show from its sharp density, at the screen's size (the fixture's detail,
     // 600 px across, is narrower than any window), then the next frame's, ahead of time.
-    await browser.waitUntil(async () => {
-      const g = await gpu();
-      return g.size[0] > 600 && g.sharp.length === 2;
-    }, { timeout: 20_000, timeoutMsg: `no sharp density, or none ahead: ${JSON.stringify(await gpu())}` });
+    await browser.waitUntil(
+      async () => {
+        const g = await gpu();
+        return g.size[0] > 600 && g.sharp.length === 2;
+      },
+      { timeout: 20_000, timeoutMsg: `no sharp density, or none ahead: ${JSON.stringify(await gpu())}` },
+    );
     const on = await gpu();
     // Stepping on: the next frame is sharp from its first draw.
     const first = await browser.execute(async () => {
       const g = (window as unknown as { halidGpu: Gpu }).halidGpu;
       const drawn = new Promise<string>((r) =>
-        document.addEventListener('fc-drawn', (e) => r((e as CustomEvent<{ ref: { frame: string } }>).detail.ref.frame), { once: true }),
+        document.addEventListener(
+          'fc-drawn',
+          (e) => r((e as CustomEvent<{ ref: { frame: string } }>).detail.ref.frame),
+          { once: true },
+        ),
       );
       const target = document.activeElement ?? document.body;
       for (const type of ['keydown', 'keyup'])
-        target.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }));
+        target.dispatchEvent(
+          new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true }),
+        );
       return { frame: await drawn, size: g.densitySize() };
     });
     expect(first.frame).not.toEqual(on.frame);
@@ -211,12 +244,17 @@ describe('GPU previews', function () {
     // A correction only changes the look: drawn at once, from the same sharp density.
     const before = await gpu();
     await press('KeyW');
-    await browser.waitUntil(async () => (await gpu()).rev > before.rev, { timeoutMsg: 'the correction was never drawn' });
+    await browser.waitUntil(async () => (await gpu()).rev > before.rev, {
+      timeoutMsg: 'the correction was never drawn',
+    });
     expect((await gpu()).size).toEqual(first.size);
     await press('KeyS');
     // Zoomed in, tiles; back at fit, none of them stays over the GPU's draw.
     await press('Ctrl+Equal', 'Ctrl+Equal', 'Ctrl+Equal', 'Ctrl+Equal');
-    await browser.waitUntil(() => browser.$('[data-role="full-res"]').isExisting(), { timeout: 20_000, timeoutMsg: 'no tiles zoomed in' });
+    await browser.waitUntil(() => browser.$('[data-role="full-res"]').isExisting(), {
+      timeout: 20_000,
+      timeoutMsg: 'no tiles zoomed in',
+    });
     await press('Ctrl+Digit0');
     await expect(browser.$('[data-role="full-res"]')).not.toBeExisting();
     await expect(browser.$('[data-role="full-res-loading"]')).not.toBeExisting();
@@ -231,9 +269,13 @@ describe('GPU previews', function () {
     await expect(browser.$('[data-component="CpuPreviewBadge"]')).toBeExisting();
     await expect(browser.$('[data-component="GpuFrame"]')).not.toBeExisting();
     await press('Ctrl+Comma');
-    await expect(browser.$('[data-component="PreferencesSheet"]')).toHaveText(expect.stringContaining('LOST · the GPU stopped drawing'));
+    await expect(browser.$('[data-component="PreferencesSheet"]')).toHaveText(
+      expect.stringContaining('LOST · the GPU stopped drawing'),
+    );
     await browser.$('button=Run the self-test again').click();
-    await expect(browser.$('[data-component="PreferencesSheet"]')).toHaveText(expect.stringMatching(/PASSED · .+ ms per preview/));
+    await expect(browser.$('[data-component="PreferencesSheet"]')).toHaveText(
+      expect.stringMatching(/PASSED · .+ ms per preview/),
+    );
     await press('Escape');
     await expect(browser.$('[data-component="CpuPreviewBadge"]')).not.toBeExisting();
     await expect(browser.$('[data-component="GpuFrame"]')).toBeExisting();

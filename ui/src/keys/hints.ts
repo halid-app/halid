@@ -34,7 +34,10 @@ export const resolveHints = (specs: readonly HintSpec[], scopes: readonly Scope[
   specs.map((h) => {
     const run = h.run;
     return {
-      k: 'modifier' in h ? modifierCap(h.modifier) : keysText(h.keys, { scopes, range: h.range, block: h.block, family: h.family }),
+      k:
+        'modifier' in h
+          ? modifierCap(h.modifier)
+          : keysText(h.keys, { scopes, range: h.range, block: h.block, family: h.family }),
       t: h.label,
       onClick: run && (() => void runRef(run)),
     };

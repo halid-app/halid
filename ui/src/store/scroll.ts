@@ -23,7 +23,12 @@ export interface ItemBox {
  * keep it: `selected` while it is fully on screen, else the top (down) or
  * bottom (up) row's item nearest its column.
  */
-export function followTarget(items: readonly ItemBox[], height: number, selected: number, direction: 1 | -1): number | null {
+export function followTarget(
+  items: readonly ItemBox[],
+  height: number,
+  selected: number,
+  direction: 1 | -1,
+): number | null {
   const onScreen = items.filter((b) => b.top >= 0 && b.bottom <= height);
   const current = items.find((b) => b.index === selected);
   if (!onScreen.length || (current && onScreen.includes(current))) return null;
@@ -74,7 +79,12 @@ export function halfPage(direction: 1 | -1) {
   const view = sc.getBoundingClientRect();
   const items = [...sc.querySelectorAll<HTMLElement>(`[${follower.attr}]`)].map((el): ItemBox => {
     const r = el.getBoundingClientRect();
-    return { index: Number(el.getAttribute(follower.attr)), top: r.top - view.top, bottom: r.bottom - view.top, left: r.left - view.left };
+    return {
+      index: Number(el.getAttribute(follower.attr)),
+      top: r.top - view.top,
+      bottom: r.bottom - view.top,
+      left: r.left - view.left,
+    };
   });
   const target = followTarget(items, sc.clientHeight, follower.selected(), direction);
   if (target !== null) follower.select(target);

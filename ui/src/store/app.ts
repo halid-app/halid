@@ -1443,7 +1443,8 @@ export const useApp = create<Store>()((set, get) => {
       const subject = exportSubject(get());
       if (!subject) return;
       const frame = activeFrame(get());
-      const planScope = scope === 'frame' && onScan(get()) && frame ? { type: 'frame' as const, frame } : { type: 'roll' as const };
+      const planScope =
+        scope === 'frame' && onScan(get()) && frame ? { type: 'frame' as const, frame } : { type: 'roll' as const };
       // The core plans it (FR-LAB-12): an offline roll gets no dialog.
       const reply = await send({ type: 'planExport', ...subject, scope: planScope }, { offline: OFFLINE.export });
       if (reply?.type !== 'exportPlan') return;
@@ -1528,7 +1529,8 @@ export const useApp = create<Store>()((set, get) => {
       const busy = exporting(data().exports);
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
-      if (reply?.type === 'exportStarted') get().toast(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
+      if (reply?.type === 'exportStarted')
+        get().toast(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
     },
     async refreshNamePreview() {
       const frame = activeFrame(get());

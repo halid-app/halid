@@ -111,7 +111,10 @@ export function setupActions(host: SetupHost): SetupActions {
     },
     moveSetup(by) {
       const list = setups();
-      const i = Math.max(0, list.findIndex((s) => s.id === lib()?.selected));
+      const i = Math.max(
+        0,
+        list.findIndex((s) => s.id === lib()?.selected),
+      );
       const next = list[Math.max(0, Math.min(list.length - 1, i + by))];
       if (next) patchLib({ selected: next.id, armed: null });
     },

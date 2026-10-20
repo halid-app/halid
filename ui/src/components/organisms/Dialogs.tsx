@@ -145,7 +145,9 @@ export function ConfirmSetupDialog() {
       </span>
       {status !== 'OK' && (
         <span className="text-[12.5px]">
-          {status === 'NONE' ? 'This setup has no flat-field — edge falloff stays in the scans.' : `Its flat-field is ${status}.`}
+          {status === 'NONE'
+            ? 'This setup has no flat-field — edge falloff stays in the scans.'
+            : `Its flat-field is ${status}.`}
         </span>
       )}
       <DialogActions className="pt-1.5">
@@ -343,7 +345,9 @@ export function PasteDialog() {
           <span className="text-[16px] font-semibold">Paste settings to frame {active + 1}</span>
           <span className="font-mono text-[12px] text-fg-tertiary">Copied from frame {copied?.index ?? '—'}</span>
         </span>
-        {!copied && <span className="text-[12.5px]">Nothing copied yet — press {clipboardLabel('copy')} on a frame first.</span>}
+        {!copied && (
+          <span className="text-[12.5px]">Nothing copied yet — press {clipboardLabel('copy')} on a frame first.</span>
+        )}
         <div className="flex flex-col gap-0.5">
           {PASTE_GROUPS.map(({ group, label, value }, i) => {
             const on = choice.includes(group);

@@ -418,7 +418,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
  */
 function archive(n: number): RollSpec[] {
   const r = rng(hash('archive'));
-  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
   const day = new Date(Date.UTC(2026, 4, 28));
   return Array.from({ length: n }, (_, i): RollSpec => {
     if (r() > 0.15) day.setUTCDate(day.getUTCDate() - 2 - Math.floor(r() * 5));
@@ -479,7 +479,10 @@ export function seed(rolls = ROLLS.length): Seed {
     ],
     offline: ['/Volumes/ARCHIVE-02'],
     readOnly: ['/Users/eva/Scans/2026-07 hp5 b'],
-    exported: ['/Users/eva/Scans/2026-09 cinestill/export/dsc_0001.tif', '/Users/eva/Scans/2026-09 cinestill/export/dsc_0002.tif'],
+    exported: [
+      '/Users/eva/Scans/2026-09 cinestill/export/dsc_0001.tif',
+      '/Users/eva/Scans/2026-09 cinestill/export/dsc_0002.tif',
+    ],
     failing: { '/Users/eva/Scans/2026-09 cinestill/export/dsc_0022.tif': 'the disk is full' },
   };
 }
