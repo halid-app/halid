@@ -23,7 +23,10 @@ import {
 /** CI's runners are slow and render in software: well above NFR-PERF-01's 50 ms, but still a check. */
 const MAX_KEY_MS = Number(process.env.FC_E2E_MAX_KEY_MS ?? 750);
 
-describe('the keyboard test', () => {
+describe('the keyboard test', function () {
+  // An import and its analysis: past mocha's two minutes on a runner that draws in software.
+  this.timeout(10 * 60_000);
+
   let folder = '';
 
   before(async () => {
@@ -119,7 +122,10 @@ describe('the keyboard test', () => {
   });
 });
 
-describe('the roll page by keys', () => {
+describe('the roll page by keys', function () {
+  // Two imports and their analyses: past mocha's two minutes on a runner that draws in software.
+  this.timeout(10 * 60_000);
+
   const NAME = 'Roll page';
   let first = '';
   let second = '';

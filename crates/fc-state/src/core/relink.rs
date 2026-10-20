@@ -129,9 +129,13 @@ impl Core {
     }
 
     /// An offline scan's folder is there again, its files loaded: they're
-    /// written back, with roll metadata edited meanwhile.
+    /// written back, with roll metadata edited meanwhile. Its frames are
+    /// analysed again: those that couldn't be read while it was gone (an
+    /// import still running, say) are read now, and the rest come from the
+    /// engine's cache.
     pub(super) fn scan_available(&mut self, scan: &ScanId, tx: &mut Tx) {
-        if self.offline.remove(scan) {
+        let was_offline = self.offline.remove(scan);
+        if was_offline {
             tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
             tx.view = true;
         }
@@ -139,6 +143,9 @@ impl Core {
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         for v in &docs.variants {
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
+            if was_offline {
+                tx.analyse(scan, &v.meta.id);
+            }
         }
         self.sync_roll_copy(scan, tx);
         self.refresh_summary(scan, tx);

@@ -130,6 +130,11 @@ cargo build --release -p fc-cli && cd ui && npm run app:build:e2e && npm run e2e
 [docs/performance.md](docs/performance.md) has M1's measurements against
 SPEC §11.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md): how changes are made, the commit
+message conventions (Conventional Commits), and the git hooks that check them.
+
 ## License
 
 Licensed under either of

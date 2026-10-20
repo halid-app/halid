@@ -789,6 +789,10 @@ pub enum CommandError {
     /// No settings were copied to paste.
     #[error("nothing is copied")]
     NothingCopied,
+    /// Pick neutral before the roll's analysis has found its film base and
+    /// levels, which the sample is taken through (FR-LAB-18, FR-IMP-04).
+    #[error("scan {scan} isn't analysed yet")]
+    NotAnalysed { scan: ScanId },
     /// A frame whose capture's size isn't known yet: it hasn't rendered.
     #[error("the frame's capture hasn't rendered yet")]
     NoCapture,
