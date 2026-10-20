@@ -305,10 +305,11 @@ class MockShell implements Transport {
   }
 
   /**
-   * A variant's analysis. A new import's frames are read and found on their
-   * captures one by one, as the engine reports them, then its film base is
-   * found. The seed's frames are found at once, as the engine finds them in
-   * its cache; their own base and levels stay.
+   * A variant's analysis. A new import's frames are read one by one, then
+   * found on their captures at once, as the engine reports them after the
+   * roll's second look, then its film base is found. The seed's frames are
+   * found at once, as the engine finds them in its cache; their own base
+   * and levels stay.
    */
   private analyse(e: Extract<Effect, { type: 'analyse' }>) {
     const detected = (f: (typeof e.frames)[number]) =>
@@ -323,17 +324,19 @@ class MockShell implements Transport {
       });
     if (e.look.base.rgb) return e.frames.forEach(detected);
     e.frames.forEach((f, i) =>
-      setTimeout(() => {
-        this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } });
-        detected(f);
-      }, READ_MS * (i + 1)),
+      setTimeout(
+        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } }),
+        READ_MS * (i + 1),
+      ),
     );
     setTimeout(
-      () =>
+      () => {
+        e.frames.forEach(detected);
         this.run({
           kind: 'fact',
           input: { type: 'analysed', scan: e.scan, variant: e.variant, base: SAMPLE_BASE, roll: null },
-        }),
+        });
+      },
       READ_MS * (e.frames.length + 1),
     );
   }

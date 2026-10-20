@@ -212,6 +212,41 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
     assert_eq!(cached(&lab), 2, "from the cache: detection ran once per proxy");
 }
 
+#[test]
+fn a_frame_the_second_look_finds_again_is_reported_once_as_found_then() {
+    // A night frame whose left part has nothing on it, on a roll of four
+    // frames detection is sure of (fc_core's second look test, captured).
+    // Its first look's corners never reach the core: every analysis, a
+    // change to the levels too, would move its crop and back again.
+    use fc_core::synth::CaptureSpec;
+    let lab = lab(0);
+    let film = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
+    let roll: Vec<CaptureSpec> =
+        (0..4).map(|i| CaptureSpec { seed: 7 + i, offset: [i as f32 * 18.0 - 24.0, 8.0 - i as f32 * 6.0], ..CaptureSpec::mm35(2520, 1800) }).collect();
+    let night = CaptureSpec { blank: 0.4, n_centre: 0.15, n_spread: 0.15, ..roll[1].clone() };
+    for (i, spec) in roll.iter().chain([&night]).enumerate() {
+        write_dng(&lab.folder.join(format!("DSC_{:04}.dng", i + 1)), &spec.render(&film).image);
+    }
+    let frames: Vec<AnalyseFrame> =
+        (1..=5).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false }).collect();
+    let source = Source { optics: fc_core::geometry::ScanOptics { aspect: Some(1.5), ..Default::default() }, ..source(&lab) };
+    let found = || {
+        lab.previews.analyse("s-1".into(), "default".into(), source.clone(), look(None, None), frames.clone());
+        collect(&lab, |f| matches!(f, Fact::Analysed { .. }))
+            .into_iter()
+            .filter_map(|f| match f {
+                Fact::FrameDetected { frame, corners, .. } if frame == FrameId::for_index(5) => Some(corners.expect("corners")),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let first = found();
+    assert_eq!(first.len(), 1, "once: {first:?}");
+    let [long, short] = fc_core::detect::Detection { corners: Some(first[0]), base: None }.size().unwrap();
+    assert!((long / short - 1.5).abs() < 0.02, "at the roll's frame size: {first:?}");
+    assert_eq!(found(), first, "and the same, once, by the next analysis");
+}
+
 /// The renders' facts until frame `index` has rendered at `rev`.
 fn rendered(lab: &Lab, rev: u64) -> fc_state::RenderStats {
     let facts = collect(lab, |f| matches!(f, Fact::Rendered { rev: r, .. } if *r == rev));
