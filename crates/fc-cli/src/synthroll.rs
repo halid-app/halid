@@ -283,10 +283,16 @@ pub fn write_capture_set(dir: &Path, width: usize, height: usize, frames: usize)
         .collect()
 }
 
-/// SPEC §8 stage 8 in `f64`, written out independently of `fc-core`.
-fn print_positive(n: f64, print: &PrintCurve, gamma_scale: f64) -> f64 {
-    let g = print.gamma as f64 * gamma_scale;
-    let n0 = print.n0 as f64;
+/// SPEC §8 stage 8 in `f64`, written out independently of `fc-core`: K's
+/// `contrast` scales `N` about the curve's mid-grey before the curve.
+fn print_positive(n: f64, print: &PrintCurve, contrast: f64) -> f64 {
+    let n_m = mid_grey_n(print);
+    print_k0(n_m + contrast * (n - n_m), print)
+}
+
+/// The print curve with no K.
+fn print_k0(n: f64, print: &PrintCurve) -> f64 {
+    let (g, n0) = (print.gamma as f64, print.n0 as f64);
     let logistic = |x: f64| 1.0 / (1.0 + (-g * (x - n0)).exp());
     let s = (logistic(n) - logistic(0.0)) / (logistic(1.0) - logistic(0.0));
     10f64.powf(-(print.dp_range as f64) * (1.0 - s))
@@ -307,18 +313,18 @@ pub fn expected_encoded(n: [f32; 3], film_type: FilmType, lab: &LabCorrection, c
         FilmType::C41 => [sd + sc * lab.c as f64, sd + sc * lab.m as f64, sd + sc * lab.y as f64],
         FilmType::Bw => [sd; 3],
     };
-    let gamma_scale = (cfg.step_contrast as f64).powi(lab.k);
+    let contrast = (cfg.step_contrast as f64).powi(lab.k);
     let gain = mid_grey_gain(&print);
     let n_prime = |c: usize| n[c] as f64 - delta[c] / gain;
     match film_type {
         FilmType::C41 => {
-            let p = [0, 1, 2].map(|c| print_positive(n_prime(c), &print, gamma_scale));
+            let p = [0, 1, 2].map(|c| print_positive(n_prime(c), &print, contrast));
             let out = mat_vec(&space.from_rec2020(), p);
             out.map(|v| space.encode(v as f32))
         }
         FilmType::Bw => {
             // Neutral film: every channel carries the same N.
-            let p = print_positive(n_prime(1), &print, gamma_scale);
+            let p = print_positive(n_prime(1), &print, contrast);
             [space.encode(p as f32); 3]
         }
     }
@@ -327,14 +333,19 @@ pub fn expected_encoded(n: [f32; 3], film_type: FilmType, lab: &LabCorrection, c
 /// The print curve's slope at mid-grey, `−dD_p/dN` where `P = 0.18`: found
 /// numerically, apart from fc-core's closed form.
 fn mid_grey_gain(print: &PrintCurve) -> f64 {
-    let density = |n: f64| -print_positive(n, print, 1.0).log10();
+    let density = |n: f64| -print_k0(n, print).log10();
+    let (n, h) = (mid_grey_n(print), 1e-6);
+    (density(n - h) - density(n + h)) / (2.0 * h)
+}
+
+/// Where the curve with no K prints mid-grey (`P = 0.18`), by bisection.
+fn mid_grey_n(print: &PrintCurve) -> f64 {
     let (mut lo, mut hi) = (-1.0, 2.0);
     for _ in 0..100 {
         let n = 0.5 * (lo + hi);
-        if density(n) > -0.18f64.log10() { lo = n } else { hi = n }
+        if print_k0(n, print) < 0.18 { lo = n } else { hi = n }
     }
-    let (n, h) = (0.5 * (lo + hi), 1e-6);
-    (density(n - h) - density(n + h)) / (2.0 * h)
+    0.5 * (lo + hi)
 }
 
 /// Write the whole synthetic fixture set used by `golden synth` and the

@@ -3,12 +3,13 @@
 //! ```text
 //! 6  Δ_c  = s_D·d + s_col·k_c                     print density at mid-grey
 //! 7  N_c  = (D_c − Lo_c) / (Hi_c − Lo_c) − Δ_c / g
-//! 8  P_c  = print(N_c; γ·1.05^k, N₀, Dp_range)
+//! 8  P_c  = print(N_m + 1.05^k·(N_c − N_m); γ, N₀, Dp_range)
 //! ```
 //!
 //! `g` is the print curve's slope at mid-grey ([`PrintCurve::mid_grey_gain`]),
 //! so a step moves mid-grey on the print by its size, whatever the
-//! channel's levels.
+//! channel's levels. `N_m` is where the curve prints mid-grey: K turns the
+//! contrast about it ([`PrintCurve::mid_grey_n`]).
 //!
 //! Each channel's LUT is sampled uniformly in `N` over the range where the
 //! print curve is not yet saturated, and indexed by density. Outside that

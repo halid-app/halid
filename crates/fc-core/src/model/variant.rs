@@ -369,11 +369,11 @@ impl VariantLook {
     }
 
     /// A frame's rendered look, as a digest: it changes whenever the
-    /// frame's render would, so cached renders can be named by it (§9.4).
-    /// `flat` is the scan's flat-field file, if it has one, and `optics` its
-    /// lens and format.
+    /// frame's render would, the pipeline's own changes included, so cached
+    /// renders can be named by it (§9.4). `flat` is the scan's flat-field
+    /// file, if it has one, and `optics` its lens and format.
     pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>, optics: &ScanOptics) -> String {
-        crate::digest::digest(&(self, edit, lab_config, flat, optics))
+        crate::digest::digest(&(crate::pipeline::VERSION, self, edit, lab_config, flat, optics))
     }
 
     /// A frame's stage 5 density, as a digest: it changes whenever the
