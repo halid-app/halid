@@ -27,16 +27,15 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use fc_core::detect::{Detection, Prior};
-use fc_core::levels::OutlierRejection;
 use fc_core::model::{BaseMode, BeforeShows, FrameId, ScanId, VariantId, VariantLook};
-use fc_core::pipeline::frame_levels;
 use fc_core::geometry::{CornerOrigin, Crop, Extent, ScanOptics, Stage3};
 use fc_core::render::{negative_preview, output_stats, quantize_u8, render_encoded, ClipEnd};
 use fc_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, Levels, LinearFrame, OutputSpace, PrepareParams, PreparedFrame, RgbImage};
 use fc_state::{AnalyseFrame, Fact, FlatCheck, FlatState, RenderFrame, RenderStats, SampleJob, Source, Surface};
 
-use crate::analysis::{self, Flat, FrameMeta, StatsParams, THUMB_LONG_EDGE};
+use crate::analysis::{self, FrameMeta, THUMB_LONG_EDGE};
 use crate::cache::{Cache, Lru, Proxies};
+use crate::frames::{conversion, flat, frame_stats, linear, prepare_key, proxies, stats_params, Frames, Job, RenderError};
 
 /// JPEG quality of previews (§9.4).
 pub const JPEG_QUALITY: u8 = 90;
@@ -72,24 +71,6 @@ pub enum Size {
 
 /// A frame of a variant.
 pub type FrameKey = (ScanId, VariantId, FrameId);
-
-/// The latest settings a frame was asked to render with.
-#[derive(Clone, Debug)]
-struct Job {
-    raw: PathBuf,
-    flat: Option<PathBuf>,
-    optics: ScanOptics,
-    look: VariantLook,
-    lab: LabConfig,
-    frame: RenderFrame,
-}
-
-impl Job {
-    /// A frame to sample, as one to render.
-    fn of(job: &SampleJob) -> Self {
-        Self { raw: job.source.folder.join(&job.frame.file), flat: job.source.flat.clone(), optics: job.source.optics, look: job.look, lab: job.lab, frame: job.frame.clone() }
-    }
-}
 
 struct AnalyseJob {
     scan: ScanId,
@@ -129,22 +110,17 @@ struct Embedded {
 }
 
 struct Shared {
-    cache: Cache,
+    /// What previews share with exports: proxies, statistics, flat-fields.
+    frames: Arc<Frames>,
     queue: Mutex<Queue>,
     wake: Condvar,
     jobs: Mutex<HashMap<FrameKey, Job>>,
     done: Mutex<HashMap<(FrameKey, Size), Done>>,
     finished: Condvar,
-    /// What's known of each proxy: its meta.
-    metas: Mutex<HashMap<String, FrameMeta>>,
-    linear: Mutex<Lru<(String, Size), Arc<LinearFrame>>>,
     densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
-    /// Frame statistics, by proxy and by what they depend on.
-    stats: Mutex<HashMap<(String, String), FrameStats>>,
     /// Base samples from outside corners placed by hand, by proxy and by
     /// the corners: analysing again doesn't read the detail proxy again.
     bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
-    flats: Mutex<HashMap<PathBuf, Arc<Flat>>>,
     /// Where each frame's RAW file is, for its embedded preview.
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
     embedded: Mutex<Embedded>,
@@ -169,18 +145,6 @@ struct Shared {
 pub struct Previews {
     shared: Arc<Shared>,
     workers: Mutex<Vec<JoinHandle<()>>>,
-}
-
-#[derive(Debug, thiserror::Error)]
-enum RenderError {
-    #[error(transparent)]
-    Cache(#[from] crate::cache::CacheError),
-    #[error(transparent)]
-    Analysis(#[from] analysis::AnalysisError),
-    #[error("not analysed yet")]
-    NotAnalysed,
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
 }
 
 /// A render a view is waiting on, counted while it runs.
@@ -219,18 +183,14 @@ impl Previews {
     /// `report`, from the worker threads.
     pub fn start(cache_dir: PathBuf, workers: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
-            cache: Cache::new(cache_dir),
+            frames: Arc::new(Frames::new(Cache::new(cache_dir))),
             queue: Mutex::default(),
             wake: Condvar::new(),
             jobs: Mutex::default(),
             done: Mutex::default(),
             finished: Condvar::new(),
-            metas: Mutex::default(),
-            linear: Mutex::new(Lru::new(6)),
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
-            stats: Mutex::default(),
             bases: Mutex::default(),
-            flats: Mutex::default(),
             files: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
@@ -253,6 +213,23 @@ impl Previews {
             })
             .collect();
         Self { shared, workers: Mutex::new(workers) }
+    }
+
+    /// The cache previews share with exports (§9.5).
+    pub(crate) fn frames(&self) -> Arc<Frames> {
+        self.shared.frames.clone()
+    }
+
+    /// Wait, at most `at_most`, until no render a view is waiting on is in
+    /// flight: an export lets them go first (FR-EXP-05).
+    pub(crate) fn wait_for_views(&self, at_most: Duration) {
+        let s = &self.shared;
+        let until = Instant::now() + at_most;
+        let mut busy = s.busy.lock().unwrap();
+        while *busy > 0 && !s.stop.load(Ordering::SeqCst) {
+            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
+            busy = s.quiet.wait_timeout(busy, left).unwrap().0;
+        }
     }
 
     /// The number of workers that leaves the engine and the UI room.
@@ -379,9 +356,9 @@ impl Previews {
         let s = &self.shared;
         let _busy = Busy::new(s);
         let job = s.jobs.lock().unwrap().get(key).cloned()?;
-        let p = proxies(s, &job.raw, job.flat.as_deref()).ok()?;
+        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).ok()?;
         let meta = &p.meta.frame;
-        let (settings, _) = conversion(s, &job, &p.key, meta).ok()?;
+        let (settings, _) = conversion(&s.frames, &job, &p.key, meta).ok()?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
         let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, job.look.film_type, settings.bw_source).ok()?;
         Some(fc_core::gpu::encode_density(&prepared.density))
@@ -414,7 +391,7 @@ impl Previews {
         let s = &self.shared;
         let _busy = Busy::new(s);
         let job = before_job(&s.jobs.lock().unwrap().get(key).cloned()?, before);
-        let p = proxies(s, &job.raw, job.flat.as_deref()).ok()?;
+        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).ok()?;
         let meta = &p.meta.frame;
         let (settings, _) = conversion_before(s, &job, &p.key, meta, before).ok()?;
         Some(fc_core::gpu::encode_look(&settings.lut(), &settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb)))
@@ -457,7 +434,7 @@ impl Previews {
         let coming = || s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look);
         let deadline = Instant::now() + timeout;
         loop {
-            if let Some(t) = s.cache.thumb(scan, frame, look) {
+            if let Some(t) = s.frames.cache.thumb(scan, frame, look) {
                 return Some(t);
             }
             let now = Instant::now();
@@ -500,9 +477,9 @@ impl Previews {
     pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<[f32; 3], String> {
         let s = &self.shared;
         let job = Job::of(job);
-        let p = proxies(s, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
+        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
         let meta = &p.meta.frame;
-        let (settings, _) = conversion(s, &job, &p.key, meta).map_err(|e| e.to_string())?;
+        let (settings, _) = conversion(&s.frames, &job, &p.key, meta).map_err(|e| e.to_string())?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
         let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, settings.film, settings.bw_source).map_err(|e| e.to_string())?;
         let (w, h) = prepared.density.dims();
@@ -536,8 +513,8 @@ impl Previews {
     pub fn sample_base(&self, job: &SampleJob, region: Crop) -> Result<(Surface, Option<[f32; 3]>), String> {
         let s = &self.shared;
         let job = Job::of(job);
-        let p = proxies(s, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
-        let detail = linear(s, &p.key, Size::Detail).map_err(|e| e.to_string())?;
+        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
+        let detail = linear(&s.frames, &p.key, Size::Detail).map_err(|e| e.to_string())?;
         let [w, h] = capture_of(&p.meta.frame).map(|v| v as f32);
         let px = [region.x * w, region.y * h, region.w * w, region.h * h];
         fc_core::detect::sample_region(&detail, job.frame.edit.geometry.quad(), px).ok_or_else(|| "the region has no pixels to sample".into())
@@ -588,9 +565,9 @@ fn work(s: &Shared) {
                 match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
                         let f = &job.frame;
-                        if !s.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
+                        if !s.frames.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
                             if let Some(thumb) = thumbnail(&r.rgb) {
-                                let _ = s.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb);
+                                let _ = s.frames.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb);
                             }
                         }
                         store(s, &key, Size::Tile, f.rev, Arc::new(r.jpeg));
@@ -616,86 +593,17 @@ fn store(s: &Shared, key: &FrameKey, size: Size, rev: u64, jpeg: Arc<Vec<u8>>) {
     s.finished.notify_all();
 }
 
-fn flat(s: &Shared, path: Option<&Path>) -> Result<Option<Arc<Flat>>, analysis::AnalysisError> {
-    let Some(path) = path else { return Ok(None) };
-    if let Some(f) = s.flats.lock().unwrap().get(path) {
-        return Ok(Some(f.clone()));
-    }
-    let f = Arc::new(analysis::load_flat(path)?);
-    s.flats.lock().unwrap().insert(path.to_owned(), f.clone());
-    Ok(Some(f))
-}
-
 /// A flat-field file as found: missing (or unreadable), or how it is exposed.
 fn flat_state(s: &Shared, path: &Path) -> FlatState {
     if !path.is_file() {
         return FlatState::Missing;
     }
-    match flat(s, Some(path)) {
+    match flat(&s.frames, Some(path)) {
         Ok(Some(f)) => match fc_core::flatfield::validate_exposure(&f.field) {
             w if w.is_empty() => FlatState::Ok,
             warnings => FlatState::Warned { warnings },
         },
         _ => FlatState::Missing,
-    }
-}
-
-/// A frame's proxies, made if need be, with its meta remembered. A RAW
-/// that's gone (its scan offline) renders from the proxies it last had.
-fn proxies(s: &Shared, raw: &Path, flat_path: Option<&Path>) -> Result<Proxies, RenderError> {
-    let p = if raw.exists() {
-        let flat = flat(s, flat_path)?;
-        s.cache.proxies(raw, flat_path.zip(flat.as_deref()))?
-    } else {
-        s.cache.last_proxies(raw)?
-    };
-    s.metas.lock().unwrap().insert(p.key.clone(), p.meta.frame.clone());
-    let mut linear = s.linear.lock().unwrap();
-    linear.insert((p.key.clone(), Size::Tile), Arc::new(p.tile.clone()));
-    if let Some(d) = &p.detail {
-        linear.insert((p.key.clone(), Size::Detail), Arc::new(d.clone()));
-    }
-    Ok(p)
-}
-
-/// The proxy of a size, from memory or the cache.
-fn linear(s: &Shared, key: &str, size: Size) -> Result<Arc<LinearFrame>, RenderError> {
-    if let Some(f) = s.linear.lock().unwrap().get(&(key.to_owned(), size)) {
-        return Ok(f);
-    }
-    let f = Arc::new(match size {
-        Size::Tile => s.cache.tile(key)?,
-        Size::Detail => s.cache.detail(key)?,
-    });
-    s.linear.lock().unwrap().insert((key.to_owned(), size), f.clone());
-    Ok(f)
-}
-
-/// What statistics and stages 3–5 depend on.
-fn prepare_key(stage3: &Stage3, base: [f32; 3], film: FilmType, bw_source: BwSource) -> String {
-    fc_core::digest::digest(&(stage3.geometry, stage3.optics, stage3.extent, base, film, bw_source))
-}
-
-/// A frame's statistics with this base, from its tile proxy (cached).
-fn frame_stats(s: &Shared, key: &str, meta: &FrameMeta, stage3: Stage3, p: &StatsParams) -> Result<FrameStats, RenderError> {
-    let k = (key.to_owned(), fc_core::digest::digest(&(prepare_key(&stage3, p.base, p.film, p.bw_source), p.has_flat)));
-    if let Some(st) = s.stats.lock().unwrap().get(&k) {
-        return Ok(st.clone());
-    }
-    let tile = linear(s, key, Size::Tile)?;
-    let st = analysis::frame_stats(&tile, meta, stage3, p);
-    s.stats.lock().unwrap().insert(k, st.clone());
-    Ok(st)
-}
-
-fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -> StatsParams {
-    StatsParams {
-        base,
-        film: look.film_type,
-        bw_source: look.bw_source,
-        has_flat,
-        clip: look.levels.clip(),
-        rejection: Some(OutlierRejection::default()),
     }
 }
 
@@ -717,7 +625,7 @@ fn embedded_first(s: &Shared, job: &AnalyseJob) {
             .map(|f| (job.scan.clone(), f.frame.clone(), job.source.folder.join(&f.file)))
             .filter(|(scan, frame, raw)| {
                 let k = (scan.clone(), frame.clone());
-                e.made.get(&k).is_none() && !s.cache.has_proxies(raw, flat) && e.making.insert(k)
+                e.made.get(&k).is_none() && !s.frames.cache.has_proxies(raw, flat) && e.making.insert(k)
             })
             .collect()
     };
@@ -735,13 +643,13 @@ fn embedded_first(s: &Shared, job: &AnalyseJob) {
 /// detail proxy (`fresh` when it was just made) and cached, so it runs once
 /// per proxy (FR-GEO-01).
 fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -> Detection {
-    if let Some(d) = s.cache.detection(key, &prior) {
+    if let Some(d) = s.frames.cache.detection(key, &prior) {
         return d;
     }
     let loaded;
     let detail = match fresh {
         Some(d) => d,
-        None => match linear(s, key, Size::Detail) {
+        None => match linear(&s.frames, key, Size::Detail) {
             Ok(d) => {
                 loaded = d;
                 &*loaded
@@ -753,7 +661,7 @@ fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -
         },
     };
     let d = fc_core::detect::detect(detail, prior);
-    if let Err(e) = s.cache.save_detection(key, &prior, &d) {
+    if let Err(e) = s.frames.cache.save_detection(key, &prior, &d) {
         eprintln!("film-converter: couldn't cache a frame's detection: {e}");
     }
     d
@@ -770,7 +678,7 @@ fn base_sample(s: &Shared, key: &str, geometry: &Geometry, detection: &Detection
     if let Some(&b) = s.bases.lock().unwrap().get(&k) {
         return b;
     }
-    let b = analysis::base_sample(geometry, detection, || linear(s, key, Size::Detail).ok());
+    let b = analysis::base_sample(geometry, detection, || linear(&s.frames, key, Size::Detail).ok());
     s.bases.lock().unwrap().insert(k, b);
     b
 }
@@ -786,7 +694,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .frames
         .par_iter()
         .map(|f| {
-            let made = proxies(s, &job.source.folder.join(&f.file), flat_path);
+            let made = proxies(&s.frames, &job.source.folder.join(&f.file), flat_path);
             let error = made.as_ref().err().map(|e| e.to_string());
             if let Some(e) = &error {
                 eprintln!("film-converter: couldn't analyse {}: {e}", f.file);
@@ -835,7 +743,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let stats: Vec<Option<FrameStats>> = made
         .par_iter()
         .zip(&geometries)
-        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(s, &p.key, &p.meta.frame, Stage3::cropped(g, job.source.optics), &params).ok()))
+        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta.frame, Stage3::cropped(g, job.source.optics), &params).ok()))
         .collect();
     let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
@@ -858,11 +766,11 @@ fn before_job(job: &Job, before: Option<BeforeShows>) -> Job {
 fn render(s: &Shared, job: &Job, size: Size, view: View, before: Option<BeforeShows>) -> Result<Rendering, RenderError> {
     let job = &before_job(job, before);
     let f = &job.frame;
-    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
     if view == View::CaptureNegative {
         // Stage 2 as it is: no base, levels or geometry needed.
-        let lin = linear(s, &p.key, size)?;
+        let lin = linear(&s.frames, &p.key, size)?;
         let encoded = negative_preview(&lin.image, &lin.clipped, &meta.cam_to_2020);
         let st = output_stats(&encoded, OutputSpace::Srgb, false, 2);
         let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
@@ -890,7 +798,7 @@ fn render(s: &Shared, job: &Job, size: Size, view: View, before: Option<BeforeSh
 /// Part of the final view at full resolution (see [`Previews::region`]).
 fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeShows>) -> Result<Vec<u8>, RenderError> {
     let job = &before_job(job, before);
-    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
     let (settings, _) = conversion_before(s, job, &p.key, meta, before)?;
     let levels = decoded(s, &p.key, job, scale, false)?;
@@ -907,9 +815,9 @@ fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeSh
 /// The whole of a frame's final view at `scale`, stage 5, in the GPU's
 /// format: from the decoded frame's level just above it.
 fn sharp_density(s: &Shared, job: &Job, scale: f32, ahead: bool) -> Result<Vec<u8>, RenderError> {
-    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
     let meta = &p.meta.frame;
-    let (settings, _) = conversion(s, job, &p.key, meta)?;
+    let (settings, _) = conversion(&s.frames, job, &p.key, meta)?;
     let levels = decoded(s, &p.key, job, scale, ahead)?;
     let level = level_for(&levels, scale);
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
@@ -932,7 +840,7 @@ fn decoded(s: &Shared, key: &str, job: &Job, scale: f32, ahead: bool) -> Result<
     if !ahead {
         *slot = None;
     }
-    let flat = flat(s, job.flat.as_deref())?;
+    let flat = flat(&s.frames, job.flat.as_deref())?;
     // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
     let proxy = if scale <= 0.5 { Some(analysis::decode(&job.raw, flat.as_deref())?.0) } else { None };
     let frame = match proxy.filter(|p| p.scale >= scale * 0.999) {
@@ -993,28 +901,10 @@ mod tests {
 /// [`conversion`] as a before shows it: the plain inversion is the base
 /// and fixed levels (FR-VIEW-01).
 fn conversion_before(s: &Shared, job: &Job, key: &str, meta: &FrameMeta, before: Option<BeforeShows>) -> Result<(ConversionSettings, Levels), RenderError> {
-    let (mut settings, in_use) = conversion(s, job, key, meta)?;
+    let (mut settings, in_use) = conversion(&s.frames, job, key, meta)?;
     if before == Some(BeforeShows::Uncorrected) {
         settings.levels = Levels::PLAIN;
     }
-    Ok((settings, in_use))
-}
-
-/// What a frame renders with, and the levels in use without the fine-tune
-/// on top (what locking takes): its own locked levels, its auto levels in
-/// frame mode (from its statistics inside its crop), or the roll's.
-fn conversion(s: &Shared, job: &Job, key: &str, meta: &FrameMeta) -> Result<(ConversionSettings, Levels), RenderError> {
-    let f = &job.frame;
-    let base = job.look.base.rgb.ok_or(RenderError::NotAnalysed)?;
-    let auto_frame = match job.look.levels.mode {
-        fc_core::model::LevelsMode::Frame => {
-            let params = stats_params(&job.look, base, job.flat.is_some());
-            frame_stats(s, key, meta, Stage3::cropped(&f.edit.geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
-        }
-        fc_core::model::LevelsMode::Roll => None,
-    };
-    let settings = job.look.conversion_settings(&f.edit, auto_frame, job.lab, job.optics).ok_or(RenderError::NotAnalysed)?;
-    let in_use = job.look.levels_for(&f.edit, auto_frame).ok_or(RenderError::NotAnalysed)?;
     Ok((settings, in_use))
 }
 
@@ -1070,7 +960,7 @@ fn density(
     if let Some(d) = s.densities.lock().unwrap().get(&k) {
         return Ok(d);
     }
-    let linear = linear(s, key, size)?;
+    let linear = linear(&s.frames, key, size)?;
     let d = Arc::new(linear.prepare(&PrepareParams { stage3, base, film, bw_source, luma: meta.luma }));
     s.densities.lock().unwrap().insert(k, d.clone());
     Ok(d)
