@@ -12,12 +12,8 @@ use tiff::tags::{Predictor, Tag, Type};
 
 use crate::atomic::{write_atomic, Overwrite};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum TiffCompression {
-    None,
-    #[default]
-    Deflate,
-}
+/// A TIFF's compression: the export settings' own (FR-EXP-01).
+pub use fc_core::model::TiffCompression;
 
 fn to_io(e: tiff::TiffError) -> io::Error {
     match e {

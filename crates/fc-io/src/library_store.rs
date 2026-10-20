@@ -83,7 +83,7 @@ pub fn load_preferences(config_dir: &Path) -> Result<Preferences, StoreError> {
 }
 
 pub fn save_preferences(config_dir: &Path, preferences: &Preferences) -> Result<(), StoreError> {
-    versioned::write(&config_dir.join(PREFERENCES_FILE), &PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: *preferences })
+    versioned::write(&config_dir.join(PREFERENCES_FILE), &PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: preferences.clone() })
 }
 
 #[cfg(test)]

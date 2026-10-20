@@ -4,7 +4,7 @@
 // scan's are in its folder, out of reach.
 import type { Control, ControlValue, Op, VariantView } from '../backend/contract.gen';
 import { noteOf } from '../domain/controls';
-import { settingControl, type Specs } from './model';
+import { applies, settingControl, type Specs } from './model';
 import { controlRow, group, note, type Row } from './rows';
 
 const heading = (frames: number) => group(`CONVERSION · APPLIES TO ALL ${frames} FRAMES`, true);
@@ -18,7 +18,7 @@ export function conversionRows(
   const setting = (control: Control): Row[] => {
     const spec = specs[control];
     // The heading says they change every frame: no ALL tag on each.
-    return spec
+    return spec && applies(spec, view.controls, specs)
       ? [controlRow(settingControl(spec, view.controls[control], (op) => change(control, op), { all: false }))]
       : [];
   };
@@ -26,10 +26,12 @@ export function conversionRows(
     const text = noteOf(control, value);
     return text ? [note(`${control}Note`, '', text, 'tertiary', true)] : [];
   };
+  // The B&W source applies on B&W only (the registry says so), with a line on what it does.
+  const bwSource = setting('bwSource');
   return [
     heading(frames),
     ...setting('process'),
-    ...(view.meta.filmType === 'bw' ? [...setting('bwSource'), ...explained('bwSource', view.controls.bwSource)] : []),
+    ...(bwSource.length ? [...bwSource, ...explained('bwSource', view.controls.bwSource)] : []),
     ...setting('levelsFrom'),
   ];
 }

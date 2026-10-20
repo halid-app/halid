@@ -15,9 +15,10 @@ import type {
 
 /**
  * Where a control sits: one of Edit's sidebar tabs, the roll page's
- * Conversion section, or Preferences (SPEC §10.2, §10.5).
+ * Conversion section, Preferences, or the export settings (Edit's Export
+ * tab and the export dialog's) (SPEC §10.2, §10.5, §10.6).
  */
-export type Place = 'base' | 'levels' | 'frame' | 'conversion' | 'preferences';
+export type Place = 'base' | 'levels' | 'frame' | 'conversion' | 'preferences' | 'export';
 
 /** Words that depend on the value: by choice name, or `on` and `off` for a toggle. */
 type ByValue = Readonly<Record<string, string>>;
@@ -148,6 +149,50 @@ export const CONTROLS = {
     place: 'preferences',
     choices: { auto: 'Auto · corrections off', uncorrected: 'Uncorrected · plain inversion' },
   },
+  exportFormat: {
+    label: 'Format',
+    place: 'export',
+    choices: { tiff16: 'TIFF 16-bit', jpeg: 'JPEG 8-bit' },
+    tip: 'TIFF 16-bit keeps every tone for further editing. JPEG 8-bit is small and ready to share.',
+  },
+  exportCompression: {
+    label: 'Compression',
+    place: 'export',
+    choices: { deflate: 'Deflate · lossless', none: 'None' },
+    tip: 'Deflate makes files about a third smaller and loses nothing. None is only for software that can’t read compressed TIFFs.',
+  },
+  exportQuality: {
+    label: 'Quality',
+    place: 'export',
+    tip: '92 looks the same as the original for nearly every photo. Below about 80, fine grain starts to smear.',
+  },
+  exportSpace: {
+    label: 'Colour space',
+    place: 'export',
+    choices: { srgb: 'sRGB', adobergb: 'Adobe RGB', prophoto: 'ProPhoto' },
+    tip: 'sRGB for the web, phones and sharing. Adobe RGB for print and most editing — the default. ProPhoto keeps every colour the film holds; use it only with 16-bit TIFF in a colour-managed editor.',
+  },
+  exportSize: {
+    label: 'Size',
+    place: 'export',
+    choices: { full: 'Full', longEdge: 'Long edge' },
+    tip: 'Full writes every pixel of the crop. Long edge scales the longer side to the pixels you type; it never enlarges.',
+  },
+  exportLongEdge: { label: 'Long edge', place: 'export' },
+  exportDestination: {
+    label: 'Where',
+    place: 'export',
+    choices: { beside: 'Beside the RAW files', folder: 'A folder…' },
+    tip: 'Beside the RAW files writes into a folder named export in each scan’s own folder. A folder… sends every export to one folder you choose; it’s remembered.',
+  },
+  exportFolder: { label: 'Folder', place: 'export' },
+  exportTemplate: { label: 'File name', place: 'export' },
+  exportIfExists: {
+    label: 'If a file exists',
+    place: 'export',
+    choices: { keepBoth: 'Keep both', skip: 'Skip', replace: 'Replace' },
+    tip: 'Nothing is overwritten without this. Keep both adds _2 (or the next free number) to the new file. Skip leaves the old file and doesn’t write the frame. Replace writes over the old file.',
+  },
 } as const satisfies Record<Control, ControlText>;
 
 /** The badge over a before (FR-VIEW-01), by what it shows. */
@@ -162,6 +207,8 @@ export const UNITS = {
   percent: { after: '%' },
   degrees: { after: '°' },
   times: { before: '×' },
+  pixels: { after: ' px' },
+  number: {},
 } as const satisfies Record<Unit, { before?: string; after?: string }>;
 
 /** Where each scope's settings are changed, for "set it there" messages. */
