@@ -2,7 +2,7 @@
 // the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
 // new instance with its own memory, so every mock backend has its own core.
 import wasmUrl from './fc_wasm.wasm?url';
-import type { Command, Doc, DocRef, Init, Input, Output, ScanId } from '../contract.gen';
+import type { Command, Doc, DocRef, Init, Input, Needs, Output, ScanId } from '../contract.gen';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -22,8 +22,8 @@ export interface WasmCore {
   /** Start over from these files (missing ones are empty). IDs count up from `idSeed`. */
   init(init: Partial<Init>, idSeed?: number): void;
   handle(input: Input): Output;
-  /** The scans `command` needs loaded first, with their folders. */
-  needs(command: Command): { scan: ScanId; folder: string }[];
+  /** What `command` needs first: the scans to load, and an export's destination to check. */
+  needs(command: Command): Needs;
   /** A `write` effect's document as the core has it now; null once it's gone. */
   document(doc: DocRef): Doc | null;
   /** Where the other offline scans would be if they moved with `scan` to `path` ("Locate…"). */

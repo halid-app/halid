@@ -328,12 +328,12 @@ fn commands_say_which_scans_they_need_loaded() {
         Box::new(CountingIds::default()),
     );
     let open = Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() };
-    assert_eq!(core.needs(&open), [(ScanId::from(SCAN), "/scans/portra".into())]);
+    assert_eq!(core.needs(&open), Needs { scans: vec![ScanToLoad { scan: SCAN.into(), folder: "/scans/portra".into() }], writable: None });
     assert_eq!(err(&command(&mut core, open.clone())), &CommandError::NotLoaded { scan: SCAN.into() });
     let file = scan_file(2);
     let v = variant("default", &file);
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
-    assert!(core.needs(&open).is_empty());
+    assert_eq!(core.needs(&open), Needs::default());
     let out = ok(command(&mut core, open));
     assert!(matches!(&out.batch.events[0], Event::ScanOpened { snapshot } if snapshot.frames.len() == 2 && snapshot.frames_per_strip == 6));
 }
@@ -1552,4 +1552,124 @@ fn a_frame_is_named_by_the_template() {
     let Outcome::Ok(Reply::Catalog { tokens, .. }) = ok(command(&mut core, Command::GetCatalog)).response.outcome else { panic!() };
     assert_eq!(tokens.len(), Token::ALL.len());
     assert!(tokens.iter().any(|t| t.name == "shotDate"));
+}
+
+// ---- the export plan (§6.9, FR-LAB-12) ---------------------------------------
+
+/// A roll whose variant has been analysed: its base and roll levels known.
+fn analysed(frames: u32) -> Core {
+    opened_with(frames, |v| {
+        v.base.rgb = Some([0.8, 0.5, 0.3]);
+        v.levels.roll = Some(Levels { lo: [0.0; 3], hi: [1.2; 3] });
+    })
+}
+
+fn plan(core: &mut Core, scope: fc_state::export::ExportScope) -> fc_state::export::ExportPlan {
+    match ok(command(core, Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope })).response.outcome {
+        Outcome::Ok(Reply::ExportPlan { plan }) => *plan,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn the_plan_offers_what_the_guard_allows_and_names_the_files() {
+    use fc_state::export::{ExportOffer, ExportScope};
+    let mut core = analysed(6);
+    for f in [1, 2, 4] {
+        ok(act(&mut core, f, Action::Accept));
+    }
+    ok(act(&mut core, 3, Action::ToggleSkip));
+    ok(act(&mut core, 5, step(LabControl::D, true)));
+    let p = plan(&mut core, ExportScope::Roll);
+    assert_eq!((p.accepted.clone(), p.corrected.clone(), p.auto.clone(), p.skipped.clone()), (vec![1, 2, 4], vec![5], vec![6], vec![3]));
+    let offers: Vec<(ExportOffer, u32)> = p.offers.iter().map(|o| (o.offer.clone(), o.count)).collect();
+    assert_eq!(offers, [(ExportOffer::Accepted, 3), (ExportOffer::All, 5)]);
+    assert_eq!(p.note, None);
+    assert_eq!(p.names, ["dsc_0001.tif", "dsc_0002.tif", "dsc_0004.tif"], "the main offer's files");
+    assert_eq!(p.destination.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
+    assert_eq!((p.scan_number, p.pick, p.greyscale, p.blocked.clone()), (1, true, false, None));
+    // One frame, even a skipped one.
+    let one = plan(&mut core, ExportScope::Frame { frame: FrameId::for_index(3) });
+    assert_eq!(one.offers.len(), 1);
+    assert_eq!(one.names, ["dsc_0003.tif"]);
+    // The plan changes nothing.
+    assert_eq!(frames(&mut core)[2].state, FrameState::Skipped);
+}
+
+#[test]
+fn the_plan_says_what_stops_an_export() {
+    use fc_state::export::{ExportBlock, ExportScope};
+    // Not analysed yet: no base, no roll levels.
+    let mut fresh = opened(3);
+    assert_eq!(plan(&mut fresh, ExportScope::Roll).blocked, Some(ExportBlock::NotAnalysed));
+
+    let mut core = analysed(3);
+    let set = |core: &mut Core, control, value: &str| ok(command(core, Command::SetPreference { control, op: Op::Set { value: ControlValue::Text(value.into()) } }));
+    // A broken template.
+    set(&mut core, Control::ExportTemplate, "{rol}");
+    let p = plan(&mut core, ExportScope::Roll);
+    assert!(matches!(p.blocked, Some(ExportBlock::Template { .. })) && p.names.is_empty(), "{:?}", p.blocked);
+    set(&mut core, Control::ExportTemplate, "{roll}_{frame:02}");
+    assert_eq!(plan(&mut core, ExportScope::Roll).names, ["portra_400_aug_2026_01.tif", "portra_400_aug_2026_02.tif", "portra_400_aug_2026_03.tif"]);
+    // "A folder…" with none chosen.
+    set(&mut core, Control::ExportDestination, "folder");
+    let p = plan(&mut core, ExportScope::Roll);
+    assert_eq!((p.blocked, p.destination), (Some(ExportBlock::NoFolder), None));
+    set(&mut core, Control::ExportFolder, "/Volumes/Prints");
+    // The shell checks the destination before the plan; a read-only one stops it.
+    let needs = core.needs(&Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope: ExportScope::Roll });
+    assert_eq!(needs.writable.as_deref(), Some(std::path::Path::new("/Volumes/Prints")));
+    ok(core.handle(Input::Fact(Fact::DestinationChecked { folder: "/Volumes/Prints".into(), writable: false })));
+    assert_eq!(plan(&mut core, ExportScope::Roll).blocked, Some(ExportBlock::NotWritable { folder: "/Volumes/Prints".into() }));
+    ok(core.handle(Input::Fact(Fact::DestinationChecked { folder: "/Volumes/Prints".into(), writable: true })));
+    assert_eq!(plan(&mut core, ExportScope::Roll).blocked, None);
+    // An offline scan comes first, and its folder isn't checked.
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert_eq!(plan(&mut core, ExportScope::Roll).blocked, Some(ExportBlock::Offline));
+    set(&mut core, Control::ExportDestination, "beside");
+    assert_eq!(core.needs(&Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope: ExportScope::Roll }).writable, None);
+}
+
+#[test]
+fn every_frame_skipped_offers_nothing_and_none_accepted_offers_all() {
+    use fc_state::export::{ExportNote, ExportOffer, ExportScope};
+    let mut core = analysed(2);
+    let p = plan(&mut core, ExportScope::Roll);
+    assert_eq!((p.offers[0].offer.clone(), p.offers[0].count, p.note), (ExportOffer::All, 2, Some(ExportNote::NoneAccepted)));
+    ok(act(&mut core, 1, Action::ToggleSkip));
+    ok(act(&mut core, 2, Action::ToggleSkip));
+    let p = plan(&mut core, ExportScope::Roll);
+    assert_eq!((p.offers.len(), p.note, p.names.len()), (0, Some(ExportNote::EverySkipped), 0));
+}
+
+/// The library's `Ctrl+E` plans a roll's pick that isn't open: its scan is
+/// read first.
+#[test]
+fn an_unloaded_scan_is_read_before_its_plan() {
+    use fc_state::export::ExportScope;
+    let mut core = Core::new(
+        Init {
+            library: LibraryFile::new(vec![RollEntry {
+                meta: meta(),
+                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+            }]),
+            ..Default::default()
+        },
+        Box::new(CountingIds::default()),
+    );
+    let cmd = Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope: ExportScope::Roll };
+    let needs = core.needs(&cmd);
+    assert_eq!(needs.scans, [ScanToLoad { scan: SCAN.into(), folder: "/scans/portra".into() }]);
+    assert_eq!(needs.writable.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
+    assert!(matches!(err(&command(&mut core, cmd.clone())), CommandError::NotLoaded { .. }));
+    // Its folder gone: offline, not "not loaded".
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert!(matches!(err(&command(&mut core, cmd.clone())), CommandError::Offline { .. }));
+    ok(core.handle(Input::Fact(Fact::ScanAvailable { scan: SCAN.into() })));
+    let file = scan_file(4);
+    let v = variant("default", &file);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), file: Box::new(file), variants: vec![v] })));
+    let p = plan(&mut core, ExportScope::Roll);
+    assert_eq!(p.auto, [1, 2, 3, 4]);
 }

@@ -11,6 +11,8 @@
 //! * [`history`]: per-frame undo and redo (FR-LAB-11).
 //! * [`query`]: the library's filters, sorts and search (FR-LIB-09, -10).
 //! * [`names`]: default roll names (FR-LIB-06).
+//! * [`export`]: what an export includes (the export guard, FR-LAB-12),
+//!   and what stops it.
 //! * [`template`]: file name templates (FR-EXP-04): the tokens, the name
 //!   rule, and what a template gives a frame.
 //!
@@ -22,6 +24,7 @@ pub mod actions;
 pub mod contract;
 pub mod controls;
 mod core;
+pub mod export;
 pub mod history;
 pub mod names;
 pub mod preview;

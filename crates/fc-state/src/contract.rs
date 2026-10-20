@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
 use crate::query::{LibraryQuery, LibraryView};
+use crate::export::{ExportPlan, ExportScope};
 use crate::template::{NamePreview, TokenSpec};
 
 #[cfg(feature = "ts")]
@@ -175,6 +176,12 @@ pub enum Command {
     /// each token's value and the name, or what's wrong with the template
     /// (FR-EXP-04; the Export tab's token list and result).
     NamePreview { frame: FrameId },
+    /// What exporting a variant's whole roll, or one of its frames, would
+    /// do (§6.9): the export guard's offers (FR-LAB-12), the destination
+    /// and the file names, or what stops it. It changes nothing; the scan
+    /// is read first when it isn't loaded (the library's `Ctrl+E` on a
+    /// roll's pick).
+    PlanExport { scan: ScanId, variant: VariantId, scope: ExportScope },
     /// The GPU self-test's patches (FR-VIEW-05, §9.4), C-41 and B&W, as the
     /// renderer takes them.
     GpuFixtures,
@@ -343,6 +350,30 @@ pub enum Fact {
     BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
     /// Flat-field files the core asked about ([`Effect::CheckFlats`]).
     FlatsChecked { flats: Vec<FlatCheck> },
+    /// Whether an export's destination can be written to: the folder, or
+    /// its nearest existing parent when it isn't there yet. The shell
+    /// checks the one [`Needs::writable`] names, and creates nothing.
+    DestinationChecked { folder: PathBuf, writable: bool },
+}
+
+/// What a command needs from the shell before the core sees it
+/// ([`crate::Core::needs`]).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Needs {
+    /// Scans to read: [`Fact::ScanLoaded`], or [`Fact::ScanUnavailable`].
+    pub scans: Vec<ScanToLoad>,
+    /// An export's destination to check: [`Fact::DestinationChecked`].
+    pub writable: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScanToLoad {
+    pub scan: ScanId,
+    pub folder: PathBuf,
 }
 
 /// What a render found in a frame, computed in Rust on a subsample (§9.4):
@@ -648,6 +679,8 @@ pub enum Reply {
     Variant { variant: VariantView },
     /// A frame's name by the template.
     NamePreview { preview: NamePreview },
+    /// What an export would do.
+    ExportPlan { plan: Box<ExportPlan> },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).

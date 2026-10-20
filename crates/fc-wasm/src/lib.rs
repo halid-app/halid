@@ -9,7 +9,8 @@
 //! * `init(ptr, len)`: start a core from `{ "init": Init, "idSeed": n }`.
 //!   IDs then count up from `idSeed`, so the mock's IDs are deterministic.
 //! * `handle(ptr, len)`: one `Input`; the result is its `Output`.
-//! * `needs(ptr, len)`: a `Command`; the result is the scans to load first.
+//! * `needs(ptr, len)`: a `Command`; the result is what it needs first
+//!   (`Needs`): the scans to load, and a destination to check.
 //! * `document(ptr, len)`: a `DocRef`; the result is the `Doc` to write for
 //!   a `write` effect, as the core has it now, or null once it's gone.
 //! * `relink_candidates(ptr, len)`: `{ "scan", "path" }`; the result is where
@@ -72,12 +73,11 @@ pub fn handle_json(input: &[u8]) -> Vec<u8> {
     }))
 }
 
-/// The scans a command needs loaded first.
+/// What a command needs first: the scans to load, a destination to check.
 pub fn needs_json(input: &[u8]) -> Vec<u8> {
     reply(serde_json::from_slice::<Command>(input).map_err(|e| e.to_string()).and_then(|c| {
         with_core(|core| {
-            let needs: Vec<Value> = core.needs(&c).into_iter().map(|(scan, folder)| json!({ "scan": scan, "folder": folder })).collect();
-            Ok(Value::Array(needs))
+            serde_json::to_value(core.needs(&c)).map_err(|e| e.to_string())
         })
     }))
 }
@@ -198,7 +198,7 @@ mod tests {
         let out = parse(handle_json(br#"{"kind":"command","input":{"type":"getCatalog"}}"#));
         assert_eq!(out["ok"]["response"]["outcome"]["value"]["formats"][0]["framesPerStrip"], 6);
         assert!(parse(handle_json(b"not json"))["error"].is_string());
-        assert_eq!(parse(needs_json(br#"{"type":"openScan","scan":"s-1","variant":"default"}"#)), json!({ "ok": [] }));
+        assert_eq!(parse(needs_json(br#"{"type":"openScan","scan":"s-1","variant":"default"}"#)), json!({ "ok": { "scans": [], "writable": null } }));
         assert_eq!(parse(document_json(br#"{"type":"library"}"#))["ok"]["type"], "library");
         assert_eq!(parse(document_json(br#"{"type":"scan","scan":"s-1"}"#)), json!({ "ok": null }));
         assert_eq!(parse(relink_candidates_json(br#"{"scan":"s-1","path":"/x"}"#)), json!({ "ok": [] }));

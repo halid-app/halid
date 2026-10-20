@@ -5,6 +5,7 @@
 //! It does no I/O. Commands validate before they change anything, so a
 //! refused command leaves the state as it was.
 
+mod export;
 mod relink;
 mod setups;
 
@@ -27,7 +28,7 @@ use crate::history::{History, Step};
 use crate::preview;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
-use crate::template::{self, Naming, Token};
+use crate::template::{self, Token};
 
 /// What the core starts from: the files the shell read at start-up.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -167,6 +168,9 @@ pub struct Core {
     checking: BTreeSet<PathBuf>,
     /// The setups as the UI was last told of them.
     last_setups: Vec<SetupView>,
+    /// Export destinations the shell checked: whether each can be written
+    /// to (FR-EXP-10).
+    writable: BTreeMap<PathBuf, bool>,
     next_rev: u64,
     seq: u64,
     ids: Box<dyn IdSource + Send>,
@@ -214,16 +218,18 @@ impl Core {
             flats: BTreeMap::new(),
             checking: BTreeSet::new(),
             last_setups: Vec::new(),
+            writable: BTreeMap::new(),
             next_rev: 0,
             seq: 0,
             ids,
         }
     }
 
-    /// The scans a command needs loaded, with their folders: the shell reads
-    /// them and reports [`Fact::ScanLoaded`] (or [`Fact::ScanUnavailable`])
-    /// before it passes the command on.
-    pub fn needs(&self, command: &Command) -> Vec<(ScanId, PathBuf)> {
+    /// What a command needs from the shell before the core sees it: the
+    /// scans to read, which the shell reports with [`Fact::ScanLoaded`] (or
+    /// [`Fact::ScanUnavailable`]), and an export's destination to check,
+    /// which it reports with [`Fact::DestinationChecked`].
+    pub fn needs(&self, command: &Command) -> Needs {
         let scan = match command {
             Command::OpenScan { scan, .. }
             | Command::CreateVariant { scan, .. }
@@ -232,13 +238,19 @@ impl Core {
             | Command::SetScanSetup { scan, .. }
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
-            | Command::VariantControl { scan, .. } => scan,
-            _ => return Vec::new(),
+            | Command::VariantControl { scan, .. }
+            | Command::PlanExport { scan, .. } => scan,
+            _ => return Needs::default(),
         };
-        if self.docs.contains_key(scan) {
-            return Vec::new();
-        }
-        self.scan_entry(scan).map(|(_, e)| vec![(scan.clone(), e.path.clone())]).unwrap_or_default()
+        let scans = match self.scan_entry(scan) {
+            Some((_, e)) if !self.docs.contains_key(scan) => vec![ScanToLoad { scan: scan.clone(), folder: e.path.clone() }],
+            _ => Vec::new(),
+        };
+        let writable = match command {
+            Command::PlanExport { .. } if !self.offline.contains(scan) => self.export_destination(scan),
+            _ => None,
+        };
+        Needs { scans, writable }
     }
 
     /// The number of the last batch: what a reply from the shell itself,
@@ -312,27 +324,6 @@ impl Core {
         self.scan_entry(scan).map(|(_, e)| e.path.clone())
     }
 
-    /// What a frame's file name is made from (FR-EXP-04): its roll, its
-    /// scan's number in the roll, the variant and the frame; `n` is its
-    /// place in the export.
-    fn naming(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId, n: u32) -> Option<Naming> {
-        let (roll, number) = self.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan).map(|i| (r, i as u32 + 1)))?;
-        let docs = self.docs.get(scan)?;
-        let v = docs.variants.iter().find(|v| &v.meta.id == variant)?;
-        let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
-        Some(Naming {
-            roll: roll.meta.name.clone(),
-            stock: roll.meta.stock.as_ref().map(|s| s.name.clone()),
-            scan: number,
-            variant: v.meta.name.clone(),
-            frame: f.index,
-            n,
-            shot_date: roll.meta.shot.start,
-            scan_date: docs.file.scan.scan_date,
-            file: f.file.clone(),
-        })
-    }
-
     fn open_docs(&self) -> Result<(&ScanId, &VariantId, &ScanDocs)> {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
         Ok((scan, variant, self.docs.get(scan).ok_or(CommandError::NoOpenScan)?))
@@ -374,6 +365,7 @@ impl Core {
                 controls: Control::ALL.map(Control::spec).to_vec(),
                 tokens: Token::ALL.map(Token::spec).to_vec(),
             }),
+            Command::PlanExport { scan, variant, scope } => self.plan_export(&scan, &variant, &scope).map(|plan| Reply::ExportPlan { plan: Box::new(plan) }),
             Command::NamePreview { frame } => {
                 let (scan, variant, _) = self.open_docs()?;
                 let naming = self.naming(scan, variant, &frame, 1).ok_or_else(|| not_found(Thing::Frame, &frame))?;
@@ -1277,6 +1269,10 @@ impl Core {
             Fact::ScanLoaded { scan, file, variants } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.load(&scan, *file, variants, tx);
+                Ok(Reply::Done)
+            }
+            Fact::DestinationChecked { folder, writable } => {
+                self.writable.insert(folder, writable);
                 Ok(Reply::Done)
             }
             Fact::ScanAvailable { scan } => {

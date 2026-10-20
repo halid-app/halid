@@ -1,33 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { useData } from '../store/data';
-import { exportCount, exportSummary, frameRanges } from './exportSummary';
+import { frameRanges } from './ranges';
 import { pickerStocks, searchStocks, stockText } from './stocks';
 import { readout, readoutText, signed } from './steps';
-import { scansOf, summaryFrames, variantOf } from './rolls';
 
 describe('frameRanges', () => {
   it('collapses runs', () => {
     expect(frameRanges([1, 2, 3, 5, 7, 8])).toBe('1–3, 5, 7–8');
     expect(frameRanges([4])).toBe('4');
     expect(frameRanges([])).toBe('—');
-  });
-});
-
-describe('exportSummary', () => {
-  it('reports what is not accepted, and what is skipped', () => {
-    const d = useData.getState();
-    const { scan, variant } = variantOf(scansOf(d.rolls.cs, d.setups, d.flats), d.rolls.cs.pick);
-    const states = summaryFrames(scan, variant).map((f) => f.state);
-    expect(exportSummary(states)).toMatchObject({
-      accepted: 14,
-      notAccepted: 21,
-      exportable: 35,
-      corrected: '16',
-      auto: '17–36',
-      skipped: '3',
-    });
-    expect(exportCount(states, false)).toBe(14);
-    expect(exportCount(states, true)).toBe(35);
   });
 });
 
