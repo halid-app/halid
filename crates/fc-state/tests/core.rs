@@ -718,6 +718,24 @@ fn an_undo_never_brings_back_an_older_detection() {
 }
 
 #[test]
+fn a_late_detection_leaves_an_accepted_frame_alone_until_it_changes_again() {
+    let mut core = opened(2);
+    ok(act(&mut core, 1, Action::Accept));
+    // Detection comes in after frame 1 was accepted: its crop stays as it
+    // was accepted (§5.3); frame 2, not accepted, takes its detection.
+    let out = detected(&mut core, 1, corners(20.0, CornerOrigin::Detected));
+    assert!(out.effects.is_empty() && out.batch.events.is_empty(), "nothing moves");
+    detected(&mut core, 2, corners(20.0, CornerOrigin::Detected));
+    let f = frames(&mut core);
+    assert_eq!((f[0].state, f[0].geometry.corners), (FrameState::Accepted, None));
+    assert_eq!(f[1].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
+    // Changed again, it opens and takes the detection with the change.
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.state, f.geometry.corners), (FrameState::Corrected, Some(corners(20.0, CornerOrigin::Detected))));
+}
+
+#[test]
 fn placed_corners_stay_until_the_frame_is_detected_again() {
     let placed = Geometry::placed_rect(40.0, 40.0, 480.0, 280.0);
     let mut core = opened_with(2, |v| v.frame_mut(&FrameId::for_index(1)).unwrap().geometry.corners = Some(placed));
