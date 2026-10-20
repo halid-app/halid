@@ -22,6 +22,7 @@
 pub mod analysis;
 pub mod export;
 mod autosave;
+mod budget;
 mod cache;
 mod files;
 mod frames;

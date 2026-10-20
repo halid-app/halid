@@ -10,6 +10,9 @@
 //!   --workers N       frames written at once      (default: a frame per four cores)
 //!   --threads N       threads they share          (default: all but two cores)
 //!   --budget-mb N     memory they may take        (default: 1536)
+//!   --import          stop after the import: the run's peak memory is its (#133)
+//!   --dir PATH        keep the roll and the preview cache there: a second run's
+//!                     import reads its proxies from the cache, so its peak is the export's
 //! ```
 //!
 //! It times NFR-PERF-05 (under 2 s per 24 MP frame): each frame from the
@@ -39,6 +42,8 @@ struct Options {
     frames: u32,
     keys: bool,
     jpeg: bool,
+    import_only: bool,
+    dir: Option<PathBuf>,
     sizing: Sizing,
 }
 
@@ -46,13 +51,16 @@ fn options() -> Options {
     let mut args = std::env::args().skip(1);
     let mut source = None;
     let mut frames = 36;
-    let (mut keys, mut jpeg) = (false, false);
+    let (mut keys, mut jpeg, mut import_only) = (false, false, false);
+    let mut dir = None;
     let mut sizing = Sizing::here();
     let number = |v: Option<String>| -> usize { v.expect("a number").parse().expect("a number") };
     while let Some(a) = args.next() {
         match a.as_str() {
             "--keys" => keys = true,
             "--jpeg" => jpeg = true,
+            "--import" => import_only = true,
+            "--dir" => dir = Some(PathBuf::from(args.next().expect("a folder"))),
             "--workers" => sizing.workers = number(args.next()),
             "--threads" => sizing.threads = number(args.next()),
             "--budget-mb" => sizing.budget = number(args.next()) << 20,
@@ -60,18 +68,29 @@ fn options() -> Options {
             _ => frames = a.parse().expect("a number of frames"),
         }
     }
-    Options { source: source.expect("usage: export <RAW file | folder> [frames] [--keys] [--jpeg] [--workers N] [--threads N] [--budget-mb N]"), frames, keys, jpeg, sizing }
+    Options {
+        source: source.expect("usage: export <RAW file | folder> [frames] [--keys] [--jpeg] [--workers N] [--threads N] [--budget-mb N] [--import] [--dir PATH]"),
+        frames,
+        keys,
+        jpeg,
+        import_only,
+        dir,
+        sizing,
+    }
 }
 
 fn main() {
     let launched = Instant::now();
     let o = options();
     let tmp = tempfile::tempdir().unwrap();
-    let (folder, n) = roll(&o.source, &tmp.path().join("roll"), o.frames);
+    let kept = o.dir.clone().unwrap_or_else(|| tmp.path().to_owned());
+    let (folder, n) = roll(&o.source, &kept.join("roll"), o.frames);
 
     let events: Arc<Mutex<Seen>> = Arc::default();
     let sink = events.clone();
-    let engine = Engine::start_sized(Dirs::under(&tmp.path().join("app")), Previews::default_workers(), o.sizing, move |b| {
+    // The library is the run's own; the preview cache is kept with the roll.
+    let dirs = Dirs { cache: kept.join("cache"), ..Dirs::under(&tmp.path().join("app")) };
+    let engine = Engine::start_sized(dirs, Previews::default_workers(), o.sizing, move |b| {
         let now = Instant::now();
         sink.lock().unwrap().extend(b.events.into_iter().map(|e| (now, e)));
     })
@@ -111,6 +130,9 @@ fn main() {
     send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
     println!("import, analysis and tiles  {:>8.2} s  (done at {:.2} s)", t.elapsed().as_secs_f64(), launched.elapsed().as_secs_f64());
+    if o.import_only {
+        return;
+    }
     if o.jpeg {
         send(Command::SetPreference { control: Control::ExportFormat, op: Op::Set { value: ControlValue::Text("jpeg".into()) } });
     }
@@ -201,7 +223,11 @@ fn roll(source: &Path, dir: &Path, n: u32) -> (PathBuf, u32) {
     for i in 1..=n {
         let from = &files[(i as usize - 1) % files.len()];
         let ext = from.extension().and_then(|e| e.to_str()).unwrap_or("raw");
-        std::fs::copy(from, dir.join(format!("DSC_{i:04}.{ext}"))).unwrap();
+        // Kept from a run before (`--dir`), a copy keeps its cached proxies.
+        let to = dir.join(format!("DSC_{i:04}.{ext}"));
+        if !to.exists() {
+            std::fs::copy(from, to).unwrap();
+        }
     }
     (dir.to_owned(), n)
 }

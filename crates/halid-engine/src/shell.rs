@@ -46,6 +46,9 @@ impl Shell {
         let saved = files::load(&dirs)?;
         let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences };
         let core = Core::new(init, Box::new(RandomIds));
+        // Thumbnails of scans the library no longer has go (§9.4).
+        let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
+        previews.keep_thumbs_of(&scans);
         let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None, reads: Vec::new() };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
@@ -274,6 +277,7 @@ impl Shell {
             match effect {
                 Effect::Write { doc } => self.autosave.schedule(doc, now),
                 Effect::ReadScan { scan, folder } => self.reads.push((scan, folder)),
+                Effect::DropPreviews { scan, folder, files } => self.previews.forget(&scan, &folder, &files),
                 Effect::DeleteVariant { folder, scan, variant } => {
                     self.autosave.cancel(&DocRef::Variant { scan, variant: variant.clone() });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {

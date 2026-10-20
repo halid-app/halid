@@ -222,6 +222,12 @@ impl Core {
             }
             RemoveTarget::Scan { scan } => (self.roll_of(scan)?, vec![scan.clone()]),
         };
+        // Their previews go too, while their folders and files are known (§9.4).
+        for scan in &scans {
+            let Some(folder) = self.folder(scan) else { continue };
+            let files = self.docs.get(scan).map(|d| d.file.scan.frames.iter().map(|f| f.file.clone()).collect()).unwrap_or_default();
+            tx.effects.push(Effect::DropPreviews { scan: scan.clone(), folder, files });
+        }
         let i = self.roll_index(&roll)?;
         self.rolls[i].scans.retain(|s| !scans.contains(&s.id));
         if self.rolls[i].scans.is_empty() {

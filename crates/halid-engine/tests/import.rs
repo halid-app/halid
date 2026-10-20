@@ -282,3 +282,19 @@ fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
     let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
     assert!(scan_json.contains("trip_02.dng") && scan_json.contains("DSC_0003.dng"), "{scan_json}");
 }
+
+#[test]
+fn a_scan_removed_from_the_library_leaves_nothing_in_the_preview_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&tmp.path().join("scans/gone"), false);
+    let app = start(tmp.path());
+    let (roll, _) = app.import(&folder, ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, None);
+    // Analysed and rendered: its proxies, their keys and its thumbnails are cached.
+    app.wait_for(|e| matches!(e, Event::ImportProgress { total: 4, rendered: 4, .. }).then_some(()));
+    let cache = tmp.path().join("cache");
+    let count = |sub: &str| std::fs::read_dir(cache.join(sub)).map_or(0, |d| d.count());
+    assert_eq!((count("proxies"), count("keys"), count("thumbs")), (4, 4, 1));
+    app.ok(Command::RemoveFromLibrary { target: RemoveTarget::Roll { roll } });
+    assert_eq!((count("proxies"), count("keys"), count("thumbs")), (0, 0, 0));
+    assert_eq!(std::fs::read_dir(&folder).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "dng")).count(), 4, "its files stay");
+}

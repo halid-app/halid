@@ -105,6 +105,9 @@ fn removing_a_roll_never_deletes_files() {
     assert!(!out.effects.iter().any(|e| matches!(e, Effect::DeleteVariant { .. })));
     assert_eq!(writes(&out), [DocRef::Library]);
     assert!(library(&mut core).is_empty());
+    // Only its previews go, from the cache (§9.4).
+    let files = vec!["DSC_0001.NEF".to_owned(), "DSC_0002.NEF".to_owned()];
+    assert!(out.effects.contains(&Effect::DropPreviews { scan: SCAN.into(), folder: "/scans/portra".into(), files }));
 }
 
 #[test]

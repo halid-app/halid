@@ -3,7 +3,6 @@
 //! the flat-fields; and what a frame renders with. An export's levels come
 //! from here as the screen's do, so a file is what Edit showed.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -21,14 +20,21 @@ use crate::previews::Size;
 pub(crate) struct Frames {
     pub(crate) cache: Cache,
     linear: Mutex<Lru<(String, Size), Arc<LinearFrame>>>,
-    /// Frame statistics, by proxy and by what they depend on.
-    stats: Mutex<HashMap<(String, String), FrameStats>>,
-    flats: Mutex<HashMap<PathBuf, Arc<Flat>>>,
+    /// Frame statistics, by proxy and by what they depend on: each geometry
+    /// a frame has had makes one, so only the latest are kept (#172).
+    stats: Mutex<Lru<(String, String), FrameStats>>,
+    /// The flat-fields in use: a few scan setups' at most.
+    flats: Mutex<Lru<PathBuf, Arc<Flat>>>,
 }
+
+/// Frame statistics kept: a few rolls' frames, in a few variants each.
+const STATS_KEPT: usize = 1024;
+/// Flat-fields kept: each is a whole frame.
+const FLATS_KEPT: usize = 4;
 
 impl Frames {
     pub(crate) fn new(cache: Cache) -> Self {
-        Self { cache, linear: Mutex::new(Lru::new(6)), stats: Mutex::default(), flats: Mutex::default() }
+        Self { cache, linear: Mutex::new(Lru::new(6)), stats: Mutex::new(Lru::new(STATS_KEPT)), flats: Mutex::new(Lru::new(FLATS_KEPT)) }
     }
 }
 
@@ -75,8 +81,8 @@ impl RenderError {
 
 pub(crate) fn flat(s: &Frames, path: Option<&Path>) -> Result<Option<Arc<Flat>>, analysis::AnalysisError> {
     let Some(path) = path else { return Ok(None) };
-    if let Some(f) = s.flats.lock().unwrap().get(path) {
-        return Ok(Some(f.clone()));
+    if let Some(f) = s.flats.lock().unwrap().get(&path.to_owned()) {
+        return Ok(Some(f));
     }
     let f = Arc::new(analysis::load_flat(path)?);
     s.flats.lock().unwrap().insert(path.to_owned(), f.clone());
@@ -123,7 +129,7 @@ pub(crate) fn prepare_key(stage3: &Stage3, base: [f32; 3], film: FilmType, bw_so
 pub(crate) fn frame_stats(s: &Frames, key: &str, meta: &FrameMeta, stage3: Stage3, p: &StatsParams) -> Result<FrameStats, RenderError> {
     let k = (key.to_owned(), halid_core::digest::digest(&(prepare_key(&stage3, p.base, p.film, p.bw_source), p.has_flat)));
     if let Some(st) = s.stats.lock().unwrap().get(&k) {
-        return Ok(st.clone());
+        return Ok(st);
     }
     let tile = linear(s, key, Size::Tile)?;
     let st = analysis::frame_stats(&tile, meta, stage3, p);

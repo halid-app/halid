@@ -12,11 +12,17 @@
 //! time) and its flat-field, so a changed file or flat makes new proxies. A
 //! detection is named by what it knew of the roll (its format, and its
 //! frame size) and by the detection's version.
+//!
+//! The cache keeps to a budget on disk (#172): [`Cache::trim`] deletes
+//! entries another version made, then the least recently used, by when
+//! their `meta.json` was last touched. A frame keeps its latest few
+//! thumbnails, and a scan removed from the library leaves nothing behind
+//! ([`Cache::forget`]).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use halid_core::detect::{self, Detection, Prior};
 use halid_core::LinearFrame;
@@ -26,6 +32,17 @@ use crate::analysis::{self, AnalysisError, Flat, FrameMeta};
 
 /// Bumped when proxies are made differently, so old ones are made again.
 const VERSION: u32 = 4;
+
+/// What the cache may take on disk: a 36-frame roll's proxies take about
+/// 0.5–1 GB, so a few rolls' worth.
+pub const DISK_BUDGET: u64 = 4 << 30;
+
+/// Thumbnails kept for a frame: its variants' latest looks.
+const THUMBS_KEPT: usize = 4;
+
+/// An entry without its `meta.json` this long after it was begun was never
+/// finished (the app quit while writing it).
+const UNFINISHED: Duration = Duration::from_secs(3600);
 
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {
@@ -47,6 +64,12 @@ pub struct ProxyMeta {
     pub frame: FrameMeta,
 }
 
+/// Just the version of a [`ProxyMeta`].
+#[derive(Deserialize)]
+struct Version {
+    version: u32,
+}
+
 /// A frame's proxies, just made or read back: the tile, and the meta.
 pub struct Proxies {
     pub key: String,
@@ -60,11 +83,84 @@ pub struct Cache {
     root: PathBuf,
     /// The key of each RAW file's last proxies, as written under `keys/`.
     last: Mutex<HashMap<PathBuf, String>>,
+    /// The entries noted as used this session.
+    touched: Mutex<HashSet<String>>,
 }
 
 impl Cache {
     pub fn new(root: PathBuf) -> Self {
-        Self { root, last: Mutex::default() }
+        Self { root, last: Mutex::default(), touched: Mutex::default() }
+    }
+
+    /// Note an entry as used, once a session: the trim keeps it longest.
+    fn touch(&self, key: &str) {
+        if self.touched.lock().unwrap().insert(key.to_owned()) {
+            if let Ok(f) = std::fs::File::options().append(true).open(self.dir(key).join("meta.json")) {
+                let _ = f.set_modified(SystemTime::now());
+            }
+        }
+    }
+
+    /// Keep the cache under `budget` bytes: entries another version made,
+    /// or never finished, go first; then the least recently used, until the
+    /// rest fit. What it deleted, in bytes.
+    pub fn trim(&self, budget: u64) -> u64 {
+        let Ok(dir) = std::fs::read_dir(self.root.join("proxies")) else { return 0 };
+        let mut freed = 0;
+        let mut kept: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
+        for entry in dir.flatten() {
+            let path = entry.path();
+            let size = dir_size(&path);
+            let meta = path.join("meta.json");
+            let used = std::fs::metadata(&meta).and_then(|m| m.modified()).ok();
+            let current = std::fs::read(&meta).ok().and_then(|b| serde_json::from_slice::<Version>(&b).ok()).is_some_and(|m| m.version == VERSION);
+            let begun = entry.metadata().and_then(|m| m.modified()).unwrap_or_else(|_| SystemTime::now());
+            let unfinished = used.is_none() && begun.elapsed().unwrap_or_default() > UNFINISHED;
+            match used {
+                Some(used) if current => kept.push((used, size, path)),
+                // Another version's, or never finished.
+                _ if (used.is_some() || unfinished) && std::fs::remove_dir_all(&path).is_ok() => freed += size,
+                // Being written now, or it couldn't be deleted.
+                _ => {}
+            }
+        }
+        let mut total: u64 = kept.iter().map(|(_, size, _)| size).sum();
+        kept.sort_by_key(|(used, _, _)| *used);
+        for (_, size, path) in kept {
+            if total <= budget {
+                break;
+            }
+            if std::fs::remove_dir_all(&path).is_ok() {
+                total -= size;
+                freed += size;
+            }
+        }
+        freed
+    }
+
+    /// Only these scans' thumbnails stay.
+    pub fn keep_thumbs_of(&self, scans: &[&str]) {
+        let Ok(dir) = std::fs::read_dir(self.root.join("thumbs")) else { return };
+        for entry in dir.flatten() {
+            if !scans.iter().any(|s| entry.file_name() == *s) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    /// A scan's previews, gone: its RAW files' proxies and their keys, and
+    /// its thumbnails (FR-LIB-02: its files are never touched).
+    pub fn forget(&self, scan: &str, raws: &[PathBuf]) {
+        for raw in raws {
+            if let Some(key) = self.last_key(raw) {
+                let _ = std::fs::remove_dir_all(self.dir(&key));
+            }
+            let _ = std::fs::remove_file(self.key_file(raw));
+            self.last.lock().unwrap().remove(raw);
+        }
+        if let Some(thumbs) = self.thumbs_of(scan) {
+            let _ = std::fs::remove_dir_all(thumbs);
+        }
     }
 
     /// The key of a RAW file's proxies with this flat-field.
@@ -89,6 +185,7 @@ impl Cache {
         let key = Self::key(raw, flat.map(|(p, _)| p))?;
         self.remember(raw, &key);
         if let (Ok(meta), Ok(tile)) = (self.meta(&key), self.tile(&key)) {
+            self.touch(&key);
             return Ok(Proxies { key, meta, tile, detail: None });
         }
         let (proxy, frame) = analysis::decode(raw, flat.map(|(_, f)| f))?;
@@ -187,11 +284,18 @@ impl Cache {
         halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))
     }
 
-    /// Where a frame's thumbnail is kept, by its look: `None` for a name that
-    /// could reach outside the cache.
+    /// Where a scan's thumbnails are kept: `None` for a name that could
+    /// reach outside the cache.
+    fn thumbs_of(&self, scan: &str) -> Option<PathBuf> {
+        safe(scan).then(|| self.root.join("thumbs").join(scan))
+    }
+
+    /// Where a frame's thumbnail is kept, by its look.
     pub fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {
-        let safe = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        (safe(scan) && safe(frame) && safe(look)).then(|| self.root.join("thumbs").join(scan).join(frame).join(format!("{look}.jpg")))
+        if !(safe(frame) && safe(look)) {
+            return None;
+        }
+        Some(self.thumbs_of(scan)?.join(frame).join(format!("{look}.jpg")))
     }
 
     pub fn thumb(&self, scan: &str, frame: &str, look: &str) -> Option<Vec<u8>> {
@@ -202,13 +306,33 @@ impl Cache {
         self.thumb_path(scan, frame, look).is_some_and(|p| p.exists())
     }
 
+    /// Keep a frame's thumbnail for a look; only its latest few looks stay.
     pub fn save_thumb(&self, scan: &str, frame: &str, look: &str, jpeg: &[u8]) -> Result<(), CacheError> {
         let Some(p) = self.thumb_path(scan, frame, look) else { return Ok(()) };
-        if let Some(dir) = p.parent() {
-            std::fs::create_dir_all(dir).map_err(io(dir))?;
+        let Some(dir) = p.parent() else { return Ok(()) };
+        std::fs::create_dir_all(dir).map_err(io(dir))?;
+        halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, jpeg)).map_err(io(&p))?;
+        let mut thumbs: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(dir)
+            .map_err(io(dir))?
+            .flatten()
+            .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+            .collect();
+        thumbs.sort_by_key(|(made, _)| std::cmp::Reverse(*made));
+        for (_, old) in thumbs.into_iter().skip(THUMBS_KEPT) {
+            let _ = std::fs::remove_file(old);
         }
-        halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, jpeg)).map_err(io(&p))
+        Ok(())
     }
+}
+
+/// A name that can't reach outside the cache.
+fn safe(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// The size of a directory's files, not looking further down.
+fn dir_size(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map_or(0, |d| d.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum())
 }
 
 /// A small least-recently-used cache.
@@ -253,6 +377,67 @@ mod tests {
         assert_eq!(l.get(&1), Some("a"));
         l.insert(3, "c");
         assert_eq!((l.get(&1), l.get(&2), l.get(&3)), (Some("a"), None, Some("c")));
+    }
+
+    /// A finished entry of `bytes`, made by `version`, last used at `used`.
+    fn entry(c: &Cache, key: &str, bytes: usize, version: u32, used: SystemTime) {
+        let dir = c.dir(key);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("tile.fcpx"), vec![0u8; bytes]).unwrap();
+        std::fs::write(dir.join("meta.json"), format!(r#"{{"version":{version}}}"#)).unwrap();
+        std::fs::File::options().append(true).open(dir.join("meta.json")).unwrap().set_modified(used).unwrap();
+    }
+
+    #[test]
+    fn the_cache_keeps_to_its_budget_the_least_recently_used_going_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Cache::new(dir.path().to_owned());
+        let at = |s: u64| UNIX_EPOCH + Duration::from_secs(1_700_000_000 + s);
+        entry(&c, "a", 1000, VERSION, at(1));
+        entry(&c, "b", 1000, VERSION, at(3));
+        entry(&c, "c", 1000, VERSION, at(2));
+        entry(&c, "old", 10, VERSION - 1, at(4));
+        // Begun just now, its meta not written yet: left alone.
+        std::fs::create_dir_all(c.dir("writing")).unwrap();
+        let freed = c.trim(2100);
+        let left = |k: &str| c.dir(k).exists();
+        assert_eq!((left("a"), left("b"), left("c"), left("old"), left("writing")), (false, true, true, false, true));
+        assert!(freed >= 1010, "{freed}");
+        // Used again this session, an entry is kept longest.
+        c.touch("c");
+        let b = dir_size(&c.dir("b"));
+        assert_eq!(c.trim(1100), b);
+        assert!(!left("b") && left("c"));
+    }
+
+    #[test]
+    fn a_scan_forgotten_leaves_nothing_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Cache::new(dir.path().to_owned());
+        let raw = dir.path().join("roll/DSC_0001.NEF");
+        entry(&c, "k1", 10, VERSION, SystemTime::now());
+        c.remember(&raw, "k1");
+        c.save_thumb("s-1", "f001", "look", b"jpeg").unwrap();
+        c.save_thumb("s-2", "f001", "look", b"jpeg").unwrap();
+        c.forget("s-1", std::slice::from_ref(&raw));
+        assert!(!c.dir("k1").exists() && !c.key_file(&raw).exists());
+        assert!(c.thumb("s-1", "f001", "look").is_none());
+        assert!(c.thumb("s-2", "f001", "look").is_some(), "another scan's stay");
+        // At start, only the library's scans keep theirs.
+        c.save_thumb("s-3", "f001", "look", b"jpeg").unwrap();
+        c.keep_thumbs_of(&["s-3"]);
+        assert!(c.thumb("s-2", "f001", "look").is_none() && c.thumb("s-3", "f001", "look").is_some());
+    }
+
+    #[test]
+    fn a_frame_keeps_its_latest_thumbnails() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Cache::new(dir.path().to_owned());
+        for look in ["l1", "l2", "l3", "l4", "l5", "l6"] {
+            c.save_thumb("s-1", "f001", look, b"jpeg").unwrap();
+        }
+        let kept: Vec<bool> = ["l1", "l2", "l3", "l4", "l5", "l6"].iter().map(|l| c.has_thumb("s-1", "f001", l)).collect();
+        assert_eq!(kept, [false, false, true, true, true, true]);
     }
 
     #[test]
