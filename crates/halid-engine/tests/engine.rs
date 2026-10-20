@@ -910,3 +910,23 @@ fn a_save_never_writes_over_a_file_a_newer_version_wrote() {
     assert!(failed.is_some(), "the save says it failed");
     assert_eq!(std::fs::read(&variant).unwrap(), NEWER);
 }
+
+#[test]
+fn a_raw_that_cant_be_read_shows_a_frame_that_says_why() {
+    let lab = Lab::new();
+    let app = lab.start();
+    // The lab's RAW files are a few bytes: no decoder reads them.
+    let (_, scan) = import(&app, &lab.folder("broken", 2), None);
+    app.open(&scan, "default");
+    // Its render may fail first; once the analysis has read it, it can't be read.
+    let unreadable = Some(FrameProblem::Unreadable { problem: FileProblem::NotRaw });
+    let problem = eventually(|| {
+        app.ok(Command::Snapshot);
+        let problem = app.last(|e| match e {
+            Event::ScanOpened { snapshot } => Some(snapshot.frames[0].problem),
+            _ => None,
+        })?;
+        (problem == unreadable).then_some(problem)
+    });
+    assert_eq!(problem, Some(unreadable));
+}

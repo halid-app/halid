@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app's own commands (dispatch, subscribe, quit), and the folder picker for import and export, and showing an export's folder.",
+  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info), and the folder picker for import and export, and showing an export's folder.",
   "windows": ["main"],
   "permissions": ["core:default", "dialog:allow-open", "opener:allow-reveal-item-in-dir"]
 }

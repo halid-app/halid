@@ -38,6 +38,7 @@ import { useData } from './data';
 import { errorText, OFFLINE, type Messages } from './messages';
 import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { exportActions, initialExport, stopExportToast, type ExportActions, type ExportState } from './export';
+import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { importActions, initialImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libList, libraryActions, type LibraryActions, type LibraryState } from './library';
 import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
@@ -65,7 +66,7 @@ export type Overlay =
   | 'quit'
   | null;
 export interface AppState
-  extends SetupState, RelinkState, ExportState, PickerState, LibraryState, RollState, PaletteState {
+  extends SetupState, RelinkState, ExportState, PickerState, LibraryState, RollState, PaletteState, FailureState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
   from: Screen;
@@ -114,7 +115,8 @@ export interface Actions
     PickerActions,
     LibraryActions,
     RollActions,
-    PaletteActions {
+    PaletteActions,
+    FailureActions {
   toast(msg: string): void;
 
   // navigation
@@ -272,6 +274,7 @@ export const initialState = (): AppState => ({
   overlay: null,
   ...initialExport(),
   ...initialPalette(),
+  ...initialFailure(),
   toastMsg: null,
 });
 
@@ -723,6 +726,8 @@ export const useApp = create<Store>()((set, get) => {
     }),
 
     ...paletteActions({ state: () => get(), set: (p) => set(p) }),
+
+    ...failureActions({ set: (p) => set(p), toast: (msg) => get().toast(msg) }),
 
     // ---- the variant on show, and the preferences ----------------------------
 

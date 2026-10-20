@@ -1,4 +1,5 @@
 import { commandTitle, runCommand } from '../../commands';
+import { analysisProblem } from '../../domain/problems';
 import { countAccepted } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
 import type { ReviewMode, Surround } from '../../domain/types';
@@ -69,6 +70,11 @@ export function ScanHeader() {
         </Badge>
       )}
       {open.offline && <Badge size="md">OFFLINE</Badge>}
+      {open.variant.problem && (
+        <Badge size="md" title={analysisProblem(open.variant.problem).text}>
+          {analysisProblem(open.variant.problem).label}
+        </Badge>
+      )}
       {open.keptAt && (
         <Badge size="md" title={`The folder can’t be written to: this scan’s settings are kept in ${open.keptAt}`}>
           READ-ONLY FOLDER

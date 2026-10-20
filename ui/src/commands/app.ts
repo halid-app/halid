@@ -34,6 +34,7 @@ export const appCommands = defineCommands({
   'queue.toggle': { title: 'Export queue', run: () => s().toggleQueue() },
   'queue.clear': { title: 'Clear finished exports', run: () => void s().clearJobs() },
   'app.quit': { title: 'Quit', run: () => s().askQuit() },
+  'app.copyDiagnostics': { title: 'Copy diagnostics', run: () => void s().copyDiagnostics() },
   // The library's history: a deleted variant (the roll page's Ctrl Z).
   'library.undo': { title: 'Undo', run: () => void s().libraryUndo() },
   'library.redo': { title: 'Redo', run: () => void s().libraryRedo() },

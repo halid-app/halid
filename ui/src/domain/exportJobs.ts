@@ -4,6 +4,7 @@
 // is decided here.
 import type { ExportFailure, ExportSettings, JobView } from '../backend/contract.gen';
 import { choiceLabel } from './controls';
+import { fileProblemText } from './problems';
 import { middleCut } from './template';
 
 /** The file manager's name: "Show in Finder" on a Mac, "Show in folder" elsewhere. */
@@ -103,13 +104,9 @@ export function failureText(f: ExportFailure): string {
     case 'rawGone':
       return `${f.file} is gone: its drive or folder isn’t there`;
     case 'unreadable':
-      return `can’t read ${f.file}`;
-    case 'diskFull':
-      return 'the disk is full';
-    case 'notWritable':
-      return 'the folder can’t be written to';
-    case 'writeFailed':
-      return 'the file couldn’t be written';
+      return `can’t read ${f.file}: ${fileProblemText(f.problem)}`;
+    case 'notWritten':
+      return fileProblemText(f.problem);
     case 'internal':
       return 'something went wrong in Halid — the log says what';
   }

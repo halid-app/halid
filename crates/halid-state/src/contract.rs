@@ -98,6 +98,9 @@ pub enum ShellCommand {
     /// the reply is the core's to that. Without `apply`, nothing changes:
     /// the reply says what the region lies on.
     SampleBase { frame: FrameId, region: Crop, apply: bool },
+    /// The open scan's camera, as its first frame's metadata names it: for
+    /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
+    ScanCamera,
 }
 
 /// The core's commands (SPEC §9.3).
@@ -385,7 +388,7 @@ pub enum Fact {
         capture: [u32; 2],
     },
     /// Saving a document failed (a full disk, a folder that went away).
-    SaveFailed { doc: DocRef, error: String },
+    SaveFailed { doc: DocRef, problem: SaveProblem },
     /// Where a scan's state is kept when its folder can't take it
     /// (FR-DATA-02): the data directory's fallback, or `None` once it is in
     /// the folder again. The shell says so when it reads or saves it there.
@@ -397,9 +400,20 @@ pub enum Fact {
     /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01).
     Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels> },
     /// An analysis read a frame's RAW file: its proxies were made or found
-    /// in the cache, or the file couldn't be read (`error`). What an
+    /// in the cache, or the file couldn't be read (`problem`). What an
     /// import's progress counts (FR-IMP-04).
-    FrameRead { scan: ScanId, frame: FrameId, error: Option<String> },
+    FrameRead { scan: ScanId, frame: FrameId, problem: Option<FileProblem> },
+    /// A frame couldn't be rendered at revision `rev` (NFR-REL-03).
+    RenderFailed {
+        scan: ScanId,
+        variant: VariantId,
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        problem: FileProblem,
+    },
+    /// A variant's analysis found no film base and levels.
+    AnalysisFailed { scan: ScanId, variant: VariantId, problem: AnalysisProblem },
     /// An analysis found a frame on its capture (FR-GEO-01): its corners,
     /// `Unsure` when it needs a check, or `None` when there was no film.
     /// The core writes them into the frame in every variant, except over
@@ -641,9 +655,79 @@ pub enum StateProblem {
         supported: u32,
     },
     /// Damaged, and its `.bak` too, or it has none.
-    Damaged { file: PathBuf, error: String },
+    Damaged { file: PathBuf },
     /// There, but it can't be read: its permissions, a failing drive.
-    Unreadable { file: PathBuf, error: String },
+    Unreadable { file: PathBuf, problem: FileProblem },
+}
+
+/// What went wrong with a file (NFR-REL-03), for the UI to word. What the
+/// system said is in the log (FR-HELP-04).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FileProblem {
+    NotFound,
+    /// The app isn't allowed to read or write it.
+    NoPermission,
+    DiskFull,
+    /// Its disk or folder can't be written to.
+    ReadOnly,
+    /// It isn't a RAW file the app reads, or it's damaged.
+    NotRaw,
+    /// Reading or writing it failed otherwise.
+    Other,
+}
+
+impl FileProblem {
+    /// What an I/O error says went wrong.
+    pub fn of(e: &std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::NotFound => Self::NotFound,
+            std::io::ErrorKind::PermissionDenied => Self::NoPermission,
+            std::io::ErrorKind::StorageFull => Self::DiskFull,
+            std::io::ErrorKind::ReadOnlyFilesystem => Self::ReadOnly,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Why a document couldn't be saved (FR-DATA-03), for the UI to word.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SaveProblem {
+    /// Writing its file failed.
+    File { problem: FileProblem },
+    /// The file there was saved by a newer version of the app, which this
+    /// one doesn't write over (NFR-REL-02).
+    Newer {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        found: u64,
+        supported: u32,
+    },
+    /// Its scan's folder is gone (FR-LIB-11).
+    FolderGone,
+}
+
+/// Why a frame shows no picture (NFR-REL-03), for the UI to word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FrameProblem {
+    /// Its RAW file can't be read.
+    Unreadable { problem: FileProblem },
+    /// It was read, but couldn't be rendered.
+    NotRendered { problem: FileProblem },
+}
+
+/// Why a variant's analysis found no film base and levels (FR-CONV-02).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum AnalysisProblem {
+    /// No frame showed the film base: the base eyedropper sets one
+    /// (FR-CONV-03).
+    NoBase,
 }
 
 /// The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
@@ -757,6 +841,8 @@ pub enum Reply {
     /// brightest channel's peak, as a share of full scale; and, checked
     /// against a folder, the camera of its frames.
     FlatChecked { warnings: Vec<FlatWarning>, peak: f32, camera: Option<String> },
+    /// The open scan's camera, if a scan is open and its metadata names one.
+    ScanCamera { camera: Option<String> },
     Imported { roll: RollId, scan: ScanId },
     /// "Locate…" found the scan, and these other offline scans where they
     /// moved with it. `wrote_state`: the folder had its RAW files but not
@@ -845,8 +931,12 @@ pub enum CommandError {
     #[error("the folder holds no RAW files")]
     EmptyFolder,
     /// A file couldn't be read as a RAW (a flat-field to check, say).
-    #[error("{file}: {error}")]
-    Unreadable { file: String, error: String },
+    #[error("{file}: {problem:?}")]
+    Unreadable { file: String, problem: FileProblem },
+    /// A sampler's region holds no pixels to sample: it's all holder or
+    /// outside the frame.
+    #[error("the region has no pixels to sample")]
+    EmptyRegion,
     /// A folder to import is a scan the library already has.
     #[error("scan {scan} is already in the library")]
     AlreadyInLibrary { scan: ScanId },
@@ -983,7 +1073,7 @@ pub enum Event {
     },
     /// A document couldn't be saved (FR-DATA-03): the change stays in
     /// memory, and the shell tries again with the next change.
-    SaveFailed { doc: DocRef, error: String },
+    SaveFailed { doc: DocRef, problem: SaveProblem },
     /// Where a scan's state is kept when its folder can't take it, or
     /// `None` once it's in the folder again (FR-DATA-02).
     ScanKeptAt { scan: ScanId, at: Option<PathBuf> },
@@ -1047,11 +1137,21 @@ pub struct VariantView {
     pub strip: StripState,
     /// Its own settings as the registry reads them, by control.
     pub controls: Values,
+    /// Why its last analysis found no base and levels, if it didn't.
+    pub problem: Option<AnalysisProblem>,
 }
 
 impl VariantView {
-    pub fn of(scan: &ScanId, v: &Variant) -> Self {
-        Self { scan: scan.clone(), meta: v.meta.clone(), base: v.base, levels: v.levels, strip: v.strip, controls: crate::controls::variant_values(&v.look()) }
+    pub fn of(scan: &ScanId, v: &Variant, problem: Option<AnalysisProblem>) -> Self {
+        Self {
+            scan: scan.clone(),
+            meta: v.meta.clone(),
+            base: v.base,
+            levels: v.levels,
+            strip: v.strip,
+            controls: crate::controls::variant_values(&v.look()),
+            problem,
+        }
     }
 }
 
@@ -1088,6 +1188,8 @@ pub struct FrameView {
     /// Its RAW file isn't in the folder any more, nor found under another
     /// name: the frame keeps its settings (FR-DATA-07).
     pub missing: bool,
+    /// Why it shows no picture, if it doesn't (NFR-REL-03).
+    pub problem: Option<FrameProblem>,
 }
 
 /// A film format and what follows from it (FR-LIB-04, §5.1).

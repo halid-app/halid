@@ -37,7 +37,7 @@ use halid_core::render::{render_rows_u16, render_u8};
 use halid_core::{ConversionSettings, PrepareParams, PreparedFrame};
 use halid_io::{Layout, Placed};
 use halid_state::jobs::{ExportFailure, ExportFrame, ExportJob, FrameOutcome, JobId};
-use halid_state::Fact;
+use halid_state::{Fact, FileProblem};
 
 use crate::analysis::{self, Flat, FrameMeta};
 use crate::frames::{self, Frames, Job, RenderError};
@@ -161,18 +161,18 @@ fn not_read(file: &str, e: &RenderError) -> Stop {
     log::warn!("couldn't read {file} to export it: {e}");
     Stop::Failed(match e {
         RenderError::Cache(_) | RenderError::NotAnalysed => ExportFailure::Internal,
-        RenderError::Analysis(_) | RenderError::Io(_) => ExportFailure::Unreadable { file: file.to_owned() },
+        RenderError::Analysis(_) | RenderError::Io(_) => ExportFailure::Unreadable { file: file.to_owned(), problem: e.problem() },
     })
 }
 
 /// A file that couldn't be written, logged with what the system said.
 fn not_written(path: &Path, e: &io::Error) -> Stop {
     log::warn!("couldn't write {}: {e}", path.display());
-    Stop::Failed(match e.kind() {
-        io::ErrorKind::StorageFull => ExportFailure::DiskFull,
-        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => ExportFailure::NotWritable,
-        _ => ExportFailure::WriteFailed,
-    })
+    let problem = match e.kind() {
+        io::ErrorKind::PermissionDenied => FileProblem::ReadOnly,
+        _ => FileProblem::of(e),
+    };
+    Stop::Failed(ExportFailure::NotWritten { problem })
 }
 
 /// A path's last part, as the UI names a file.

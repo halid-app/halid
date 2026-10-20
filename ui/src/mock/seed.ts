@@ -484,6 +484,6 @@ export function seed(rolls = ROLLS.length): Seed {
       '/Users/eva/Scans/2026-09 cinestill/export/dsc_0001.tif',
       '/Users/eva/Scans/2026-09 cinestill/export/dsc_0002.tif',
     ],
-    failing: { '/Users/eva/Scans/2026-09 cinestill/export/dsc_0022.tif': { type: 'diskFull' } },
+    failing: { '/Users/eva/Scans/2026-09 cinestill/export/dsc_0022.tif': { type: 'notWritten', problem: 'diskFull' } },
   };
 }

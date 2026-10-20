@@ -122,6 +122,18 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
 }
 
 #[test]
+fn a_frame_that_cant_be_rendered_doesnt_hold_up_its_import() {
+    let mut core = opened(1);
+    let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 1));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
+    let f = FrameId::for_index(1);
+    ok(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f.clone(), problem: None })));
+    let out = ok(core.handle(Input::Fact(Fact::RenderFailed { scan, variant: VariantId::first(), frame: f, rev: 0, problem: FileProblem::Other })));
+    let done = out.batch.events.iter().find_map(|e| if let Event::ImportProgress { total, rendered, failed, .. } = e { Some((*total, *rendered, failed.clone())) } else { None });
+    assert_eq!(done, Some((1, 1, vec!["IMG_0001.CR3".to_owned()])), "done with, and named");
+}
+
+#[test]
 fn an_imports_progress_moves_through_its_stages() {
     let mut core = opened(1);
     let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
@@ -135,12 +147,12 @@ fn an_imports_progress_moves_through_its_stages() {
     };
     let f = FrameId::for_index;
     assert_eq!(progress(out), Some((0, 0, 0, vec![], vec![])));
-    let read = |core: &mut Core, i: u32, error: Option<&str>| progress(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f(i), error: error.map(Into::into) })));
+    let read = |core: &mut Core, i: u32, problem: Option<FileProblem>| progress(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f(i), problem })));
     assert_eq!(read(&mut core, 1, None), Some((1, 0, 0, vec![], vec![])));
     assert_eq!(read(&mut core, 1, None), None, "each frame counts once, whichever variant's analysis read it");
     // A file that can't be read is done with in every stage.
     let unreadable = vec!["IMG_0002.CR3".to_owned()];
-    assert_eq!(read(&mut core, 2, Some("not a RAW file")), Some((2, 1, 1, unreadable.clone(), vec![])));
+    assert_eq!(read(&mut core, 2, Some(FileProblem::NotRaw)), Some((2, 1, 1, unreadable.clone(), vec![])));
     assert_eq!(read(&mut core, 3, None), Some((3, 1, 1, unreadable.clone(), vec![])));
     // Detected: the frames detection was unsure of are to be checked, until
     // the roll's second look finds them.
@@ -223,7 +235,7 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
 fn a_folder_whose_state_cant_be_read_isnt_imported() {
     let mut core = opened(1);
     let before = library(&mut core);
-    for problem in [newer(), StateProblem::Damaged { file: "/old/gold/.halid/variants/default.json".into(), error: "EOF".into() }] {
+    for problem in [newer(), StateProblem::Damaged { file: "/old/gold/.halid/variants/default.json".into() }] {
         let out = core.handle(folder_with("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 3, FolderState::Unreadable { problem: problem.clone() }));
         assert_eq!(err(&out), &CommandError::UnreadableState { problem });
         assert!(out.effects.is_empty(), "nothing written, nothing analysed: {:?}", out.effects);

@@ -10,7 +10,7 @@ use halid_core::model::DateTime;
 use halid_core::{FlatWarning, RgbImage};
 use halid_io::folder;
 use halid_raw::{DecodeOptions, Preview};
-use halid_state::{CaptureWindow, CommandError, FolderListing};
+use halid_state::{CaptureWindow, CommandError, FileProblem, FolderListing};
 use rayon::prelude::*;
 
 use crate::analysis;
@@ -72,6 +72,11 @@ pub fn frames_of(listing: &FolderListing, exclude: Option<&Path>) -> Option<Vec<
 
 /// A file's metadata and, from its embedded thumbnail or else its RAW data
 /// at proxy size, whether it looks like a flat-field.
+/// The camera a RAW file's metadata names.
+pub fn camera(raw: &Path) -> Option<String> {
+    halid_raw::glance(raw).ok()?.camera
+}
+
 fn look_at(path: &Path) -> Seen {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let glance = halid_raw::glance(path).ok();
@@ -125,13 +130,16 @@ pub struct FlatReport {
 /// Check a flat-field frame (FR-LENS-03): its exposure, and with a folder,
 /// the camera and size of the folder's first frame.
 pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, CommandError> {
-    let unreadable = |file: &Path, error: String| CommandError::Unreadable { file: file.display().to_string(), error };
-    let f = analysis::load_flat(flat).map_err(|e| unreadable(flat, e.to_string()))?;
+    let unreadable = |file: &Path, problem: FileProblem, error: &dyn std::fmt::Display| {
+        log::warn!("couldn't read {} to check it: {error}", file.display());
+        CommandError::Unreadable { file: file.display().to_string(), problem }
+    };
+    let f = analysis::load_flat(flat).map_err(|e| unreadable(flat, e.problem(), &e))?;
     let peak = f.field.stats.peak.iter().copied().fold(0.0, f32::max);
     let Some(path) = path else { return Ok(FlatReport { warnings: halid_core::flatfield::validate_exposure(&f.field), peak, camera: None }) };
     let files = folder::list_raw_files(path, Some(flat)).map_err(|_| CommandError::EmptyFolder)?;
     let first = files.first().ok_or(CommandError::EmptyFolder)?;
-    let frame = halid_raw::probe_file(first).map_err(|e| unreadable(first, e.to_string()))?;
+    let frame = halid_raw::probe_file(first).map_err(|e| unreadable(first, FileProblem::NotRaw, &e))?;
     let scans = frame.source_info();
     let camera = format!("{} {}", scans.make, scans.model).trim().to_owned();
     Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()) })

@@ -664,7 +664,7 @@ halid/
   - It is pure. It takes one input at a time: a command from the UI, or a fact from the shell, such as a scan's files having been read, a folder listed, a variant analysed or a frame rendered.
   - For each input it returns a reply, a batch of events and the side effects to carry out.
   - `halid-engine`, the shell, does the I/O. The UI renders from the events.
-  - A request from the UI is the core's command or the shell's. The shell answers its own, which need file I/O or a frame's pixels (`scan_folder`, `check_scans`, `relink_scan`, `import_scan`, `check_flat`, `pick_neutral`, `sample_base`): it does the I/O and turns what it found into facts, and the core decides.
+  - A request from the UI is the core's command or the shell's. The shell answers its own, which need file I/O or a frame's pixels (`scan_folder`, `check_scans`, `relink_scan`, `import_scan`, `check_flat`, `pick_neutral`, `sample_base`, and `scan_camera`, the open scan's camera for Copy diagnostics): it does the I/O and turns what it found into facts, and the core decides.
   - The browser build runs the same `halid-state`, compiled to WebAssembly, on mock data.
 - **One ordered stream.**
   - Every input produces one batch of events with a sequence number, and the UI applies each batch as one change.
@@ -741,7 +741,7 @@ halid/
   - `library_view`: the library query's result
   - `scan_offline { scan_id }` / `scan_online { scan_id }`
   - `scan_opened`: the whole open scan; `scan_closed`
-  - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline), in normalised coordinates: the UI does no geometry maths
+  - `frame_updated`: the changed frames, each whole, with its revision, its steps as the user reads them (FR-LAB-05), and, once a render has told the core its capture's size, where its overlays sit in the views of §9.4 (the crop box, the frame's corners, the picture's outline), in normalised coordinates: the UI does no geometry maths; and why it shows no picture, if it doesn't: its RAW file can't be read, or its render failed (NFR-REL-03)
   - `preferences`: the user's preferences, at start-up and when they change
   - `preview_mode`: where previews render (the GPU or the CPU), whether that fell back, and what the GPU's self-test found: at start-up and when it changes
   - `variant_updated`: the open variant's own settings
@@ -749,7 +749,7 @@ halid/
   - `import_progress { scan_id, total, read, detected, rendered, failed, check }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage, and the import is done when every frame is rendered.
   - `frame_rendered`, `roll_stats_updated`
   - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
-  - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
+  - `save_failed { doc, problem }`: a document couldn't be saved (its file, a newer version's file there, or its folder gone); the change stays in memory, and the shell tries again when everything is saved
   - `restored { files }`: files that were damaged came back from their `.bak` (NFR-REL-02); the UI says so, and that the latest change may be missing
   - `scan_kept_at { scan_id, at }`: where a scan's state is kept when its folder can't take it (FR-DATA-02), or none once it's in the folder again; the header says READ-ONLY FOLDER
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
@@ -761,7 +761,7 @@ halid/
     - **The roll's second look:** one setup photographs the whole scan, so its frames are the same size on their captures. Once the sure frames agree on that size, the frames detection was unsure of (or found at another size) are found again with it: their clear edges place the faint ones.
     - **The frame's corners:** the core writes each detection into the frame in every variant, except over corners placed by hand. They are derived, like the roll levels: not a change to undo, and an undo never brings back an older detection. A change of a frame's corners analyses its variant again.
     - **The base sample** of each frame (FR-CONV-02) is the film's just outside its corners: the most common density there is the base's, whatever edge print, light or neighbouring frame is there too. With no film outside the frame in view, it is the film's thinnest common density. A frame with nothing around it (the film reaching the capture's border on every side) and no clear edge is the whole capture, unsure.
-  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 and mirror of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, and the core drops a report older than the frame's revision.
+  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 and mirror of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, or why it failed, and the core drops a report older than the frame's revision. An analysis that finds no film base says so, and the variant shows it until one does.
   - Export a job's frames, when its turn comes: one job at a time, in order. The shell reports each frame as it starts and as it ends: written, kept both, skipped, replaced, or failed with its reason. Cancel an export: the shell stops after the frame being written.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 

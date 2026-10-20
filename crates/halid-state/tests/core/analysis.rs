@@ -159,3 +159,33 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
     let edits = frames(&mut core);
     assert_eq!(edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(), [1, 0, 0], "the steps stay (FR-LVL-06)");
 }
+
+#[test]
+fn a_frame_that_cant_be_read_or_rendered_says_why() {
+    let mut core = opened(2);
+    let f = FrameId::for_index;
+    let problem = |out: &Output| changed_frames(out).first().map(|v| v.problem);
+    let read = |core: &mut Core, problem| ok(core.handle(Input::Fact(Fact::FrameRead { scan: SCAN.into(), frame: f(1), problem })));
+    assert_eq!(problem(&read(&mut core, Some(FileProblem::NotRaw))), Some(Some(FrameProblem::Unreadable { problem: FileProblem::NotRaw })));
+    assert_eq!(problem(&read(&mut core, None)), Some(None), "read again, it's back");
+    // A render of frame 2 fails at its revision, then one succeeds.
+    let rev = frame_views(&mut core)[1].rev;
+    let failed = |core: &mut Core, rev| ok(core.handle(Input::Fact(Fact::RenderFailed { scan: SCAN.into(), variant: VariantId::first(), frame: f(2), rev, problem: FileProblem::Other })));
+    assert_eq!(problem(&failed(&mut core, rev)), Some(Some(FrameProblem::NotRendered { problem: FileProblem::Other })));
+    let out = ok(act(&mut core, 2, step(LabControl::D, true)));
+    let rev = changed_frames(&out)[0].rev;
+    assert!(failed(&mut core, rev - 1).batch.events.is_empty(), "an older revision's failure is superseded");
+    let rendered = Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: f(2), rev, stats: stats(0.5), capture: [6000, 4000] };
+    assert_eq!(problem(&ok(core.handle(Input::Fact(rendered)))), Some(None));
+}
+
+#[test]
+fn an_analysis_that_finds_no_base_says_so_until_one_does() {
+    let mut core = opened(2);
+    let variant = |out: &Output| out.batch.events.iter().find_map(|e| if let Event::VariantChanged { variant } = e { Some(variant.problem) } else { None });
+    let out = ok(core.handle(Input::Fact(Fact::AnalysisFailed { scan: SCAN.into(), variant: VariantId::first(), problem: AnalysisProblem::NoBase })));
+    assert_eq!(variant(&out), Some(Some(AnalysisProblem::NoBase)));
+    assert_eq!(variant_view(&mut core).problem, Some(AnalysisProblem::NoBase));
+    let out = ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: Some([0.8, 0.45, 0.25]), roll: None })));
+    assert_eq!(variant(&out), Some(None));
+}

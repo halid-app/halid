@@ -42,6 +42,16 @@ pub enum AnalysisError {
     Flat { path: String, error: halid_core::flatfield::FlatFieldError },
 }
 
+impl AnalysisError {
+    /// What the UI is told of it (NFR-REL-03): what it says goes in the log.
+    pub fn problem(&self) -> halid_state::FileProblem {
+        match self {
+            AnalysisError::Raw(_) => halid_state::FileProblem::NotRaw,
+            AnalysisError::Flat { .. } => halid_state::FileProblem::Other,
+        }
+    }
+}
+
 /// What rendering a frame needs to know about its RAW file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

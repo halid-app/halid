@@ -192,17 +192,35 @@ impl Core {
     }
 
     /// An imported frame read, or not (FR-IMP-04).
-    pub(super) fn frame_read(&mut self, scan: &ScanId, frame: FrameId, error: Option<String>, tx: &mut Tx) {
+    pub(super) fn frame_read(&mut self, scan: &ScanId, frame: FrameId, problem: Option<FileProblem>, tx: &mut Tx) {
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let was = match problem {
+            Some(p) => docs.unread.insert(frame.clone(), p),
+            None => docs.unread.remove(&frame),
+        };
+        if was != problem {
+            self.frame_changed(scan, &frame, tx);
+        }
         let Some(imp) = self.importing.get_mut(scan) else { return };
         if !imp.frames.contains(&frame) || !imp.read.insert(frame.clone()) {
             return;
         }
-        if error.is_some() {
-            let file = self.docs.get(scan).and_then(|d| d.file.scan.frames.iter().find(|f| f.id == frame)).map(|f| f.file.clone());
-            imp.failed.push(file.unwrap_or_else(|| frame.to_string()));
-            imp.unreadable.insert(frame);
+        if problem.is_some() {
+            self.import_failed(scan, &frame);
         }
         self.import_progress(scan, tx);
+    }
+
+    /// An imported frame that can't be read or rendered: it counts in every
+    /// stage, and its file is named (FR-IMP-04). Whether it's news.
+    pub(super) fn import_failed(&mut self, scan: &ScanId, frame: &FrameId) -> bool {
+        let file = self.docs.get(scan).and_then(|d| d.file.scan.frames.iter().find(|f| &f.id == frame)).map(|f| f.file.clone());
+        let Some(imp) = self.importing.get_mut(scan).filter(|imp| imp.frames.contains(frame)) else { return false };
+        let news = imp.unreadable.insert(frame.clone());
+        if news {
+            imp.failed.push(file.unwrap_or_else(|| frame.to_string()));
+        }
+        news
     }
 }
 

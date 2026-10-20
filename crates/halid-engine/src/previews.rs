@@ -31,7 +31,7 @@ use halid_core::model::{BaseMode, BeforeShows, FrameId, ScanId, VariantId, Varia
 use halid_core::geometry::{CornerOrigin, Crop, Extent, ScanOptics, Stage3};
 use halid_core::render::{negative_preview, output_stats, quantize_u8, render_encoded, ClipEnd};
 use halid_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStats, Geometry, LabConfig, LabCorrection, Levels, LinearFrame, OutputSpace, PrepareParams, PreparedFrame, RgbImage};
-use halid_state::{AnalyseFrame, Fact, FlatCheck, FlatState, RenderFrame, RenderStats, SampleJob, Source, Surface};
+use halid_state::{AnalyseFrame, AnalysisProblem, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, RenderStats, SampleJob, Source, Surface};
 
 use crate::analysis::{self, FrameMeta, THUMB_LONG_EDGE};
 use crate::cache::{Cache, Lru, Proxies};
@@ -79,16 +79,22 @@ pub enum SampleError {
     /// still running (FR-IMP-04).
     #[error("not analysed yet")]
     NotAnalysed,
-    /// The frame couldn't be read, or the region holds no pixels.
-    #[error("{0}")]
-    Unreadable(String),
+    /// The frame couldn't be read.
+    #[error("{0:?}")]
+    Unreadable(FileProblem),
+    /// The region holds no pixels to sample.
+    #[error("the region has no pixels to sample")]
+    EmptyRegion,
 }
 
 impl From<RenderError> for SampleError {
     fn from(e: RenderError) -> Self {
         match e {
             RenderError::NotAnalysed => Self::NotAnalysed,
-            e => Self::Unreadable(e.to_string()),
+            e => {
+                log::warn!("couldn't sample a frame: {e}");
+                Self::Unreadable(e.problem())
+            }
         }
     }
 }
@@ -137,6 +143,9 @@ struct Shared {
     wake: Condvar,
     jobs: Mutex<HashMap<FrameKey, Job>>,
     done: Mutex<HashMap<(FrameKey, Size), Done>>,
+    /// The last revision of each frame whose tile couldn't be rendered: a
+    /// request for it needn't wait (NFR-REL-03).
+    failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
     densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
     /// Base samples from outside corners placed by hand, by proxy and by
@@ -209,6 +218,7 @@ impl Previews {
             wake: Condvar::new(),
             jobs: Mutex::default(),
             done: Mutex::default(),
+            failed: Mutex::default(),
             finished: Condvar::new(),
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
             bases: Mutex::default(),
@@ -331,7 +341,7 @@ impl Previews {
                 }
             }
             let now = Instant::now();
-            if now >= deadline {
+            if now >= deadline || s.failed.lock().unwrap().get(key).is_some_and(|&r| r >= rev) {
                 return latest.map(|d| d.jpeg);
             }
             done = s.finished.wait_timeout(done, deadline - now).unwrap().0;
@@ -523,7 +533,7 @@ impl Previews {
             }
         }
         if n == 0 {
-            return Err(SampleError::Unreadable("the region has no pixels to sample".into()));
+            return Err(SampleError::EmptyRegion);
         }
         let l = settings.levels;
         Ok(std::array::from_fn(|c| ((sum[c] / n as f64) as f32 - l.lo[c]) / (l.hi[c] - l.lo[c])))
@@ -532,14 +542,14 @@ impl Previews {
     /// The base eyedropper's sample (FR-CONV-03): a region of a frame's
     /// capture, normalised, on its detail proxy: what it lies on, and its
     /// base when there is film.
-    pub fn sample_base(&self, job: &SampleJob, region: Crop) -> Result<(Surface, Option<[f32; 3]>), String> {
+    pub fn sample_base(&self, job: &SampleJob, region: Crop) -> Result<(Surface, Option<[f32; 3]>), SampleError> {
         let s = &self.shared;
         let job = Job::of(job);
-        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).map_err(|e| e.to_string())?;
-        let detail = linear(&s.frames, &p.key, Size::Detail).map_err(|e| e.to_string())?;
+        let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
+        let detail = linear(&s.frames, &p.key, Size::Detail)?;
         let [w, h] = capture_of(&p.meta.frame).map(|v| v as f32);
         let px = [region.x * w, region.y * h, region.w * w, region.h * h];
-        halid_core::detect::sample_region(&detail, job.frame.edit.geometry.quad(), px).ok_or_else(|| "the region has no pixels to sample".into())
+        halid_core::detect::sample_region(&detail, job.frame.edit.geometry.quad(), px).ok_or(SampleError::EmptyRegion)
     }
 
     /// Stop the workers; jobs still waiting are dropped.
@@ -598,7 +608,13 @@ fn work(s: &Shared) {
                     }
                     // Waits for the analysis, which renders every frame when it's done.
                     Err(RenderError::NotAnalysed) => {}
-                    Err(e) => log::warn!("couldn't render {} {}: {e}", key.0, key.2),
+                    Err(e) => {
+                        log::warn!("couldn't render {} {}: {e}", key.0, key.2);
+                        s.failed.lock().unwrap().insert(key.clone(), job.frame.rev);
+                        s.finished.notify_all();
+                        let fact = Fact::RenderFailed { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: job.frame.rev, problem: e.problem() };
+                        (s.report)(fact);
+                    }
                 }
             }
         }
@@ -716,11 +732,11 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .par_iter()
         .map(|f| {
             let made = proxies(&s.frames, &job.source.folder.join(&f.file), flat_path);
-            let error = made.as_ref().err().map(|e| e.to_string());
-            if let Some(e) = &error {
+            if let Err(e) = &made {
                 log::warn!("couldn't analyse {}: {e}", f.file);
             }
-            (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), error });
+            let problem = made.as_ref().err().map(RenderError::problem);
+            (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), problem });
             let p = made.ok()?;
             let d = detection(s, &p.key, p.detail.as_ref(), prior);
             Some((p, d))
@@ -764,7 +780,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let base = if auto { analysis::roll_base(&samples, &skipped) } else { job.look.base.rgb };
     let Some(base) = base else {
         log::warn!("no film base could be sampled in {}", job.source.folder.display());
-        return None;
+        return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), problem: AnalysisProblem::NoBase });
     };
     let params = stats_params(&job.look, base, flat_path.is_some());
     let stats: Vec<Option<FrameStats>> = made

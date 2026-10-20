@@ -10,8 +10,8 @@ use std::time::Instant;
 use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
-    Outcome, Reply, Request, Response, ScanToLoad, ShellCommand,
+    Action, Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
+    Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand,
 };
 
 use crate::autosave::Autosave;
@@ -108,9 +108,13 @@ impl Shell {
                 };
                 match self.previews.sample_neutral(&job, region) {
                     Ok(n) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })),
-                    Err(SampleError::NotAnalysed) => self.refuse(CommandError::NotAnalysed { scan: job.scan }),
-                    Err(SampleError::Unreadable(error)) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
+                    Err(e) => self.refuse(sample_refused(e, job)),
                 }
+            }
+            ShellCommand::ScanCamera => {
+                let scan = self.core.open_scan().cloned();
+                let raw = scan.and_then(|s| Some(self.core.folder_of(&s)?.join(self.core.first_file(&s)?)));
+                self.reply(Reply::ScanCamera { camera: raw.as_deref().and_then(folder::camera) })
             }
             ShellCommand::SampleBase { frame, region, apply } => {
                 let job = match self.core.sample_job(&frame) {
@@ -119,7 +123,7 @@ impl Shell {
                 };
                 match self.previews.sample_base(&job, region) {
                     Ok((on, base)) => self.run(Input::Fact(Fact::BaseSampled { scan: job.scan, variant: job.variant, frame, on, base, apply })),
-                    Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
+                    Err(e) => self.refuse(sample_refused(e, job)),
                 }
             }
             // Folders gone and come back (FR-LIB-11): the core decides what
@@ -318,7 +322,8 @@ impl Shell {
                     match (&e, scan_of(&key)) {
                         (StoreError::Missing { .. }, Some(scan)) => self.offline_if_gone(&scan.clone()),
                         _ => {
-                            self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
+                            log::warn!("couldn't save {key:?}: {e}");
+                            self.run(Input::Fact(Fact::SaveFailed { doc: key, problem: save_problem(&e) }));
                         }
                     }
                 }
@@ -360,6 +365,26 @@ impl Shell {
 
     fn refuse(&self, error: CommandError) -> Response {
         Response { seq: self.core.seq(), outcome: Outcome::Error(error) }
+    }
+}
+
+/// Why a sampler was refused.
+fn sample_refused(e: SampleError, job: SampleJob) -> CommandError {
+    match e {
+        SampleError::NotAnalysed => CommandError::NotAnalysed { scan: job.scan },
+        SampleError::Unreadable(problem) => CommandError::Unreadable { file: job.frame.file, problem },
+        SampleError::EmptyRegion => CommandError::EmptyRegion,
+    }
+}
+
+/// What the UI is told of a save that failed: what went wrong is logged.
+fn save_problem(e: &StoreError) -> SaveProblem {
+    match e {
+        StoreError::Io { source, .. } => SaveProblem::File { problem: FileProblem::of(source) },
+        StoreError::TooNew { found, supported, .. } => SaveProblem::Newer { found: *found, supported: *supported },
+        StoreError::ReadOnly { .. } => SaveProblem::File { problem: FileProblem::ReadOnly },
+        StoreError::Missing { .. } => SaveProblem::FolderGone,
+        StoreError::Invalid { .. } => SaveProblem::File { problem: FileProblem::Other },
     }
 }
 

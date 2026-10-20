@@ -66,6 +66,9 @@ struct ScanDocs {
     /// Each frame's latest detection (FR-GEO-01): the corners its frames
     /// have unless placed by hand.
     detections: HashMap<FrameId, Option<Corners>>,
+    /// Frames whose RAW file couldn't be read, as the last analysis found
+    /// (NFR-REL-03).
+    unread: HashMap<FrameId, FileProblem>,
     /// Each variant's session, which goes with the variant.
     sessions: HashMap<VariantId, Session>,
 }
@@ -77,11 +80,24 @@ struct Session {
     history: History,
     revs: HashMap<FrameId, u64>,
     stats: HashMap<FrameId, RenderStats>,
+    /// Frames whose last render failed, until one succeeds (NFR-REL-03).
+    failed: HashMap<FrameId, FileProblem>,
+    /// Why the last analysis found no base and levels, if it didn't.
+    analysis: Option<AnalysisProblem>,
 }
 
 impl ScanDocs {
     fn new(file: ScanFile, variants: Vec<Variant>) -> Self {
-        Self { file, variants, missing: BTreeSet::new(), kept_at: None, captures: HashMap::new(), detections: HashMap::new(), sessions: HashMap::new() }
+        Self {
+            file,
+            variants,
+            missing: BTreeSet::new(),
+            kept_at: None,
+            captures: HashMap::new(),
+            detections: HashMap::new(),
+            unread: HashMap::new(),
+            sessions: HashMap::new(),
+        }
     }
 
     /// A variant's session; `None` for a variant the scan doesn't have, so
@@ -93,6 +109,21 @@ impl ScanDocs {
     /// A frame's last render in a variant.
     fn stats(&self, variant: &VariantId, frame: &FrameId) -> Option<&RenderStats> {
         self.sessions.get(variant)?.stats.get(frame)
+    }
+
+    /// Why a frame shows no picture in a variant: its RAW file unread, or
+    /// its render failed.
+    fn problem(&self, variant: &VariantId, frame: &FrameId) -> Option<FrameProblem> {
+        if let Some(&problem) = self.unread.get(frame) {
+            return Some(FrameProblem::Unreadable { problem });
+        }
+        let problem = *self.sessions.get(variant)?.failed.get(frame)?;
+        Some(FrameProblem::NotRendered { problem })
+    }
+
+    /// Why a variant's last analysis found no base and levels.
+    fn analysis(&self, variant: &VariantId) -> Option<AnalysisProblem> {
+        self.sessions.get(variant)?.analysis
     }
 
     fn variant(&self, id: &VariantId) -> Option<&Variant> {
@@ -304,6 +335,11 @@ impl Core {
     /// Where a scan's folder was last seen.
     pub fn folder_of(&self, scan: &ScanId) -> Option<PathBuf> {
         self.folder(scan)
+    }
+
+    /// The RAW file of a loaded scan's first frame.
+    pub fn first_file(&self, scan: &ScanId) -> Option<&str> {
+        Some(self.docs.get(scan)?.file.scan.frames.first()?.file.as_str())
     }
 
     /// Every scan in the library, with its folder: the shell checks them at
@@ -523,13 +559,21 @@ impl Core {
                 self.flats_checked(flats, tx);
                 Ok(Reply::Done)
             }
-            Fact::SaveFailed { doc, error } => {
-                tx.events.push(Event::SaveFailed { doc, error });
+            Fact::SaveFailed { doc, problem } => {
+                tx.events.push(Event::SaveFailed { doc, problem });
                 Ok(Reply::Done)
             }
             Fact::Analysed { scan, variant, base, roll } => Ok(self.analysed(&scan, &variant, base, roll, tx)),
-            Fact::FrameRead { scan, frame, error } => {
-                self.frame_read(&scan, frame, error, tx);
+            Fact::FrameRead { scan, frame, problem } => {
+                self.frame_read(&scan, frame, problem, tx);
+                Ok(Reply::Done)
+            }
+            Fact::RenderFailed { scan, variant, frame, rev, problem } => {
+                self.render_failed(&scan, &variant, frame, rev, problem, tx);
+                Ok(Reply::Done)
+            }
+            Fact::AnalysisFailed { scan, variant, problem } => {
+                self.analysis_failed(&scan, &variant, problem, tx);
                 Ok(Reply::Done)
             }
             Fact::FrameDetected { scan, frame, corners } => {
@@ -554,9 +598,10 @@ impl Core {
                     return Ok(Reply::Done);
                 }
                 session.stats.insert(frame.clone(), stats.clone());
+                let recovered = session.failed.remove(&frame).is_some();
                 if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
                     // The first render tells the frame's size: its layout follows.
-                    if new_capture {
+                    if new_capture || recovered {
                         if let Some(view) = self.frame_view(&scan, &variant, &frame) {
                             tx.events.push(Event::FramesChanged { frames: vec![view] });
                         }
