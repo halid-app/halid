@@ -52,7 +52,7 @@ fn exit_criterion_command_produces_tiffs() {
     assert!(!log.contains("no flat-field"), "{log}");
 
     // 16-bit RGB with an embedded sRGB profile.
-    let t = fc_io::read_tiff16(&out.join("DSC_0012.tif")).unwrap();
+    let t = fc_io::read_tiff16(&out.join("dsc_0012.tif")).unwrap();
     // The 600 × 396 frame, cropped to 35mm's 3:2 (FR-GEO-02).
     assert_eq!((t.layout.width, t.layout.height), (594, 396));
     let icc = t.icc.expect("ICC profile embedded");
@@ -77,7 +77,29 @@ fn exit_criterion_command_produces_tiffs() {
     let out2 = d.path().join("out2");
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));
     assert!(ok, "{log}");
-    assert_eq!(fc_io::read_tiff16(&out2.join("DSC_0012.tif")).unwrap().samples, t.samples);
+    assert_eq!(fc_io::read_tiff16(&out2.join("dsc_0012.tif")).unwrap().samples, t.samples);
+}
+
+/// Files are named by the template, with the app's rules (FR-EXP-04):
+/// lowercase with underscores, `{n}` counting the frames exported, `/` a
+/// folder, and clashes numbered.
+#[test]
+fn files_are_named_by_the_template() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(3, 240, 159) }).unwrap();
+    let out = d.path().join("named");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--template", "Roll {variant}/{frame:02} – {n}", "--out"]).arg(&out));
+    assert!(ok, "{log}");
+    assert_eq!(names(&out), ["roll_default"]);
+    assert_eq!(names(&out.join("roll_default")), ["01_1.tif", "02_2.tif", "03_3.tif"]);
+    // One name for every frame: told apart by number.
+    let out = d.path().join("clash");
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--template", "{variant}", "--out"]).arg(&out));
+    assert!(ok, "{log}");
+    assert_eq!(names(&out), ["default.tif", "default_2.tif", "default_3.tif"]);
+    // A broken template says what and where.
+    let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--template", "{rol}", "--out"]).arg(d.path().join("x")));
+    assert!(!ok && log.contains("--template: unknown token {rol}: did you mean {roll}? (characters 1–5)"), "{log}");
 }
 
 #[test]
@@ -92,14 +114,14 @@ fn works_without_flat_and_writes_jpeg_in_other_spaces() {
         .arg(&out));
     assert!(ok, "{log}");
     assert!(log.contains("notice: no flat-field frame"), "FR-IMP-06 notice: {log}");
-    assert_eq!(names(&out), ["DSC_0001.jpg", "DSC_0002.jpg", "DSC_0003.jpg"]);
-    let bytes = std::fs::read(out.join("DSC_0001.jpg")).unwrap();
+    assert_eq!(names(&out), ["dsc_0001.jpg", "dsc_0002.jpg", "dsc_0003.jpg"]);
+    let bytes = std::fs::read(out.join("dsc_0001.jpg")).unwrap();
     assert!(bytes.windows(12).any(|w| w == b"ICC_PROFILE\0"));
 
     let out = d.path().join("prophoto");
     let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).args(["--space", "prophoto", "--size", "proxy", "--out"]).arg(&out));
     assert!(ok, "{log}");
-    let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
+    let t = fc_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap();
     assert_eq!((t.layout.width, t.layout.height), (238, 159), "3:2 (FR-GEO-02)");
     assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::ProPhoto, fc_io::Channels::Rgb).unwrap());
 }
@@ -119,7 +141,7 @@ fn bw_roll_ignores_color_steps_with_a_warning() {
     assert!(ok, "{log}");
     assert!(log.contains("C/M/Y steps do nothing on B&W"), "{log}");
     assert!(log.contains("f001 DSC_0001.dng [D+1 K0]"), "{log}");
-    let t = fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap();
+    let t = fc_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap();
     assert_eq!(t.layout.channels, fc_io::Channels::Grey, "B&W is written as greyscale (FR-EXP-01)");
     assert_eq!(t.icc.unwrap(), fc_io::icc::icc_bytes(OutputSpace::Srgb, fc_io::Channels::Grey).unwrap(), "with a grey profile (FR-EXP-02)");
 }
@@ -160,8 +182,8 @@ fn base_eyedropper_region() {
         let ratio = picked_base[c] / auto_base[c];
         assert!((ratio / expected - 1.0).abs() < 0.01, "channel {c}: ratio {ratio}, expected {expected}");
     }
-    let a = fc_io::read_tiff16(&auto.join("DSC_0002.tif")).unwrap();
-    let b = fc_io::read_tiff16(&picked.join("DSC_0002.tif")).unwrap();
+    let a = fc_io::read_tiff16(&auto.join("dsc_0002.tif")).unwrap();
+    let b = fc_io::read_tiff16(&picked.join("dsc_0002.tif")).unwrap();
     let de = fc_cli::golden::compare_u16(&a.rgb(), &b.rgb(), a.layout.width as usize, OutputSpace::Srgb, None);
     assert!(de.mean < 0.05 && de.max < 0.5, "{de:?}");
 }
@@ -178,7 +200,7 @@ fn snow_outlier_does_not_shift_the_roll() {
         let out = d.path().join(out);
         let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
         assert!(ok, "{log}");
-        (fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap(), log)
+        (fc_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap(), log)
     };
     let (reference, log) = convert("reference", &[]);
     assert!(!log.contains("ignores outlier"), "{log}");
@@ -251,7 +273,7 @@ fn migrates_an_m0_folder() {
     assert!(log.contains("migrated") && log.contains("roll.json.v1"), "{log}");
     assert!(log.contains("f001 DSC_0001.dng [D+3 C0 M0 Y0 K0 S0]"), "the M0 steps are used: {log}");
     assert!(log.contains("f002 DSC_0002.dng: skipped"), "{log}");
-    assert_eq!(names(&out), ["DSC_0001.tif", "DSC_0003.tif"]);
+    assert_eq!(names(&out), ["dsc_0001.tif", "dsc_0003.tif"]);
 
     let state = roll.roll_dir.join(".filmconv");
     assert_eq!(std::fs::read_to_string(state.join("roll.json.v1")).unwrap(), v1);
@@ -310,7 +332,7 @@ fn crop_rotate_and_print_overrides() {
         let out = d.path().join(out);
         let (ok, log) = run(fc_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
         assert!(ok, "{log}");
-        (fc_io::read_tiff16(&out.join("DSC_0001.tif")).unwrap(), fc_io::read_tiff16(&out.join("DSC_0002.tif")).unwrap())
+        (fc_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap(), fc_io::read_tiff16(&out.join("dsc_0002.tif")).unwrap())
     };
     // A 400 × 300 frame, cropped to 35mm's 3:2 (FR-GEO-02).
     let (a1, a2) = base("crop", &["--crop", "100,50,500,350", "--rotate", "f002:1"]);

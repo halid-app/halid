@@ -198,6 +198,12 @@ enum Command {
         /// Replace existing output files.
         #[arg(long)]
         overwrite: bool,
+        /// File name template (FR-EXP-04), e.g. `{roll}_{frame:02}`: tokens
+        /// {original} {roll} {stock} {scan} {variant} {frame} {n}
+        /// {shotDate} {scanDate}; a width on a number, `{frame:02}`; `/`
+        /// makes a folder. Names are lowercase with underscores.
+        #[arg(long, default_value = fc_core::model::DEFAULT_TEMPLATE)]
+        template: String,
     },
     /// Decode RAW files and print what the decoder sees (format coverage).
     Probe {
@@ -327,6 +333,7 @@ fn run() -> Result<bool> {
             save,
             data_dir,
             overwrite,
+            template,
         } => {
             let mut opts = ConvertOptions::new(scan_dir, out);
             opts.variant = variant.as_deref().map(fc_core::model::VariantId::from);
@@ -405,6 +412,7 @@ fn run() -> Result<bool> {
                 });
             }
             opts.overwrite = overwrite;
+            opts.template = template;
             let report = convert::convert(&opts, &log)?;
             let exported = report.frames.iter().filter(|f| f.output.is_some()).count();
             eprintln!("done: {exported} of {} frames exported in {:.1}s", report.frames.len(), report.seconds);

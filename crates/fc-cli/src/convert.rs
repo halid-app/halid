@@ -19,8 +19,9 @@
 //!
 //! SPEC: FR-EXP-03 makes *accepted* frames the default export scope. Frames
 //! can't be accepted headlessly, so `fc-cli convert` exports every frame that
-//! isn't skipped. Output files are named `<RAW stem>.tif|.jpg`; filename
-//! templates (FR-EXP-04) come with the export milestone (M3).
+//! isn't skipped. Files are named by the template (`--template`, FR-EXP-04)
+//! with the app's own rules (`fc_state::template`): `{original}` by default,
+//! lowercase with underscores, clashes numbered `_2`, `_3`.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -142,6 +143,8 @@ pub struct ConvertOptions {
     /// Print-curve override for tuning experiments; `None` = the look's.
     pub print: Option<fc_core::PrintCurve>,
     pub overwrite: bool,
+    /// The file name template (FR-EXP-04).
+    pub template: String,
     /// The app data directory: where the library is read from (for the
     /// pick), and where state goes when the scan folder is read-only.
     pub data_dir: Option<PathBuf>,
@@ -177,6 +180,7 @@ impl ConvertOptions {
             k1: None,
             print: None,
             overwrite: false,
+            template: fc_core::model::DEFAULT_TEMPLATE.into(),
             data_dir: fc_io::dirs::data_dir(),
         }
     }
@@ -219,36 +223,6 @@ fn decode(path: &Path, size: Resolution) -> Result<fc_raw::Decoded> {
         Resolution::Full => DecodeOptions::full(),
     };
     fc_raw::decode_file(path, &opts).with_context(|| format!("decoding {}", path.display()))
-}
-
-/// Output file stems, one per frame: the RAW's stem, unless two frames share
-/// it (`DSC_0001.NEF` and `DSC_0001.DNG`), in which case each of those gets
-/// its original extension (`DSC_0001_NEF`), and as a last resort the frame
-/// id. Compared case-insensitively, as on macOS and Windows file systems.
-pub fn output_stems(file_names: &[String], ids: &[String]) -> Vec<String> {
-    use std::collections::HashMap;
-    let stem = |f: &String| Path::new(f).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| f.clone());
-    let count = |names: &[String]| {
-        let mut m: HashMap<String, usize> = HashMap::new();
-        names.iter().for_each(|n| *m.entry(n.to_lowercase()).or_default() += 1);
-        m
-    };
-    let mut stems: Vec<String> = file_names.iter().map(stem).collect();
-    let counts = count(&stems);
-    for (s, f) in stems.iter_mut().zip(file_names) {
-        if counts[&s.to_lowercase()] > 1 {
-            if let Some(ext) = Path::new(f).extension() {
-                *s = format!("{s}_{}", ext.to_string_lossy());
-            }
-        }
-    }
-    let counts = count(&stems);
-    for (s, id) in stems.iter_mut().zip(ids) {
-        if counts[&s.to_lowercase()] > 1 {
-            *s = format!("{s}_{id}");
-        }
-    }
-    stems
 }
 
 /// What `convert` works on.
@@ -371,6 +345,13 @@ fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<Strin
     Ok(State { store, scan, variant, others })
 }
 
+/// The scan's number in its roll, when the scan is in the library (the
+/// template's `{scan}`); 1 otherwise.
+fn scan_number(opts: &ConvertOptions, scan: &ScanId) -> u32 {
+    let library = opts.data_dir.as_deref().and_then(|dir| fc_io::library_store::load_library(dir).ok());
+    library.and_then(|l| l.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan))).map_or(1, |i| i as u32 + 1)
+}
+
 /// The variant of this scan that its roll's pick names, when the scan is in
 /// the library (FR-VER-03).
 fn picked_variant(opts: &ConvertOptions, scan: &ScanId, warnings: &mut Vec<String>) -> Option<VariantId> {
@@ -391,6 +372,38 @@ fn edit<'a>(variant: &'a Variant, id: &FrameId) -> &'a FrameEdit {
 
 fn edit_mut<'a>(variant: &'a mut Variant, id: &FrameId) -> &'a mut FrameEdit {
     variant.frame_mut(id).expect("the variant was conformed to the scan")
+}
+
+/// Each frame's file name without its extension, by the template: `None`
+/// for a skipped frame. `{n}` counts the frames exported.
+fn file_names(opts: &ConvertOptions, scan_file: &ScanFile, variant: &Variant) -> Result<Vec<Option<String>>> {
+    use fc_state::template::{without_clashes, Naming, Template};
+    let template = Template::parse(&opts.template).map_err(|e| anyhow::anyhow!("--template: {e}"))?;
+    let scan = &scan_file.scan;
+    let number = scan_number(opts, &scan.id);
+    let mut n = 0;
+    let mut named = Vec::new();
+    for f in &scan.frames {
+        if edit(variant, &f.id).is_skipped() {
+            continue;
+        }
+        n += 1;
+        let naming = Naming {
+            roll: scan_file.roll.name.clone(),
+            stock: scan_file.roll.stock.as_ref().map(|s| s.name.clone()),
+            scan: number,
+            variant: variant.meta.name.clone(),
+            frame: f.index,
+            n,
+            shot_date: scan_file.roll.shot.start,
+            scan_date: scan.scan_date,
+            file: f.file.clone(),
+        };
+        named.push((f.id.clone(), template.render(&naming).map_err(|e| anyhow::anyhow!("--template: frame {}: {e}", f.id))?));
+    }
+    let (ids, names): (Vec<_>, Vec<_>) = named.into_iter().unzip();
+    let names: std::collections::HashMap<_, _> = ids.into_iter().zip(without_clashes(names)).collect();
+    Ok(scan.frames.iter().map(|f| names.get(&f.id).cloned()).collect())
 }
 
 /// Convert a scan. Progress lines go to `log`.
@@ -560,9 +573,7 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     std::fs::create_dir_all(&opts.out_dir).with_context(|| format!("creating {}", opts.out_dir.display()))?;
     let overwrite = if opts.overwrite { Overwrite::Replace } else { Overwrite::Refuse };
     let mut reports = Vec::with_capacity(files.len());
-    let names: Vec<String> = scan.frames.iter().map(|f| f.file.clone()).collect();
-    let ids: Vec<String> = scan.frames.iter().map(|f| f.id.to_string()).collect();
-    let stems = output_stems(&names, &ids);
+    let names = file_names(opts, &scan_file, &variant)?;
     for (i, path) in files.iter().enumerate() {
         let tf = Instant::now();
         let frame = &scan.frames[i];
@@ -607,10 +618,16 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         // A B&W frame is written as greyscale (FR-EXP-01), with a grey profile.
         let layout = fc_io::Layout { width: w as u32, height: h as u32, channels: prepared.density.layout() };
         let icc = fc_io::icc::icc_bytes(opts.space, layout.channels)?;
-        let stem = &stems[i];
+        let name = names[i].as_deref().expect("every frame that isn't skipped is named");
+        let out = opts.out_dir.join(match opts.format {
+            OutputFormat::Tiff => format!("{name}.tif"),
+            OutputFormat::Jpeg => format!("{name}.jpg"),
+        });
+        if let Some(folder) = out.parent() {
+            std::fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+        }
         let out = match opts.format {
             OutputFormat::Tiff => {
-                let out = opts.out_dir.join(format!("{stem}.tif"));
                 // Stages 6–10 run strip by strip inside the encoder.
                 fc_io::image_io::write_tiff16_with(&out, layout, Some(&icc), opts.compression, overwrite, |row0, strip| {
                     render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip)
@@ -619,7 +636,6 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
                 out
             }
             OutputFormat::Jpeg => {
-                let out = opts.out_dir.join(format!("{stem}.jpg"));
                 let samples = render::render_u8(&prepared.density, &lut, &xf, frame.index);
                 drop(prepared);
                 fc_io::write_jpeg(&out, layout, &samples, opts.jpeg_quality, Some(&icc), overwrite).with_context(|| format!("writing {}", out.display()))?;
@@ -644,26 +660,4 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
         }
     }
     Ok(ConvertReport { scan: scan_file, variant, roll_levels: levels_roll, warnings, frames: reports, saved, seconds: t0.elapsed().as_secs_f64() })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn stems(files: &[&str]) -> Vec<String> {
-        let names: Vec<String> = files.iter().map(|s| s.to_string()).collect();
-        let ids: Vec<String> = (1..=files.len()).map(|i| FrameId::for_index(i as u32).to_string()).collect();
-        output_stems(&names, &ids)
-    }
-
-    #[test]
-    fn output_names_never_collide() {
-        assert_eq!(stems(&["DSC_0001.NEF", "DSC_0002.NEF"]), ["DSC_0001", "DSC_0002"]);
-        assert_eq!(stems(&["DSC_0001.DNG", "DSC_0001.NEF", "DSC_0002.NEF"]), ["DSC_0001_DNG", "DSC_0001_NEF", "DSC_0002"]);
-        // Case-insensitive, and a name that still collides gets the frame id.
-        assert_eq!(stems(&["a.nef", "A.NEF.dng", "A_NEF.cr2", "a.dng"]), ["a_nef_f001", "A.NEF", "A_NEF_f003", "a_dng"]);
-        let s = stems(&["x.nef", "X.nef", "x_nef.dng"]);
-        let lower: std::collections::HashSet<String> = s.iter().map(|n| n.to_lowercase()).collect();
-        assert_eq!(lower.len(), 3, "{s:?}");
-    }
 }

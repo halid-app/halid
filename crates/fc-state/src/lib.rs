@@ -11,6 +11,8 @@
 //! * [`history`]: per-frame undo and redo (FR-LAB-11).
 //! * [`query`]: the library's filters, sorts and search (FR-LIB-09, -10).
 //! * [`names`]: default roll names (FR-LIB-06).
+//! * [`template`]: file name templates (FR-EXP-04): the tokens, the name
+//!   rule, and what a template gives a frame.
 //!
 //! No I/O happens here, so the crate also builds to WASM (`fc-wasm`), and
 //! the UI's browser build runs these same rules. `fc-engine` runs it with
@@ -24,6 +26,7 @@ pub mod history;
 pub mod names;
 pub mod preview;
 pub mod query;
+pub mod template;
 
 pub use contract::*;
 pub use controls::{Control, ControlKind, ControlSpec, ControlValue, Op, PasteGroup, Scope, Unit};
