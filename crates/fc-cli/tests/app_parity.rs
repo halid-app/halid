@@ -119,3 +119,73 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         assert_eq!(app.icc, cli.icc);
     }
 }
+
+/// The same on a real roll (#119): the folder `FC_PARITY_ROLL` names, only
+/// read (its RAW files are copied), exported whole by the app and by the
+/// CLI, gives the same samples. Skipped without it.
+///
+/// ```text
+/// FC_PARITY_ROLL=~/Documents/fotos cargo test --release -p fc-cli --test app_parity real_roll
+/// ```
+#[test]
+fn a_real_roll_exports_from_the_app_as_from_the_cli() {
+    let Some(source) = std::env::var_os("FC_PARITY_ROLL") else {
+        eprintln!("FC_PARITY_ROLL isn't set: skipped");
+        return;
+    };
+    let d = tempfile::tempdir().unwrap();
+    let roll = d.path().join("roll");
+    std::fs::create_dir_all(&roll).unwrap();
+    for f in fc_io::folder::list_raw_files(std::path::Path::new(&source), None).unwrap() {
+        std::fs::copy(&f, roll.join(f.file_name().unwrap())).unwrap();
+    }
+
+    // The CLI first: its analysis is its own, it writes nothing into the folder.
+    let mut cli = ConvertOptions::new(&roll, d.path().join("cli"));
+    cli.space = fc_core::OutputSpace::AdobeRgb;
+    cli.data_dir = None;
+    convert(&cli, &|_| {}).unwrap();
+
+    // The app: imported, analysed, every frame exported.
+    let batches = Arc::new(Mutex::new(Vec::<Batch>::new()));
+    let sink = batches.clone();
+    let engine = Engine::start_with(Dirs::under(&d.path().join("app")), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
+    let send = |c: Command| match engine.dispatch(c).unwrap().outcome {
+        Outcome::Ok(r) => r,
+        Outcome::Error(e) => panic!("{e:?}"),
+    };
+    let target = ImportTarget::NewRoll { meta: fc_core::model::RollMeta::new("".into(), "") };
+    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.clone(), target, setup: None, scan_date: None }) else { panic!() };
+    let deadline = Instant::now() + Duration::from_secs(300);
+    let job = loop {
+        let export = Command::Export { scan: scan.clone(), variant: VariantId::first(), offer: fc_state::export::ExportOffer::All };
+        match engine.dispatch(export).unwrap().outcome {
+            Outcome::Ok(Reply::ExportStarted { job }) => break job,
+            // Not analysed yet: the export waits for it.
+            Outcome::Error(fc_state::CommandError::ExportBlocked { .. }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert!(Instant::now() < deadline, "the roll was never analysed");
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    loop {
+        let done = batches.lock().unwrap().iter().flat_map(|b| &b.events).any(|e| {
+            matches!(e, Event::Exports { jobs } if jobs.iter().any(|j| j.job == job && j.state == fc_state::jobs::JobState::Done))
+        });
+        if done {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the export didn't finish");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let names: Vec<String> = std::fs::read_dir(d.path().join("cli")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert!(!names.is_empty());
+    for name in &names {
+        let app = fc_io::read_tiff16(&roll.join("export").join(name)).unwrap();
+        let cli = fc_io::read_tiff16(&d.path().join("cli").join(name)).unwrap();
+        assert_eq!(app.layout, cli.layout, "{name}");
+        assert!(app.samples == cli.samples, "{name}: the app's export differs from the CLI's");
+        assert_eq!(app.icc, cli.icc);
+    }
+    eprintln!("{} frames: the app's files are the CLI's", names.len());
+}

@@ -45,7 +45,14 @@ const tauri: TauriCapabilities = { browserName: 'tauri', 'tauri:options': { appl
 export const config: WebdriverIO.Config = {
   runner: 'local',
   // The persistence test last: it leaves the app it relaunched.
-  specs: ['./keyboard.e2e.ts', './gpu.e2e.ts', './edit.e2e.ts', './relink.e2e.ts', './persistence.e2e.ts'],
+  specs: [
+    './keyboard.e2e.ts',
+    './gpu.e2e.ts',
+    './edit.e2e.ts',
+    './relink.e2e.ts',
+    './export.e2e.ts',
+    './persistence.e2e.ts',
+  ],
   maxInstances: 1,
   capabilities: [tauri],
   services: [
