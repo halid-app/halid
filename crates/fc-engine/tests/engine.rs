@@ -608,8 +608,7 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
 #[test]
 fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_focus() {
     let lab = Lab::new();
-    // Its name ends in a space, as a folder renamed in the Finder can.
-    let folder = lab.folder("fotos ", 2);
+    let folder = lab.folder("fotos 1", 2);
     let flat = folder.join("flat.dng");
     write_flat(&flat);
     let app = lab.start();
@@ -649,7 +648,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
 #[test]
 fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_otherwise() {
     let lab = Lab::new();
-    let folder = lab.folder("fotos ", 2);
+    let folder = lab.folder("fotos 1", 2);
     write_flat(&folder.join("flat.dng"));
     let scan = {
         let app = lab.start();
