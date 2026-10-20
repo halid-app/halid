@@ -20,13 +20,13 @@ pub const PREFERENCES_FILE: &str = "preferences.json";
 
 /// Migrations of `library.json`, `(from_version, migration)`. Version 1 is
 /// the first; add `(1, migrate_v1_to_v2)` when the schema changes.
-pub const LIBRARY_MIGRATIONS: &[(u64, Migration)] = &[];
+pub const LIBRARY_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
 /// Migrations of `stocks.json` and `setups.json`. Version 1 is the first.
-pub const CONFIG_MIGRATIONS: &[(u64, Migration)] = &[];
+pub const CONFIG_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
 /// Migrations of `preferences.json`.
-pub const PREFERENCES_MIGRATIONS: &[(u64, Migration)] = &[(1, preferences_v1_to_v2)];
+pub const PREFERENCES_MIGRATIONS: &[(u64, Migration<'static>)] = &[(1, &preferences_v1_to_v2)];
 
 /// Version 1's D and C/M/Y step sizes were negative density, which the
 /// print saw through each roll's levels; version 2's are print density at

@@ -69,9 +69,23 @@ export function parseNumber(text: string): number | null {
   return text.trim() && Number.isFinite(v) ? v : null;
 }
 
-/** "Nikkor 60mm f/2.8 Micro · 1.0× · k1 +0.004". */
+/** Whether a setup's captures are mirror images of the film (FR-GEO-03). */
+export const MIRRORED_OPTIONS = [
+  { value: 'no', label: 'No' },
+  { value: 'yes', label: 'Yes' },
+] as const;
+
+/** When a setup is mirrored, and what it does. */
+export const MIRRORED_HINT = 'Emulsion side to the camera: frames are flipped back';
+
+/** "Nikkor 60mm f/2.8 Micro · 1.0× · k1 +0.004", and "· mirrored" when it is. */
 export const setupSub = (s: ScanSetup) =>
-  [s.lens || 'no lens set', magnificationText(s.magnification) || 'no magnification', `k1 ${k1Text(s.k1)}`].join(' · ');
+  [
+    s.lens || 'no lens set',
+    magnificationText(s.magnification) || 'no magnification',
+    `k1 ${k1Text(s.k1)}`,
+    ...(s.mirrored ? ['mirrored'] : []),
+  ].join(' · ');
 
 /** "12 scans · last used 28 Sep 2026". */
 export const usageText = (v: SetupView) =>

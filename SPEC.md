@@ -263,8 +263,8 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 |---|---|---|
 | FR-GEO-01 | Auto frame detection finds the image area inside the rebate and holder and produces a crop quadrilateral. | P0 |
 | FR-GEO-02 | Manual crop at the format's aspect (FR-LIB-04), in the frame's own orientation (the quarter turns turn it, FR-GEO-03), always inside the picture. At the picture's edge the box stops. Moved, it keeps its size and slides along the edge. With an edge dragged, the opposite side stays on its line, and the box grows from it as far as it can, sliding along it. With a corner dragged, the opposite corner stays where it is, and the box stays on its side of it. The box only ever shows as the frame keeps it. A straighten that leaves it past the picture's edge shrinks it about its centre, and straightening back gives it back: the crop is kept as it was set, and fitted inside the picture as the frame renders. There are no other aspect ratios: other crops are creative work (§2). | P0 |
-| FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`) for film loaded emulsion-side up. The flip comes after the quarter turns: it mirrors the picture left to right as shown, portrait or landscape. A turn shows once its picture is drawn: until then the picture on show keeps its shape, never stretched into the new one. | P0 |
-| FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps. | P0 |
+| FR-GEO-03 | Rotate by 90° (`[` / `]`) and flip horizontally (`H`). The flip comes after the quarter turns: it mirrors the picture left to right as shown, portrait or landscape. A scan setup that captures film mirrored, loaded emulsion side to the camera, flips every frame of its scans back (FR-LENS-02); `H` flips a frame on top of that, for one loaded the other way. `]` turns the picture clockwise as shown and `[` anticlockwise, flipped or not, and a flip never tilts or turns it. A turn shows once its picture is drawn: until then the picture on show keeps its shape, never stretched into the new one. | P0 |
+| FR-GEO-04 | Manual fine rotation of ±10° in 0.1° steps, clockwise positive as shown, flipped or not. | P0 |
 | FR-GEO-05 | The rebate, sprocket holes and holder are masked out of all image statistics (levels, base, neutral). | P0 |
 | FR-GEO-06 | Auto-straighten from the angle of the detected frame edges. Rectifying the frame from its corners (FR-LENS-04, Auto) does this. | P1 |
 | FR-GEO-07 | Crop edges can be nudged with the keyboard in crop mode. | P1 |
@@ -277,7 +277,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-LENS-01 | **Flat-field correction.** The flat frame is decoded, low-pass blurred so dust and texture on the light source don't imprint, normalized per channel, and divided out in linear space. This one step removes both lens vignetting and uneven light. | P0 |
-| FR-LENS-02 | **Scan setups** can be reused across rolls: name, flat-field frame, lens, magnification and lens distortion (FR-LENS-05). They are managed in a small library. Each scan keeps a copy of the setup it was made with (§9.6), so editing or deleting a setup never changes a scan; "Change setup…" renders a scan again with another. | P0 |
+| FR-LENS-02 | **Scan setups** can be reused across rolls: name, flat-field frame, lens, magnification, lens distortion (FR-LENS-05) and whether its captures are mirrored (FR-GEO-03). They are managed in a small library. Each scan keeps a copy of the setup it was made with (§9.6), so editing or deleting a setup never changes a scan; "Change setup…" renders a scan again with another. | P0 |
 | FR-LENS-03 | **Flat-field validation.** The app warns when the flat is clipped, underexposed (brightest channel below about 25% of full scale), or doesn't match the roll's camera, size or orientation. | P0 |
 | FR-LENS-04 | **Perspective / keystone correction** from the frame's four corners, detected or placed by hand with corner handles. Set per frame: Auto (rectify the frame from its corners) or Off. | P1 |
 | FR-LENS-05 | **Radial distortion** as a k1 value in the scan setup (FR-LENS-02); Edit has no slider for it. A dedicated macro lens needs almost none; zooms and extension-tube setups do. | P1 |
@@ -563,7 +563,7 @@ flowchart LR
    - Pixels that clip in the RAW (seen through sprocket holes, for example) are flagged in a mask.
 2. **Flat-field.** This must come before inversion (see §6.3). If the flat was shot through clear leader, `B ≈ 1` after this stage, and the flat has normalized the film base as well.
 3. **Geometry.** Do the resampling once, on linear data. The film base and the rebate mask are sampled in **uncropped** coordinates, because the rebate lies outside the crop.
-   - k1 comes from the scan's copy of its setup (FR-LENS-05).
+   - k1 comes from the scan's copy of its setup (FR-LENS-05), and so does its mirror (FR-GEO-03): a mirrored scan's output is flipped back, with the frame's own flip on top. Like the frame's flip, it comes after the resample, so it never moves the corners or the crop.
    - The frame's corners are rectified to a rectangle when its perspective is Auto (FR-LENS-04). With Off, the best-fitting rotated rectangle is used, so the rotation is still corrected.
    - The crop has the format's aspect (FR-GEO-02).
 4. **Base normalization.** Dividing by the base removes the orange mask. `T` is transmittance relative to clear film base.
@@ -652,8 +652,8 @@ film-converter/
     - A file that looks like a flat-field: the most even one, if it is even enough. Its luminance, averaged over a grid across the central 80%, is fitted with a smooth (quadratic) falloff; it qualifies when what's left is under 3% of its mean. A frame of film, with its picture, rebate and holder edges, leaves far more. Files without an embedded thumbnail are decoded at proxy size for this.
   - `check_flat(flat, folder?)`: the shell checks a flat-field (FR-LENS-03): its exposure, and against the folder's first frame when there is one: camera, size and orientation. It replies with what is wrong, the brightest channel's peak, and the frames' camera.
   - `import_scan(path, target, setup, scan_date)`: a new roll, or a new scan of an existing roll. `setup` is a name and a flat-field (or none): the core uses the setup of that name, or saves a new one. A flat the import brings becomes that setup's flat from then on (the newest of the rig it stands for); scans made before keep theirs. The scan's copy has the import's flat, or none. The setups are kept with the last used first, and the next import starts from it (FR-IMP-06).
-  - The scan-setup library (FR-LENS-02): `create_setup(name)`, `update_setup(setup, patch)` (name, lens, magnification, k1), `set_setup_flat(setup, flat?)`, checked first with `check_flat`, and `delete_setup(setup)`. Names are unique; a new setup's is numbered ("New setup 2") and it comes last, never used. None of these changes a scan: each keeps its copy.
-  - `set_scan_setup(scan, setup)`: "Change setup…" copies the setup into the scan, which becomes the setup's last use, and analyses and renders every variant of the scan again with its flat-field and k1.
+  - The scan-setup library (FR-LENS-02): `create_setup(name)`, `update_setup(setup, patch)` (name, lens, magnification, k1, mirrored), `set_setup_flat(setup, flat?)`, checked first with `check_flat`, and `delete_setup(setup)`. Names are unique; a new setup's is numbered ("New setup 2") and it comes last, never used. None of these changes a scan: each keeps its copy.
+  - `set_scan_setup(scan, setup)`: "Change setup…" copies the setup into the scan, which becomes the setup's last use, and analyses and renders every variant of the scan again with its flat-field, k1 and mirror.
   - `relink_flat(scan, flat)`: "Locate…" points the scan's copy to where its missing flat-field file is now, and the scan renders with it again. The flat-field is left out of the frames when it is in the folder. A folder that already carries its state (`scan.json`, or M0's `roll.json`, migrated) keeps it: the scan keeps its ID, frames and variants, and joins its own roll, which comes back if the library doesn't have it (FR-LIB-12).
   - `check_scans()`: the shell looks for every scan's folder again when the window gets focus (FR-LIB-11), for a scan's own before it opens, and for the open scan's before every command: a folder gone puts its scan offline, and one back brings it online. A scan that goes offline while it's open stays open, its edits refused. A save never makes a scan's folder again: one that finds it gone puts the scan offline, and what it had to save is saved once the scan is back. A scan whose files the core has loaded keeps them, as they're newer than the folder's: they're written back, with roll metadata edited meanwhile (the library's copy wins, §9.6).
   - `relink_scan(scan_id, path)`: "Locate…" (FR-LIB-11). The shell reads the chosen folder (its RAW files and saved state), and the folders the other offline scans would be at if they moved with it: those whose last path starts where this scan's did, the same place under the new one (a drive renamed, a parent folder moved). The core decides:
@@ -682,7 +682,7 @@ film-converter/
   - `undo(frame_id)` / `redo(frame_id)`: the newest change that touched the frame, its own or its variant's; redo, the one undone last (FR-LAB-11). A change to several frames is undone on all of them.
   - `set_active_frame(frame_id)`: the UI owns the cursor and writes it through, so reopening restores it (FR-DATA-04)
   - `detect_again(frame_ids)`: "Detect frame again" puts frames back on the corners detection found, in place of corners placed by hand; one change, undone like any other (FR-GEO-01)
-  - `fit_crop(frame_id, crop?, hold, drawn_in?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). `hold` says what the hand did. A moved box keeps its size and stops at the picture's edge, sliding along it. A dragged edge holds the opposite side on its line: the box grows from it as far as it can, sliding along it. A dragged corner holds the opposite corner. A box that can't fit at its size, and a crop set from outside, shrink about their centre. Whenever the frame's geometry changes under an open box, whatever changed it (a straighten, a turn, new corners, an undo), the box is fitted again about its centre. `drawn_in` is the view's turn and flip when the box was drawn: the reply, which says the view's turn now, carries it through a turn. The UI shows only fitted boxes, one fit at a time, and `Enter` waits for the last. It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to.
+  - `fit_crop(frame_id, crop?, hold, drawn_in?)`: crop mode's draft as the frame would keep it, in the frame view: at the format's aspect inside the picture, or with no crop the largest (what resetting gives). `hold` says what the hand did. A moved box keeps its size and stops at the picture's edge, sliding along it. A dragged edge holds the opposite side on its line: the box grows from it as far as it can, sliding along it. A dragged corner holds the opposite corner. A box that can't fit at its size, and a crop set from outside, shrink about their centre. Whenever the frame's geometry changes under an open box, whatever changed it (a straighten, a turn, new corners, an undo), the box is fitted again about its centre. `drawn_in` is the view's turn and flip when the box was drawn: the reply, which says the view's turn now, carries it through a turn. The UI shows only fitted boxes, one fit at a time, and `Enter` waits for the last. It changes nothing, so a crop drawn and moved in crop mode is one change when it is committed. A frame's layout also gives the corners detection found, which the corners mode goes back to, and the view's turn and flip, its scan's mirror included, which crop mode opens in.
   - `copy_settings(frame_id)` keeps a frame's settings for the session (FR-ROLL-01); `paste(frame_ids, groups)` pastes the groups chosen, or the last ones (every group at first), as one change (FR-ROLL-02).
   - `pick_neutral(frame_id, region)` and `sample_base(frame_id, region)`: the shell samples the region (in the final view, or on the capture) and reports it; the reply is the core's:
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
@@ -723,7 +723,7 @@ film-converter/
     - **The roll's second look:** one setup photographs the whole scan, so its frames are the same size on their captures. Once the sure frames agree on that size, the frames detection was unsure of (or found at another size) are found again with it: their clear edges place the faint ones.
     - **The frame's corners:** the core writes each detection into the frame in every variant, except over corners placed by hand. They are derived, like the roll levels: not a change to undo, and an undo never brings back an older detection. A change of a frame's corners analyses its variant again.
     - **The base sample** of each frame (FR-CONV-02) is the film's just outside its corners: the most common density there is the base's, whatever edge print, light or neighbouring frame is there too. With no film outside the frame in view, it is the film's thinnest common density. A frame with nothing around it (the film reaching the capture's border on every side) and no clear edge is the whole capture, unsure.
-  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, and the core drops a report older than the frame's revision.
+  - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 and mirror of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, and the core drops a report older than the frame's revision.
   - Export a job's frames, when its turn comes: one job at a time, in order. The shell reports each frame as it starts and as it ends: written, kept both, skipped, replaced, or failed with its reason. Cancel an export: the shell stops after the frame being written.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
@@ -836,7 +836,7 @@ film-converter/
 - **Roll**, the physical film: ID, name, stock, format, shot dates, film camera, film lens, notes, and its pick (a scan and a variant).
 - **Scan**, one folder of RAW files: ID, roll ID, folder path, scan date, the library's scan setup it was shot with and a copy of that setup (FR-LENS-02), and the frame list in file order.
 - **Variant**, one set of corrections on a scan: ID, name, film type, B&W source channel, base, levels, strip position, and per-frame state. Per-frame state is the `LabCorrection` (the six steps), the accept/skip state, the frame's levels (Auto or Locked) and their fine-tune, and its geometry.
-- **Scan setup:** name, flat-field, lens, magnification and k1 (FR-LENS-02, -05). `ConversionSettings` is as in M0, without the retired adjustments.
+- **Scan setup:** name, flat-field, lens, magnification, k1 and mirrored (FR-LENS-02, -05, FR-GEO-03). `ConversionSettings` is as in M0, without the retired adjustments.
 - **Undo:** each frame's undo history is kept in memory for the session and is not saved, as is the roll page's history of deleted variants.
 
 **Where each lives**
@@ -851,7 +851,7 @@ film-converter/
 
 - **Stock copies.** A roll stores a copy of its stock's catalog entry (name, process, ISO), not just its ID, so a scan folder still describes itself in another library.
 - **Two copies of roll metadata.** The library index is the working copy. If roll metadata is edited while a scan is offline, the library's version wins and is written back to `scan.json` when the folder comes back.
-- **The scan's own setup.** A scan renders with its copy of its setup: the flat-field, and k1. Editing or deleting the library's setup never changes it; giving the scan a setup replaces the copy (FR-LENS-02).
+- **The scan's own setup.** A scan renders with its copy of its setup: the flat-field, k1 and mirror. Editing or deleting the library's setup never changes it; giving the scan a setup replaces the copy (FR-LENS-02).
 
 **Examples**
 
@@ -884,7 +884,7 @@ film-converter/
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "scan": {
     "id": "s-a41b77",
     "scanDate": "2026-09-02",
@@ -895,7 +895,8 @@ film-converter/
       "flatField": "/Volumes/Film/flats/flat-2026-09.NEF",
       "lens": "100mm f/2.8 Macro",
       "magnification": 1.0,
-      "k1": 0.0
+      "k1": 0.0,
+      "mirrored": false
     },
     "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
   },
@@ -913,7 +914,7 @@ film-converter/
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
   "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
   "levels": {
@@ -947,15 +948,15 @@ film-converter/
 - **Geometry** (§8 stage 3):
   - `corners`: the frame's four corners on the capture, top-left first, in full-resolution source pixels, and their `origin`: `detected`, `unsure` (detected, but the crop needs a check) or `placed` by hand.
   - `perspective` is `auto` or `off` (FR-LENS-04).
-  - `straighten` is in degrees, clockwise positive (FR-GEO-04).
+  - `straighten` is in degrees, clockwise positive (FR-GEO-04). Like `rotate90`, it's in the frame's own orientation, before the flip, so a flip mirrors the frame and never tilts or turns it. Edit's controls show both as the output shows them: on a flipped output they read the other way.
   - `crop` is a rectangle `{x, y, w, h}` normalised to the straightened frame, at the format's aspect (FR-GEO-02); `null` is the largest one. It's in the frame's own orientation: a quarter turn turns it. (M2's `orientation`, a crop's own landscape or portrait, is gone: a file with one reads, and drops it.)
-  - `rotate90` counts quarter turns clockwise, and `flip` mirrors the frame before rotating (FR-GEO-03).
+  - `rotate90` counts quarter turns clockwise, and `flip` mirrors the frame after them, as shown (FR-GEO-03). On a scan whose setup is `mirrored`, it undoes the scan's flip.
 - A variant file lists every frame of its scan under `frames`; the example shows one.
 - **IDs.** Roll and scan IDs travel with the folders (FR-LIB-12), so they carry 48 random bits: `r-` or `s-` and 12 hex digits. The examples shorten them. Variant IDs only need to be unique within their scan: `default` for a scan's first variant, `v-` and 8 hex digits for the others. A frame's ID is `f` and its 1-based file-order index (`f012`).
 - **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
-- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy, which the library's summary of the scan carries too, so the roll page shows it offline. A setup's ID is made from its name.
+- Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy, which the library's summary of the scan carries too, so the roll page shows it offline. A setup's ID is made from its name. A setup saved before `mirrored` existed, or a scan's copy of one, isn't mirrored.
 - **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses when it first meets it (`check_flats` effect, `flats_checked` fact), and the shell checks them all again when it looks for the scans' folders (`check_scans()`): is it there, and how is it exposed? One missing from where its setup says, but beside the scan's RAWs by its name, is found there: when the scan is read, when the window gets focus, and after a relink. "Locate…" for a flat-field points everything that used that file to its new place: the scan's copy, other scans' copies and the setup library. A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
 - The user's preferences live there too (`preferences.json`): the step sizes, the step convention, the key preset, and the export settings (`export`). A field the file leaves out keeps its default.
   - `preferences.json` has its own schema version. Version 1's D and colour step sizes were negative density; version 2's are print density at mid-grey (§5.2). Migrating drops the two, so they take the new defaults: there's no roll to convert them through.
@@ -973,6 +974,8 @@ film-converter/
   - The variant gains `bwSource`, luminance.
   - A frame's flip comes after its quarter turns from v3 on (M1 flipped first). A flipped frame turned an odd number of times gains a half turn, which looks the same.
   - Each frame's D, C, M and Y steps change unit, from M1's negative density to print density at mid-grey (§5.2). They're converted through the levels the frame rendered with: its own when locked, else the roll's. The frame keeps its look, to the nearest step. With no levels saved, the steps stay as they are. M1's step sizes are assumed, because a folder doesn't record whether its user changed them.
+  - The variant then goes on to v4, below.
+- Migrating schema v3 (M2) to v4 (M3): `scan.json` doesn't change. v3 kept a frame's `straighten` as shown; v4 keeps it before the flip, like `rotate90`. A frame whose output was flipped, by its own flip or by its scan's mirror, has its `straighten` negated, so it looks the same. Whether the scan is mirrored is in its `scan.json`, so a variant file migrates with it.
 
 **Changes to M0's code (done in M1)**
 

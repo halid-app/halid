@@ -4,8 +4,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::date::Date;
+use super::format::Format;
 use super::ids::{FrameId, ScanId};
 use super::setup::ScanSetup;
+use crate::geometry::ScanOptics;
 
 /// A frame of a scan: one RAW file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,8 +38,8 @@ pub struct Scan {
     #[serde(default)]
     pub scan_setup_id: Option<String>,
     /// A copy of that setup as it was when the scan was made or last given
-    /// a setup (FR-LENS-02, schema v3): its flat-field, lens and k1 are the
-    /// ones the scan renders with. Editing the library's setup never changes
+    /// a setup (FR-LENS-02, schema v3): its flat-field, lens, k1 and mirror
+    /// are the ones the scan renders with. Editing the library's setup never changes
     /// it, and the folder still describes itself in another library
     /// (FR-LIB-12).
     #[serde(default)]
@@ -54,6 +56,13 @@ impl Scan {
     /// A scan of `files`, already in frame order (FR-IMP-01).
     pub fn new(id: ScanId, files: &[String]) -> Self {
         Self { id, scan_date: None, scan_setup_id: None, setup: None, frames: numbered(files) }
+    }
+
+    /// What stage 3 takes from the scan for a roll of `format`: its copy of
+    /// its setup's k1 and mirror, and the format's aspect.
+    pub fn optics(&self, format: Format) -> ScanOptics {
+        let setup = self.setup.as_ref();
+        ScanOptics { k1: setup.map_or(0.0, |s| s.k1), mirrored: setup.is_some_and(|s| s.mirrored), aspect: format.aspect() }
     }
 
     /// Find a frame by ID (`f012`), number (`12`) or file name.

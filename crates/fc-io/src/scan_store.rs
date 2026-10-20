@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use fc_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
 
 use crate::migrate_v1::{self, RollFileV1};
-use crate::migrate_v2;
+use crate::{migrate_v2, migrate_v3};
 use crate::versioned::{self, is_read_only, Migration, StoreError};
 
 pub const STATE_DIR: &str = ".filmconv";
@@ -32,10 +32,21 @@ pub const V1_KEPT: &str = "roll.json.v1";
 /// Per-file migrations of `scan.json`, `(from_version, migration)`.
 /// Version 2 is the first version of these files: v1→v2 splits M0's
 /// `roll.json` (see [`ScanStore::load_scan`]).
-pub const SCAN_MIGRATIONS: &[(u64, Migration)] = &[(2, migrate_v2::scan_v2_to_v3)];
+pub const SCAN_MIGRATIONS: &[(u64, Migration<'static>)] = &[(2, &migrate_v2::scan_v2_to_v3), (3, &migrate_v3::scan_v3_to_v4)];
 
-/// Per-file migrations of the variant files, as [`SCAN_MIGRATIONS`].
-pub const VARIANT_MIGRATIONS: &[(u64, Migration)] = &[(2, migrate_v2::variant_v2_to_v3)];
+/// Per-file migrations of the variant files, as [`SCAN_MIGRATIONS`], given
+/// to `run`. From v3 a step needs to know whether the scan is mirrored,
+/// which its `scan.json` says: `scan_mirrored` reads it, only when a step
+/// does.
+pub(crate) fn with_variant_migrations<R>(scan_mirrored: &dyn Fn() -> Result<bool, String>, run: impl FnOnce(&[(u64, Migration<'_>)]) -> R) -> R {
+    let v3 = |file| migrate_v3::variant_v3_to_v4(file, scan_mirrored()?);
+    run(&[(2, &migrate_v2::variant_v2_to_v3), (3, &v3)])
+}
+
+/// A variant file's bytes, migrated to this build's version.
+pub fn parse_variant(bytes: &[u8], path: &Path, scan_mirrored: &dyn Fn() -> Result<bool, String>) -> Result<VariantFile, StoreError> {
+    with_variant_migrations(scan_mirrored, |steps| versioned::parse(bytes, path, steps, SCHEMA_VERSION))
+}
 
 /// The state of one scan folder.
 #[derive(Clone, Debug)]
@@ -138,11 +149,21 @@ impl ScanStore {
     pub fn load_variant(&self, id: &VariantId) -> Result<Option<Variant>, StoreError> {
         let rel = variant_path(id)?;
         let Some(path) = self.locate(&rel)? else { return Ok(None) };
-        let file: VariantFile = read_file(&path, VARIANT_MIGRATIONS)?;
+        let bytes = std::fs::read(&path).map_err(|e| StoreError::io(&path, e))?;
+        let file = parse_variant(&bytes, &path, &|| self.scan_mirrored())?;
         if &file.variant.meta.id != id {
             return Err(StoreError::Invalid { path, message: format!("holds variant '{}', not '{id}'", file.variant.meta.id) });
         }
         Ok(Some(file.variant))
+    }
+
+    /// Whether the scan's copy of its setup is mirrored, as its `scan.json`
+    /// says at any version: what a variant's migration from v3 needs.
+    fn scan_mirrored(&self) -> Result<bool, String> {
+        let Some(path) = self.locate(Path::new(SCAN_FILE)).map_err(|e| e.to_string())? else { return Ok(false) };
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let file: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        Ok(file.pointer("/scan/setup/mirrored").and_then(serde_json::Value::as_bool).unwrap_or(false))
     }
 
     /// Every variant of the scan, sorted by ID.
@@ -229,7 +250,7 @@ impl ScanStore {
     }
 }
 
-fn read_file<T: serde::de::DeserializeOwned>(path: &Path, migrations: &[(u64, Migration)]) -> Result<T, StoreError> {
+fn read_file<T: serde::de::DeserializeOwned>(path: &Path, migrations: &[(u64, Migration<'_>)]) -> Result<T, StoreError> {
     let bytes = std::fs::read(path).map_err(|e| StoreError::io(path, e))?;
     versioned::parse(&bytes, path, migrations, SCHEMA_VERSION)
 }
@@ -307,7 +328,7 @@ mod tests {
         assert_eq!(store.save_scan(&file).unwrap(), dir.path().join(".filmconv/scan.json"));
         assert_eq!(store.save_variant(&v).unwrap(), dir.path().join(".filmconv/variants/default.json"));
         let text = std::fs::read_to_string(dir.path().join(".filmconv/scan.json")).unwrap();
-        assert!(text.contains("\"schemaVersion\": 3"), "{text}");
+        assert!(text.contains("\"schemaVersion\": 4"), "{text}");
         let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
         assert_eq!((loaded.file, loaded.migrated_from), (file, None));
         assert_eq!(store.variant_ids().unwrap(), [VariantId::first()]);
@@ -370,8 +391,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = ScanStore::new(dir.path(), None);
         std::fs::create_dir_all(dir.path().join(".filmconv")).unwrap();
-        std::fs::write(dir.path().join(".filmconv/scan.json"), br#"{"schemaVersion": 4}"#).unwrap();
-        assert!(matches!(store.load_scan(&mut CountingIds::default()), Err(StoreError::TooNew { found: 4, supported: 3, .. })));
+        std::fs::write(dir.path().join(".filmconv/scan.json"), br#"{"schemaVersion": 5}"#).unwrap();
+        assert!(matches!(store.load_scan(&mut CountingIds::default()), Err(StoreError::TooNew { found: 5, supported: 4, .. })));
     }
 
     #[test]

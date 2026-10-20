@@ -411,6 +411,17 @@ mod tests {
         let based = VariantLook { base: BaseSettings { rgb: Some([0.7, 0.4, 0.2]), ..look.base }, ..look };
         assert_ne!(key(&based, &edit), k);
         assert_ne!(look.density_digest(&edit, Some(std::path::Path::new("flat.dng")), &ScanOptics::default()), k);
+        assert_ne!(look.density_digest(&edit, None, &ScanOptics { mirrored: true, ..Default::default() }), k);
+    }
+
+    #[test]
+    fn a_scan_that_isnt_mirrored_keeps_the_digests_it_had() {
+        // What optics serialised as before the mirror: cached renders are
+        // named by digests of it.
+        let optics = ScanOptics { k1: 0.004, aspect: Some(1.5), mirrored: false };
+        assert_eq!(serde_json::to_string(&optics).unwrap(), r#"{"k1":0.004,"aspect":1.5}"#);
+        let mirrored: ScanOptics = serde_json::from_str(r#"{"k1":0.004,"aspect":1.5,"mirrored":true}"#).unwrap();
+        assert_eq!(mirrored, ScanOptics { mirrored: true, ..optics });
     }
 
     #[test]

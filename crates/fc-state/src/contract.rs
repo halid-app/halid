@@ -219,6 +219,9 @@ pub struct SetupPatch {
     #[cfg_attr(feature = "ts", ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub k1: Option<f32>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<bool>,
 }
 
 /// A setup in the library, with how it has been used.
@@ -906,6 +909,9 @@ pub struct Copied {
     /// Its frame number, from 1.
     pub index: u32,
     pub edit: FrameEdit,
+    /// Its settings as its controls read them: straighten and rotate as its
+    /// scan showed them (FR-GEO-03, -04).
+    pub controls: Values,
     /// Its Lab steps as the user reads them (FR-LAB-05).
     pub steps: LabCorrection,
     /// What a plain paste takes: the last groups chosen, every group at first.
@@ -1086,7 +1092,7 @@ pub struct Source {
     pub folder: PathBuf,
     /// The scan setup's flat-field frame, if it has one.
     pub flat: Option<PathBuf>,
-    /// The scan setup's k1 and the roll's format, for stage 3.
+    /// The scan setup's k1 and mirror, and the roll's format, for stage 3.
     pub optics: ScanOptics,
 }
 

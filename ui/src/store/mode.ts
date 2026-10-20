@@ -241,8 +241,7 @@ export function modeActions(host: ModeHost): ModeActions {
         // The frame view and the capture view need the frame's layout: a render's.
         if (!layout) return host.toast('Wait for the frame to render');
         if (kind === 'crop') {
-          const { rotate90, flip } = frame.edit.geometry;
-          const turn = { rotate90, flip };
+          const { turn } = layout;
           return host.setMode(
             { kind, draft: layout.crop, turn, reset: false, chosen: { box: layout.crop, turn }, byHand: false },
             also,

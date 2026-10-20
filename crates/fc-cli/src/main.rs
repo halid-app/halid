@@ -163,11 +163,12 @@ enum Command {
         /// pixels), for frames that have no corners in the variant yet.
         #[arg(long, value_name = "X0,Y0,X1,Y1")]
         crop: Option<String>,
-        /// Rotate a frame by quarter turns clockwise, e.g. `f006:-1`.
+        /// Rotate a frame by quarter turns clockwise as it shows, flipped or
+        /// not, e.g. `f006:-1`.
         #[arg(long, value_name = "FRAME:TURNS")]
         rotate: Vec<String>,
-        /// Straighten a frame by degrees, clockwise positive, e.g. `f003:-0.8`
-        /// (FR-GEO-04, ±10).
+        /// Straighten a frame by degrees, clockwise positive as it shows,
+        /// e.g. `f003:-0.8` (FR-GEO-04, ±10).
         #[arg(long, value_name = "FRAME:DEGREES")]
         straighten: Vec<String>,
         /// Rectify every frame from its corners (`auto`, the default) or only
@@ -178,6 +179,11 @@ enum Command {
         /// (FR-LENS-05).
         #[arg(long, allow_hyphen_values = true)]
         k1: Option<f32>,
+        /// The captures are mirror images of the film (loaded emulsion side
+        /// to the camera): flip every frame back, as a scan setup that says
+        /// so does (FR-GEO-03).
+        #[arg(long)]
+        mirrored: bool,
         /// Print-curve slope γ (default 4), for tuning.
         #[arg(long)]
         print_gamma: Option<f32>,
@@ -335,6 +341,7 @@ fn run() -> Result<bool> {
             straighten,
             perspective,
             k1,
+            mirrored,
             print_gamma,
             print_n0,
             print_range,
@@ -411,6 +418,7 @@ fn run() -> Result<bool> {
                 PerspectiveArg::Off => Perspective::Off,
             });
             opts.k1 = k1;
+            opts.mirrored = mirrored;
             if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {
                 let d = fc_core::PrintCurve::default();
                 opts.print = Some(fc_core::PrintCurve {
