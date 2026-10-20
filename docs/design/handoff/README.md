@@ -312,7 +312,7 @@ Opens from the roll page (U / Change setup…), from import's Manage setups…, 
 
 ---
 
-# v6 — current (build from this)
+# v6 (superseded by v7 where noted)
 
 `Film Converter v6.dc.html` is the approved design. Where this section conflicts with the v3 or v4 notes above, this section wins. Every state has an entry in SCREENS.
 
@@ -433,3 +433,46 @@ This is a purist conversion tool, so creative edits stay in Lightroom or similar
 - The per-frame "levels follow Scan / Roll / Own auto" choice.
 - The ? info squares.
 - The Prev/Edit buttons duplicated in the review deck.
+
+
+# v7 — current (build from this; v6 below still applies except where this section says so)
+
+M3 adds export: complete settings, a dialog that reaches them from anywhere, and a background queue. Prototype: `Film Converter v7.dc.html` — every new state has an `M3 ·` entry in the SCREENS tab.
+
+## Concepts
+- **Export settings belong to the user, not the roll.** One remembered set (`xs`, persisted) used by every export from any roll: format, compression/quality, colour space, size, file name template, destination, if-a-file-exists. No `ALL` tags; a quiet line at the top of the settings says "Your settings — every export, from any roll, uses them."
+- **Exports are jobs in a queue** that run in the background. The app stays usable; a new export waits its turn. A job snapshots its frames, names and settings when Export is pressed — later edits never change a queued job. Cancelling keeps the frames already written.
+- **File names** are always lowercase with underscores: any char outside `a–z 0–9 _` → `_`, runs collapse, none at the ends. Applied to each token value and to literal text, per path segment (`/` makes a subfolder). Extension `.tif` / `.jpg`. Duplicate names within one export get `_2`, `_3`.
+- **Tokens:** `{original} {roll} {stock} {scan} {variant} {frame} {n} {shotDate} {scanDate}`. Number tokens (`scan frame n`) take a width: `{frame:02}`.
+- **Destination:** "Beside the RAW files" = `<roll path>/<scan-n>/export`, or "A folder…" (one remembered folder, via the system picker).
+- **If a file exists:** Keep both (default, `_2`), Skip, Replace. Never overwrite silently.
+- **Export guard (FR-LAB-12)** unchanged: accepted frames by default, or every non-skipped frame; This frame exports even a skipped frame. **B&W rolls write greyscale** (shown as "· greyscale" in the settings line and result).
+
+## Edit · Export tab (`ExportSettings`)
+Same sidebar style as other tabs (104px label column, `Segmented` / `Slider`, `LabelTip` on every label). Groups:
+- **FILE** — Format `TIFF 16-bit | JPEG 8-bit`; with TIFF: Compression `Deflate · lossless | None`; with JPEG: Quality slider 1–100 (default 92, typed value box); Colour space `sRGB | Adobe RGB | ProPhoto` (tooltip says when); Size `Full | Long edge` + px field (↑↓ 100 px, ⇧ 1000 px, type a value, 500–20000). v6's Proxy is gone.
+- **NAME** (`TemplateField`, `TokenList`, `TokenCompletion`) — text field; token chips below insert at the caret (mouse); typing `{` or `Ctrl Space` opens a completion list filtered as you type (↑↓ choose, ↵/Tab insert, Esc close) showing each token's value for the frame on show. Live result: `→ portra_400_aug_2026_07.tif` + "frame 7". Errors (`TemplateError`): a white NAME ERROR tag, the message (unknown token with a "did you mean", unclosed brace, stray `}`, width on a text token, bad width, empty name), the template echoed with the bad part underlined and "characters 1–5". Export is refused until fixed.
+- **DESTINATION** (`DestinationControl`) — Where `Beside the RAW files | A folder…`, the resulting path (middle-cut, full path in tooltip; "· read-only drive" when relevant), Choose… for a folder; If a file exists `Keep both | Skip | Replace`.
+- Buttons as v6: Export this frame… `Ctrl ⇧ E`, Export roll… `Ctrl E`.
+Values that differ from the default are orange, as everywhere.
+
+## Export dialog
+v6 dialog (title, scope Whole roll / This frame `F`, NOT ACCEPTED block, skipped list, Cancel, Export all N, orange primary; all v6 states) plus:
+- Header summary names scan and variant; from the library or roll page it adds "· the roll's pick".
+- `ExportSettingsLine`: a **Settings ▸** toggle (`S`) and one line: `TIFF 16-bit · Adobe RGB · full size` / `JPEG 85 · sRGB · 3000 px`. Open, it shows the same `ExportSettings` controls inside the dialog (no export buttons). Closed, the dialog stays compact. This is how Review, the roll page and the library reach the settings.
+- `ExportTarget`: `→ <destination>/` (middle-cut, tooltip has the whole path) and the first names `1122907.tif, 1122908.tif, …` (tooltip lists them).
+- `ExportBlocked` (dashed box, primary disabled, its button takes ↵/A): file name error → "Fix the file name" (opens settings, focuses the field); "A folder…" with none set → "Choose…"; scan folder read-only → "Choose a folder…". Offline roll: v6 toast, no dialog.
+
+## Queue
+- `ExportIndicator` — bottom-right, overlaid on the right end of the 32px key-hint line on library, roll page, Review and Edit (never over a photo): `EXPORTING 12/36`, a 72×2px neutral bar, `+1 waiting`, `Ctrl J`. Idle with finished jobs: `EXPORTS 2 finished · 1 failed`. Click opens the queue.
+- `ExportQueue` panel (`Ctrl J`, the indicator, or the palette) — anchored bottom-right, 540px. Order: running, waiting (in order), then finished (newest first). Each `ExportJob`: roll · scan · variant, state tag (EXPORTING / WAITING · n / DONE / DONE · n FAILED / CANCELLED), destination, the settings snapshot, progress `12/36` + "writing dsc_0751.tif · frame 16", counts and what happened (`2 kept both (_2)`, `3 skipped (already there)`, `n replaced`), failed frames listed with reasons (`FailedFrames`), Cancel / Show in Finder (Show in folder on Windows/Linux — `platform` tweak). Keys: j k / ↑↓ choose, ⌫ cancel, ↵ show in Finder, C clear finished, Esc close.
+- Review's bottom bar shows `EXPORTING 12/36` as text beside its Export button when this roll is in the queue. No marks on frames.
+- `ExportToast` (bottom-right, 9 s): `36 frames exported → …/scan-2/export` + extra lines (kept/skipped/replaced, first failure reasons), Show in Finder, and "Show what failed" when `35 of 36 exported · 1 failed`. A failed frame (disk full, folder not writable, RAW gone) never stops the others.
+- Cancel: toast "Export cancelled · the 12 frames already written stay in …".
+- `QuitWhileExporting` (`Ctrl Q` / palette): "The export of … stops at 12 of 36. The 12 frames already written stay in: <path>" + waiting jobs dropped; Keep exporting (Esc) / Quit and cancel the export (↵).
+
+## Keys added
+`Ctrl E` export (everywhere) · `Ctrl ⇧ E` this frame (Review, Edit) · `Ctrl J` export queue (everywhere) · in the queue `⌫` cancel the selected job · in the file name field `{` or `Ctrl Space` token list · dialog `S` settings · `Ctrl Q` quit. All are in the shortcut sheet (EXPORT, EXPORT QUEUE) and the palette (Export this frame…, Export queue, Export settings…, Clear finished exports, Quit). Text fields take keys while focused; Tab leaves them in order, Esc leaves them.
+
+## New state (as prototyped)
+`xs` (export settings, localStorage `fc.xs`), `xsOpen` (dialog settings), `xac` (token completion), `xEdge` (long-edge draft), `jobs[]` ({rollId, title, scan, variant, dest, settings, exists, items[{n,name}], done, status running|waiting|done|cancelled, fails[{n,name,reason}], kept, skipped, replaced}), `qSel`, `xToast`; roll flag `readonly`. Sample RAW names: Portra `1122907…`, CineStill `dsc_0736…`.
