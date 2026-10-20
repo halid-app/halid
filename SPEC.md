@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Status** | Draft |
-| **Version** | 0.6 |
-| **Date** | 2026-10-03 |
+| **Version** | 0.7 |
+| **Date** | 2026-10-11 |
 | **Owner** | DraxNoid |
 | **License** | Dual-licensed: MIT OR Apache-2.0 |
 
@@ -217,7 +217,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
 - `Backspace` resets the active frame's steps to auto.
 - `X` marks the active frame as **skipped**, and pressing it again unskips it. Use it for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
-- When you export, the app lists any frames that aren't accepted and offers: *Export accepted only*, *Export all*, or *Cancel*.
+- When you export, the app lists any frames that aren't accepted and offers: *Export accepted only*, *Export all*, or *Cancel*. Exporting the frame on show (`Ctrl+Shift+E`) always exports it, even a skipped one.
 
 ### 5.4 Lab-mode requirements
 
@@ -346,17 +346,20 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 
 ### 6.9 Export
 
+The export settings are the user's, not a roll's: one set, kept with the preferences (FR-DATA-06), which every export from any roll uses.
+
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-EXP-01 | 16-bit TIFF (uncompressed or Deflate) and 8-bit JPEG with a quality setting. | P0 |
-| FR-EXP-02 | Color spaces sRGB, Adobe RGB (1998)-compatible, and ProPhoto RGB, with the ICC profile embedded. | P0 |
-| FR-EXP-03 | Scope: accepted frames (the default), all frames that aren't skipped, or the current selection. | P0 |
-| FR-EXP-04 | Filename templates with the tokens `{roll}`, `{scan}`, `{variant}`, `{frame}`, `{n:02}`, `{stock}`, `{shotDate}`, `{scanDate}` and `{original}`. Existing files are never overwritten silently. | P0 |
-| FR-EXP-05 | A background export queue with progress and cancel. The app stays usable while exporting. | P0 |
-| FR-EXP-06 | Output size: full resolution or long-edge resize. | P1 |
+| FR-EXP-01 | 16-bit TIFF, Deflate-compressed (the default) or uncompressed, and 8-bit JPEG with a quality from 1 to 100 (92 by default). B&W rolls are written as greyscale files. | P0 |
+| FR-EXP-02 | Colour spaces sRGB, Adobe RGB (1998)-compatible (the default) and ProPhoto RGB, with the ICC profile embedded. A greyscale file embeds a grey profile on its space's tone curve. | P0 |
+| FR-EXP-03 | Scope: accepted frames (the default), all frames that aren't skipped, or the current selection. Until several frames can be selected (FR-ROLL-03), the selection is the frame on show (`Ctrl+Shift+E`), which is exported even when it is skipped. The export guard (FR-LAB-12) shows what each choice includes. | P0 |
+| FR-EXP-04 | File names come from a template of text and tokens: `{original}` (the RAW file's name, without its extension), `{roll}`, `{stock}`, `{scan}` (the scan's number in its roll), `{variant}`, `{frame}` (the frame's number on the roll), `{n}` (its place in this export), `{shotDate}` (the roll's first shot date) and `{scanDate}`. Number tokens take a width with leading zeros (`{frame:02}`), and `/` makes a subfolder. The default template is `{original}`.<br>• **Every name is lowercase, with underscores:** in each folder and file name, any character outside `a–z`, `0–9` and `_` becomes `_`, runs of `_` become one, and none are left at either end. "Portra 400 · Aug 2026" in a name is `portra_400_aug_2026`, and dates read `2026_08_12`.<br>• Names that clash within one export get `_2`, `_3`.<br>• **Existing files are never overwritten silently.** A setting decides: Keep both (the default: the new file gets `_2`, or the next free number), Skip, or Replace.<br>• A template with an error (an unknown token, a brace left open) says what and where, and exporting waits until it's fixed. | P0 |
+| FR-EXP-05 | A background export queue with progress and cancel. The app stays usable while exporting.<br>• Exports run one at a time, in the order they were started. Each takes its frames, their names and the settings when Export is pressed, so a later change never alters it.<br>• Cancelling keeps the frames already written.<br>• A frame that can't be written (a full disk, a folder that can't be written to, a RAW file gone) is reported with its reason, and the others go on.<br>• Quitting while an export runs asks first. | P0 |
+| FR-EXP-06 | Output size: full resolution, or a long edge from 500 to 20000 px. | P1 |
 | FR-EXP-07 | Metadata:<br>• **EXIF describes the scanning camera.** Make, Model, lens and the scan exposure are carried over from the source RAW. `DateTimeOriginal` is therefore the **scan** time.<br>• **Roll metadata (FR-IMP-07) goes in XMP:** film stock, format, shot dates, film camera, film lens and notes, in an app namespace (`fc:`). The film stock is also added to the keywords (`dc:subject`) so other apps can read it.<br>• The film camera is **never** written into the EXIF Make/Model fields. | P1 |
 | FR-EXP-08 | Export presets. | P1 |
 | FR-EXP-09 | Linear DNG positive output. | P2 |
+| FR-EXP-10 | **Destination:** a folder named `export` in the scan's folder (the default), or one folder the user chooses, which is remembered. When the scan's folder can't be written to (a read-only drive), the export asks for a folder. | P0 |
 
 ### 6.10 Persistence
 
@@ -488,7 +491,8 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Set as the roll's pick | `P` | Roll page |
 | Import a new roll (library) or a new scan of this roll (roll page) | `Ctrl+I` | Library, Roll page |
 | Export (the open variant, or the selected roll's pick) | `Ctrl+E` | All |
-| Export this frame (M3) | `Ctrl+Shift+E` | Review, Edit |
+| Export this frame | `Ctrl+Shift+E` | Review, Edit |
+| The export queue | `Ctrl+J` | All |
 | Scroll half a page down / up; in the library and Review's Overview, the selection moves with it | `Ctrl+D` / `Ctrl+U` | All |
 | Preferences | `Ctrl+,` | All |
 | Back one level (Edit → Review → roll page → library) | `Ctrl+[` | All |
@@ -513,6 +517,11 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Sampling a region (the base eyedropper, pick neutral) | Arrows move the rectangle, `Alt+arrow` grows it and `Alt+Shift+arrow` shrinks it. `Ctrl+=` / `Ctrl+−` zoom. In the eyedropper, `N` shows the negative or the converted image. |
 
 **The setup library:** `↑` / `↓` (or `j` / `k`) choose a setup, `Enter` edits its name (or picks it, when choosing a scan's setup), `N` makes a new one, `Tab` moves through its fields, and `Esc` closes it.
+
+**Exporting** (§10.6):
+- **The export dialog:** `Enter` does what its main button says, `A` exports all, `F` switches between the whole roll and this frame, and `S` opens the settings.
+- **The export queue:** `j` / `k` or `↑` / `↓` choose a job, `Backspace` cancels it (the frames written stay), `Enter` shows its folder in the file manager, `C` clears the finished jobs, and `Esc` closes it.
+- **The file name field:** `{` opens the list of tokens: `↑` / `↓` choose, `Enter` or `Tab` insert, `Esc` closes.
 - `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, or cancels a mode. Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
 - While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
 
@@ -548,7 +557,7 @@ flowchart LR
 
 **Notes by stage**
 
-1. **Decode.** Subtract the black level, scale to the white level, and demosaic. X-Trans (Fuji RAF) needs its own demosaic. Proxies use a fast 2×2 (Bayer) or 3×3 (X-Trans) "superpixel" reduction. Export uses a high-quality demosaic.
+1. **Decode.** Subtract the black level, scale to the white level, and demosaic. X-Trans (Fuji RAF) needs its own demosaic. Proxies use a fast 2×2 (Bayer) or 3×3 (X-Trans) "superpixel" reduction. Full resolution (export, and Edit's views at 100% and beyond) uses rawler's PPG demosaic for Bayer and Markesteijn's for X-Trans.
    - **No camera tone curve and no as-shot white balance.** Stage 4 divides each channel by the film base, which cancels any per-channel gain. The camera's white balance therefore makes no difference, and multiplying by 1 on every channel keeps the math simple.
    - Pixels that clip in the RAW (seen through sprocket holes, for example) are flagged in a mask.
 2. **Flat-field.** This must come before inversion (see §6.3). If the flat was shot through clear leader, `B ≈ 1` after this stage, and the flat has normalized the film base as well.
@@ -585,7 +594,7 @@ flowchart LR
    - Film dyes aren't colorimetric, so this matrix is an approximation. The operator's C/M/Y steps handle what's left.
 10. **Output transform.** Convert with a matrix into the export space, apply its transfer function, and dither when writing 8-bit files. ICC transforms and profile embedding use Little CMS.
 
-**B&W path.** Stages 1–5 run on RGB, then collapse to one channel: luminance by default, or R, G or B (FR-CONV-05). Stages 6–8 apply only `d` and `k`, stage 9 is skipped (S is off on B&W), and the output is written as grayscale or RGB.
+**B&W path.** Stages 1–5 run on RGB, then collapse to one channel: luminance by default, or R, G or B (FR-CONV-05). Stages 6–8 apply only `d` and `k`, stage 9 is skipped (S is off on B&W), and exports are written as greyscale (FR-EXP-01). Previews stay RGB.
 
 **Why density.** Every density and colour correction (D, C, M, Y) is an additive offset in the print's exposure. That makes the corrections cheap to apply (a lookup table), predictable (one step always means the same amount on the print, whatever the roll), independent of the image content, and physically the same as a print exposure correction.
 
@@ -609,10 +618,10 @@ film-converter/
 │   ├── fc-raw/      # RAW decode + demosaic (rawler primary; LibRaw via FFI as fallback)
 │   ├── fc-io/       # TIFF/JPEG writers, ICC (lcms2), EXIF/XMP, scan/variant/library files + migrations
 │   ├── fc-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
-│   ├── fc-engine/   # the shell around fc-state: its thread, the files, autosave, folder listing and import, previews
+│   ├── fc-engine/   # the shell around fc-state: its thread, the files, autosave, folder listing and import, previews, exports
 │   ├── fc-wasm/     # fc-state compiled to WebAssembly, for the UI's mock backend
 │   └── fc-cli/      # headless batch conversion; also the golden-image regression harness
-├── app/             # Tauri shell: commands, events, preview protocol, job queue
+├── app/             # Tauri shell: commands, events, preview protocol
 └── ui/              # React + TypeScript + Vite frontend: library, scanning strip, detail view, key maps
 ```
 
@@ -630,8 +639,8 @@ film-converter/
   - `snapshot` resends the whole state, at start-up or after a missed batch.
   - The types are generated from Rust into `ui/src/backend/contract.gen.ts`. Below, names are written in snake case; on the wire they are camelCase (`apply_action` is `applyAction`).
 - **Library commands:**
-  - `get_catalog()`: the formats, the stock catalog, the RAW extensions, and every control (the settings registry, below).
-  - `set_preferences(preferences)`: all of the user's preferences at once (FR-DATA-06): the step sizes (FR-LAB-04), the step convention (Shift's multiplier and the sign toggles, FR-LAB-05), the key preset (FR-KEY-02), preview rendering (FR-VIEW-05) and what before/after shows (FR-VIEW-01). Each is kept within its control's range.
+  - `get_catalog()`: the formats, the stock catalog, the RAW extensions, every control (the settings registry, below), and the file name template's tokens, each with its kind: text, or a number, which takes a width (FR-EXP-04).
+  - `set_preferences(preferences)`: all of the user's preferences at once (FR-DATA-06): the step sizes (FR-LAB-04), the step convention (Shift's multiplier and the sign toggles, FR-LAB-05), the key preset (FR-KEY-02), preview rendering (FR-VIEW-05), what before/after shows (FR-VIEW-01), and the export settings (§6.9). Each is kept within its control's range.
   - `set_library_query(query)`: filters, sort and search (FR-LIB-09, -10). The result arrives as a `library_view` event, and again whenever the library changes. This takes the place of `list_rolls(sort, filter)` and `get_roll(roll_id)`: the UI holds every roll's entry from the `library` event.
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
@@ -657,10 +666,10 @@ film-converter/
   - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
   - `set_pick(roll_id, scan_id, variant_id)`
   - `remove_from_library(roll_id | scan_id)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll.
-- **The settings registry:** every setting besides the Lab steps is declared once, in `fc-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit) or its choices and default. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
+- **The settings registry:** every setting besides the Lab steps is declared once, in `fc-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
   - **The variant's** (every frame shares them): the process (the film type; E-6 isn't converted), the B&W source (B&W only), the base mode, auto levels from the whole roll or each frame, and the clip points.
   - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, straighten, rotate and flip.
-  - **The user's:** the preferences above.
+  - **The user's:** the preferences above, and the export settings: the format, TIFF compression, JPEG quality, colour space, size and long edge, destination and folder, the file name template, and what to do with a file that exists (FR-EXP-01…06, -10). One that doesn't apply, such as the compression of a JPEG, is inactive. The template keeps what is typed; its errors are reported where it's used.
   - **Paste groups:** the Lab steps; the levels (with the fine-tune); and straighten, rotate and flip. The crop and the corners are never pasted.
 - **Scan commands:**
   - `open_scan(scan_id, variant_id)` and `close_scan()`. Opening renders the scan's frames and analyses it again, from the engine's cache: where detection found each frame, which corners placed by hand can go back to (FR-GEO-01).
@@ -678,7 +687,16 @@ film-converter/
     - pick neutral (FR-LAB-18) sets whole C, M and Y steps that make the region neutral and keep its density, as one change; it is refused on B&W;
     - the base eyedropper (FR-CONV-03) is refused unless the region lies on the rebate; then the base is manual, sampled from that frame, for every frame.
   - `gpu_fixtures()` and `report_gpu(report)`: GPU previews' self-test patches, and what the UI found (no WebGL2, the self-test's read-back pixels, a lost context); the core judges a self-test and decides where previews render (FR-VIEW-05, §9.4)
-  - `export(options)`, `cancel_job(job_id)` (M3)
+- **Export commands** (§6.9, §9.5):
+  - `plan_export(scan, variant, scope)`: what exporting the whole roll, or one frame, would do. It changes nothing. The export dialog shows it:
+    - the frames by state, and the offers (export N accepted, export all N, export frame N) with the one that comes first (FR-LAB-12);
+    - the settings, the destination and the first file names;
+    - or what stops it: the scan offline, not analysed yet, the template's error, no folder chosen, or a folder that can't be written to.
+
+    A scan that isn't loaded is read first, as for `get_variant`. The shell checks whether the destination can be written to before the core plans, as it loads the scans a command needs; it creates nothing.
+  - `export(scan, variant, offer)`: plans again, then queues a job with everything taken now: each frame's render (as a render effect carries it) and file name, the destination, the output settings and what to do with a file that exists. A later change never alters the job.
+  - `name_preview(frame)`: each token's value for a frame, and the name the template gives it, or its error: the Export tab's token list and result.
+  - `cancel_job(job)`: a waiting job is dropped; the running one stops after the frame being written, and the frames already written stay. `cancel_all()` before quitting, and `clear_jobs()` for the finished ones.
 - **Events:**
   - `library`: every roll, the offline scans, the custom stocks, the scan setups and the flat-field files as checked
   - `setups`: the scan setups, the last used first, each with how many of the library's scans were made with it, its newest scan date, and that scan's folder (what a new flat is checked against)
@@ -693,7 +711,8 @@ film-converter/
   - `variant_updated`: the open variant's own settings
   - `clipboard`: what "Copy" kept (the frame, its settings, and its steps as the user reads them) and the groups a plain paste takes: when a frame is copied, and when a paste chooses other groups (FR-ROLL-01, -02)
   - `import_progress { scan_id, total, read, detected, rendered, failed, check }`: an import's progress by stage (FR-IMP-04): of its frames, how many were read (their proxies made or found in the cache), found on their captures (`check` lists those detection was unsure of, FR-GEO-01) and rendered. The files that couldn't be read (`failed`) count in every stage, and the import is done when every frame is rendered.
-  - `frame_rendered`, `roll_stats_updated`, `export_progress`
+  - `frame_rendered`, `roll_stats_updated`
+  - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
   - Save a document. The shell debounces (FR-DATA-03), and takes the document's content from the core when it writes it, so a change costs the same however large the library is (NFR-PERF-08). Before a scan leaves the library, and the core forgets it, the shell writes what it has still to save.
@@ -704,6 +723,7 @@ film-converter/
     - **The frame's corners:** the core writes each detection into the frame in every variant, except over corners placed by hand. They are derived, like the roll levels: not a change to undo, and an undo never brings back an older detection. A change of a frame's corners analyses its variant again.
     - **The base sample** of each frame (FR-CONV-02) is the film's just outside its corners: the most common density there is the base's, whatever edge print, light or neighbouring frame is there too. With no film outside the frame in view, it is the film's thinnest common density. A frame with nothing around it (the film reaching the capture's border on every side) and no clear edge is the whole capture, unsure.
   - Render frames: the same source and look, and each frame's file, settings, revision and look digest (§9.4). The source carries the scan's flat-field and its optics: the k1 of its copy of its setup and its roll's format, which stage 3 needs. The shell reports each render's statistics back, with its capture's size, and the core drops a report older than the frame's revision.
+  - Export a job's frames, when its turn comes: one job at a time, in order. The shell reports each frame as it starts and as it ends: written, kept both, skipped, replaced, or failed with its reason. Cancel an export: the shell stops after the frame being written.
 - **Keyboard:** `keydown` → the active key map (by `code` and context) → an action ID → the UI dispatcher → `apply_action`. The UI never computes corrections itself.
 
 ### 9.4 Previews
@@ -793,9 +813,20 @@ film-converter/
 
 ### 9.5 Export
 
-- A job queue with a bounded worker pool. The pool is sized by core count and by memory: one 60 MP frame in f32 RGB is about 720 MB.
-- Each job decodes at full resolution with the high-quality demosaic and runs stages 1–10. It writes to a temporary file and then renames it.
-- Every job reports progress and can be cancelled.
+- **The core decides; the shell writes.** What an export includes, what each file is called, where it goes and what happens to a file already there are the core's rules (§6.9, §9.3). The export runner in `fc-engine` writes the frames it's given.
+- **The same pixels as on screen.** A frame is exported from the description a render gets, and its settings come from the previews' own code: the same levels (its own when locked, its auto levels, or the roll's) from the same cached statistics. Previews and exports share one cache of proxies, statistics and flat-fields.
+- **Each frame:**
+  1. It is decoded at full resolution with the full demosaic (§8, stage 1).
+  2. The flat-field and stages 3–5 follow, at a long edge's scale when one is set.
+  3. Stages 6–10 run strip by strip, straight into the file's encoder, so no full-size 16-bit buffer is ever held.
+
+  Export always runs on the CPU (FR-VIEW-05).
+- **A temporary file, then a rename.** Each file is written to a temporary file in the destination, then renamed. The rename applies the existing-file setting itself, so nothing can appear between a check and the write: Keep both takes the next free `_2`, `_3`; Skip leaves the file; Replace replaces it. Exported files get the usual permissions of a new file.
+- **A bounded worker pool.** Exports have threads of their own: all but two of the cores. Frames start as a memory budget allows. About 27 bytes per sensor pixel are in use while a frame is written: a 24 MP frame takes about 0.65 GB, a 60 MP one about 1.6 GB (NFR-MEM-01). At most one frame per four cores is written at a time, and always at least one.
+- **The app stays usable** (FR-EXP-05). Between stages, a frame waits while a render a view is waiting on is in flight, as full-resolution regions do (§9.4).
+- **Cancel** is checked between frames and between strips. A cancelled frame's temporary file goes.
+- **Failures:** a full disk, a folder that can't be written to or a RAW file gone fails that frame, with its reason, and the others go on.
+- **The CLI:** `fc-cli convert` writes its files with the same code, and names them with the same templates (`--template`, `--if-exists`).
 
 ### 9.6 Data model
 
@@ -925,7 +956,7 @@ film-converter/
 - **Read-only folders** keep the same files under `<data dir>/scans/<hash of the folder's path>/`. For each file, the more recently written copy wins (FR-DATA-02).
 - Scan setups live in the app's config directory (`setups.json`), the last used first, as do custom stocks (`stocks.json`). Scans reference setups by ID and keep a copy, which the library's summary of the scan carries too, so the roll page shows it offline. A setup's ID is made from its name.
 - **Flat-field files** (FR-LENS-03): the core asks the shell to check each file a setup or a scan's copy uses when it first meets it (`check_flats` effect, `flats_checked` fact), and the shell checks them all again when it looks for the scans' folders (`check_scans()`): is it there, and how is it exposed? One missing from where its setup says, but beside the scan's RAWs by its name, is found there: when the scan is read, when the window gets focus, and after a relink. "Locate…" for a flat-field points everything that used that file to its new place: the scan's copy, other scans' copies and the setup library. A scan whose file is missing renders without it, shows FLAT-FIELD MISSING on its roll page and in its header, and comes back to it with "Locate…".
-- The user's preferences live there too (`preferences.json`): the step sizes, the step convention and the key preset. A field the file leaves out keeps its default.
+- The user's preferences live there too (`preferences.json`): the step sizes, the step convention, the key preset, and the export settings (`export`). A field the file leaves out keeps its default.
   - `preferences.json` has its own schema version. Version 1's D and colour step sizes were negative density; version 2's are print density at mid-grey (§5.2). Migrating drops the two, so they take the new defaults: there's no roll to convert them through.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
@@ -975,7 +1006,7 @@ The image pipeline doesn't change: stages 1–10, levels, the lookup tables, the
 
 ## 10. UI outline
 
-These wireframes show structure only. The design itself is being done in Claude Design, from the brief in `docs/design/claude-design-prompt.md`. M2's screens (the Edit tabs, crop mode, frame corners, sampling, zoom, the setup library, relinking and preferences) are briefed in `docs/design/claude-design-prompt-m2.md`. **Once approved, the Claude Design output in `docs/design/` supersedes these wireframes.**
+These wireframes show structure only. The design itself is being done in Claude Design, from the brief in `docs/design/claude-design-prompt.md`. M2's screens (the Edit tabs, crop mode, frame corners, sampling, zoom, the setup library, relinking and preferences) are briefed in `docs/design/claude-design-prompt-m2.md`, and M3's export screens (the Export tab, the export dialog and the queue) in `docs/design/claude-design-prompt-m3.md`; the approved v7 is in `docs/design/handoff`. **Once approved, the Claude Design output in `docs/design/` supersedes these wireframes.**
 
 ### Visual direction
 
@@ -1054,7 +1085,7 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
   - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
   - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
   - **Frame:** the corners, detected or placed; perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
-  - **Export** (M3).
+  - **Export:** the export settings (§10.6), and "Export this frame…" (`Ctrl+Shift+E`) and "Export roll…" (`Ctrl+E`).
 - **Controls that change every frame** of the variant carry an "ALL" tag.
 - **Modes.** Crop, the frame's corners and sampling a region take over the light table, with a bar that says what `Enter` and `Esc` do (§7.4).
 - **The frame panel** is pinned at the bottom of the sidebar on every tab.
@@ -1138,6 +1169,25 @@ A compact sheet, opened with `Ctrl+,` or from the command palette, and worked wi
 - Preview rendering: Auto, GPU or CPU, with the GPU self-test's result (FR-VIEW-05).
 - What before/after (`\`) shows: the auto result or the uncorrected inversion (FR-VIEW-01).
 
+### 10.6 Export
+
+The approved design is v7 (`docs/design/handoff`).
+
+- **The settings,** in Edit's Export tab and behind the export dialog's Settings. A line at the top says that every export uses them. They come in three groups:
+  - FILE: the format, compression or quality, colour space and size.
+  - NAME: the template, with its tokens as chips and as a list that `{` opens, showing each token's value for the frame on show. Below it, the name it gives: `→ portra_400_aug_2026_07.tif`. An error says what and where.
+  - DESTINATION: beside the RAW files or a folder, with the path that gives, and what happens to a file that exists.
+- **The export dialog** (`Ctrl+E`; `Ctrl+Shift+E` for the frame on show):
+  - the whole roll or this frame (`F`);
+  - the frames that aren't accepted, and the skipped ones (FR-LAB-12);
+  - the settings in one line, which `S` opens;
+  - the destination and the first file names;
+  - the offers.
+
+  When an export can't start, the dialog says why and offers the way on: fix the file name, or choose a folder. From the library or the roll page it exports the roll's pick.
+- **The queue.** While exports run, the right end of the key-hint line shows `EXPORTING 12/36` with a bar, on every page. `Ctrl+J` opens the queue: each job's roll, scan and variant, its destination, settings, progress and outcome, with Cancel and Show in Finder (Show in folder on Windows and Linux). A finished job shows a toast saying what happened, and a frame that failed is listed with its reason.
+- **Review's bottom bar** shows `EXPORTING 12/36` while its roll is in the queue. Nothing is drawn on the frames.
+
 ## 11. Non-functional requirements
 
 Performance targets are measured on an Apple M1-class machine or an equivalent x86 machine (8 cores, 16 GB), with 24 MP RAW files unless stated otherwise.
@@ -1188,9 +1238,14 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - `fc-cli` converts them at fixed settings and compares against stored outputs, with a ΔE2000 limit (mean ≤ 1.0, max ≤ 3.0).
 - ColorChecker neutrals are checked for neutrality after auto-neutral.
 
+### Export files
+
+- Each colour space, format and film type: a synthetic frame is written, read back, decoded through its own embedded profile with Little CMS, and compared in Lab with the working-space render. 16-bit TIFF: ΔE2000 max ≤ 0.5. 8-bit JPEG at quality 100, on flat patches: mean ≤ 1.0.
+- The app's export runner and `fc-cli convert` write the same file for the same frame.
+
 ### End-to-end tests
 
-- **Keyboard end-to-end test:** WebdriverIO drives the Tauri app on a 36-frame fixture roll (`fc-cli golden synth --frames 36`, with its flat-field) using **only key events**. It corrects frames, carries steps over (`=` and `Ctrl+Shift+Enter`), skips, accepts a frame and a strip, undoes and redoes, and opens the export dialog to check its counts. Then it checks the saved variant file (`variants/<id>.json`) against the expected states and steps. The roll is imported through the engine's own `import_scan`, because WebDriver can't drive the native folder picker. Exporting files, and checking them, join the test in M3.
+- **Keyboard end-to-end test:** WebdriverIO drives the Tauri app on a 36-frame fixture roll (`fc-cli golden synth --frames 36`, with its flat-field) using **only key events**. It corrects frames, carries steps over (`=` and `Ctrl+Shift+Enter`), skips, accepts a frame and a strip, undoes and redoes, and opens the export dialog to check its counts. Then it checks the saved variant file (`variants/<id>.json`) against the expected states and steps. The roll is imported through the engine's own `import_scan`, because WebDriver can't drive the native folder picker. It then exports the accepted frames and checks the files: their names, their number, 16-bit TIFF with the profile, no skipped frames, and a second export keeping both. A cancel partway leaves no temporary file.
 - **Persistence:** kill the app in the middle of a session, with one edit made after the last autosave, then relaunch it and check that the state matches the last autosave, and that the roll reopens where the cursor was.
 - **Latency:** the keyboard test also times a keypress to its tile on screen, against a threshold sized for CI's runners (750 ms p95). NFR-PERF-01's own measurements are in `docs/performance.md`.
 - **The driver:** WebdriverIO with `@wdio/tauri-service`. On macOS and Linux it uses the WebDriver server embedded in the app (`tauri-plugin-wdio-webdriver`), since macOS's WKWebView has no driver of its own. On Windows it uses WebView2's own driver (`msedgedriver`, through `tauri-driver`).
@@ -1217,7 +1272,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | **M0: Pipeline** (done, [#4](https://github.com/DraxNoid/film-converter/pull/4)) | `fc-core`, `fc-raw`, `fc-io`, `fc-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `fc-cli convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
 | **M1: Lab mode** | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard and persistence end-to-end tests pass on the real app on all three platforms. NFR-PERF-01/03/04 are met (`docs/performance.md`). M0 folders migrate to schema v2 without losing state. |
 | **M2: Library, detail and lens** | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. Edit's sidebar (the S step, the base, the levels, the frame), frame detection, crop and rotate, the scan-setup library, perspective and k1, roll tools, zoom and GPU preview mode, on the approved v6 design. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
-| **M3: Export and packaging** | Export queue, color spaces and ICC, filename templates, the export guard, signed builds for all three platforms | FR-EXP P0s are done. NFR-PLAT-01, NFR-DIST-01 and NFR-PERF-05 are met. |
+| **M3: Export and packaging** | On the approved v7 design: the export settings, the dialog and the queue; colour spaces and ICC, and greyscale for B&W; file name templates; the export guard; signed builds for all three platforms | FR-EXP P0s are done. NFR-PLAT-01, NFR-DIST-01 and NFR-PERF-05 are met. |
 | **M4: Public beta** | Remapping, shortcut overlay polish, onboarding including the flat-field guide, docs, bug bash | All P0s are done and there are no open P0 bugs. The NFR-PERF-06 usability test has been run with at least 5 users. |
 
 ## 14. Open questions
@@ -1237,6 +1292,9 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | RAW coverage | **rawler is the primary decoder.** It covers every FR-IMP-02 format, CR3 and X-Trans RAF included, with three gaps: Nikon HE/HE★, Sony ARW compression 32766, and cameras missing from its database. Those get a fallback: LibRaw (untested on these gaps) or converting to DNG (`docs/raw-coverage.md`, §9.7). |
 | Library storage | **Files stay in place.** The library points to scan folders and never moves, copies or deletes RAW files (FR-LIB-02). |
 | Versions | **Re-scans and edit variants:** Roll → Scan → Variant, with one pick per roll (§6.12, §9.6). |
+| Export settings | **The user's, not a roll's:** one set with the preferences, used by every export (§6.9). |
+| File names | **Lowercase, with underscores:** no spaces, capitals or dashes, whatever the template or the roll's name holds (FR-EXP-04). |
+| B&W export | **Greyscale files,** with a grey profile (FR-EXP-01, -02). |
 | Visual direction | **Minimal black and monochrome with an orange accent,** and no orange touching the photos (§10). The design is done in Claude Design (`docs/design/claude-design-prompt.md`). |
 | Roadmap after v1 | Tracked as issues: TIFF/flatbed input [#1](https://github.com/DraxNoid/film-converter/issues/1), E-6 [#2](https://github.com/DraxNoid/film-converter/issues/2), ECN-2 [#3](https://github.com/DraxNoid/film-converter/issues/3). The order hasn't been decided. |
 
@@ -1274,6 +1332,8 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | **Scan** | One scanning session of a roll: a folder of RAW files with a scan date. A roll can have several. |
 | **Variant** | One set of corrections on a scan, like a virtual copy. A scan can have several. |
 | **Pick** | The scan and variant that represent a roll in the library, and the default for export. |
+| **Token** | A placeholder in a file name template, in braces, such as `{roll}` or `{frame:02}`. Each frame's own value replaces it when the frame is exported (FR-EXP-04). |
+| **Export job** | One export in the queue: its frames, their names and the settings, taken when Export is pressed (FR-EXP-05). |
 | **Strip** | A run of frames as the negatives are cut for a sleeve: 6 for 35mm, 3 for 6×6 (§5.1). |
 | **Sleeve** | An archival binder page that holds a roll's strips in rows. The library's sleeve view mimics it. |
 | **Edge print** | The numbers and text printed along the film's edge (frame numbers, the stock). The app echoes it in muted orange. |
