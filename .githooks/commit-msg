@@ -1,0 +1,46 @@
+#!/bin/sh
+# commit-msg: the message follows Conventional Commits 1.0.0 and the rules in
+# CONTRIBUTING.md ("Commit messages"). Installed by .githooks/install;
+# `git commit --no-verify` skips it.
+
+types='feat|fix|perf|refactor|test|docs|build|ci|chore|revert|style'
+scopes='core|raw|io|state|engine|cli|wasm|app|ui|spec|release|deps'
+
+# The message as git keeps it: no comment lines, nothing below the scissors.
+msg=$(sed -e '/^# -* >8 -*$/,$d' -e '/^#/d' "$1")
+subject=$(printf '%s\n' "$msg" | grep -m1 '[^[:space:]]')
+
+fail() {
+    {
+        printf 'commit-msg: %s\n\n    %s\n\n' "$1" "$subject"
+        printf 'Write the subject as "type(scope): description", for example\n'
+        printf "    fix(engine): report a frame's detection once (#141)\n"
+        printf 'Types:  %s\n' "$(echo "$types" | tr '|' ' ')"
+        printf 'Scopes: %s, or none\n' "$(echo "$scopes" | tr '|' ' ')"
+        printf 'See CONTRIBUTING.md, "Commit messages". git commit --no-verify skips this check.\n'
+    } >&2
+    exit 1
+}
+
+if printf '%s\n' "$msg" | grep -qiE '^co-authored-by:.*(claude|anthropic)'; then
+    fail 'no Claude co-author line: remove the Co-Authored-By trailer.'
+fi
+
+# Git's own merge, revert and autosquash subjects.
+case $subject in
+    'Merge '* | 'Revert "'* | 'fixup! '* | 'squash! '* | 'amend! '*) exit 0 ;;
+esac
+
+printf '%s\n' "$subject" | grep -qE "^($types)(\(($scopes)\))?!?: [^[:space:]]" ||
+    fail 'the subject needs a known type, an optional known scope, then ": " and a description.'
+case $subject in
+    *.) fail 'the subject ends with a full stop.' ;;
+esac
+[ "${#subject}" -le 100 ] || fail "the subject is ${#subject} characters long; keep it to 100."
+
+# The line after the subject, if any, is blank: the body comes after it.
+second=$(printf '%s\n' "$msg" | awk 'seen { print; exit } /[^[:space:]]/ { seen = 1 }')
+case $second in
+    *[![:space:]]*) fail 'leave a blank line between the subject and the body.' ;;
+esac
+exit 0
