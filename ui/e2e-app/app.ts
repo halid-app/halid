@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  BaseSettings,
   Command,
   FrameEdit,
   ImportTarget,
@@ -51,7 +52,12 @@ export async function importScan(roll: RollId, name: string) {
   return (await importCopy(name, { type: 'existingRoll', roll })).folder;
 }
 
-/** A copy of the fixture's roll in `scans/<name>`, imported with its flat-field. */
+/**
+ * A copy of the fixture's roll in `scans/<name>`, imported with its
+ * flat-field, once its analysis is in: on a slow runner it runs on well past
+ * the import's reply (FR-IMP-04), and a test that acts before it ends races
+ * it (pick neutral is refused, detections land on frames under test).
+ */
 async function importCopy(name: string, target: ImportTarget) {
   const folder = path.join(fixture(), '..', 'scans', name);
   fs.cpSync(path.join(fixture(), 'c41-bayer', 'roll'), folder, { recursive: true });
@@ -64,7 +70,24 @@ async function importCopy(name: string, target: ImportTarget) {
     scanDate: null,
   });
   if (reply.type !== 'imported') throw new Error(`not imported: ${JSON.stringify(reply)}`);
+  await waitForAnalysis(folder);
   return { folder, roll: reply.roll, scan: reply.scan };
+}
+
+/**
+ * Wait until a scan's analysis is saved: the roll's film base and levels. The
+ * analysis reports them last, after every frame's detection (§9.4), so by
+ * then the frames' corners are in too.
+ */
+export async function waitForAnalysis(folder: string) {
+  await waitForDisk(
+    () => {
+      const v = savedVariant(folder);
+      return !!v?.base.rgb && !!v.levels.roll;
+    },
+    `the analysis of ${path.basename(folder)}`,
+    5 * 60_000,
+  );
 }
 
 /** The library, with its first roll selected. */
@@ -205,6 +228,7 @@ export const text = async (selector: string) => (await browser.$(selector)).getT
 
 interface VariantFile {
   variant: { id: string; name: string };
+  base: BaseSettings;
   levels: LevelsSettings;
   frames: Record<string, FrameEdit>;
   strip: { activeFrame: number };
@@ -249,7 +273,7 @@ export function savedRoll(name: string): SavedRoll | undefined {
 }
 
 /** Wait until `ok` holds of what's on disk, re-reading it every poll. */
-export async function waitForDisk(ok: () => boolean, what: string) {
+export async function waitForDisk(ok: () => boolean, what: string, timeout = 10_000) {
   await browser.waitUntil(
     async () => {
       try {
@@ -258,7 +282,7 @@ export async function waitForDisk(ok: () => boolean, what: string) {
         return false;
       }
     },
-    { timeout: 10_000, timeoutMsg: `${what} was never saved` },
+    { timeout, timeoutMsg: `${what} was never saved` },
   );
 }
 
