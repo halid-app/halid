@@ -1,0 +1,6 @@
+# Commits that only reformat: `git blame` skips them with
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub's blame view reads this file by itself).
+
+# style(ui): format the UI with Prettier, and check it (#170)
+d9e0d7851d450cf712d2adc72b8a096d16dc8900
