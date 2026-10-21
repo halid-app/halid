@@ -177,6 +177,11 @@ struct Shared {
     /// wait until there are none, so they never slow a correction (§9.4).
     busy: Mutex<usize>,
     quiet: Condvar,
+    /// What a view asked for that is being worked out now (a detail, a
+    /// before or a mode's view, the GPU's density and look): the workers'
+    /// next tasks wait for it a moment, so a correction's comes first (#84).
+    computing: Mutex<usize>,
+    computed: Condvar,
     /// Full-resolution regions render one at a time, on threads of their
     /// own: on the shared pool, a region's parallel work would hold up the
     /// details and densities a correction waits on.
@@ -211,7 +216,38 @@ impl Drop for Busy<'_> {
     }
 }
 
+/// A view's request being worked out now, while it lasts.
+struct Computing<'a>(&'a Shared);
+
+impl<'a> Computing<'a> {
+    fn new(s: &'a Shared) -> Self {
+        *s.computing.lock().unwrap() += 1;
+        Computing(s)
+    }
+}
+
+impl Drop for Computing<'_> {
+    fn drop(&mut self) {
+        let mut computing = self.0.computing.lock().unwrap();
+        *computing -= 1;
+        if *computing == 0 {
+            self.0.computed.notify_all();
+        }
+    }
+}
+
 impl Shared {
+    /// Let what a view is waiting to have worked out go first, for up to
+    /// `at_most`: a worker's next task waits.
+    fn yield_to_views(&self, at_most: Duration) {
+        let until = Instant::now() + at_most;
+        let mut computing = self.computing.lock().unwrap();
+        while *computing > 0 && !self.stop.load(Ordering::SeqCst) {
+            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
+            computing = self.computed.wait_timeout(computing, left).unwrap().0;
+        }
+    }
+
     /// Wait until no render a view is waiting on is in flight or queued.
     fn wait_quiet(&self) {
         let mut busy = self.busy.lock().unwrap();
@@ -242,6 +278,8 @@ impl Previews {
             decoded: Mutex::default(),
             busy: Mutex::new(0),
             quiet: Condvar::new(),
+            computing: Mutex::new(0),
+            computed: Condvar::new(),
             region_turn: Mutex::new(()),
             region_pool: rayon::ThreadPoolBuilder::new()
                 .num_threads(std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 2)))

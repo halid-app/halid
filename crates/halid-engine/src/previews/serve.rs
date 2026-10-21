@@ -11,7 +11,7 @@ use halid_core::{LinearFrame, OutputSpace, PrepareParams, RgbImage};
 
 use crate::analysis;
 use crate::frames::{conversion, flat, proxies, Job, RenderError};
-use super::{Busy, FrameKey, Previews, Shared, Size, View, JPEG_QUALITY};
+use super::{Busy, Computing, FrameKey, Previews, Shared, Size, View, JPEG_QUALITY};
 use super::queue::store;
 use super::render::{before_job, conversion_before, density, render, render_frame};
 
@@ -25,12 +25,19 @@ impl Previews {
         let _busy = Busy::new(s);
         if before.is_some() || view != View::Final {
             let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            // Asked for at a revision the frame has moved on from (crop
+            // mode closed by its commit, say): no longer on show (#84).
+            if job.frame.rev > rev {
+                return None;
+            }
+            let _computing = Computing::new(s);
             return render(s, &job, size, view, before).ok().map(|r| Arc::new(r.jpeg));
         }
         if size == Size::Detail {
             if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
                 return Some(d.jpeg.clone());
             }
+            let _computing = Computing::new(s);
             let job = s.jobs.lock().unwrap().get(key).cloned()?;
             let jpeg = Arc::new(render(s, &job, Size::Detail, View::Final, None).ok()?.jpeg);
             store(s, key, Size::Detail, job.frame.rev, jpeg.clone());
@@ -92,6 +99,7 @@ impl Previews {
     pub fn density(&self, key: &FrameKey) -> Option<Vec<u8>> {
         let s = &self.shared;
         let _busy = Busy::new(s);
+        let _computing = Computing::new(s);
         let job = s.jobs.lock().unwrap().get(key).cloned()?;
         let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).ok()?;
         let meta = &p.meta.frame;
@@ -127,6 +135,7 @@ impl Previews {
     pub fn look(&self, key: &FrameKey, before: Option<BeforeShows>) -> Option<Vec<u8>> {
         let s = &self.shared;
         let _busy = Busy::new(s);
+        let _computing = Computing::new(s);
         let job = before_job(&s.jobs.lock().unwrap().get(key).cloned()?, before);
         let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).ok()?;
         let meta = &p.meta.frame;

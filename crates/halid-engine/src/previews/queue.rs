@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 
 use halid_state::{Fact, FlatState};
 
@@ -14,8 +15,13 @@ use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
 
+/// How long a worker's next task waits for a view's request to be worked out.
+const YIELD: Duration = Duration::from_millis(250);
+
 pub(super) fn work(s: &Shared) {
     loop {
+        // A correction's detail, density or look first (#84).
+        s.yield_to_views(YIELD);
         let task = {
             let mut queue = s.queue.lock().unwrap();
             loop {
