@@ -11,12 +11,13 @@ import { dispatch, percentile, press, toLibrary } from './app';
 const timed = (steps: readonly string[], mode: 'gpu' | 'cpu') =>
   browser.executeAsync(
     (steps: string[], mode: string, done: (ms: number) => void) => {
-      // A frame newer than the one on show: closing a mode (crop) redraws the one before first.
+      // A frame newer than any on show: closing a mode (crop) redraws the one before first,
+      // and while the mode is open only its view's details are (view=frame), at the frame's revision.
       const table = document.querySelector('[data-component="LightTable"]')!;
       const revOf = (src: string) => Number(/[?&]rev=(\d+)/.exec(src)?.[1] ?? -1);
-      const details = () =>
-        [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=detail') && !im.src.includes('view='));
-      const before = Math.max(-1, ...details().map((im) => revOf(im.src)));
+      const all = () => [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=detail'));
+      const details = () => all().filter((im) => !im.src.includes('view='));
+      const before = Math.max(-1, ...all().map((im) => revOf(im.src)));
       const shown = () => details().some((im) => revOf(im.src) > before && im.complete && im.naturalWidth > 0);
       // Crop mode isn't the GPU's: the canvas is back on the page by the draw.
       const drawnRev = (window as unknown as { halidGpu: { drawnRev(): number } }).halidGpu.drawnRev();
@@ -241,12 +242,25 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
       await focusControl('perspective');
       p95.push(await run('perspective', () => ['Space']));
       await press('Escape');
-      // A crop: its left edge in, or back out, then committed.
+      // A crop: its left edge in, or back out, then committed. Crop mode must be open, and its box
+      // moved, before ↵ is timed: otherwise ↵ closes the mode with nothing to commit, or accepts the frame.
       p95.push(
         await run(
           'crop commit',
           () => ['Enter'],
-          async (i) => press('KeyC', i % 2 ? 'Alt+ArrowLeft' : 'Alt+Shift+ArrowLeft'),
+          async (i) => {
+            await browser.waitUntil(
+              async () => {
+                await press('KeyC');
+                return browser.$('[data-component="CropBox"]').isExisting();
+              },
+              { timeout: 10_000, interval: 200, timeoutMsg: 'crop mode never opened' },
+            );
+            const box = () => browser.$('[data-component="CropBox"]').getAttribute('style');
+            const was = await box();
+            await press(i % 2 ? 'Alt+ArrowLeft' : 'Alt+Shift+ArrowLeft');
+            await browser.waitUntil(async () => (await box()) !== was, { timeoutMsg: 'the crop box never moved' });
+          },
         ),
       );
       // A paste: frame 7 copied, stepped (not timed), then pasted back.

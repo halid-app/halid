@@ -116,12 +116,13 @@ export async function press(...combos: string[]) {
     const code = parts.pop()!;
     const shift = parts.includes('Shift');
     const ctrl = parts.includes('Ctrl');
+    const alt = parts.includes('Alt');
     const letter = /^Key([A-Z])$/.exec(code)?.[1];
     const key = letter ? (shift ? letter : letter.toLowerCase()) : (NAMED[code] ?? code);
     await browser.execute(
-      (key, code, shiftKey, ctrlKey) => {
+      (key, code, shiftKey, ctrlKey, altKey) => {
         const target = document.activeElement ?? document.body;
-        const init = { key, code, shiftKey, ctrlKey, bubbles: true, cancelable: true };
+        const init = { key, code, shiftKey, ctrlKey, altKey, bubbles: true, cancelable: true };
         const button = target instanceof HTMLButtonElement && !ctrlKey ? target : null;
         const down = new KeyboardEvent('keydown', init);
         target.dispatchEvent(down);
@@ -133,6 +134,7 @@ export async function press(...combos: string[]) {
       code,
       shift,
       ctrl,
+      alt,
     );
   }
 }
