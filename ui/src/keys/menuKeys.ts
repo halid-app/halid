@@ -11,6 +11,8 @@ export const MENU_KEYS: Readonly<Record<string, string>> = {
   copy: 'Ctrl+C',
   paste: 'Ctrl+V',
   selectAll: 'Ctrl+A',
+  minimize: 'Ctrl+M',
+  closeWindow: 'Ctrl+W',
 };
 
 /**
@@ -19,3 +21,12 @@ export const MENU_KEYS: Readonly<Record<string, string>> = {
  * app's own, which asks first while exporting).
  */
 export const MENU_COMMANDS: Readonly<Record<string, CommandId>> = { quit: 'app.quit' };
+
+/** What the menu items of the UI's own run (the Help menu, FR-HELP-03): the app sends their names. */
+export const MENU_RUNS: Readonly<Record<string, CommandId>> = {
+  help: 'help.open',
+  guide: 'guide.open',
+  shortcuts: 'shortcuts.toggle',
+  welcome: 'welcome.open',
+  report: 'help.report',
+};

@@ -232,6 +232,7 @@ export const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   'dialog.relinkNotice': 'Relinked',
   'dialog.relinkError': 'Not this scan',
   'dialog.paste': 'Paste settings',
+  'dialog.help': 'Help',
 };
 
 export const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? (s.startsWith('dialog.') ? 'a dialog' : s);
@@ -296,6 +297,8 @@ const MENU_ITEMS: Readonly<Record<string, string>> = {
   copy: 'Copy',
   paste: 'Paste',
   selectAll: 'Select All',
+  minimize: 'Minimize',
+  closeWindow: 'Close Window',
 };
 
 /** Why a key couldn't be taken, in words. */

@@ -65,6 +65,15 @@ export interface Platform {
    * minimum window that keeps the page at least `MIN_PAGE` (domain/display.ts).
    */
   setScale(factor: number): Promise<void>;
+  /**
+   * Open a page in the browser. The app may open only the issue tracker's
+   * new-issue page (app/capabilities): Report a problem's.
+   */
+  openUrl(url: string): Promise<void>;
+  /** The third-party notices the app is bundled with (FR-HELP-03); null in a build without them. */
+  thirdPartyNotices(): Promise<string | null>;
+  /** A menu item of the UI's chosen: its name in app/menu.json (macOS's Help menu). */
+  onMenu(listener: (item: string) => void): () => void;
   /** Show a file or folder in the system's file manager: an export's ("Show in Finder"). */
   reveal(path: string): Promise<void>;
   /** Quit the app. */

@@ -439,8 +439,13 @@ const RENAMED_DRIVE = '/Volumes/ARCHIVE-2026';
 const rollsAsked = () =>
   typeof location === 'undefined' ? undefined : Number(new URLSearchParams(location.search).get('rolls')) || undefined;
 
-export async function createMockBackend(): Promise<Backend> {
-  const disk = new MockDisk(seed(rollsAsked()));
+/** `?fresh` in the browser build: a first start (FR-HELP-01), no rolls; the folders to import stay. */
+const freshAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresh');
+
+export async function createMockBackend(options: { fresh?: boolean } = {}): Promise<Backend> {
+  const library = seed(rollsAsked());
+  const fresh = options.fresh ?? freshAsked();
+  const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
   inUse = disk;
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
@@ -481,6 +486,11 @@ export async function createMockBackend(): Promise<Backend> {
     chooseExportFolder: async () => '/Users/eva/Pictures/film',
     chooseKeyMapToSave: async () => KEYMAP_PATH,
     chooseKeyMap: async () => KEYMAP_PATH,
+    async openUrl(url) {
+      opened.push(url);
+    },
+    thirdPartyNotices: async () => NOTICES,
+    onMenu: () => () => {},
     // A browser's zoom is the user's: the tests set the page's size instead.
     async setScale(factor) {
       scales.push(factor);
@@ -504,6 +514,11 @@ export async function createMockBackend(): Promise<Backend> {
 
 /** What the mock showed in the file manager, when it quit, and what it logged: for the tests. */
 export const revealed: string[] = [];
+/** The pages the app opened in the browser, in order. */
+export const opened: string[] = [];
+/** The mock's notices: what a release build carries, shortened. */
+const NOTICES =
+  '# Third-party notices\n\n## serde 1.0 · MIT OR Apache-2.0\n\nCopyright (c) David Tolnay and the serde developers.\n';
 /** The UI scales the app asked for, in order. */
 export const scales: number[] = [];
 export const quits: number[] = [];

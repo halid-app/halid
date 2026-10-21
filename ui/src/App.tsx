@@ -6,7 +6,10 @@ import {
   DeleteVariantDialog,
   ExportDialog,
   ExportQueue,
+  FlatFieldGuide,
+  HelpSheet,
   KeymapDialog,
+  LicencesDialog,
   PreferencesSheet,
   SetupLibrary,
   RemoveDialog,
@@ -16,6 +19,7 @@ import {
   RelinkNoticeDialog,
   RemoveScanDialog,
   ShortcutSheet,
+  WelcomeDialog,
   SleeveOverlay,
 } from './components/organisms';
 import { listenForClipboard } from './keys/clipboard';
@@ -61,6 +65,10 @@ export function App() {
       <ShortcutSheet />
       <PreferencesSheet />
       <KeymapDialog />
+      <HelpSheet />
+      <FlatFieldGuide />
+      <WelcomeDialog />
+      <LicencesDialog />
       <SetupLibrary />
       <ConfirmSetupDialog />
       {hasRolls && (

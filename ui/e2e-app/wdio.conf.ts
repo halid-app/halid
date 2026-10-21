@@ -40,6 +40,14 @@ if (!process.env.HALID_DIR) {
   ]);
 }
 
+// A returning user: the first-run welcome (FR-HELP-01) would cover the pages the
+// tests drive. (Schema version 2: a later app migrates it.)
+const preferences = path.join(process.env.HALID_DIR, 'config', 'preferences.json');
+if (!fs.existsSync(preferences)) {
+  fs.mkdirSync(path.dirname(preferences), { recursive: true });
+  fs.writeFileSync(preferences, JSON.stringify({ schemaVersion: 2, preferences: { welcomeSeen: true } }));
+}
+
 const tauri: TauriCapabilities = {
   browserName: 'tauri',
   'tauri:options': { application: process.env.FC_E2E_APP, args: APP_ARGS },
@@ -55,6 +63,7 @@ export const config: WebdriverIO.Config = {
     './relink.e2e.ts',
     './export.e2e.ts',
     './display.e2e.ts',
+    './help.e2e.ts',
     './persistence.e2e.ts',
   ],
   maxInstances: 1,

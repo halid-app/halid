@@ -6,6 +6,8 @@ import { applyBatch, emptyData, useData } from './data';
 import { gpuFrame } from '../gpu/frame';
 import { resetUi, useApp } from './app';
 import { watchDisplay } from './display';
+import { runCommand } from '../commands';
+import { MENU_RUNS } from '../keys/menuKeys';
 import { saveProblemText } from '../domain/problems';
 import { baseName } from '../lib/paths';
 
@@ -53,6 +55,11 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
   // The theme and the UI's scale, from the preferences (NFR-ACC-01).
   const stopDisplay = watchDisplay(b.platform);
+  // macOS's Help menu (FR-HELP-03).
+  const stopMenu = b.platform.onMenu((item) => {
+    const command = MENU_RUNS[item];
+    if (command) runCommand(command);
+  });
   disconnect = () => {
     stopData();
     stopWarnings();
@@ -60,6 +67,7 @@ export async function startSession(make?: () => Promise<Backend>) {
     stopFocus();
     stopQuit();
     stopDisplay();
+    stopMenu();
   };
   await b.call({ type: 'snapshot' });
   // The catalog doesn't change while the app runs, so it isn't an event.
@@ -75,6 +83,8 @@ export async function startSession(make?: () => Promise<Backend>) {
       },
     });
   resetUi();
+  // A first start: the welcome, once (FR-HELP-01).
+  useApp.getState().welcomeIfFirst();
   // A lost GPU context goes back to the CPU (FR-VIEW-05).
   gpuFrame().onLost = () => void b.call({ type: 'reportGpu', report: { type: 'lost' } }).catch(() => {});
 }

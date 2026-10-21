@@ -27,17 +27,23 @@ export interface FailureHost {
   toast(msg: string): void;
 }
 
+/** The diagnostics, read from the app and the engine now: the open scan's camera is the engine's to say. */
+export async function gatherDiagnostics(): Promise<string> {
+  const b = backend();
+  const [info, reply] = await Promise.all([b.platform.appInfo(), b.call({ type: 'scanCamera' }).catch(() => null)]);
+  const camera = reply?.type === 'scanCamera' ? reply.camera : null;
+  return diagnosticsText(info, useData.getState().preview, camera);
+}
+
 export function failureActions(host: FailureHost): FailureActions {
   return {
     fail(failure) {
       host.set({ failure });
     },
     async copyDiagnostics() {
-      const b = backend();
-      const [info, reply] = await Promise.all([b.platform.appInfo(), b.call({ type: 'scanCamera' }).catch(() => null)]);
-      const camera = reply?.type === 'scanCamera' ? reply.camera : null;
+      const text = await gatherDiagnostics();
       try {
-        await navigator.clipboard.writeText(diagnosticsText(info, useData.getState().preview, camera));
+        await navigator.clipboard.writeText(text);
         host.toast('Diagnostics copied — paste them into your report');
       } catch {
         host.toast('Couldn’t copy the diagnostics');

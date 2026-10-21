@@ -3,6 +3,7 @@ import { appCommands } from './app';
 import { controlCommands } from './controls';
 import type { CommandContext, CommandSpec } from './define';
 import { frameCommands } from './frame';
+import { helpCommands } from './help';
 import { libraryCommands } from './library';
 import { paletteCommands } from './palette';
 import { pickerCommands } from './pickers';
@@ -27,6 +28,7 @@ const table = () => ({
   ...pickerCommands,
   ...paletteCommands,
   ...prefsCommands,
+  ...helpCommands,
   ...controlCommands,
   ...modeCommands,
 });
