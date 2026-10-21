@@ -28,7 +28,7 @@ const refers = (ref: CommandRef, b: Binding) =>
   typeof ref === 'string' ? ref === b.command : ref.command === b.command && sameArgs(ref.args, b.args);
 
 /** The advertised bindings of these commands, in key-map order. */
-function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {
+export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {
   const out = activeKeymap().filter(
     (b) =>
       b.hint &&

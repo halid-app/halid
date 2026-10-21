@@ -176,6 +176,8 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
 
   // ---- dialogs and the sleeve page ---------------------------------------------
   bind('dialog', 'Esc', 'dialog.close'),
+  bind('dialog.keys', '/', 'shortcuts.search'),
+  quiet(bind('dialog.keys', 'Ctrl+F', 'shortcuts.search')),
   bind('dialog.export', 'Enter', 'export.accepted'),
   bind('dialog.export', 'A', 'export.all'),
   bind('dialog.export', 'S', 'export.toggleSettings'),

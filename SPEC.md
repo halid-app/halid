@@ -525,7 +525,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
 | Copy / paste settings (the clipboard's keys: the native menu's Copy and Paste on macOS; text fields keep theirs) | `Ctrl+C` / `Ctrl+V` | Review, Edit |
 | Paste settings, choosing what (`1`–`3` toggle the groups) | `Ctrl+Shift+V` | Review, Edit |
-| Shortcut overlay | `?` | All |
+| Shortcut overlay; in it, search by action or key (FR-KEY-03) | `?`; `/` | All |
 | Command palette (FR-KEY-09) | `:` or `Ctrl+K` | All |
 | Help (FR-HELP-03) | `F1` | All |
 
