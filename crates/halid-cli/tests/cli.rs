@@ -154,46 +154,39 @@ fn bw_roll_ignores_color_steps_with_a_warning() {
     assert_eq!(t.icc.unwrap(), halid_io::icc::icc_bytes(OutputSpace::Srgb, halid_io::Channels::Grey).unwrap(), "with a grey profile (FR-EXP-02)");
 }
 
-/// FR-CONV-03: the eyedropper region sets a manual roll base. With auto
+/// FR-CONV-03: the eyedropper samples the film base from a region of a
+/// frame's rebate, given in full-resolution pixels, and makes it the roll's,
+/// by hand; a region on the picture is refused, as in the app. With auto
 /// levels the output barely depends on the base (a base error is a constant
-/// density offset that Lo/Hi absorb), so the result matches the auto base.
+/// density offset that Lo/Hi absorb), so it matches the auto base's.
 #[test]
 fn base_eyedropper_region() {
     let d = tempfile::tempdir().unwrap();
-    let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 600, 400)).unwrap();
-    let auto = d.path().join("auto");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&auto).arg("--save"));
+    let roll = synthroll::write_capture_roll(d.path(), halid_core::model::Format::Mm35, &halid_core::synth::CaptureSpec::mm35(1800, 1200), 2).unwrap();
+    let convert = |out: &str, extra: &[&str]| run(halid_cli().arg("convert").arg(&roll.roll_dir).args(extra).arg("--out").arg(d.path().join(out)).arg("--save"));
+    let (ok, log) = convert("auto", &[]);
     assert!(ok, "{log}");
-    // The auto base lands on the chart's clearest patch, N = 0.
-    let auto_base = saved_variant(&roll.roll_dir).base.rgb.unwrap();
-    // The big N = 1 patch: dense, far from the true base.
-    let picked = d.path().join("picked");
-    let (ok, log) = run(halid_cli()
-        .arg("convert")
-        .arg(&roll.roll_dir)
-        .arg("--flat")
-        .arg(&roll.flat)
-        .args(["--base-region", "f001:450,40,120,120", "--out"])
-        .arg(&picked)
-        .arg("--save"));
-    assert!(ok, "{log}");
-    assert!(log.contains("film base (Manual)"), "{log}");
+    assert_eq!(saved_variant(&roll.roll_dir).base.mode, halid_core::model::BaseMode::Auto);
+    // A strip of rebate above the picture's top edge, mid-frame: the holder
+    // shows 1.5 mm of it, about 64 px here.
+    let [tl, tr, br, _] = roll.frames[0].corners;
+    let (mid, top) = (((tl[0] + tr[0]) / 2.0) as usize, tl[1].min(tr[1]) as usize);
+    let (ok, log) = convert("picked", &["--base-region", &format!("f001:{},{},400,30", mid - 200, top - 45)]);
+    assert!(ok && log.contains("film base (Manual)"), "{log}");
     let saved = saved_variant(&roll.roll_dir);
     assert_eq!(saved.base.mode, halid_core::model::BaseMode::Manual);
-    // The region sits on the N = 1 patch, so relative to the N = 0 patch its
-    // transmittance is 10^−(hi − lo) per channel. A misplaced or mis-scaled
-    // region would sample another patch.
-    let picked_base = saved.base.rgb.unwrap();
-    let film = roll.synthetic_film;
+    let (picked, truth) = (saved.base.rgb.unwrap(), roll.frames[0].base);
     for c in 0..3 {
-        let expected = 10f32.powf(-(film.hi[c] - film.lo[c]));
-        let ratio = picked_base[c] / auto_base[c];
-        assert!((ratio / expected - 1.0).abs() < 0.01, "channel {c}: ratio {ratio}, expected {expected}");
+        assert!((picked[c] / truth[c] - 1.0).abs() < 0.01, "channel {c}: {picked:?} against the film's {truth:?}");
     }
-    let a = halid_io::read_tiff16(&auto.join("dsc_0002.tif")).unwrap();
-    let b = halid_io::read_tiff16(&picked.join("dsc_0002.tif")).unwrap();
+    let a = halid_io::read_tiff16(&d.path().join("auto/cap_0002.tif")).unwrap();
+    let b = halid_io::read_tiff16(&d.path().join("picked/cap_0002.tif")).unwrap();
     let de = halid_cli::golden::compare_u16(&a.rgb(), &b.rgb(), a.layout.width as usize, OutputSpace::Srgb, None);
     assert!(de.mean < 0.05 && de.max < 0.5, "{de:?}");
+    // On the picture, the base can't be sampled.
+    let centre = (((tl[0] + br[0]) / 2.0) as usize, ((tl[1] + br[1]) / 2.0) as usize);
+    let (ok, log) = convert("refused", &["--base-region", &format!("f001:{},{},40,40", centre.0, centre.1)]);
+    assert!(!ok && log.contains("lies on the picture, not the film's rebate"), "{log}");
 }
 
 /// Outlier-frame rejection end to end: an overexposed snow frame added to a

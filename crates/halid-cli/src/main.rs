@@ -123,11 +123,8 @@ enum Command {
         /// Output size.
         #[arg(long, value_enum, default_value = "full")]
         size: Size,
-        /// Manual film base as linear camera RGB `r,g,b` (after flat-field).
-        #[arg(long, value_name = "R,G,B")]
-        base: Option<String>,
-        /// Base eyedropper: sample the film base from a region of one frame,
-        /// `FRAME:x,y,w,h` in full-resolution pixels (e.g. the rebate).
+        /// Base eyedropper: the film base sampled from a region of one frame's
+        /// rebate, `FRAME:x,y,w,h` in full-resolution pixels (FR-CONV-03).
         #[arg(long, value_name = "FRAME:X,Y,W,H")]
         base_region: Option<convert::BaseRegion>,
         /// B&W source channel. Default: the variant's (luminance for a new
@@ -300,14 +297,29 @@ enum GoldenCommand {
     },
 }
 
-fn parse_base(s: &str) -> Result<[f32; 3]> {
-    let v: Vec<f32> = s.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--base: expected r,g,b")?;
-    anyhow::ensure!(v.len() == 3 && v.iter().all(|x| *x > 0.0), "--base: expected three positive numbers");
-    Ok([v[0], v[1], v[2]])
-}
-
 fn log(line: &str) {
     eprintln!("{line}");
+}
+
+/// The engine's log lines, on stderr with the CLI's own: what it migrated,
+/// which frames the roll's levels left out, what went wrong.
+struct Stderr;
+
+impl log::Log for Stderr {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Info && m.target().starts_with("halid")
+    }
+
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            match r.level() {
+                log::Level::Error | log::Level::Warn => eprintln!("warning: {}", r.args()),
+                _ => eprintln!("{}", r.args()),
+            }
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 fn run() -> Result<bool> {
@@ -326,7 +338,6 @@ fn run() -> Result<bool> {
             quality,
             compression,
             size,
-            base,
             base_region,
             bw_source,
             clip_low,
@@ -385,7 +396,6 @@ fn run() -> Result<bool> {
                 Size::Full => OutputSize::Full,
                 Size::Proxy => OutputSize::Proxy,
             };
-            opts.base = base.as_deref().map(parse_base).transpose()?;
             opts.base_region = base_region;
             opts.bw_source = bw_source.map(|c| match c {
                 BwChannel::Luminance => BwSource::Luminance,
@@ -529,6 +539,9 @@ fn run() -> Result<bool> {
 }
 
 fn main() -> ExitCode {
+    if log::set_logger(&Stderr).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
