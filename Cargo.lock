@@ -1863,6 +1863,8 @@ dependencies = [
  "halid-io",
  "halid-state",
  "log",
+ "objc2",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "tauri",
