@@ -165,6 +165,16 @@ impl LabCorrection {
         }
     }
 
+    /// These steps with a recipe's beneath them (FR-ADJ-06), each control
+    /// within its range; on B&W only the recipe's D and K (FR-LAB-13).
+    pub fn over(self, recipe: LabCorrection, film: FilmType) -> LabCorrection {
+        let mut out = self;
+        for control in LabControl::ALL {
+            out.step(control, recipe.get(control), film);
+        }
+        out
+    }
+
     /// Apply `delta` steps to a control (FR-LAB-03). On B&W rolls C, M, Y
     /// and S do nothing (FR-LAB-13). Returns whether anything changed.
     pub fn step(&mut self, control: LabControl, delta: i32, film: FilmType) -> bool {
