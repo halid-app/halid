@@ -152,7 +152,20 @@ impl Core {
             tx.view = true;
         }
         self.sync_roll_copy(scan, tx);
+        self.pick_one_there(scan, tx);
         self.refresh_summary(scan, tx);
+    }
+
+    /// A roll's pick names a variant its scan has (FR-VER-03). One naming a
+    /// variant the folder no longer holds (#189) moves to the scan's first,
+    /// as deleting the picked variant would have moved it.
+    fn pick_one_there(&mut self, scan: &ScanId, tx: &mut Tx) {
+        let Some(docs) = self.docs.get(scan) else { return };
+        let Some(roll) = self.rolls.iter_mut().find(|r| r.pick.as_ref().is_some_and(|p| &p.scan == scan)) else { return };
+        let Some(pick) = roll.pick.as_mut().filter(|p| docs.variant(&p.variant).is_none()) else { return };
+        pick.variant = docs.variants[0].meta.id.clone();
+        let id = roll.meta.id.clone();
+        tx.roll(&id);
     }
 
     /// Match a loaded scan's frames to the RAW files its folder holds now
