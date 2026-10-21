@@ -7,7 +7,7 @@
 //!
 //! The rules are split by area: the library, the variants, the open scan
 //! (`edit`), analysis and rendering, import, offline scans and "Locate…"
-//! (`relink`), the scan setups, the recipes and export. This module keeps the state, the
+//! (`relink`), the scan setups, the recipes, export and its presets. This module keeps the state, the
 //! lookups, the routing of each input, and what its changes become.
 
 mod analysis;
@@ -15,6 +15,7 @@ mod edit;
 mod export;
 mod import;
 mod library;
+mod presets;
 mod recipes;
 mod relink;
 mod setups;
@@ -25,7 +26,7 @@ use std::path::PathBuf;
 
 use halid_core::geometry::Corners;
 use halid_core::model::{
-    FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
+    ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
     ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -49,6 +50,8 @@ pub struct Init {
     /// The recipes, and the one last used with each stock (FR-ADJ-06).
     pub recipes: Vec<Recipe>,
     pub recipe_by_stock: BTreeMap<String, String>,
+    /// The export presets (FR-EXP-08).
+    pub export_presets: Vec<ExportPreset>,
     pub preferences: Preferences,
     /// The user's key map changes (FR-KEY-06).
     pub keymap: Vec<KeyOverride>,
@@ -189,6 +192,8 @@ struct Tx {
     setups: bool,
     /// The recipes changed.
     recipes: bool,
+    /// The export presets changed, or the settings in use.
+    presets: bool,
 }
 
 impl Tx {
@@ -227,6 +232,7 @@ pub struct Core {
     setups: Vec<ScanSetup>,
     recipes: Vec<Recipe>,
     recipe_by_stock: BTreeMap<String, String>,
+    export_presets: Vec<ExportPreset>,
     prefs: Preferences,
     keymap: Vec<KeyOverride>,
     query: LibraryQuery,
@@ -285,6 +291,7 @@ impl Core {
             setups: init.setups,
             recipes: init.recipes,
             recipe_by_stock: init.recipe_by_stock,
+            export_presets: init.export_presets,
             prefs: init.preferences,
             keymap: init.keymap,
             query: LibraryQuery::default(),
@@ -441,6 +448,11 @@ impl Core {
             Command::UpdateRecipe { recipe, patch } => self.update_recipe(&recipe, patch, tx),
             Command::DeleteRecipe { recipe } => self.delete_recipe(&recipe, tx),
             Command::SetVariantRecipe { scan, variant, recipe } => self.set_variant_recipe(&scan, &variant, recipe.as_deref(), tx),
+            Command::CreateExportPreset { name } => self.create_preset(&name, tx),
+            Command::RenameExportPreset { preset, name } => self.rename_preset(&preset, &name, tx),
+            Command::SaveExportPreset { preset } => self.save_preset(&preset, tx),
+            Command::DeleteExportPreset { preset } => self.delete_preset(&preset, tx),
+            Command::ChooseExportPreset { preset } => self.choose_preset(preset.as_deref(), tx),
             Command::GpuFixtures => {
                 let [c41, bw] = preview::fixtures();
                 Ok(Reply::GpuFixtures { c41, bw })
@@ -685,6 +697,9 @@ impl Core {
         if tx.recipes {
             tx.events.push(self.recipes_event());
         }
+        if tx.presets {
+            tx.events.push(self.presets_event());
+        }
         self.check_new_flats(tx);
     }
 
@@ -697,6 +712,7 @@ impl Core {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
+            DocRef::ExportPresets => Doc::ExportPresets { file: ExportPresetsFile { schema_version: CONFIG_SCHEMA_VERSION, presets: self.export_presets.clone() } },
             DocRef::Recipes => Doc::Recipes {
                 file: RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, recipes: self.recipes.clone(), by_stock: self.recipe_by_stock.clone() },
             },
@@ -714,7 +730,7 @@ impl Core {
     /// Whether there's a document to save, without making its content.
     fn has_document(&self, doc: &DocRef) -> bool {
         match doc {
-            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Recipes | DocRef::Preferences | DocRef::KeyMap => true,
+            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Recipes | DocRef::ExportPresets | DocRef::Preferences | DocRef::KeyMap => true,
             DocRef::Scan { scan } => self.folder(scan).is_some() && self.docs.contains_key(scan),
             DocRef::Variant { scan, variant } => {
                 self.folder(scan).is_some() && self.docs.get(scan).is_some_and(|d| d.variants.iter().any(|v| &v.meta.id == variant))

@@ -21,6 +21,7 @@ mod export;
 mod import;
 mod ipc;
 mod library;
+mod presets;
 mod recipes;
 mod relink;
 mod setups;
