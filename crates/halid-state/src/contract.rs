@@ -15,8 +15,9 @@ use std::path::PathBuf;
 
 use halid_core::levels::Levels;
 use halid_core::model::{
-    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
-    Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
+    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences,
+    PreferencesFile, Process, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
+    VariantLook, VariantMeta,
 };
 pub use halid_core::detect::Surface;
 pub use halid_core::model::{RawFile, RawIdentity};
@@ -98,6 +99,11 @@ pub enum ShellCommand {
     /// the reply is the core's to that. Without `apply`, nothing changes:
     /// the reply says what the region lies on.
     SampleBase { frame: FrameId, region: Crop, apply: bool },
+    /// Write the user's key map changes to a file the user chose (FR-KEY-06).
+    ExportKeyMap { path: PathBuf },
+    /// Read a key map from a file the user chose; nothing changes. The reply
+    /// is [`Reply::KeyMap`]: the UI takes what it can (`SetKeyMap`).
+    ReadKeyMap { path: PathBuf },
     /// The open scan's camera, as its first frame's metadata names it: for
     /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
     ScanCamera,
@@ -137,6 +143,9 @@ pub enum Command {
     /// One preference changed with its control (the Preferences sheet): set,
     /// nudged or reset, as its declaration allows.
     SetPreference { control: Control, op: Op },
+    /// The user's key map changes, all of them (FR-KEY-06): kept and saved
+    /// as they are; what they mean is the UI's.
+    SetKeyMap { overrides: Vec<KeyOverride> },
     /// The scan-setup library (FR-LENS-02): a new setup, its fields, its
     /// flat-field (checked first), and deleting it. Scans keep their own
     /// copies, so none of these changes a scan.
@@ -877,6 +886,8 @@ pub enum Reply {
     ExportPlan { plan: Box<ExportPlan> },
     /// An export is queued.
     ExportStarted { job: JobId },
+    /// A key map read from a file (`ReadKeyMap`).
+    KeyMap { overrides: Vec<KeyOverride> },
 }
 
 /// A folder about to be imported, as the shell found it (FR-IMP-02).
@@ -933,6 +944,9 @@ pub enum CommandError {
     /// A file couldn't be read as a RAW (a flat-field to check, say).
     #[error("{file}: {problem:?}")]
     Unreadable { file: String, problem: FileProblem },
+    /// A file the user chose couldn't be written: a key map exported.
+    #[error("{file:?} couldn't be written: {problem:?}")]
+    NotWritten { file: PathBuf, problem: FileProblem },
     /// A sampler's region holds no pixels to sample: it's all holder or
     /// outside the frame.
     #[error("the region has no pixels to sample")]
@@ -1085,6 +1099,8 @@ pub enum Event {
     /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,
     /// -02): when a frame is copied, and when a paste chooses other groups.
     Clipboard { copied: Box<Copied> },
+    /// The user's key map changes (FR-KEY-06): at start-up, and whenever they change.
+    KeyMap { overrides: Vec<KeyOverride> },
     /// Every export job: running, waiting, then finished (FR-EXP-05).
     Exports { jobs: Vec<JobView> },
     /// A frame of an export job ended: where its file went, or why it
@@ -1223,6 +1239,7 @@ pub enum DocRef {
     CustomStocks,
     Setups,
     Preferences,
+    KeyMap,
     Scan { scan: ScanId },
     Variant { scan: ScanId, variant: VariantId },
 }
@@ -1240,6 +1257,8 @@ pub enum Doc {
     Setups { file: SetupsFile },
     /// The config directory's `preferences.json` (FR-DATA-06).
     Preferences { file: PreferencesFile },
+    /// The config directory's `keymap.json` (FR-KEY-06).
+    KeyMap { file: KeyMapFile },
     /// `<folder>/.halid/scan.json`.
     Scan { folder: PathBuf, file: Box<ScanFile> },
     /// `<folder>/.halid/variants/<id>.json`.
@@ -1253,6 +1272,7 @@ impl Doc {
             Doc::CustomStocks { .. } => DocRef::CustomStocks,
             Doc::Setups { .. } => DocRef::Setups,
             Doc::Preferences { .. } => DocRef::Preferences,
+            Doc::KeyMap { .. } => DocRef::KeyMap,
             Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },
             Doc::Variant { scan, variant, .. } => DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() },
         }

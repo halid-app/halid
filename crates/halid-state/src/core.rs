@@ -24,8 +24,8 @@ use std::path::PathBuf;
 
 use halid_core::geometry::Corners;
 use halid_core::model::{
-    FrameEdit, FrameId, IdSource, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, Stock,
-    StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
+    FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
+    ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
 
@@ -46,6 +46,8 @@ pub struct Init {
     pub custom_stocks: Vec<Stock>,
     pub setups: Vec<ScanSetup>,
     pub preferences: Preferences,
+    /// The user's key map changes (FR-KEY-06).
+    pub keymap: Vec<KeyOverride>,
 }
 
 /// A loaded scan folder: `scan.json` and its variants, in display order,
@@ -218,6 +220,7 @@ pub struct Core {
     custom_stocks: Vec<Stock>,
     setups: Vec<ScanSetup>,
     prefs: Preferences,
+    keymap: Vec<KeyOverride>,
     query: LibraryQuery,
     last_view: Option<LibraryView>,
     open: Option<(ScanId, VariantId)>,
@@ -273,6 +276,7 @@ impl Core {
             custom_stocks: init.custom_stocks,
             setups: init.setups,
             prefs: init.preferences,
+            keymap: init.keymap,
             query: LibraryQuery::default(),
             last_view: None,
             open: None,
@@ -474,6 +478,10 @@ impl Core {
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }
+            Command::SetKeyMap { overrides } => {
+                self.set_keymap(overrides, tx);
+                Ok(Reply::Done)
+            }
             Command::SetPreference { control, op } => {
                 let preferences = controls::apply_preferences(control, &op, &self.prefs)?;
                 self.set_preferences(preferences, tx);
@@ -670,6 +678,7 @@ impl Core {
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
             DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: self.prefs.clone() } },
+            DocRef::KeyMap => Doc::KeyMap { file: KeyMapFile { schema_version: KEYMAP_SCHEMA_VERSION, overrides: self.keymap.clone() } },
             DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: Box::new(self.docs.get(scan)?.file.clone()) },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,
@@ -682,7 +691,7 @@ impl Core {
     /// Whether there's a document to save, without making its content.
     fn has_document(&self, doc: &DocRef) -> bool {
         match doc {
-            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Preferences => true,
+            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Preferences | DocRef::KeyMap => true,
             DocRef::Scan { scan } => self.folder(scan).is_some() && self.docs.contains_key(scan),
             DocRef::Variant { scan, variant } => {
                 self.folder(scan).is_some() && self.docs.get(scan).is_some_and(|d| d.variants.iter().any(|v| &v.meta.id == variant))

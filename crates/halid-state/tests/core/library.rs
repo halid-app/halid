@@ -1,5 +1,5 @@
 //! The library: roll metadata, custom stocks, the library query, the
-//! preferences, and removing rolls and scans.
+//! preferences and the key map, and removing rolls and scans.
 
 use super::*;
 
@@ -177,6 +177,29 @@ fn preferences_are_saved_and_sent_with_the_snapshot() {
     assert!(snap.batch.events.iter().any(|e| matches!(e, Event::Preferences { preferences, .. } if preferences.keys == KeyPreset::Numpad)));
     // The same again: nothing to save.
     assert!(set_prefs(&mut core, |p| p.keys = KeyPreset::Numpad).effects.is_empty());
+}
+
+#[test]
+fn the_key_map_is_kept_as_sent_saved_and_sent_with_the_snapshot() {
+    let mut core = opened(1);
+    let overrides = vec![halid_core::model::KeyOverride {
+        preset: KeyPreset::Letters,
+        scope: "edit".into(),
+        command: "edit.crop".into(),
+        args: None,
+        keys: vec!["Shift+C".into()],
+    }];
+    let out = ok(command(&mut core, Command::SetKeyMap { overrides: overrides.clone() }));
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::KeyMap { overrides: o } if *o == overrides)));
+    let saved = written(&core, &out).into_iter().find_map(|d| if let Doc::KeyMap { file } = d { Some(file.overrides) } else { None });
+    assert_eq!(saved, Some(overrides.clone()), "the core keeps what it's sent: the UI's key map reads it");
+    let snap = command(&mut core, Command::Snapshot);
+    assert!(snap.batch.events.iter().any(|e| matches!(e, Event::KeyMap { overrides: o } if *o == overrides)));
+    // The same again: nothing to save or say.
+    let again = ok(command(&mut core, Command::SetKeyMap { overrides }));
+    assert!(again.effects.is_empty() && again.batch.events.is_empty());
+    // And back to the preset's.
+    assert!(writes(&ok(command(&mut core, Command::SetKeyMap { overrides: vec![] }))).contains(&DocRef::KeyMap));
 }
 
 #[test]
