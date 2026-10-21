@@ -4,7 +4,7 @@
 //! the library's wins over; the library keeps a summary of each scan, which
 //! the library and the roll page show.
 
-use halid_core::model::{KeyOverride, Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary, Stock, VariantId};
+use halid_core::model::{KeyOverride, Pick, Preferences, Process, SkipBy, RollId, RollMeta, ScanId, ScanSummary, Stock, VariantId};
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
@@ -87,6 +87,7 @@ impl Core {
         let renders = preferences.lab != self.prefs.lab;
         let reads = preferences.steps != self.prefs.steps;
         let previews = preferences.preview != self.prefs.preview;
+        let blanks = preferences.skip_blanks != self.prefs.skip_blanks;
         tx.dirty.insert(DocRef::Preferences);
         tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::preference_values(&preferences) });
         self.prefs = preferences;
@@ -106,6 +107,30 @@ impl Core {
                     self.render_all(&scan, &variant, tx);
                 }
                 self.refresh_summary(&scan, tx);
+            }
+        }
+        if blanks {
+            self.skip_blanks_changed(tx);
+        }
+    }
+
+    /// Blank frames start skipped, or no longer (FR-LAB-19): turned off,
+    /// the frames the app skipped open again. Every loaded variant is
+    /// analysed again, its base and levels with or without them.
+    fn skip_blanks_changed(&mut self, tx: &mut Tx) {
+        let loaded: Vec<(ScanId, Vec<VariantId>)> = self.docs.iter().map(|(s, d)| (s.clone(), d.variants.iter().map(|v| v.meta.id.clone()).collect())).collect();
+        for (scan, variants) in loaded {
+            for variant in variants {
+                if !self.prefs.skip_blanks {
+                    let found: Vec<FoundBlank> = self
+                        .docs
+                        .get(&scan)
+                        .and_then(|d| d.variant(&variant))
+                        .map(|v| v.frames.iter().filter(|(_, e)| matches!(e.skip_by, SkipBy::App(_))).map(|(id, _)| FoundBlank { frame: id.clone(), blank: None }).collect())
+                        .unwrap_or_default();
+                    self.found_blanks(&scan, &variant, found, tx);
+                }
+                tx.analyse(&scan, &variant);
             }
         }
     }

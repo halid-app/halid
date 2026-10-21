@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use halid_core::geometry::{CornerOrigin, Corners};
-use halid_core::model::{BaseMode, FrameId, FrameState, ScanId, VariantId};
+use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
 
 use super::{not_found, Core, Result, SampleJob, Tx};
@@ -79,7 +79,13 @@ impl Core {
         let v = docs.variant(variant)?;
         let frames = docs
             .edits(v)
-            .map(|(f, edit)| AnalyseFrame { frame: f.id.clone(), file: f.file.clone(), geometry: edit.geometry.clone(), skipped: edit.is_skipped() })
+            .map(|(f, edit)| AnalyseFrame {
+                frame: f.id.clone(),
+                file: f.file.clone(),
+                geometry: edit.geometry.clone(),
+                skipped: edit.is_skipped(),
+                find_blank: self.prefs.skip_blanks && finds_blank(edit),
+            })
             .collect();
         Some(Effect::Analyse { scan: scan.clone(), variant: variant.clone(), source: self.source(scan)?, look: v.look(), frames })
     }
@@ -104,8 +110,10 @@ impl Core {
 
     /// A variant's film base and roll levels, worked out from its frames
     /// (FR-CONV-02, FR-LVL-06): when they changed, every frame renders again.
-    pub(super) fn analysed(&mut self, scan: &ScanId, variant: &VariantId, base: Option<[f32; 3]>, roll: Option<Levels>, tx: &mut Tx) -> Reply {
+    /// The blank frames it found start skipped (FR-LAB-19).
+    pub(super) fn analysed(&mut self, scan: &ScanId, variant: &VariantId, base: Option<[f32; 3]>, roll: Option<Levels>, blanks: Vec<FoundBlank>, tx: &mut Tx) -> Reply {
         let cleared = self.docs.get_mut(scan).and_then(|d| d.session(variant)).is_some_and(|s| s.analysis.take().is_some());
+        self.found_blanks(scan, variant, blanks, tx);
         let Some(v) = self.variant_mut(scan, variant) else { return Reply::Nothing };
         let mut changed = false;
         if v.base.mode == BaseMode::Auto && base.is_some() && v.base.rgb != base {
@@ -129,6 +137,37 @@ impl Core {
         self.render_all(scan, variant, tx);
         self.refresh_summary(scan, tx);
         Reply::Done
+    }
+
+    /// What an analysis found of the frames it was to decide the skip of
+    /// (FR-LAB-19): a blank one starts skipped, the app's to say why; one
+    /// the app skipped that isn't blank any more opens again. A frame whose
+    /// skip someone else has decided since is left be. Like the roll levels,
+    /// it is not a change to undo.
+    pub(super) fn found_blanks(&mut self, scan: &ScanId, variant: &VariantId, blanks: Vec<FoundBlank>, tx: &mut Tx) {
+        let Some(v) = self.variant_mut(scan, variant) else { return };
+        let mut changed = Vec::new();
+        for found in blanks {
+            let Some(edit) = v.frame_mut(&found.frame).filter(|e| finds_blank(e)) else { continue };
+            let next = match found.blank {
+                Some(blank) => FrameEdit { state: FrameState::Skipped, skip_by: SkipBy::App(blank), ..edit.clone() },
+                None if matches!(edit.skip_by, SkipBy::App(_)) => FrameEdit { skip_by: SkipBy::Nobody, ..edit.clone() }.reopen(),
+                None => continue,
+            };
+            if next != *edit {
+                *edit = next;
+                changed.push(found.frame);
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+            let views = changed.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
+            tx.events.push(Event::FramesChanged { frames: views });
+        }
+        self.refresh_summary(scan, tx);
     }
 
     /// A variant's analysis that found no base and levels: it says why
@@ -200,5 +239,16 @@ impl Core {
             }
             self.import_progress(&scan, tx);
         }
+    }
+}
+
+/// Whether the analysis decides a frame's skip (FR-LAB-19): nobody else
+/// has, and it is as the analysis left it, at auto or skipped by it. A
+/// corrected or accepted frame is the operator's.
+pub(super) fn finds_blank(edit: &FrameEdit) -> bool {
+    match edit.skip_by {
+        SkipBy::App(_) => edit.state == FrameState::Skipped,
+        SkipBy::Nobody => edit.state == FrameState::Auto,
+        SkipBy::Operator => false,
     }
 }

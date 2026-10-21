@@ -19,6 +19,7 @@ use halid_core::model::{
     PreferencesFile, Process, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
     VariantLook, VariantMeta,
 };
+pub use halid_core::blank::Blank;
 pub use halid_core::detect::Surface;
 pub use halid_core::model::{RawFile, RawIdentity};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
@@ -406,8 +407,10 @@ pub enum Fact {
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
     /// A variant's analysis: the film base sampled from its frames (when
-    /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01).
-    Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels> },
+    /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01),
+    /// and what it found of the frames it was to decide the skip of: blank
+    /// or not (FR-LAB-19). The base and levels leave the blank ones out.
+    Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels>, blanks: Vec<FoundBlank> },
     /// An analysis read a frame's RAW file: its proxies were made or found
     /// in the cache, or the file couldn't be read (`problem`). What an
     /// import's progress counts (FR-IMP-04).
@@ -1345,6 +1348,19 @@ pub struct AnalyseFrame {
     pub geometry: Geometry,
     /// Skipped frames are left out of the base and the roll levels (FR-LAB-08).
     pub skipped: bool,
+    /// The analysis decides whether it's skipped: blank, it is (FR-LAB-19).
+    /// A frame nobody else has decided the skip of, with the preference on.
+    pub find_blank: bool,
+}
+
+/// What an analysis found of a frame it was to decide the skip of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundBlank {
+    pub frame: FrameId,
+    /// `None`: not blank.
+    pub blank: Option<Blank>,
 }
 
 /// A frame to render, at its revision, with its settings.

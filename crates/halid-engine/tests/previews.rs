@@ -109,7 +109,7 @@ fn analyse(lab: &Lab, skipped: &[bool]) -> (Option<[f32; 3]>, Option<Levels>) {
     let frames = skipped
         .iter()
         .enumerate()
-        .map(|(i, &skipped)| AnalyseFrame { frame: FrameId::for_index(i as u32 + 1), file: format!("DSC_{:04}.dng", i + 1), geometry: Geometry::default(), skipped })
+        .map(|(i, &skipped)| AnalyseFrame { frame: FrameId::for_index(i as u32 + 1), file: format!("DSC_{:04}.dng", i + 1), geometry: Geometry::default(), skipped, find_blank: false })
         .collect();
     lab.previews.analyse("s-1".into(), "default".into(), source(lab), look(None, None), frames);
     let facts = collect(lab, |f| matches!(f, Fact::Analysed { .. }));
@@ -197,7 +197,7 @@ fn the_frame_and_capture_views_render_on_request() {
 fn each_frame_is_found_once_and_reported_to_every_analysis() {
     let lab = lab(2);
     let frames: Vec<AnalyseFrame> =
-        (1..=2).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false }).collect();
+        (1..=2).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false, find_blank: false }).collect();
     let detections = |lab: &Lab| {
         lab.previews.analyse("s-1".into(), "default".into(), source(lab), look(None, None), frames.clone());
         collect(lab, |f| matches!(f, Fact::Analysed { .. })).into_iter().filter(|f| matches!(f, Fact::FrameDetected { .. })).count()
@@ -228,7 +228,7 @@ fn a_frame_the_second_look_finds_again_is_reported_once_as_found_then() {
         write_dng(&lab.folder.join(format!("DSC_{:04}.dng", i + 1)), &spec.render(&film).image);
     }
     let frames: Vec<AnalyseFrame> =
-        (1..=5).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false }).collect();
+        (1..=5).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false, find_blank: false }).collect();
     let source = Source { optics: halid_core::geometry::ScanOptics { aspect: Some(1.5), ..Default::default() }, ..source(&lab) };
     let found = || {
         lab.previews.analyse("s-1".into(), "default".into(), source.clone(), look(None, None), frames.clone());
@@ -245,6 +245,48 @@ fn a_frame_the_second_look_finds_again_is_reported_once_as_found_then() {
     let [long, short] = halid_core::detect::Detection { corners: Some(first[0]), base: None }.size().unwrap();
     assert!((long / short - 1.5).abs() < 0.02, "at the roll's frame size: {first:?}");
     assert_eq!(found(), first, "and the same, once, by the next analysis");
+}
+
+#[test]
+fn blank_frames_and_fogged_leader_start_skipped_and_leave_the_base_and_levels_as_if_skipped_by_hand() {
+    // FR-LAB-19's acceptance: four pictures, a blank frame, fogged leader
+    // and a night frame mostly sky, on a film whose deepest shadow is its base.
+    use halid_core::blank::Blank;
+    use halid_core::synth::CaptureSpec;
+    let lab = lab(0);
+    let film = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
+    let spec = CaptureSpec::mm35(1800, 1200);
+    let roll = [
+        CaptureSpec { seed: 1, ..spec.clone() },
+        CaptureSpec { seed: 2, ..spec.clone() },
+        CaptureSpec { blank: 1.0, seed: 3, ..spec.clone() },
+        CaptureSpec { seed: 4, ..spec.clone() },
+        CaptureSpec { blank: 1.0, fog: 1.5, seed: 5, ..spec.clone() },
+        CaptureSpec { blank: 0.7, n_centre: 0.6, n_spread: 0.4, seed: 6, ..spec.clone() },
+        CaptureSpec { seed: 7, ..spec.clone() },
+    ];
+    for (i, spec) in roll.iter().enumerate() {
+        write_dng(&lab.folder.join(format!("DSC_{:04}.dng", i + 1)), &spec.render(&film).image);
+    }
+    let source = Source { optics: halid_core::geometry::ScanOptics { aspect: Some(1.5), ..Default::default() }, ..source(&lab) };
+    let analyse = |frame: &dyn Fn(u32) -> AnalyseFrame| {
+        let frames = (1..=7).map(frame).collect();
+        lab.previews.analyse("s-1".into(), "default".into(), source.clone(), look(None, None), frames);
+        let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
+        let Some(Fact::Analysed { base, roll, blanks, .. }) = facts.into_iter().find(|f| matches!(f, Fact::Analysed { .. })) else { panic!("analysed") };
+        (base, roll, blanks)
+    };
+    let frame = |i: u32, skipped: bool, find_blank: bool| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped, find_blank };
+    let (base, levels, blanks) = analyse(&|i| frame(i, false, true));
+    let found: Vec<(FrameId, Option<Blank>)> = blanks.into_iter().map(|b| (b.frame, b.blank)).collect();
+    assert_eq!(
+        found,
+        [None, None, Some(Blank::Unexposed), None, Some(Blank::Leader), None, None].into_iter().zip(1..).map(|(b, i)| (FrameId::for_index(i), b)).collect::<Vec<_>>(),
+        "the blank and the leader, not the night frame"
+    );
+    let (by_hand, by_hand_levels, none) = analyse(&|i| frame(i, i == 3 || i == 5, false));
+    assert!(none.is_empty(), "nothing to decide");
+    assert_eq!((base, levels), (by_hand, by_hand_levels), "as if skipped by hand");
 }
 
 /// The renders' facts until frame `index` has rendered at `rev`.
@@ -327,7 +369,7 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     // doesn't take the cast band's straight edges for the frame's.
     let mut edit = FrameEdit::default();
     edit.geometry.corners = Some(Geometry::placed_rect(0.0, 0.0, w as f32, h as f32));
-    let frames = vec![AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: edit.geometry.clone(), skipped: false }];
+    let frames = vec![AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: edit.geometry.clone(), skipped: false, find_blank: false }];
     let region = |y: f32| halid_core::geometry::Crop { x: 0.4, y, w: 0.2, h: 0.1 };
     // Before the analysis has found the roll's base and levels, it's
     // refused as that: the file itself is fine.

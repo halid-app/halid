@@ -28,7 +28,12 @@ export type AnalyseFrame = { frame: FrameId, file: string, geometry: Geometry,
 /**
  * Skipped frames are left out of the base and the roll levels (FR-LAB-08).
  */
-skipped: boolean, };
+skipped: boolean, 
+/**
+ * The analysis decides whether it's skipped: blank, it is (FR-LAB-19).
+ * A frame nobody else has decided the skip of, with the preference on.
+ */
+findBlank: boolean, };
 
 /**
  * Why a variant's analysis found no film base and levels (FR-CONV-02).
@@ -66,6 +71,11 @@ export type Batch = { seq: number, events: Array<Event>, };
 export type BeforeShows = "auto" | "uncorrected";
 
 /**
+ * What the analysis found a frame to be.
+ */
+export type Blank = "unexposed" | "leader";
+
+/**
  * B&W source channel (FR-CONV-05).
  */
 export type BwSource = "luminance" | "r" | "g" | "b";
@@ -98,7 +108,7 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
 
 /**
  * A control's values.
@@ -333,7 +343,7 @@ export type ExportSize = "full" | "longEdge";
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
 
 export type FailedFrame = { number: number, name: string, reason: ExportFailure, };
 
@@ -469,6 +479,15 @@ export type FormatInfo = { format: Format, framesPerStrip: number, filmSize: Fil
 aspect: number | null, sprockets: boolean, };
 
 /**
+ * What an analysis found of a frame it was to decide the skip of.
+ */
+export type FoundBlank = { frame: FrameId, 
+/**
+ * `None`: not blank.
+ */
+blank: Blank | null, };
+
+/**
  * A folder as the shell found it for a relink: its RAW files in frame
  * order, and the state it carries, if any.
  */
@@ -492,7 +511,7 @@ levels: Levels | null,
 /**
  * Black and white points set by hand, on top of the levels (FR-ADJ-03).
  */
-fineTune: FineTune, geometry: Geometry, };
+fineTune: FineTune, geometry: Geometry, skipBy: SkipBy, };
 
 /**
  * A frame, unique within its scan: `f` and its 1-based file-order
@@ -923,7 +942,12 @@ export: ExportSettings,
 /**
  * The first-run welcome has shown (FR-HELP-01): Help reopens it.
  */
-welcomeSeen: boolean, };
+welcomeSeen: boolean, 
+/**
+ * The analysis starts blank frames and fogged leader as skipped
+ * (FR-LAB-19): on unless turned off.
+ */
+skipBlanks: boolean, };
 
 /**
  * `preferences.json`.
@@ -1301,6 +1325,11 @@ export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "
  * range. Both are optional.
  */
 export type ShotDates = { start?: IsoDate, end?: IsoDate, };
+
+/**
+ * Who decided whether a frame is skipped (FR-LAB-19).
+ */
+export type SkipBy = "nobody" | { "app": Blank } | "operator";
 
 /**
  * Every sort breaks ties by shot date, newest first, then by the order

@@ -75,6 +75,8 @@ pub enum Control {
     /// The theme and the UI's scale (NFR-ACC-01).
     Theme,
     UiScale,
+    /// Blank frames start skipped (FR-LAB-19).
+    SkipBlanks,
     /// The export settings (§6.9): the file format (FR-EXP-01), a TIFF's
     /// compression and a JPEG's quality.
     ExportFormat,
@@ -95,7 +97,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 40] = [
+    pub const ALL: [Control; 41] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -126,6 +128,7 @@ impl Control {
         Control::BeforeShows,
         Control::Theme,
         Control::UiScale,
+        Control::SkipBlanks,
         Control::ExportFormat,
         Control::ExportCompression,
         Control::ExportQuality,
@@ -536,6 +539,11 @@ fn declaration(control: Control) -> Declaration {
                 |p| ControlValue::Text(p.ui_scale.0.to_string()),
                 |p, v, _| store(&mut p.ui_scale.0, choice(v)?.parse().map_err(|_| Refused::Value)?),
             ),
+        ),
+        C::SkipBlanks => (
+            None,
+            Kind::Toggle { default: true },
+            Access::Preferences(|p| ControlValue::Toggle(p.skip_blanks), |p, v, _| store(&mut p.skip_blanks, toggle(v)?)),
         ),
         C::ExportFormat => (
             None,

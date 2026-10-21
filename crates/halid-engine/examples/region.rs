@@ -100,7 +100,7 @@ fn main() {
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let none = VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: BaseMode::Auto, rgb: None, frame: None }, levels: LevelsSettings::default() };
-    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: file.clone(), geometry: Geometry::default(), skipped: false };
+    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: file.clone(), geometry: Geometry::default(), skipped: false, find_blank: false };
     let t = Instant::now();
     previews.analyse("s-1".into(), "default".into(), source.clone(), none, vec![frame]);
     let (base, roll) = loop {
