@@ -195,6 +195,22 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         groups: Option<Vec<PasteGroup>>,
     },
+    /// A frame's settings onto other frames (FR-ROLL-03's Sync selection):
+    /// as a paste takes them, the groups given or the last ones, but from
+    /// that frame, the clipboard left as it is. One change, undone on all.
+    Sync {
+        from: FrameId,
+        frames: Vec<FrameId>,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups: Option<Vec<PasteGroup>>,
+    },
+    /// A frame's crop and rotation, its straighten, quarter turns and flip,
+    /// onto other frames (FR-GEO-08): the selection, or every frame. The
+    /// crop goes as it's kept, a share of the straightened frame, so it
+    /// lands on each frame's own picture; each keeps its own corners. One
+    /// change, undone on all.
+    ApplyGeometry { from: FrameId, frames: Vec<FrameId> },
     /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view,
     /// at the format's aspect inside the picture, holding what the hand did:
     /// a moved box keeps its size, a dragged edge or corner the opposite one.
