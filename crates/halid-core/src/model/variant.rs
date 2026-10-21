@@ -10,6 +10,7 @@ use super::ids::{FrameId, VariantId};
 use super::scan::{FrameRemap, Scan};
 use super::settings::ConversionSettings;
 use super::{FilmType, FrameState};
+use crate::blank::Blank;
 use crate::density::BwSource;
 use crate::geometry::{Geometry, ScanOptics};
 use crate::lab::{LabConfig, LabCorrection};
@@ -106,6 +107,20 @@ impl Default for StripState {
     }
 }
 
+/// Who decided whether a frame is skipped (FR-LAB-19).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SkipBy {
+    /// Nobody yet: the analysis may skip it, if it finds it blank.
+    #[default]
+    Nobody,
+    /// The analysis, which found it blank.
+    App(Blank),
+    /// The operator: the analysis never changes its skip again.
+    Operator,
+}
+
 /// One frame's settings in a variant (§9.6 `frames`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -120,6 +135,7 @@ pub struct FrameEdit {
     /// Black and white points set by hand, on top of the levels (FR-ADJ-03).
     pub fine_tune: FineTune,
     pub geometry: Geometry,
+    pub skip_by: SkipBy,
 }
 
 /// The black and white points set by hand (FR-ADJ-03, Edit's Levels tab):

@@ -196,6 +196,9 @@ pub struct CaptureSpec {
     /// How much of each frame, from its start along the strip, has nothing
     /// on it (N = 0): a night sky.
     pub blank: f32,
+    /// Density over the whole film, the frame, its rebate and the gaps:
+    /// a roll's fogged leader, light-struck before it was wound in.
+    pub fog: f32,
     /// Grain: noise in density, σ.
     pub grain: f32,
     /// The light's level: 1 is the white point, and brighter clips.
@@ -236,6 +239,7 @@ impl CaptureSpec {
             n_centre: 0.5,
             n_spread: 0.45,
             blank: 0.0,
+            fog: 0.0,
             grain: 0.004,
             light: 1.1,
             seed: 1,
@@ -320,7 +324,7 @@ impl CaptureSpec {
                 [0.0; 3]
             }
         };
-        (std::array::from_fn(|c| light[c] * film.base[c] * 10f32.powf(-density[c])), true)
+        (std::array::from_fn(|c| light[c] * film.base[c] * 10f32.powf(-density[c] - self.fog)), true)
     }
 
     /// Render the capture, two by two samples a pixel.

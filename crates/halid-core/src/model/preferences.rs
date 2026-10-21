@@ -66,7 +66,7 @@ impl Default for UiScale {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
@@ -84,6 +84,26 @@ pub struct Preferences {
     pub export: ExportSettings,
     /// The first-run welcome has shown (FR-HELP-01): Help reopens it.
     pub welcome_seen: bool,
+    /// The analysis starts blank frames and fogged leader as skipped
+    /// (FR-LAB-19): on unless turned off.
+    pub skip_blanks: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            lab: LabConfig::default(),
+            steps: StepConvention::default(),
+            keys: KeyPreset::default(),
+            preview: PreviewRendering::default(),
+            before: BeforeShows::default(),
+            theme: Theme::default(),
+            ui_scale: UiScale::default(),
+            export: ExportSettings::default(),
+            welcome_seen: false,
+            skip_blanks: true,
+        }
+    }
 }
 
 /// `preferences.json`.

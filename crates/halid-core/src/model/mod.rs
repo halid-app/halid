@@ -40,7 +40,7 @@ pub use scan::{FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
-pub use variant::{BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, StateCounts, StripState, Variant, VariantLook, VariantMeta};
+pub use variant::{BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, SkipBy, StateCounts, StripState, Variant, VariantLook, VariantMeta};
 
 /// The RAW file types the app reads, by extension: FR-IMP-02's, plus NRW,
 /// Nikon's compact-camera NEF.

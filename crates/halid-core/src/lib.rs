@@ -21,6 +21,7 @@
 //! | orchestration | [`pipeline`] |
 
 pub mod base;
+pub mod blank;
 pub mod color;
 pub mod density;
 pub mod detect;

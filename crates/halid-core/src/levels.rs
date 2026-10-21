@@ -106,6 +106,16 @@ impl Histogram {
         self.bins.iter().sum()
     }
 
+    /// A histogram of these densities, each of equal weight: for tests.
+    #[cfg(test)]
+    pub(crate) fn of(densities: impl IntoIterator<Item = f32>) -> Self {
+        let mut h = Self::default();
+        for d in densities {
+            h.bins[Self::bin_of(d)] += 1.0;
+        }
+        h
+    }
+
     fn add_scaled(&mut self, other: &Histogram, scale: f64) {
         for (a, b) in self.bins.iter_mut().zip(&other.bins) {
             *a += b * scale;
