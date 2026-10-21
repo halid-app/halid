@@ -218,7 +218,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
 - `Backspace` resets the active frame's steps to auto.
 - `X` marks the active frame as **skipped**, and pressing it again unskips it. Use it for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
-- **The analysis skips blanks itself** (FR-LAB-19): a blank frame, a fogged leader or a roll's end starts *Skipped*, marked as found by the app. `X` brings it back, and once the operator has changed a frame's skip, the analysis never sets it again.
+- **The analysis skips blanks itself** (FR-LAB-19): a blank frame, a fogged leader or a roll's end starts *Skipped*, marked as found by the app: its badge reads BLANK or LEADER. `X` brings it back, and once the operator has changed a frame's skip, the analysis never sets it again. A frame counts as blank when its density inside the crop spreads under 0.15 from 0.1% to 99.9%, in every channel, and its median is within 0.15 of the base (blank) or above 0.6 (fogged leader).
 - When you export, the app lists any frames that aren't accepted and offers: *Export accepted only*, *Export all*, or *Cancel*. *Export all* means every frame, skipped ones included. Exporting the frame on show (`Ctrl+Shift+E`) always exports it, even a skipped one.
 
 ### 5.4 Lab-mode requirements
