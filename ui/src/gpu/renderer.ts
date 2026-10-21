@@ -154,7 +154,7 @@ export class Renderer {
   setDensity(d: Density) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.density);
-    const [inner, format] = d.channels === 3 ? [gl.RGB32F, gl.RGB] : [gl.R32F, gl.RED];
+    const [inner, format] = d.channels === 4 ? [gl.RGBA32F, gl.RGBA] : [gl.R32F, gl.RED];
     gl.texImage2D(gl.TEXTURE_2D, 0, inner, d.width, d.height, 0, format, gl.FLOAT, d.data);
     if (d.width !== this.size.width || d.height !== this.size.height) {
       this.size = { width: d.width, height: d.height };

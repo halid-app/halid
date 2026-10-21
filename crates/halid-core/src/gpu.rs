@@ -8,6 +8,8 @@
 //!
 //! ```text
 //! density  "FCDN" u32 version, width, height, channels; f32 × w·h·channels, rows top first
+//!          (colour as 4 channels, the fourth unused: Metal uploads RGBA floats
+//!          five times faster than RGB, which it has no texture for)
 //! look     "FCLK" u32 version, channels, size, space, mono; f32 × 9 matrix (rows);
 //!          channels × (f32 d0, f32 inv_step); channels × size f32 tables
 //! ```
@@ -26,8 +28,9 @@ use crate::model::FilmType;
 use crate::print::PrintCurve;
 use crate::render::{render_encoded, ColorParams, OutputTransform};
 
-/// The formats' version: the renderer refuses any other.
-pub const VERSION: u32 = 1;
+/// The formats' version: the renderer refuses any other. 2: colour
+/// densities carry four channels (#84).
+pub const VERSION: u32 = 2;
 const DENSITY_MAGIC: &[u8; 4] = b"FCDN";
 const LOOK_MAGIC: &[u8; 4] = b"FCLK";
 
@@ -45,7 +48,7 @@ fn put_f32s(out: &mut Vec<u8>, vs: impl IntoIterator<Item = f32>) {
 pub fn encode_density(density: &DensityImage) -> Vec<u8> {
     let (w, h) = density.dims();
     let channels = match density {
-        DensityImage::Rgb(_) => 3,
+        DensityImage::Rgb(_) => 4,
         DensityImage::Gray(_) => 1,
     };
     let mut out = Vec::with_capacity(20 + w * h * channels * 4);
@@ -54,7 +57,7 @@ pub fn encode_density(density: &DensityImage) -> Vec<u8> {
         put_u32(&mut out, v);
     }
     match density {
-        DensityImage::Rgb(img) => put_f32s(&mut out, img.data.iter().flatten().copied()),
+        DensityImage::Rgb(img) => put_f32s(&mut out, img.data.iter().flat_map(|&[r, g, b]| [r, g, b, 0.0])),
         DensityImage::Gray(img) => put_f32s(&mut out, img.data.iter().copied()),
     }
     out
@@ -101,7 +104,7 @@ pub fn decode_density(b: &[u8]) -> Option<DensityImage> {
     let (w, h, channels) = (u32_at(b, 8)? as usize, u32_at(b, 12)? as usize, u32_at(b, 16)? as usize);
     let v = f32s(b, 20, w * h * channels)?;
     match channels {
-        3 => Some(DensityImage::Rgb(RgbImage::from_vec(w, h, v.as_chunks::<3>().0.to_vec()))),
+        4 => Some(DensityImage::Rgb(RgbImage::from_vec(w, h, v.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| [r, g, b]).collect()))),
         1 => Some(DensityImage::Gray(GrayImage::from_vec(w, h, v))),
         _ => None,
     }
@@ -234,11 +237,12 @@ mod tests {
         let f = Fixture::new(FilmType::C41);
         let d = encode_density(&f.density);
         assert_eq!(&d[..4], b"FCDN");
-        assert_eq!([u32_at(&d, 4), u32_at(&d, 8), u32_at(&d, 12), u32_at(&d, 16)], [VERSION, 64, 48, 3]);
-        assert_eq!(d.len(), 20 + 64 * 48 * 3 * 4);
+        assert_eq!([u32_at(&d, 4), u32_at(&d, 8), u32_at(&d, 12), u32_at(&d, 16)], [VERSION, 64, 48, 4]);
+        assert_eq!(d.len(), 20 + 64 * 48 * 4 * 4);
         let DensityImage::Rgb(img) = &f.density else { unreachable!() };
         // Pixel (5, 7)'s green, rows top first.
-        assert_eq!(f32_at(&d, 20 + ((7 * 64 + 5) * 3 + 1) * 4), img.data[7 * 64 + 5][1]);
+        assert_eq!(f32_at(&d, 20 + ((7 * 64 + 5) * 4 + 1) * 4), img.data[7 * 64 + 5][1]);
+        assert_eq!(f32_at(&d, 20 + ((7 * 64 + 5) * 4 + 3) * 4), 0.0);
 
         let l = encode_look(&f.lut, &f.xf);
         assert_eq!(&l[..4], b"FCLK");

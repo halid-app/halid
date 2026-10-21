@@ -16,7 +16,7 @@ describe('the GPU formats, as Rust writes them', () => {
   it('reads the C-41 and B&W self-test patches: a density and its look', async () => {
     const { c41, bw } = await patches();
     const colour = decodeDensity(bufferOf(c41.density));
-    expect([colour.width, colour.height, colour.channels]).toEqual([64, 48, 3]);
+    expect([colour.width, colour.height, colour.channels]).toEqual([64, 48, 4]);
     expect(colour.data.every(Number.isFinite)).toBe(true);
     const look = decodeLook(bufferOf(c41.look));
     expect([look.channels, look.mono, look.tables.length]).toEqual([3, false, 3 * look.size]);

@@ -3,13 +3,17 @@
 // 6–8 baked into tables and stages 9–10 as a matrix and an encoding.
 
 /** The formats' version: anything else is refused. */
-const VERSION = 1;
+const VERSION = 2;
 
-/** A frame's stage 5 density: RGB, or one channel for B&W; rows top first. */
+/**
+ * A frame's stage 5 density, rows top first: RGB and a fourth channel
+ * that's unused, as an RGBA texture uploads five times faster than an RGB
+ * one (#84); or one channel for B&W.
+ */
 export interface Density {
   width: number;
   height: number;
-  channels: 1 | 3;
+  channels: 1 | 4;
   data: Float32Array;
 }
 
@@ -46,8 +50,8 @@ const channelsOf = (n: number): 1 | 3 => {
 
 /** `FCDN`: version, width, height, channels; then the values. */
 export function decodeDensity(buf: ArrayBuffer): Density {
-  const [, width, height, n] = header(buf, 'FCDN', 4);
-  const channels = channelsOf(n);
+  const [, width, height, channels] = header(buf, 'FCDN', 4);
+  if (channels !== 1 && channels !== 4) throw new FormatError(`${channels} channels`);
   const count = width * height * channels;
   if (buf.byteLength !== 20 + count * 4) throw new FormatError('FCDN size');
   return { width, height, channels, data: new Float32Array(buf, 20, count) };
