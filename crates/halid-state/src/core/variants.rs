@@ -11,6 +11,7 @@ use halid_core::model::{Pick, RollId, ScanId, Variant, VariantId, VariantLook, V
 use super::{not_found, Core, Deleted, Result, Tx};
 use crate::contract::*;
 use crate::controls::{self, Control, Op, Scope};
+use crate::names;
 
 impl Core {
     pub(super) fn create_variant(&mut self, scan: &ScanId, from: VariantSource, name: Option<String>, tx: &mut Tx) -> Result<Reply> {
@@ -28,7 +29,7 @@ impl Core {
                 VariantSource::Auto => format!("variant {}", docs.variants.len() + 1),
                 VariantSource::Duplicate { .. } => {
                     let base = format!("{} copy", template.meta.name);
-                    (1..).map(|k| if k == 1 { base.clone() } else { format!("{base} {k}") }).find(|n| !taken_name(n)).expect("unbounded")
+                    names::numbered(&base, taken_name)
                 }
             },
         };

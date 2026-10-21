@@ -1,10 +1,13 @@
 //! Default roll names (FR-LIB-06): the stock plus the shot date, e.g.
 //! "Portra 400 · Aug 2026". A roll shot on the same day as others is named
 //! by the day and its order, "HP5 Plus · 3 Jul 2026 · 2", and gets that
-//! order as its `seq`.
+//! order as its `seq`. And the names the user gives the libraries' setups,
+//! recipes and presets, and variants: tidied, and numbered apart.
 
 use halid_core::model::stock::catalog;
 use halid_core::model::{Date, RollEntry, ShotDates, Stock};
+
+use crate::contract::CommandError;
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -20,6 +23,21 @@ fn day(d: Date) -> String {
 /// by its whole name.
 fn short_stock(stock: &Stock) -> &str {
     catalog().iter().find(|c| c.id == stock.id).map(|c| c.short_name()).unwrap_or(&stock.name)
+}
+
+/// A name tidied: single spaces, no ends.
+pub fn tidy(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A name given to something, tidied: refused when that leaves nothing.
+pub fn given(name: &str) -> Result<String, CommandError> {
+    Some(tidy(name)).filter(|n| !n.is_empty()).ok_or(CommandError::EmptyName)
+}
+
+/// `base`, or else `base 2`, `base 3` …: the first that isn't `taken`.
+pub fn numbered(base: &str, taken: impl Fn(&str) -> bool) -> String {
+    (1..).map(|n| if n == 1 { base.to_owned() } else { format!("{base} {n}") }).find(|n| !taken(n)).expect("unbounded")
 }
 
 /// The default name for a new roll, and its order among the rolls of
