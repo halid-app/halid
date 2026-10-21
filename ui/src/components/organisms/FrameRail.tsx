@@ -52,7 +52,7 @@ const FrameCaption = memo(function FrameCaption({
       )}
       style={{ width }}
     >
-      <StateBadge state={frame.edit.state} />
+      <StateBadge edit={frame.edit} />
       {frame.missing && <RawMissingNote />}
       {frame.problem && <FrameProblemNote problem={frame.problem} />}
       {check && <CheckCropNote />}

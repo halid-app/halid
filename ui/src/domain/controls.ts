@@ -149,6 +149,11 @@ export const CONTROLS = {
     place: 'preferences',
     choices: { auto: 'Auto · corrections off', uncorrected: 'Uncorrected · plain inversion' },
   },
+  skipBlanks: {
+    label: 'Skip blank frames',
+    place: 'preferences',
+    tip: 'The analysis starts blank frames and fogged leader as Skipped. Once you change a frame’s skip, it’s yours.',
+  },
   theme: {
     label: 'Theme',
     place: 'preferences',

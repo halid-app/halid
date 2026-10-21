@@ -1,6 +1,6 @@
 // Frame states as the UI shows them: badges, counts and progress. Which
 // state a frame is in is the backend's to decide (halid-state).
-import type { FrameEdit, FrameState } from '../backend/contract.gen';
+import type { Blank, FrameEdit, FrameState } from '../backend/contract.gen';
 
 /** Written out as text, never as a colour alone (hard rule 4). */
 export const STATE_LABELS = {
@@ -9,6 +9,15 @@ export const STATE_LABELS = {
   accepted: 'ACCEPTED',
   skipped: 'SKIPPED',
 } as const satisfies Record<FrameState, string>;
+
+/** What the analysis found a frame it skipped to be (FR-LAB-19). */
+const FOUND = { unexposed: 'BLANK', leader: 'LEADER' } as const satisfies Record<Blank, string>;
+
+/** A frame's state as its badge writes it: one the analysis skipped says what it found. */
+export function stateLabel(edit: Pick<FrameEdit, 'state' | 'skipBy'>): string {
+  const by = edit.skipBy;
+  return edit.state === 'skipped' && typeof by === 'object' ? FOUND[by.app] : STATE_LABELS[edit.state];
+}
 
 /** Detection wasn't sure where the frame lies: CHECK CROP until its corners are placed (FR-GEO-01). */
 export const checkCrop = (edit: FrameEdit) => edit.geometry.corners?.origin === 'unsure';

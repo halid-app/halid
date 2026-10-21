@@ -209,6 +209,15 @@ describe('the Preferences sheet', () => {
     expect(d().preferences!.uiScale).toBe(125);
     expect(scales.at(-1)).toBe(1.25);
   });
+
+  it('turns the skipping of blank frames off (FR-LAB-19)', async () => {
+    await openEdit();
+    await press('Ctrl+Comma');
+    expect(d().preferences!.skipBlanks).toBe(true);
+    await focusControl('skipBlanks');
+    await press('ArrowUp');
+    expect(d().preferences!.skipBlanks).toBe(false);
+  });
 });
 
 describe('the histogram (FR-VIEW-02)', () => {
