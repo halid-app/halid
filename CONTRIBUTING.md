@@ -2,10 +2,12 @@
 
 Thanks for helping. This is how changes are made here. [SPEC.md](SPEC.md) is
 the product and technical spec: read the part your change touches first.
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md), and a
+security problem is reported privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Set up
 
-Build as the [README](README.md#building) says, then install the git hooks
+Build as [docs/building.md](docs/building.md) says, then install the git hooks
 once per clone:
 
 ```sh
@@ -131,8 +133,8 @@ cd ui && npm run check        # tokens, typecheck, lint, unit tests
 cd ui && npm run e2e          # keyboard tests in Chrome, on the mock backend
 ```
 
-The real-app tests and the benchmarks are listed in the
-[README](README.md#tests-and-benchmarks). Never point a test at a folder of
+The real-app tests and the benchmarks are listed in
+[docs/building.md](docs/building.md#tests-and-benchmarks). Never point a test at a folder of
 real scans in place: work on a copy, because import writes the scan's state
 next to its RAW files.
 

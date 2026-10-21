@@ -1,154 +1,71 @@
 # Halid
 
-Cross-platform film negative converter.
+**A film negative converter for camera scans: a whole roll, corrected in minutes, hands on the keyboard.**
 
-See [SPEC.md](SPEC.md) for the product and technical spec. Milestone M0 (the
-conversion pipeline, headless) lives in this Cargo workspace. The desktop app
-(M1, in progress) is a Tauri shell in `app/` around the React UI in `ui/`.
+You photograph your negatives with a digital camera, a macro lens and a light. Halid turns those RAW files into
+positives: it takes out the film's orange mask, inverts each colour layer, evens out the light, and finds each
+frame on its capture. Then you go through the roll the way an operator works a lab scanner: every frame starts
+auto-corrected, you nudge the ones that are off in density and colour steps, accept them, and export.
 
-## Workspace
+- **Whole rolls, not single files.** Frames are shown as the film strips you cut, and share the roll's levels, so a
+  roll looks like one roll.
+- **Lab-scanner corrections.** Density, cyan, magenta, yellow, contrast and saturation, in fixed steps from the auto
+  result. Step 0 is always "as auto-corrected", so the readout shows exactly what you changed.
+- **Keyboard first.** Every action has a key, `?` lists the ones that work where you are, and any of them can be
+  rebound.
+- **Your files stay where they are.** Halid never moves, renames or changes a RAW file. Its settings for a scan are
+  kept in a hidden `.halid` folder beside the RAWs.
+- **Offline.** No account, no telemetry, and no network access of its own ([privacy](docs/privacy.md)).
+- **macOS, Windows and Linux.**
 
-| Crate | What it does |
-|---|---|
-| `crates/halid-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
-| `crates/halid-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, the RAW's embedded preview, and its camera and capture time read without decoding. |
-| `crates/halid-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations; the half-float proxy files. |
-| `crates/halid-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
-| `crates/halid-engine` | The app's backend: `halid-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `halid convert` runs it headless. |
-| `crates/halid-wasm` | `halid-state` compiled to WebAssembly, for the UI's mock backend. |
-| `crates/halid-cli` | Headless batch conversion and the golden-image harness. |
-| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). It runs the UI on `halid-engine`, and serves its previews to the webview through the `fc://` scheme (§9.4). |
+Halid is in **public beta**: it works, and it's still changing. [CHANGELOG.md](CHANGELOG.md) says what's new.
 
-## Building
+## Install
 
-Requires Rust 1.90 or newer and a C compiler. `lcms2` links a system
-Little CMS through `pkg-config` when available, and otherwise builds its
-vendored copy.
+Download the latest release from [Releases](https://github.com/halid-app/halid/releases):
 
-```sh
-cargo build --release
-```
+| System | File | The first time you open it |
+|---|---|---|
+| macOS 13 or later, Apple silicon and Intel | `Halid_<version>_universal.dmg` | Drag Halid to Applications. It's signed and notarized, so it opens like any other app. |
+| Windows 10 and 11 | `Halid_<version>_x64-setup.exe` | Until the installer is code-signed, SmartScreen warns about it: choose **More info**, then **Run anyway**. |
+| Linux, x86-64 | `Halid_<version>_amd64.AppImage` or `Halid_<version>_amd64.deb` | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb`. Either needs WebKitGTK 4.1. |
 
-The desktop app also needs Node 22 and the system webview's development
-files: none on macOS and Windows, and WebKitGTK on Linux (on Debian and
-Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). In a
-browser the UI runs on a mock backend, the core compiled to WebAssembly, so
-Rust also needs that target. Run it from `ui/`:
+On macOS, Homebrew works too:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-cd ui && npm ci
-npm run app:dev     # the app in a native window, with hot reload
-npm run app:build   # a release build and installers in target/release/bundle/
+brew install --cask halid-app/tap/halid    # the app
+brew install halid-app/tap/halid           # the halid command line tool
 ```
 
-The app keeps its library in the user's data directory. To try it without
-touching that, set `HALID_DIR` to another directory: the library and
-config files go there instead.
+## Your first roll
 
-## Converting a roll
+1. **Import** (`Ctrl+I`, or drop the folder on the window). A scan is one folder of RAW files, one frame per file.
+2. **Say what the roll is:** the film stock and the format, and if you like the dates, camera and lens.
+3. **Add a flat-field.** One shot of just your light, through your lens, evens out the corners. It's optional, but
+   strongly recommended: the [flat-field guide](docs/guide/flat-field.md) says how to shoot one.
+4. **Review** the roll with the arrow keys. `Enter` accepts a frame that looks right; `X` skips a blank.
+5. **Edit** (`Z`) a frame that's off: `W` and `S` for density; `U` `J`, `I` `K` and `O` `L` for cyan, magenta and
+   yellow. `Enter` accepts it and goes on to the next.
+6. **Export** (`Ctrl+E`): 16-bit TIFF or JPEG, into an `export` folder beside the RAWs, or a folder you choose.
 
-A scan of a roll is a folder of RAW files, one frame per file (CR2, CR3, NEF, ARW, RAF,
-ORF, RW2, PEF, DNG; see [docs/raw-coverage.md](docs/raw-coverage.md)).
+The [user guide](docs/guide/README.md) covers each step, and [supported cameras](docs/cameras.md) lists the RAW
+files Halid reads.
 
-```sh
-halid convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
-```
+## Help and feedback
 
-It runs the app's own engine headless, so a folder converts as the app
-converts it: it's imported (or found in the library), analysed, edited by
-the flags and exported by the app's export runner. It writes nothing into
-the folder unless `--save` says so. `halid convert --help` lists every
-flag, with its default.
-
-- `--film c41|bw`: film type.
-- `--flat FILE`: flat-field frame, the scan's setup's from now on.
-  Recommended but optional; without it the tool prints a notice and masks
-  edge falloff in the level statistics.
-- `--steps FRAME:k=v,...`: Lab steps. Keys are `d`, `c`, `m`, `y`, `k` and `s`,
-  and the values are absolute step counts. Frames are named `f012`, `12`,
-  a file name, or `*` for all. Repeat the flag or separate frames with `;`.
-  Signs follow print density: `+d` darker, `+c` more cyan.
-- `--levels roll|frame`: roll-wide (default) or per-frame auto levels;
-  `--clip-low`, `--clip-high`: the share of pixels clipped at each end.
-- `--space srgb|adobergb|prophoto`, `--format tiff|jpeg`, `--quality 1-100`
-  (JPEG), `--compression deflate|none` (TIFF), `--size full|proxy` (a quick
-  draft from the superpixel decode).
-- `--template TEMPLATE`: file names (FR-EXP-04), `{original}` by default.
-  Tokens: `{original}`, `{roll}`, `{stock}`, `{scan}`, `{variant}`, `{frame}`,
-  `{n}`, `{shotDate}`, `{scanDate}`; numbers take a width (`{frame:02}`), and
-  `/` makes a folder. Names are lowercase with underscores (`DSC_0751.NEF`
-  exports as `dsc_0751.tif`), and names that clash get `_2`, `_3`.
-- `--if-exists keep-both|skip|replace`: a file that's already there is kept
-  (the new one gets `_2`, the default), left, or replaced. Never silently.
-- `--base-region FRAME:x,y,w,h`: the film base sampled from a region of a
-  frame's rebate (full-resolution pixels), for every frame. A region on the
-  picture is refused, as in the app (FR-CONV-03).
-- `--invert-density`, `--invert-color`: read `--steps` and the readouts the
-  other way round (FR-LAB-05). Steps are saved in print density either way.
-- `--step-density`, `--step-color`: step sizes.
-- Each frame is found on its capture (FR-GEO-01): its corners, inside the
-  holder and the rebate, and its film base from the rebate. A frame
-  detection was unsure of is logged, to check. `--crop x0,y0,x1,y1` places
-  the corners by hand instead (full-resolution pixels, every frame whose
-  corners weren't placed yet), and `--rotate FRAME:turns` turns a frame
-  (quarter turns clockwise). The crop inside the corners keeps the format's
-  aspect (3:2 on 35mm).
-- `--straighten FRAME:degrees` (clockwise, ±10), `--perspective auto|off`
-  (rectify the frame from its corners, or only turn it), `--k1 v` (the
-  lens's distortion) and `--mirrored` (the captures are mirror images of the
-  film): the last two go in the scan's setup.
-- `--bw-source luminance|r|g|b`: the channel a B&W frame is made from.
-  Default: the variant's.
-- `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
-  tuning, and `--no-outlier-rejection`: every frame pooled into the roll's
-  levels. Never saved.
-- `--save`: write the scan's state to `<scan>/.halid/` (`scan.json` and the
-  variants that changed). Later runs, and the app, read it back. An M0
-  `roll.json` is migrated as it's read (and kept as `roll.json.v1`).
-- `--variant ID`: the variant to render and save. Default: the roll's pick
-  if the scan is in the library, else `default`.
-- `--data-dir DIR`: where the library and the state of read-only scan
-  folders live (default: the app's data directory).
-
-`halid probe <files>` shows what the decoder sees in RAW files.
-`halid golden library --out DIR --rolls 500` writes a library of that many
-rolls to try the app at scale: start it with `HALID_DIR=DIR/app`.
-
-To try it without negatives:
-
-```sh
-halid golden synth --out /tmp/synth       # 12-frame C-41 roll, X-Trans and B&W rolls, flats
-halid convert /tmp/synth/c41-bayer/roll --film c41 --flat /tmp/synth/c41-bayer/flat.dng \
-  --steps f012:d=2,m=-1 --out /tmp/synth/out
-halid golden synth --capture --out /tmp/captures   # whole captures in their holders, with truth.json
-halid convert /tmp/captures/35mm/roll --out /tmp/captures/out
-```
-
-The synthetic charts fill their captures, with nothing around them, so
-their frames come out whole and marked to check.
-
-## Tests and benchmarks
-
-```sh
-cargo test --workspace                           # unit, synthetic, CLI and golden tests
-cargo run --release -p halid-cli -- golden check    # golden cases (see tests/golden/README.md)
-FC_RAW_SAMPLES=<dir> cargo test --release -p halid-raw --test decode real_samples -- --nocapture
-cargo bench -p halid-core --bench pipeline          # tile/detail/24 MP stages 6-10
-cargo bench -p halid-engine --bench preview         # a keypress's tile and detail, an import
-FC_BENCH_RAW=<24MP raw> cargo bench -p halid-cli --bench export
-cargo run --release -p halid-engine --example perf -- <24MP raw>   # M1's targets on a 36-frame roll
-cd ui && npm run e2e         # the UI's keyboard tests in Chrome, on the mock backend
-cargo build --release -p halid-cli && cd ui && npm run app:build:e2e && npm run e2e:app   # the real app (SPEC §12)
-```
-
-[docs/performance.md](docs/performance.md) has M1's measurements against
-SPEC §11.
+- In the app, `F1` opens Help: the shortcuts, the flat-field guide, the welcome and the licences.
+- **Found a bug?** *Help → Report a problem* opens a new issue in your browser with the app's diagnostics in it, only
+  when you ask. You can also [open an issue](https://github.com/halid-app/halid/issues/new/choose) yourself.
+- **Your camera's files don't open?** [Tell us which camera](https://github.com/halid-app/halid/issues/new?template=raw_coverage.yml).
+- **A security problem?** Please don't open an issue: [SECURITY.md](SECURITY.md) says how to report it privately.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md): how changes are made, the commit
-message conventions (Conventional Commits), and the git hooks that check them.
+Halid is open source. [CONTRIBUTING.md](CONTRIBUTING.md) says how changes are made, and
+[docs/building.md](docs/building.md) how to build and test it. [SPEC.md](SPEC.md) is the product and technical
+spec. The `halid` command line tool converts a roll without the app: see [docs/cli.md](docs/cli.md).
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
@@ -163,5 +80,7 @@ Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.
 
-The RAW decoder dependency `rawler` is LGPL-2.1; see
-[docs/raw-coverage.md](docs/raw-coverage.md#notes-for-the-pipeline).
+The RAW decoder, `rawler`, is LGPL-2.1. The app carries every third-party notice (*Help → Third-party licences*).
+
+The licences cover the code, not the name: **Halid** and its icon are the project's, as
+[TRADEMARKS.md](TRADEMARKS.md) explains.
