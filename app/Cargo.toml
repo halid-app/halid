@@ -19,6 +19,8 @@ log.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
+# Opt-in updates (NFR-DIST-02).
+tauri-plugin-updater.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # The real-app tests' hooks (#17), behind `e2e` only.
@@ -34,6 +36,9 @@ tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [features]
 # A build for the real-app tests (ui/e2e-app): an embedded WebDriver server
