@@ -14,7 +14,7 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 | `crates/halid-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, the RAW's embedded preview, and its camera and capture time read without decoding. |
 | `crates/halid-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations; the half-float proxy files. |
 | `crates/halid-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
-| `crates/halid-engine` | The app's backend: `halid-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `halid-cli` converts with the same analysis. |
+| `crates/halid-engine` | The app's backend: `halid-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `halid convert` runs it headless. |
 | `crates/halid-wasm` | `halid-state` compiled to WebAssembly, for the UI's mock backend. |
 | `crates/halid-cli` | Headless batch conversion and the golden-image harness. |
 | `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). It runs the UI on `halid-engine`, and serves its previews to the webview through the `fc://` scheme (§9.4). |
@@ -55,15 +55,25 @@ ORF, RW2, PEF, DNG; see [docs/raw-coverage.md](docs/raw-coverage.md)).
 halid convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
 ```
 
+It runs the app's own engine headless, so a folder converts as the app
+converts it: it's imported (or found in the library), analysed, edited by
+the flags and exported by the app's export runner. It writes nothing into
+the folder unless `--save` says so. `halid convert --help` lists every
+flag, with its default.
+
 - `--film c41|bw`: film type.
-- `--flat FILE`: flat-field frame. Recommended but optional; without it
-  the tool prints a notice and masks edge falloff in the level statistics.
+- `--flat FILE`: flat-field frame, the scan's setup's from now on.
+  Recommended but optional; without it the tool prints a notice and masks
+  edge falloff in the level statistics.
 - `--steps FRAME:k=v,...`: Lab steps. Keys are `d`, `c`, `m`, `y`, `k` and `s`,
   and the values are absolute step counts. Frames are named `f012`, `12`,
   a file name, or `*` for all. Repeat the flag or separate frames with `;`.
   Signs follow print density: `+d` darker, `+c` more cyan.
-- `--levels roll|frame`: roll-wide (default) or per-frame auto levels.
-- `--space srgb|adobergb|prophoto`, `--format tiff|jpeg`, `--size full|proxy`.
+- `--levels roll|frame`: roll-wide (default) or per-frame auto levels;
+  `--clip-low`, `--clip-high`: the share of pixels clipped at each end.
+- `--space srgb|adobergb|prophoto`, `--format tiff|jpeg`, `--quality 1-100`
+  (JPEG), `--compression deflate|none` (TIFF), `--size full|proxy` (a quick
+  draft from the superpixel decode).
 - `--template TEMPLATE`: file names (FR-EXP-04), `{original}` by default.
   Tokens: `{original}`, `{roll}`, `{stock}`, `{scan}`, `{variant}`, `{frame}`,
   `{n}`, `{shotDate}`, `{scanDate}`; numbers take a width (`{frame:02}`), and
@@ -71,8 +81,9 @@ halid convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out 
   exports as `dsc_0751.tif`), and names that clash get `_2`, `_3`.
 - `--if-exists keep-both|skip|replace`: a file that's already there is kept
   (the new one gets `_2`, the default), left, or replaced. Never silently.
-- `--base r,g,b` or `--base-region FRAME:x,y,w,h`: manual film base, typed
-  in or sampled from a region.
+- `--base-region FRAME:x,y,w,h`: the film base sampled from a region of a
+  frame's rebate (full-resolution pixels), for every frame. A region on the
+  picture is refused, as in the app (FR-CONV-03).
 - `--invert-density`, `--invert-color`: read `--steps` and the readouts the
   other way round (FR-LAB-05). Steps are saved in print density either way.
 - `--step-density`, `--step-color`: step sizes.
@@ -84,21 +95,25 @@ halid convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out 
   (quarter turns clockwise). The crop inside the corners keeps the format's
   aspect (3:2 on 35mm).
 - `--straighten FRAME:degrees` (clockwise, ±10), `--perspective auto|off`
-  (rectify the frame from its corners, or only turn it), and `--k1 v` (the
-  lens's distortion, instead of the scan setup's).
+  (rectify the frame from its corners, or only turn it), `--k1 v` (the
+  lens's distortion) and `--mirrored` (the captures are mirror images of the
+  film): the last two go in the scan's setup.
 - `--bw-source luminance|r|g|b`: the channel a B&W frame is made from.
   Default: the variant's.
 - `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
-  tuning.
-- `--save`: write the scan's state to `<scan>/.halid/` (`scan.json` and
-  `variants/<id>.json`). Later runs read it back, and an M0 `roll.json` is
-  migrated (and kept as `roll.json.v1`).
+  tuning, and `--no-outlier-rejection`: every frame pooled into the roll's
+  levels. Never saved.
+- `--save`: write the scan's state to `<scan>/.halid/` (`scan.json` and the
+  variants that changed). Later runs, and the app, read it back. An M0
+  `roll.json` is migrated as it's read (and kept as `roll.json.v1`).
 - `--variant ID`: the variant to render and save. Default: the roll's pick
   if the scan is in the library, else `default`.
 - `--data-dir DIR`: where the library and the state of read-only scan
   folders live (default: the app's data directory).
 
 `halid probe <files>` shows what the decoder sees in RAW files.
+`halid golden library --out DIR --rolls 500` writes a library of that many
+rolls to try the app at scale: start it with `HALID_DIR=DIR/app`.
 
 To try it without negatives:
 
