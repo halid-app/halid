@@ -156,10 +156,12 @@ impl Pool {
             let rx = rx.clone();
             std::thread::Builder::new()
                 .name(format!("{name}-{i}"))
-                .spawn(move || {
-                    while let Ok(job) = { rx.lock().expect("not poisoned").recv() } {
-                        job();
-                    }
+                .spawn(move || loop {
+                    // The queue's lock goes before the job runs: held by a
+                    // `while let`, it would run the pool's jobs one at a time.
+                    let job = rx.lock().expect("not poisoned").recv();
+                    let Ok(job) = job else { return };
+                    job();
                 })
                 .expect("can spawn a protocol thread");
         }
@@ -219,6 +221,26 @@ mod tests {
     use super::*;
 
     const FRAME: Frame<'static> = Frame { scan: Cow::Borrowed("s-0123456789ab"), variant: Cow::Borrowed("default"), frame: Cow::Borrowed("f012") };
+
+    #[test]
+    fn a_pool_runs_its_jobs_side_by_side() {
+        let pool = Pool::new("fc-test", 2);
+        let (started, starts) = mpsc::channel();
+        let (go, gone) = mpsc::channel::<()>();
+        let gone = Arc::new(Mutex::new(gone));
+        for _ in 0..2 {
+            let (started, gone) = (started.clone(), gone.clone());
+            pool.run(move || {
+                started.send(()).unwrap();
+                // The first job waits here: the second must start meanwhile.
+                let _ = gone.lock().unwrap().recv_timeout(Duration::from_secs(5));
+            });
+        }
+        for _ in 0..2 {
+            starts.recv_timeout(Duration::from_secs(2)).expect("both jobs start at once");
+        }
+        drop(go);
+    }
 
     #[test]
     fn every_route_reads_as_the_ui_writes_it() {
