@@ -105,7 +105,8 @@ export function RollPage() {
             PICK · {pick.scan?.name.toUpperCase()} · {pick.variant?.name.toUpperCase()}
           </SectionLabel>
           {pick.scan && pick.variant && (
-            <div className="overflow-x-auto pb-2">
+            // Not a Tab stop (Chromium makes a scroller one): it only shows the pick's frames.
+            <div tabIndex={-1} className="overflow-x-auto pb-2">
               <ThumbStrip
                 scan={pick.scan.id}
                 variant={pick.variant.id}

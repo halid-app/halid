@@ -60,7 +60,8 @@ export function ReviewBar() {
         <MiniHistogram h={hist} verdict={verdict} />
         <div className="flex min-w-[120px] flex-1 flex-col gap-[5px]">
           <RollNavigator states={states} per={per} active={active} onGo={go} height={22} />
-          <div className="flex gap-3.5 overflow-hidden font-mono text-badge font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
+          {/* Narrow, the counts drop from the end, whole: what doesn't fit wraps out of sight. */}
+          <div className="flex h-3 flex-wrap gap-x-3.5 gap-y-2 overflow-hidden font-mono text-badge leading-3 font-medium tracking-[.06em] whitespace-nowrap text-fg-muted">
             <span>{stripInfo(states.length, per, active)}</span>
             <span>▮ ACCEPTED {counts.accepted}</span>
             <span>▪ CORRECTED {counts.corrected}</span>

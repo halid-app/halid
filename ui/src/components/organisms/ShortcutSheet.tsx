@@ -35,7 +35,7 @@ export function ShortcutSheet() {
             Keys match by position — the same keys work on AZERTY, QWERTZ and other layouts.
           </span>
           <div className="flex-1" />
-          <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2">
+          <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
             <KeyCap size="sm">{keyLabel('shortcuts.search')}</KeyCap>
             <input
               id={IDS.sheetSearch}

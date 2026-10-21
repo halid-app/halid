@@ -79,7 +79,15 @@ export function VirtualScroller({
     );
   }
   return (
-    <div ref={ref} data-scroller={name} onScroll={scrolled} className={cn('overflow-auto', className)} {...rest}>
+    <div
+      ref={ref}
+      data-scroller={name}
+      onScroll={scrolled}
+      // Not a Tab stop (Chromium makes a scroller one): keys move through what it shows.
+      tabIndex={-1}
+      className={cn('overflow-auto', className)}
+      {...rest}
+    >
       <div className="relative" style={{ height: layout.total }}>
         {bands}
       </div>
