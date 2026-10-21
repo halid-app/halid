@@ -11,7 +11,7 @@ publish = false
 lcms2.workspace = true
 tiff.workspace = true
 jpeg-encoder.workspace = true
-flate2 = "1"
+flate2.workspace = true
 rayon.workspace = true
 halid-core.workspace = true
 getrandom.workspace = true
@@ -27,4 +27,4 @@ windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
 # Decodes the JPEGs the round-trip tests write (already built for halid-raw).
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image.workspace = true

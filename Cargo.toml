@@ -27,6 +27,8 @@ rawler = "0.8.0"
 lcms2 = "6.2"
 tiff = "0.11"
 jpeg-encoder = "0.7"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 clap = { version = "4.6", features = ["derive"] }
 toml = "1.1"
 tempfile = "3"
@@ -46,6 +48,8 @@ tauri-plugin-opener = "2"
 [patch.crates-io]
 tauri-plugin-wdio-webdriver = { git = "https://github.com/webdriverio/desktop-mobile", rev = "fb4a544bcc49605f6c6fb34f04b292abf428a72a" }
 
+# Line tables, for profiling release builds. The release workflow strips
+# them from the bundles it ships.
 [profile.release]
 debug = 1
 

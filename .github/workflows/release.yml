@@ -76,6 +76,11 @@ jobs:
         working-directory: ui
       - name: Build the bundles
         working-directory: ui
+        # Without the release profile's line tables, which are for profiling:
+        # the symbols stay, so a panic's backtrace in the log names its functions.
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: "false"
+          CARGO_PROFILE_RELEASE_STRIP: debuginfo
         run: npm run app:build -- ${{ matrix.build }}
 
       - name: Check the macOS bundle
