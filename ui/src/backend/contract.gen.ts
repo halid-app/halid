@@ -98,7 +98,7 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
 
 /**
  * A control's values.
@@ -915,7 +915,7 @@ lab: LabConfig,
  * How keys and readouts express steps: Shift's multiplier and the
  * sign conventions (FR-LAB-04, -05).
  */
-steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, 
+steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: BeforeShows, theme: Theme, uiScale: UiScale, 
 /**
  * The export settings (§6.9).
  */
@@ -1389,6 +1389,12 @@ export type TemplateError = { problem: TemplateProblem, start: number, end: numb
 
 export type TemplateProblem = { "type": "unknownToken", name: string, suggestion: Token | null, } | { "type": "unclosed" } | { "type": "strayClose" } | { "type": "widthOnText", token: Token, } | { "type": "badWidth", token: Token, } | { "type": "empty" };
 
+/**
+ * The UI's colours (NFR-ACC-01). High contrast is a brighter variant of
+ * the same dark palette (§10).
+ */
+export type Theme = "auto" | "standard" | "highContrast";
+
 export type Thing = "roll" | "scan" | "variant" | "frame" | "setup" | "job";
 
 /**
@@ -1416,6 +1422,11 @@ export type TokenSpec = { token: Token,
 name: string, kind: TokenKind, };
 
 export type TokenValue = { token: Token, value: string, };
+
+/**
+ * The UI's scale, in percent: 100 to 200 (NFR-ACC-01).
+ */
+export type UiScale = number;
 
 /**
  * How a range's numbers read.

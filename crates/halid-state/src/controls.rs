@@ -72,6 +72,9 @@ pub enum Control {
     PreviewRendering,
     /// What holding `\` shows (FR-VIEW-01).
     BeforeShows,
+    /// The theme and the UI's scale (NFR-ACC-01).
+    Theme,
+    UiScale,
     /// The export settings (§6.9): the file format (FR-EXP-01), a TIFF's
     /// compression and a JPEG's quality.
     ExportFormat,
@@ -92,7 +95,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 38] = [
+    pub const ALL: [Control; 40] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -121,6 +124,8 @@ impl Control {
         Control::KeyPreset,
         Control::PreviewRendering,
         Control::BeforeShows,
+        Control::Theme,
+        Control::UiScale,
         Control::ExportFormat,
         Control::ExportCompression,
         Control::ExportQuality,
@@ -519,6 +524,19 @@ fn declaration(control: Control) -> Declaration {
             Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" },
             Access::Preferences(|p| named(p.before), |p, v, _| assign(&mut p.before, v)),
         ),
+        C::Theme => (
+            None,
+            Kind::Choice { choices: &["auto", "standard", "highContrast"], default: "auto" },
+            Access::Preferences(|p| named(p.theme), |p, v, _| assign(&mut p.theme, v)),
+        ),
+        C::UiScale => (
+            None,
+            Kind::Choice { choices: &["100", "125", "150", "175", "200"], default: "100" },
+            Access::Preferences(
+                |p| ControlValue::Text(p.ui_scale.0.to_string()),
+                |p, v, _| store(&mut p.ui_scale.0, choice(v)?.parse().map_err(|_| Refused::Value)?),
+            ),
+        ),
         C::ExportFormat => (
             None,
             Kind::Choice { choices: &["tiff16", "jpeg"], default: "tiff16" },
@@ -750,10 +768,12 @@ pub fn apply_preferences(control: Control, op: &Op, prefs: &Preferences) -> Resu
 }
 
 /// Preferences as the declarations allow them: each number within its
-/// range (FR-DATA-06's `set_preferences`).
+/// range, each choice one of its own (FR-DATA-06's `set_preferences`).
 pub fn clamp_preferences(prefs: Preferences) -> Preferences {
-    Control::ALL.into_iter().fold(prefs, |p, control| match preference_value(control, &p) {
-        Some(value @ ControlValue::Number(_)) => apply_preferences(control, &Op::Set { value }, &p).unwrap_or(p),
+    Control::ALL.into_iter().fold(prefs, |p, control| match (preference_value(control, &p), declaration(control).kind) {
+        (Some(value @ ControlValue::Number(_)), _) => apply_preferences(control, &Op::Set { value }, &p).unwrap_or(p),
+        // A choice that isn't one (a file edited by hand): its default.
+        (Some(ControlValue::Text(t)), Kind::Choice { choices, .. }) if !choices.contains(&t.as_str()) => apply_preferences(control, &Op::Reset, &p).unwrap_or(p),
         _ => p,
     })
 }
@@ -1051,8 +1071,11 @@ mod tests {
         let mut p = Preferences::default();
         p.lab.step_density = 5.0;
         p.lab.step_saturation = 0.0;
+        p.ui_scale.0 = 130;
+        p.steps.coarse_multiplier = 3;
         let c = clamp_preferences(p);
         assert_eq!((c.lab.step_density, c.lab.step_saturation), (0.2, 0.005));
+        assert_eq!((c.ui_scale.0, c.steps.coarse_multiplier), (100, 4), "a choice that isn't one is its default");
         assert_eq!(clamp_preferences(Preferences::default()), Preferences::default());
     }
 

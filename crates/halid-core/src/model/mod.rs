@@ -34,7 +34,7 @@ pub use format::{FilmSize, Format};
 pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};
 pub use keymap::{KeyMapFile, KeyOverride};
 pub use library::{RollEntry, ScanEntry, ScanSummary, VariantSummary};
-pub use preferences::{BeforeShows, KeyPreset, Preferences, PreferencesFile, PreviewRendering};
+pub use preferences::{BeforeShows, KeyPreset, Preferences, PreferencesFile, PreviewRendering, Theme, UiScale};
 pub use roll::{Pick, RollMeta, ShotDates};
 pub use scan::{FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
 pub use settings::ConversionSettings;
