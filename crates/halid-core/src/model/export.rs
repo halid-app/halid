@@ -1,5 +1,6 @@
 //! The export settings (FR-EXP-01…06, -10): the user's, not a roll's. One
-//! set, kept with the preferences, that every export uses (§6.9).
+//! set, kept with the preferences, that every export uses (§6.9); and the
+//! presets, named sets of them to choose from (FR-EXP-08).
 
 use serde::{Deserialize, Serialize};
 
@@ -119,6 +120,17 @@ impl Default for ExportSettings {
             if_exists: IfExists::default(),
         }
     }
+}
+
+/// A named set of every export setting (FR-EXP-08). Choosing one sets
+/// them all; a setting changed afterwards leaves the preset as it was.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPreset {
+    /// Unique among the presets.
+    pub name: String,
+    pub settings: ExportSettings,
 }
 
 /// What an export writes (FR-EXP-01, -02, -06): the part of the settings
