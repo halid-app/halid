@@ -4,7 +4,7 @@
 # - Every pull request: Linux only.
 #   - Rust, including the desktop app in `app/`: Clippy (warnings are
 #     errors) and the full test suite, which includes the synthetic golden
-#     tests (SPEC §12).
+#     tests (SPEC §12); and cargo-deny on every crate (deny.toml).
 #   - UI (`ui/`): tokens, typecheck, lint and unit tests (`npm run check`),
 #     the production build, and the Playwright end-to-end tests in Chrome,
 #     all on the mock backend: halid-state compiled to WebAssembly, which each
@@ -55,6 +55,15 @@ jobs:
       # The UI's TypeScript contract is generated from the Rust types.
       - name: Contract up to date
         run: cargo test -p halid-state --features ts --test contract --locked
+
+  # Every crate's licence, advisories and source, as deny.toml allows them.
+  deny:
+    name: Dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
 
   # The oldest Rust the workspace says it builds with (Cargo.toml's
   # rust-version): checked, not tested.

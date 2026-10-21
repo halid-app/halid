@@ -1,0 +1,58 @@
+# cargo-deny (#170): every crate the app and its tools are built from has a
+# licence the project can ship under MIT OR Apache-2.0, none has a known
+# advisory, and every one comes from crates.io. CI runs it; locally:
+# `cargo deny check`.
+
+[graph]
+# The app's e2e build and the contract's ts feature too.
+all-features = true
+
+[advisories]
+# Advisories are errors, and yanked crates. An unmaintained crate is one
+# only when the workspace uses it directly: those deep in Tauri's tree
+# (zbus, zvariant, proc-macro-error) are Tauri's to replace.
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "Unlicense",
+    # Kept per file (cssparser, selectors, option-ext): their notices ship with the app.
+    "MPL-2.0",
+    # The Independent JPEG Group's, with jpeg-encoder's MIT OR Apache-2.0.
+    "IJG",
+]
+confidence-threshold = 0.9
+exceptions = [
+    # The RAW decoder, statically linked: the app's source being public
+    # meets its relinking terms (SPEC §14.1). Its Cargo.toml writes the
+    # deprecated identifier `LGPL-2.1`, which cargo-deny warns about.
+    { allow = ["LGPL-2.1"], crate = "rawler" },
+]
+
+[licenses.private]
+# The workspace's own crates are never published.
+ignore = true
+
+[bans]
+# Tauri's tree has several versions of the windows and GTK crates.
+multiple-versions = "allow"
+wildcards = "deny"
+# The workspace's own crates are path dependencies.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
