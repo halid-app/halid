@@ -12,6 +12,7 @@ import type {
   KeyOverride,
   Preferences,
   RawFile,
+  RecipesFile,
   RollEntry,
   ScanFile,
   ScanId,
@@ -43,6 +44,8 @@ export class MockDisk {
   library: RollEntry[];
   customStocks: Stock[] = [];
   setups: ScanSetup[] = SETUPS;
+  /** The recipes (FR-ADJ-06): none to start with. */
+  recipes: RecipesFile | undefined;
   /** None saved yet: the core's defaults. */
   preferences: Preferences | undefined;
   /** The user's key map changes (FR-KEY-06). */
@@ -182,6 +185,9 @@ export class MockDisk {
         break;
       case 'setups':
         this.setups = doc.file.setups;
+        break;
+      case 'recipes':
+        this.recipes = doc.file;
         break;
       case 'preferences':
         this.preferences = doc.file.preferences;

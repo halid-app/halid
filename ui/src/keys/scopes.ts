@@ -21,6 +21,8 @@ export const SCOPES = [
   'tokenList',
   // A camera or lens field, its suggestions open (FR-LIB-06).
   'suggestions',
+  // The recipe library's name field: its own ↵ and Esc, inside the text field's.
+  'recipeName',
   'dateField',
   'palette',
   // From state.
@@ -38,6 +40,7 @@ export const SCOPES = [
   'dialog.removeScan',
   'dialog.setups',
   'dialog.confirmSetup',
+  'dialog.recipes',
   'dialog.relinkNotice',
   'dialog.relinkError',
   'dialog.paste',

@@ -1,6 +1,6 @@
 // The import wizard (FR-IMP-01…07), a slice of the app store: the folder
-// and what it holds, the roll it makes or joins, the scan setup and its
-// flat-field, and the import's progress once the backend has it.
+// and what it holds, the roll it makes or joins, its recipe, the scan setup
+// and its flat-field, and the import's progress once the backend has it.
 import { backend } from '../backend';
 import type {
   FolderListing,
@@ -14,6 +14,7 @@ import type {
   Stock,
 } from '../backend/contract.gen';
 import { showTime, toIso } from '../domain/dates';
+import { stockRecipe } from '../domain/recipes';
 import type { NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
 import { fileIn } from '../lib/paths';
@@ -41,6 +42,11 @@ export interface ImportState {
   lens: string;
   /** The scan setup's name: the last used setup's to start with. */
   setup: string;
+  /**
+   * The recipe its first variant starts with (FR-ADJ-06), by name: the one
+   * last used with its stock until one is chosen, `null` for none.
+   */
+  recipe: 'stock' | { name: string | null };
   /** Shot dates as typed: "20 Sep 2026". */
   from: string;
   to: string;
@@ -67,6 +73,16 @@ export function suggestedFlat(imp: ImportState, setups: readonly ScanSetup[]) {
   if (imp.listing?.flatField) return { path: fileIn(imp.listing.path, imp.listing.flatField), from: 'folder' as const };
   const flat = setups.find((s) => s.name === imp.setup.trim())?.flatField;
   return flat ? { path: flat, from: 'setup' as const } : null;
+}
+
+/** The stock the import's roll has: its own, or the roll it joins. */
+const importStock = (imp: ImportState, d: Pick<DataState, 'rolls'>) =>
+  imp.mode === 'new' ? imp.stock : (d.rolls[imp.target]?.stock ?? null);
+
+/** The recipe the import will use, by name: the one chosen, or the stock's last (FR-ADJ-06). */
+export function importRecipe(imp: ImportState, d: Pick<DataState, 'rolls' | 'recipes' | 'recipeByStock'>) {
+  if (imp.recipe !== 'stock') return imp.recipe.name;
+  return stockRecipe(importStock(imp, d), d);
 }
 
 /** The flat-field the import will use, if any. */
@@ -108,6 +124,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     camera: '',
     lens: '',
     setup: d.setups[0]?.name ?? '',
+    recipe: 'stock',
     from: '',
     to: '',
     scanDate: '',
@@ -191,6 +208,7 @@ export function importActions(host: ImportHost): ImportActions {
       path: im.listing.path,
       target,
       setup: { name: im.setup, flat: chosenFlat(im, data().setups) },
+      recipe: importRecipe(im, data()),
       scanDate: toIso(im.scanDate),
     });
     if (reply?.type !== 'imported') {

@@ -114,7 +114,14 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
     };
     const target = { type: 'newRoll', meta } as ImportTarget;
     const t = Date.now();
-    await dispatch({ type: 'importScan', path: process.env.FC_PERF_ROLL!, target, setup: null, scanDate: null });
+    await dispatch({
+      type: 'importScan',
+      path: process.env.FC_PERF_ROLL!,
+      target,
+      setup: null,
+      recipe: null,
+      scanDate: null,
+    });
     await toLibrary();
     await browser.waitUntil(
       () =>

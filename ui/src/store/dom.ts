@@ -25,6 +25,9 @@ export const IDS = {
   /** The setup library's list, and the selected setup's name field. */
   setupList: 'setup-list',
   setupName: 'setup-name',
+  /** The recipe library's list, and the selected recipe's name field. */
+  recipeList: 'recipe-list',
+  recipeName: 'recipe-name',
   /** The roll page's inline rename. */
   renameInput: 'rename-input',
   dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,

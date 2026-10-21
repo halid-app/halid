@@ -17,6 +17,7 @@ const DOCS = {
   library: 'the library',
   customStocks: 'the custom stocks',
   setups: 'the scan setups',
+  recipes: 'the recipes',
   preferences: 'your preferences',
   keyMap: 'your key map',
   scan: 'a scan',

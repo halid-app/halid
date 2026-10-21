@@ -162,13 +162,14 @@ export function useExportDialogRows(): Row[] {
 }
 
 const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);
+const rollRecipe = (recipe: string | null) => void app().rollRecipe(recipe);
 
 /** The roll page's Conversion section: the selected variant's own settings. */
 function rollRows(
   sel: VariantRef | null,
   view: VariantView | null,
   controls: readonly ControlSpec[],
-  d: Pick<DataState, 'rolls' | 'offline'>,
+  d: Pick<DataState, 'rolls' | 'offline' | 'recipes' | 'preferences'>,
 ): Row[] {
   if (!sel) return [];
   const entry = Object.values(d.rolls)
@@ -176,7 +177,9 @@ function rollRows(
     .find((e) => e.id === sel.scan);
   const frames = entry?.summary?.frames.length ?? 0;
   if (d.offline[sel.scan]) return offlineConversionRows(frames);
-  return view ? conversionRows(specsOf(controls), view, frames, rollControl) : [];
+  if (!view || !d.preferences) return [];
+  const recipes = { recipes: d.recipes, convention: d.preferences.steps, set: rollRecipe };
+  return conversionRows(specsOf(controls), view, frames, rollControl, recipes);
 }
 
 export function useConversionRows(): Row[] {
@@ -185,7 +188,12 @@ export function useConversionRows(): Row[] {
   const controls = useData((d) => d.catalog.controls);
   const rolls = useData((d) => d.rolls);
   const offline = useData((d) => d.offline);
-  return useMemo(() => rollRows(sel, view, controls, { rolls, offline }), [sel, view, controls, rolls, offline]);
+  const recipes = useData((d) => d.recipes);
+  const preferences = useData((d) => d.preferences);
+  return useMemo(
+    () => rollRows(sel, view, controls, { rolls, offline, recipes, preferences }),
+    [sel, view, controls, rolls, offline, recipes, preferences],
+  );
 }
 
 /** The rows on show now: an open dialog's settings, the roll page's, or Edit's tab's. */

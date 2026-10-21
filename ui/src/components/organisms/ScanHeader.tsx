@@ -1,11 +1,12 @@
 import { commandTitle, runCommand } from '../../commands';
 import { analysisProblem } from '../../domain/problems';
+import { recipeSteps } from '../../domain/recipes';
 import { countAccepted } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
 import type { ReviewMode, Surround } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { surroundOf, useApp } from '../../store/app';
-import { useData } from '../../store/data';
+import { preferences, useData } from '../../store/data';
 import { useCurRoll, useOpen, useOpenStates, useScans } from '../../store/hooks';
 import { Badge, Pipe, Segmented } from '../atoms';
 
@@ -31,6 +32,7 @@ export function ScanHeader() {
   const roll = useCurRoll();
   const open = useOpen();
   const cpuFallback = useData((d) => d.preview.fallback);
+  const convention = useData((d) => preferences(d).steps);
   const scans = useScans(roll);
   const states = useOpenStates();
   const screen = useApp((s) => s.screen);
@@ -72,6 +74,18 @@ export function ScanHeader() {
             NO FLAT-FIELD
           </Badge>
         </button>
+      )}
+      {open.variant.recipe && (
+        // Under every frame's steps (FR-ADJ-06): the readout shows only the frame's own.
+        <Badge
+          data-part="recipe"
+          tone="info"
+          size="md"
+          title={`Recipe ${open.variant.recipe.name}: ${recipeSteps(open.variant.recipe, open.variant.meta.filmType, convention)}, under every frame’s own steps. Change it on the roll page.`}
+          className="max-w-[200px] min-w-0 overflow-hidden"
+        >
+          <span className="truncate">RECIPE · {open.variant.recipe.name}</span>
+        </Badge>
       )}
       {scan.flat === 'missing' && (
         <Badge

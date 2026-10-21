@@ -22,6 +22,7 @@ interface DialogShellProps {
     | 'WelcomeDialog'
     | 'LicencesDialog'
     | 'SetupLibrary'
+    | 'RecipeLibrary'
     | 'ExportQueue';
   /** Key bindings that apply while focus is inside (the palette's own keys). */
   keyScope?: Scope;

@@ -8,7 +8,7 @@
 // (the screen and navigation, the cursor and the frame actions, Review and
 // Edit's view and Edit's sidebar). The slices are export, import, the
 // pickers, the library, the roll page and the palette, beside Edit's modes,
-// zoom, the setups and relink.
+// zoom, the setups, the recipes and relink.
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
@@ -48,6 +48,7 @@ import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './pers
 import { initialPickers, pickerActions, type PickerActions, type PickerState } from './pickers';
 import { relinkActions, type RelinkActions, type RelinkState } from './relink';
 import { initialRemap, remapActions, type RemapActions, type RemapState } from './remap';
+import { initialRecipes, recipeActions, type RecipeActions, type RecipeState } from './recipes';
 import { initialRoll, isSingleDay, rollActions, type RollActions, type RollState } from './roll';
 import { setupActions, type SetupActions, type SetupState } from './setups';
 import {
@@ -76,6 +77,7 @@ export type Overlay =
   | 'licences'
   | 'setups'
   | 'confirmSetup'
+  | 'recipes'
   | 'relinkNotice'
   | 'relinkError'
   | 'paste'
@@ -85,6 +87,7 @@ export type Overlay =
 export interface AppState
   extends
     SetupState,
+    RecipeState,
     RelinkState,
     ExportState,
     PickerState,
@@ -139,6 +142,7 @@ export interface Actions
     ModeActions,
     ZoomActions,
     SetupActions,
+    RecipeActions,
     RelinkActions,
     ExportActions,
     ImportActions,
@@ -300,6 +304,7 @@ const initialState = (): AppState => ({
   zoom: 'fit',
   centre: [0.5, 0.5],
   setupLib: null,
+  ...initialRecipes(),
   relink: null,
   pasteChoice: null,
   pendingSetup: null,
@@ -684,6 +689,19 @@ export const useApp = create<Store>()((set, get) => {
       },
     }),
 
+    // ---- the recipes ---------------------------------------------------------------
+
+    ...recipeActions({
+      state: () => get(),
+      set: (p) => set(p),
+      send,
+      toast: (msg) => get().toast(msg),
+      frame: () => {
+        const id = activeFrame(get());
+        return (id && data().frames[id]) || null;
+      },
+    }),
+
     ...relinkActions({
       state: () => get(),
       set: (p) => set(p),
@@ -830,6 +848,7 @@ export const useApp = create<Store>()((set, get) => {
       set({
         overlay,
         ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }),
+        ...(overlay === 'recipes' ? {} : { recipeLib: null }),
       });
     },
   };

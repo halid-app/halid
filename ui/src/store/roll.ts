@@ -58,6 +58,8 @@ export interface RollActions {
   loadRollVariant(): Promise<void>;
   /** One of the selected variant's own settings, changed from the roll page. */
   rollControl(control: Control, op: Op): Promise<void>;
+  /** The selected variant's recipe, by name, or none (FR-ADJ-06). */
+  rollRecipe(recipe: string | null): Promise<void>;
   /** Rename the selected variant in place (R, F2). */
   startRename(): void;
   setRenameText(text: string): void;
@@ -182,6 +184,12 @@ export function rollActions(host: RollHost): RollActions {
       const sel = host.state().rowSel;
       if (!sel) return;
       const reply = await host.send({ type: 'variantControl', ...sel, control, op });
+      if (reply?.type === 'variant' && sameVariant(host.state().rowSel, sel)) host.set({ rollVariant: reply.variant });
+    },
+    async rollRecipe(recipe) {
+      const sel = host.state().rowSel;
+      if (!sel) return;
+      const reply = await host.send({ type: 'setVariantRecipe', ...sel, recipe });
       if (reply?.type === 'variant' && sameVariant(host.state().rowSel, sel)) host.set({ rollVariant: reply.variant });
     },
     startRename() {

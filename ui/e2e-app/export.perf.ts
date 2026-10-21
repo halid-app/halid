@@ -79,7 +79,14 @@ describe('exporting a roll (NFR-PERF-05, FR-EXP-05)', function () {
       notes: '',
     };
     const target = { type: 'newRoll', meta } as ImportTarget;
-    await dispatch({ type: 'importScan', path: process.env.FC_PERF_ROLL!, target, setup: null, scanDate: null });
+    await dispatch({
+      type: 'importScan',
+      path: process.env.FC_PERF_ROLL!,
+      target,
+      setup: null,
+      recipe: null,
+      scanDate: null,
+    });
     await toLibrary();
     await press('KeyO');
     await expect(browser.$('[data-component="ReviewGrid"]')).toBeExisting();

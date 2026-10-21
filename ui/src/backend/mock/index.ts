@@ -97,6 +97,8 @@ class MockShell implements Transport {
       library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
       customStocks: this.disk.customStocks,
       setups: this.disk.setups,
+      recipes: this.disk.recipes?.recipes,
+      recipeByStock: this.disk.recipes?.byStock,
       preferences: this.disk.preferences,
       keymap: this.disk.keymap,
     });
@@ -135,7 +137,7 @@ class MockShell implements Transport {
       case 'importScan': {
         const sample = this.disk.sample(command.path);
         if (!sample) return this.refuse({ type: 'emptyFolder' });
-        const { path, target, setup, scanDate } = command;
+        const { path, target, setup, recipe, scanDate } = command;
         // Every file, the setup's flat-field too: the core leaves it out.
         // The sample folder carries no state of its own yet.
         return this.run({
@@ -146,6 +148,7 @@ class MockShell implements Transport {
             files: rawFiles(sample.listing.files),
             target,
             setup,
+            recipe,
             scanDate,
             state: { type: 'fresh' },
           },
