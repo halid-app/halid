@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DRIVER } from './driver';
+import { APP_ARGS, DRIVER } from './driver';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const exe = process.platform === 'win32' ? '.exe' : '';
@@ -40,7 +40,10 @@ if (!process.env.HALID_DIR) {
   ]);
 }
 
-const tauri: TauriCapabilities = { browserName: 'tauri', 'tauri:options': { application: process.env.FC_E2E_APP } };
+const tauri: TauriCapabilities = {
+  browserName: 'tauri',
+  'tauri:options': { application: process.env.FC_E2E_APP, args: APP_ARGS },
+};
 
 export const config: WebdriverIO.Config = {
   runner: 'local',
@@ -56,7 +59,10 @@ export const config: WebdriverIO.Config = {
   maxInstances: 1,
   capabilities: [tauri],
   services: [
-    ['@wdio/tauri-service', { driverProvider: DRIVER, autoInstallTauriDriver: true, captureBackendLogs: true }],
+    [
+      '@wdio/tauri-service',
+      { driverProvider: DRIVER, autoInstallTauriDriver: true, captureBackendLogs: true, appArgs: APP_ARGS },
+    ],
   ],
   framework: 'mocha',
   reporters: ['spec'],

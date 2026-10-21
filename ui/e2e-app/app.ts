@@ -13,7 +13,7 @@ import type {
   Reply,
   RollId,
 } from '../src/backend/contract.gen';
-import { DRIVER } from './driver';
+import { APP_ARGS, DRIVER } from './driver';
 import { slow } from './slow';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
@@ -171,7 +171,7 @@ export async function relaunch() {
   const started = Date.now();
   if (DRIVER === 'embedded') {
     const port = browser.options.port ?? 4445;
-    const app = spawn(process.env.FC_E2E_APP!, [], {
+    const app = spawn(process.env.FC_E2E_APP!, APP_ARGS, {
       env: { ...process.env, TAURI_WEBDRIVER_PORT: String(port), WDIO_EMBEDDED_SERVER: 'true' },
       stdio: 'ignore',
     });
