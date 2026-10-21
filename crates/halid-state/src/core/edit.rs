@@ -295,7 +295,8 @@ impl Core {
             return Err(CommandError::Inactive { control: LabControl::C });
         }
         let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
-        let lab = controls::neutral(edit.lab, n, &self.prefs.lab);
+        let under = v.recipe.as_ref().map(|r| r.steps).unwrap_or_default();
+        let lab = controls::neutral(edit.lab, under, n, &self.prefs.lab);
         if !apply {
             return Ok(Reply::NeutralPicked { steps: self.prefs.steps.read(lab) });
         }

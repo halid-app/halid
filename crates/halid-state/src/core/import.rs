@@ -15,7 +15,7 @@ use crate::names;
 
 impl Core {
     pub(super) fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
-        let FolderImport { path, mut files, target, setup, scan_date, state } = f;
+        let FolderImport { path, mut files, target, setup, recipe, scan_date, state } = f;
         // The setup's flat-field is not a frame, when it is in the folder (FR-IMP-06).
         if let Some(flat) = setup.as_ref().and_then(|s| s.flat.as_deref()) {
             files.retain(|f| path.join(&f.name) != flat);
@@ -33,6 +33,7 @@ impl Core {
             ImportTarget::ExistingRoll { roll } => Some(self.roll_index(roll)?),
             ImportTarget::NewRoll { .. } => None,
         };
+        let copy = self.recipe(recipe.as_deref())?;
         let scan_id = ScanId::generate(self.ids.as_mut());
         let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
         let mut scan = Scan::new(scan_id.clone(), &names);
@@ -67,7 +68,10 @@ impl Core {
             (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked above"),
         };
         let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
-        let variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
+        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
+        // Its recipe, under every frame's steps from the start (FR-ADJ-06).
+        variant.recipe = copy;
+        self.recipe_used(meta.stock.as_ref(), recipe.as_deref(), tx);
         let roll = meta.id.clone();
         self.docs.insert(scan_id.clone(), ScanDocs::new(ScanFile::new(scan, meta), vec![variant]));
         tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });

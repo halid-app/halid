@@ -182,9 +182,9 @@ impl Core {
         }
         let Some(history) = self.docs.get_mut(scan).and_then(|d| d.session(variant)).map(|s| &mut s.history) else { return Reply::Nothing };
         if drag {
-            history.amend_variant(before, look);
+            history.amend_variant(before, look.clone());
         } else {
-            history.record_variant(before, look);
+            history.record_variant(before, look.clone());
         }
         self.set_look(scan, variant, look, tx);
         Reply::Changed { frames: self.docs.get(scan).map_or(0, |d| d.file.scan.frames.len() as u32) }

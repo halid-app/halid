@@ -11,12 +11,13 @@
 //! * [`Effect`]s are the side effects the shell carries out: saving
 //!   documents, analysing and rendering frames.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use halid_core::levels::Levels;
 use halid_core::model::{
-    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences,
-    PreferencesFile, Process, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
+    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences, Recipe,
+    PreferencesFile, Process, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
     VariantLook, VariantMeta,
 };
 pub use halid_core::blank::Blank;
@@ -84,8 +85,9 @@ pub enum ShellCommand {
     /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). The shell
     /// lists the folder and reads any state it carries, and passes the
     /// import on as [`Fact::Import`]; the core leaves the setup's
-    /// flat-field out of the frames.
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, scan_date: Option<Date> },
+    /// flat-field out of the frames. `recipe` is the name of the one its
+    /// first variant starts with (FR-ADJ-06).
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date> },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
     /// [`Reply::FlatChecked`].
@@ -157,6 +159,17 @@ pub enum Command {
     /// "Change setup…": copy a setup into a scan, and render every variant
     /// of it again.
     SetScanSetup { scan: ScanId, setup: String },
+    /// The recipe library (FR-ADJ-06): a new recipe, its name or steps, and
+    /// deleting it, each by its name. Variants keep their own copies, so
+    /// none of these changes a variant.
+    CreateRecipe { name: String, steps: LabCorrection },
+    UpdateRecipe { recipe: String, patch: RecipePatch },
+    DeleteRecipe { recipe: String },
+    /// A copy of a recipe into a variant, or none: a change to the whole
+    /// variant, undone as its own settings are (§5.3). Every frame renders
+    /// again and keeps its state. It becomes the recipe last used with the
+    /// roll's stock. The reply is [`Reply::Variant`].
+    SetVariantRecipe { scan: ScanId, variant: VariantId, recipe: Option<String> },
     /// "Locate…": where a scan's missing flat-field file is now. The scan's
     /// copy of its setup points to it, and the scan renders with it again.
     RelinkFlat { scan: ScanId, flat: PathBuf },
@@ -288,6 +301,19 @@ pub struct SetupPatch {
     #[cfg_attr(feature = "ts", ts(optional))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirrored: Option<bool>,
+}
+
+/// A recipe's fields to change; those left out stay.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RecipePatch {
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<LabCorrection>,
 }
 
 /// A setup in the library, with how it has been used.
@@ -651,6 +677,8 @@ pub struct FolderImport {
     pub files: Vec<RawFile>,
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,
+    /// The recipe a new scan's first variant starts with, by name (FR-ADJ-06).
+    pub recipe: Option<String>,
     pub scan_date: Option<Date>,
     /// The state the folder already carries.
     pub state: FolderState,
@@ -897,6 +925,8 @@ pub enum Reply {
     GpuFixtures { c41: GpuPatch, bw: GpuPatch },
     /// A new scan setup.
     Setup { setup: ScanSetup },
+    /// A new recipe, as the library keeps it.
+    Recipe { recipe: Recipe },
     /// A variant's own settings.
     Variant { variant: VariantView },
     /// A frame's name by the template.
@@ -1048,6 +1078,7 @@ pub enum Thing {
     Variant,
     Frame,
     Setup,
+    Recipe,
     /// An export job.
     Job,
 }
@@ -1078,6 +1109,10 @@ pub enum Event {
     CustomStocks { stocks: Vec<Stock> },
     /// The scan setups, the last used first (FR-IMP-06).
     Setups { setups: Vec<SetupView> },
+    /// The recipes, in the order they were made, and the one last used with
+    /// each stock, by its ID (FR-ADJ-06): at start-up, and whenever they
+    /// change.
+    Recipes { recipes: Vec<Recipe>, by_stock: BTreeMap<String, String> },
     /// Flat-field files checked again (FR-LENS-03).
     Flats { flats: Vec<FlatCheck> },
     /// The user's preferences: at start-up, and whenever they change.
@@ -1177,6 +1212,8 @@ pub struct VariantView {
     pub controls: Values,
     /// Why its last analysis found no base and levels, if it didn't.
     pub problem: Option<AnalysisProblem>,
+    /// Its copy of the recipe it uses (FR-ADJ-06), which the header names.
+    pub recipe: Option<Recipe>,
 }
 
 impl VariantView {
@@ -1189,6 +1226,7 @@ impl VariantView {
             strip: v.strip,
             controls: crate::controls::variant_values(&v.look()),
             problem,
+            recipe: v.recipe.clone(),
         }
     }
 }
@@ -1257,6 +1295,7 @@ pub enum DocRef {
     Library,
     CustomStocks,
     Setups,
+    Recipes,
     Preferences,
     KeyMap,
     Scan { scan: ScanId },
@@ -1274,6 +1313,8 @@ pub enum Doc {
     CustomStocks { file: StocksFile },
     /// The config directory's `setups.json` (FR-LENS-02).
     Setups { file: SetupsFile },
+    /// The config directory's `recipes.json` (FR-ADJ-06).
+    Recipes { file: RecipesFile },
     /// The config directory's `preferences.json` (FR-DATA-06).
     Preferences { file: PreferencesFile },
     /// The config directory's `keymap.json` (FR-KEY-06).
@@ -1290,6 +1331,7 @@ impl Doc {
             Doc::Library { .. } => DocRef::Library,
             Doc::CustomStocks { .. } => DocRef::CustomStocks,
             Doc::Setups { .. } => DocRef::Setups,
+            Doc::Recipes { .. } => DocRef::Recipes,
             Doc::Preferences { .. } => DocRef::Preferences,
             Doc::KeyMap { .. } => DocRef::KeyMap,
             Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },

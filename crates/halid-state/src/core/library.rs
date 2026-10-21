@@ -22,6 +22,7 @@ impl Core {
         });
         tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::preference_values(&self.prefs) });
         tx.events.push(Event::KeyMap { overrides: self.keymap.clone() });
+        tx.events.push(self.recipes_event());
         tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
         self.last_view = None;
         tx.view = true;

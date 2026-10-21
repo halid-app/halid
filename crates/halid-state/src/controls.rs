@@ -760,7 +760,7 @@ pub fn apply_variant(control: Control, op: &Op, look: &VariantLook) -> Result<Va
     let d = declaration(control);
     let Access::Variant(get, put) = d.access else { return Err(wrong_scope(control)) };
     let value = value_after(control, d.kind, &get(look), op)?;
-    let mut next = *look;
+    let mut next = look.clone();
     put(&mut next, &value, &Context { film: look.film_type, rendered_levels: None, mirrored: false }).map_err(|e| e.into_error(control))?;
     Ok(next)
 }
@@ -823,12 +823,13 @@ pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEd
 /// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
 /// keeping its density. A C/M/Y step moves its channel's `N` by `s_col / g`
 /// (§8, stage 7), the same in every channel, so the region's channels meet
-/// at the mean of their `N`s.
-pub fn neutral(lab: halid_core::LabCorrection, n: [f32; 3], cfg: &halid_core::LabConfig) -> halid_core::LabCorrection {
+/// at the mean of their `N`s. The frame's own steps sit on `under`, the
+/// variant's recipe (FR-ADJ-06), so they make up what it leaves.
+pub fn neutral(lab: halid_core::LabCorrection, under: halid_core::LabCorrection, n: [f32; 3], cfg: &halid_core::LabConfig) -> halid_core::LabCorrection {
     let gain = halid_core::print::PrintCurve::default().mid_grey_gain() as f32;
     let target = n.iter().sum::<f32>() / 3.0;
-    let k = |c: usize| ((n[c] - target) * gain / cfg.step_color).round() as i32;
-    halid_core::LabCorrection { c: k(0), m: k(1), y: k(2), ..lab }
+    let k = |c: usize, under: i32| ((n[c] - target) * gain / cfg.step_color).round() as i32 - under;
+    halid_core::LabCorrection { c: k(0, under.c), m: k(1, under.m), y: k(2, under.y), ..lab }
 }
 
 #[cfg(test)]
