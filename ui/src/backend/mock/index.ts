@@ -99,6 +99,7 @@ class MockShell implements Transport {
       setups: this.disk.setups,
       recipes: this.disk.recipes?.recipes,
       recipeByStock: this.disk.recipes?.byStock,
+      exportPresets: this.disk.exportPresets,
       preferences: this.disk.preferences,
       keymap: this.disk.keymap,
     });

@@ -7,7 +7,9 @@ import { helpCommands } from './help';
 import { libraryCommands } from './library';
 import { paletteCommands } from './palette';
 import { pickerCommands } from './pickers';
+import { namedCommands } from './named';
 import { prefsCommands } from './prefs';
+import { presetCommands } from './presets';
 import { recipeCommands } from './recipes';
 import { rollCommands } from './roll';
 import { setupCommands } from './setups';
@@ -26,7 +28,9 @@ const table = () => ({
   ...libraryCommands,
   ...rollCommands,
   ...setupCommands,
+  ...namedCommands,
   ...recipeCommands,
+  ...presetCommands,
   ...pickerCommands,
   ...paletteCommands,
   ...prefsCommands,

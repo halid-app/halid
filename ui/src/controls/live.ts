@@ -17,12 +17,22 @@ import { useData, type DataState } from '../store/data';
 import { selectedRange } from '../store/selection';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { conversionRows, offlineConversionRows } from './conversion';
-import { exportRows, type ExportActions } from './export';
+import { exportRows, type ExportActions, type ExportInput } from './export';
 import { preferenceRows, type PreferenceActions, type PreferenceInput } from './preferences';
 import { controlsIn, type Row } from './rows';
 import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from './sidebar';
 
 const app = () => useApp.getState();
+
+/** What the export settings' preset rows do (FR-EXP-08). */
+function presetActs(): Pick<ExportActions, 'choosePreset' | 'savePreset' | 'savePresetAs' | 'openPresets'> {
+  return {
+    choosePreset: (preset) => void app().choosePreset(preset),
+    savePreset: () => void app().savePreset(),
+    savePresetAs: () => void app().savePresetAs(),
+    openPresets: () => app().openNamed('presets'),
+  };
+}
 
 const ACTIONS: SidebarActions = {
   control: (control, op, drag) => void app().control(control, op, drag),
@@ -37,6 +47,7 @@ const ACTIONS: SidebarActions = {
   setPreference: (control, op) => void app().setPreference(control, op),
   chooseExportFolder: () => void app().chooseExportFolder(),
   geometryTo: (to) => void app().applyGeometry(to),
+  ...presetActs(),
 };
 
 const PREFERENCE_ACTIONS: PreferenceActions = {
@@ -61,7 +72,15 @@ const EXPORT_ACTIONS: ExportActions = {
   chooseFolder: () => void app().chooseExportFolder(),
   exportFrame: () => void app().openExport('frame'),
   exportRoll: () => void app().openExport(),
+  ...presetActs(),
 };
+
+/** The export presets' input (FR-EXP-08): the list, the chosen one, and whether the settings moved since. */
+const presetsOf = (d: Pick<DataState, 'exportPresets' | 'presetChanged' | 'preferences'>): ExportInput['presets'] => ({
+  list: d.exportPresets,
+  chosen: d.preferences?.exportPreset ?? null,
+  changed: d.presetChanged,
+});
 
 const specsCache = new WeakMap<readonly ControlSpec[], Specs>();
 /** The catalog's specs by control, made once per catalog. */
@@ -94,14 +113,19 @@ const dataPart = (d: DataState, active: number) => {
     frames: ids.length,
     preferences: d.preferenceValues,
     tokens: d.catalog.tokens,
+    // Each by itself, so the shallow compare keeps them while they're the same.
+    exportPresets: d.exportPresets,
+    presetChanged: d.presetChanged,
+    exportPreset: d.preferences?.exportPreset ?? null,
   };
 };
 
 function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInput | null {
-  const { frame, variant } = data;
+  const { frame, variant, exportPresets, presetChanged, exportPreset, ...rest } = data;
   if (!frame || !variant) return null;
   return {
-    ...data,
+    ...rest,
+    presets: { list: exportPresets, chosen: exportPreset, changed: presetChanged },
     frame,
     variant,
     clipping: view.clipping,
@@ -143,13 +167,17 @@ export function usePreferenceRows(): Row[] {
 }
 
 /** The export dialog's settings (v7's Settings ▸): the Export tab's, without its buttons, named by the plan. */
-function dialogRows(plan: ExportPlan | null, d: Pick<DataState, 'catalog' | 'preferenceValues'>): Row[] {
+function dialogRows(
+  plan: ExportPlan | null,
+  d: Pick<DataState, 'catalog' | 'preferenceValues' | 'exportPresets' | 'presetChanged' | 'preferences'>,
+): Row[] {
   if (!plan) return [];
   const input = {
     specs: specsOf(d.catalog.controls),
     values: d.preferenceValues,
     tokens: d.catalog.tokens,
     preview: plan.preview,
+    presets: presetsOf(d),
   };
   return exportRows(input, EXPORT_ACTIONS, false);
 }
@@ -158,7 +186,13 @@ export function useExportDialogRows(): Row[] {
   const plan = useApp((s) => s.exportPlan);
   const catalog = useData((d) => d.catalog);
   const preferenceValues = useData((d) => d.preferenceValues);
-  return useMemo(() => dialogRows(plan, { catalog, preferenceValues }), [plan, catalog, preferenceValues]);
+  const exportPresets = useData((d) => d.exportPresets);
+  const presetChanged = useData((d) => d.presetChanged);
+  const preferences = useData((d) => d.preferences);
+  return useMemo(
+    () => dialogRows(plan, { catalog, preferenceValues, exportPresets, presetChanged, preferences }),
+    [plan, catalog, preferenceValues, exportPresets, presetChanged, preferences],
+  );
 }
 
 const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);

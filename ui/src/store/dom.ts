@@ -13,6 +13,22 @@ export const blurActive = () => {
   if (el instanceof HTMLElement) el.blur();
 };
 
+/** A text field, focused with its text selected: ready to be typed over. */
+export const selectField = (id: string) =>
+  setTimeout(() => {
+    const el = document.getElementById(id);
+    if (el instanceof HTMLInputElement) {
+      el.focus();
+      el.select();
+    }
+  }, 0);
+
+/** A text field's text back to what it started with. */
+export const resetField = (id: string) => {
+  const el = document.getElementById(id);
+  if (el instanceof HTMLInputElement) el.value = el.defaultValue;
+};
+
 /** The element ids that other parts of the app focus by name. */
 export const IDS = {
   librarySearch: 'lib-search',
@@ -25,9 +41,9 @@ export const IDS = {
   /** The setup library's list, and the selected setup's name field. */
   setupList: 'setup-list',
   setupName: 'setup-name',
-  /** The recipe library's list, and the selected recipe's name field. */
-  recipeList: 'recipe-list',
-  recipeName: 'recipe-name',
+  /** A named library's list (recipes, export presets), and the selected item's name field. */
+  namedList: 'named-list',
+  namedName: 'named-name',
   /** The roll page's inline rename. */
   renameInput: 'rename-input',
   dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,

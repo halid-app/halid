@@ -18,6 +18,7 @@ const DOCS = {
   customStocks: 'the custom stocks',
   setups: 'the scan setups',
   recipes: 'the recipes',
+  exportPresets: 'the export presets',
   preferences: 'your preferences',
   keyMap: 'your key map',
   scan: 'a scan',

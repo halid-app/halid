@@ -15,6 +15,7 @@ export {
 } from './Dialogs';
 export { SetupLibrary } from './SetupLibrary';
 export { RecipeLibrary } from './RecipeLibrary';
+export { PresetLibrary } from './PresetLibrary';
 export { EditSidebar } from './EditSidebar';
 export { EmptyLibrary } from './EmptyLibrary';
 export { FilmStrip, Thumb, ThumbStrip } from './FilmStrip';

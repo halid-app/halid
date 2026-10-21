@@ -5,7 +5,7 @@
 import type { Control, ControlValue, Op, Recipe, StepConvention, VariantView } from '../backend/contract.gen';
 import { noteOf } from '../domain/controls';
 import { copyState, recipeSteps } from '../domain/recipes';
-import { applies, settingControl, type ControlModel, type Specs } from './model';
+import { applies, settingControl, viewChoice, type Specs } from './model';
 import { controlRow, group, note, type Row } from './rows';
 
 /** The recipes to choose from, and choosing one. */
@@ -13,21 +13,6 @@ export interface RecipeInput {
   recipes: readonly Recipe[];
   convention: Pick<StepConvention, 'invertDensity' | 'invertColor'>;
   set(recipe: string | null): void;
-}
-
-/** A choice's value after an op: set, nudged round the options, or back to the first. */
-function chosen(values: readonly string[], value: string, op: Op): string {
-  switch (op.type) {
-    case 'set':
-      return String(op.value);
-    case 'nudge': {
-      const by = op.direction === 'increase' ? 1 : -1;
-      const at = Math.max(0, values.indexOf(value));
-      return values[(at + by + values.length) % values.length];
-    }
-    case 'reset':
-      return values[0];
-  }
 }
 
 /**
@@ -42,28 +27,15 @@ function recipeRows(view: VariantView, input: RecipeInput): Row[] {
   const names = [...(copy && state === 'gone' ? [copy.name] : []), ...input.recipes.map((r) => r.name)];
   const options = [{ value: '', label: 'None' }, ...names.map((n) => ({ value: n, label: n }))];
   const value = copy?.name ?? '';
-  const control: ControlModel = {
-    id: 'recipe',
+  const words = {
     label: 'Recipe',
     tip: 'Standing Lab steps under every frame’s own: each frame still reads step 0. The variant keeps a copy.',
-    all: false,
-    kind: { type: 'choice', choices: options.map((o) => o.value), default: '' },
-    value,
-    text: copy?.name ?? 'None',
-    options,
-    changed: !!copy,
-    disabled: false,
-    change: (op) => {
-      const to = chosen(
-        options.map((o) => o.value),
-        value,
-        op,
-      );
-      // The copy the library no longer has can't be chosen again.
-      if (to === value && state === 'gone') return;
-      input.set(to || null);
-    },
   };
+  const control = viewChoice('recipe', words, options, value, (to) => {
+    // The copy the library no longer has can't be chosen again.
+    if (to === value && state === 'gone') return;
+    input.set(to || null);
+  });
   const how = {
     same: '',
     changed: ' · the library’s has changed since: choose it again for its steps now',

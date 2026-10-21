@@ -112,6 +112,48 @@ export function viewToggle(id: string, words: ViewToggleText, on: boolean, set: 
   };
 }
 
+/** A choice's value after an op: set, nudged round the options (as the backend nudges a choice), or the first. */
+function chosen(values: readonly string[], value: string, op: Op): string {
+  switch (op.type) {
+    case 'set':
+      return String(op.value);
+    case 'nudge': {
+      const by = op.direction === 'increase' ? 1 : -1;
+      const at = Math.max(0, values.indexOf(value));
+      return values[(at + by + values.length) % values.length];
+    }
+    case 'reset':
+      return values[0];
+  }
+}
+
+/**
+ * One of the view's own choices, among options it lists itself (the
+ * library's recipes or presets): the first, `''`, is none. `set` gets the
+ * option chosen, the one already chosen too.
+ */
+export function viewChoice(
+  id: string,
+  words: ViewToggleText,
+  options: { value: string; label: string }[],
+  value: string,
+  set: (value: string) => void,
+): ControlModel {
+  const values = options.map((o) => o.value);
+  return {
+    id,
+    ...words,
+    all: false,
+    kind: { type: 'choice', choices: values, default: values[0] },
+    value,
+    text: options.find((o) => o.value === value)?.label ?? value,
+    options,
+    changed: value !== values[0],
+    disabled: false,
+    change: (op) => set(chosen(values, value, op)),
+  };
+}
+
 /** The catalog's specs by control. */
 export type Specs = Partial<Record<Control, ControlSpec>>;
 

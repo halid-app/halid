@@ -4,6 +4,7 @@
 import type {
   Doc,
   ExportFailure,
+  ExportPreset,
   FolderListing,
   FoundFolder,
   FrameOutcome,
@@ -46,6 +47,8 @@ export class MockDisk {
   setups: ScanSetup[] = SETUPS;
   /** The recipes (FR-ADJ-06): none to start with. */
   recipes: RecipesFile | undefined;
+  /** The export presets (FR-EXP-08): none to start with. */
+  exportPresets: ExportPreset[] = [];
   /** None saved yet: the core's defaults. */
   preferences: Preferences | undefined;
   /** The user's key map changes (FR-KEY-06). */
@@ -188,6 +191,9 @@ export class MockDisk {
         break;
       case 'recipes':
         this.recipes = doc.file;
+        break;
+      case 'exportPresets':
+        this.exportPresets = doc.file.presets;
         break;
       case 'preferences':
         this.preferences = doc.file.preferences;
