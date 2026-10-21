@@ -1,7 +1,7 @@
 # Halid UI
 
 The desktop UI (SPEC §5, §6.11, §6.12, §7, §10), rebuilt in React from the Claude Design handoff in
-`../docs/design/handoff/` (the updated v3 prototype, `design-tokens.json`). Every rule is the backend's (SPEC §9.3):
+`../docs/design/handoff/` (the v6 prototype the comparison scripts use, v7's export screens, `design-tokens.json`). Every rule is the backend's (SPEC §9.3):
 the UI sends commands and renders the events that come back. In the desktop app (`npm run app:dev`, the Tauri shell in
 `../app`) the backend is the engine, `halid-engine`, on real files, and frames are its converted previews (`fc://`, SPEC §9.4).
 Everywhere else (`npm run dev`, the tests, the prototype comparison) it is the mock: the real core, `halid-state`, compiled
@@ -23,8 +23,8 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
 | `npm run e2e` | Keyboard end-to-end tests in Chrome, on the mock (Playwright, SPEC §12) |
 | `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
-| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): the keyboard and persistence tests on that build, its saved files checked. They need `halid-cli` built (`cargo build --release -p halid-cli`) for their fixture |
-| `npm run check` | Tokens up to date, typecheck, lint, unit tests |
+| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`cargo build --release -p halid-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
+| `npm run check` | Tokens up to date, Prettier, typecheck, lint, unit tests |
 | `npm run tokens` | Regenerate `src/styles/tokens.css` from `design-tokens.json` |
 | `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |
 | `npm run app:dev` | The desktop app (`../app`, Tauri) in a native window, on the dev server, with hot reload |
@@ -43,10 +43,18 @@ src/
 ├── mock/        the mock's data: the sample library as schema v2 files, and the faked pipeline (CSS-filter looks,
 │                generated histograms, picsum photos). Only src/backend/mock may import it (a lint rule says so)
 ├── domain/      presentation: labels (states, processes, formats, filters, sorts), dates, the exposure verdict
-├── store/       data.ts, the backend's data, changed only by its events; app.ts, the UI's own state and the
-│                actions that send commands; hooks, the session, DOM focus helpers
+├── store/       data.ts, the backend's data, changed only by its events; app.ts, the UI's own state in slices
+│                (mode, zoom, export, import, pickers, library, roll …) with the actions that send commands; the
+│                session, the failure screen's, DOM focus helpers
+├── commands/    every command the keys, the palette and the menus run, by area: what it's called and when it applies
+├── controls/    the backend's controls registry as rows: Edit's sidebar, the roll page's Conversion section, the
+│                Export tab, Preferences
 ├── keys/        the global key dispatcher and the key maps: the Letters and Numpad presets, the active one from
 │                the preferences (matched by e.code, SPEC §7)
+├── gpu/         GPU preview mode (§9.4): the engine's density and look formats, the WebGL2 renderer, the self-test
+├── hooks/       small React hooks: a field's draft, the window's size
+├── lib/         helpers without React: class names, drags, paths, search, settling values, sizes, the trackpad
+├── test/        driving the app by keyboard in tests, on the mock backend
 ├── components/  atomic design, named after the prototype's data-component attributes
 │   ├── atoms/        Badge, Button, KeyCap, StateBadge, MeterMark, Segmented, fields, Frame, SprocketBand …
 │   ├── molecules/    KeyHintLine, StepReadout(Large), EdgePrint, Histogram, ExposureReadout, RollNavigator, StockPicker …
