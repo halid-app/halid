@@ -107,6 +107,8 @@ export interface ExportHost {
   onScan(): boolean;
   /** The active frame of the open scan. */
   frame(): FrameId | undefined;
+  /** The selected frames of the open scan, the active one alone without a selection (FR-ROLL-03). */
+  selected(): FrameId[];
 }
 
 /** How long a finished export's toast stays (v7). */
@@ -130,8 +132,14 @@ export function exportActions(host: ExportHost): ExportActions {
     const subject = host.subject();
     if (!subject) return;
     const frame = host.frame();
+    const selected = host.selected();
+    // "This frame" is the selection when there's one (FR-EXP-03).
     const planScope =
-      scope === 'frame' && host.onScan() && frame ? { type: 'frame' as const, frame } : { type: 'roll' as const };
+      scope !== 'frame' || !host.onScan() || !frame
+        ? { type: 'roll' as const }
+        : selected.length > 1
+          ? { type: 'frames' as const, frames: selected }
+          : { type: 'frame' as const, frame };
     // The core plans it (FR-LAB-12): an offline roll gets no dialog.
     const reply = await host.send({ type: 'planExport', ...subject, scope: planScope }, { offline: OFFLINE.export });
     if (reply?.type !== 'exportPlan') return;
@@ -193,7 +201,7 @@ export function exportActions(host: ExportHost): ExportActions {
     switchExportScope() {
       const plan = host.state().exportPlan;
       if (!plan || !host.onScan()) return;
-      void openExport(plan.scope.type === 'frame' ? 'roll' : 'frame');
+      void openExport(plan.scope.type === 'roll' ? 'frame' : 'roll');
     },
     toggleExportSettings() {
       host.set({ exportSettingsOpen: !host.state().exportSettingsOpen });

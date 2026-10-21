@@ -22,7 +22,7 @@ interface TileProps {
   width: number;
   height: number;
   big: boolean;
-  onClick: (i: number) => void;
+  onClick: (i: number, extend: boolean) => void;
   onDoubleClick: (i: number) => void;
 }
 
@@ -52,7 +52,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big,
       title="Double-click or Z to edit"
       onClick={(e) => {
         e.stopPropagation();
-        onClick(index);
+        onClick(index, e.shiftKey);
       }}
       onDoubleClick={() => onDoubleClick(index)}
       onShown={() => shown(id, 'tile')}
@@ -65,12 +65,14 @@ const Label = memo(function Label({
   id,
   width,
   active,
+  selected,
   film,
   corrections,
 }: {
   id: FrameId;
   width: number;
   active: boolean;
+  selected: boolean;
   film: FilmType;
   corrections: boolean;
 }) {
@@ -81,6 +83,7 @@ const Label = memo(function Label({
       n={frame.index}
       width={width}
       active={active}
+      selected={selected}
       review
       middle={corrections ? correctionsText(film, frame.steps) : undefined}
     />
@@ -102,7 +105,10 @@ interface ReviewStripProps {
   big?: boolean;
   /** `grid` (Overview) prints the corrections on the edge; `focus` (Strip, Single) in the caption. */
   layout: 'grid' | 'focus';
-  onFrameClick: (i: number) => void;
+  /** Several frames selected (FR-ROLL-03): the first and last, by position. */
+  selected: readonly [number, number] | null;
+  /** A click, `extend` with Shift held. */
+  onFrameClick: (i: number, extend: boolean) => void;
   onFrameDoubleClick: (i: number) => void;
 }
 
@@ -118,9 +124,11 @@ export function ReviewStrip({
   sprockets,
   big = false,
   layout,
+  selected,
   onFrameClick,
   onFrameDoubleClick,
 }: ReviewStripProps) {
+  const isSelected = (i: number) => !!selected && i >= selected[0] && i <= selected[1];
   return (
     <FilmStrip
       keys={ids}
@@ -142,7 +150,14 @@ export function ReviewStrip({
         />
       )}
       label={(j) => (
-        <Label id={ids[j]} width={width} active={first + j === active} film={film} corrections={layout === 'grid'} />
+        <Label
+          id={ids[j]}
+          width={width}
+          active={first + j === active}
+          selected={isSelected(first + j)}
+          film={film}
+          corrections={layout === 'grid'}
+        />
       )}
     >
       <FrameRail

@@ -7,8 +7,9 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
+import { selectedRange } from '../../store/selection';
 import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, ButtonKey, FrameProblemNote, RawMissingNote, StateBadge } from '../atoms';
+import { Badge, Button, ButtonKey, FrameProblemNote, RawMissingNote, StateBadge } from '../atoms';
 import { KeyHintLine, MiniHistogram, RollNavigator } from '../molecules';
 import { scanHints } from './scanHints';
 
@@ -39,6 +40,8 @@ export function ReviewBar() {
   const frame = useFrame(id);
   const states = useOpenStates();
   const reviewMode = useApp((s) => s.reviewMode);
+  // Several frames (FR-ROLL-03).
+  const selected = useApp((s) => (([lo, hi]) => hi - lo + 1)(selectedRange(s)));
   const { hist, verdict } = useActiveHistogram();
   // This roll's export, beside the Export button: no marks on frames (v7).
   const jobs = useData((d) => d.exports);
@@ -54,6 +57,11 @@ export function ReviewBar() {
           <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
           <span className="min-w-[30px] font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
           <StateBadge edit={frame.edit} />
+          {selected > 1 && (
+            <Badge tone="info" data-part="selected">
+              {selected} SELECTED
+            </Badge>
+          )}
           {frame.missing && <RawMissingNote />}
           {frame.problem && <FrameProblemNote problem={frame.problem} />}
         </div>

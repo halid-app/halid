@@ -521,7 +521,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Preferences | `Ctrl+,` | All |
 | Back one level (Edit → Review → roll page → library) | `Ctrl+[` | All |
 | Go to the library | `Ctrl+L` | All |
-| Leave a text field, close a picker or overlay, or cancel a mode; otherwise go back to the previous page | `Esc` | All |
+| Leave a text field, close a picker or overlay, cancel a mode, or leave one frame selected (FR-ROLL-03); otherwise go back to the previous page | `Esc` | All |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
 | Copy / paste settings (the clipboard's keys: the native menu's Copy and Paste on macOS; text fields keep theirs) | `Ctrl+C` / `Ctrl+V` | Review, Edit |
 | Paste settings, choosing what (`1`–`3` toggle the groups) | `Ctrl+Shift+V` | Review, Edit |

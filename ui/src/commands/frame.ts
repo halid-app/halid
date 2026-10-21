@@ -7,6 +7,7 @@ import { useApp } from '../store/app';
 import { defineCommands, type CommandSpec } from './define';
 
 const s = () => useApp.getState();
+const selecting = () => !!s().selection;
 
 type Coarse = { coarse?: boolean } | undefined;
 
@@ -63,4 +64,26 @@ export const frameCommands = defineCommands({
   'frame.last': { title: 'Last frame', run: () => s().go(Number.MAX_SAFE_INTEGER) },
   'strip.previous': { title: 'Previous strip', run: () => s().strip(-1) },
   'strip.next': { title: 'Next strip', run: () => s().strip(1) },
+
+  // Several frames (FR-ROLL-03): Shift extends from the active frame.
+  'select.previous': { title: 'Select the previous frame too', run: () => s().selectBy(-1) },
+  'select.next': { title: 'Select the next frame too', run: () => s().selectBy(1) },
+  'select.previousStrip': { title: 'Select a strip back', run: () => s().selectStrips(-1) },
+  'select.nextStrip': { title: 'Select a strip on', run: () => s().selectStrips(1) },
+  'select.first': { title: 'Select to the first frame', run: () => s().selectTo(0) },
+  'select.last': { title: 'Select to the last frame', run: () => s().selectTo(Number.MAX_SAFE_INTEGER) },
+  // With one frame selected, Esc is the page's.
+  'select.clear': { title: 'One frame again', enabled: selecting, run: () => s().clearSelection() },
+  'select.sync': {
+    title: 'Sync selection',
+    enabled: selecting,
+    run: () => void s().syncSelection(),
+  },
+  // FR-GEO-08.
+  'geometry.toSelection': {
+    title: 'Crop and rotation to the selected frames',
+    enabled: selecting,
+    run: () => void s().applyGeometry('selection'),
+  },
+  'geometry.toRoll': { title: 'Crop and rotation to every frame', run: () => void s().applyGeometry('roll') },
 });

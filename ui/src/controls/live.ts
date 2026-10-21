@@ -14,6 +14,7 @@ import type {
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
+import { selectedRange } from '../store/selection';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { conversionRows, offlineConversionRows } from './conversion';
 import { exportRows, type ExportActions } from './export';
@@ -35,6 +36,7 @@ const ACTIONS: SidebarActions = {
   exportFrame: () => void app().openExport('frame'),
   setPreference: (control, op) => void app().setPreference(control, op),
   chooseExportFolder: () => void app().chooseExportFolder(),
+  geometryTo: (to) => void app().applyGeometry(to),
 };
 
 const PREFERENCE_ACTIONS: PreferenceActions = {
@@ -69,7 +71,8 @@ function specsOf(controls: readonly ControlSpec[]): Specs {
   return specs;
 }
 
-type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'mode' | 'namePreview'>;
+/** The app store's part: `selected` is how many frames are (FR-ROLL-03). */
+type ViewPart = Pick<AppState, 'active' | 'clipping' | 'fineTune' | 'mode' | 'namePreview'> & { selected: number };
 
 const viewPart = (s: AppState): ViewPart => ({
   active: s.active,
@@ -77,6 +80,7 @@ const viewPart = (s: AppState): ViewPart => ({
   fineTune: s.fineTune,
   mode: s.mode,
   namePreview: s.namePreview,
+  selected: (([lo, hi]) => hi - lo + 1)(selectedRange(s)),
 });
 
 /** The open scan's part: the active frame (clamped to the scan) and its variant. */
@@ -104,6 +108,7 @@ function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInpu
     fineTune: view.fineTune,
     mode: view.mode,
     namePreview: view.namePreview,
+    selected: view.selected,
   };
 }
 

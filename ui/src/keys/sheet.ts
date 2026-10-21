@@ -250,6 +250,16 @@ export function shortcutSheet(): SheetGroup[] {
       ],
     },
     {
+      // Several frames in Review (FR-ROLL-03).
+      title: 'SELECTION',
+      rows: [
+        row(['select.previous', 'select.next'], 'Select the frames either side too'),
+        row(['select.previousStrip', 'select.nextStrip'], 'By a strip'),
+        row(['select.first', 'select.last'], 'To the first or last frame'),
+        row(['select.clear'], 'One frame again'),
+      ],
+    },
+    {
       // Preferences' Keys (FR-KEY-06).
       title: 'KEYS',
       rows: [

@@ -2,6 +2,8 @@ import { fmt } from '../../domain/formats';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { reviewCount, useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
+import { selectedRange } from '../../store/selection';
+import { useShallow } from 'zustand/react/shallow';
 import { BeforeBadge } from '../atoms';
 import { ReviewStrip } from './ReviewStrip';
 import { SURROUND_BG } from './surround';
@@ -11,12 +13,15 @@ const edit = (i: number) => {
   go(i);
   setScreen('detail');
 };
+/** A frame clicked; with Shift, the selection extended to it (FR-ROLL-03). */
+const pick = (i: number, extend: boolean) => (extend ? useApp.getState().selectTo(i) : go(i));
 
 /** Review, Strip and Single layouts: 3 frames (35mm) or 2 (120), or one, as large as the window allows. */
 export function ReviewFocus() {
   const roll = useCurRoll();
   const open = useOpen();
   const active = useApp((s) => s.active);
+  const selected = useApp(useShallow((s) => (s.selection ? selectedRange(s) : null)));
   const before = useBefore();
   const surround = useApp((s) => s.surroundReview);
   const single = useApp((s) => s.reviewMode === 'single');
@@ -48,7 +53,8 @@ export function ReviewFocus() {
         sprockets={F.sp}
         big={single}
         layout="focus"
-        onFrameClick={go}
+        selected={selected}
+        onFrameClick={pick}
         onFrameDoubleClick={edit}
       />
     </div>

@@ -115,6 +115,14 @@ const REVIEW: readonly Binding[] = [
   quiet(bind('review', 'PageUp', 'strip.previous')),
   quiet(bind('review', 'PageDown', 'strip.next')),
   bind('review', 'Shift+Enter', 'strip.accept'),
+  // Several frames (FR-ROLL-03).
+  bind('review', 'Shift+Left', 'select.previous'),
+  bind('review', 'Shift+Right', 'select.next'),
+  bind('review', 'Shift+Up', 'select.previousStrip'),
+  bind('review', 'Shift+Down', 'select.nextStrip'),
+  bind('review', 'Shift+Home', 'select.first'),
+  bind('review', 'Shift+End', 'select.last'),
+  bind('review', 'Esc', 'select.clear'),
   bind('review', 'V', 'review.cycleLayout'),
 ];
 

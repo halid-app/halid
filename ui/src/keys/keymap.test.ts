@@ -20,7 +20,7 @@ const prefer = (change: (p: Preferences) => Preferences) => useData.setState({ p
 
 const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
 
-/** Keys an inner place takes from everywhere: Esc, Ctrl I, Ctrl Z, Tab. */
+/** Keys an inner place takes from everywhere: Esc (Review's only while frames are selected), Ctrl I, Ctrl Z, Tab. */
 const SHADOWING = [
   'dialog dialog.close | global nav.back',
   'edit edit.focusControls | global focus.next',
@@ -31,6 +31,7 @@ const SHADOWING = [
   'global library.redo | scan frame.redo',
   'global library.undo | scan frame.undo',
   'global nav.back | mode mode.cancel',
+  'global nav.back | review select.clear',
   'global nav.back | sleeve sleeve.close',
 ];
 
@@ -159,7 +160,7 @@ const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.m
 
 describe('shortcut sheet', () => {
   it('matches the handoff, row for row', () => {
-    expect(sheetRows()).toEqual([...V6_SHEET, KEYS_GROUP, HELP_GROUP]);
+    expect(sheetRows()).toEqual([...V6_SHEET, SELECTION_GROUP, KEYS_GROUP, HELP_GROUP]);
   });
 
   it('has a row for every key of the library, the roll page, Review, Edit and its modes', () => {
@@ -190,7 +191,7 @@ describe('shortcut sheet', () => {
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
-    expect(rest).toEqual([...V6_SHEET.slice(2), KEYS_GROUP, HELP_GROUP]);
+    expect(rest).toEqual([...V6_SHEET.slice(2), SELECTION_GROUP, KEYS_GROUP, HELP_GROUP]);
   });
 
   it('says what the step convention and multiplier make the keys do', () => {
@@ -415,6 +416,15 @@ const KEYS_GROUP = {
     [['↵'], 'Change its key: press the new one'],
     [['⌫'], 'Back to the preset’s key'],
     [['/'], 'Search the actions'],
+  ],
+};
+const SELECTION_GROUP = {
+  t: 'SELECTION',
+  rows: [
+    [['⇧', '←', '⇧', '→'], 'Select the frames either side too'],
+    [['⇧', '↑', '⇧', '↓'], 'By a strip'],
+    [['⇧', 'Home', '⇧', 'End'], 'To the first or last frame'],
+    [['Esc'], 'One frame again'],
   ],
 };
 const HELP_GROUP = {
