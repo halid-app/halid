@@ -56,6 +56,10 @@ export interface Platform {
   onFocus(listener: () => void): () => void;
   /** The folder picker for where exports go (FR-EXP-10); `null` when cancelled. */
   chooseExportFolder(): Promise<string | null>;
+  /** Where to export the key map to (FR-KEY-06): a save dialog; `null` when cancelled. */
+  chooseKeyMapToSave(): Promise<string | null>;
+  /** A key map to import: a file picker; `null` when cancelled. */
+  chooseKeyMap(): Promise<string | null>;
   /** Show a file or folder in the system's file manager: an export's ("Show in Finder"). */
   reveal(path: string): Promise<void>;
   /** Quit the app. */

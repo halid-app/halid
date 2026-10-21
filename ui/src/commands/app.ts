@@ -47,8 +47,15 @@ export const appCommands = defineCommands({
   },
   'shortcuts.search': { title: 'Search the shortcuts', run: () => void focusById(IDS.sheetSearch) },
 
-  // The sheet goes back to the dialog it was opened over.
-  'dialog.close': { title: 'Close', run: () => (s().overlay === 'keys' ? s().closeSheet() : s().setOverlay(null)) },
+  // The sheet and Keys go back to the dialog they were opened over.
+  'dialog.close': {
+    title: 'Close',
+    run: () => {
+      if (s().overlay === 'keys') s().closeSheet();
+      else if (s().overlay === 'keymap') s().closeRemap();
+      else s().setOverlay(null);
+    },
+  },
   'export.accepted': { title: 'Export accepted frames', run: () => s().doExport(false) },
   'export.all': { title: 'Export all frames', run: () => s().doExport(true) },
   'export.toggleSettings': { title: 'Show or hide the settings', run: () => s().toggleExportSettings() },

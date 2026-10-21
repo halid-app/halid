@@ -17,6 +17,7 @@ import type {
   FrameId,
   FrameView,
   JobView,
+  KeyOverride,
   LibraryView,
   Preferences,
   PreviewMode,
@@ -78,6 +79,8 @@ export interface DataState {
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
   preferenceValues: Values;
+  /** The user's key map changes (FR-KEY-06): keys/keymap.ts applies them to the preset. */
+  keymap: KeyOverride[];
   /** Where previews render, and what the GPU's self-test found (FR-VIEW-05). */
   preview: PreviewMode;
   /** The library query's result. */
@@ -105,6 +108,7 @@ export const emptyData = (): DataState => ({
   imports: {},
   preferences: null,
   preferenceValues: {},
+  keymap: [],
   preview: { gpu: false, fallback: false, status: { type: 'untested' } },
   view: null,
   open: null,
@@ -161,6 +165,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, flats: flatsOf(e.flats) };
     case 'preferences':
       return { ...s, preferences: e.preferences, preferenceValues: e.controls };
+    case 'keyMap':
+      return { ...s, keymap: e.overrides };
     case 'importProgress': {
       const { total, read, detected, rendered, failed, check } = e;
       return { ...s, imports: { ...s.imports, [e.scan]: { total, read, detected, rendered, failed, check } } };

@@ -2,13 +2,15 @@ import { runCommand } from '../../commands';
 import { usePreferenceRows } from '../../controls/live';
 import { controlKeys, keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
+import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
+import { Button } from '../atoms';
 import { DetailControls } from './DetailControls';
 import { DialogShell } from './Dialog';
 
 /**
  * Preferences (`Ctrl ,`; FR-DATA-06): the correction keys and what + does,
- * and the step sizes. The same controls and keys as Edit's sidebar: Tab
+ * the step sizes, and the way to Keys (FR-KEY-06). The same controls and keys as Edit's sidebar: Tab
  * moves, ↑ ↓ change, ⇧ for coarse, ⌫ for the default, Esc closes.
  */
 export function PreferencesSheet() {
@@ -16,6 +18,7 @@ export function PreferencesSheet() {
   const rows = usePreferenceRows();
   const keys = controlKeys();
   const close = () => runCommand('dialog.close');
+  const changed = useData((s) => s.keymap.filter((o) => o.preset === preferences(s).keys).length);
   return (
     <DialogShell
       open={open}
@@ -43,6 +46,13 @@ export function PreferencesSheet() {
       </div>
       <div className="min-h-0 overflow-auto px-[25px] pt-4 pb-5">
         <DetailControls rows={rows} labelWidth={150} />
+        <div className="flex items-center gap-3 pt-4">
+          <span className="w-[150px] flex-none text-[12.5px] text-fg-secondary">Keys</span>
+          <Button size="sm" onClick={() => runCommand('keymap.open')}>
+            Change keys…
+          </Button>
+          {changed > 0 && <span className="text-small text-fg-tertiary">{changed} changed from the preset</span>}
+        </div>
       </div>
       <div className="flex-none border-t border-line-subtle px-[22px] py-2.5 font-mono text-[10.5px] text-fg-muted">
         {keys.move} move · {keys.adjust} change · {keys.coarse} coarse · {keys.reset} default ·{' '}

@@ -14,6 +14,7 @@ export const SCOPES = [
   'controls',
   'button',
   'librarySearch',
+  'keymapSearch',
   'customStock',
   'stockPicker',
   // The file name field, its token list open (v7's TokenCompletion).
@@ -27,6 +28,7 @@ export const SCOPES = [
   'dialog.delVar',
   'dialog.keys',
   'dialog.prefs',
+  'dialog.keymap',
   'dialog.removeScan',
   'dialog.setups',
   'dialog.confirmSetup',

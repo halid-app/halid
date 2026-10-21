@@ -3,11 +3,11 @@
 // menu and another to the app (#9). The menu's Cut, Copy, Paste and Select All
 // are there for text fields, where the key map leaves those keys to the field.
 import { describe, expect, it } from 'vitest';
-import type { CommandId } from '../commands';
 import menuJson from '../../../app/menu.json';
 import { parseKeys, sameChord } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
 import { KEYMAPS, LETTERS, type Binding } from './keymap';
+import { MENU_COMMANDS, MENU_KEYS } from './menuKeys';
 
 interface MenuSpec {
   keys: Record<string, string>;
@@ -15,26 +15,22 @@ interface MenuSpec {
 
 const MENU: MenuSpec = menuJson;
 
-/**
- * Menu items the key map runs too, for Windows and Linux, which have no
- * menu bar: the same key means the same there (the menu's Quit is the
- * app's own, which asks first while exporting).
- */
-const SAME: Record<string, CommandId> = { quit: 'app.quit' };
-
 /** Bindings outside text fields that use any of `menu`'s shortcuts for something else, as readable lines. */
 function clashes(menu: MenuSpec, keymap: readonly Binding[]): string[] {
   return Object.entries(menu.keys).flatMap(([item, keys]) => {
     const [chord] = parseKeys(keys);
     return keymap
-      .filter((b) => b.scope !== 'textInput' && b.command !== SAME[item] && b.keys.some((c) => sameChord(c, chord)))
+      .filter(
+        (b) => b.scope !== 'textInput' && b.command !== MENU_COMMANDS[item] && b.keys.some((c) => sameChord(c, chord)),
+      )
       .map((b) => `menu "${item}" (${keys}) takes ${b.command} in ${b.scope}`);
   });
 }
 
 describe('native menu', () => {
-  it('lists the shortcuts of its items', () => {
+  it('lists the shortcuts of its items, which remapping can’t take (FR-KEY-06)', () => {
     expect(MENU.keys).toMatchObject({ quit: 'Ctrl+Q', copy: 'Ctrl+C', paste: 'Ctrl+V' });
+    expect(MENU_KEYS).toEqual(MENU.keys);
   });
 
   it('has the Copy and Paste the app reads in Review and Edit (FR-ROLL-01)', () => {

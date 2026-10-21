@@ -8,6 +8,8 @@ import type {
   FoundFolder,
   FrameOutcome,
   IfExists,
+  KeyMapFile,
+  KeyOverride,
   Preferences,
   RawFile,
   RollEntry,
@@ -43,6 +45,10 @@ export class MockDisk {
   setups: ScanSetup[] = SETUPS;
   /** None saved yet: the core's defaults. */
   preferences: Preferences | undefined;
+  /** The user's key map changes (FR-KEY-06). */
+  keymap: KeyOverride[] = [];
+  /** Key maps exported, by path: what an import reads back. */
+  keymapFiles = new Map<string, KeyMapFile>();
   private folders = new Map<string, ScanFolder>();
   /** Folders of RAW files that haven't been imported. */
   private samples = new Map<string, { listing: FolderListing; pixels: PixelKeys }>();
@@ -179,6 +185,9 @@ export class MockDisk {
         break;
       case 'preferences':
         this.preferences = doc.file.preferences;
+        break;
+      case 'keyMap':
+        this.keymap = doc.file.overrides;
         break;
       case 'scan': {
         this.rawOnly.delete(doc.folder);

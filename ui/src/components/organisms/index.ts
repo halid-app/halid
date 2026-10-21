@@ -24,6 +24,7 @@ export { LibraryRollRow } from './LibraryRollRow';
 export { LightTable } from './LightTable';
 export { ModeBar } from './ModeBar';
 export { OfflineBanner, PageHeader } from './PageHeader';
+export { KeymapDialog } from './KeymapDialog';
 export { PreferencesSheet } from './PreferencesSheet';
 export { ReviewBar } from './ReviewBar';
 export { ReviewFocus } from './ReviewFocus';

@@ -15,6 +15,7 @@ const DOCS = {
   customStocks: 'the custom stocks',
   setups: 'the scan setups',
   preferences: 'your preferences',
+  keyMap: 'your key map',
   scan: 'a scan',
   variant: 'a variant',
 } as const satisfies Record<DocRef['type'], string>;

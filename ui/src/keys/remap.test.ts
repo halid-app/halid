@@ -1,0 +1,103 @@
+// Remapping (FR-KEY-06): a key rebound changes everything made from it; a key
+// taken in the same context, the menu's and the clipboard's are refused.
+import { describe, expect, it } from 'vitest';
+import type { KeyOverride } from '../backend/contract.gen';
+import { parseKeys, sameChord } from './chord';
+import { keymapFor, LETTERS, NUMPAD, type Binding } from './keymap';
+import { importable, refusal, rebindable, withKeys, withPresetKeys, type Action } from './remap';
+
+const on = (keymap: readonly Binding[], scope: string, keys: string) => {
+  const want = parseKeys(keys);
+  return keymap
+    .filter((b) => b.scope === scope && b.keys.length === want.length && b.keys.every((c, i) => sameChord(c, want[i])))
+    .map((b) => b.command);
+};
+const action = (scope: Action['scope'], command: Action['command'], args?: unknown): Action => ({
+  scope,
+  command,
+  args,
+});
+const why = (a: Action, keys: string) => refusal(LETTERS, a, parseKeys(keys));
+
+const DENSITY_UP = action('edit', 'lab.density.increase');
+const CROP = action('edit', 'edit.crop');
+
+describe('remapping (FR-KEY-06)', () => {
+  it('rebinds a correction key and all it makes: coarse, a control’s silence, Review’s reminder', () => {
+    const map = keymapFor('letters', withKeys([], 'letters', DENSITY_UP, ['Q']));
+    expect(on(map, 'edit', 'Q')).toEqual(['lab.density.increase']);
+    expect(on(map, 'edit', 'Shift+Q')).toEqual(['lab.density.increase']);
+    expect(on(map, 'controls', 'Q')).toEqual(['control.ignore']);
+    expect(on(map, 'review', 'Q')).toEqual(['review.pointToEdit']);
+    // W is free again, everywhere it was.
+    for (const scope of ['edit', 'controls', 'review']) expect(on(map, scope, 'W')).toEqual([]);
+  });
+
+  it('refuses a key taken in the same context, naming the action that has it', () => {
+    expect(why(CROP, 'W')).toEqual({ type: 'taken', by: DENSITY_UP });
+    // Everywhere's keys are Edit's too.
+    expect(why(CROP, 'Ctrl+E')).toEqual({ type: 'taken', by: action('global', 'export.open') });
+    // The library and Edit never look a key up together: C is free there.
+    expect(why(action('library', 'library.openScan'), 'C')).toBeNull();
+    // A sequence's first key is taken by it: g starts g g.
+    expect(why(action('library', 'library.openScan'), 'g')).toEqual({
+      type: 'taken',
+      by: action('library', 'library.first'),
+    });
+  });
+
+  it('refuses the menu’s keys and the clipboard’s, and Shift on a correction', () => {
+    expect(why(CROP, 'Ctrl+H')).toEqual({ type: 'menu', item: 'hide' });
+    expect(why(action('global', 'app.quit'), 'Ctrl+Q')).toBeNull();
+    expect(why(CROP, 'Ctrl+C')).toEqual({ type: 'clipboard' });
+    expect(why(DENSITY_UP, 'Shift+Q')).toEqual({ type: 'coarse' });
+  });
+
+  it('lets a Review key take a correction key there: the reminder gives way', () => {
+    const next = action('review', 'frame.next');
+    expect(why(next, 'W')).toBeNull();
+    const map = keymapFor('letters', withKeys([], 'letters', next, ['W']));
+    expect(on(map, 'review', 'W')).toEqual(['frame.next']);
+    // l is free, and Yellow −'s L again: Review's reminder.
+    expect(on(map, 'review', 'l')).toEqual(['review.pointToEdit']);
+  });
+
+  it('goes back to the preset: one action, or all', () => {
+    const one = withKeys([], 'letters', CROP, ['Shift+C']);
+    expect(one).toHaveLength(1);
+    // The preset's own keys need no override.
+    expect(withKeys(one, 'letters', CROP, ['C'])).toEqual([]);
+    const two = withKeys(withKeys(one, 'numpad', CROP, ['Shift+C']), 'letters', DENSITY_UP, ['Q']);
+    expect(withPresetKeys(two, 'letters', CROP).map((o) => o.command)).toEqual(['edit.crop', 'lab.density.increase']);
+    expect(withPresetKeys(two, 'letters', null).map((o) => o.preset)).toEqual(['numpad']);
+  });
+
+  it('takes from a file only what this app can: known actions, keys that parse and clash with nothing', () => {
+    const o = (command: string, keys: string[], args?: unknown): KeyOverride => ({
+      preset: 'letters',
+      scope: 'edit',
+      command,
+      ...(args === undefined ? {} : { args: args as never }),
+      keys,
+    });
+    const { kept, skipped } = importable([
+      o('edit.crop', ['Shift+C']),
+      o('edit.flip', ['Shift+C']),
+      o('edit.nothing', ['F9']),
+      o('edit.rotateLeft', ['Ctrl+++']),
+      o('edit.tab', ['Alt+1'], { tab: 'Lab' }),
+    ]);
+    expect(kept.map((k) => k.command)).toEqual(['edit.crop', 'edit.tab']);
+    expect(skipped.map((k) => k.command)).toEqual(['edit.flip', 'edit.nothing', 'edit.rotateLeft']);
+  });
+
+  it('can rebind every key of a page, a mode, a dialog or everywhere, and no focused component’s', () => {
+    const scopes = new Set(rebindable(LETTERS).map((a) => a.action.scope));
+    expect([...scopes]).toEqual(
+      expect.arrayContaining(['global', 'library', 'roll', 'scan', 'review', 'edit', 'mode', 'dialog.export']),
+    );
+    for (const fixed of ['controls', 'palette', 'textInput', 'dateField', 'dialog.keymap'])
+      expect(scopes.has(fixed as never)).toBe(false);
+    expect(rebindable(NUMPAD).some((a) => a.action.command === 'lab.density.increase')).toBe(true);
+  });
+});

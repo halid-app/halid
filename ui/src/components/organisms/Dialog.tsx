@@ -11,7 +11,14 @@ interface DialogShellProps {
   /** Element to focus on open: the main button (handoff: dialogs), by id or by a selector inside it. */
   focusId: string;
   focusSelector?: string;
-  component?: 'Dialog' | 'ShortcutSheet' | 'CommandPalette' | 'PreferencesSheet' | 'SetupLibrary' | 'ExportQueue';
+  component?:
+    | 'Dialog'
+    | 'ShortcutSheet'
+    | 'CommandPalette'
+    | 'PreferencesSheet'
+    | 'KeymapDialog'
+    | 'SetupLibrary'
+    | 'ExportQueue';
   /** Key bindings that apply while focus is inside (the palette's own keys). */
   keyScope?: Scope;
   screenLabel?: string;
