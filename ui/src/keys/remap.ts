@@ -223,6 +223,7 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   'dialog.queue': 'the export queue',
   'dialog.keys': 'the shortcut sheet',
   'dialog.quit': 'Quit while exporting',
+  'dialog.update': 'An update',
   'dialog.remove': 'Remove from library',
   'dialog.delVar': 'Delete variant',
   'dialog.removeScan': 'Remove scan',

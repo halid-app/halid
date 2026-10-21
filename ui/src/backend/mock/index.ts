@@ -447,9 +447,18 @@ const rollsAsked = () =>
 /** `?fresh` in the browser build: a first start (FR-HELP-01), no rolls; the folders to import stay. */
 const freshAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresh');
 
-export async function createMockBackend(options: { fresh?: boolean } = {}): Promise<Backend> {
+/** `?update=0.2.0` in the browser build: an update check finds that release (NFR-DIST-02). */
+const updateAsked = () =>
+  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('update')) || undefined;
+
+/**
+ * `fresh`: a first start, no rolls. `update`: the version an update check
+ * finds; without one, the mock is a build with no update key.
+ */
+export async function createMockBackend(options: { fresh?: boolean; update?: string } = {}): Promise<Backend> {
   const library = seed(rollsAsked());
   const fresh = options.fresh ?? freshAsked();
+  const update = options.update ?? updateAsked();
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
   inUse = disk;
   const shell = new MockShell(await loadCore(), disk);
@@ -514,6 +523,15 @@ export async function createMockBackend(options: { fresh?: boolean } = {}): Prom
       logged.push(message);
     },
     appInfo: async () => ({ version: 'mock', os: 'browser', logPath: null }),
+    async checkUpdate(force) {
+      updateChecks.push(force);
+      return update
+        ? { type: 'available', version: update, notes: `What's new in ${update}.`, date: null }
+        : { type: 'notSetUp' };
+    },
+    async installUpdate() {
+      installs.push(Date.now());
+    },
   });
 }
 
@@ -528,6 +546,9 @@ const NOTICES =
 export const scales: number[] = [];
 export const quits: number[] = [];
 export const logged: string[] = [];
+/** The update checks asked for (`force` each), and the installs. */
+export const updateChecks: boolean[] = [];
+export const installs: number[] = [];
 const quitListeners = new Set<() => void>();
 /** The disk of the mock backend last made: the one the tests' session uses. */
 let inUse: MockDisk | undefined;

@@ -25,7 +25,7 @@ import type {
   RollEntry,
   RollId,
 } from '../backend/contract.gen';
-import { cancelledToast } from '../domain/exportJobs';
+import { cancelledToast, isActive } from '../domain/exportJobs';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
@@ -63,6 +63,7 @@ import {
 } from './selection';
 import { initialSheet, sheetActions, type SheetActions, type SheetState } from './sheet';
 import { initialSuggest, suggestActions, type SuggestActions, type SuggestState } from './suggest';
+import { initialUpdates, updatesActions, type UpdatesActions, type UpdatesState } from './updates';
 import { zoomActions, type ZoomActions } from './zoom';
 
 export type Overlay =
@@ -81,6 +82,7 @@ export type Overlay =
   | 'confirmSetup'
   | 'recipes'
   | 'presets'
+  | 'update'
   | 'relinkNotice'
   | 'relinkError'
   | 'paste'
@@ -102,6 +104,7 @@ export interface AppState
     HelpState,
     SuggestState,
     SelectionState,
+    UpdatesState,
     FailureState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
@@ -160,6 +163,7 @@ export interface Actions
     HelpActions,
     SuggestActions,
     SelectionActions,
+    UpdatesActions,
     FailureActions {
   toast(msg: string): void;
 
@@ -324,6 +328,7 @@ const initialState = (): AppState => ({
   ...initialHelp(),
   ...initialSuggest(),
   ...initialSelection(),
+  ...initialUpdates(),
   ...initialFailure(),
   toastMsg: null,
 });
@@ -813,6 +818,12 @@ export const useApp = create<Store>()((set, get) => {
     }),
 
     ...suggestActions({ state: () => get(), set: (p) => set(p) }),
+    ...updatesActions({
+      set: (p) => set(p),
+      toast: (msg) => get().toast(msg),
+      wanted: () => !!data().preferences?.checkUpdates,
+      exporting: () => data().exports.some(isActive),
+    }),
     ...selectionActions({
       state: () => get(),
       set: (p) => set(p),

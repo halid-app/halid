@@ -14,6 +14,7 @@ export const HELP_ENTRIES: readonly { label: string; command: CommandId; note: s
   { label: 'Copy diagnostics', command: 'app.copyDiagnostics', note: 'For a report: the version, the OS, the GPU' },
   { label: 'Report a problem…', command: 'help.report', note: 'A new issue in the browser, with the diagnostics' },
   { label: 'Third-party licences', command: 'help.licences', note: 'The software Halid is built with' },
+  { label: 'Check for updates…', command: 'updates.check', note: 'Look for a newer release now' },
 ];
 
 /** Report a problem's page: a new issue, its form started, the diagnostics in it. */

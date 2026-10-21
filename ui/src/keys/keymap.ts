@@ -230,6 +230,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.queue', 'Enter', 'queue.reveal'),
   bind('dialog.queue', 'C', 'queue.clear'),
   bind('dialog.quit', 'Enter', 'quit.confirm'),
+  bind('dialog.update', 'Enter', 'update.install'),
   bind('dialog.remove', 'Enter', 'remove.confirm'),
   bind('dialog.delVar', 'Enter', 'variant.deleteConfirm'),
   bind('dialog.removeScan', 'Enter', 'removeScan.confirm'),

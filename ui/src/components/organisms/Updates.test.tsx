@@ -1,0 +1,73 @@
+// Opt-in updates (NFR-DIST-02) on the rendered app and the mock: no check
+// unless Preferences' Check for updates is on, or Help asks now; a release
+// found is offered, and installed only when asked, never during an export.
+import { act, render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../../App';
+import { createMockBackend, installs, updateChecks } from '../../backend/mock';
+import { runCommand } from '../../commands';
+import { startSession } from '../../store/session';
+import { d, press, s, settle } from '../../test/edit';
+
+const dialog = () => document.querySelector('[data-component="UpdateDialog"]');
+
+async function start(update?: string) {
+  updateChecks.length = 0;
+  installs.length = 0;
+  await startSession(() => createMockBackend({ update }));
+  render(<App />);
+  await settle();
+}
+
+describe('updates', () => {
+  it('make no request while Check for updates is off', async () => {
+    await start('0.2.0');
+    expect(d().preferences?.checkUpdates).toBe(false);
+    expect(updateChecks).toEqual([]);
+    // On, a start checks: at most once a day, the app's to say.
+    await act(() => s().setPreference('checkUpdates', { type: 'set', value: true }));
+    await act(() => s().checkUpdatesAtStart());
+    await settle();
+    expect(updateChecks).toEqual([false]);
+    expect(dialog()?.textContent).toContain('Halid 0.2.0 is out');
+    expect(dialog()?.textContent).toContain("What's new in 0.2.0.");
+  });
+
+  it('Help checks now; the dialog installs only when asked', async () => {
+    await start('0.2.0');
+    await act(async () => runCommand('updates.check'));
+    await settle();
+    expect(updateChecks).toEqual([true]);
+    await press('Escape');
+    expect(dialog()).toBeNull();
+    expect(installs).toEqual([]);
+    await act(async () => runCommand('updates.check'));
+    await settle();
+    await press('Enter');
+    expect(installs).toHaveLength(1);
+  });
+
+  it('a build without the update key says so', async () => {
+    await start();
+    await act(async () => runCommand('updates.check'));
+    await settle();
+    expect(s().toastMsg).toBe('This build of Halid has no updates: it was built without the update key');
+    expect(dialog()).toBeNull();
+  });
+
+  it('an update waits while an export is being written', async () => {
+    await start('0.2.0');
+    await act(() => s().openScan('cs', 15));
+    await settle();
+    await press('Ctrl+KeyE');
+    await press('Enter');
+    expect(d().exports.some((j) => j.state.type === 'running')).toBe(true);
+    await act(async () => runCommand('updates.check'));
+    await settle();
+    expect(dialog()?.textContent).toContain('It can be installed once the export is written.');
+    expect(screen.getByRole('button', { name: /Install and restart/ }).hasAttribute('disabled')).toBe(true);
+    await act(() => s().installUpdate());
+    expect(installs).toEqual([]);
+    expect(s().toastMsg).toBe('After the export: Halid installs an update only when nothing is being written');
+  });
+});

@@ -65,6 +65,7 @@ export const IDS = {
     paste: 'dlg-paste',
     queue: 'dlg-queue',
     quit: 'dlg-quit',
+    update: 'dlg-update',
   },
   /** The export dialog's blocked button, and its Settings toggle. */
   exportFix: 'dlg-xfix',

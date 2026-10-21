@@ -87,6 +87,11 @@ export async function startSession(make?: () => Promise<Backend>) {
   resetUi();
   // A first start: the welcome, once (FR-HELP-01).
   useApp.getState().welcomeIfFirst();
+  // A newer release, when Check for updates is on (NFR-DIST-02).
+  void useApp
+    .getState()
+    .checkUpdatesAtStart()
+    .catch(() => {});
   // A lost GPU context goes back to the CPU (FR-VIEW-05).
   gpuFrame().onLost = () => void b.call({ type: 'reportGpu', report: { type: 'lost' } }).catch(() => {});
 }

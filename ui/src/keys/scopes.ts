@@ -47,6 +47,7 @@ export const SCOPES = [
   'dialog.paste',
   'dialog.queue',
   'dialog.quit',
+  'dialog.update',
   'mode',
   'sleeve',
   'library',

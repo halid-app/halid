@@ -7,6 +7,7 @@ export {
   DeleteVariantDialog,
   PasteDialog,
   QuitDialog,
+  UpdateDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveDialog,

@@ -85,6 +85,6 @@ export async function openEdit(tab?: string, index = 15) {
 /** Tab from the image to a control of the tab on show. */
 export async function focusControl(id: string) {
   await press('Tab');
-  for (let i = 0; i < 12 && focused() !== id; i++) await press('Tab');
+  for (let i = 0; i < 30 && focused() !== id; i++) await press('Tab');
   expect(focused()).toBe(id);
 }

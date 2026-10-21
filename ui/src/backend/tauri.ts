@@ -9,7 +9,7 @@ import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
 import { MIN_PAGE } from '../domain/display';
-import { createBackend, EngineStopped, type AppInfo, type Backend } from './client';
+import { createBackend, EngineStopped, type AppInfo, type Backend, type UpdateCheck } from './client';
 import type { Batch, Request, Response } from './contract.gen';
 import type { FrameRef, Previews } from './previews';
 
@@ -161,6 +161,8 @@ export async function createTauriBackend(): Promise<Backend> {
       },
       log: (message) => void invoke('log_ui', { message }).catch(() => {}),
       appInfo: () => invoke<AppInfo>('app_info'),
+      checkUpdate: (force) => invoke<UpdateCheck>('check_update', { force }),
+      installUpdate: () => invoke<void>('install_update'),
     },
   );
 }

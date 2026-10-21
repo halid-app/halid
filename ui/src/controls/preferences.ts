@@ -74,6 +74,10 @@ export function preferenceRows(
       `Blank frames and fogged leader start Skipped · ${keyLabel('frame.skip')} brings one back`,
       'soft',
     ),
+    // NFR-DIST-02, NFR-PRIV-01.
+    group('UPDATES'),
+    ...setting('checkUpdates'),
+    note('checkUpdatesNote', '', 'Off, Halid makes no network requests. Help checks now, whenever you ask.', 'soft'),
     group('PREVIEW RENDERING'),
     ...setting('previewRendering', { label: 'Rendering' }),
     note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'soft'),

@@ -17,6 +17,7 @@ import {
   RemoveDialog,
   PasteDialog,
   QuitDialog,
+  UpdateDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveScanDialog,
@@ -89,6 +90,7 @@ export function App() {
       )}
       <ExportQueue />
       <QuitDialog />
+      <UpdateDialog />
       <Toast />
       <ExportToast />
       <InfoTipPopover />

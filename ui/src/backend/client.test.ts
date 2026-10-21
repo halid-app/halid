@@ -21,6 +21,8 @@ const platform: Platform = {
   onQuitRequested: () => () => {},
   log: () => {},
   appInfo: async () => ({ version: 'test', os: 'test', logPath: null }),
+  checkUpdate: async () => ({ type: 'notSetUp' }),
+  installUpdate: async () => {},
 };
 
 /** A transport whose responses and batches the test releases by hand. */

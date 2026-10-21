@@ -1,6 +1,6 @@
 import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
-import { quitText } from '../../domain/exportJobs';
+import { isActive, quitText } from '../../domain/exportJobs';
 import { middleCut } from '../../domain/template';
 import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
@@ -440,6 +440,53 @@ export function QuitDialog() {
             onClick={() => runCommand('quit.confirm')}
           >
             Quit and cancel the export {keyLabel('quit.confirm')}
+          </Button>
+        </DialogActions>
+      </div>
+    </DialogShell>
+  );
+}
+
+/** A newer release (NFR-DIST-02): its version and notes, installed only when asked, never during an export. */
+export function UpdateDialog() {
+  const open = useApp((s) => s.overlay === 'update');
+  const update = useApp((s) => s.update);
+  const exporting = useData((d) => d.exports.some(isActive));
+  const close = () => runCommand('dialog.close');
+  return (
+    <DialogShell
+      open={open && !!update}
+      onClose={close}
+      title={update ? `Halid ${update.version} is out` : 'An update'}
+      focusId={IDS.dialogPrimary.update}
+      screenLabel="An update"
+      className={`w-[520px] max-w-full ${confirmPanel}`}
+    >
+      <div data-component="UpdateDialog" className="flex flex-col gap-3">
+        <span className="text-[16px] font-semibold">Halid {update?.version} is out</span>
+        {update?.notes && (
+          <p className="max-h-[260px] overflow-auto leading-[1.55] whitespace-pre-wrap text-fg-secondary">
+            {update.notes}
+          </p>
+        )}
+        <span className="text-[12.5px] leading-[1.55] text-fg-tertiary">
+          {exporting
+            ? 'It can be installed once the export is written.'
+            : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}
+        </span>
+        <DialogActions className="pt-1.5">
+          <Button variant="ghost" size="lg" className="px-3" onClick={close}>
+            Later {keyLabel('dialog.close')}
+          </Button>
+          <Button
+            id={IDS.dialogPrimary.update}
+            variant="primary"
+            size="lg"
+            className="focus:focus-ring"
+            disabled={exporting}
+            onClick={() => runCommand('update.install')}
+          >
+            Install and restart {keyLabel('update.install')}
           </Button>
         </DialogActions>
       </div>
