@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chordFromEvent, formatKeys, keyCaps, parseKeys, sameChord } from './chord';
+import { writeKeysAsMac } from './platform';
 
 const one = (text: string) => parseKeys(text)[0];
 
@@ -62,5 +63,21 @@ describe('display', () => {
   it('splits caps per key', () => {
     expect(keyCaps(parseKeys('Ctrl+Shift+Enter'))).toEqual(['Ctrl', '⇧', '↵']);
     expect(keyCaps(parseKeys('g g'))).toEqual(['g', 'g']);
+  });
+});
+
+describe('on macOS (FR-KEY-03)', () => {
+  it('writes ⌘ ⌥ ⇧, a symbol hugging its modifiers', () => {
+    writeKeysAsMac(true);
+    try {
+      expect(keyCaps(parseKeys('Ctrl+Shift+E'))).toEqual(['⌘', '⇧', 'E']);
+      expect(formatKeys(parseKeys('Ctrl+Shift+E'))).toBe('⌘⇧E');
+      expect(formatKeys(parseKeys('Alt+Left'))).toBe('⌥←');
+      expect(formatKeys(parseKeys('Ctrl+Backspace'))).toBe('⌘⌫');
+      expect(formatKeys(parseKeys('Shift+Tab'))).toBe('⇧ Tab');
+    } finally {
+      writeKeysAsMac(false);
+    }
+    expect(formatKeys(parseKeys('Ctrl+Shift+E'))).toBe('Ctrl ⇧E');
   });
 });

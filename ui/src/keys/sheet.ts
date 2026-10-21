@@ -8,6 +8,7 @@ import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
 import { REVEAL } from '../domain/exportJobs';
+import { TOKEN_OPEN } from '../domain/template';
 import { DETAIL_TABS } from '../domain/types';
 import { keyCaps, modifierCap, parseKeys } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
@@ -231,7 +232,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['export.switchScope'], 'Dialog: whole roll ↔ this frame'),
         row(['export.all'], 'Dialog: export all'),
         // Typed, not bound: the field's own text opens the list.
-        { caps: ['{'], label: 'File name: list the tokens' },
+        { caps: [TOKEN_OPEN], label: 'File name: list the tokens' },
         row(['app.quit'], 'Quit (asks while exporting)'),
       ],
     },

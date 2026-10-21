@@ -2,6 +2,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const header = (page: Page) => page.locator('[data-component="ScanHeader"]');
+/** The queue's key as the page writes it: macOS's ⌘ (FR-KEY-03). */
+const QUEUE_KEY = process.platform === 'darwin' ? '⌘J' : 'Ctrl J';
 const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
 
 let errors: string[] = [];
@@ -54,7 +56,7 @@ test('correct and accept a whole roll from the keyboard, then export', async ({ 
   await expect(page.locator('#dlg-export')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-component="Toast"]')).toHaveText(
-    'Exporting 35 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress',
+    `Exporting 35 frames → …/2026-09 cinestill/export · keep working · ${QUEUE_KEY} shows progress`,
   );
   // It runs in the background (§10.6): the indicator, then the finished
   // export's toast. The sample disk is full at frame 22.

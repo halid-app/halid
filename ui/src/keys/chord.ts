@@ -1,6 +1,7 @@
 // Key chords: parsing the keymap's notation, matching KeyboardEvents, and
 // formatting for display. Chords match the physical key (`KeyboardEvent.code`,
 // SPEC FR-KEY-01), so the same keys work on QWERTY, AZERTY and QWERTZ.
+import { isMac } from './platform';
 
 export interface Chord {
   /** `KeyboardEvent.code`, e.g. "KeyQ", "Enter", "BracketLeft". */
@@ -18,7 +19,10 @@ export type KeySequence = readonly Chord[];
 
 export type Modifier = 'Ctrl' | 'Shift' | 'Alt';
 
+const MODIFIERS: readonly Modifier[] = ['Ctrl', 'Alt', 'Shift'];
 const MODIFIER_CAPS: Record<Modifier, string> = { Ctrl: 'Ctrl', Alt: 'Alt', Shift: '⇧' };
+/** macOS's: a Ctrl binding is pressed with ⌘. */
+const MAC_CAPS: Record<Modifier, string> = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧' };
 
 const NAMED: Record<string, string> = {
   Enter: 'Enter',
@@ -65,7 +69,7 @@ function parseChord(text: string): Chord {
   const parts = text.split('+');
   const key = parts.pop()!;
   const mods = new Set(parts);
-  for (const m of mods) if (!(m in MODIFIER_CAPS)) throw new Error(`Unknown modifier "${m}" in "${text}"`);
+  for (const m of mods) if (!MODIFIERS.includes(m as Modifier)) throw new Error(`Unknown modifier "${m}" in "${text}"`);
   let code: string;
   let shift = mods.has('Shift');
   if (SHIFTED[key]) {
@@ -138,8 +142,8 @@ const NUMPAD_GLYPHS: Record<string, string> = {
   NumpadEnter: 'Enter',
 };
 
-/** A modifier on its own, e.g. "⇧" for "hold Shift for ×4". */
-export const modifierCap = (m: Modifier) => MODIFIER_CAPS[m];
+/** A modifier on its own, as the platform writes it: "⇧" for "hold Shift for ×4", "Ctrl" or "⌘". */
+export const modifierCap = (m: Modifier) => (isMac() ? MAC_CAPS : MODIFIER_CAPS)[m];
 
 /** Is this chord on the numeric keypad? */
 export const isKeypad = (c: Chord) => c.code.startsWith('Numpad');
@@ -173,11 +177,11 @@ export function chordCaps(c: Chord): string[] {
 
 const isWord = (cap: string) => cap.length > 1;
 
-/** One chord as text: "Ctrl I", "⇧↵", "⇧ Tab" (a symbol hugs ⇧; words get a space). */
+/** One chord as text: "Ctrl I", "⇧↵", "⇧ Tab", "⌘⇧E" (a symbol hugs a modifier's symbol; words get a space). */
 function formatChord(c: Chord): string {
   const caps = chordCaps(c);
   return caps.reduce(
-    (out, cap, i) => (i === 0 ? cap : out + (caps[i - 1] === '⇧' && !isWord(cap) ? '' : ' ') + cap),
+    (out, cap, i) => (i === 0 ? cap : out + (isWord(caps[i - 1]) || isWord(cap) ? ' ' : '') + cap),
     '',
   );
 }

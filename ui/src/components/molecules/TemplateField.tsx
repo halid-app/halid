@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { TemplateError } from '../../backend/contract.gen';
 import type { Row } from '../../controls/rows';
-import { completion, problemText } from '../../domain/template';
+import { completion, problemText, TOKEN_OPEN } from '../../domain/template';
 import { TOKENS } from '../../domain/tokens';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
@@ -139,7 +139,9 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
               </button>
             ))}
           </div>
-          <span className="font-mono text-[10.5px] text-fg-muted">Click a token, or type {'{'} in the field</span>
+          <span className="font-mono text-[10.5px] text-fg-muted">
+            Click a token, or type {TOKEN_OPEN} in the field
+          </span>
           {row.preview?.error ? (
             <ErrorNote error={row.preview.error} text={row.value} />
           ) : (

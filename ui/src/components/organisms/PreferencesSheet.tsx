@@ -1,6 +1,6 @@
 import { runCommand } from '../../commands';
 import { usePreferenceRows } from '../../controls/live';
-import { keyLabel } from '../../keys/describe';
+import { controlKeys, keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { DetailControls } from './DetailControls';
@@ -14,6 +14,7 @@ import { DialogShell } from './Dialog';
 export function PreferencesSheet() {
   const open = useApp((s) => s.overlay === 'prefs');
   const rows = usePreferenceRows();
+  const keys = controlKeys();
   const close = () => runCommand('dialog.close');
   return (
     <DialogShell
@@ -44,7 +45,8 @@ export function PreferencesSheet() {
         <DetailControls rows={rows} labelWidth={150} />
       </div>
       <div className="flex-none border-t border-line-subtle px-[22px] py-2.5 font-mono text-[10.5px] text-fg-muted">
-        Tab move · ↑ ↓ change · ⇧ coarse · ⌫ default · {keyLabel('dialog.close')} close
+        {keys.move} move · {keys.adjust} change · {keys.coarse} coarse · {keys.reset} default ·{' '}
+        {keyLabel('dialog.close')} close
       </div>
     </DialogShell>
   );

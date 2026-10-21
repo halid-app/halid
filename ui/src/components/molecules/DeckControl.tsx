@@ -1,5 +1,6 @@
 import { commitField } from '../../commands/controls';
 import type { ControlModel } from '../../controls/model';
+import { controlKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { ScopeTag, Segmented, Slider } from '../atoms';
@@ -9,6 +10,7 @@ import { LabelTip } from './LabelTip';
 function RangeControl({ c }: { c: ControlModel }) {
   if (c.kind.type !== 'range') return null;
   const { min, max, step, default: def } = c.kind;
+  const keys = controlKeys();
   return (
     <div className="grid min-w-0 flex-[1_1_200px] grid-cols-[minmax(0,1fr)_var(--spacing-slider-value-field)] items-center gap-2">
       <Slider
@@ -22,6 +24,7 @@ function RangeControl({ c }: { c: ControlModel }) {
         disabled={c.disabled}
         onSet={(value, drag) => c.change({ type: 'set', value }, drag)}
         onReset={() => c.change({ type: 'reset' })}
+        title={`Double-click to reset · ${keys.adjust} adjust · ${keys.reset} default`}
       />
       <input
         // A new value from the backend shows; what's typed stays until then.
@@ -49,6 +52,7 @@ function RangeControl({ c }: { c: ControlModel }) {
  */
 function NumberControl({ c }: { c: ControlModel }) {
   if (c.kind.type !== 'range') return null;
+  const keys = controlKeys();
   return (
     <div
       data-component="NumberControl"
@@ -60,7 +64,7 @@ function NumberControl({ c }: { c: ControlModel }) {
       aria-valuemin={c.kind.min}
       aria-valuemax={c.kind.max}
       aria-valuenow={Number(c.value)}
-      title="↑ ↓ adjust · ↵ type a value · ⌫ default"
+      title={`${keys.adjust} adjust · ${keys.type} type a value · ${keys.reset} default`}
       className="flex-[0_1_auto] rounded-badge focus:outline focus:outline-offset-2 focus:outline-accent"
     >
       <input

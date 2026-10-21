@@ -192,7 +192,7 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
           className="border-blocked focus:outline focus:outline-offset-2 focus:outline-accent"
         >
           {button}
-          <ButtonKey>↵</ButtonKey>
+          <ButtonKey>{keyLabel('export.accepted')}</ButtonKey>
         </Button>
       )}
     </div>

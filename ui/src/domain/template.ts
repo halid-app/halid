@@ -4,6 +4,9 @@
 // edits text.
 import type { TemplateProblem, TokenSpec } from '../backend/contract.gen';
 
+/** What opens a token, and its list when typed in the field. */
+export const TOKEN_OPEN = '{';
+
 export interface Completion {
   /** Where the open brace is. */
   start: number;
@@ -19,7 +22,7 @@ export interface Completion {
  */
 export function completion(text: string, caret: number, tokens: readonly TokenSpec[]): Completion | null {
   const before = text.slice(0, caret);
-  const start = before.lastIndexOf('{');
+  const start = before.lastIndexOf(TOKEN_OPEN);
   if (start < 0) return null;
   const query = before.slice(start + 1);
   if (!/^[A-Za-z]*$/.test(query)) return null;
