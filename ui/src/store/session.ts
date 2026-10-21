@@ -5,6 +5,7 @@ import type { Batch, DocRef } from '../backend/contract.gen';
 import { applyBatch, emptyData, useData } from './data';
 import { gpuFrame } from '../gpu/frame';
 import { resetUi, useApp } from './app';
+import { watchDisplay } from './display';
 import { saveProblemText } from '../domain/problems';
 import { baseName } from '../lib/paths';
 
@@ -50,12 +51,15 @@ export async function startSession(make?: () => Promise<Backend>) {
   const stopFocus = b.platform.onFocus(() => void b.call({ type: 'checkScans' }).catch(() => {}));
   // Quitting would stop an export: ask first (§10.6).
   const stopQuit = b.platform.onQuitRequested(() => useApp.getState().askQuit());
+  // The theme and the UI's scale, from the preferences (NFR-ACC-01).
+  const stopDisplay = watchDisplay(b.platform);
   disconnect = () => {
     stopData();
     stopWarnings();
     stopDrops();
     stopFocus();
     stopQuit();
+    stopDisplay();
   };
   await b.call({ type: 'snapshot' });
   // The catalog doesn't change while the app runs, so it isn't an event.

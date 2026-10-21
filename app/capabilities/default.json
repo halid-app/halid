@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info), the folder picker for import and export, the key map's open and save pickers, and showing an export's folder.",
+  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info), the folder picker for import and export, the key map's open and save pickers, showing an export's folder, and the UI's scale: the webview's zoom and the window's minimum size.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "opener:allow-reveal-item-in-dir"]
+  "permissions": [
+    "core:default",
+    "core:webview:allow-set-webview-zoom",
+    "core:window:allow-set-min-size",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "opener:allow-reveal-item-in-dir"
+  ]
 }

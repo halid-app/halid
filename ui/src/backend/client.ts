@@ -60,6 +60,11 @@ export interface Platform {
   chooseKeyMapToSave(): Promise<string | null>;
   /** A key map to import: a file picker; `null` when cancelled. */
   chooseKeyMap(): Promise<string | null>;
+  /**
+   * The UI at this scale (1 to 2, NFR-ACC-01): the webview's zoom, and a
+   * minimum window that keeps the page at least `MIN_PAGE` (domain/display.ts).
+   */
+  setScale(factor: number): Promise<void>;
   /** Show a file or folder in the system's file manager: an export's ("Show in Finder"). */
   reveal(path: string): Promise<void>;
   /** Quit the app. */

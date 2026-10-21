@@ -3,9 +3,12 @@
 // channel that carries every batch of events, in order (SPEC §9.3).
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { LogicalSize } from '@tauri-apps/api/dpi';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
+import { MIN_PAGE } from '../domain/display';
 import { createBackend, EngineStopped, type AppInfo, type Backend } from './client';
 import type { Batch, Request, Response } from './contract.gen';
 import type { FrameRef, Previews } from './previews';
@@ -120,6 +123,16 @@ export async function createTauriBackend(): Promise<Backend> {
       async chooseKeyMap() {
         const path = await open({ title: 'Import a key map', filters: KEYMAP_FILTERS });
         return typeof path === 'string' ? path : null;
+      },
+      async setScale(factor) {
+        await getCurrentWebview().setZoom(factor);
+        // Never smaller than the page the layout is made for, nor than the screen.
+        const monitor = await currentMonitor();
+        const screen = monitor?.workArea.size.toLogical(monitor.scaleFactor);
+        const fit = (want: number, room: number | undefined) => Math.min(want, room ?? want);
+        await getCurrentWindow().setMinSize(
+          new LogicalSize(fit(MIN_PAGE.width * factor, screen?.width), fit(MIN_PAGE.height * factor, screen?.height)),
+        );
       },
       // The opener plugin's command, as its JavaScript package calls it.
       reveal: (path) => invoke('plugin:opener|reveal_item_in_dir', { paths: [path] }),

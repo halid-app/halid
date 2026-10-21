@@ -481,6 +481,10 @@ export async function createMockBackend(): Promise<Backend> {
     chooseExportFolder: async () => '/Users/eva/Pictures/film',
     chooseKeyMapToSave: async () => KEYMAP_PATH,
     chooseKeyMap: async () => KEYMAP_PATH,
+    // A browser's zoom is the user's: the tests set the page's size instead.
+    async setScale(factor) {
+      scales.push(factor);
+    },
     async reveal(path) {
       revealed.push(path);
     },
@@ -500,6 +504,8 @@ export async function createMockBackend(): Promise<Backend> {
 
 /** What the mock showed in the file manager, when it quit, and what it logged: for the tests. */
 export const revealed: string[] = [];
+/** The UI scales the app asked for, in order. */
+export const scales: number[] = [];
 export const quits: number[] = [];
 export const logged: string[] = [];
 const quitListeners = new Set<() => void>();

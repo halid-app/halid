@@ -4,6 +4,7 @@
 // sends them.
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { scales } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
@@ -192,6 +193,21 @@ describe('the Preferences sheet', () => {
     expect(d().preferences!.lab.stepDensity).toBeCloseTo(0.05);
     await press('Escape');
     expect(s().overlay).toBeNull();
+  });
+
+  it('sets the theme and the UI’s scale with the same keys (NFR-ACC-01)', async () => {
+    await openEdit();
+    await press('Ctrl+Comma');
+    // ↑ is the next choice, as on every control.
+    await focusControl('theme');
+    await press('ArrowUp');
+    await press('ArrowUp');
+    expect(d().preferences!.theme).toBe('highContrast');
+    expect(document.documentElement.dataset.contrast).toBe('high');
+    await focusControl('uiScale');
+    await press('ArrowUp');
+    expect(d().preferences!.uiScale).toBe(125);
+    expect(scales.at(-1)).toBe(1.25);
   });
 });
 

@@ -149,6 +149,18 @@ export const CONTROLS = {
     place: 'preferences',
     choices: { auto: 'Auto · corrections off', uncorrected: 'Uncorrected · plain inversion' },
   },
+  theme: {
+    label: 'Theme',
+    place: 'preferences',
+    choices: { auto: 'Auto', standard: 'Standard', highContrast: 'High contrast' },
+    tip: 'Auto is high contrast while the system asks for more contrast.',
+  },
+  uiScale: {
+    label: 'UI scale',
+    place: 'preferences',
+    choices: { '100': '100%', '125': '125%', '150': '150%', '175': '175%', '200': '200%' },
+    tip: 'Text and controls, larger. The photos keep their sharpness: Edit’s 100% is still one image pixel per screen pixel.',
+  },
   exportFormat: {
     label: 'Format',
     place: 'export',
