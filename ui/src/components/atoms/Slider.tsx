@@ -88,7 +88,7 @@ export function Slider({
       onMouseDown={down}
       onDoubleClick={() => !disabled && onReset()}
       className={cn(
-        'relative h-[22px] min-w-0 rounded-badge focus:outline focus:outline-offset-2 focus:outline-accent',
+        'relative h-[22px] min-w-0 rounded-badge focus:focus-ring',
         disabled ? 'cursor-default' : 'cursor-pointer',
       )}
     >

@@ -53,7 +53,7 @@ export function DeleteVariantDialog() {
           id={IDS.dialogPrimary.delVar}
           variant="confirm"
           size="lg"
-          className="text-[13.33px] focus:outline focus:outline-offset-2 focus:outline-accent"
+          className="text-[13.33px] focus:focus-ring"
           onClick={() => runCommand('variant.deleteConfirm')}
         >
           Delete variant {keyLabel('variant.deleteConfirm')}
@@ -102,7 +102,7 @@ export function RemoveScanDialog() {
           id={IDS.dialogPrimary.removeScan}
           variant="confirm"
           size="lg"
-          className="text-[13.33px] focus:outline focus:outline-offset-2 focus:outline-accent"
+          className="text-[13.33px] focus:focus-ring"
           onClick={() => runCommand('removeScan.confirm')}
         >
           Remove from library {keyLabel('removeScan.confirm')}
@@ -161,7 +161,7 @@ export function ConfirmSetupDialog() {
           id={IDS.dialogPrimary.confirmSetup}
           variant="primary"
           size="lg"
-          className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+          className="text-[12.5px] focus:focus-ring"
           onClick={() => runCommand('setup.apply')}
         >
           Render again {keyLabel('setup.apply')}
@@ -200,7 +200,7 @@ export function RemoveDialog() {
           id={IDS.dialogPrimary.remove}
           variant="confirm"
           size="lg"
-          className="text-[13.33px] focus:outline focus:outline-offset-2 focus:outline-accent"
+          className="text-[13.33px] focus:focus-ring"
           onClick={() => runCommand('remove.confirm')}
         >
           Remove from library
@@ -258,7 +258,7 @@ export function RelinkNoticeDialog() {
             id={IDS.dialogPrimary.relinkNotice}
             variant="primary"
             size="lg"
-            className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+            className="text-[12.5px] focus:focus-ring"
             onClick={close}
           >
             OK {keyLabel('relink.ok')}
@@ -312,7 +312,7 @@ export function RelinkErrorDialog() {
             id={IDS.dialogPrimary.relinkError}
             variant="primary"
             size="lg"
-            className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+            className="text-[12.5px] focus:focus-ring"
             onClick={() => runCommand('relink.another')}
           >
             Choose another folder… {keyLabel('relink.another')}
@@ -393,7 +393,7 @@ export function PasteDialog() {
             id={IDS.dialogPrimary.paste}
             variant="primary"
             size="lg"
-            className="text-[12.5px] focus:outline focus:outline-offset-2 focus:outline-accent"
+            className="text-[12.5px] focus:focus-ring"
             onClick={() => runCommand('paste.confirm')}
           >
             Paste {keyLabel('paste.confirm')}
@@ -436,7 +436,7 @@ export function QuitDialog() {
             id={IDS.dialogPrimary.quit}
             variant="confirm"
             size="lg"
-            className="focus:outline focus:outline-offset-2 focus:outline-accent"
+            className="focus:focus-ring"
             onClick={() => runCommand('quit.confirm')}
           >
             Quit and cancel the export {keyLabel('quit.confirm')}

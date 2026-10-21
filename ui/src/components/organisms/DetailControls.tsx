@@ -74,7 +74,7 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
                 data-ctl={b.id}
                 data-key-scope="controls"
                 onClick={b.run}
-                className="flex h-6 items-center gap-2 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg hover:bg-press focus:outline focus:outline-offset-2 focus:outline-accent"
+                className="flex h-6 items-center gap-2 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg hover:bg-press focus:focus-ring"
               >
                 {b.label}
                 <span className="font-mono text-[10.5px] font-medium text-fg-tertiary">{b.keys}</span>
