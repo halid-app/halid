@@ -1,0 +1,49 @@
+name: RAW files from my camera
+description: Your camera's RAW files don't open in Halid, or look wrong.
+labels: [raw coverage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks: every camera reported helps. [Supported cameras](https://github.com/halid-app/halid/blob/main/docs/cameras.md) lists what's known to work, and the known gaps.
+  - type: input
+    id: camera
+    attributes:
+      label: Camera
+      placeholder: Nikon Z 8
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: RAW mode or compression
+      description: As the camera's menu names it.
+      placeholder: High Efficiency★, lossless compressed, C-RAW, 14-bit …
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happens
+      options:
+        - The files don't open
+        - They open, but the frames look wrong
+        - They open and look right (a camera to add to the list)
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: The message Halid showed, or what looks wrong.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: "*Help → Copy diagnostics*, with a scan from this camera open."
+      render: text
+  - type: input
+    id: sample
+    attributes:
+      label: A sample file
+      description: If you can, upload one to [raw.pixls.us](https://raw.pixls.us) (public domain) and link it here.
