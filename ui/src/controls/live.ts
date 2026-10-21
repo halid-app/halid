@@ -157,7 +157,7 @@ export function useConversionRows(): Row[] {
 }
 
 /** The rows on show now: an open dialog's settings, the roll page's, or Edit's tab's. */
-export function liveRows(): Row[] {
+function liveRows(): Row[] {
   const s = app();
   const d = useData.getState();
   if (s.overlay === 'export') return s.exportSettingsOpen ? dialogRows(s.exportPlan, d) : [];

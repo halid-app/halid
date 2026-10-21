@@ -16,11 +16,11 @@ export function parseDay(s: string | undefined | null): Date | null {
 }
 
 export const formatDay = (d: Date) => format(d, 'd MMM yyyy');
-export const isoDay = (d: Date): IsoDate => format(d, 'yyyy-MM-dd');
+const isoDay = (d: Date): IsoDate => format(d, 'yyyy-MM-dd');
 export const monthTitle = (d: Date) => format(d, 'MMMM yyyy');
 
 /** An ISO date as a local day. */
-export const fromIso = (iso: IsoDate) => {
+const fromIso = (iso: IsoDate) => {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
 };

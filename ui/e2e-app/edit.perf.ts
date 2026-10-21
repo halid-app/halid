@@ -20,7 +20,7 @@ const timed = (steps: readonly string[], mode: 'gpu' | 'cpu') =>
       const before = Math.max(-1, ...all().map((im) => revOf(im.src)));
       const shown = () => details().some((im) => revOf(im.src) > before && im.complete && im.naturalWidth > 0);
       // Crop mode isn't the GPU's: the canvas is back on the page by the draw.
-      const drawnRev = (window as unknown as { halidGpu: { drawnRev(): number } }).halidGpu.drawnRev();
+      const drawnRev = window.halidGpu.drawnRev();
       const drawn =
         mode === 'gpu'
           ? new Promise<void>((resolve) => {

@@ -1,7 +1,7 @@
 // Edit's frame drawn by the GPU (FR-VIEW-05): the app's one canvas, moved
 // in here, drawn again on every revision and before; the frame's tile
 // shows until the first draw.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { FrameRef, Picture } from '../../backend';
 import type { BeforeShows, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
@@ -29,19 +29,23 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
   const box = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(false);
   const dpr = window.devicePixelRatio || 1;
-  const display = { width: Math.round(width * dpr), height: Math.round(height * dpr) };
+  const [dw, dh] = [Math.round(width * dpr), Math.round(height * dpr)];
+  const display = useMemo(() => ({ width: dw, height: dh }), [dw, dh]);
 
   useEffect(() => {
     const el = box.current;
     return el ? gpuFrame().attach(el) : undefined;
   }, []);
 
+  // Drawn at the display's size as it is: a new size is the resize effect's.
+  const draw = useEffectEvent(() =>
+    gpuFrame().draw({ ref: frameRef, density: frame.density, rev: frame.rev, before }, display),
+  );
   // A frame not yet rendered has no density: it is tried again once it has stats.
   const rendered = !!frame.stats;
   useEffect(() => {
     let live = true;
-    gpuFrame()
-      .draw({ ref: frameRef, density: frame.density, rev: frame.rev, before }, display)
+    draw()
       .then((done) => {
         if (!done || !live) return;
         setDrawn(true);
@@ -52,11 +56,9 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
     return () => {
       live = false;
     };
-    // The display size is the resize effect's.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameRef, frame.id, frame.density, frame.rev, before, rendered, onShown]);
 
-  useEffect(() => gpuFrame().resize(display), [display.width, display.height]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => gpuFrame().resize(display), [display]);
 
   // Fit's sharp density (§9.4), once the frame on show and its size have
   // settled, when its detail density has fewer than twice the pixels the
@@ -65,15 +67,17 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
   const shape = `${frameRef.scan}/${frameRef.variant}/${frameRef.frame}?${frame.density}|${display.width}|${display.height}`;
   const settled = useSettled(shape, SETTLE_MS);
   const output = frame.layout?.outputSize[0];
-  useEffect(() => {
-    if (!sharp || !drawn || settled !== shape || !output) return;
+  // The shape names the frame, its density and its size; the rest only says what to draw again.
+  const sharpen = useEffectEvent((output: number) => {
+    if (settled !== shape) return;
     const detail = gpuFrame().detailWidth(frameRef, frame.density);
     const scale = detail === null ? null : tileScale(display.width / output, detail / output);
     void gpuFrame()
       .settled({ ref: frameRef, density: frame.density, rev: frame.rev, before }, scale, display)
       .then((done) => done && onShown?.(gpuFrame().densitySize()));
-    // The shape names the frame, its density and its size; the rest only says what to draw again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    if (sharp && drawn && output) sharpen(output);
   }, [sharp, drawn, settled, output]);
 
   return (

@@ -73,7 +73,7 @@ export function applies(spec: ControlSpec, values: Partial<Record<Control, Contr
 }
 
 /** The value an op gives a toggle: set, flipped, or back off. */
-export function toggled(on: boolean, op: Op): boolean {
+function toggled(on: boolean, op: Op): boolean {
   switch (op.type) {
     case 'set':
       return op.value === true;

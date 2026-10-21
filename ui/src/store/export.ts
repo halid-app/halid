@@ -110,7 +110,7 @@ export interface ExportHost {
 }
 
 /** How long a finished export's toast stays (v7). */
-export const EXPORT_TOAST_MS = 9000;
+const EXPORT_TOAST_MS = 9000;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** The finished export's toast, gone: a new session's. */

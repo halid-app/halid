@@ -87,7 +87,7 @@ const RATIOS: [number, string][] = [
 ];
 
 /** A box's shape in words: "3:2 landscape". */
-export function shapeText(c: Crop, size: readonly [number, number]): string {
+function shapeText(c: Crop, size: readonly [number, number]): string {
   const a = aspectOf(c, size);
   const long = Math.max(a, 1 / a);
   const named = RATIOS.find(([r]) => Math.abs(r - long) < 0.03)?.[1] ?? `${long.toFixed(2)}:1`;

@@ -10,7 +10,7 @@ import { baseName } from '../lib/paths';
 export type Messages = { [T in CommandError['type']]?: string | null };
 
 /** Why a folder's saved settings can't be read (NFR-REL-02): nothing was changed there. */
-export function stateProblemText(p: StateProblem): string {
+function stateProblemText(p: StateProblem): string {
   switch (p.type) {
     case 'newer':
       return 'These settings were saved by a newer version of the app — update it to open them. Nothing was changed';

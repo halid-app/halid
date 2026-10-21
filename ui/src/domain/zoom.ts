@@ -32,7 +32,7 @@ export function stepZoom(zoom: Zoom, fit: number, inwards: boolean): Zoom {
 }
 
 /** The largest zoom. */
-export const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
+const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
 
 /** A pinch's zoom: `factor` times the view's, up to 400%; down to its fit, which is fit. */
 export function pinched(view: Pick<ZoomView, 'zoom' | 'fit'>, factor: number): Zoom {

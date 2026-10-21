@@ -71,7 +71,7 @@ export const jobSettings = (j: JobView) =>
   ].join(' · ');
 
 /** What happened to the files that were there: "2 kept both (_2)", "3 skipped (already there)", "1 replaced". */
-export function placedNotes(j: JobView): string[] {
+function placedNotes(j: JobView): string[] {
   return [
     ...(j.keptBoth ? [`${j.keptBoth} kept both (_2)`] : []),
     ...(j.skipped ? [`${j.skipped} skipped (already there)`] : []),
@@ -99,7 +99,7 @@ export function jobNote(j: JobView): string {
 }
 
 /** Why a frame couldn't be exported (NFR-REL-03): what the system said is in the log. */
-export function failureText(f: ExportFailure): string {
+function failureText(f: ExportFailure): string {
   switch (f.type) {
     case 'rawGone':
       return `${f.file} is gone: its drive or folder isn’t there`;

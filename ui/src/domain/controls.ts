@@ -243,8 +243,7 @@ export const noteOf = (control: Control, value: ControlValue | undefined): strin
   value === undefined ? undefined : text(control).notes?.[String(value)];
 
 /** A toggle's words: "Linked", or "On". */
-export const toggleLabel = (control: Control, on: boolean) =>
-  text(control).toggle?.[on ? 'on' : 'off'] ?? (on ? 'On' : 'Off');
+const toggleLabel = (control: Control, on: boolean) => text(control).toggle?.[on ? 'on' : 'off'] ?? (on ? 'On' : 'Off');
 
 /** The key a value's words are filed under: a choice's name, or `on`/`off`. */
 const valueKey = (value: ControlValue) => (typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value));
@@ -268,7 +267,7 @@ const decimals = (step: number) => {
 type Range = Extract<ControlKind, { type: 'range' }>;
 
 /** A number as a range writes it: "+0.03 D", "0.10%", "−1.5°", "×1.05". Signed when the range is. */
-export function formatNumber(kind: Range, value: number): string {
+function formatNumber(kind: Range, value: number): string {
   const unit: { before?: string; after?: string } = UNITS[kind.unit];
   const shown = Math.abs(value).toFixed(decimals(kind.step));
   const zero = Number(shown) === 0;

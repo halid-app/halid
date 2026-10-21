@@ -4,7 +4,7 @@ import type { Levels } from '../backend/contract.gen';
 const CHANNELS = ['R', 'G', 'B'] as const;
 
 /** A linear transmittance (the base the backend keeps, relative to full scale) as density. */
-export const densityOf = (linear: number) => -Math.log10(Math.max(linear, 1e-6));
+const densityOf = (linear: number) => -Math.log10(Math.max(linear, 1e-6));
 
 /** A base as densities: "R 0.214 · G 0.482 · B 0.713"; a dash before there is one. */
 export const baseText = (rgb: readonly number[] | null | undefined) =>

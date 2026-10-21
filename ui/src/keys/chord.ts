@@ -174,7 +174,7 @@ export function chordCaps(c: Chord): string[] {
 const isWord = (cap: string) => cap.length > 1;
 
 /** One chord as text: "Ctrl I", "⇧↵", "⇧ Tab" (a symbol hugs ⇧; words get a space). */
-export function formatChord(c: Chord): string {
+function formatChord(c: Chord): string {
   const caps = chordCaps(c);
   return caps.reduce(
     (out, cap, i) => (i === 0 ? cap : out + (caps[i - 1] === '⇧' && !isWord(cap) ? '' : ' ') + cap),
