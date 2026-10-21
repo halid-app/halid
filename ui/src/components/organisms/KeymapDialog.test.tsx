@@ -39,6 +39,7 @@ describe('Keys', () => {
     for (const back of ['keymap', 'prefs', null]) {
       await press('Escape');
       expect(s().overlay).toBe(back);
+      if (back === 'prefs') expect(screen.getByText('1 changed from the preset')).toBeTruthy();
     }
     await press('KeyC');
     expect(s().mode).toBeNull();
