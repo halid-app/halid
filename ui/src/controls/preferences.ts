@@ -69,7 +69,7 @@ export function preferenceRows(
     group('ANALYSIS'),
     ...setting('skipBlanks'),
     note(
-      'skipBlanks',
+      'skipBlanksNote',
       '',
       `Blank frames and fogged leader start Skipped · ${keyLabel('frame.skip')} brings one back`,
       'soft',
