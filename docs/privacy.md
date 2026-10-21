@@ -1,0 +1,14 @@
+# Privacy
+
+**Halid will not transfer any information to other networked systems unless specifically requested by the user or
+the person installing or operating it.**
+
+- **Offline.** Halid has no account, no telemetry, no analytics and no ads. It doesn't check for updates.
+- **Your files stay on your machine.** It reads your RAW files where they are, and writes its settings, previews and
+  log on the same machine ([where your files are](guide/files.md)).
+- **Report a problem** (in Help) opens a new issue on GitHub in your browser, with the app's diagnostics in it: the
+  version, your operating system, the GPU and how the preview self-test went, the open scan's camera, and where the
+  log is. Nothing is sent until you submit the issue, and you can read and change it first. *Copy diagnostics* only
+  puts the same text on the clipboard.
+- The app's window is drawn by the system's web view, which only shows Halid's own pages: it opens no other page.
+- **On Windows,** if the WebView2 runtime isn't installed yet, the installer downloads it from Microsoft.
