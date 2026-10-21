@@ -108,7 +108,7 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "checkUpdates" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
 
 /**
  * A control's values.
@@ -979,7 +979,12 @@ welcomeSeen: boolean,
  * The analysis starts blank frames and fogged leader as skipped
  * (FR-LAB-19): on unless turned off.
  */
-skipBlanks: boolean, };
+skipBlanks: boolean, 
+/**
+ * Look for a newer release at start, at most once a day (NFR-DIST-02).
+ * Off unless turned on: off, the app makes no requests (NFR-PRIV-01).
+ */
+checkUpdates: boolean, };
 
 /**
  * `preferences.json`.

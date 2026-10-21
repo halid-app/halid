@@ -192,6 +192,7 @@ fn preferences_come_back_after_quitting() {
         ui_scale: halid_core::model::UiScale(150),
         welcome_seen: true,
         skip_blanks: false,
+        check_updates: true,
         // A preset is chosen only when there is one (FR-EXP-08).
         export_preset: None,
         // The export settings too (§6.9).
