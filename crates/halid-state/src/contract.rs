@@ -159,9 +159,9 @@ pub enum Command {
     /// "Change setup…": copy a setup into a scan, and render every variant
     /// of it again.
     SetScanSetup { scan: ScanId, setup: String },
-    /// The recipe library (FR-ADJ-06): a new recipe, its name or steps, and
-    /// deleting it, each by its name. Variants keep their own copies, so
-    /// none of these changes a variant.
+    /// The recipe library (FR-ADJ-06): a new recipe (its name made unique),
+    /// its name or steps, and deleting it, each by its name. Variants keep
+    /// their own copies, so none of these changes a variant.
     CreateRecipe { name: String, steps: LabCorrection },
     UpdateRecipe { recipe: String, patch: RecipePatch },
     DeleteRecipe { recipe: String },

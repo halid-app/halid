@@ -118,13 +118,12 @@ fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_und
 fn a_recipe_needs_a_name_of_its_own_and_steps_in_range() {
     let mut core = unloaded();
     new_recipe(&mut core, "LED panel", LED);
-    let create = |name: &str| Command::CreateRecipe { name: name.into(), steps: LED };
-    assert_eq!(err(&command(&mut core, create("   "))), &CommandError::EmptyName);
-    assert_eq!(err(&command(&mut core, create(" LED  panel"))), &CommandError::NameTaken { name: "LED panel".into() });
+    assert_eq!(err(&command(&mut core, Command::CreateRecipe { name: "   ".into(), steps: LED })), &CommandError::EmptyName);
+    assert_eq!(new_recipe(&mut core, " LED  panel", LED).name, "LED panel 2", "made unique, as a new setup's is");
     let wild = new_recipe(&mut core, "Wild", LabCorrection { d: 1000, s: -1000, ..Default::default() });
     assert_eq!((wild.steps.d, wild.steps.s), (LabControl::D.limit(), -LabControl::S.limit()), "clamped");
     let rename = |name: &str| Command::UpdateRecipe { recipe: "Wild".into(), patch: RecipePatch { name: Some(name.into()), ..Default::default() } };
-    assert_eq!(err(&command(&mut core, rename("LED panel"))), &CommandError::NameTaken { name: "LED panel".into() });
+    assert_eq!(err(&command(&mut core, rename("LED panel"))), &CommandError::NameTaken { name: "LED panel".into() }, "a rename isn't");
     let out = ok(command(&mut core, rename("Wild")));
     assert!(writes(&out).is_empty(), "no change");
     // An import that names a recipe the library doesn't have changes nothing.

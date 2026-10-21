@@ -52,10 +52,10 @@ impl Core {
         }
     }
 
-    /// A new recipe, last.
+    /// A new recipe, last, its name made unique.
     pub(super) fn create_recipe(&mut self, name: &str, steps: LabCorrection, tx: &mut Tx) -> Result<Reply> {
-        let name = tidy(name)?;
-        self.name_free(&name, None)?;
+        let base = tidy(name)?;
+        let name = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") }).find(|n| self.name_free(n, None).is_ok()).expect("unbounded");
         let recipe = Recipe { name, steps: in_range(steps) };
         self.recipes.push(recipe.clone());
         self.recipes_changed(tx);
