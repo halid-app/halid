@@ -9,6 +9,9 @@
 #   Ubuntu runner for its glibc.
 #
 # Each bundle's app is started on a scratch library (ui/scripts/smoke.mjs).
+# With the updater's signing key as a secret (TAURI_SIGNING_PRIVATE_KEY, and
+# its password), each bundle's update is signed, and the release gets the
+# updater's manifest, latest.json (NFR-DIST-02). Without it, neither.
 # The bundles are unsigned until #118, and stay internal (a draft release)
 # until rawler's LGPL-2.1 terms are met for distribution (SPEC §14.1).
 #
@@ -81,6 +84,8 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_DEBUG: "false"
           CARGO_PROFILE_RELEASE_STRIP: debuginfo
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run app:build -- ${{ matrix.build }}
 
       - name: Check the macOS bundle
@@ -129,9 +134,16 @@ jobs:
           case "$RUNNER_OS" in
             macOS)
               cp ${{ matrix.out }}/dmg/*.dmg dist/
-              tar -czf "dist/halid_universal.app.tar.gz" -C "${{ matrix.out }}/macos" Halid.app ;;
-            Windows) cp ${{ matrix.out }}/nsis/*.exe dist/ ;;
-            Linux) cp ${{ matrix.out }}/appimage/*.AppImage ${{ matrix.out }}/deb/*.deb dist/ ;;
+              # The signed update, when there is one; else the app as a tar.
+              if [ -f "${{ matrix.out }}/macos/Halid.app.tar.gz.sig" ]; then
+                cp "${{ matrix.out }}/macos/Halid.app.tar.gz" "${{ matrix.out }}/macos/Halid.app.tar.gz.sig" dist/
+              else
+                tar -czf "dist/halid_universal.app.tar.gz" -C "${{ matrix.out }}/macos" Halid.app
+              fi ;;
+            Windows) cp ${{ matrix.out }}/nsis/*.exe dist/; cp ${{ matrix.out }}/nsis/*.exe.sig dist/ 2>/dev/null || true ;;
+            Linux)
+              cp ${{ matrix.out }}/appimage/*.AppImage ${{ matrix.out }}/deb/*.deb dist/
+              cp ${{ matrix.out }}/appimage/*.AppImage.sig dist/ 2>/dev/null || true ;;
           esac
           ls -l dist
       - uses: actions/upload-artifact@v4
@@ -147,10 +159,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      # The updater's manifest, from the signed bundles: none without the key.
+      - name: The updater's manifest
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
+        run: |
+          if ls dist/*.sig > /dev/null 2>&1; then
+            node ui/scripts/update-manifest.mjs "$(node -p "require('./ui/package.json').version")" "$TAG" dist
+          fi
       - name: SHA-256 sums
         working-directory: dist
         run: sha256sum * | tee SHA256SUMS.txt
