@@ -100,6 +100,9 @@ jobs:
       - run: npm ci
       - name: Check (tokens, format, typecheck, lint, unit tests)
         run: npm run check
+      # Files, exports and dependencies nothing uses (knip.jsonc).
+      - name: Unused code
+        run: npm run knip
       # The check has type-checked and built the mock's core: only Vite is left.
       - name: Build
         run: npx vite build
