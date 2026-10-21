@@ -11,7 +11,7 @@ use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
-    Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand,
+    Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand, StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -46,7 +46,7 @@ impl Shell {
     /// command needs them.
     pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
         let saved = files::load(&dirs)?;
-        let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences };
+        let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences, keymap: saved.keymap };
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
@@ -116,6 +116,20 @@ impl Shell {
                     Err(e) => self.refuse(sample_refused(e, job)),
                 }
             }
+            ShellCommand::ExportKeyMap { path } => {
+                match halid_io::library_store::export_keymap(&path, self.core.keymap()) {
+                    Ok(()) => self.reply(Reply::Done),
+                    Err(e) => {
+                        log::warn!("couldn't export the key map: {e}");
+                        self.refuse(CommandError::NotWritten { file: path, problem: file_problem(&e) })
+                    }
+                }
+            }
+            ShellCommand::ReadKeyMap { path } => match halid_io::library_store::read_keymap(&path) {
+                Ok(Some(read)) => self.reply(Reply::KeyMap { overrides: read.value }),
+                Ok(None) => self.refuse(CommandError::UnreadableState { problem: StateProblem::Unreadable { file: path, problem: FileProblem::NotFound } }),
+                Err(e) => self.refuse(CommandError::UnreadableState { problem: files::problem(e) }),
+            },
             ShellCommand::ScanCamera => {
                 let scan = self.core.open_scan().cloned();
                 let raw = scan.and_then(|s| Some(self.core.folder_of(&s)?.join(self.core.first_file(&s)?)));
@@ -425,6 +439,16 @@ fn save_problem(e: &StoreError) -> SaveProblem {
         StoreError::ReadOnly { .. } => SaveProblem::File { problem: FileProblem::ReadOnly },
         StoreError::Missing { .. } => SaveProblem::FolderGone,
         StoreError::Invalid { .. } => SaveProblem::File { problem: FileProblem::Other },
+    }
+}
+
+/// What went wrong writing a file, as the UI words it.
+fn file_problem(e: &StoreError) -> FileProblem {
+    match e {
+        StoreError::Io { source, .. } => FileProblem::of(source),
+        StoreError::ReadOnly { .. } => FileProblem::ReadOnly,
+        StoreError::Missing { .. } => FileProblem::NotFound,
+        StoreError::TooNew { .. } | StoreError::Invalid { .. } => FileProblem::Other,
     }
 }
 

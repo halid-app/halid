@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{IdSource, Preferences, RawFile, RawIdentity, ScanFrame, ScanSetup, Stock};
+use halid_core::model::{IdSource, KeyOverride, Preferences, RawFile, RawIdentity, ScanFrame, ScanSetup, Stock};
 use halid_io::{library_store, Loaded, ScanStore, StoreError};
 use halid_state::{Doc, ExistingScan, FileProblem, FolderState, StateProblem};
 use rayon::prelude::*;
@@ -67,6 +67,7 @@ pub struct Saved {
     pub custom_stocks: Vec<Stock>,
     pub setups: Vec<ScanSetup>,
     pub preferences: Preferences,
+    pub keymap: Vec<KeyOverride>,
     /// The files that were damaged, and came back from their `.bak`.
     pub restored: Vec<PathBuf>,
 }
@@ -78,6 +79,7 @@ pub fn load(dirs: &Dirs) -> Result<Saved, StoreError> {
         custom_stocks: kept(library_store::load_custom_stocks(&dirs.config)?, &mut restored),
         setups: kept(library_store::load_setups(&dirs.config)?, &mut restored),
         preferences: kept(library_store::load_preferences(&dirs.config)?, &mut restored),
+        keymap: kept(library_store::load_keymap(&dirs.config)?, &mut restored),
         restored,
     })
 }
@@ -106,6 +108,7 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
         Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks).map(app),
         Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups).map(app),
         Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences).map(app),
+        Doc::KeyMap { file } => library_store::save_keymap(&dirs.config, &file.overrides).map(app),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),
         Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(|at| scan(folder, at)),
     }
@@ -183,7 +186,7 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
 }
 
 /// What the core is told of a file it can't have; what went wrong is logged.
-fn problem(e: StoreError) -> StateProblem {
+pub fn problem(e: StoreError) -> StateProblem {
     log::warn!("couldn't read saved state: {e}");
     match e {
         StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },

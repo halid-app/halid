@@ -209,6 +209,45 @@ fn preferences_come_back_after_quitting() {
 }
 
 #[test]
+fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
+    let lab = Lab::new();
+    let overrides = vec![halid_core::model::KeyOverride {
+        preset: KeyPreset::Letters,
+        scope: "edit".into(),
+        command: "edit.crop".into(),
+        args: None,
+        keys: vec!["Shift+C".into()],
+    }];
+    let exported = lab.root.join("halid keys.json");
+    {
+        let app = lab.start();
+        app.ok(Command::SetKeyMap { overrides: overrides.clone() });
+        assert_eq!(app.ok(ShellCommand::ExportKeyMap { path: exported.clone() }), Reply::Done);
+        app.engine.shutdown();
+    }
+    assert!(lab.dirs().config.join("keymap.json").is_file());
+    let app = lab.start();
+    app.ok(Command::Snapshot);
+    assert_eq!(app.last(|e| if let Event::KeyMap { overrides } = e { Some(overrides.clone()) } else { None }), Some(overrides.clone()));
+
+    // Read back, it's the same; reading changes nothing until the UI sends it.
+    app.ok(Command::SetKeyMap { overrides: vec![] });
+    assert_eq!(app.ok(ShellCommand::ReadKeyMap { path: exported.clone() }), Reply::KeyMap { overrides });
+    assert!(!lab.root.join("halid keys.json.bak").exists(), "an export is the user's file: no backup beside it");
+
+    // A file that isn't a key map, one that isn't there, a folder that isn't there.
+    std::fs::write(lab.root.join("notes.json"), b"{ not json").unwrap();
+    let refused = |r: Result<Reply, CommandError>| matches!(r, Err(CommandError::UnreadableState { .. }));
+    assert!(refused(app.send(ShellCommand::ReadKeyMap { path: lab.root.join("notes.json") })));
+    assert!(refused(app.send(ShellCommand::ReadKeyMap { path: lab.root.join("gone.json") })));
+    let nowhere = lab.root.join("no such folder").join("keys.json");
+    assert_eq!(
+        app.send(ShellCommand::ExportKeyMap { path: nowhere.clone() }),
+        Err(CommandError::NotWritten { file: nowhere, problem: FileProblem::NotFound })
+    );
+}
+
+#[test]
 fn a_save_waits_for_the_last_change() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
