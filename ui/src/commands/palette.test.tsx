@@ -1,0 +1,99 @@
+// The command palette (FR-KEY-09): every command a key reaches where you are
+// is in it, with its title and its key, as every key is on the shortcut sheet.
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { App } from '../App';
+import { keyLabel } from '../keys/describe';
+import { resolve } from '../keys/dispatcher';
+import { activeKeymap } from '../keys/keymap';
+import { stateScopes } from '../keys/scopes';
+import { d, openEdit, press, s, settle } from '../test/edit';
+import { releaseOf } from './index';
+import { paletteContext, paletteItems } from './palette';
+
+/** Not the palette's to offer: its own key, Esc's, focus and scrolling. */
+const NOT_OFFERED = new Set([
+  'palette.open',
+  'nav.back',
+  'focus.next',
+  'focus.previous',
+  'view.halfPageDown',
+  'view.halfPageUp',
+]);
+
+const items = () => paletteItems(paletteContext(s(), d()));
+
+/** The commands a key reaches here without arguments, as the dispatcher finds them, that the palette lacks. */
+function missing(): string[] {
+  const offered = new Set(items().map((i) => i.command));
+  const scopes = stateScopes({ ...s(), overlay: null });
+  return [
+    ...new Set(
+      activeKeymap()
+        .filter((b) => b.hint && b.args === undefined && !releaseOf(b.command))
+        .filter((b) => {
+          const found = resolve([...b.keys], scopes);
+          return found?.kind === 'run' && found.binding === b;
+        })
+        .map((b) => b.command)
+        .filter((c) => !offered.has(c) && !NOT_OFFERED.has(c)),
+    ),
+  ];
+}
+
+describe('the command palette has every command a key reaches', () => {
+  it('in Review', async () => {
+    await s().openScan('cs', 15);
+    render(<App />);
+    await settle();
+    expect(missing()).toEqual([]);
+  });
+
+  it('in Edit, its geometry and view keys among them, each with its title and key', async () => {
+    await openEdit();
+    expect(missing()).toEqual([]);
+    const found = (label: string) => items().find((i) => i.label === label);
+    for (const label of ['Accept frame', 'Crop mode', 'Rotate 90° left', 'Flip horizontal', 'Clipping warnings'])
+      expect(found(label) && keyLabel(found(label)!.command), label).toBeTruthy();
+  });
+
+  it('in a mode', async () => {
+    await openEdit();
+    await press('KeyC');
+    expect(missing()).toEqual([]);
+    expect(items().some((i) => i.command === 'mode.apply')).toBe(true);
+  });
+
+  it('in the library, on the roll page and in the import', async () => {
+    render(<App />);
+    await settle();
+    expect(missing()).toEqual([]);
+    s().openRoll(s().rollId ?? d().order[0]);
+    await settle();
+    expect(s().screen).toBe('roll');
+    expect(missing()).toEqual([]);
+    await press('Ctrl+KeyI');
+    expect(s().screen).toBe('import');
+    expect(missing()).toEqual([]);
+  });
+
+  it('offers what a key reaches: the frame’s undo in Review, not the library’s it shadows', async () => {
+    await s().openScan('cs', 15);
+    render(<App />);
+    await settle();
+    expect(
+      items()
+        .filter((i) => i.label === 'Undo')
+        .map((i) => i.command),
+    ).toEqual(['frame.undo']);
+    // Held for as long as it acts: not one to run from a list.
+    expect(items().some((i) => i.command === 'view.before')).toBe(false);
+  });
+
+  it('lists a command once: the entry by hand wins', async () => {
+    render(<App />);
+    await settle();
+    const exports = items().filter((i) => i.command === 'export.open');
+    expect(exports.map((i) => i.label)).toEqual(['Export…']);
+  });
+});

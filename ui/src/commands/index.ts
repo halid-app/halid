@@ -12,7 +12,12 @@ import { setupCommands } from './setups';
 import { modeCommands } from './mode';
 import { viewCommands } from './view';
 
-const COMMANDS = {
+/**
+ * Every command, put together on first use: by then every module has
+ * loaded, whichever imported which first (the palette's commands and its
+ * list import each other).
+ */
+const table = () => ({
   ...appCommands,
   ...frameCommands,
   ...viewCommands,
@@ -24,12 +29,14 @@ const COMMANDS = {
   ...prefsCommands,
   ...controlCommands,
   ...modeCommands,
-};
+});
+type Commands = ReturnType<typeof table>;
+let commands: Commands | null = null;
 
-export type CommandId = keyof typeof COMMANDS;
+export type CommandId = keyof Commands;
 
 /** A command's argument type (`undefined` for commands without arguments). */
-export type ArgsOf<C extends CommandId> = Parameters<(typeof COMMANDS)[C]['run']>[0];
+export type ArgsOf<C extends CommandId> = Parameters<Commands[C]['run']>[0];
 
 /** Argument list for a typed call: nothing, optional or required, per command. */
 export type ArgsTuple<C extends CommandId> = undefined extends ArgsOf<C> ? [args?: ArgsOf<C>] : [args: ArgsOf<C>];
@@ -43,7 +50,7 @@ export const invocation = <C extends CommandId>(command: C, ...args: ArgsTuple<C
   args: args[0],
 });
 
-const spec = (id: CommandId) => COMMANDS[id] as CommandSpec<unknown>;
+const spec = (id: CommandId) => (commands ??= table())[id] as CommandSpec<unknown>;
 
 const run = (id: string, args?: unknown) => execute(id as CommandId, args);
 
