@@ -1,6 +1,6 @@
 //! `library.json` in the app data directory (FR-LIB-02, §9.6), and the
-//! config directory's custom stocks, scan setups, preferences and key map
-//! changes (FR-LIB-03, FR-LENS-02, FR-DATA-06, FR-KEY-06). Each file is
+//! config directory's custom stocks, scan setups, recipes, preferences and
+//! key map changes (FR-LIB-03, FR-LENS-02, FR-ADJ-06, FR-DATA-06, FR-KEY-06). Each file is
 //! versioned and written atomically; a missing file reads as empty, or as
 //! the defaults, and a damaged one comes back from its `.bak`, which
 //! [`Loaded::restored`] tells.
@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use halid_core::model::{
-    KeyMapFile, KeyOverride, LibraryFile, Preferences, PreferencesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION,
+    KeyMapFile, KeyOverride, LibraryFile, Preferences, PreferencesFile, RecipesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION,
     KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
 use serde_json::Value;
@@ -19,6 +19,7 @@ use crate::versioned::{self, Loaded, Migration, StoreError};
 pub const LIBRARY_FILE: &str = "library.json";
 pub const STOCKS_FILE: &str = "stocks.json";
 pub const SETUPS_FILE: &str = "setups.json";
+pub const RECIPES_FILE: &str = "recipes.json";
 pub const PREFERENCES_FILE: &str = "preferences.json";
 pub const KEYMAP_FILE: &str = "keymap.json";
 
@@ -26,7 +27,7 @@ pub const KEYMAP_FILE: &str = "keymap.json";
 /// the first; add `(1, migrate_v1_to_v2)` when the schema changes.
 pub const LIBRARY_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
-/// Migrations of `stocks.json` and `setups.json`. Version 1 is the first.
+/// Migrations of `stocks.json`, `setups.json` and `recipes.json`. Version 1 is the first.
 pub const CONFIG_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
 /// Migrations of `keymap.json`, and of a key map exported. Version 1 is the first.
@@ -87,6 +88,17 @@ pub fn save_setups(config_dir: &Path, setups: &[ScanSetup]) -> Result<(), StoreE
     versioned::write(&config_dir.join(SETUPS_FILE), &SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: setups.to_vec() })
 }
 
+/// The recipes, and the one last used with each stock; none when there's
+/// no `recipes.json`.
+pub fn load_recipes(config_dir: &Path) -> Result<Loaded<RecipesFile>, StoreError> {
+    let file = versioned::read(&config_dir.join(RECIPES_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
+    Ok(or_default(file, || RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, ..Default::default() }))
+}
+
+pub fn save_recipes(config_dir: &Path, recipes: &RecipesFile) -> Result<(), StoreError> {
+    versioned::write(&config_dir.join(RECIPES_FILE), &RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, ..recipes.clone() })
+}
+
 /// The user's preferences; the defaults when there are none yet. A field
 /// the file leaves out keeps its default.
 pub fn load_preferences(config_dir: &Path) -> Result<Loaded<Preferences>, StoreError> {
@@ -125,7 +137,7 @@ fn keymap_file(overrides: &[KeyOverride]) -> KeyMapFile {
 
 #[cfg(test)]
 mod tests {
-    use halid_core::model::{KeyPreset, Pick, Process, RollEntry, RollId, RollMeta, ScanEntry};
+    use halid_core::model::{KeyPreset, Pick, Process, Recipe, RollEntry, RollId, RollMeta, ScanEntry};
 
     use super::*;
 
@@ -184,6 +196,14 @@ mod tests {
         let setup = ScanSetup { id: "macro100-panel".into(), name: "Macro 100 · LED panel".into(), flat_field: Some("/flats/flat.NEF".into()), ..Default::default() };
         save_setups(dir.path(), std::slice::from_ref(&setup)).unwrap();
         assert_eq!(load_setups(dir.path()).unwrap().value, [setup]);
+        assert_eq!(load_recipes(dir.path()).unwrap().value, RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, ..Default::default() });
+        let recipes = RecipesFile {
+            schema_version: 0,
+            recipes: vec![Recipe { name: "LED panel".into(), steps: halid_core::LabCorrection { m: -2, d: 1, ..Default::default() } }],
+            by_stock: [("kodak-portra-400".to_owned(), "LED panel".to_owned())].into(),
+        };
+        save_recipes(dir.path(), &recipes).unwrap();
+        assert_eq!(load_recipes(dir.path()).unwrap().value, RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, ..recipes });
         assert_eq!(load_preferences(dir.path()).unwrap().value, Preferences::default());
         let prefs = Preferences {
             keys: halid_core::model::KeyPreset::Numpad,
