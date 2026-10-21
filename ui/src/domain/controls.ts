@@ -2,16 +2,7 @@
 // (its scope, its range or choices, its paste group) comes from the
 // backend's catalog, the settings registry; its words and where it sits are
 // here, one entry per control.
-import type {
-  BeforeShows,
-  Control,
-  ControlKind,
-  ControlValue,
-  PasteGroup,
-  Scope,
-  Surface,
-  Unit,
-} from '../backend/contract.gen';
+import type { BeforeShows, Control, ControlKind, ControlValue, Scope, Surface, Unit } from '../backend/contract.gen';
 
 /**
  * Where a control sits: one of Edit's sidebar tabs, the roll page's
@@ -234,13 +225,6 @@ export const SCOPES = {
   frame: 'for each frame',
   preferences: 'in Preferences',
 } as const satisfies Record<Scope, string>;
-
-/** The paste dialog's groups (FR-ROLL-02). */
-export const PASTE_GROUPS = {
-  lab: 'Lab steps',
-  levels: 'Levels',
-  geometry: 'Straighten, rotate, flip',
-} as const satisfies Record<PasteGroup, string>;
 
 /** What a sampled region lies on, as the eyedropper's bar says it. */
 export const SURFACES = {

@@ -75,7 +75,7 @@ async function importCopy(name: string, target: ImportTarget) {
  * analysis reports them last, after every frame's detection (§9.4), so by
  * then the frames' corners are in too.
  */
-export async function waitForAnalysis(folder: string) {
+async function waitForAnalysis(folder: string) {
   await waitForDisk(
     () => {
       const v = savedVariant(folder);

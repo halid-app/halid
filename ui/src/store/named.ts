@@ -47,7 +47,7 @@ const KINDS: Record<
 };
 
 /** The names a library lists, in its order. */
-export const namesOf = (kind: NamedKind) => KINDS[kind].names();
+const namesOf = (kind: NamedKind) => KINDS[kind].names();
 
 export interface NamedActions {
   /** Open a library on an item, by its place or its name. */

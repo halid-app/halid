@@ -70,7 +70,7 @@ export interface RemapHost {
 const overrides = () => useData.getState().keymap;
 
 /** The rows the dialog lists now. */
-export const remapRows = (q: string): KeyRow[] => keyGroups(preferences().keys, overrides(), q).flatMap((g) => g.rows);
+const remapRows = (q: string): KeyRow[] => keyGroups(preferences().keys, overrides(), q).flatMap((g) => g.rows);
 
 export function remapActions(host: RemapHost): RemapActions {
   const update = (p: Partial<NonNullable<RemapState['remap']>>) => {

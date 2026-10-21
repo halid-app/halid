@@ -50,7 +50,7 @@ export function stripThumb(format: FormatSpec) {
 }
 
 /** A strip of a roll's thumbnails, top to bottom. */
-export function thumbStripHeight(format: FormatSpec) {
+function thumbStripHeight(format: FormatSpec) {
   const edges = format.sp ? 2 * THUMB_STRIP.sprockets : THUMB_STRIP.plainEdge;
   return edges + stripThumb(format).height + THUMB_STRIP.edgePrint;
 }

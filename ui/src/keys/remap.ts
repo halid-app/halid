@@ -34,7 +34,7 @@ const DIALOGS = SCOPES.filter((s) => s.startsWith('dialog.'));
  * picker's, the palette's and text fields' keys are those components' own;
  * the Keys dialog's stay put, so no change can lock it.
  */
-export const REBINDABLE: readonly Scope[] = [
+const REBINDABLE: readonly Scope[] = [
   'global',
   'library',
   'roll',
@@ -59,8 +59,7 @@ const CHAINS: readonly (readonly Scope[])[] = [
 const YIELDING: ReadonlySet<CommandId> = new Set(['review.pointToEdit', 'control.ignore']);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-export const sameAction = (a: Action, b: Action) =>
-  a.scope === b.scope && a.command === b.command && same(a.args, b.args);
+const sameAction = (a: Action, b: Action) => a.scope === b.scope && a.command === b.command && same(a.args, b.args);
 export const actionOf = (b: Binding): Action => ({ scope: b.scope, command: b.command, args: b.args });
 
 /** The same keys, or one starting the other ("g" and "g g"). */
@@ -191,7 +190,7 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
 }
 
 /** An action's name for the user: its command's title, what its arguments say, and where its keys work. */
-export function actionLabel(a: Action): string {
+function actionLabel(a: Action): string {
   const args = a.args && typeof a.args === 'object' ? argsText(a.args as Record<string, unknown>) : '';
   return args ? `${commandTitle(a.command)} ${args}` : commandTitle(a.command);
 }
@@ -210,7 +209,7 @@ function argsText(args: Record<string, unknown>): string {
 }
 
 /** Where an action's keys work, for the user. */
-export const SCOPE_NAMES: Partial<Record<Scope, string>> = {
+const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   global: 'everywhere',
   library: 'library',
   roll: 'roll page',
@@ -237,7 +236,7 @@ export const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   'dialog.help': 'Help',
 };
 
-export const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? (s.startsWith('dialog.') ? 'a dialog' : s);
+const scopeName = (s: Scope) => SCOPE_NAMES[s] ?? (s.startsWith('dialog.') ? 'a dialog' : s);
 
 /** A row of the Keys dialog: an action, its keys now, and whether they're the user's. */
 export interface KeyRow {

@@ -3,8 +3,7 @@ import { readout, type ReadoutPart } from '../../domain/steps';
 import { cn } from '../../lib/cn';
 
 /** Accent for non-default values, grey for zero, disabled for inactive B&W channels. */
-export const partColour = (p: ReadoutPart) =>
-  p.inactive ? 'text-fg-disabled' : p.zero ? 'text-step-zero' : 'text-accent';
+const partColour = (p: ReadoutPart) => (p.inactive ? 'text-fg-disabled' : p.zero ? 'text-step-zero' : 'text-accent');
 
 interface StepReadoutProps {
   film: FilmType;

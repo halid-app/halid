@@ -119,7 +119,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export const stopExportToast = () => clearTimeout(toastTimer);
 
 /** Whether any export is running or waiting. */
-export const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
+const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
 const data = () => useData.getState();
 

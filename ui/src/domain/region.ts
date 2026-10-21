@@ -10,7 +10,7 @@ export const FAR = 10;
 const MIN = 0.01;
 
 /** The base eyedropper's zoom steps (`Ctrl =` / `Ctrl −`). */
-export const ZOOMS = [1, 2, 4, 8] as const;
+const ZOOMS = [1, 2, 4, 8] as const;
 
 export type Edge = 'left' | 'right' | 'up' | 'down';
 
@@ -20,7 +20,7 @@ export type Quad = [[number, number], [number, number], [number, number], [numbe
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** A rectangle kept inside the view and at least the smallest size. */
-export function inside(r: Crop): Crop {
+function inside(r: Crop): Crop {
   const w = clamp(r.w, MIN, 1);
   const h = clamp(r.h, MIN, 1);
   return { x: clamp(r.x, 0, 1 - w), y: clamp(r.y, 0, 1 - h), w, h };

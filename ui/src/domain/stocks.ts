@@ -38,7 +38,7 @@ export function stockName(
 }
 
 /** The copy of a catalog entry a roll keeps. */
-export const catalogStock = (c: CatalogStock): Stock => ({ id: c.id, name: c.name, process: c.process, iso: c.iso });
+const catalogStock = (c: CatalogStock): Stock => ({ id: c.id, name: c.name, process: c.process, iso: c.iso });
 
 /** The stock picker's list: the catalog in its order, then the saved custom stocks. */
 export function pickerStocks(query: string): Stock[] {
