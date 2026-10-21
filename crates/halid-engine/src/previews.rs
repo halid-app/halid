@@ -414,7 +414,7 @@ impl Previews {
         for frame in frames {
             let key = (scan.clone(), variant.clone(), frame.frame.clone());
             let raw = source.folder.join(&frame.file);
-            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), optics: source.optics, look, lab, frame });
+            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), optics: source.optics, look: look.clone(), lab, frame });
             if queue.waiting.insert(key.clone()) {
                 queue.tasks.push_back(Task::Render(key));
             }

@@ -40,6 +40,7 @@ fn look(base: Option<[f32; 3]>) -> VariantLook {
         bw_source: Default::default(),
         base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base, frame: None },
         levels: LevelsSettings { roll: Some(Levels { lo: [0.1; 3], hi: [1.4; 3] }), ..Default::default() },
+        recipe: None,
     }
 }
 
@@ -213,7 +214,7 @@ fn crop_commit(c: &mut Criterion) {
             let mut edit = FrameEdit::default();
             edit.geometry.crop = Some(halid_core::geometry::Crop { x: 0.0, y: 0.0, w: 0.6 + 0.0001 * (rev % 1000) as f32, h: 0.6 });
             let job = halid_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev, edit, look: format!("look{rev}") };
-            previews.render("s-1".into(), "default".into(), source.clone(), look, LabConfig::default(), vec![job]);
+            previews.render("s-1".into(), "default".into(), source.clone(), look.clone(), LabConfig::default(), vec![job]);
             previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(10)).expect("the detail")
         })
     });

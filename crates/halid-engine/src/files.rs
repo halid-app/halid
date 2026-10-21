@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{IdSource, KeyOverride, Preferences, RawFile, RawIdentity, ScanFrame, ScanSetup, Stock};
+use halid_core::model::{IdSource, KeyOverride, Preferences, RawFile, RawIdentity, RecipesFile, ScanFrame, ScanSetup, Stock};
 use halid_io::{library_store, Loaded, ScanStore, StoreError};
 use halid_state::{Doc, ExistingScan, FileProblem, FolderState, StateProblem};
 use rayon::prelude::*;
@@ -66,6 +66,7 @@ pub struct Saved {
     pub library: halid_core::model::LibraryFile,
     pub custom_stocks: Vec<Stock>,
     pub setups: Vec<ScanSetup>,
+    pub recipes: RecipesFile,
     pub preferences: Preferences,
     pub keymap: Vec<KeyOverride>,
     /// The files that were damaged, and came back from their `.bak`.
@@ -78,6 +79,7 @@ pub fn load(dirs: &Dirs) -> Result<Saved, StoreError> {
         library: kept(library_store::load_library(&dirs.data)?, &mut restored),
         custom_stocks: kept(library_store::load_custom_stocks(&dirs.config)?, &mut restored),
         setups: kept(library_store::load_setups(&dirs.config)?, &mut restored),
+        recipes: kept(library_store::load_recipes(&dirs.config)?, &mut restored),
         preferences: kept(library_store::load_preferences(&dirs.config)?, &mut restored),
         keymap: kept(library_store::load_keymap(&dirs.config)?, &mut restored),
         restored,
@@ -107,6 +109,7 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
         Doc::Library { file } => library_store::save_library(&dirs.data, file).map(app),
         Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks).map(app),
         Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups).map(app),
+        Doc::Recipes { file } => library_store::save_recipes(&dirs.config, file).map(app),
         Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences).map(app),
         Doc::KeyMap { file } => library_store::save_keymap(&dirs.config, &file.overrides).map(app),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),

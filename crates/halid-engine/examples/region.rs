@@ -99,17 +99,17 @@ fn main() {
         let _ = tx.lock().unwrap().send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
-    let none = VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: BaseMode::Auto, rgb: None, frame: None }, levels: LevelsSettings::default() };
+    let none = VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: BaseMode::Auto, rgb: None, frame: None }, levels: LevelsSettings::default(), recipe: None };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: file.clone(), geometry: Geometry::default(), skipped: false, find_blank: false };
     let t = Instant::now();
-    previews.analyse("s-1".into(), "default".into(), source.clone(), none, vec![frame]);
+    previews.analyse("s-1".into(), "default".into(), source.clone(), none.clone(), vec![frame]);
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(300)).expect("the analysis") {
             break (base, roll);
         }
     };
     println!("import: proxies and analysis {:>8.0} ms", ms(t.elapsed()));
-    let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..none };
+    let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..none.clone() };
     let job = RenderFrame { frame: FrameId::for_index(1), index: 1, file, rev: 1, edit: FrameEdit::default(), look: "look".into() };
     previews.render("s-1".into(), "default".into(), source, look, LabConfig::default(), vec![job]);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));

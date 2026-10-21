@@ -104,7 +104,7 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     meta.stock = stock;
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
     let target = ImportTarget::NewRoll { meta };
-    match app.ok(ShellCommand::ImportScan { path: folder.to_owned(), target, setup: None, scan_date: None }) {
+    match app.ok(ShellCommand::ImportScan { path: folder.to_owned(), target, setup: None, recipe: None, scan_date: None }) {
         Reply::Imported { roll, scan } => (roll, scan),
         other => panic!("{other:?}"),
     }
@@ -252,6 +252,35 @@ fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
 }
 
 #[test]
+fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let steps = halid_core::LabCorrection { m: -2, d: 1, ..Default::default() };
+    let portra = halid_core::model::stock::catalog().iter().find(|c| c.id == "kodak-portra-400").unwrap().stock();
+    let scan = {
+        let app = lab.start();
+        app.ok(Command::CreateRecipe { name: "LED panel".into(), steps });
+        let mut meta = RollMeta::new("".into(), "");
+        meta.stock = Some(portra);
+        let target = ImportTarget::NewRoll { meta };
+        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { path: folder.clone(), target, setup: None, recipe: Some("LED panel".into()), scan_date: None }) else {
+            panic!()
+        };
+        app.engine.shutdown();
+        scan
+    };
+    assert!(lab.dirs().config.join("recipes.json").is_file());
+    let app = lab.start();
+    app.ok(Command::Snapshot);
+    let (recipes, by_stock) = app.last(|e| if let Event::Recipes { recipes, by_stock } = e { Some((recipes.clone(), by_stock.clone())) } else { None }).unwrap();
+    assert_eq!(recipes, [halid_core::model::Recipe { name: "LED panel".into(), steps }]);
+    assert_eq!(by_stock.get("kodak-portra-400").map(String::as_str), Some("LED panel"));
+    // Deleted from the library, it stays with the roll that used it.
+    app.ok(Command::DeleteRecipe { recipe: "LED panel".into() });
+    assert_eq!(app.open(&scan, "default").variant.recipe.map(|r| r.steps), Some(steps));
+}
+
+#[test]
 fn a_save_waits_for_the_last_change() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
@@ -279,7 +308,7 @@ fn a_scan_removed_from_the_library_keeps_its_last_change() {
     let (roll, scan) = import(&app, &folder, None);
     // A second scan, so the roll stays.
     let other = lab.folder("portra again", 2);
-    app.ok(ShellCommand::ImportScan { path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, scan_date: None });
+    app.ok(ShellCommand::ImportScan { path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, recipe: None, scan_date: None });
     app.open(&scan, "default");
     app.act(1, STEP_D);
     // At once, before its autosave: the core forgets the scan, and the change is written first.
@@ -443,7 +472,7 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
     let (rolls, _) = app.library();
     assert_eq!(rolls[0].meta.notes, "Lisbon");
     assert_eq!(states(&app.open(&same_scan, "default")), [FrameState::Accepted, FrameState::Auto]);
-    assert_eq!(app.send(ShellCommand::ImportScan { path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
+    assert_eq!(app.send(ShellCommand::ImportScan { path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
 }
 
 #[test]
@@ -712,7 +741,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     let mut meta = RollMeta::new("".into(), "");
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
     let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()) };
-    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), scan_date: None }) else {
+    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
         panic!()
     };
     let moved = lab.root.join("scans").join("fotos");
@@ -750,7 +779,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
         let mut meta = RollMeta::new("".into(), "");
         meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
         let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")) };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), scan_date: None }) else {
+        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
             panic!()
         };
         app.engine.shutdown();
@@ -856,7 +885,7 @@ fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
         std::fs::write(state.join(file), bytes).unwrap();
         let _ = std::fs::remove_file(state.join(format!("{file}.bak")));
         let before = contents(&folder);
-        let refused = app.send(ShellCommand::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, scan_date: None });
+        let refused = app.send(ShellCommand::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None });
         match (name, refused) {
             ("newer", Err(CommandError::UnreadableState { problem: StateProblem::Newer { file, found: 99, supported } })) => {
                 assert_eq!((file, supported), (state.join("scan.json"), halid_core::model::SCHEMA_VERSION));

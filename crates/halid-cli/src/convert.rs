@@ -426,7 +426,7 @@ impl Run<'_> {
         let target = ImportTarget::NewRoll { meta: RollMeta::new(RollId::from(""), name) };
         let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat) });
         let from = self.s.mark();
-        let imported = self.s.ask(ShellCommand::ImportScan { path: o.scan_dir.clone(), target, setup, scan_date: None })?;
+        let imported = self.s.ask(ShellCommand::ImportScan { path: o.scan_dir.clone(), target, setup, recipe: None, scan_date: None })?;
         self.restored(from);
         match imported {
             Ok(Reply::Imported { scan, .. }) => Ok(scan),

@@ -316,7 +316,7 @@ fn work(s: &Shared) {
             raw: running.job.source.folder.join(&frame.render.file),
             flat: running.job.source.flat.clone(),
             optics: running.job.source.optics,
-            look: running.job.look,
+            look: running.job.look.clone(),
             lab: running.job.lab,
             frame: frame.render.clone(),
         };
