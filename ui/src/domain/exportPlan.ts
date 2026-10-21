@@ -32,6 +32,9 @@ export function offerLabel(offer: Offer, plan: ExportPlan): string {
       return `Export all ${offer.count}`;
     case 'frame':
       return `Export frame ${frameNumber(offer.offer.frame)}`;
+    // `halid convert`'s: the UI doesn't plan them.
+    case 'frames':
+      return `Export ${offer.count}`;
   }
 }
 

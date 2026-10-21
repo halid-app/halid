@@ -20,6 +20,9 @@ use crate::template::{NamePreview, TemplateError};
 pub enum ExportScope {
     Roll,
     Frame { frame: FrameId },
+    /// These frames, whatever their state: `halid convert`'s, every frame
+    /// that isn't skipped (it can't accept frames).
+    Frames { frames: Vec<FrameId> },
 }
 
 /// One of the export's choices (FR-LAB-12).
@@ -33,6 +36,8 @@ pub enum ExportOffer {
     All,
     /// This frame, even a skipped one.
     Frame { frame: FrameId },
+    /// These frames, in frame order.
+    Frames { frames: Vec<FrameId> },
 }
 
 /// An offer and how many frames it writes.
@@ -115,11 +120,18 @@ pub struct ExportPlan {
 /// - Some accepted: those, and every frame when some aren't accepted.
 /// - None accepted: every frame, noted.
 /// - One frame: always it, skipped or not.
+/// - Chosen frames: those of them the roll has.
 ///
 /// Skipped frames are exported only by "all" or by themselves (#137).
 pub fn offers(states: &[(FrameId, FrameState)], scope: &ExportScope) -> (Vec<Offer>, Option<ExportNote>) {
-    if let ExportScope::Frame { frame } = scope {
-        return (vec![Offer { offer: ExportOffer::Frame { frame: frame.clone() }, count: 1 }], None);
+    match scope {
+        ExportScope::Frame { frame } => return (vec![Offer { offer: ExportOffer::Frame { frame: frame.clone() }, count: 1 }], None),
+        ExportScope::Frames { frames } => {
+            let offer = ExportOffer::Frames { frames: frames.clone() };
+            let count = frames_of(&offer, states).len() as u32;
+            return (if count == 0 { Vec::new() } else { vec![Offer { offer, count }] }, None);
+        }
+        ExportScope::Roll => {}
     }
     let count = |offer: ExportOffer| Offer { count: frames_of(&offer, states).len() as u32, offer };
     let (accepted, all) = (count(ExportOffer::Accepted), count(ExportOffer::All));
@@ -139,6 +151,7 @@ pub fn frames_of(offer: &ExportOffer, states: &[(FrameId, FrameState)]) -> Vec<F
         ExportOffer::Accepted => take(|s| s == FrameState::Accepted),
         ExportOffer::All => take(|_| true),
         ExportOffer::Frame { frame } => states.iter().filter(|(f, _)| f == frame).map(|(f, _)| f.clone()).collect(),
+        ExportOffer::Frames { frames } => states.iter().filter(|(f, _)| frames.contains(f)).map(|(f, _)| f.clone()).collect(),
     }
 }
 
@@ -193,6 +206,16 @@ mod tests {
         let (o, note) = offers(&states, &ExportScope::Frame { frame: frame.clone() });
         assert_eq!((counts(&o), note), (vec![(ExportOffer::Frame { frame: frame.clone() }, 1)], None));
         assert_eq!(frames_of(&ExportOffer::Frame { frame: frame.clone() }, &states), [frame]);
+    }
+
+    #[test]
+    fn chosen_frames_are_offered_in_frame_order_skipped_or_not() {
+        let states = roll(&[Auto, Skipped, Accepted]);
+        let chosen = vec![FrameId::for_index(3), FrameId::for_index(2), FrameId::for_index(9)];
+        let (o, note) = offers(&states, &ExportScope::Frames { frames: chosen.clone() });
+        assert_eq!((counts(&o), note), (vec![(ExportOffer::Frames { frames: chosen.clone() }, 2)], None));
+        assert_eq!(frames_of(&ExportOffer::Frames { frames: chosen }, &states), [FrameId::for_index(2), FrameId::for_index(3)]);
+        assert!(offers(&states, &ExportScope::Frames { frames: vec![] }).0.is_empty(), "nothing to export");
     }
 
     #[test]
