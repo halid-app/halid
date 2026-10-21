@@ -615,7 +615,9 @@ describe('Import', () => {
     await press('Enter');
     expect(s().screen).toBe('scan');
     const roll = curRoll(s())!;
-    expect(roll.name).toBe('Ektar 100 · Sep 2026');
+    // Nothing made up (FR-LIB-06): no stock, no dates, no camera or lens.
+    expect(roll.name).toBe('Roll');
+    expect([roll.stock, roll.camera, roll.lens, roll.shot.start]).toEqual([null, '', '', undefined]);
     // No flat-field: DSC_0001 is a frame.
     expect(d().open!.frameIds).toHaveLength(37);
     expect(d().order[0]).toBe(roll.id);

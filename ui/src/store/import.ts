@@ -15,7 +15,6 @@ import type {
 } from '../backend/contract.gen';
 import { showTime, toIso } from '../domain/dates';
 import type { NamedFormat } from '../domain/formats';
-import { catalogStock } from '../domain/stocks';
 import type { Screen } from '../domain/types';
 import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
@@ -90,9 +89,13 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
   };
 }
 
+/**
+ * A new import: nothing about the roll made up (FR-LIB-06). Its stock,
+ * dates, camera and lens are the user's to give; the camera and lens
+ * fields offer the library's earlier ones.
+ */
 export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId): ImportState => {
   const d = data();
-  const ektar = d.catalog.stocks.find((c) => c.id === 'kodak-ektar-100');
   return {
     step: 0,
     listing: null,
@@ -100,13 +103,13 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     target: target ?? d.order[0] ?? '',
     flat: 'suggested',
     flatFile: null,
-    stock: ektar ? catalogStock(ektar) : null,
+    stock: null,
     format: '35mm',
-    camera: 'Nikon F3',
-    lens: 'Nikkor 50mm f/1.4',
+    camera: '',
+    lens: '',
     setup: d.setups[0]?.name ?? '',
-    from: '20 Sep 2026',
-    to: '21 Sep 2026',
+    from: '',
+    to: '',
     scanDate: '',
     imported: null,
   };

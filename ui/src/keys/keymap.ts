@@ -159,6 +159,10 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('tokenList', 'Enter', 'template.insertToken'),
   bind('tokenList', 'Tab', 'template.insertToken'),
   bind('tokenList', 'Esc', 'template.closeTokens'),
+  bind('suggestions', 'Up', 'suggest.previous'),
+  bind('suggestions', 'Down', 'suggest.next'),
+  bind('suggestions', 'Enter', 'suggest.take'),
+  bind('suggestions', 'Esc', 'suggest.close'),
   // "+ Add custom stock": its form, inside the picker.
   bind('customStock', 'Enter', 'stock.addCustom'),
   bind('customStock', 'Esc', 'stock.cancelCustom'),

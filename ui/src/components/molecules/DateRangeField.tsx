@@ -18,7 +18,7 @@ interface DateInputProps {
 /** One date, typed as "12 Aug 2026"; focusing it opens the calendar. */
 function DateInput({ target, field, value, onChange, onBlur, placeholder }: DateInputProps) {
   const { dpOpen } = useApp.getState();
-  const draft = useDraft(value, onChange);
+  const draft = useDraft(value, onChange).field;
   return (
     <input
       id={IDS.dateInput(target, field)}

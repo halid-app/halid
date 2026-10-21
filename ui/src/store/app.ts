@@ -51,6 +51,7 @@ import { initialRemap, remapActions, type RemapActions, type RemapState } from '
 import { initialRoll, isSingleDay, rollActions, type RollActions, type RollState } from './roll';
 import { setupActions, type SetupActions, type SetupState } from './setups';
 import { initialSheet, sheetActions, type SheetActions, type SheetState } from './sheet';
+import { initialSuggest, suggestActions, type SuggestActions, type SuggestState } from './suggest';
 import { zoomActions, type ZoomActions } from './zoom';
 
 export type Overlay =
@@ -85,6 +86,7 @@ export interface AppState
     SheetState,
     RemapState,
     HelpState,
+    SuggestState,
     FailureState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
@@ -138,6 +140,7 @@ export interface Actions
     SheetActions,
     RemapActions,
     HelpActions,
+    SuggestActions,
     FailureActions {
   toast(msg: string): void;
 
@@ -299,6 +302,7 @@ const initialState = (): AppState => ({
   ...initialSheet(),
   ...initialRemap(),
   ...initialHelp(),
+  ...initialSuggest(),
   ...initialFailure(),
   toastMsg: null,
 });
@@ -759,6 +763,8 @@ export const useApp = create<Store>()((set, get) => {
       send: (c) => send(c),
       data: () => ({ rolls: Object.keys(data().rolls).length, preferences: data().preferences }),
     }),
+
+    ...suggestActions({ state: () => get(), set: (p) => set(p) }),
 
     ...failureActions({ set: (p) => set(p), toast: (msg) => get().toast(msg) }),
 
