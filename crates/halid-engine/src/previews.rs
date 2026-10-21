@@ -20,12 +20,14 @@
 //!   grid fills at once (NFR-PERF-04).
 //!
 //! By job: the workers ([`queue`]), the analysis ([`analyse`]), rendering
-//! ([`render`]), what the views ask for ([`serve`]), the samplers
-//! ([`samplers`]), and thumbnails and embedded previews ([`thumbs`]).
+//! ([`render`]), the finished renders kept for the views ([`renders`]), what
+//! the views ask for ([`serve`]), the samplers ([`samplers`]), and
+//! thumbnails and embedded previews ([`thumbs`]).
 
 mod analyse;
 mod queue;
 mod render;
+mod renders;
 mod samplers;
 mod serve;
 mod thumbs;
@@ -35,7 +37,7 @@ pub use render::{render_frame, Rendered, RgbFrame};
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -48,6 +50,7 @@ use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
 use crate::Tuning;
 use queue::{flat_state, trim, work};
+use renders::{Done, Renders};
 
 /// JPEG quality of previews (§9.4).
 pub const JPEG_QUALITY: u8 = 90;
@@ -135,13 +138,6 @@ struct Queue {
     working: usize,
 }
 
-/// A finished render.
-#[derive(Clone)]
-struct Done {
-    rev: u64,
-    jpeg: Arc<Vec<u8>>,
-}
-
 type Report = Box<dyn Fn(Fact) + Send + Sync>;
 
 /// Embedded previews as JPEGs, by frame: made (`None` for a file without
@@ -160,7 +156,9 @@ struct Shared {
     queue: Mutex<Queue>,
     wake: Condvar,
     jobs: Mutex<HashMap<FrameKey, Job>>,
-    done: Mutex<HashMap<(FrameKey, Size), Done>>,
+    done: Mutex<Renders>,
+    /// What `done` may keep, in bytes (#198).
+    done_budget: AtomicUsize,
     /// The last revision of each frame whose tile couldn't be rendered: a
     /// request for it needn't wait (NFR-REL-03).
     failed: Mutex<HashMap<FrameKey, u64>>,
@@ -293,6 +291,7 @@ impl Previews {
             wake: Condvar::new(),
             jobs: Mutex::default(),
             done: Mutex::default(),
+            done_budget: AtomicUsize::new(renders::BUDGET),
             failed: Mutex::default(),
             finished: Condvar::new(),
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
@@ -346,8 +345,14 @@ impl Previews {
         };
         s.frames.cache.forget(scan.as_str(), &raws);
         s.jobs.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
-        s.done.lock().unwrap().retain(|((sc, _, _), _), _| sc != scan);
+        s.done.lock().unwrap().forget(scan);
         s.failed.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
+    }
+
+    /// What the finished renders may keep in memory, in bytes (#198):
+    /// [`renders::BUDGET`] unless a test sets it smaller.
+    pub fn set_render_budget(&self, bytes: usize) {
+        self.shared.done_budget.store(bytes, Ordering::Relaxed);
     }
 
     /// The cache previews share with exports (§9.5).

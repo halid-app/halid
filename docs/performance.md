@@ -462,7 +462,9 @@ Measured on the M5 Pro, with `/usr/bin/time -l`'s peak memory footprint:
 | 24 × 60 MP, import then export with keys | | 2.33–3.13 GB (five runs; median 2.48) |
 | 24 × 60 MP, the export alone (`--dir`, the import from the cache) | 2.5–2.7 GB | 2.59–2.71 GB |
 
-The whole 60 MP session's worst run is over NFR-MEM-01 by 0.13 GB: the export on top of what a fresh import leaves in the previews' memory (#198).
+The whole 60 MP session's worst run was over NFR-MEM-01 by 0.13 GB: the export on top of what a fresh import leaves in the previews' memory (#198).
+
+**The renders kept for the views now keep to a budget** (#198): 192 MiB, the least recently used going first, and a tile that went is rendered again when it's asked for. Measured again on 2026-10-21, same machine and roll, the session peaked at 2.36–2.85 GB in ten runs with the budget (median 2.64), and at 2.29–3.22 GB in five runs without it (median 2.81, one over 3 GB). The runs vary a lot, so this doesn't show the budget is what keeps the session under 3 GB: in this session the renders are 24 tiles, a few MB. None of the ten runs went over.
 
 The preview cache on disk keeps to a 4 GB budget, the least recently used going first. At start, what an older cache version left or never finished goes, with the thumbnails of scans no longer in the library, and a frame keeps its latest four thumbnails. A scan removed from the library takes its proxies and thumbnails with it (#172).
 
