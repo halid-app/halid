@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info), the folder picker for import and export, the key map's open and save pickers, showing an export's folder, and the UI's scale: the webview's zoom and the window's minimum size.",
+  "description": "The main window: the app's own commands (dispatch, subscribe, quit, log_ui, app_info, third_party_notices), the folder picker for import and export, the key map's open and save pickers, showing an export's folder, the UI's scale: the webview's zoom and the window's minimum size, and Report a problem: the issue tracker's new-issue page in the browser, and no other URL.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -9,6 +9,10 @@
     "core:window:allow-set-min-size",
     "dialog:allow-open",
     "dialog:allow-save",
-    "opener:allow-reveal-item-in-dir"
+    "opener:allow-reveal-item-in-dir",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://github.com/halid-app/halid/issues/new*" }]
+    }
   ]
 }
