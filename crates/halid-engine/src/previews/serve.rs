@@ -105,7 +105,7 @@ impl Previews {
         let meta = &p.meta.frame;
         let (settings, _) = conversion(&s.frames, &job, &p.key, meta).ok()?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, job.look.film_type, settings.bw_source).ok()?;
+        let prepared = density(s, &p.key, Size::Detail, meta, stage3, &settings).ok()?;
         Some(halid_core::gpu::encode_density(&prepared.density))
     }
 

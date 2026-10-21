@@ -1,5 +1,5 @@
-//! Exports (§9.5): the runner that carries out the core's export jobs, and
-//! writing one frame, which `halid convert` shares.
+//! Exports (§9.5): the runner that carries out the core's export jobs, for
+//! the app and for `halid convert`.
 //!
 //! The core decides what a job includes and what each file is called; the
 //! runner writes. One job runs at a time (the core hands the next when one
@@ -32,7 +32,7 @@ use std::time::Duration;
 
 use halid_core::color::Mat3;
 use halid_core::geometry::{Extent, Stage3};
-use halid_core::model::{ExportFormat, IfExists, OutputSpec};
+use halid_core::model::{ExportFormat, IfExists};
 use halid_core::render::{render_rows_u16, render_u8};
 use halid_core::{ConversionSettings, PrepareParams, PreparedFrame};
 use halid_io::{Layout, Placed};
@@ -113,12 +113,13 @@ fn cancelled() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "cancelled")
 }
 
-/// Write a prepared frame to `path` (FR-EXP-01, -02): stages 6–10 strip by
-/// strip into the TIFF encoder, or into the JPEG's samples, dithered with
-/// `seed`; greyscale for a B&W frame, with its ICC profile; placed as
-/// `if_exists` says. `cancel` stops it between strips.
-#[allow(clippy::too_many_arguments)]
-pub fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2020: &Mat3, output: &OutputSpec, seed: u32, path: &Path, if_exists: IfExists, cancel: &AtomicBool) -> io::Result<Placed> {
+/// Write a job's prepared frame to its file (FR-EXP-01, -02): stages 6–10
+/// strip by strip into the TIFF encoder, or into the JPEG's samples,
+/// dithered by the frame's number; greyscale for a B&W frame, with its ICC
+/// profile; placed as the job's existing-file setting says. `cancel` stops
+/// it between strips.
+fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2020: &Mat3, job: &ExportJob, frame: &ExportFrame, cancel: &AtomicBool) -> io::Result<Placed> {
+    let (output, seed, path, if_exists) = (&job.output, frame.render.index, &job.destination.join(&frame.name), job.if_exists);
     let check = || if cancel.load(Ordering::Relaxed) { Err(cancelled()) } else { Ok(()) };
     let lut = settings.lut();
     let xf = settings.output_transform(cam_to_2020, output.space);
@@ -415,7 +416,7 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, k
     let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
     yield_to_views(s);
     check()?;
-    write_frame(&prepared, &settings, &meta.cam_to_2020, &job.output, frame.render.index, &path, job.if_exists, &running.cancel).map_err(|e| not_written(&path, &e))
+    write_frame(&prepared, &settings, &meta.cam_to_2020, job, frame, &running.cancel).map_err(|e| not_written(&path, &e))
 }
 
 /// Let renders a view is waiting on go first (FR-EXP-05), for a moment.
