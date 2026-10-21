@@ -52,6 +52,7 @@ impl Shell {
             setups: saved.setups,
             recipes: saved.recipes.recipes,
             recipe_by_stock: saved.recipes.by_stock,
+            export_presets: saved.export_presets,
             preferences: saved.preferences,
             keymap: saved.keymap,
         };
