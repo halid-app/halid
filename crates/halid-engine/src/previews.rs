@@ -46,6 +46,7 @@ use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, RenderFrame, Sourc
 
 use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
+use crate::Tuning;
 use queue::{flat_state, trim, work};
 
 /// JPEG quality of previews (§9.4).
@@ -129,6 +130,9 @@ struct Queue {
     /// Frames with a render waiting in `tasks`: a newer job just replaces
     /// the settings it will use.
     waiting: HashSet<FrameKey>,
+    /// Tasks taken from `tasks` and under way: with none queued, the
+    /// previews are idle ([`Previews::wait_idle`]).
+    working: usize,
 }
 
 /// A finished render.
@@ -187,6 +191,9 @@ struct Shared {
     /// details and densities a correction waits on.
     region_turn: Mutex<()>,
     region_pool: rayon::ThreadPool,
+    /// Signalled when the last task under way ends with none queued.
+    rested: Condvar,
+    tuning: Tuning,
     report: Report,
     stop: AtomicBool,
 }
@@ -236,6 +243,19 @@ impl Drop for Computing<'_> {
     }
 }
 
+/// A task taken from the queue, under way while it lasts.
+struct Working<'a>(&'a Shared);
+
+impl Drop for Working<'_> {
+    fn drop(&mut self) {
+        let mut queue = self.0.queue.lock().unwrap();
+        queue.working -= 1;
+        if queue.working == 0 && queue.tasks.is_empty() {
+            self.0.rested.notify_all();
+        }
+    }
+}
+
 impl Shared {
     /// Let what a view is waiting to have worked out go first, for up to
     /// `at_most`: a worker's next task waits.
@@ -262,6 +282,11 @@ impl Previews {
     /// Start `workers` threads on the cache in `cache_dir`. Results go to
     /// `report`, from the worker threads.
     pub fn start(cache_dir: PathBuf, workers: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+        Self::start_tuned(cache_dir, workers, Tuning::default(), report)
+    }
+
+    /// [`Previews::start`], analysing and exporting as `tuning` says.
+    pub fn start_tuned(cache_dir: PathBuf, workers: usize, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             frames: Arc::new(Frames::new(Cache::new(cache_dir))),
             queue: Mutex::default(),
@@ -286,6 +311,8 @@ impl Previews {
                 .thread_name(|i| format!("fc-region-{i}"))
                 .build()
                 .expect("can build the regions' threads"),
+            rested: Condvar::new(),
+            tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -338,6 +365,33 @@ impl Previews {
             let Some(left) = until.checked_duration_since(Instant::now()) else { return };
             busy = s.quiet.wait_timeout(busy, left).unwrap().0;
         }
+    }
+
+    /// What the analysis and exports are tuned to.
+    pub(crate) fn tuning(&self) -> Tuning {
+        self.shared.tuning
+    }
+
+    /// Whether no analysis or render is queued or under way.
+    pub fn idle(&self) -> bool {
+        let queue = self.shared.queue.lock().unwrap();
+        queue.tasks.is_empty() && queue.working == 0
+    }
+
+    /// Wait, at most `at_most`, until [`Previews::idle`]; false if it never
+    /// was. What a task found is reported before it ends.
+    pub fn wait_idle(&self, at_most: Duration) -> bool {
+        let s = &self.shared;
+        let until = Instant::now() + at_most;
+        let mut queue = s.queue.lock().unwrap();
+        while !(queue.tasks.is_empty() && queue.working == 0) {
+            if s.stop.load(Ordering::SeqCst) {
+                return false;
+            }
+            let Some(left) = until.checked_duration_since(Instant::now()) else { return false };
+            queue = s.rested.wait_timeout(queue, left).unwrap().0;
+        }
+        true
     }
 
     /// The number of workers that leaves the engine and the UI room.

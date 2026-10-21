@@ -61,6 +61,18 @@ impl Autosave {
         due
     }
 
+    /// The pending and failed documents `which` picks, in document order: a
+    /// scan's, saved when asked.
+    pub fn take_where(&mut self, which: impl Fn(&DocRef) -> bool) -> Vec<DocRef> {
+        let mut picked: BTreeSet<DocRef> = self.failed.iter().filter(|d| which(d)).cloned().collect();
+        picked.extend(self.pending.keys().filter(|d| which(d)).cloned());
+        for doc in &picked {
+            self.failed.remove(doc);
+            self.pending.remove(doc);
+        }
+        picked.into_iter().collect()
+    }
+
     /// Everything pending, and every failed save: when a scan closes and on quit.
     pub fn take_all(&mut self) -> Vec<DocRef> {
         let mut all = std::mem::take(&mut self.failed);
@@ -96,6 +108,17 @@ mod tests {
         a.cancel(&DocRef::CustomStocks);
         assert_eq!(a.take_all(), vec![LIBRARY]);
         assert!(a.take_all().is_empty());
+    }
+
+    #[test]
+    fn take_where_picks_pending_and_failed_and_leaves_the_rest() {
+        let t0 = Instant::now();
+        let mut a = Autosave::default();
+        a.schedule(LIBRARY, t0);
+        a.schedule(DocRef::Setups, t0);
+        a.failed(DocRef::CustomStocks);
+        assert_eq!(a.take_where(|d| *d != LIBRARY), vec![DocRef::CustomStocks, DocRef::Setups]);
+        assert_eq!(a.take_all(), vec![LIBRARY]);
     }
 
     #[test]

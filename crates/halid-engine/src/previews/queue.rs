@@ -10,7 +10,7 @@ use halid_state::{Fact, FlatState};
 
 use crate::cache::DISK_BUDGET;
 use crate::frames::{flat, RenderError};
-use super::{Busy, Done, FrameKey, Shared, Size, Task, View};
+use super::{Busy, Done, FrameKey, Shared, Size, Task, View, Working};
 use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
@@ -32,11 +32,13 @@ pub(super) fn work(s: &Shared) {
                     if let Task::Render(key) = &t {
                         queue.waiting.remove(key);
                     }
+                    queue.working += 1;
                     break t;
                 }
                 queue = s.wake.wait(queue).unwrap();
             }
         };
+        let _working = Working(s);
         match task {
             Task::Analyse(job) => {
                 if let Some(fact) = analyse(s, &job) {
