@@ -26,7 +26,7 @@ Each scan's settings are kept in a hidden folder in the scan's own folder:
 
 | | Holds | macOS | Windows | Linux |
 |---|---|---|---|---|
-| Data | the library, `library.json`, and the settings of scans on read-only drives | `~/Library/Application Support/halid` | `%APPDATA%\halid` | `~/.local/share/halid` |
+| Data | the library, `library.json`, the settings of scans on read-only drives, and when Halid last looked for an update | `~/Library/Application Support/halid` | `%APPDATA%\halid` | `~/.local/share/halid` |
 | Config | preferences, scan setups, recipes, export presets, your keys, custom stocks | `~/Library/Application Support/halid` | `%APPDATA%\halid` | `~/.config/halid` |
 | Cache | previews and thumbnails, rebuilt when needed | `~/Library/Caches/halid` | `%LOCALAPPDATA%\halid` | `~/.cache/halid` |
 | Log | `halid.log`, kept to a few MiB | `~/Library/Logs/halid` | `%LOCALAPPDATA%\halid\logs` | `~/.local/state/halid` |
