@@ -17,22 +17,14 @@ impl Previews {
     /// `timeout`.
     pub fn thumb(&self, scan: &str, frame: &str, look: &str, timeout: Duration) -> Option<Vec<u8>> {
         let s = &self.shared;
-        if let Some(t) = s.frames.cache.thumb(scan, frame, look) {
-            return Some(t);
-        }
-        // Only a render of this look on its way is worth the wait; looked for
-        // once, not at every render's end.
-        let coming = s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look);
-        if !coming {
-            return None;
-        }
+        let coming = || s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look);
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(t) = s.frames.cache.thumb(scan, frame, look) {
                 return Some(t);
             }
             let now = Instant::now();
-            if now >= deadline {
+            if now >= deadline || !coming() {
                 return None;
             }
             let done = s.done.lock().unwrap();
