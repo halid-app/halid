@@ -61,6 +61,8 @@ export class MockDisk {
   /** Copies of scans' RAW files without their saved state. */
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
+  /** Scan folders whose saved state is damaged, with no good copy (#224). */
+  private damaged = new Set<string>();
   private readOnly: string[];
   /** Files exported, by path. */
   private exported: Set<string>;
@@ -160,6 +162,22 @@ export class MockDisk {
   /** A scan folder's documents, whether or not its drive is connected (as cached). */
   folder(path: string): ScanFolder | undefined {
     return this.folders.get(path);
+  }
+
+  /** Damage the saved state of the scan folder at `path`, and its `.bak` (#224). */
+  damage(path: string) {
+    this.damaged.add(path);
+  }
+
+  /** The file that's damaged in the folder at `path`, if its saved state is. */
+  damagedFile(path: string) {
+    return this.damaged.has(path) ? `${path}/.halid/scan.json` : undefined;
+  }
+
+  /** "Start over": the folder's saved state moved aside, so it reads as having none. */
+  setAside(path: string) {
+    this.damaged.delete(path);
+    this.folders.get(path)?.variants.clear();
   }
 
   /** A scan folder's documents, if it can be read now. */

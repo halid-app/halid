@@ -221,6 +221,18 @@ class MockShell implements Transport {
         const chosen = this.disk.found(command.path);
         return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
       }
+      // "Start over" (#224), as the shell does it: the core says whether it
+      // can, the saved state goes aside, and the scan is made anew from its
+      // folder's RAW files.
+      case 'startOver': {
+        const path = this.disk.pathOf(command.scan);
+        const folder = path ? this.disk.read(path) : undefined;
+        const files = folder ? filesOf(folder.file) : [];
+        const check = this.core.startingOver(command.scan, files);
+        if (check.status === 'error') return this.refuse(check.value);
+        this.disk.setAside(check.value);
+        return this.run({ kind: 'fact', input: { type: 'startedOver', scan: command.scan, files } });
+      }
       default: {
         const needs = this.core.needs(command);
         for (const { scan, folder } of needs.scans) this.load(scan, folder);
@@ -236,6 +248,12 @@ class MockShell implements Transport {
   }
 
   private load(scan: ScanId, path: string): Response {
+    const damaged = this.disk.damagedFile(path);
+    if (damaged)
+      return this.run({
+        kind: 'fact',
+        input: { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } },
+      });
     const folder = this.disk.read(path);
     return this.run({
       kind: 'fact',
@@ -447,15 +465,21 @@ const rollsAsked = () =>
 /** `?fresh` in the browser build: a first start (FR-HELP-01), no rolls; the folders to import stay. */
 const freshAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresh');
 
+/** `?damaged` in the browser build: the first roll's scan has damaged settings with no good copy (#224). */
+const damagedAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('damaged');
+
 /** `?update=0.2.0` in the browser build: an update check finds that release (NFR-DIST-02). */
 const updateAsked = () =>
   (typeof location !== 'undefined' && new URLSearchParams(location.search).get('update')) || undefined;
 
 /**
  * `fresh`: a first start, no rolls. `update`: the version an update check
- * finds; without one, the mock is a build with no update key.
+ * finds; without one, the mock is a build with no update key. `damaged`:
+ * the first roll's scan has damaged settings with no good copy.
  */
-export async function createMockBackend(options: { fresh?: boolean; update?: string } = {}): Promise<Backend> {
+export async function createMockBackend(
+  options: { fresh?: boolean; update?: string; damaged?: boolean } = {},
+): Promise<Backend> {
   const library = seed(rollsAsked());
   const fresh = options.fresh ?? freshAsked();
   const update = options.update ?? updateAsked();
@@ -463,6 +487,8 @@ export async function createMockBackend(options: { fresh?: boolean; update?: str
   inUse = disk;
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
+  const first = disk.library[0]?.scans[0];
+  if ((options.damaged ?? damagedAsked()) && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
   let picks = 0;
   let located = 0;

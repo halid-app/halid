@@ -60,6 +60,7 @@ export const IDS = {
     licences: 'dlg-licences',
     confirmSetup: 'dlg-setup-ok',
     removeScan: 'dlg-rmscan',
+    startOver: 'dlg-start-over',
     relinkNotice: 'dlg-relink-ok',
     relinkError: 'dlg-relink-another',
     paste: 'dlg-paste',
