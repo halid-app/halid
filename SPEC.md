@@ -668,7 +668,7 @@ halid/
   - It is pure. It takes one input at a time: a command from the UI, or a fact from the shell, such as a scan's files having been read, a folder listed, a variant analysed or a frame rendered.
   - For each input it returns a reply, a batch of events and the side effects to carry out.
   - `halid-engine`, the shell, does the I/O. The UI renders from the events.
-  - A request from the UI is the core's command or the shell's. The shell answers its own, which need file I/O or a frame's pixels (`scan_folder`, `check_scans`, `relink_scan`, `import_scan`, `check_flat`, `pick_neutral`, `sample_base`, and `scan_camera`, the open scan's camera for Copy diagnostics): it does the I/O and turns what it found into facts, and the core decides.
+  - A request from the UI is the core's command or the shell's. The shell answers its own, which need file I/O or a frame's pixels (`scan_folder`, `check_scans`, `relink_scan`, `start_over`, `import_scan`, `check_flat`, `pick_neutral`, `sample_base`, and `scan_camera`, the open scan's camera for Copy diagnostics): it does the I/O and turns what it found into facts, and the core decides.
   - The browser build runs the same `halid-state`, compiled to WebAssembly, on mock data.
 - **One ordered stream.**
   - Every input produces one batch of events with a sequence number, and the UI applies each batch as one change.
@@ -706,6 +706,7 @@ halid/
     - **saved state that can't be read:** refused, as at import (NFR-REL-02).
     
     The other offline scans found where they moved, with their own saved state, are relinked too, and the reply names them. A flat-field file inside a relinked folder moved with it: every setup that points into the old folder (the scans' copies, and the library's setups) points into the new one.
+  - `start_over(scan_id)`: "Start over…" for a library scan whose saved state is damaged with no usable `.bak` (NFR-REL-02, #224). The core says first whether it can: not for state saved by a newer version (updating the app opens it), one that can't be read (its permissions), an offline scan, or a folder with no frames. The shell then moves every place the scan's state is kept aside, nothing deleted: `.halid` (or `.filmconv`) becomes `.halid.damaged` beside the RAWs, numbered if one is there, and the data directory's fallback the same. If one can't be moved, those moved go back and the command is refused. The core makes the scan anew from the folder's RAW files: the same scan ID in the same roll, the scan date and setup the library's summary keeps, and one variant, `default`, every frame from auto, with the recipe last used with the roll's stock. The roll's pick moves to it.
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`. Unnamed, a duplicate is named after its source ("warm copy", then "warm copy 2"), and one from auto by its place ("variant 3").
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
   - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
@@ -1027,7 +1028,7 @@ halid/
 - **Files the app can't read** are never overwritten (NFR-REL-02), whichever file it is (the scan's, the library's, the config's):
   - A save refuses to replace a file of a newer `schemaVersion` than its own, and keeps the file it does replace as `.bak` when that one is a file of the app's (JSON with a `schemaVersion`), so a damaged file never takes the good copy's place.
   - A damaged file (one that doesn't parse, or doesn't hold what it should) is read from its `.bak`, which then takes its place; the damaged file is kept as `.damaged`, to look at. A file of a newer version never falls back to its `.bak`, and an unreadable one (its permissions) neither.
-  - With no usable `.bak`, the scan doesn't open, says why, and stays as it is: import and "Locate…" refuse its folder, and a library scan that reads so isn't offline, but can't be opened until it reads.
+  - With no usable `.bak`, the scan doesn't open, says why, and stays as it is: import and "Locate…" refuse its folder, and a library scan that reads so isn't offline, but can't be opened until it reads. Its roll page says why and where, with Show in folder; one that's damaged can start over (`start_over`, §9.3), and opening it shows its roll page. The warning is logged once per scan, not at every read.
 - Migrating an M0 folder (schema v1 to v2) works like this:
   - `roll.json` becomes `scan.json` plus `variants/default.json`, and the old file is kept as `roll.json.v1`. M0's own fallback for read-only folders, `<data dir>/rolls/<hash>/roll.json`, is migrated the same way.
   - The roll and the scan get new IDs. The variant is named `default`, and the format defaults to 35mm.
@@ -1295,7 +1296,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | NFR-DIST-03 | On macOS, a Homebrew tap: the app as a cask (it needs NFR-DIST-01), and the CLI as a formula built from source ([#156](https://github.com/halid-app/halid/issues/156)). | P1 |
 | NFR-PRIV-01 | Fully offline: no network access and no telemetry. Update checks are opt-in only. | P0 |
 | NFR-REL-01 | No data loss on a crash or power cut: autosave with atomic writes (FR-DATA-03). | P0 |
-| NFR-REL-02 | **No data loss from a file the app can't read.** Saved state written by a newer version of the app, or damaged, is never overwritten, on import, relink or load. A damaged file comes back from its `.bak` (FR-DATA-03), with a notice; with no usable `.bak`, the scan says why it can't open and is left as it is. | P0 |
+| NFR-REL-02 | **No data loss from a file the app can't read.** Saved state written by a newer version of the app, or damaged, is never overwritten, on import, relink or load. A damaged file comes back from its `.bak` (FR-DATA-03), with a notice; with no usable `.bak`, the scan says why it can't open and is left as it is, until the user starts it over, which keeps the damaged files. | P0 |
 | NFR-REL-03 | **One failure doesn't take the app down.** A frame that can't be read, rendered or analysed shows why, and the rest go on. A panic in the engine or an export worker is caught: what was saved stays saved, and the export job fails that frame with its reason. Errors reach the UI as types, and the UI words them. | P0 |
 | NFR-ACC-01 | Visible keyboard focus, text-based states and readouts (never color alone), UI scaling from 100% to 200%, and a high-contrast theme (Auto follows the system's contrast setting). Every page fits a 1366×768 screen at 100%, and a 1920×1080 one at 200%; Edit's 100% stays one image pixel per screen pixel at every scale. | P0 |
 
