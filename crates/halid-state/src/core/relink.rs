@@ -267,8 +267,19 @@ impl Core {
             tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
             tx.view = true;
         }
+        if self.unreadable.get(&scan) != Some(&problem) {
+            tx.events.push(Event::ScanUnreadable { scan: scan.clone(), problem: Some(problem.clone()) });
+        }
         self.unreadable.insert(scan, problem);
         Ok(Reply::Done)
+    }
+
+    /// A scan's saved state reads again, or the scan is gone: the UI is told
+    /// when it couldn't be read before.
+    pub(super) fn readable(&mut self, scan: &ScanId, tx: &mut Tx) {
+        if self.unreadable.remove(scan).is_some() {
+            tx.events.push(Event::ScanUnreadable { scan: scan.clone(), problem: None });
+        }
     }
 }
 

@@ -324,6 +324,35 @@ impl ScanStore {
             }
         }
     }
+
+    /// Start the scan over (#224): every place its state is kept, the
+    /// folder's and the fallbacks, moved aside as `<name>.damaged`, so the
+    /// folder reads as having none. Nothing is deleted. Returns where each
+    /// went. When one can't be moved, those moved already go back.
+    pub fn set_aside(&self) -> Result<Vec<PathBuf>, StoreError> {
+        let dirs = [Some(self.folder.join(STATE_DIR)), Some(self.folder.join(OLD_STATE_DIR)), self.fallback.clone(), self.v1_fallback.clone()];
+        let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+        for dir in dirs.into_iter().flatten().filter(|d| d.is_dir()) {
+            let to = aside(&dir);
+            if let Err(e) = std::fs::rename(&dir, &to) {
+                for (from, to) in moved.iter().rev() {
+                    let _ = std::fs::rename(to, from);
+                }
+                return Err(if is_read_only(&e) { StoreError::ReadOnly { path: self.folder.clone() } } else { StoreError::io(&dir, e) });
+            }
+            moved.push((dir, to));
+        }
+        Ok(moved.into_iter().map(|(_, to)| to).collect())
+    }
+}
+
+/// `<dir>.damaged`, or the first of `<dir>.damaged-2`, `-3`… that isn't taken.
+fn aside(dir: &Path) -> PathBuf {
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    (1..)
+        .map(|n| dir.with_file_name(if n == 1 { format!("{name}.damaged") } else { format!("{name}.damaged-{n}") }))
+        .find(|p| !p.exists())
+        .expect("a name that isn't taken")
 }
 
 /// The state's folder hidden on Windows too, where a leading dot doesn't
@@ -465,6 +494,51 @@ mod tests {
         std::fs::write(&path, b"{").unwrap();
         assert!(matches!(store.load(&mut CountingIds::default()), Err(StoreError::Invalid { .. })));
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
+    }
+
+    /// Starting a scan over (#224) moves its state aside, the fallback's
+    /// too, and deletes nothing: the folder then reads as new.
+    #[test]
+    fn a_scan_set_aside_reads_as_new() {
+        let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = ScanStore::new(dir.path(), Some(data.path()));
+        let (file, v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        let fallback = store.fallback_dir().unwrap().to_path_buf();
+        std::fs::create_dir_all(&fallback).unwrap();
+        std::fs::write(fallback.join("scan.json"), b"{").unwrap();
+        // One set aside before: the next is numbered.
+        std::fs::create_dir(dir.path().join(".halid.damaged")).unwrap();
+        let moved = store.set_aside().unwrap();
+        let state = dir.path().join(".halid.damaged-2");
+        assert_eq!(moved, [state.clone(), fallback.with_file_name(format!("{}.damaged", fallback.file_name().unwrap().to_string_lossy()))]);
+        assert!(state.join("scan.json").exists() && state.join("variants/default.json").exists());
+        assert!(!dir.path().join(".halid").exists() && !fallback.exists());
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap(), None);
+        // Nothing left to move.
+        assert_eq!(store.set_aside().unwrap(), Vec::<PathBuf>::new());
+    }
+
+    /// When one of the scan's state folders can't be moved, the ones moved
+    /// before it go back: nothing changes.
+    #[cfg(unix)]
+    #[test]
+    fn a_set_aside_that_fails_changes_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = ScanStore::new(dir.path(), Some(data.path()));
+        let (file, _) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        let fallback = store.fallback_dir().unwrap().to_path_buf();
+        std::fs::create_dir_all(&fallback).unwrap();
+        let scans = fallback.parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&scans, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = store.set_aside();
+        std::fs::set_permissions(&scans, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err());
+        assert!(dir.path().join(".halid/scan.json").exists() && fallback.exists());
+        assert!(!dir.path().join(".halid.damaged").exists());
     }
 
     #[test]

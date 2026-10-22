@@ -139,6 +139,8 @@ pub struct ReadScan {
     pub restored: Vec<PathBuf>,
     /// The data directory's fallback, when its state was read from there.
     pub kept_at: Option<PathBuf>,
+    /// What went wrong, when its state can't be read: for the log.
+    pub failed: Option<String>,
 }
 
 impl ReadScan {
@@ -155,13 +157,22 @@ impl ReadScan {
 /// scan get IDs from `ids`.
 pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan {
     match dirs.scan(folder).load(ids) {
-        Ok(None) => ReadScan { state: FolderState::Fresh, restored: Vec::new(), kept_at: None },
+        Ok(None) => ReadScan { state: FolderState::Fresh, restored: Vec::new(), kept_at: None, failed: None },
         Ok(Some(saved)) => {
             let state = FolderState::Saved { scan: Box::new(ExistingScan { file: saved.file, variants: saved.variants }) };
-            ReadScan { state, restored: saved.restored, kept_at: saved.kept_at }
+            ReadScan { state, restored: saved.restored, kept_at: saved.kept_at, failed: None }
         }
-        Err(e) => ReadScan { state: FolderState::Unreadable { problem: problem(e) }, restored: Vec::new(), kept_at: None },
+        Err(e) => {
+            let failed = Some(e.to_string());
+            ReadScan { state: FolderState::Unreadable { problem: problem(e) }, restored: Vec::new(), kept_at: None, failed }
+        }
     }
+}
+
+/// Start a damaged scan over (#224): its state moved aside, nothing
+/// deleted. Returns where it went.
+pub fn set_aside(dirs: &Dirs, folder: &Path) -> Result<Vec<PathBuf>, StoreError> {
+    dirs.scan(folder).set_aside()
 }
 
 /// The RAW files in `folder` now, each with what it is ([`identify`]).
@@ -191,9 +202,8 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
         .collect()
 }
 
-/// What the core is told of a file it can't have; what went wrong is logged.
+/// What the core is told of a file it can't have.
 pub fn problem(e: StoreError) -> StateProblem {
-    log::warn!("couldn't read saved state: {e}");
     match e {
         StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },
         StoreError::Invalid { path, .. } => StateProblem::Damaged { file: path },

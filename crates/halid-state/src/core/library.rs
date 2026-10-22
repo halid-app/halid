@@ -16,6 +16,7 @@ impl Core {
         tx.events.push(Event::Library {
             rolls: self.rolls.clone(),
             offline: self.offline.iter().cloned().collect(),
+            unreadable: self.unreadable.iter().map(|(scan, problem)| UnreadableScan { scan: scan.clone(), problem: problem.clone() }).collect(),
             custom_stocks: self.custom_stocks.clone(),
             setups: self.last_setups.clone(),
             flats: self.flat_checks(),
@@ -296,7 +297,7 @@ impl Core {
         for scan in &scans {
             self.docs.remove(scan);
             self.offline.remove(scan);
-            self.unreadable.remove(scan);
+            self.readable(scan, tx);
             self.importing.remove(scan);
             self.deleted.0.retain(|d| &d.scan != scan);
             self.deleted.1.retain(|d| &d.scan != scan);
