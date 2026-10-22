@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::ScanId;
+use halid_core::model::{RawFile, ScanFrame, ScanId};
 
 use super::{not_found, Core, Result, ScanDocs, Tx};
 use crate::contract::*;
@@ -74,6 +74,12 @@ impl Core {
     /// Whether the core has a scan's files loaded.
     pub fn is_loaded(&self, scan: &ScanId) -> bool {
         self.docs.contains_key(scan)
+    }
+
+    /// A loaded scan's frames, with what each one's RAW file is: none for
+    /// one that isn't loaded.
+    pub fn frames_of(&self, scan: &ScanId) -> &[ScanFrame] {
+        self.docs.get(scan).map_or(&[], |d| &d.file.scan.frames)
     }
 
     /// Where a loaded scan's state is kept when its folder can't take it
@@ -240,13 +246,18 @@ impl Core {
     /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
     /// scan offline; one back brings it online, its files written back when
     /// the core has them (they're newer than the folder's), or read again.
-    pub(super) fn folder_checked(&mut self, scan: &ScanId, there: bool, tx: &mut Tx) {
+    /// The RAW files in a loaded scan's folder are matched again (FR-DATA-07):
+    /// one renamed outside the app since is found, one gone shows as missing.
+    pub(super) fn folder_checked(&mut self, scan: &ScanId, there: bool, files: Option<&[RawFile]>, tx: &mut Tx) {
         let Some(folder) = self.folder(scan) else { return };
         match (there, self.offline.contains(scan), self.docs.contains_key(scan)) {
             (true, true, true) => self.scan_available(scan, tx),
             (true, true, false) => tx.effects.push(Effect::ReadScan { scan: scan.clone(), folder }),
             (false, false, _) => self.gone_offline(scan, tx),
             _ => {}
+        }
+        if let (true, Some(files)) = (there, files) {
+            self.take_files(scan, files, tx);
         }
     }
 

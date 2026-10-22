@@ -588,8 +588,8 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {
-                for FolderCheck { scan, there } in folders {
-                    self.folder_checked(&scan, there, tx);
+                for FolderCheck { scan, there, files } in folders {
+                    self.folder_checked(&scan, there, files.as_deref(), tx);
                 }
                 Ok(Reply::Done)
             }
