@@ -121,6 +121,7 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
       setup: null,
       recipe: null,
       scanDate: null,
+      startOver: false,
     });
     await toLibrary();
     await browser.waitUntil(

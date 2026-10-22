@@ -10,7 +10,7 @@ use std::time::Instant;
 use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, Init, Input,
     Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand, StateProblem,
 };
 
@@ -82,7 +82,8 @@ impl Shell {
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
             ShellCommand::ScanFolder { path } => match folder::scan(&path, None) {
-                Ok(listing) => {
+                Ok(mut listing) => {
+                    listing.settings = files::peek_settings(&self.dirs, &path);
                     self.listed = Some(listing.clone());
                     self.reply(Reply::Folder { listing })
                 }
@@ -92,7 +93,18 @@ impl Shell {
                 Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::ImportScan { path, target, setup, recipe, scan_date } => {
+            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, start_over } => {
+                // "Start over" (#228): what the folder has is set aside
+                // first, nothing deleted, once the core says it may be.
+                if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
+                    if let Err(e) = self.core.importing_over(&settings) {
+                        return self.refuse(e);
+                    }
+                    let suffix = if matches!(settings, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
+                    if let Err(e) = self.set_aside(&path, suffix) {
+                        return self.refuse(e);
+                    }
+                }
                 // Every RAW file, the setup's flat-field too: the core leaves it out.
                 let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, None));
                 let names = match summed {
@@ -208,12 +220,8 @@ impl Shell {
                     Ok(folder) => folder,
                     Err(e) => return self.refuse(e),
                 };
-                match files::set_aside(&self.dirs, &folder) {
-                    Ok(moved) => log::info!("started {} over: its settings are kept as {moved:?}", folder.display()),
-                    Err(e) => {
-                        log::warn!("couldn't set {}'s settings aside: {e}", folder.display());
-                        return self.refuse(CommandError::NotWritten { problem: file_problem(&e), file: folder });
-                    }
+                if let Err(e) = self.set_aside(&folder, "damaged") {
+                    return self.refuse(e);
                 }
                 let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
                 self.kept(scan, None);
@@ -265,6 +273,21 @@ impl Shell {
             self.save_all();
         }
         response
+    }
+
+    /// Set a scan folder's state aside as `<name>.<suffix>`, to start it
+    /// over (#224, #228): what the user is told when it can't be.
+    fn set_aside(&self, folder: &std::path::Path, suffix: &str) -> Result<(), CommandError> {
+        match files::set_aside(&self.dirs, folder, suffix) {
+            Ok(moved) => {
+                log::info!("started {} over: its settings are kept as {moved:?}", folder.display());
+                Ok(())
+            }
+            Err(e) => {
+                log::warn!("couldn't set {}'s settings aside: {e}", folder.display());
+                Err(CommandError::NotWritten { problem: file_problem(&e), file: folder.to_path_buf() })
+            }
+        }
     }
 
     /// A folder for a relink: its RAW files by name, and its saved state.

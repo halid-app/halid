@@ -327,6 +327,18 @@ fn a_damaged_scan_starts_over_in_its_roll() {
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
 }
 
+/// An import may set aside the settings a folder has and import it as new
+/// (#228), unless they are a library scan's, or not the app's to move.
+#[test]
+fn an_import_sets_aside_only_settings_it_may() {
+    let core = opened(1);
+    let saved = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None }) };
+    assert_eq!(core.importing_over(&saved(SCAN)), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
+    assert_eq!(core.importing_over(&saved("s-00000000beef")), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }), Err(CommandError::UnreadableState { problem: newer() }));
+}
+
 /// Only a damaged scan starts over: one that reads, one saved by a newer
 /// version, an offline one, or a folder with no frames left is refused, and
 /// nothing changes.

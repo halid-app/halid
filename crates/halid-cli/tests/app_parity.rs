@@ -54,7 +54,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         Outcome::Error(e) => panic!("{e:?}"),
     };
     let target = ImportTarget::NewRoll { meta: halid_core::model::RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { path: roll.roll_dir.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { start_over: false, path: roll.roll_dir.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
     let analysed = || -> Option<ScanSnapshot> {
         send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
         let b = batches.lock().unwrap();
@@ -159,7 +159,7 @@ fn a_real_roll_exports_from_the_app_as_from_the_cli() {
         Outcome::Error(e) => panic!("{e:?}"),
     };
     let target = ImportTarget::NewRoll { meta: halid_core::model::RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { path: roll.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { start_over: false, path: roll.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
     let deadline = Instant::now() + Duration::from_secs(300);
     let job = loop {
         let export = Command::Export { scan: scan.clone(), variant: VariantId::first(), offer: halid_state::export::ExportOffer::All };

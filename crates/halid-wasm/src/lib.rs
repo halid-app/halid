@@ -18,6 +18,9 @@
 //! * `starting_over(ptr, len)`: `{ "scan", "files" }`; the result is whether
 //!   the scan can start over from those RAW files ("Start over", #224), as an
 //!   `Outcome`: its folder, or why not.
+//! * `importing_over(ptr, len)`: a `FolderSettings`; the result is whether an
+//!   import may set them aside and import the folder as new (#228), as an
+//!   `Outcome`.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -126,6 +129,18 @@ pub fn starting_over_json(input: &[u8]) -> Vec<u8> {
     }))
 }
 
+/// Whether an import may set a folder's settings aside (#228).
+pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<halid_state::FolderSettings>(input).map_err(|e| e.to_string()).and_then(|s| {
+        with_core(|core| {
+            Ok(match core.importing_over(&s) {
+                Ok(()) => json!({ "status": "ok", "value": null }),
+                Err(e) => json!({ "status": "error", "value": e }),
+            })
+        })
+    }))
+}
+
 fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|o| *o.borrow_mut() = bytes);
 }
@@ -195,6 +210,13 @@ pub unsafe extern "C" fn relink_candidates(ptr: *const u8, len: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn starting_over(ptr: *const u8, len: usize) {
     set_output(starting_over_json(unsafe { input(ptr, len) }));
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn importing_over(ptr: *const u8, len: usize) {
+    set_output(importing_over_json(unsafe { input(ptr, len) }));
 }
 
 #[no_mangle]

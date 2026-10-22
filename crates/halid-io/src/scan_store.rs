@@ -163,6 +163,20 @@ impl ScanStore {
         Ok(Some(LoadedScan { file, path, migrated_from: Some(v1_path), restored: false }))
     }
 
+    /// The folder's `scan.json` as [`ScanStore::load_scan`] would read it,
+    /// without writing anything (#228): from its `.bak` when it is damaged,
+    /// and an M0 folder's `roll.json` split in memory, its IDs made up.
+    /// `Ok(None)` when it has no state.
+    pub fn peek_scan(&self) -> Result<Option<ScanFile>, StoreError> {
+        if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
+            return versioned::peek(&path, |bytes, path| versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION));
+        }
+        let Some(v1_path) = self.locate_v1()? else { return Ok(None) };
+        let bytes = std::fs::read(&v1_path).map_err(|e| StoreError::io(&v1_path, e))?;
+        let v1: RollFileV1 = versioned::parse(&bytes, &v1_path, &[], 1)?;
+        Ok(Some(migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0))
+    }
+
     /// The folder's whole state: [`ScanStore::load_scan`], then every
     /// variant. `Ok(None)` when it has none yet.
     pub fn load(&self, ids: &mut dyn IdSource) -> Result<Option<SavedScan>, StoreError> {
@@ -325,15 +339,16 @@ impl ScanStore {
         }
     }
 
-    /// Start the scan over (#224): every place its state is kept, the
-    /// folder's and the fallbacks, moved aside as `<name>.damaged`, so the
-    /// folder reads as having none. Nothing is deleted. Returns where each
-    /// went. When one can't be moved, those moved already go back.
-    pub fn set_aside(&self) -> Result<Vec<PathBuf>, StoreError> {
+    /// Start the scan over (#224, #228): every place its state is kept, the
+    /// folder's and the fallbacks, moved aside as `<name>.<suffix>` (its
+    /// `.halid` as `.halid.damaged`, say), so the folder reads as having
+    /// none. Nothing is deleted. Returns where each went. When one can't be
+    /// moved, those moved already go back.
+    pub fn set_aside(&self, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
         let dirs = [Some(self.folder.join(STATE_DIR)), Some(self.folder.join(OLD_STATE_DIR)), self.fallback.clone(), self.v1_fallback.clone()];
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         for dir in dirs.into_iter().flatten().filter(|d| d.is_dir()) {
-            let to = aside(&dir);
+            let to = aside(&dir, suffix);
             if let Err(e) = std::fs::rename(&dir, &to) {
                 for (from, to) in moved.iter().rev() {
                     let _ = std::fs::rename(to, from);
@@ -346,11 +361,11 @@ impl ScanStore {
     }
 }
 
-/// `<dir>.damaged`, or the first of `<dir>.damaged-2`, `-3`… that isn't taken.
-fn aside(dir: &Path) -> PathBuf {
+/// `<dir>.<suffix>`, or the first of `<dir>.<suffix>-2`, `-3`… that isn't taken.
+fn aside(dir: &Path, suffix: &str) -> PathBuf {
     let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     (1..)
-        .map(|n| dir.with_file_name(if n == 1 { format!("{name}.damaged") } else { format!("{name}.damaged-{n}") }))
+        .map(|n| dir.with_file_name(if n == 1 { format!("{name}.{suffix}") } else { format!("{name}.{suffix}-{n}") }))
         .find(|p| !p.exists())
         .expect("a name that isn't taken")
 }
@@ -496,6 +511,30 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
     }
 
+    /// A peek at a folder's scan (#228) reads it as a load would, and
+    /// writes nothing: not the `.bak` back, nor an M0 folder's migration.
+    #[test]
+    fn a_peek_at_a_scan_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        assert_eq!(store.peek_scan().unwrap(), None);
+        let (file, _) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_scan(&file).unwrap();
+        let path = dir.path().join(".halid/scan.json");
+        std::fs::write(&path, b"{").unwrap();
+        assert_eq!(store.peek_scan().unwrap(), Some(file), "from its .bak");
+        assert_eq!(std::fs::read(&path).unwrap(), b"{");
+        // An M0 folder: its roll.json, read in memory.
+        let m0 = tempfile::tempdir().unwrap();
+        std::fs::create_dir(m0.path().join(".filmconv")).unwrap();
+        std::fs::write(m0.path().join(".filmconv/roll.json"), V1_EXAMPLE).unwrap();
+        let peeked = ScanStore::new(m0.path(), None).peek_scan().unwrap().unwrap();
+        assert!(!peeked.scan.frames.is_empty());
+        let names: Vec<_> = std::fs::read_dir(m0.path().join(".filmconv")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["roll.json"], "not migrated");
+    }
+
     /// Starting a scan over (#224) moves its state aside, the fallback's
     /// too, and deletes nothing: the folder then reads as new.
     #[test]
@@ -510,14 +549,14 @@ mod tests {
         std::fs::write(fallback.join("scan.json"), b"{").unwrap();
         // One set aside before: the next is numbered.
         std::fs::create_dir(dir.path().join(".halid.damaged")).unwrap();
-        let moved = store.set_aside().unwrap();
+        let moved = store.set_aside("damaged").unwrap();
         let state = dir.path().join(".halid.damaged-2");
         assert_eq!(moved, [state.clone(), fallback.with_file_name(format!("{}.damaged", fallback.file_name().unwrap().to_string_lossy()))]);
         assert!(state.join("scan.json").exists() && state.join("variants/default.json").exists());
         assert!(!dir.path().join(".halid").exists() && !fallback.exists());
         assert_eq!(store.load(&mut CountingIds::default()).unwrap(), None);
         // Nothing left to move.
-        assert_eq!(store.set_aside().unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(store.set_aside("damaged").unwrap(), Vec::<PathBuf>::new());
     }
 
     /// When one of the scan's state folders can't be moved, the ones moved
@@ -534,7 +573,7 @@ mod tests {
         std::fs::create_dir_all(&fallback).unwrap();
         let scans = fallback.parent().unwrap().to_path_buf();
         std::fs::set_permissions(&scans, std::fs::Permissions::from_mode(0o555)).unwrap();
-        let result = store.set_aside();
+        let result = store.set_aside("damaged");
         std::fs::set_permissions(&scans, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(result.is_err());
         assert!(dir.path().join(".halid/scan.json").exists() && fallback.exists());

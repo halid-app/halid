@@ -127,7 +127,7 @@ impl Core {
                 self.take_files(scan, &folder.files, tx);
                 Ok(false)
             }
-            FolderState::Saved { scan: e } => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(brief_of(&e.file)) }),
+            FolderState::Saved { scan: e } => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(ScanBrief::of(&e.file)) }),
             // Whose it is can't be told, and nothing is written over it (NFR-REL-02).
             FolderState::Unreadable { problem } => Err(CommandError::UnreadableState { problem }),
             FolderState::Fresh => {
@@ -294,10 +294,6 @@ impl Core {
     }
 }
 
-/// The scan a folder's saved state describes.
-fn brief_of(file: &halid_core::model::ScanFile) -> ScanBrief {
-    ScanBrief { roll: Some(file.roll.name.clone()), scan: Some(file.scan.id.clone()), files: file.scan.frames.len() as u32, scanned: file.scan.scan_date }
-}
 
 #[cfg(test)]
 mod tests {

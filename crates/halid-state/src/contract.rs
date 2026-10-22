@@ -88,8 +88,11 @@ pub enum ShellCommand {
     /// lists the folder and reads any state it carries, and passes the
     /// import on as [`Fact::Import`]; the core leaves the setup's
     /// flat-field out of the frames. `recipe` is the name of the one its
-    /// first variant starts with (FR-ADJ-06).
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date> },
+    /// first variant starts with (FR-ADJ-06). With `start_over`, what the
+    /// folder holds of its own state is set aside first, nothing deleted,
+    /// once the core says it may be ([`crate::Core::importing_over`], #228):
+    /// the folder is imported as new.
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
     /// [`Reply::FlatChecked`].
@@ -990,6 +993,21 @@ pub struct FolderListing {
     /// A file that looks like a flat-field (even and featureless): offered
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
+    /// The settings the folder already has, read without changing anything
+    /// (FR-LIB-12, #228); none when it has none.
+    pub settings: Option<FolderSettings>,
+}
+
+/// The settings a folder to import already has (FR-LIB-12, #228).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FolderSettings {
+    /// A scan's: its roll, its frames and when it was scanned. Imported with
+    /// them, the scan and its roll come back as they were.
+    Saved { scan: Box<ScanBrief> },
+    /// Saved state that can't be read (NFR-REL-02).
+    Unreadable { problem: StateProblem },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1108,6 +1126,13 @@ pub struct ScanBrief {
     pub scan: Option<ScanId>,
     pub files: u32,
     pub scanned: Option<Date>,
+}
+
+impl ScanBrief {
+    /// The scan a folder's saved state describes.
+    pub fn of(file: &ScanFile) -> Self {
+        Self { roll: Some(file.roll.name.clone()), scan: Some(file.scan.id.clone()), files: file.scan.frames.len() as u32, scanned: file.scan.scan_date }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
