@@ -13,7 +13,7 @@ import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
 import { useApp } from '../store/app';
-import { importProgress } from '../store/import';
+import { foundSettings, importProgress } from '../store/import';
 import { useData } from '../store/data';
 import { useRoll } from '../store/hooks';
 
@@ -26,11 +26,16 @@ export function ImportPage() {
   const { back, impSet } = useApp.getState();
   const next = keyLabel('import.next');
   const finished = useData((d) => importProgress(imp, d.imports).finished);
+  const found = useData((d) => foundSettings(imp.listing, d.rolls).kind);
   const importing = imp.step === 4 && !finished;
+  // A folder with settings (#228): imported with them at once, or not at all.
+  const blocked = imp.step === 0 && (found === 'inLibrary' || found === 'blocked');
   const nextLabel =
     imp.step === 0
       ? imp.listing
-        ? `Continue  ${next}`
+        ? found === 'saved' && imp.existing === 'keep'
+          ? `Import with its settings  ${next}`
+          : `Continue  ${next}`
         : 'Choose folder…'
       : imp.step === 3
         ? `Start import  ${next}`
@@ -73,7 +78,8 @@ export function ImportPage() {
               <Button
                 variant="primary"
                 size="xl"
-                className={cn(importing && 'bg-press text-fg-muted')}
+                disabled={blocked}
+                className={cn((importing || blocked) && 'bg-press text-fg-muted')}
                 onClick={() => runCommand('import.next')}
               >
                 {nextLabel}

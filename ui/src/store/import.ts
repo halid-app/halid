@@ -1,6 +1,7 @@
 // The import wizard (FR-IMP-01…07), a slice of the app store: the folder
-// and what it holds, the roll it makes or joins, its recipe, the scan setup
-// and its flat-field, and the import's progress once the backend has it.
+// and what it holds, the settings it already has (#228), the roll it makes
+// or joins, its recipe, the scan setup and its flat-field, and the import's
+// progress once the backend has it.
 import { backend } from '../backend';
 import type {
   FolderListing,
@@ -9,8 +10,11 @@ import type {
   Reply,
   Request,
   RollId,
+  RollMeta,
+  ScanBrief,
   ScanId,
   ScanSetup,
+  StateProblem,
   Stock,
 } from '../backend/contract.gen';
 import { showTime, toIso } from '../domain/dates';
@@ -51,8 +55,36 @@ export interface ImportState {
   from: string;
   to: string;
   scanDate: string;
-  /** What the import made, once the backend has it. */
-  imported: { roll: RollId; scan: ScanId } | null;
+  /**
+   * A folder with a scan's settings (#228): imported with them, or as new,
+   * the settings set aside.
+   */
+  existing: 'keep' | 'startOver';
+  /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
+  imported: { roll: RollId; scan: ScanId; adopted: boolean } | null;
+}
+
+/** What a folder to import already has of Halid's settings (FR-LIB-12, #228), as the folder step tells it. */
+export type FoundSettings =
+  | { kind: 'none' }
+  /** A scan's, not in the library: imported with them, or as new. */
+  | { kind: 'saved'; brief: ScanBrief }
+  /** A scan the library has: the one to work on. */
+  | { kind: 'inLibrary'; roll: RollId; brief: ScanBrief }
+  /** Damaged with no good copy: only imported as new, the settings set aside. */
+  | { kind: 'damaged'; problem: StateProblem }
+  /** Saved by a newer version, or unreadable: it can't be imported. */
+  | { kind: 'blocked'; problem: StateProblem };
+
+export function foundSettings(l: FolderListing | null, rolls: DataState['rolls']): FoundSettings {
+  const s = l?.settings;
+  if (!s) return { kind: 'none' };
+  if (s.type === 'unreadable')
+    return s.problem.type === 'damaged'
+      ? { kind: 'damaged', problem: s.problem }
+      : { kind: 'blocked', problem: s.problem };
+  const roll = Object.values(rolls).find((r) => r.scans.some((e) => e.id === s.scan.scan));
+  return roll ? { kind: 'inLibrary', roll: roll.id, brief: s.scan } : { kind: 'saved', brief: s.scan };
 }
 
 const data = () => useData.getState();
@@ -128,6 +160,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     from: '',
     to: '',
     scanDate: '',
+    existing: 'keep',
     imported: null,
   };
 };
@@ -170,6 +203,7 @@ export function importActions(host: ImportHost): ImportActions {
       scanDate: first ? showTime(first)[0] : '',
       flat: 'suggested',
       flatFile: null,
+      existing: 'keep',
     });
   };
 
@@ -183,25 +217,24 @@ export function importActions(host: ImportHost): ImportActions {
     if (path) impSet({ flat: 'file', flatFile: path });
   };
 
+  const newRoll = (im: ImportState): RollMeta => ({
+    id: '',
+    name: '',
+    stock: im.stock,
+    format: im.format,
+    shot: { start: toIso(im.from) ?? undefined, end: toIso(im.to) ?? undefined },
+    camera: im.camera,
+    lens: im.lens,
+    notes: '',
+  });
+
   const startImport = async () => {
     const im = host.state().imp;
     if (!im.listing) return;
     const target: ImportTarget =
-      im.mode === 'new'
-        ? {
-            type: 'newRoll',
-            meta: {
-              id: '',
-              name: '',
-              stock: im.stock,
-              format: im.format,
-              shot: { start: toIso(im.from) ?? undefined, end: toIso(im.to) ?? undefined },
-              camera: im.camera,
-              lens: im.lens,
-              notes: '',
-            },
-          }
-        : { type: 'existingRoll', roll: im.target };
+      im.mode === 'new' ? { type: 'newRoll', meta: newRoll(im) } : { type: 'existingRoll', roll: im.target };
+    // A folder with settings got this far to start over: they're set aside first (#228).
+    const found = foundSettings(im.listing, data().rolls).kind;
     impSet({ step: 4 });
     const reply = await host.send({
       type: 'importScan',
@@ -210,20 +243,54 @@ export function importActions(host: ImportHost): ImportActions {
       setup: { name: im.setup, flat: chosenFlat(im, data().setups) },
       recipe: importRecipe(im, data()),
       scanDate: toIso(im.scanDate),
+      startOver: found === 'saved' || found === 'damaged',
     });
     if (reply?.type !== 'imported') {
       impSet({ step: 3 });
       return;
     }
-    impSet({ imported: { roll: reply.roll, scan: reply.scan } });
+    impSet({ imported: { roll: reply.roll, scan: reply.scan, adopted: false } });
+  };
+
+  /**
+   * The folder imported with its own settings (FR-LIB-12, #228): its scan
+   * and its roll come back as they were, so the other steps don't apply.
+   */
+  const adopt = async () => {
+    const im = host.state().imp;
+    if (!im.listing) return;
+    impSet({ step: 4 });
+    const reply = await host.send({
+      type: 'importScan',
+      path: im.listing.path,
+      target: { type: 'newRoll', meta: newRoll(im) },
+      setup: null,
+      recipe: null,
+      scanDate: null,
+      startOver: false,
+    });
+    if (reply?.type !== 'imported') {
+      impSet({ step: 0 });
+      return;
+    }
+    impSet({ imported: { roll: reply.roll, scan: reply.scan, adopted: true } });
   };
 
   const finishImport = async () => {
     const { imp } = host.state();
     if (!imp.imported) return;
-    const ref = { scan: imp.imported.scan, variant: 'default' };
+    const { roll, scan, adopted } = imp.imported;
+    if (adopted) {
+      // Back on its roll page, its pick or its first variant selected.
+      const r = data().rolls[roll];
+      const first = r?.scans.find((e) => e.id === scan)?.summary?.variants[0]?.id ?? 'default';
+      host.openRoll(roll, r?.pick?.scan === scan ? r.pick : { scan, variant: first });
+      host.toast(`${r?.name ?? 'The roll'} is back, with its settings`);
+      return;
+    }
+    const ref = { scan, variant: 'default' };
     if (imp.mode === 'new') {
-      await host.openVariant(imp.imported.roll, ref, 0);
+      await host.openVariant(roll, ref, 0);
     } else {
       host.openRoll(imp.target, ref);
       host.toast('New scan added');
@@ -248,6 +315,11 @@ export function importActions(host: ImportHost): ImportActions {
     async impNext() {
       const im = host.state().imp;
       if (im.step === 0 && !im.listing) return chooseFolder();
+      if (im.step === 0) {
+        const found = foundSettings(im.listing, data().rolls).kind;
+        if (found === 'inLibrary' || found === 'blocked') return;
+        if (found === 'saved' && im.existing === 'keep') return adopt();
+      }
       if (im.step < 3) return impSet({ step: im.step + 1 });
       if (im.step === 3 && im.flat === 'file' && !im.flatFile) return chooseFlatFile();
       if (im.step === 3) return startImport();

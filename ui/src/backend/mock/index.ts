@@ -15,6 +15,7 @@ import type {
   ExportJob,
   FlatCheck,
   FlatWarning,
+  FolderState,
   FormatInfo,
   FrameId,
   Input,
@@ -131,28 +132,36 @@ class MockShell implements Transport {
   async send(command: Request): Promise<Response> {
     switch (command.type) {
       case 'scanFolder': {
-        const sample = this.disk.sample(command.path);
-        if (!sample) return this.refuse({ type: 'emptyFolder' });
-        return this.reply({ type: 'folder', listing: sample.listing });
+        // A folder to import, or a scan's, with the settings it has (#228).
+        const listing = this.disk.sample(command.path)?.listing ?? this.disk.listing(command.path);
+        if (!listing) return this.refuse({ type: 'emptyFolder' });
+        return this.reply({ type: 'folder', listing });
       }
       case 'importScan': {
-        const sample = this.disk.sample(command.path);
-        if (!sample) return this.refuse({ type: 'emptyFolder' });
-        const { path, target, setup, recipe, scanDate } = command;
+        const { path, target, setup, recipe, scanDate, startOver } = command;
+        const sample = this.disk.sample(path);
+        const folder = sample ? undefined : this.disk.read(path);
+        if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
+        // A scan's folder carries its state; with Start over it's set aside
+        // first, once the core says it may be.
+        const settings = this.disk.settings(path);
+        if (startOver && settings) {
+          const check = this.core.importingOver(settings);
+          if (check.status === 'error') return this.refuse(check.value);
+          this.disk.setAside(path);
+        }
+        const kept = startOver ? null : settings;
+        const state: FolderState =
+          kept?.type === 'unreadable'
+            ? kept
+            : kept && folder
+              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
+              : { type: 'fresh' };
         // Every file, the setup's flat-field too: the core leaves it out.
-        // The sample folder carries no state of its own yet.
+        const files = sample ? rawFiles(sample.listing.files) : filesOf(folder!.file);
         return this.run({
           kind: 'fact',
-          input: {
-            type: 'import',
-            path,
-            files: rawFiles(sample.listing.files),
-            target,
-            setup,
-            recipe,
-            scanDate,
-            state: { type: 'fresh' },
-          },
+          input: { type: 'import', path, files, target, setup, recipe, scanDate, state },
         });
       }
       case 'checkFlat': {
@@ -389,10 +398,12 @@ class MockShell implements Transport {
    * A variant's analysis. A new import's frames are read one by one, then
    * found on their captures at once, as the engine reports them after the
    * roll's second look, then its film base is found. The seed's frames are
-   * found at once, as the engine finds them in its cache; their own base
-   * and levels stay.
+   * read and found at once, as the engine finds them in its cache; their
+   * own base and levels stay.
    */
   private analyse(e: Extract<Effect, { type: 'analyse' }>) {
+    const read = (f: (typeof e.frames)[number]) =>
+      this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, problem: null } });
     const detected = (f: (typeof e.frames)[number]) =>
       this.run({
         kind: 'fact',
@@ -403,13 +414,12 @@ class MockShell implements Transport {
           corners: this.detection(e.source.folder, Number(f.frame.slice(1))),
         },
       });
-    if (e.look.base.rgb) return e.frames.forEach(detected);
-    e.frames.forEach((f, i) =>
-      setTimeout(
-        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, problem: null } }),
-        READ_MS * (i + 1),
-      ),
-    );
+    if (e.look.base.rgb)
+      return e.frames.forEach((f) => {
+        read(f);
+        detected(f);
+      });
+    e.frames.forEach((f, i) => setTimeout(() => read(f), READ_MS * (i + 1)));
     setTimeout(
       () => {
         e.frames.forEach(detected);

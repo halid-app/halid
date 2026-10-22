@@ -6,6 +6,7 @@ import type {
   ExportFailure,
   ExportPreset,
   FolderListing,
+  FolderSettings,
   FoundFolder,
   FrameOutcome,
   IfExists,
@@ -178,6 +179,27 @@ export class MockDisk {
   setAside(path: string) {
     this.damaged.delete(path);
     this.folders.get(path)?.variants.clear();
+  }
+
+  /** The settings a scan's folder has, as an import's listing tells them (#228). */
+  settings(path: string): FolderSettings | null {
+    const damaged = this.damagedFile(path);
+    if (damaged) return { type: 'unreadable', problem: { type: 'damaged', file: damaged } };
+    const f = this.read(path)?.file;
+    return f
+      ? {
+          type: 'saved',
+          scan: { roll: f.roll.name, scan: f.scan.id, files: f.scan.frames.length, scanned: f.scan.scanDate ?? null },
+        }
+      : null;
+  }
+
+  /** A scan's folder listed for an import, as the shell lists it: its RAW files and its settings. */
+  listing(path: string): FolderListing | undefined {
+    const f = this.read(path);
+    if (!f) return undefined;
+    const files = f.file.scan.frames.map((x) => x.file);
+    return { path, files, camera: null, captured: null, flatField: null, settings: this.settings(path) };
   }
 
   /** A scan folder's documents, if it can be read now. */
