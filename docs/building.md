@@ -72,10 +72,11 @@ Releases are made with [Knope](https://knope.tech) (`knope.toml`):
    the three systems, tags `v<version>`, and makes the GitHub release with that section as its notes. They're the
    update's notes too.
 
-Knope picks the version from the change files: before 1.0, something new (`minor`) raises the last number, and a
-breaking change (`major`) the middle one. To choose it yourself, for the first beta say, run
-`knope prepare-release --override-version 0.9.0-beta.1` on a branch with a GitHub token, or edit the release pull
-request. `gh workflow run release.yml` builds a `build-<run>` draft by hand, for testing.
+**The first release is 0.1.0,** the first public beta: the version the files carry, which `prepare-release.yml` keeps
+until a `v*` tag exists. After it, Knope picks the version from the change files: before 1.0, something new (`minor`)
+raises the last number, and a breaking change (`major`) the middle one. To choose one yourself, run
+`knope prepare-release --override-version <version>` on a branch with a GitHub token. `gh workflow run release.yml`
+builds a `build-<run>` draft by hand, for testing.
 
 The repository must let GitHub Actions open pull requests: *Settings → Actions → General → Workflow permissions →
 Allow GitHub Actions to create and approve pull requests*. GitHub doesn't run CI on a pull request Actions opened; the

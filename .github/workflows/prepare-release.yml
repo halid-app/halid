@@ -4,6 +4,10 @@
 # request from `release`. Merging that PR releases it (release.yml). With no
 # change files there's nothing to release, and nothing happens.
 #
+# The first release is the version the files carry (0.1.0, the first public
+# beta): until a v* tag exists, Knope is told to keep it. After that, Knope
+# raises it from the change files.
+#
 # GitHub's own token opens the PR (the repository must let Actions create pull
 # requests). CI doesn't run on a PR it opens; the release's build checks it.
 
@@ -47,6 +51,11 @@ jobs:
         with:
           version: 0.23.2
       - if: steps.changes.outputs.any == 'true'
-        run: knope prepare-release --verbose
+        run: |
+          if git tag --list 'v*' | grep -q .; then
+            knope prepare-release --verbose
+          else
+            knope prepare-release --verbose --override-version "$(jq -r .version ui/package.json)"
+          fi
         env:
           GITHUB_TOKEN: ${{ github.token }}
