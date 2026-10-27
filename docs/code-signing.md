@@ -2,7 +2,9 @@
 
 Halid's official releases are signed, so you can check that a download is the project's, unchanged.
 
-- **macOS:** the app and its disk image are signed with the project's Developer ID and notarized by Apple.
+- **macOS:** the app and its disk image are signed with the project's own certificate, the same for every release.
+  It's self-signed and the app isn't notarized (the project has no Apple Developer account), so macOS asks once before
+  it opens a browser download. `install.sh` installs only an app signed with that certificate.
 - **Windows:** free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
   [SignPath Foundation](https://signpath.org/), once the project's application is approved. Until then, the Windows
   installer is unsigned, and SmartScreen warns about it.

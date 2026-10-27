@@ -63,6 +63,33 @@ SPEC §11.
 
 The release workflow (`.github/workflows/release.yml`) builds the bundles for the three systems on a `v*` tag.
 
+### Signing on macOS
+
+macOS builds are signed with Halid's own self-signed certificate, "Halid Signing", the same for every release
+(NFR-DIST-01). There's no Apple Developer account, so the app isn't notarized. A signature that stays the same lets
+macOS keep what it allowed Halid (the Documents folder, a drive) across updates; an ad-hoc signature changes with
+every build. `install.sh` installs only an app signed with it. To set it up, once, on the Mac you keep the key on:
+
+```sh
+cd ui
+npm run signing:identity                     # makes ~/.halid-signing: the key, its certificate and a keychain
+npm run -s signing:identity -- --requirement # the line to pin in install.sh
+```
+
+1. Put that line in `install.sh` as `REQUIREMENT`, in a pull request. From then on `npm run app:build` refuses to
+   sign a build that doesn't meet it.
+2. Add the certificate and its password as the repository's Actions secrets:
+   ```sh
+   base64 -i ~/.halid-signing/halid-signing.p12 | gh secret set MACOS_SIGNING_P12 -R halid-app/halid
+   gh secret set MACOS_SIGNING_P12_PASSWORD -R halid-app/halid < ~/.halid-signing/p12.password
+   ```
+3. Back up `~/.halid-signing`. A new certificate is a new signature: every Mac would ask again for what it allowed, and
+   `install.sh` would refuse the new builds until it's pinned.
+
+`npm run app:build` signs with the certificate when `~/.halid-signing` has it (`HALID_SIGNING_DIR` points elsewhere),
+and ad hoc when it doesn't. Its keychain is never left on the keychain search list. The release workflow imports the
+secrets and sets `HALID_SIGN=required`, so a release is never signed ad hoc once they're there.
+
 The app can update itself (NFR-DIST-02) once the project has the updater's key pair. Tauri signs each update with a
 private key, and the app checks the signature against the public key in `app/tauri.conf.json`
 (`plugins.updater.pubkey`). To set it up, once:

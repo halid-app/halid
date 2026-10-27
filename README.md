@@ -26,19 +26,21 @@ Download the latest release from [Releases](https://github.com/halid-app/halid/r
 
 | System | File | The first time you open it |
 |---|---|---|
-| macOS 13 or later, Apple silicon and Intel | `Halid_<version>_universal.dmg` | Drag Halid to Applications. It's signed and notarized, so it opens like any other app. |
+| macOS 13 or later, Apple silicon and Intel | The install script below, or `Halid_<version>_universal.dmg` | The script needs nothing more. From the dmg, drag Halid to Applications. Halid isn't notarized, so the first time macOS says it can't check it: open *System Settings → Privacy & Security* and choose **Open Anyway**. |
 | Windows 10 and 11 | `Halid_<version>_x64-setup.exe` | Until the installer is code-signed, SmartScreen warns about it: choose **More info**, then **Run anyway**. |
 | Linux, x86-64 | `Halid_<version>_amd64.AppImage` or `Halid_<version>_amd64.deb` | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb`. Either needs WebKitGTK 4.1. |
 
 Halid can tell you when a new release is out: turn on *Preferences → Check for updates*, which is off unless you
 do. *Help → Check for updates…* looks once, when you ask.
 
-On macOS, Homebrew works too:
+On a Mac, the install script downloads the latest release, checks that it's Halid's (its checksum, and that it's
+signed with Halid's own certificate), and puts it in Applications, without macOS's question:
 
 ```sh
-brew install --cask halid-app/tap/halid    # the app
-brew install halid-app/tap/halid           # the halid command line tool
+curl -fsSL https://raw.githubusercontent.com/halid-app/halid/main/install.sh | bash
 ```
+
+Homebrew installs the `halid` command line tool: `brew install halid-app/tap/halid`.
 
 ## Your first roll
 
