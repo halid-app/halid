@@ -29,8 +29,9 @@ BUNDLE_ID="io.github.halid-app.halid"
 ASSET="Halid.app.tar.gz"
 # The designated requirement of every Halid release: its bundle ID and Halid's own certificate
 # (`npm run signing:identity -- --requirement` in ui/). ui/scripts/build-app.mjs refuses to sign a
-# build that doesn't meet it. Empty until the certificate is made: nothing installs then.
-REQUIREMENT=''
+# build that doesn't meet it. A new certificate means a new line here, and every Mac asks again for
+# what it allowed Halid.
+REQUIREMENT='identifier "io.github.halid-app.halid" and certificate root = H"2902f9f2fa2a29c9db5ca42f5d33f27dfa00bec1"'
 
 TAG="latest"
 OPEN=1
