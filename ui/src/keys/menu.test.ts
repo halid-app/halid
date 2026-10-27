@@ -11,9 +11,13 @@ import { commandTitle } from '../commands';
 import { MENU_COMMANDS, MENU_KEYS, MENU_RUNS } from './menuKeys';
 
 interface MenuSpec {
+  app: string[];
   help: string[];
   keys: Record<string, string>;
 }
+
+/** The application menu's items macOS or the app run itself; the rest are the UI's. */
+const NATIVE = ['about', 'separator', 'hide', 'hideOthers', 'showAll', 'quit'];
 
 const MENU: MenuSpec = menuJson;
 
@@ -35,8 +39,9 @@ describe('native menu', () => {
     expect(MENU_KEYS).toEqual(MENU.keys);
   });
 
-  it('runs a command for each of Help’s items, which are the UI’s (FR-HELP-03)', () => {
-    const items = MENU.help.filter((i) => i !== 'separator');
+  it('runs a command for each of its items that are the UI’s: Help’s, and Check for Updates… (FR-HELP-03)', () => {
+    const items = [...MENU.help, ...MENU.app].filter((i) => !NATIVE.includes(i));
+    expect(items).toContain('checkUpdates');
     expect(Object.keys(MENU_RUNS).sort()).toEqual([...items].sort());
     for (const command of Object.values(MENU_RUNS)) expect(commandTitle(command)).toBeTruthy();
   });

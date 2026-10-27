@@ -7,8 +7,9 @@
 //! menu and another to the app. The items are native ones (Cut, Copy, Paste
 //! and Select All are what make those keys work in text fields; the Window
 //! menu's are macOS's own), except Quit: the app's own, so quitting while an
-//! export runs asks first (§10.6). Help's items are the UI's (FR-HELP-03):
-//! the app sends it their names, as [`UI`].
+//! export runs asks first (§10.6). Help's items are the UI's (FR-HELP-03),
+//! and so is Check for Updates… in the application menu, where macOS apps
+//! keep it (NFR-DIST-02): the app sends the UI their names, as [`UI`].
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -35,6 +36,8 @@ enum Item {
     Zoom,
     Fullscreen,
     CloseWindow,
+    /// The UI's Check for updates… (NFR-DIST-02).
+    CheckUpdates,
     /// The UI's Help, the flat-field guide, the shortcut sheet, the welcome
     /// and Report a problem.
     Help,
@@ -71,8 +74,9 @@ impl Item {
             Item::Zoom => native(PredefinedMenuItem::maximize(app, Some("Zoom"))),
             Item::Fullscreen => native(PredefinedMenuItem::fullscreen(app, None)),
             Item::CloseWindow => native(PredefinedMenuItem::close_window(app, None)),
-            Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => {
+            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => {
                 let label = match self {
+                    Item::CheckUpdates => "Check for Updates…".into(),
                     Item::Help => format!("{} Help", app.package_info().name),
                     Item::Guide => "Flat-Field Guide".into(),
                     Item::Shortcuts => "Keyboard Shortcuts".into(),
@@ -84,6 +88,11 @@ impl Item {
         }
     }
 
+    /// Whether the UI runs it, not macOS or the app.
+    fn is_ui(self) -> bool {
+        matches!(self, Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report)
+    }
+
     /// Its name in `app/menu.json`, and its menu event's id.
     fn name(self) -> String {
         serde_json::to_value(self).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
@@ -92,7 +101,8 @@ impl Item {
 
 /// Whether a menu event's id is one of the UI's items, to send it on.
 pub fn is_ui(id: &str) -> bool {
-    spec().help.iter().any(|&item| item != Item::Separator && item.name() == id)
+    let spec = spec();
+    spec.app.iter().chain(&spec.help).any(|&item| item.is_ui() && item.name() == id)
 }
 
 /// `app/menu.json`. Its `$comment` and `keys` are for people and for the
@@ -154,7 +164,7 @@ mod tests {
             Item::CloseWindow => Some("Ctrl+W"),
             // Full screen is ⌃⌘F, which the notation can't write: its Ctrl is ⌘.
             Item::About | Item::Separator | Item::ShowAll | Item::Zoom | Item::Fullscreen => None,
-            Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => None,
+            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => None,
         }
     }
 
@@ -164,7 +174,7 @@ mod tests {
         assert!(spec.app.contains(&Item::Quit));
         assert_eq!(spec.edit, [Item::Cut, Item::Copy, Item::Paste, Item::SelectAll]);
         assert!(spec.window.contains(&Item::CloseWindow) && spec.window.contains(&Item::Minimize));
-        assert!(is_ui("help") && is_ui("report") && !is_ui("quit") && !is_ui("separator"));
+        assert!(is_ui("help") && is_ui("report") && is_ui("checkUpdates") && !is_ui("quit") && !is_ui("separator"));
     }
 
     /// `keys` lists exactly the shortcuts of the items in the menu, so the
