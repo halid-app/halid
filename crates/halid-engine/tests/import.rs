@@ -283,6 +283,32 @@ fn a_renamed_raw_keeps_its_settings_and_a_deleted_one_shows_as_missing() {
     assert!(scan_json.contains("trip_02.dng") && scan_json.contains("DSC_0003.dng"), "{scan_json}");
 }
 
+/// The same while the app has the scan open (#226): found when the window
+/// gets focus, and the renamed one renders from its new name.
+#[test]
+fn a_raw_renamed_or_deleted_while_the_scan_is_open_is_found_at_focus() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&tmp.path().join("scans/trip"), false);
+    let app = start(tmp.path());
+    let (_, scan) = app.import(&folder, ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, None);
+    app.ok(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
+    app.ok(Command::ApplyAction { frame: FrameId::for_index(2), action: Action::Accept });
+    app.wait_for(|e| matches!(e, Event::ImportProgress { total: 4, rendered: 4, .. }).then_some(()));
+    std::fs::rename(folder.join("DSC_0002.dng"), folder.join("trip_02.dng")).unwrap();
+    std::fs::remove_file(folder.join("DSC_0003.dng")).unwrap();
+    app.batches.lock().unwrap().clear();
+    app.ok(ShellCommand::CheckScans);
+    let frames = app.wait_for(|e| if let Event::FramesChanged { frames } = e { frames.iter().any(|f| f.missing).then(|| frames.clone()) } else { None });
+    let files: Vec<&str> = frames.iter().map(|f| f.file.as_str()).collect();
+    assert_eq!(files, ["DSC_0001.dng", "trip_02.dng", "DSC_0003.dng", "DSC_0004.dng"]);
+    assert_eq!(frames[1].edit.state, FrameState::Accepted, "its settings followed it");
+    assert_eq!(frames.iter().map(|f| f.missing).collect::<Vec<_>>(), [false, false, true, false]);
+    app.wait_for(|e| matches!(e, Event::FrameRendered { frame, .. } if *frame == FrameId::for_index(2)).then_some(()));
+    app.engine.shutdown();
+    let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
+    assert!(scan_json.contains("trip_02.dng"), "{scan_json}");
+}
+
 #[test]
 fn a_scan_removed_from_the_library_leaves_nothing_in_the_preview_cache() {
     let tmp = tempfile::tempdir().unwrap();

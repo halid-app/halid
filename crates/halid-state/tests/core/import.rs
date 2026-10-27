@@ -387,6 +387,31 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
     assert_eq!(snapshot.frames[1].file, "renamed in Finder.NEF");
 }
 
+/// When the window gets focus, a scan the core has read is matched to its
+/// RAW files again (FR-DATA-07, #226): one renamed outside the app since is
+/// found, and its frame renders from it; one gone shows as missing, its
+/// settings kept.
+#[test]
+fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
+    let mut core = unloaded();
+    let file = identified(3);
+    let mut now: Vec<RawFile> = file.scan.frames.iter().map(|f| RawFile { name: f.file.clone(), identity: f.identity.unwrap() }).collect();
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: now.clone(), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    now[1].name = "renamed in Finder.NEF".into();
+    now.remove(2);
+    let check = |files: &[RawFile]| Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: Some(files.to_vec()) }] });
+    let out = ok(core.handle(check(&now)));
+    let saved = scan_files(&core, &out).into_iter().next().expect("scan.json is saved with the new name");
+    assert_eq!(saved.scan.frames[1].file, "renamed in Finder.NEF");
+    let changed = changed_frames(&out);
+    assert_eq!(changed.iter().map(|f| (f.file.as_str(), f.missing)).collect::<Vec<_>>(), [("DSC_0001.NEF", false), ("renamed in Finder.NEF", false), ("DSC_0003.NEF", true)]);
+    assert!(!renders(&out).is_empty(), "rendered again");
+    // Nothing has changed since: nothing to do.
+    let again = ok(core.handle(check(&now)));
+    assert!(writes(&again).is_empty() && renders(&again).is_empty(), "{:?}", again.effects);
+}
+
 #[test]
 fn a_scan_kept_in_the_data_directory_says_so() {
     let mut core = opened(2);

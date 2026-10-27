@@ -435,7 +435,13 @@ export type FlatWarning = { "type": "clipped", fraction: number, } | { "type": "
 /**
  * Whether a scan's folder is there.
  */
-export type FolderCheck = { scan: ScanId, there: boolean, };
+export type FolderCheck = { scan: ScanId, there: boolean, 
+/**
+ * The RAW files in it now, for a scan the core has read
+ * ([`crate::Core::is_loaded`]) whose folder is there: what its frames
+ * are matched to again (FR-DATA-07). `None` when they weren't listed.
+ */
+files: Array<RawFile> | null, };
 
 /**
  * A folder to import (FR-IMP-01), as the shell found it.

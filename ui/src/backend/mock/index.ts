@@ -190,8 +190,9 @@ class MockShell implements Transport {
       }
       case 'checkScans': {
         // Which folders are there: the core decides what follows (FR-LIB-11).
+        // The mock's RAW files are never renamed, so they aren't listed again.
         const folders = this.disk.library.flatMap((r) =>
-          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path) })),
+          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path), files: null })),
         );
         this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
         return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };

@@ -72,9 +72,11 @@ pub enum ShellCommand {
     /// List a folder before importing it (FR-IMP-01, -02).
     ScanFolder { path: PathBuf },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
-    /// focus. The shell says which are there ([`Fact::FoldersChecked`]);
-    /// the core decides which go offline, which come back, and which it
-    /// reads again ([`Effect::ReadScan`]).
+    /// focus. The shell says which are there, and the RAW files in those
+    /// of the scans the core has read ([`Fact::FoldersChecked`]); the core
+    /// decides which go offline, which come back, which it reads again
+    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
+    /// since (FR-DATA-07).
     CheckScans,
     /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
     /// that folder, and those the other offline scans would be at if they
@@ -683,6 +685,10 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 pub struct FolderCheck {
     pub scan: ScanId,
     pub there: bool,
+    /// The RAW files in it now, for a scan the core has read
+    /// ([`crate::Core::is_loaded`]) whose folder is there: what its frames
+    /// are matched to again (FR-DATA-07). `None` when they weren't listed.
+    pub files: Option<Vec<RawFile>>,
 }
 
 /// A library scan whose saved state can't be read, and why (NFR-REL-02).

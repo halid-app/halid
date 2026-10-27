@@ -161,7 +161,17 @@ impl Shell {
             // Folders gone and come back (FR-LIB-11): the core decides what
             // follows from which are there.
             ShellCommand::CheckScans => {
-                let folders = self.core.scans().into_iter().map(|(scan, folder)| FolderCheck { scan, there: folder.is_dir() }).collect();
+                let folders = self
+                    .core
+                    .scans()
+                    .into_iter()
+                    .map(|(scan, folder)| {
+                        let there = folder.is_dir();
+                        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                        let files = (there && self.core.is_loaded(&scan)).then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
+                        FolderCheck { scan, there, files }
+                    })
+                    .collect();
                 self.run(Input::Fact(Fact::FoldersChecked { folders }));
                 self.save_back_online();
                 // And their flat-field files: one beside a scan's RAWs is
