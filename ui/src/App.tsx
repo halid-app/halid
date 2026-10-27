@@ -87,9 +87,10 @@ export function App() {
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
           <PasteDialog />
-          <CommandPalette />
         </>
       )}
+      {/* Import, Preferences and Help need no roll: an empty library has the palette too. */}
+      <CommandPalette />
       <ExportQueue />
       <QuitDialog />
       <UpdateDialog />
