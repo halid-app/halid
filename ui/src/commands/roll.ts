@@ -3,6 +3,7 @@ import type { RollId, ScanId } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
+import { foundSettings } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -24,9 +25,25 @@ const damagedScan = (): ScanId | undefined => {
   return roll?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
 };
 
+/** Import: the steps with options to choose between. */
+const choosable = () => {
+  const im = s().imp;
+  return (
+    im.step === 1 ||
+    im.step === 3 ||
+    (im.step === 0 && foundSettings(im.listing, useData.getState().rolls).kind === 'saved')
+  );
+};
+
 /** Import: j/k choose between the options of the current step. */
 const choose = (direction: 1 | -1) => {
   const im = s().imp;
+  // A folder with a scan's settings: import with them, or start over (#228).
+  if (im.step === 0) {
+    if (foundSettings(im.listing, useData.getState().rolls).kind === 'saved')
+      s().impSet({ existing: im.existing === 'keep' ? 'startOver' : 'keep' });
+    return;
+  }
   if (im.step === 1) s().impSet({ mode: im.mode === 'new' ? 'existing' : 'new' });
   else s().impSet({ flat: FLAT_CHOICES[(FLAT_CHOICES.indexOf(im.flat) + direction + 3) % 3] });
 };
@@ -97,14 +114,6 @@ export const rollCommands = defineCommands({
     enabled: () => s().imp.step > 0 && s().imp.step < 4,
     run: () => s().impPrev(),
   },
-  'import.choosePrevious': {
-    title: 'Previous option',
-    enabled: () => s().imp.step === 1 || s().imp.step === 3,
-    run: () => choose(-1),
-  },
-  'import.chooseNext': {
-    title: 'Next option',
-    enabled: () => s().imp.step === 1 || s().imp.step === 3,
-    run: () => choose(1),
-  },
+  'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => choose(-1) },
+  'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => choose(1) },
 });

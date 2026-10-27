@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{ExportPreset, IdSource, KeyOverride, Preferences, RawFile, RawIdentity, RecipesFile, ScanFrame, ScanSetup, Stock};
 use halid_io::{library_store, Loaded, ScanStore, StoreError};
-use halid_state::{Doc, ExistingScan, FileProblem, FolderState, StateProblem};
+use halid_state::{Doc, ExistingScan, FileProblem, FolderSettings, FolderState, ScanBrief, StateProblem};
 use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
@@ -169,10 +169,20 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan
     }
 }
 
-/// Start a damaged scan over (#224): its state moved aside, nothing
-/// deleted. Returns where it went.
-pub fn set_aside(dirs: &Dirs, folder: &Path) -> Result<Vec<PathBuf>, StoreError> {
-    dirs.scan(folder).set_aside()
+/// Start a scan over (#224, #228): its state moved aside as
+/// `<name>.<suffix>`, nothing deleted. Returns where it went.
+pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
+    dirs.scan(folder).set_aside(suffix)
+}
+
+/// The settings a folder to import already has, read without changing
+/// anything (FR-LIB-12, #228).
+pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
+    match dirs.scan(folder).peek_scan() {
+        Ok(None) => None,
+        Ok(Some(file)) => Some(FolderSettings::Saved { scan: Box::new(ScanBrief::of(&file)) }),
+        Err(e) => Some(FolderSettings::Unreadable { problem: problem(e) }),
+    }
 }
 
 /// The RAW files in `folder` now, each with what it is ([`identify`]).

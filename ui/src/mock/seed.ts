@@ -476,6 +476,7 @@ export function seed(rolls = ROLLS.length): Seed {
           camera: SCAN_CAMERA,
           captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
           flatField: rawFile(1),
+          settings: null,
         },
         pixels: keys('ek'),
       },

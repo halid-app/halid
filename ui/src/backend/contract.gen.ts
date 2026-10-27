@@ -481,7 +481,17 @@ captured: CaptureWindow | null,
  * A file that looks like a flat-field (even and featureless): offered
  * as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
  */
-flatField: string | null, };
+flatField: string | null, 
+/**
+ * The settings the folder already has, read without changing anything
+ * (FR-LIB-12, #228); none when it has none.
+ */
+settings: FolderSettings | null, };
+
+/**
+ * The settings a folder to import already has (FR-LIB-12, #228).
+ */
+export type FolderSettings = { "type": "saved", scan: ScanBrief, } | { "type": "unreadable", problem: StateProblem, };
 
 /**
  * What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
@@ -1382,7 +1392,7 @@ export type SetupsFile = { schemaVersion: number, setups: Array<ScanSetup>, };
  * pixels. It does the I/O, and turns what it finds into facts for the
  * core, which decides.
  */
-export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "startOver", scan: ScanId, };
+export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, startOver: boolean, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "startOver", scan: ScanId, };
 
 /**
  * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
