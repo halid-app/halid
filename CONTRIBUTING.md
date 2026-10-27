@@ -48,7 +48,8 @@ Each release's notes are written with the changes themselves: a pull request
 that changes something users notice adds a **change file**, one short
 Markdown file in `.changeset/`. [Knope](https://knope.tech) gathers them into
 `CHANGELOG.md` when a release is prepared, and deletes them. The same notes
-are the GitHub release's, the update Halid offers, and Help's *What's new*.
+are the GitHub release's, the update Halid offers, and Halid's *What's new*,
+shown once after an update and from Help.
 
 ```sh
 cargo install knope        # once

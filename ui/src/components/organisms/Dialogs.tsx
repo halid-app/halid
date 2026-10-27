@@ -1,5 +1,6 @@
 import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
+import { parseChangelog, since } from '../../domain/changelog';
 import { isActive, quitText } from '../../domain/exportJobs';
 import { middleCut } from '../../domain/template';
 import { PASTE_GROUPS } from '../../domain/paste';
@@ -12,8 +13,10 @@ import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
+import { useAppInfo } from '../../hooks/useAppInfo';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { Badge, Button, KeyCap } from '../atoms';
+import { ChangelogText } from '../molecules';
 import { DialogActions, DialogShell } from './Dialog';
 
 const confirmPanel = 'flex flex-col gap-3 rounded-dialog border border-line bg-panel px-6 py-[22px]';
@@ -487,11 +490,29 @@ export function QuitDialog() {
   );
 }
 
+/**
+ * A newer release's notes: the releases after the running one, when they're a
+ * changelog's (the manifest carries the latest few, NFR-DIST-02); else as written.
+ */
+function UpdateNotes({ notes, version, running }: { notes: string; version: string; running: string | undefined }) {
+  const versions = parseChangelog(notes);
+  const newer = running ? since(versions, running, version) : [];
+  const own = versions.filter((v) => v.version === version);
+  const shown = newer.length ? newer : own.length ? own : versions;
+  return shown.length ? (
+    // One release is the title's: no heading of its own.
+    <ChangelogText versions={shown} headings={shown.length > 1 || shown[0].version !== version} />
+  ) : (
+    <p className="leading-[1.55] whitespace-pre-wrap text-fg-secondary">{notes}</p>
+  );
+}
+
 /** A newer release (NFR-DIST-02): its version and notes, installed only when asked, never during an export. */
 export function UpdateDialog() {
   const open = useApp((s) => s.overlay === 'update');
   const update = useApp((s) => s.update);
   const exporting = useData((d) => d.exports.some(isActive));
+  const running = useAppInfo(open)?.version;
   const close = () => runCommand('dialog.close');
   return (
     <DialogShell
@@ -505,9 +526,9 @@ export function UpdateDialog() {
       <div data-component="UpdateDialog" className="flex flex-col gap-3">
         <span className="text-[16px] font-semibold">Halid {update?.version} is out</span>
         {update?.notes && (
-          <p className="max-h-[260px] overflow-auto leading-[1.55] whitespace-pre-wrap text-fg-secondary">
-            {update.notes}
-          </p>
+          <div data-part="notes" className="max-h-[320px] overflow-auto">
+            <UpdateNotes notes={update.notes} version={update.version} running={running} />
+          </div>
         )}
         <span className="text-[12.5px] leading-[1.55] text-fg-tertiary">
           {exporting

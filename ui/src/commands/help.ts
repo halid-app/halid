@@ -1,5 +1,5 @@
 // Help (§6.13, FR-HELP-01..05): Help itself (`F1`), its list, and its pages:
-// the flat-field guide, the welcome and the licences. Each page goes back to
+// the flat-field guide, the welcome, the licences and what's new. Each page goes back to
 // what it was opened over.
 import { HELP_ENTRIES } from '../domain/help';
 import { useApp } from '../store/app';
@@ -21,5 +21,6 @@ export const helpCommands = defineCommands({
   'guide.open': { title: 'Flat-field guide', run: () => s().openHelpPage('guide') },
   'welcome.open': { title: 'Welcome', run: () => s().openHelpPage('welcome') },
   'help.licences': { title: 'Third-party licences', run: () => s().openHelpPage('licences') },
+  'whatsNew.open': { title: 'What’s new', run: () => s().openHelpPage('whatsNew') },
   'help.report': { title: 'Report a problem…', run: () => void s().reportProblem() },
 });

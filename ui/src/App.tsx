@@ -10,6 +10,7 @@ import {
   HelpSheet,
   KeymapDialog,
   LicencesDialog,
+  WhatsNewDialog,
   PreferencesSheet,
   SetupLibrary,
   RecipeLibrary,
@@ -73,6 +74,7 @@ export function App() {
       <FlatFieldGuide />
       <WelcomeDialog />
       <LicencesDialog />
+      <WhatsNewDialog />
       <SetupLibrary />
       <RecipeLibrary />
       <PresetLibrary />

@@ -69,8 +69,9 @@ Releases are made with [Knope](https://knope.tech) (`knope.toml`):
    raised in `Cargo.toml`, `Cargo.lock`, `ui/package.json` and its lock, the version's section is added to
    `CHANGELOG.md`, and the change files are deleted. With no change files there's nothing to release.
 3. **Merging the release pull request** runs `.github/workflows/release.yml`. It builds, signs and checks the bundles for
-   the three systems, tags `v<version>`, and makes the GitHub release with that section as its notes. They're the
-   update's notes too.
+   the three systems, tags `v<version>`, and makes the GitHub release with that section as its notes. The updater's
+   manifest carries the latest ten releases' notes, which the app narrows to the ones after the version it runs; the
+   bundles carry `CHANGELOG.md` for the app's *What's new*.
 
 **The first release is 0.1.0,** the first public beta: the version the files carry, which `prepare-release.yml` keeps
 until a `v*` tag exists. After it, Knope picks the version from the change files: before 1.0, something new (`minor`)

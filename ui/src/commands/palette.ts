@@ -129,6 +129,7 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
     item('Help', 'Help', 'help.open'),
     item('Help', 'Flat-field guide', 'guide.open'),
     item('Help', 'Welcome', 'welcome.open'),
+    item('Help', 'What’s new', 'whatsNew.open'),
     item('Help', 'Report a problem…', 'help.report'),
     item('Help', 'Third-party licences', 'help.licences'),
     item('Go', 'Back one level', 'nav.up'),

@@ -1,23 +1,12 @@
-import { useEffect, useState } from 'react';
-import { backend } from '../../backend';
-import type { AppInfo } from '../../backend/client';
 import { runCommand } from '../../commands';
 import { HELP_ENTRIES } from '../../domain/help';
+import { useAppInfo } from '../../hooks/useAppInfo';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { KeyCap } from '../atoms';
 import { DialogShell } from './Dialog';
-
-/** The app's version and OS, once the platform has said. */
-function useAppInfo(open: boolean): AppInfo | null {
-  const [info, setInfo] = useState<AppInfo | null>(null);
-  useEffect(() => {
-    if (open && !info) void backend().platform.appInfo().then(setInfo);
-  }, [open, info]);
-  return info;
-}
 
 /**
  * Help and About (`F1`, FR-HELP-03): the version and the licence, then the

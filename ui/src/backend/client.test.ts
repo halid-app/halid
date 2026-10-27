@@ -15,6 +15,7 @@ const platform: Platform = {
   setScale: async () => {},
   openUrl: async () => {},
   thirdPartyNotices: async () => null,
+  changelog: async () => null,
   onMenu: () => () => {},
   reveal: async () => {},
   quit: async () => {},
