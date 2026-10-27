@@ -90,9 +90,9 @@ npm run -s signing:identity -- --requirement # the line to pin in install.sh
 and ad hoc when it doesn't. Its keychain is never left on the keychain search list. The release workflow imports the
 secrets and sets `HALID_SIGN=required`, so a release is never signed ad hoc once they're there.
 
-The app can update itself (NFR-DIST-02) once the project has the updater's key pair. Tauri signs each update with a
-private key, and the app checks the signature against the public key in `app/tauri.conf.json`
-(`plugins.updater.pubkey`). To set it up, once:
+The app can update itself (NFR-DIST-02). Tauri signs each update with the project's private key, and the app checks
+the signature against the public key in `app/tauri.conf.json` (`plugins.updater.pubkey`, minisign key
+`73F12CC38FE9B0A4`). It was set up once, like this:
 
 ```sh
 npx tauri signer generate -w ~/.tauri/halid.key   # asks for a password; prints the public key
@@ -105,5 +105,6 @@ npx tauri signer generate -w ~/.tauri/halid.key   # asks for a password; prints 
 
 With the secret set, `npm run app:build` adds `app/tauri.updater.conf.json`, so each bundle's update is signed, and the
 release gets `latest.json` (`ui/scripts/update-manifest.mjs`). The app reads it from the latest published release.
-Without the secret nothing changes, and a build without the public key, as one from source, never looks for updates.
+Without the secret the bundles aren't signed as updates, and the release has no `latest.json`. A build from source has
+the public key too, so it takes the official releases' updates when its user turns them on.
 
