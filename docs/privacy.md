@@ -4,7 +4,8 @@
 the person installing or operating it.**
 
 - **Offline.** Halid has no account, no telemetry, no analytics and no ads.
-- **Updates, only if you turn them on.** *Preferences → Check for updates* is off unless you turn it on. On, Halid
+- **Updates, only if you turn them on.** The welcome asks on the first start, with neither answer chosen, and
+  *Preferences → Check for updates* changes it. It's off unless you say yes. On, Halid
   asks GitHub for the latest release's manifest (`latest.json`) when it starts, at most once a day. *Help → Check for
   updates…* asks once, when you choose it. An update is installed only when you say so, and its signature is checked
   first.

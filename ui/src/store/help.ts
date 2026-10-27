@@ -18,9 +18,11 @@ export interface HelpState {
   helpBack: Overlay;
   /** The licences, once read; null in a build without them. */
   notices: string | null | undefined;
+  /** The welcome is the first start's: it asks about new versions, nothing picked (NFR-DIST-02). */
+  welcomeFirst: boolean;
 }
 
-export const initialHelp = (): HelpState => ({ helpHi: 0, helpBack: null, notices: undefined });
+export const initialHelp = (): HelpState => ({ helpHi: 0, helpBack: null, notices: undefined, welcomeFirst: false });
 
 export interface HelpActions {
   openHelp(): void;
@@ -62,7 +64,7 @@ export function helpActions(host: HelpHost): HelpActions {
       const now = host.state().overlay;
       // A page opened from another page goes back where that one would.
       const back = PAGES.includes(now) ? host.state().helpBack : now;
-      host.set({ overlay: page, helpBack: back });
+      host.set({ overlay: page, helpBack: back, ...(page === 'welcome' && { welcomeFirst: false }) });
       if (page === 'licences' && host.state().notices === undefined)
         void backend()
           .platform.thirdPartyNotices()
@@ -77,7 +79,7 @@ export function helpActions(host: HelpHost): HelpActions {
     welcomeIfFirst() {
       const { rolls, preferences } = host.data();
       if (!preferences || preferences.welcomeSeen || rolls > 0) return;
-      host.set({ overlay: 'welcome', helpBack: null });
+      host.set({ overlay: 'welcome', helpBack: null, welcomeFirst: true });
       // Shown once: Help opens it again.
       void host.send({ type: 'setPreferences', preferences: { ...preferences, welcomeSeen: true } });
     },
