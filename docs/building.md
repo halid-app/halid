@@ -61,7 +61,26 @@ SPEC §11.
 
 ## Releases and updates
 
-The release workflow (`.github/workflows/release.yml`) builds the bundles for the three systems on a `v*` tag.
+Releases are made with [Knope](https://knope.tech) (`knope.toml`):
+
+1. **Each pull request** that changes something users notice adds a change file (CONTRIBUTING.md, "The changelog").
+2. **On every merge to `main`,** `.github/workflows/prepare-release.yml` runs `knope prepare-release`. It opens, or
+   updates, the release pull request *chore(release): prepare &lt;version&gt;* from the `release` branch. The version is
+   raised in `Cargo.toml`, `Cargo.lock`, `ui/package.json` and its lock, the version's section is added to
+   `CHANGELOG.md`, and the change files are deleted. With no change files there's nothing to release.
+3. **Merging the release pull request** runs `.github/workflows/release.yml`. It builds, signs and checks the bundles for
+   the three systems, tags `v<version>`, and makes the GitHub release with that section as its notes. They're the
+   update's notes too.
+
+**The first release is 0.1.0,** the first public beta: the version the files carry, which `prepare-release.yml` keeps
+until a `v*` tag exists. After it, Knope picks the version from the change files: before 1.0, something new (`minor`)
+raises the last number, and a breaking change (`major`) the middle one. To choose one yourself, run
+`knope prepare-release --override-version <version>` on a branch with a GitHub token. `gh workflow run release.yml`
+builds a `build-<run>` draft by hand, for testing.
+
+The repository must let GitHub Actions open pull requests: *Settings → Actions → General → Workflow permissions →
+Allow GitHub Actions to create and approve pull requests*. GitHub doesn't run CI on a pull request Actions opened; the
+release's build checks it instead.
 
 ### Signing on macOS
 

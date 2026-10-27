@@ -1,0 +1,61 @@
+# The release pull request (#182, knope.toml): on every merge to main, Knope
+# turns the change files into the next version's section of CHANGELOG.md,
+# raises the version in every file that has it, and opens or updates the pull
+# request from `release`. Merging that PR releases it (release.yml). With no
+# change files there's nothing to release, and nothing happens.
+#
+# The first release is the version the files carry (0.1.0, the first public
+# beta): until a v* tag exists, Knope is told to keep it. After that, Knope
+# raises it from the change files.
+#
+# GitHub's own token opens the PR (the repository must let Actions create pull
+# requests). CI doesn't run on a PR it opens; the release's build checks it.
+
+name: Prepare release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    # Not on the release PR's own merge, whose message carries its title.
+    if: "!contains(github.event.head_commit.message, 'chore(release): prepare')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Anything to release?
+        id: changes
+        run: |
+          if ls .changeset/*.md > /dev/null 2>&1; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No change files: nothing to release."
+          fi
+      - if: steps.changes.outputs.any == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - if: steps.changes.outputs.any == 'true'
+        uses: knope-dev/action@v2.1.2
+        with:
+          version: 0.23.2
+      - if: steps.changes.outputs.any == 'true'
+        run: |
+          if git tag --list 'v*' | grep -q .; then
+            knope prepare-release --verbose
+          else
+            knope prepare-release --verbose --override-version "$(jq -r .version ui/package.json)"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

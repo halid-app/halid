@@ -12,4 +12,9 @@
 
 <!-- The tests you ran, and those you didn't, with why. -->
 
+## Changelog
+
+<!-- Does it change something users notice? Then add a change file: `knope document-change`, or by hand
+     (CONTRIBUTING.md, "The changelog"). If not, say so here, and a maintainer labels the PR `no changelog`. -->
+
 Closes #

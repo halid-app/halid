@@ -39,6 +39,43 @@ Run it again whenever `.githooks/` changes.
   requirement is retired.
 - **Say what was tested.** The PR description lists the tests run, and the
   ones that weren't, with the reason.
+- **Describe the change for users** with a change file (below), when it
+  changes something they'll notice.
+
+## The changelog
+
+Each release's notes are written with the changes themselves: a pull request
+that changes something users notice adds a **change file**, one short
+Markdown file in `.changeset/`. [Knope](https://knope.tech) gathers them into
+`CHANGELOG.md` when a release is prepared, and deletes them. The same notes
+are the GitHub release's, the update Halid offers, and Help's *What's new*.
+
+```sh
+cargo install knope        # once
+knope document-change      # asks what kind of change it is and what it does
+```
+
+Or write the file by hand, e.g. `.changeset/rename-keeps-settings.md`:
+
+```markdown
+---
+default: patch
+---
+
+# A RAW file renamed while Halid is open keeps its settings
+```
+
+- **`default:`** is the kind of change: `patch` for a fix, `minor` for
+  something new, `major` for a change that breaks how people work today.
+- **The heading** is the line users read: what changes for them, not how.
+  Add a paragraph under it when one line isn't enough.
+- **CI checks** that a pull request adds one. A change users won't notice
+  (CI, tests, refactoring, docs for contributors) needs none: a maintainer
+  labels the PR `no changelog`.
+
+On every merge to `main`, Knope updates the release pull request
+(`chore(release): prepare …`) with the next version and its changelog.
+Merging that pull request releases it.
 
 ## Commit messages
 
