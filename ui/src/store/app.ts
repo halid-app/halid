@@ -79,6 +79,7 @@ export type Overlay =
   | 'guide'
   | 'welcome'
   | 'licences'
+  | 'whatsNew'
   | 'setups'
   | 'confirmSetup'
   | 'recipes'

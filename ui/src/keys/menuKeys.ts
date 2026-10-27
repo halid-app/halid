@@ -32,5 +32,6 @@ export const MENU_RUNS: Readonly<Record<string, CommandId>> = {
   guide: 'guide.open',
   shortcuts: 'shortcuts.toggle',
   welcome: 'welcome.open',
+  whatsNew: 'whatsNew.open',
   report: 'help.report',
 };

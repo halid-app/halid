@@ -24,8 +24,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if git diff --name-only --diff-filter=A "$BASE"...HEAD -- .changeset | grep -q '\.md$'; then
-            git diff --name-only --diff-filter=A "$BASE"...HEAD -- .changeset
+          # A new one, or one not released yet brought up to date.
+          if git diff --name-only --diff-filter=AM "$BASE"...HEAD -- .changeset | grep -q '\.md$'; then
+            git diff --name-only --diff-filter=AM "$BASE"...HEAD -- .changeset
             exit 0
           fi
           echo "::error::No change file. Describe the change for users with \`knope document-change\` (CONTRIBUTING.md, \"The changelog\"); a change users won't notice gets the \`no changelog\` label from a maintainer."

@@ -37,6 +37,7 @@ export const SCOPES = [
   'dialog.guide',
   'dialog.welcome',
   'dialog.licences',
+  'dialog.whatsNew',
   'dialog.removeScan',
   'dialog.startOver',
   'dialog.setups',

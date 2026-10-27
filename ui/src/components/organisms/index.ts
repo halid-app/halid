@@ -30,6 +30,7 @@ export { FlatFieldGuide } from './FlatFieldGuide';
 export { HelpSheet } from './HelpSheet';
 export { KeymapDialog } from './KeymapDialog';
 export { LicencesDialog } from './LicencesDialog';
+export { WhatsNewDialog } from './WhatsNewDialog';
 export { PreferencesSheet } from './PreferencesSheet';
 export { ReviewBar } from './ReviewBar';
 export { ReviewFocus } from './ReviewFocus';

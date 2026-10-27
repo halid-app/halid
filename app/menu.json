@@ -3,7 +3,7 @@
   "app": ["about", "checkUpdates", "separator", "hide", "hideOthers", "showAll", "separator", "quit"],
   "edit": ["cut", "copy", "paste", "selectAll"],
   "window": ["minimize", "zoom", "separator", "fullscreen", "separator", "closeWindow"],
-  "help": ["help", "guide", "shortcuts", "welcome", "separator", "report"],
+  "help": ["help", "guide", "shortcuts", "welcome", "whatsNew", "separator", "report"],
   "keys": {
     "hide": "Ctrl+H",
     "hideOthers": "Alt+Ctrl+H",

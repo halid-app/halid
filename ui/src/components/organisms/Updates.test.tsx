@@ -47,6 +47,32 @@ describe('updates', () => {
     expect(installs).toHaveLength(1);
   });
 
+  it('shows the notes of the releases after the running one', async () => {
+    const notes = [
+      '## 0.3.0 (2026-12-01)',
+      '',
+      '- C',
+      '',
+      '## 0.2.0 (2026-11-02)',
+      '',
+      '- B',
+      '',
+      '## 0.1.0',
+      '',
+      '- A',
+    ];
+    await startSession(() => createMockBackend({ update: '0.3.0', version: '0.1.0', notes: notes.join('\n') }));
+    render(<App />);
+    await settle();
+    await act(async () => runCommand('updates.check'));
+    await settle();
+    const versions = [...(dialog()?.querySelectorAll('[data-version]') ?? [])].map((v) =>
+      v.getAttribute('data-version'),
+    );
+    expect(versions).toEqual(['0.3.0', '0.2.0']);
+    expect(dialog()?.textContent).not.toContain('## ');
+  });
+
   it('a build without the update key says so', async () => {
     await start();
     await act(async () => runCommand('updates.check'));

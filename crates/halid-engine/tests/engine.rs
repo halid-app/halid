@@ -193,6 +193,7 @@ fn preferences_come_back_after_quitting() {
         welcome_seen: true,
         skip_blanks: false,
         check_updates: true,
+        last_version: Some("0.1.0".into()),
         // A preset is chosen only when there is one (FR-EXP-08).
         export_preset: None,
         // The export settings too (§6.9).

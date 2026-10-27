@@ -82,6 +82,8 @@ export interface Platform {
   openUrl(url: string): Promise<void>;
   /** The third-party notices the app is bundled with (FR-HELP-03); null in a build without them. */
   thirdPartyNotices(): Promise<string | null>;
+  /** The changelog the app is bundled with (NFR-DIST-02): What's new. Null in a build without it. */
+  changelog(): Promise<string | null>;
   /** A menu item of the UI's chosen: its name in app/menu.json (macOS's Help menu). */
   onMenu(listener: (item: string) => void): () => void;
   /** Show a file or folder in the system's file manager: an export's ("Show in Finder"). */

@@ -71,6 +71,13 @@ fn third_party_notices<R: Runtime>(app: AppHandle<R>) -> Option<String> {
     std::fs::read_to_string(app.path().resource_dir().ok()?.join("THIRD-PARTY-NOTICES.md")).ok()
 }
 
+/// The changelog the bundle carries, for Help's What's new and the first
+/// start after an update (NFR-DIST-02); none in a build without it.
+#[tauri::command]
+fn changelog<R: Runtime>(app: AppHandle<R>) -> Option<String> {
+    std::fs::read_to_string(app.path().resource_dir().ok()?.join("CHANGELOG.md")).ok()
+}
+
 /// What the UI hears when quitting would stop an export: it asks first
 /// (§10.6, v7's QuitWhileExporting), and quits with `quit`.
 const QUIT_REQUESTED: &str = "quit-requested";
@@ -119,7 +126,7 @@ fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>
 
 #[cfg(not(feature = "e2e"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices, updates::check_update, updates::install_update]
+    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices, changelog, updates::check_update, updates::install_update]
 }
 
 #[cfg(feature = "e2e")]
@@ -131,6 +138,7 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         log_ui,
         app_info,
         third_party_notices,
+        changelog,
         updates::check_update,
         updates::install_update,
         e2e_crash,

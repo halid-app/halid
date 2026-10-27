@@ -21,6 +21,7 @@ interface DialogShellProps {
     | 'FlatFieldGuide'
     | 'WelcomeDialog'
     | 'LicencesDialog'
+    | 'WhatsNewDialog'
     | 'SetupLibrary'
     | 'RecipeLibrary'
     | 'PresetLibrary'

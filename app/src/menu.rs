@@ -38,12 +38,13 @@ enum Item {
     CloseWindow,
     /// The UI's Check for updates… (NFR-DIST-02).
     CheckUpdates,
-    /// The UI's Help, the flat-field guide, the shortcut sheet, the welcome
-    /// and Report a problem.
+    /// The UI's Help, the flat-field guide, the shortcut sheet, the welcome,
+    /// what's new and Report a problem.
     Help,
     Guide,
     Shortcuts,
     Welcome,
+    WhatsNew,
     Report,
 }
 
@@ -74,13 +75,14 @@ impl Item {
             Item::Zoom => native(PredefinedMenuItem::maximize(app, Some("Zoom"))),
             Item::Fullscreen => native(PredefinedMenuItem::fullscreen(app, None)),
             Item::CloseWindow => native(PredefinedMenuItem::close_window(app, None)),
-            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => {
+            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::WhatsNew | Item::Report => {
                 let label = match self {
                     Item::CheckUpdates => "Check for Updates…".into(),
                     Item::Help => format!("{} Help", app.package_info().name),
                     Item::Guide => "Flat-Field Guide".into(),
                     Item::Shortcuts => "Keyboard Shortcuts".into(),
                     Item::Welcome => "Welcome".into(),
+                    Item::WhatsNew => format!("What’s New in {}", app.package_info().name),
                     _ => "Report a Problem…".into(),
                 };
                 MenuItem::with_id(app, self.name(), label, true, None::<&str>).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
@@ -90,7 +92,7 @@ impl Item {
 
     /// Whether the UI runs it, not macOS or the app.
     fn is_ui(self) -> bool {
-        matches!(self, Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report)
+        matches!(self, Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::WhatsNew | Item::Report)
     }
 
     /// Its name in `app/menu.json`, and its menu event's id.
@@ -164,7 +166,7 @@ mod tests {
             Item::CloseWindow => Some("Ctrl+W"),
             // Full screen is ⌃⌘F, which the notation can't write: its Ctrl is ⌘.
             Item::About | Item::Separator | Item::ShowAll | Item::Zoom | Item::Fullscreen => None,
-            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => None,
+            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::WhatsNew | Item::Report => None,
         }
     }
 

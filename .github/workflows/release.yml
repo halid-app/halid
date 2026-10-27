@@ -21,8 +21,9 @@
 #
 # Runs when Knope's release pull request merges (prepare-release.yml,
 # knope.toml): its version, tagged v<version>, with that version's section of
-# CHANGELOG.md as the release's notes and the update's. By hand, it's a
-# build-<run> draft for testing.
+# CHANGELOG.md as the release's notes, and the latest releases' as the
+# update's, which the app narrows to the ones after the version it runs. By
+# hand, it's a build-<run> draft for testing.
 
 name: Release
 
@@ -213,9 +214,11 @@ jobs:
           if [ "$MERGED" = true ]; then
             echo "tag=v$version" >> "$GITHUB_OUTPUT"
             node ui/scripts/changelog-section.mjs "$version" > "$RUNNER_TEMP/notes.md"
+            node ui/scripts/changelog-section.mjs --update "$version" > "$RUNNER_TEMP/update-notes.md"
           else
             echo "tag=build-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
             echo "A build for testing, from $SHA." > "$RUNNER_TEMP/notes.md"
+            cp "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/update-notes.md"
           fi
           { echo "version=$version"; echo "sha=$SHA"; } >> "$GITHUB_OUTPUT"
       # The updater's manifest, from the signed bundles: none without the key.
@@ -225,7 +228,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           if ls dist/*.sig > /dev/null 2>&1; then
-            node ui/scripts/update-manifest.mjs "$VERSION" "$TAG" dist "$RUNNER_TEMP/notes.md"
+            node ui/scripts/update-manifest.mjs "$VERSION" "$TAG" dist "$RUNNER_TEMP/update-notes.md"
           fi
       - name: SHA-256 sums
         working-directory: dist
