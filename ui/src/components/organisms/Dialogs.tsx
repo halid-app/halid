@@ -16,7 +16,7 @@ import { IDS } from '../../store/dom';
 import { useAppInfo } from '../../hooks/useAppInfo';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { Badge, Button, KeyCap } from '../atoms';
-import { ChangelogText } from '../molecules';
+import { ChangelogMarkdown, ChangelogText } from '../molecules';
 import { DialogActions, DialogShell } from './Dialog';
 
 const confirmPanel = 'flex flex-col gap-3 rounded-dialog border border-line bg-panel px-6 py-[22px]';
@@ -503,7 +503,7 @@ function UpdateNotes({ notes, version, running }: { notes: string; version: stri
     // One release is the title's: no heading of its own.
     <ChangelogText versions={shown} headings={shown.length > 1 || shown[0].version !== version} />
   ) : (
-    <p className="leading-[1.55] whitespace-pre-wrap text-fg-secondary">{notes}</p>
+    <ChangelogMarkdown>{notes}</ChangelogMarkdown>
   );
 }
 

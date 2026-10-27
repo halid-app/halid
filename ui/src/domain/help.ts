@@ -3,8 +3,15 @@
 // (NFR-PRIV-01).
 import type { CommandId } from '../commands';
 
-/** The issue tracker's new-issue page: the one URL the app may open (app/capabilities). */
-export const ISSUES_NEW = 'https://github.com/halid-app/halid/issues/new';
+/**
+ * Halid's GitHub: the one site the app may open, and only when asked
+ * (app/capabilities): Report a problem's page, and the pages the changelog
+ * links to.
+ */
+export const REPO = 'https://github.com/halid-app/halid';
+
+/** The issue tracker's new-issue page. */
+export const ISSUES_NEW = `${REPO}/issues/new`;
 
 /** Help's entries, in its order, each a command. */
 export const HELP_ENTRIES: readonly { label: string; command: CommandId; note: string }[] = [

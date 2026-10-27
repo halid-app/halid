@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { runCommand } from '../../commands';
 import { parseChangelog, since } from '../../domain/changelog';
+import { showDay } from '../../domain/dates';
 import { useAppInfo } from '../../hooks/useAppInfo';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
@@ -22,6 +23,8 @@ export function WhatsNewDialog() {
   const newer = from ? since(all, from) : [];
   // After an update the releases since; from Help, or with nothing newer, all of them.
   const shown = newer.length ? newer : all;
+  // One release after an update is the title's: its date goes beside it.
+  const one = newer.length === 1 ? newer[0] : null;
   const close = () => runCommand('dialog.close');
   return (
     <DialogShell
@@ -37,6 +40,7 @@ export function WhatsNewDialog() {
         <span className="text-[17px] font-semibold">
           {newer.length && info ? `What’s new in Halid ${info.version}` : 'What’s new'}
         </span>
+        {one?.date && <span className="text-small text-fg-tertiary">{showDay(one.date)}</span>}
         {newer.length > 1 && <span className="text-small text-fg-tertiary">Since {from}</span>}
         <div className="flex-1" />
         <button type="button" onClick={close} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
@@ -52,7 +56,7 @@ export function WhatsNewDialog() {
         {changelog === undefined ? (
           <p className="text-[12.5px] text-fg-tertiary">Reading the changelog…</p>
         ) : shown.length ? (
-          <ChangelogText versions={shown} />
+          <ChangelogText versions={shown} current={newer.length ? undefined : info?.version} headings={!one} />
         ) : (
           <p className="text-[12.5px] leading-normal text-fg-secondary">
             This build carries no changelog: the release builds do, and each release on GitHub has its notes.

@@ -70,6 +70,9 @@ default: patch
   something new, `major` for a change that breaks how people work today.
 - **The heading** is the line users read: what changes for them, not how.
   Add a paragraph under it when one line isn't enough.
+- **It's Markdown,** shown in the app too. A link to a file in the repository
+  (`docs/cameras.md`) opens it on GitHub; a link to another site shows as
+  text, and images and HTML don't show.
 - **CI checks** that a pull request adds one. A change users won't notice
   (CI, tests, refactoring, docs for contributors) needs none: a maintainer
   labels the PR `no changelog`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocks, compareVersions, parseChangelog, since, spans } from './changelog';
+import { compareVersions, linkTarget, parseChangelog, since } from './changelog';
 
 const CHANGELOG = `# Changelog
 
@@ -40,31 +40,6 @@ describe('the changelog', () => {
     ]);
   });
 
-  it('splits a version into sections, changes, items and paragraphs', () => {
-    expect(blocks(parseChangelog(CHANGELOG)[0].lines)).toEqual([
-      { kind: 'section', text: 'Features' },
-      { kind: 'item', text: 'Something *new*, with `code` and a second line' },
-      { kind: 'change', text: 'A bigger change' },
-      { kind: 'para', text: 'Its paragraph, with a [link](docs/x.md) over two lines.' },
-      { kind: 'section', text: 'Fixes' },
-      { kind: 'item', text: 'A **fix**' },
-    ]);
-  });
-
-  it('styles bold, italic and code, and shows a link as its text', () => {
-    expect(spans('A **fix**, *new*, `code` and a [link](docs/x.md).')).toEqual([
-      { text: 'A ' },
-      { text: 'fix', style: 'bold' },
-      { text: ', ' },
-      { text: 'new', style: 'italic' },
-      { text: ', ' },
-      { text: 'code', style: 'code' },
-      { text: ' and a ' },
-      { text: 'link' },
-      { text: '.' },
-    ]);
-  });
-
   it('orders versions as semantic versions do, a pre-release before its release', () => {
     expect(compareVersions('0.10.0', '0.9.0')).toBe(1);
     expect(compareVersions('0.9.0-beta.1', '0.9.0')).toBe(-1);
@@ -79,5 +54,18 @@ describe('the changelog', () => {
     expect(since(v, '0.1.0').map((x) => x.version)).toEqual(['0.2.0', '0.1.1']);
     expect(since(v, '0.1.0', '0.1.1').map((x) => x.version)).toEqual(['0.1.1']);
     expect(since(v, '0.2.0')).toEqual([]);
+  });
+
+  it('links to Halid’s GitHub only: a relative link is to a file in the repository', () => {
+    expect(linkTarget('docs/cameras.md')).toBe('https://github.com/halid-app/halid/blob/main/docs/cameras.md');
+    expect(linkTarget('./docs/cameras.md')).toBe('https://github.com/halid-app/halid/blob/main/docs/cameras.md');
+    expect(linkTarget('https://github.com/halid-app/halid/issues/12')).toBe(
+      'https://github.com/halid-app/halid/issues/12',
+    );
+    expect(linkTarget('https://example.com/x')).toBeNull();
+    expect(linkTarget('https://github.com/halid-app/halidx/x')).toBeNull();
+    expect(linkTarget('//example.com/x')).toBeNull();
+    expect(linkTarget('javascript:alert(1)')).toBeNull();
+    expect(linkTarget('#features')).toBeNull();
   });
 });

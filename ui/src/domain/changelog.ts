@@ -1,8 +1,8 @@
-// The changelog (NFR-DIST-02): CHANGELOG.md as Knope writes it, read into
+// The changelog (NFR-DIST-02): CHANGELOG.md as Knope writes it, split into
 // versions for Help's What's new, the first start after an update, and the
-// update's notes. Its Markdown is a small, known subset: version, section and
-// change headings, lists, paragraphs, **bold**, *italic*, `code` and links,
-// which show as their text (a relative link means nothing in the app).
+// update's notes, which show the versions after the one that runs. Each
+// version's Markdown is rendered by ChangelogText.
+import { REPO } from './help';
 
 /** A version's part of the changelog. */
 export interface ChangelogVersion {
@@ -58,51 +58,13 @@ export function since(versions: readonly ChangelogVersion[], from: string, to?: 
   );
 }
 
-/** A version's lines as blocks: section and change headings, list items and paragraphs. */
-export type Block = { kind: 'section' | 'change' | 'item' | 'para'; text: string };
-
-export function blocks(lines: readonly string[]): Block[] {
-  const out: Block[] = [];
-  let open: Block | null = null;
-  for (const line of lines) {
-    if (!line.trim()) {
-      open = null;
-    } else if (line.startsWith('#### ')) {
-      out.push({ kind: 'change', text: line.slice(5).trim() });
-      open = null;
-    } else if (line.startsWith('### ')) {
-      out.push({ kind: 'section', text: line.slice(4).trim() });
-      open = null;
-    } else if (/^[-*] /.test(line)) {
-      open = { kind: 'item', text: line.slice(2).trim() };
-      out.push(open);
-    } else if (open) {
-      open.text += ` ${line.trim()}`;
-    } else {
-      open = { kind: 'para', text: line.trim() };
-      out.push(open);
-    }
-  }
-  return out;
-}
-
-/** A piece of a line, plain or styled. */
-export type Span = { text: string; style?: 'bold' | 'italic' | 'code' };
-
-const INLINE = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\([^)]*\))/g;
-
-export function spans(text: string): Span[] {
-  return text
-    .split(INLINE)
-    .filter(Boolean)
-    .map((part): Span => {
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4)
-        return { text: part.slice(2, -2), style: 'bold' };
-      if (part.startsWith('`') && part.endsWith('`') && part.length > 2)
-        return { text: part.slice(1, -1), style: 'code' };
-      if (part.startsWith('[') && part.endsWith(')')) return { text: part.slice(1, part.indexOf('](')) };
-      if (part.startsWith('*') && part.endsWith('*') && part.length > 2)
-        return { text: part.slice(1, -1), style: 'italic' };
-      return { text: part };
-    });
+/**
+ * Where a changelog link goes: its page on Halid's GitHub (a relative link is
+ * to a file in the repository, as a change file writes it), or null for any
+ * other site, which the app doesn't open.
+ */
+export function linkTarget(href: string): string | null {
+  if (href.startsWith(`${REPO}/`)) return href;
+  if (/^[a-z][a-z\d+.-]*:|^\/\/|^#/i.test(href)) return null;
+  return `${REPO}/blob/main/${href.replace(/^(\.\/|\/)+/, '')}`;
 }

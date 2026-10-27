@@ -484,7 +484,7 @@ const damagedAsked = () => typeof location !== 'undefined' && new URLSearchParam
 const updateAsked = () =>
   (typeof location !== 'undefined' && new URLSearchParams(location.search).get('update')) || undefined;
 
-/** `?updatedFrom=0.1.1` in the browser build: the sample changelog's newest release, updated from that one (NFR-DIST-02). */
+/** `?updatedFrom=0.1.0` in the browser build: the sample changelog's newest release, updated from that one (NFR-DIST-02). */
 const updatedFromAsked = () =>
   (typeof location !== 'undefined' && new URLSearchParams(location.search).get('updatedFrom')) || undefined;
 
@@ -611,19 +611,32 @@ What changes in each release of Halid, newest first.
 
 ### Features
 
-- Help's *What's new* lists every release's changes.
+- Help's *What's new* lists every release's changes, and an update shows what's new in it, once.
+- Recipes carry over to the next roll of the same stock.
 
 ### Fixes
 
 - The command palette opens on an empty library too.
+- \`F1\` leads every page's key hints, so Help is found.
 
-## 0.1.1 (2026-10-27)
+## 0.1.0 (2026-10-28)
 
 ### Features
 
 #### Halid's first public beta
 
 Everything below is new: this is Halid's first release.
+
+**Converting**
+
+- Camera scans of C-41 and B&W negatives, from CR2, CR3, NEF, ARW, RAF, ORF, RW2, PEF and DNG files
+  ([supported cameras](docs/cameras.md)).
+- The film base sampled from the rebate, and roll-wide auto levels, so a roll converts consistently.
+
+**Lab mode**
+
+- Density, cyan, magenta, yellow, contrast and saturation in fixed steps, with the lab sign convention.
+- Accept, skip, or give a frame's steps to the rest of the roll; per-frame undo.
 `;
 /** The mock's notices: what a release build carries, shortened. */
 const NOTICES =

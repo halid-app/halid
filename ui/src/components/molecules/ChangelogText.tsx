@@ -1,91 +1,124 @@
 import type { ReactNode } from 'react';
-import { blocks, spans, type Block, type ChangelogVersion } from '../../domain/changelog';
+import Markdown, { type Components } from 'react-markdown';
+import { backend } from '../../backend';
+import { linkTarget, type ChangelogVersion } from '../../domain/changelog';
 import { showDay } from '../../domain/dates';
+import { Badge } from '../atoms';
 
-function Inline({ text }: { text: string }) {
+const TEXT = 'text-[12.5px] leading-[1.6] text-pretty text-fg-secondary';
+
+/** A section of a release (Features, Fixes): a label and a rule, as the library's groups have. */
+function SectionLabel({ children }: { children?: ReactNode }) {
   return (
-    <>
-      {spans(text).map((s, i) =>
-        s.style === 'bold' ? (
-          <strong key={i} className="font-semibold text-fg">
-            {s.text}
-          </strong>
-        ) : s.style === 'italic' ? (
-          <em key={i}>{s.text}</em>
-        ) : s.style === 'code' ? (
-          <code key={i} className="font-mono text-[11.5px] text-fg">
-            {s.text}
-          </code>
-        ) : (
-          <span key={i}>{s.text}</span>
-        ),
-      )}
-    </>
+    <h4 className="flex items-center gap-3 pt-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted uppercase">
+      {children}
+      <span aria-hidden className="h-px flex-1 bg-line-subtle" />
+    </h4>
   );
 }
 
-/** A version's blocks, its list items gathered into lists. */
-function Body({ list }: { list: Block[] }) {
-  const out: ReactNode[] = [];
-  for (let i = 0; i < list.length;) {
-    const b = list[i];
-    if (b.kind === 'item') {
-      const items: Block[] = [];
-      while (list[i]?.kind === 'item') items.push(list[i++]);
-      out.push(
-        <ul key={i} className="flex list-disc flex-col gap-1 pl-5 text-[12.5px] leading-normal text-fg-secondary">
-          {items.map((it, j) => (
-            <li key={j}>
-              <Inline text={it.text} />
-            </li>
-          ))}
-        </ul>,
-      );
-      continue;
-    }
-    out.push(
-      b.kind === 'section' ? (
-        <span key={i} className="pt-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted">
-          {b.text.toUpperCase()}
-        </span>
-      ) : b.kind === 'change' ? (
-        <span key={i} className="text-[13px] font-semibold text-fg">
-          <Inline text={b.text} />
-        </span>
-      ) : (
-        <p key={i} className="text-[12.5px] leading-normal text-pretty text-fg-secondary">
-          <Inline text={b.text} />
-        </p>
-      ),
+function ChangeHeading({ children }: { children?: ReactNode }) {
+  return <h5 className="pt-1 text-[13.5px] leading-snug font-semibold text-fg">{children}</h5>;
+}
+
+const COMPONENTS: Components = {
+  // Knope writes `###` for the sections and `####` for a change with a body; a change file's own headings sit under it.
+  h1: ChangeHeading,
+  h2: ChangeHeading,
+  h3: SectionLabel,
+  h4: ChangeHeading,
+  h5: ChangeHeading,
+  h6: ChangeHeading,
+  p({ node, children }) {
+    // A paragraph that's only bold text labels the lines under it.
+    const only = node?.children.length === 1 ? node.children[0] : null;
+    if (only?.type === 'element' && only.tagName === 'strong')
+      return <p className="pt-1.5 text-[12.5px] font-semibold text-fg">{children}</p>;
+    return <p className={TEXT}>{children}</p>;
+  },
+  ul: ({ children }) => <ul className="flex flex-col gap-1.5">{children}</ul>,
+  ol: ({ children }) => <ol className={`flex list-decimal flex-col gap-1.5 pl-5 ${TEXT}`}>{children}</ol>,
+  li: ({ children }) => (
+    <li
+      className={`relative pl-4 ${TEXT} before:absolute before:top-[.62em] before:left-1 before:size-1 before:rounded-full before:bg-fg-muted [&>ul]:mt-1.5`}
+    >
+      {children}
+    </li>
+  ),
+  strong: ({ children }) => <strong className="font-semibold text-fg">{children}</strong>,
+  code: ({ children }) => (
+    <code className="rounded-[3px] bg-raised px-1 py-px font-mono text-[11.5px] text-fg">{children}</code>
+  ),
+  pre: ({ children }) => (
+    <pre className="overflow-auto rounded-control bg-app p-2.5 [&>code]:bg-transparent">{children}</pre>
+  ),
+  blockquote: ({ children }) => <blockquote className="border-l-2 border-line-strong pl-3">{children}</blockquote>,
+  hr: () => <hr className="border-line-subtle" />,
+  a({ href, children }) {
+    const url = href ? linkTarget(href) : null;
+    if (!url) return <span className="text-fg">{children}</span>;
+    return (
+      <button
+        type="button"
+        title={url}
+        onClick={() => void backend().platform.openUrl(url)}
+        className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg focus-visible:focus-ring"
+      >
+        {children}
+      </button>
     );
-    i++;
-  }
-  return <>{out}</>;
+  },
+};
+
+/**
+ * Changelog Markdown (NFR-DIST-02), in the app's type. No images and no HTML:
+ * notes come over the network, and an image would be a request nobody asked
+ * for (NFR-PRIV-01). A link opens in the browser when it's to Halid's GitHub.
+ */
+export function ChangelogMarkdown({ children }: { children: string }) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <Markdown components={COMPONENTS} skipHtml disallowedElements={['img']}>
+        {children}
+      </Markdown>
+    </div>
+  );
 }
 
 /**
- * Versions of the changelog (NFR-DIST-02), in its order: each its heading,
- * then its changes. `headings` false leaves them out, for one version a title
- * already names.
+ * Versions of the changelog, in its order: each its heading, then its
+ * changes. `current` marks the version that runs. `headings` false leaves
+ * them out, for one version a title already names.
  */
 export function ChangelogText({
   versions,
+  current,
   headings = true,
 }: {
   versions: readonly ChangelogVersion[];
+  current?: string;
   headings?: boolean;
 }) {
   return (
-    <div data-component="ChangelogText" className="flex flex-col gap-6">
+    <div data-component="ChangelogText" className="flex flex-col">
       {versions.map((v) => (
-        <section key={v.version} data-version={v.version} className="flex flex-col gap-2">
+        <section
+          key={v.version}
+          data-version={v.version}
+          className="flex flex-col gap-3 border-t border-line-subtle pt-5 pb-6 first:border-t-0 first:pt-0 last:pb-0"
+        >
           {headings && (
-            <div className="flex items-baseline gap-2.5">
-              <span className="text-[15px] font-semibold text-fg">Halid {v.version}</span>
+            <header className="flex items-baseline gap-2.5">
+              <h3 className="text-[16px] font-semibold text-fg">Halid {v.version}</h3>
               {v.date && <span className="text-small text-fg-tertiary">{showDay(v.date)}</span>}
-            </div>
+              {v.version === current && (
+                <Badge tone="info" size="sm" className="self-center">
+                  THIS VERSION
+                </Badge>
+              )}
+            </header>
           )}
-          <Body list={blocks(v.lines)} />
+          <ChangelogMarkdown>{v.lines.join('\n')}</ChangelogMarkdown>
         </section>
       ))}
     </div>
