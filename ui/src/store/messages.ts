@@ -10,7 +10,7 @@ import { baseName } from '../lib/paths';
 export type Messages = { [T in CommandError['type']]?: string | null };
 
 /** Why a folder's saved settings can't be read (NFR-REL-02): nothing was changed there. */
-function stateProblemText(p: StateProblem): string {
+export function stateProblemText(p: StateProblem): string {
   switch (p.type) {
     case 'newer':
       return 'These settings were saved by a newer version of the app — update it to open them. Nothing was changed';
@@ -51,6 +51,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notAnalysed: () => 'The roll is still being analysed — try again in a moment',
   notThisScan: () => 'That folder holds a different scan',
   unreadableState: (e) => stateProblemText(e.problem),
+  notDamaged: () => 'This scan’s settings aren’t damaged — there’s nothing to start over',
   noSavedState: () =>
     'That folder has the scan’s RAW files but not its saved settings — copy its .halid folder there too, or import it as a new scan',
   exportBlocked: (e) => blockText(e.block),

@@ -21,6 +21,7 @@ import {
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveScanDialog,
+  StartOverDialog,
   ShortcutSheet,
   WelcomeDialog,
   SleeveOverlay,
@@ -82,6 +83,7 @@ export function App() {
           <DeleteVariantDialog />
           <RemoveDialog />
           <RemoveScanDialog />
+          <StartOverDialog />
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
           <PasteDialog />

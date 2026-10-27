@@ -112,6 +112,46 @@ export function RemoveScanDialog() {
   );
 }
 
+/** "Start over" (#224): a scan whose settings are damaged with no good copy is made anew; nothing is deleted. */
+export function StartOverDialog() {
+  const open = useApp((s) => s.overlay === 'startOver');
+  const roll = useCurRoll();
+  const scans = useScans(roll);
+  const id = useApp((s) => s.startingOver);
+  const scan = scans.find((sc) => sc.id === id);
+  const close = () => runCommand('dialog.close');
+  return (
+    <DialogShell
+      open={open && !!scan}
+      onClose={close}
+      title={`Start ${scan?.name} over`}
+      focusId={IDS.dialogPrimary.startOver}
+      className={`w-[480px] ${confirmPanel}`}
+    >
+      <span className="text-[16px] font-semibold">Start {scan?.name} over?</span>
+      <span className="leading-[1.55] text-pretty text-fg-secondary">
+        Its settings are damaged and have no good copy, so it can’t open. Halid moves them aside, into .halid.damaged
+        beside the RAW files, and reads the RAW files again as a new scan of this roll: every frame starts from auto,
+        and the roll’s details stay. Nothing is deleted.
+      </span>
+      <DialogActions className="pt-1.5">
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+          Cancel {keyLabel('dialog.close')}
+        </Button>
+        <Button
+          id={IDS.dialogPrimary.startOver}
+          variant="confirm"
+          size="lg"
+          className="text-[13.33px] focus:focus-ring"
+          onClick={() => runCommand('startOver.confirm')}
+        >
+          Start over {keyLabel('startOver.confirm')}
+        </Button>
+      </DialogActions>
+    </DialogShell>
+  );
+}
+
 /** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02). */
 export function ConfirmSetupDialog() {
   const open = useApp((s) => s.overlay === 'confirmSetup');

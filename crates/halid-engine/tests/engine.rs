@@ -971,6 +971,46 @@ fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
     assert_eq!(contents(&folder), before);
 }
 
+/// "Start over" (#224): a scan whose saved state is damaged with no good
+/// copy has it set aside, nothing deleted, and opens anew in its roll.
+#[test]
+fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.open(&scan, "default");
+        app.act(1, STEP_D);
+        app.engine.shutdown();
+        scan
+    };
+    let state = folder.join(".halid");
+    let cut = b"{ \"schemaVersion\": 4, \"sc".to_vec();
+    for file in ["scan.json", "scan.json.bak"] {
+        std::fs::write(state.join(file), &cut).unwrap();
+    }
+    let app = lab.start();
+    match app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }) {
+        Err(CommandError::UnreadableState { problem: StateProblem::Damaged { .. } }) => {}
+        other => panic!("{other:?}"),
+    }
+    app.ok(ShellCommand::StartOver { scan: scan.clone() });
+    let aside = folder.join(".halid.damaged");
+    assert_eq!(std::fs::read(aside.join("scan.json")).unwrap(), cut, "kept as it was");
+    assert!(aside.join("variants/default.json").exists());
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Auto, FrameState::Auto], "every frame from auto");
+    let (rolls, _) = app.library();
+    assert_eq!(rolls.iter().map(|r| r.scans.len()).collect::<Vec<_>>(), [1], "the same scan of the same roll");
+    app.engine.shutdown();
+    assert!(std::fs::read_to_string(state.join("scan.json")).unwrap().contains(scan.as_str()), "saved anew");
+    // Once it reads, there's nothing to start over.
+    let app = lab.start();
+    app.open(&scan, "default");
+    assert!(matches!(app.send(ShellCommand::StartOver { scan: scan.clone() }), Err(CommandError::NotDamaged { .. })));
+}
+
 #[test]
 fn locate_refuses_a_folder_whose_state_cant_be_read() {
     let lab = Lab::new();

@@ -110,6 +110,11 @@ pub enum ShellCommand {
     /// The open scan's camera, as its first frame's metadata names it: for
     /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
     ScanCamera,
+    /// Start over a scan whose saved state is damaged with no good copy
+    /// (#224, NFR-REL-02). The shell moves the state aside, nothing deleted,
+    /// and lists the folder's RAW files again ([`Fact::StartedOver`]): the
+    /// core makes the scan anew, in its roll.
+    StartOver { scan: ScanId },
 }
 
 /// The core's commands (SPEC §9.3).
@@ -459,6 +464,9 @@ pub enum Fact {
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
+    /// A damaged scan's state was moved aside ([`ShellCommand::StartOver`]):
+    /// its folder's RAW files now, to make it anew from.
+    StartedOver { scan: ScanId, files: Vec<RawFile> },
     /// A variant's analysis: the film base sampled from its frames (when
     /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01),
     /// and what it found of the frames it was to decide the skip of: blank
@@ -675,6 +683,15 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 pub struct FolderCheck {
     pub scan: ScanId,
     pub there: bool,
+}
+
+/// A library scan whose saved state can't be read, and why (NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadableScan {
+    pub scan: ScanId,
+    pub problem: StateProblem,
 }
 
 /// A folder to import (FR-IMP-01), as the shell found it.
@@ -1061,6 +1078,11 @@ pub enum CommandError {
     /// lost.
     #[error("the folder has scan {scan}'s RAW files but not its saved state")]
     NoSavedState { scan: ScanId },
+    /// "Start over" on a scan whose saved state isn't damaged: it reads, or
+    /// it can't be read for another reason (saved by a newer version, or its
+    /// permissions), which starting over wouldn't mend.
+    #[error("scan {scan}'s saved state isn't damaged")]
+    NotDamaged { scan: ScanId },
     /// An export can't start, for this reason (its plan's).
     #[error("the export can't start: {block:?}")]
     ExportBlocked { block: ExportBlock },
@@ -1114,12 +1136,15 @@ pub enum Event {
     /// The whole library: every roll, which scans are offline, the custom
     /// stocks and the scan setups.
     /// The flat-field files the setups and scans use, as checked.
-    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
+    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, unreadable: Vec<UnreadableScan>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
     /// These rolls changed (`library_updated`).
     RollsChanged { rolls: Vec<RollEntry> },
     RollsRemoved { rolls: Vec<RollId> },
     /// A scan went offline or came back (`scan_offline` / `scan_online`).
     ScanStatus { scan: ScanId, offline: bool },
+    /// A scan's saved state can't be read (NFR-REL-02), or reads again
+    /// (`problem` none): the scan doesn't open until it does.
+    ScanUnreadable { scan: ScanId, problem: Option<StateProblem> },
     CustomStocks { stocks: Vec<Stock> },
     /// The scan setups, the last used first (FR-IMP-06).
     Setups { setups: Vec<SetupView> },

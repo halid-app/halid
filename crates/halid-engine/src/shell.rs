@@ -105,6 +105,7 @@ impl Shell {
                 // A folder that carries its state keeps it (FR-LIB-12), an M0
                 // one migrated; one whose state can't be read is refused.
                 let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+                unreadable_logged(&read);
                 let files = files::identify(&path, &names, read.frames());
                 let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
                 let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
@@ -137,7 +138,10 @@ impl Shell {
             ShellCommand::ReadKeyMap { path } => match halid_io::library_store::read_keymap(&path) {
                 Ok(Some(read)) => self.reply(Reply::KeyMap { overrides: read.value }),
                 Ok(None) => self.refuse(CommandError::UnreadableState { problem: StateProblem::Unreadable { file: path, problem: FileProblem::NotFound } }),
-                Err(e) => self.refuse(CommandError::UnreadableState { problem: files::problem(e) }),
+                Err(e) => {
+                    log::warn!("couldn't read the key map: {e}");
+                    self.refuse(CommandError::UnreadableState { problem: files::problem(e) })
+                }
             },
             ShellCommand::ScanCamera => {
                 let scan = self.core.open_scan().cloned();
@@ -183,6 +187,26 @@ impl Shell {
                 self.save_back_online();
                 self.find_flats_beside_scans();
                 self.restored(restored);
+                response
+            }
+            // "Start over" (#224): a damaged scan's state set aside, nothing
+            // deleted, and the scan made anew from its folder's RAW files.
+            // The core says first whether it can be.
+            ShellCommand::StartOver { scan } => {
+                let files = self.core.folder_of(&scan).map(|folder| files::raw_files(&folder, &[])).unwrap_or_default();
+                let folder = match self.core.starting_over(&scan, &files) {
+                    Ok(folder) => folder,
+                    Err(e) => return self.refuse(e),
+                };
+                match files::set_aside(&self.dirs, &folder) {
+                    Ok(moved) => log::info!("started {} over: its settings are kept as {moved:?}", folder.display()),
+                    Err(e) => {
+                        log::warn!("couldn't set {}'s settings aside: {e}", folder.display());
+                        return self.refuse(CommandError::NotWritten { problem: file_problem(&e), file: folder });
+                    }
+                }
+                let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
+                self.kept(scan, None);
                 response
             }
         }
@@ -237,6 +261,7 @@ impl Shell {
     /// The files of it that came back from their `.bak` go in `restored`.
     fn found(&mut self, path: PathBuf, restored: &mut Vec<PathBuf>) -> FoundFolder {
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+        unreadable_logged(&read);
         let files = files::raw_files(&path, read.frames());
         restored.extend(read.restored);
         FoundFolder { path, files, state: read.state }
@@ -247,6 +272,10 @@ impl Shell {
     /// read (NFR-REL-02).
     fn load(&mut self, scan: ScanId, folder: PathBuf) -> Response {
         let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
+        // Once, not at every command that reads it again.
+        if matches!(&read.state, FolderState::Unreadable { problem } if self.core.unreadable(&scan) != Some(problem)) {
+            unreadable_logged(&read);
+        }
         let files = files::raw_files(&folder, read.frames());
         let fact = match read.state {
             FolderState::Saved { scan: saved } => {
@@ -428,6 +457,13 @@ impl Shell {
 
     fn refuse(&self, error: CommandError) -> Response {
         Response { seq: self.core.seq(), outcome: Outcome::Error(error) }
+    }
+}
+
+/// What went wrong reading a folder's saved state, logged.
+fn unreadable_logged(read: &files::ReadScan) {
+    if let Some(why) = &read.failed {
+        log::warn!("couldn't read saved state: {why}");
     }
 }
 

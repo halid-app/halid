@@ -1,7 +1,14 @@
 import { runCommand } from '../commands';
 import { Badge, Button, SectionLabel } from '../components/atoms';
 import { KeyHintLine } from '../components/molecules';
-import { OfflineBanner, PageHeader, RollMetadataForm, ScanList, ThumbStrip } from '../components/organisms';
+import {
+  OfflineBanner,
+  PageHeader,
+  RollMetadataForm,
+  ScanList,
+  ThumbStrip,
+  UnreadableBanner,
+} from '../components/organisms';
 import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { fmt } from '../domain/formats';
 import { isOffline, variantOf, type FrameSummary } from '../domain/rolls';
@@ -47,7 +54,7 @@ const SCANS: HintSpec[] = [
   act('nav.back', 'back'),
 ];
 
-const { openScan, locate } = useApp.getState();
+const { openScan, locate, askStartOver, revealSettings } = useApp.getState();
 const edgeState = (f: FrameSummary) => (f.state === 'accepted' ? '' : STATE_LABELS[f.state]);
 
 export function RollPage() {
@@ -56,6 +63,7 @@ export function RollPage() {
   const formFocus = useApp((s) => s.formFocus);
   const customStock = useApp((s) => !!s.stock.custom);
   const offlineScans = useData((d) => d.offline);
+  const unreadable = useData((d) => d.unreadable);
   const scans = useScans(roll);
   const pick = usePick(roll);
   if (!roll) return null;
@@ -70,6 +78,8 @@ export function RollPage() {
       : resolveHints(SCANS, screenScopes('roll'));
   const offline = isOffline(roll, offlineScans);
   const missing = roll.scans.find((s) => offlineScans[s.id]);
+  const unread = roll.scans.find((s) => unreadable[s.id]);
+  const problem = unread && unreadable[unread.id];
 
   return (
     <ScreenLayout
@@ -92,7 +102,21 @@ export function RollPage() {
           </Button>
         </PageHeader>
       }
-      banner={missing && <OfflineBanner path={missing.path} onLocate={() => void locate(roll.id)} />}
+      banner={
+        missing ? (
+          <OfflineBanner path={missing.path} onLocate={() => void locate(roll.id)} />
+        ) : (
+          unread &&
+          problem && (
+            <UnreadableBanner
+              path={unread.path}
+              problem={problem}
+              onShow={() => void revealSettings(unread.id)}
+              onStartOver={problem.type === 'damaged' ? () => askStartOver(unread.id) : undefined}
+            />
+          )
+        )
+      }
       footer={<KeyHintLine buttons mode={formFocus ? 'EDITING' : 'SCANS'} hints={hints} />}
     >
       <div className="flex-1 overflow-auto">

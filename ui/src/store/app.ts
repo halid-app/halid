@@ -71,6 +71,7 @@ export type Overlay =
   | 'export'
   | 'remove'
   | 'removeScan'
+  | 'startOver'
   | 'delVar'
   | 'prefs'
   | 'keymap'
@@ -417,6 +418,9 @@ export const useApp = create<Store>()((set, get) => {
         { type: 'openScan', scan: ref.scan, variant: ref.variant },
         { offline: OFFLINE.review, notLoaded: OFFLINE.review },
       );
+      // A scan whose settings are damaged shows its roll page instead,
+      // where it can start over (#224).
+      if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && get().screen !== 'roll') get().openRoll(id);
       const open = data().open;
       if (!reply || !open) return;
       const n = open.frameIds.length;
