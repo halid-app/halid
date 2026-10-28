@@ -5,6 +5,7 @@ import { completion, problemText, TOKEN_OPEN } from '../../domain/template';
 import { TOKENS } from '../../domain/tokens';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
+import { CompletionList } from './CompletionList';
 import { LabelTip } from './LabelTip';
 
 const app = () => useApp.getState();
@@ -92,32 +93,22 @@ export function TemplateField({ row, labelWidth }: { row: Extract<Row, { type: '
             )}
           />
           {open && (
-            <div
-              data-component="TokenCompletion"
-              role="listbox"
-              className="absolute inset-x-0 top-[30px] z-10 flex flex-col rounded-control border border-line-strong bg-raised py-1 shadow-lg"
+            <CompletionList
+              component="TokenCompletion"
+              items={open.matches}
+              hi={edit.hi}
+              itemKey={(t) => t.token}
+              onTake={(t) => insert(t.name)}
+              className="top-[30px]"
             >
-              {open.matches.map((t, i) => (
-                <button
-                  key={t.token}
-                  type="button"
-                  role="option"
-                  aria-selected={i === edit.hi}
-                  tabIndex={-1}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => insert(t.name)}
-                  className={cn(
-                    'flex h-[26px] items-center gap-2 px-2 text-left',
-                    i === edit.hi ? 'bg-selected' : 'hover:bg-hover',
-                  )}
-                >
-                  <span className="w-2 font-mono text-[10px] text-accent">{i === edit.hi ? '▸' : ''}</span>
+              {(t) => (
+                <>
                   <span className="font-mono text-[12px] text-fg">{`{${t.name}}`}</span>
                   <span className="min-w-0 flex-1 truncate text-[11px] text-fg-tertiary">{TOKENS[t.token].help}</span>
                   <span className="font-mono text-[11px] text-fg-soft">{valueOf(t.token)}</span>
-                </button>
-              ))}
-            </div>
+                </>
+              )}
+            </CompletionList>
           )}
         </div>
       </div>
