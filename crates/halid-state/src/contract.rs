@@ -936,9 +936,8 @@ pub enum Outcome {
 pub enum Reply {
     Done,
     /// What the app knows about film and files: the formats, the stock
-    /// catalog, and the RAW file types it imports (FR-IMP-02).
-    /// The formats, the stocks, the RAW extensions, every control the UI
-    /// builds (the settings registry), and the template's tokens.
+    /// catalog, the RAW file types it imports (FR-IMP-02), every control
+    /// the UI builds (the settings registry), and the template's tokens.
     Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String>, controls: Vec<ControlSpec>, tokens: Vec<TokenSpec> },
     RollName {
         name: String,
@@ -1182,9 +1181,9 @@ pub struct Batch {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Event {
-    /// The whole library: every roll, which scans are offline, the custom
-    /// stocks and the scan setups.
-    /// The flat-field files the setups and scans use, as checked.
+    /// The whole library: every roll, which scans are offline and which
+    /// can't be read, the custom stocks, the scan setups, and the
+    /// flat-field files the setups and scans use, as checked.
     Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, unreadable: Vec<UnreadableScan>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
     /// These rolls changed (`library_updated`).
     RollsChanged { rolls: Vec<RollEntry> },

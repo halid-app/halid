@@ -251,10 +251,9 @@ pub struct Core {
     last_view: Option<LibraryView>,
     open: Option<(ScanId, VariantId)>,
     deleted: Deletions,
-    /// The settings copied to paste (FR-ROLL-01), and the groups the last
-    /// paste chose.
     /// The frame "Copy" kept, its number, and its settings then, with how
-    /// its controls read them (FR-ROLL-01).
+    /// its controls read them (FR-ROLL-01); and the groups the last paste
+    /// chose (FR-ROLL-02).
     clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
@@ -703,7 +702,6 @@ impl Core {
         self.check_new_flats(tx);
     }
 
-    /// A document's current content.
     /// A document as the core has it now: what the shell writes for an
     /// [`Effect::Write`]. `None` once it's gone (a scan removed from the
     /// library, a variant deleted).
