@@ -7,12 +7,11 @@ import { frameRanges } from '../../domain/ranges';
 import { STATE_LABELS } from '../../domain/states';
 import { middleCut } from '../../domain/template';
 import { keyLabel } from '../../keys/describe';
-import { cn } from '../../lib/cn';
 import { activeFrame, useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { selectedFrames } from '../../store/selection';
-import { Badge, Button, ButtonKey } from '../atoms';
+import { Badge, Button, ButtonKey, Segmented } from '../atoms';
 import { DetailControls } from './DetailControls';
 import { closeDialog, DialogActions, DialogShell } from './Dialog';
 
@@ -24,31 +23,23 @@ function ExportScope({ plan }: { plan: ExportPlan }) {
   const frame = plan.scope.type === 'frame' ? plan.scope.frame : active;
   if (!onScan || !frame) return null;
   const options = [
-    { scope: 'roll', label: 'Whole roll' },
+    { value: 'roll', label: 'Whole roll' },
     // The selection, when there is one (FR-ROLL-03).
-    { scope: 'frame', label: selected > 1 ? `These ${selected} frames` : `This frame · ${frameNumber(frame)}` },
+    { value: 'frame', label: selected > 1 ? `These ${selected} frames` : `This frame · ${frameNumber(frame)}` },
   ] as const;
   const shown = plan.scope.type === 'roll' ? 'roll' : 'frame';
   return (
     <div data-component="ExportScope" className="flex items-center gap-2.5">
       <span className="text-[12.5px] text-fg-tertiary">Export</span>
-      <div role="group" aria-label="What to export" className="flex gap-0.5 rounded-control border border-line p-0.5">
-        {options.map((o) => (
-          <button
-            key={o.scope}
-            type="button"
-            tabIndex={-1}
-            aria-pressed={shown === o.scope}
-            onClick={() => shown !== o.scope && runCommand('export.switchScope')}
-            className={cn(
-              'h-6 rounded-[2px] px-2.5 text-small',
-              shown === o.scope ? 'bg-selected text-fg' : 'text-fg-muted hover:text-fg',
-            )}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        size="lg"
+        keyed
+        options={options}
+        value={shown}
+        onChange={(v) => v !== shown && runCommand('export.switchScope')}
+        optionClassName="hover:text-fg"
+        aria-label="What to export"
+      />
       <span className="font-mono text-[10.5px] text-fg-faint">{keyLabel('export.switchScope')} switches</span>
     </div>
   );

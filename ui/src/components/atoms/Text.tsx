@@ -1,12 +1,16 @@
-import type { ComponentProps } from 'react';
+import type { HTMLAttributes } from 'react';
 import type { BeforeShows } from '../../backend/contract.gen';
 import { BEFORE_BADGE } from '../../domain/controls';
 import { cn } from '../../lib/cn';
 
-/** Mono uppercase section label: "ROLL", "SCANS", "FLAT-FIELD FRAME". */
-export function SectionLabel({ className, ...props }: ComponentProps<'div'>) {
+/** Mono uppercase section label: "ROLL", "SCANS", "FLAT-FIELD FRAME"; a heading where it heads a section. */
+export function SectionLabel({
+  as: Tag = 'div',
+  className,
+  ...props
+}: HTMLAttributes<HTMLElement> & { as?: 'div' | 'h3' }) {
   return (
-    <div className={cn('font-mono text-label font-semibold tracking-[.16em] text-fg-muted', className)} {...props} />
+    <Tag className={cn('font-mono text-label font-semibold tracking-[.16em] text-fg-muted', className)} {...props} />
   );
 }
 

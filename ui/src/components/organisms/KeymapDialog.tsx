@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyCap } from '../atoms';
+import { Button, ButtonKey, KeyCap, SectionLabel, SelectionMarker } from '../atoms';
 import { SheetDialog } from '../templates/SheetDialog';
 
 const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
@@ -100,9 +100,7 @@ export function KeymapDialog() {
       >
         {groups.map((g) => (
           <div key={g.title} data-group={g.title} className="pb-4">
-            <div className="border-b border-line-sheet pb-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted">
-              {g.title}
-            </div>
+            <SectionLabel className="border-b border-line-sheet pb-1">{g.title}</SectionLabel>
             {g.rows.map((row) => {
               const i = at++;
               return (
@@ -172,12 +170,7 @@ function Row({
         chosen && 'bg-job-selected',
       )}
     >
-      <span
-        className={cn('font-mono text-[11px] font-semibold', chosen ? 'text-accent' : 'text-transparent')}
-        aria-hidden
-      >
-        ▸
-      </span>
+      <SelectionMarker on={chosen} />
       <span className="min-w-0 truncate text-fg-soft">
         {row.label}
         <span className="pl-2 text-fg-faint">{row.where}</span>

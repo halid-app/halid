@@ -22,7 +22,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, ProgressBar } from '../atoms';
+import { Badge, Button, ButtonKey, ProgressBar, SelectionMarker } from '../atoms';
 import { HintText } from '../molecules';
 import { closeDialog, DialogShell } from './Dialog';
 
@@ -80,26 +80,13 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
         chosen && 'bg-job-selected',
       )}
     >
-      <span
-        className={cn(
-          'row-span-8 font-mono text-[11px] leading-[18px] font-semibold',
-          chosen ? 'text-accent' : 'text-transparent',
-        )}
-      >
-        ▸
-      </span>
+      <SelectionMarker on={chosen} className="row-span-8 leading-[18px]" />
       <div className="flex min-w-0 items-center gap-2.5">
         <span className="min-w-0 truncate text-body font-semibold">{jobName(job)}</span>
         <div className="flex-1" />
-        <span
-          data-component="StateBadge"
-          className={cn(
-            'inline-flex h-4 flex-none items-center rounded-badge border px-[5px] font-mono text-[9.5px] leading-none font-semibold tracking-[.08em]',
-            TAG[tag.look],
-          )}
-        >
+        <Badge data-component="StateBadge" className={TAG[tag.look]}>
           {tag.text}
-        </span>
+        </Badge>
       </div>
       <span title={dest} className="min-w-0 truncate font-mono text-[11.5px] text-fg-tertiary">
         {destinationLine(job.title.destination)}

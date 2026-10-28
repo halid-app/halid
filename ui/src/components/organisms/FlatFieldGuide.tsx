@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { IDS } from '../../store/dom';
+import { SectionLabel } from '../atoms';
 import { SheetDialog } from '../templates/SheetDialog';
 
 const LINE = 'var(--color-fg-soft)';
@@ -71,7 +72,7 @@ function ExposureFigure() {
 function Section({ title, figure, children }: { title: string; figure?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5 pt-5">
-      <h3 className="font-mono text-label font-semibold tracking-[.16em] text-fg-muted">{title}</h3>
+      <SectionLabel as="h3">{title}</SectionLabel>
       {figure && <div className="rounded-control border border-line-subtle bg-app px-3 py-2.5">{figure}</div>}
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[12.5px] leading-normal text-pretty text-fg-secondary">
         {children}

@@ -6,7 +6,7 @@ import { show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { KeyCap } from '../atoms';
+import { KeyCap, SelectionMarker } from '../atoms';
 import { SheetDialog } from '../templates/SheetDialog';
 
 const HINTS: HintSpec[] = [
@@ -71,12 +71,7 @@ export function HelpSheet() {
                 i === hi && 'bg-job-selected',
               )}
             >
-              <span
-                aria-hidden
-                className={cn('font-mono text-[11px] font-semibold', i === hi ? 'text-accent' : 'text-transparent')}
-              >
-                ▸
-              </span>
+              <SelectionMarker on={i === hi} />
               <span className="min-w-0">
                 <span className="block text-[13px] text-fg">{commandTitle(e.command)}</span>
                 <span className="block truncate text-small text-fg-tertiary">{e.note}</span>

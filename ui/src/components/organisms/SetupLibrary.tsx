@@ -26,7 +26,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, Segmented, TextField } from '../atoms';
+import { Badge, Button, ButtonKey, Segmented, TextField } from '../atoms';
 import { LibraryRow } from '../molecules';
 import { LibraryDetail, LibraryDialog } from '../templates/LibraryDialog';
 
@@ -44,16 +44,16 @@ const hints = (pick: boolean): HintSpec[] => [
 function FlatBadge({ status, prefix = '' }: { status: FlatStatus | 'CHECKED'; prefix?: string }) {
   const bad = status === 'CLIPPED' || status === 'UNDEREXPOSED' || status === 'MISSING';
   return (
-    <span
+    <Badge
       className={cn(
-        'inline-flex h-4 flex-none items-center justify-self-end rounded-badge border px-[5px] font-mono text-[9px] leading-none font-semibold tracking-[.08em]',
+        'justify-self-end text-[9px]',
         bad ? 'border-fg bg-fg text-app' : 'border-line-badge',
         !bad && (status === 'NONE' ? 'text-fg-tertiary' : 'text-fg-secondary'),
       )}
     >
       {prefix}
       {status}
-    </span>
+    </Badge>
   );
 }
 
@@ -74,9 +74,9 @@ function SetupRow({ s, first, selected, flats }: { s: SetupView; first: boolean;
       <span className="col-[2/4] flex items-center gap-2 font-mono text-[11.5px] text-fg-muted">
         {usageText(s)}
         {first && s.lastUsed && (
-          <span className="rounded-badge border border-line-strong px-1 py-px text-[9px] font-semibold tracking-[.08em] text-fg-secondary">
+          <Badge tone="info" size="inline" className="px-1 py-px text-[9px]">
             LAST USED
-          </span>
+          </Badge>
         )}
       </span>
     </LibraryRow>

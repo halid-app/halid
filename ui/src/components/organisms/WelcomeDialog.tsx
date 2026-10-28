@@ -5,7 +5,7 @@ import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey } from '../atoms';
+import { Button, ButtonKey, SectionLabel } from '../atoms';
 import { RadioCards } from '../molecules';
 import { DetailControls } from './DetailControls';
 import { SheetDialog } from '../templates/SheetDialog';
@@ -17,7 +17,7 @@ const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="font-mono text-label font-semibold tracking-[.16em] text-fg-muted">{title}</span>
+      <SectionLabel>{title}</SectionLabel>
       <span className="text-[12.5px] leading-normal text-pretty text-fg-secondary">{children}</span>
     </div>
   );
@@ -93,9 +93,7 @@ export function WelcomeDialog() {
           {keyLabel('palette.open')} for every command.
         </Point>
         <div className="flex flex-col gap-1.5">
-          <span className="font-mono text-label font-semibold tracking-[.16em] text-fg-muted">
-            YOUR CORRECTION KEYS
-          </span>
+          <SectionLabel>YOUR CORRECTION KEYS</SectionLabel>
           <DetailControls rows={rows} labelWidth={110} />
         </div>
         <Point title="A FLAT-FIELD HELPS">
