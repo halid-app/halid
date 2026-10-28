@@ -29,11 +29,12 @@
 //! Build: `cargo build -p halid-wasm --target wasm32-unknown-unknown --profile wasm`.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 use halid_core::model::CountingIds;
-use halid_state::{Command, Core, DocRef, Init, Input};
-use serde::Deserialize;
-use std::path::PathBuf;
+use halid_state::{Command, Core, DocRef, FolderSettings, Init, Input};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 thread_local! {
@@ -57,16 +58,31 @@ fn reply(result: Result<Value, String>) -> Vec<u8> {
     serde_json::to_vec(&value).expect("a JSON value serialises")
 }
 
-fn with_core<T>(f: impl FnOnce(&mut Core) -> Result<T, String>) -> Result<T, String> {
-    CORE.with(|c| match c.borrow_mut().as_mut() {
-        Some(core) => f(core),
-        None => Err("call init first".into()),
-    })
+fn parse<T: DeserializeOwned>(input: &[u8]) -> Result<T, String> {
+    serde_json::from_slice(input).map_err(|e| e.to_string())
+}
+
+/// `input` as a `T`, handed to the core with `f`, and `f`'s result.
+fn call<T: DeserializeOwned, R: Serialize>(input: &[u8], f: impl FnOnce(&mut Core, T) -> R) -> Vec<u8> {
+    reply(parse(input).and_then(|t| {
+        CORE.with(|c| match c.borrow_mut().as_mut() {
+            Some(core) => serde_json::to_value(f(core, t)).map_err(|e| e.to_string()),
+            None => Err("call init first".into()),
+        })
+    }))
+}
+
+/// A check's result as the UI's `Outcome` has it: `{ "status", "value" }`.
+fn outcome<T: Serialize, E: Serialize>(result: Result<T, E>) -> Value {
+    match result {
+        Ok(value) => json!({ "status": "ok", "value": value }),
+        Err(e) => json!({ "status": "error", "value": e }),
+    }
 }
 
 /// Start (or restart) the core.
 pub fn init_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<Start>(input).map_err(|e| e.to_string()).map(|s| {
+    reply(parse::<Start>(input).map(|s| {
         CORE.with(|c| *c.borrow_mut() = Some(Core::new(s.init, Box::new(CountingIds(s.id_seed)))));
         Value::Null
     }))
@@ -74,25 +90,17 @@ pub fn init_json(input: &[u8]) -> Vec<u8> {
 
 /// One input to the core.
 pub fn handle_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<Input>(input).map_err(|e| e.to_string()).and_then(|i| {
-        with_core(|core| serde_json::to_value(core.handle(i)).map_err(|e| e.to_string()))
-    }))
+    call(input, |core, i: Input| core.handle(i))
 }
 
 /// What a command needs first: the scans to load, a destination to check.
 pub fn needs_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<Command>(input).map_err(|e| e.to_string()).and_then(|c| {
-        with_core(|core| {
-            serde_json::to_value(core.needs(&c)).map_err(|e| e.to_string())
-        })
-    }))
+    call(input, |core, c: Command| core.needs(&c))
 }
 
 /// A document to write, as the core has it now.
 pub fn document_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<DocRef>(input).map_err(|e| e.to_string()).and_then(|d| {
-        with_core(|core| serde_json::to_value(core.document(&d)).map_err(|e| e.to_string()))
-    }))
+    call(input, |core, d: DocRef| core.document(&d))
 }
 
 #[derive(Deserialize)]
@@ -103,12 +111,7 @@ struct Moved {
 
 /// Where the other offline scans would be if they moved with a scan ("Locate…").
 pub fn relink_candidates_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<Moved>(input).map_err(|e| e.to_string()).and_then(|m| {
-        with_core(|core| {
-            let found: Vec<Value> = core.relink_candidates(&m.scan, &m.path).into_iter().map(|(scan, path)| json!({ "scan": scan, "path": path })).collect();
-            Ok(Value::Array(found))
-        })
-    }))
+    call(input, |core, m: Moved| core.relink_candidates(&m.scan, &m.path).into_iter().map(|(scan, path)| json!({ "scan": scan, "path": path })).collect::<Vec<_>>())
 }
 
 #[derive(Deserialize)]
@@ -119,26 +122,12 @@ struct StartingOver {
 
 /// Whether a scan can start over from its folder's RAW files, and its folder.
 pub fn starting_over_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<StartingOver>(input).map_err(|e| e.to_string()).and_then(|s| {
-        with_core(|core| {
-            Ok(match core.starting_over(&s.scan, &s.files) {
-                Ok(folder) => json!({ "status": "ok", "value": folder }),
-                Err(e) => json!({ "status": "error", "value": e }),
-            })
-        })
-    }))
+    call(input, |core, s: StartingOver| outcome(core.starting_over(&s.scan, &s.files)))
 }
 
 /// Whether an import may set a folder's settings aside (#228).
 pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
-    reply(serde_json::from_slice::<halid_state::FolderSettings>(input).map_err(|e| e.to_string()).and_then(|s| {
-        with_core(|core| {
-            Ok(match core.importing_over(&s) {
-                Ok(()) => json!({ "status": "ok", "value": null }),
-                Err(e) => json!({ "status": "error", "value": e }),
-            })
-        })
-    }))
+    call(input, |core, s: FolderSettings| outcome(core.importing_over(&s)))
 }
 
 fn set_output(bytes: Vec<u8>) {
@@ -170,53 +159,28 @@ unsafe fn input<'a>(ptr: *const u8, len: usize) -> &'a [u8] {
     unsafe { std::slice::from_raw_parts(ptr, len) }
 }
 
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn init(ptr: *const u8, len: usize) {
-    set_output(init_json(unsafe { input(ptr, len) }));
+/// The exports that take an input, each `name => name_json`: `name(ptr,
+/// len)` runs `name_json` on the input, its result then in [`output_ptr`]
+/// and [`output_len`].
+macro_rules! exports {
+    ($($name:ident => $json:ident,)*) => {$(
+        /// # Safety
+        /// `ptr` must point to `len` initialised bytes from [`alloc`].
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(ptr: *const u8, len: usize) {
+            set_output($json(unsafe { input(ptr, len) }));
+        }
+    )*};
 }
 
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn handle(ptr: *const u8, len: usize) {
-    set_output(handle_json(unsafe { input(ptr, len) }));
-}
-
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn needs(ptr: *const u8, len: usize) {
-    set_output(needs_json(unsafe { input(ptr, len) }));
-}
-
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn document(ptr: *const u8, len: usize) {
-    set_output(document_json(unsafe { input(ptr, len) }));
-}
-
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn relink_candidates(ptr: *const u8, len: usize) {
-    set_output(relink_candidates_json(unsafe { input(ptr, len) }));
-}
-
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn starting_over(ptr: *const u8, len: usize) {
-    set_output(starting_over_json(unsafe { input(ptr, len) }));
-}
-
-/// # Safety
-/// `ptr` must point to `len` initialised bytes from [`alloc`].
-#[no_mangle]
-pub unsafe extern "C" fn importing_over(ptr: *const u8, len: usize) {
-    set_output(importing_over_json(unsafe { input(ptr, len) }));
+exports! {
+    init => init_json,
+    handle => handle_json,
+    needs => needs_json,
+    document => document_json,
+    relink_candidates => relink_candidates_json,
+    starting_over => starting_over_json,
+    importing_over => importing_over_json,
 }
 
 #[no_mangle]
