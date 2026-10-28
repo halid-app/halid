@@ -27,7 +27,7 @@ use std::collections::VecDeque;
 use std::io;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -212,36 +212,57 @@ static PANIC_NEXT: AtomicBool = AtomicBool::new(false);
 /// A job being written.
 struct Running {
     job: ExportJob,
-    /// The next frame to start.
-    next: AtomicUsize,
     cancel: AtomicBool,
+}
+
+/// A job on the runner's list, which it stays on until its last frame has
+/// ended: a cancel reaches the frames being written, and the runner is
+/// busy until they're done (#251).
+struct Listed {
+    running: Arc<Running>,
+    /// The next frame to start.
+    next: usize,
+    /// Frames a worker has taken and not finished.
+    in_hand: usize,
+}
+
+impl Listed {
+    /// Whether a worker may start its next frame: it has one, and it isn't cancelled.
+    fn startable(&self) -> bool {
+        self.next < self.running.job.frames.len() && !self.running.cancel.load(Ordering::SeqCst)
+    }
 }
 
 #[derive(Default)]
 struct State {
-    jobs: VecDeque<Arc<Running>>,
-    /// Frames a worker has taken and not finished.
-    handling: usize,
+    /// The jobs not done, in the order they came.
+    jobs: VecDeque<Listed>,
     /// Whether the engine's activity has been told there's work (#201).
     told: ActivitySource,
 }
 
 impl State {
-    /// Tell the engine's activity whether there's work now (#201).
+    /// Drop the jobs that are done, with nothing to start and nothing in
+    /// hand, and tell the engine's activity whether there's work now (#201).
     fn settle(&mut self, activity: &Activity) {
-        let busy = !self.jobs.is_empty() || self.handling > 0;
-        self.told.set(busy, activity);
+        self.jobs.retain(|l| l.in_hand > 0 || l.startable());
+        self.told.set(!self.jobs.is_empty(), activity);
     }
 }
 
 /// A frame a worker has taken, until it's done with it.
-struct Handling<'a>(&'a Shared);
+struct InHand<'a> {
+    s: &'a Shared,
+    running: Arc<Running>,
+}
 
-impl Drop for Handling<'_> {
+impl Drop for InHand<'_> {
     fn drop(&mut self) {
-        let mut state = self.0.state.lock().unwrap();
-        state.handling -= 1;
-        state.settle(&self.0.activity);
+        let mut state = self.s.state.lock().unwrap();
+        if let Some(listed) = state.jobs.iter_mut().find(|l| Arc::ptr_eq(&l.running, &self.running)) {
+            listed.in_hand -= 1;
+        }
+        state.settle(&self.s.activity);
     }
 }
 
@@ -299,9 +320,9 @@ impl Exports {
 
     /// Write a job's frames (an `Effect::Export`).
     pub fn run(&self, job: ExportJob) {
-        let running = Arc::new(Running { job, next: AtomicUsize::new(0), cancel: AtomicBool::new(false) });
+        let running = Arc::new(Running { job, cancel: AtomicBool::new(false) });
         let mut state = self.shared.state.lock().unwrap();
-        state.jobs.push_back(running);
+        state.jobs.push_back(Listed { running, next: 0, in_hand: 0 });
         state.settle(&self.shared.activity);
         drop(state);
         self.shared.wake.notify_all();
@@ -311,29 +332,26 @@ impl Exports {
     /// cancelled, unless they finish first; no others start.
     pub fn cancel(&self, job: JobId) {
         let mut state = self.shared.state.lock().unwrap();
-        for r in state.jobs.iter().filter(|r| r.job.job == job) {
-            r.cancel.store(true, Ordering::SeqCst);
+        for listed in state.jobs.iter().filter(|l| l.running.job.job == job) {
+            listed.running.cancel.store(true, Ordering::SeqCst);
         }
-        state.jobs.retain(|r| r.job.job != job);
         state.settle(&self.shared.activity);
         drop(state);
-        self.shared.wake.notify_all();
         // A frame waiting for the budget gives up.
         self.shared.budget.wake();
     }
 
-    /// Whether a job is being written.
+    /// Whether a job is being written: until its last frame has ended.
     pub fn busy(&self) -> bool {
-        let queued = !self.shared.state.lock().unwrap().jobs.is_empty();
-        queued || self.shared.budget.held() > 0
+        !self.shared.state.lock().unwrap().jobs.is_empty()
     }
 
     /// Stop every job and the workers; frames being written leave no file.
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);
         let mut state = self.shared.state.lock().unwrap();
-        for r in state.jobs.drain(..) {
-            r.cancel.store(true, Ordering::SeqCst);
+        for listed in &state.jobs {
+            listed.running.cancel.store(true, Ordering::SeqCst);
         }
         state.settle(&self.shared.activity);
         drop(state);
@@ -355,7 +373,8 @@ impl Drop for Exports {
 fn work(s: &Shared) {
     loop {
         let Some((running, i)) = next_frame(s) else { return };
-        let _handling = Handling(s);
+        // Until its end is reported: the job stays on the list until then.
+        let _in_hand = InHand { s, running: running.clone() };
         let frame = &running.job.frames[i];
         let job = running.job.job;
         let id = frame.render.frame.clone();
@@ -387,24 +406,20 @@ fn work(s: &Shared) {
     }
 }
 
-/// The running job's next frame, waiting for one; none once stopped.
+/// The first job's next frame to start, waiting for one; none once stopped.
+/// A job whose frames have all started stays on the list, being written,
+/// and the next job's frames start meanwhile.
 fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
     let mut state = s.state.lock().unwrap();
     loop {
         if s.stop.load(Ordering::SeqCst) {
             return None;
         }
-        if let Some(running) = state.jobs.front().cloned() {
-            let i = running.next.fetch_add(1, Ordering::SeqCst);
-            if i < running.job.frames.len() {
-                state.handling += 1;
-                return Some((running, i));
-            }
-            // Every frame started: the job leaves the runner's list; its
-            // last frames are still being written.
-            state.jobs.pop_front();
-            state.settle(&s.activity);
-            continue;
+        if let Some(listed) = state.jobs.iter_mut().find(|l| l.startable()) {
+            let i = listed.next;
+            listed.next += 1;
+            listed.in_hand += 1;
+            return Some((listed.running.clone(), i));
         }
         state = s.wake.wait(state).unwrap();
     }
@@ -462,35 +477,45 @@ mod tests {
         halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
     }
 
-    #[test]
-    fn a_panic_writing_a_frame_fails_it_and_the_job_goes_on() {
-        let dir = tempfile::tempdir().unwrap();
-        let folder = dir.path().join("roll");
+    /// A job writing two small grey negatives from `dir`/roll to `dir`/out.
+    fn two_frames(dir: &Path, job: JobId) -> ExportJob {
+        let folder = dir.join("roll");
         std::fs::create_dir_all(&folder).unwrap();
         raw(&folder.join("A.dng"));
         raw(&folder.join("B.dng"));
-        let previews = Arc::new(Previews::start(dir.path().join("cache"), 1, |_| {}));
-        let (tx, rx) = std::sync::mpsc::channel();
-        let exports = Exports::start(previews, Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES }, Tuning::default(), move |f| {
-            let _ = tx.send(f);
-        });
         let frame = |i: u32, file: &str| ExportFrame {
             render: RenderFrame { frame: FrameId::for_index(i), index: i, file: file.into(), rev: 1, edit: Default::default(), look: String::new() },
             name: format!("{i}.tif"),
         };
-        let look = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.45, 0.25]), ..Default::default() }, ..Default::default() };
-        PANIC_NEXT.store(true, Ordering::SeqCst);
-        exports.run(ExportJob {
-            job: 1,
+        ExportJob {
+            job,
             source: Source { folder, flat: None, optics: Default::default() },
-            look,
+            look: VariantLook { base: BaseSettings { rgb: Some([0.8, 0.45, 0.25]), ..Default::default() }, ..Default::default() },
             lab: Default::default(),
-            destination: dir.path().join("out"),
+            destination: dir.join("out"),
             output: ExportSettings::default().output(),
             if_exists: IfExists::Replace,
             roll: None,
             frames: vec![frame(1, "A.dng"), frame(2, "B.dng")],
+        }
+    }
+
+    /// A runner on `dir`/cache, and the facts it reports.
+    fn runner(dir: &Path, sizing: Sizing) -> (Exports, std::sync::mpsc::Receiver<Fact>) {
+        let previews = Arc::new(Previews::start(dir.join("cache"), 1, |_| {}));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let exports = Exports::start(previews, sizing, Tuning::default(), move |f| {
+            let _ = tx.send(f);
         });
+        (exports, rx)
+    }
+
+    #[test]
+    fn a_panic_writing_a_frame_fails_it_and_the_job_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let (exports, rx) = runner(dir.path(), Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES });
+        PANIC_NEXT.store(true, Ordering::SeqCst);
+        exports.run(two_frames(dir.path(), 1));
         let mut ended = Vec::new();
         while ended.len() < 2 {
             if let Fact::ExportFrameEnded { outcome, .. } = rx.recv_timeout(Duration::from_secs(60)).unwrap() {
@@ -499,6 +524,35 @@ mod tests {
         }
         assert_eq!(ended[0], FrameOutcome::Failed { reason: ExportFailure::Internal });
         assert_eq!(exports.shared.budget.held(), 0, "its memory is released");
+    }
+
+    #[test]
+    fn a_cancel_reaches_a_jobs_last_frames_and_it_stays_busy_until_they_end() {
+        let dir = tempfile::tempdir().unwrap();
+        // A worker more than the frames, free to look for more (#251).
+        let (exports, rx) = runner(dir.path(), Sizing { workers: 3, threads: 1, budget: 1 });
+        // Both frames wait for the memory this holds.
+        let held = exports.shared.budget.take(1);
+        exports.run(two_frames(dir.path(), 7));
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        let waiting = |exports: &Exports| exports.shared.state.lock().unwrap().jobs.front().is_some_and(|l| l.next == 2 && l.in_hand == 2);
+        while !waiting(&exports) {
+            assert!(std::time::Instant::now() < until, "both frames taken");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Every frame started, and the third worker has looked for more:
+        // the job is still on the list, busy, and a cancel reaches it.
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(waiting(&exports) && exports.busy());
+        exports.cancel(7);
+        while exports.busy() {
+            assert!(std::time::Instant::now() < until, "both frames gave up");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        drop(held);
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(rx.try_iter().all(|f| !matches!(f, Fact::ExportFrameStarted { .. })), "neither frame started");
+        assert!(!dir.path().join("out").exists(), "nothing written");
     }
 
     #[test]
