@@ -2,6 +2,7 @@
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { sleeveColumns } from '../domain/libraryLayout';
 import type { LibView } from '../domain/types';
+import { clampIndex } from '../lib/lists';
 import { useApp } from '../store/app';
 import { libraryRolls } from '../store/data';
 import { focusById, IDS } from '../store/dom';
@@ -11,7 +12,7 @@ const s = () => useApp.getState();
 const list = () => libraryRolls();
 const hasRolls = () => list().length > 0;
 const selected = () => list()[Math.min(s().libSel, list().length - 1)];
-const select = (i: number) => s().setLibSel(Math.max(0, Math.min(list().length - 1, i)));
+const select = (i: number) => s().setLibSel(clampIndex(i, list().length));
 
 /** j/k move by roll, or by grid row in the sleeves view. */
 const vertical = (direction: 1 | -1) =>
@@ -28,7 +29,7 @@ const sleeveStep = (direction: 1 | -1) => {
   const l = list();
   const i = l.findIndex((r) => r.id === s().sleeveOpen);
   if (i < 0) return;
-  const j = Math.max(0, Math.min(l.length - 1, i + direction));
+  const j = clampIndex(i + direction, l.length);
   s().openSleeve(l[j].id, j);
 };
 

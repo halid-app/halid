@@ -6,7 +6,8 @@ import { backend } from '../backend';
 import type { FlatWarning, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
 import { fileName, flatWarningText } from '../domain/setups';
-import { focusById, IDS } from './dom';
+import { clampIndex } from '../lib/lists';
+import { focusById, IDS, selectField } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
 import type { OverlayHost } from './overlays';
@@ -119,7 +120,7 @@ export function setupActions(host: SetupHost): SetupActions {
         0,
         list.findIndex((s) => s.id === lib()?.selected),
       );
-      const next = list[Math.max(0, Math.min(list.length - 1, i + by))];
+      const next = list[clampIndex(i + by, list.length)];
       if (next) patchLib({ selected: next.id, armed: null });
     },
     enterSetup() {
@@ -131,14 +132,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const r = await host.send({ type: 'createSetup', name: 'New setup' });
       if (r?.type !== 'setup') return;
       patchLib({ selected: r.setup.id, armed: null });
-      // The name, ready to be typed over.
-      setTimeout(() => {
-        const el = document.getElementById(IDS.setupName);
-        if (el instanceof HTMLInputElement) {
-          el.focus();
-          el.select();
-        }
-      }, 0);
+      selectField(IDS.setupName);
     },
     async updateSetup(patch, messages) {
       const id = lib()?.selected;

@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { BeforeShows, FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
 import { scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { clampIndex } from '../lib/lists';
 import { useApp } from './app';
 import { frameAt, libraryRolls, openStates, preferences, rollOnShow, useData } from './data';
 
@@ -58,7 +59,7 @@ export const useOpenStates = (): FrameState[] => useData(useShallow(openStates))
 export function useActive() {
   const active = useApp((s) => s.active);
   const n = useData((d) => d.open?.frameIds.length ?? 0);
-  const index = Math.max(0, Math.min(n - 1, active));
+  const index = clampIndex(active, n);
   const id = useData((d) => frameAt(d, index));
   return { index, id };
 }

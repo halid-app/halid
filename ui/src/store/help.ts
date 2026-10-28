@@ -7,6 +7,7 @@ import { backend } from '../backend';
 import type { Preferences } from '../backend/contract.gen';
 import { compareVersions } from '../domain/changelog';
 import { HELP_ENTRIES, reportUrl } from '../domain/help';
+import { clampIndex } from '../lib/lists';
 import { gatherDiagnostics } from './failure';
 import type { Overlay, OverlayHost, Page } from './overlays';
 import type { SliceHost } from './slice';
@@ -75,8 +76,7 @@ export function helpActions(host: HelpHost): HelpActions {
       host.open('help');
     },
     moveHelp(by) {
-      const hi = host.state().helpHi + by;
-      host.set({ helpHi: Math.max(0, Math.min(HELP_ENTRIES.length - 1, hi)) });
+      host.set({ helpHi: clampIndex(host.state().helpHi + by, HELP_ENTRIES.length) });
     },
     chooseHelp(hi) {
       host.set({ helpHi: hi });

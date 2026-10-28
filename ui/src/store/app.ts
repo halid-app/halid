@@ -21,7 +21,7 @@ import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
-import { cycle } from '../lib/lists';
+import { clampIndex, cycle } from '../lib/lists';
 import { keyLabel } from '../keys/describe';
 import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
 import { errorText } from './messages';
@@ -226,8 +226,6 @@ function exportSubject(s: AppState): VariantRef | null {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
-
 const initialState = (): AppState => ({
   ...initialNav(),
   active: 0,
@@ -404,7 +402,7 @@ export const useApp = create<Store>()((set, get) => {
     go(i) {
       const n = data().open?.frameIds.length ?? 0;
       if (!n) return;
-      const active = clamp(i, n);
+      const active = clampIndex(i, n);
       // A move without Shift leaves one frame selected (FR-ROLL-03).
       if (get().selection) set({ selection: null });
       if (active === get().active) return;

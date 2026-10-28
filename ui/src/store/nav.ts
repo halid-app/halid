@@ -5,6 +5,7 @@
 import type { Pick as VariantRef, RollId } from '../backend/contract.gen';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import type { Screen } from '../domain/types';
+import { clampIndex } from '../lib/lists';
 import type { useApp } from './app';
 import { libraryRolls, useData } from './data';
 import { initialImport, type ImportState } from './import';
@@ -87,8 +88,6 @@ const openRef = (): VariantRef | null => {
   return o && { scan: o.scan.id, variant: o.variant.meta.id };
 };
 
-const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
-
 export function navActions(host: NavHost): NavActions {
   const openRoll = (id: RollId) => {
     const r = data().rolls[id];
@@ -125,7 +124,7 @@ export function navActions(host: NavHost): NavActions {
       screen: 'scan',
       rollId: id,
       view: { scan: ref.scan, variant: ref.variant },
-      active: clamp(frame ?? open.variant.strip.activeFrame - 1, n),
+      active: clampIndex(frame ?? open.variant.strip.activeFrame - 1, n),
       selection: null,
       sleeveOpen: null,
       before: false,

@@ -6,6 +6,7 @@
 import { backend } from '../backend';
 import type { KeyOverride } from '../backend/contract.gen';
 import { baseName } from '../lib/paths';
+import { clampIndex } from '../lib/lists';
 import { parseKeys } from '../keys/chord';
 import { captureNextKey } from '../keys/capture';
 import { activeKeymap } from '../keys/keymap';
@@ -102,7 +103,7 @@ export function remapActions(host: RemapHost): RemapActions {
       const remap = host.state().remap;
       if (!remap) return;
       const n = remapRows(remap.q).length;
-      choose({ hi: Math.max(0, Math.min(n - 1, remap.hi + by)) });
+      choose({ hi: clampIndex(remap.hi + by, n) });
     },
     chooseRemap(hi) {
       choose({ hi });

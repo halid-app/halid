@@ -14,8 +14,10 @@ import type {
 import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
+import { clampIndex } from '../lib/lists';
 import type { useApp } from './app';
 import { useData } from './data';
+import { focusControl } from './dom';
 import { OFFLINE } from './messages';
 import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
@@ -38,13 +40,21 @@ export interface ExportState {
   templateEdit: { text: string; caret: number; hi: number; closed: boolean };
 }
 
+/** The file name field as typed, its token list on its first token and not closed. */
+const freshTemplateEdit = (text: string, caret: number): ExportState['templateEdit'] => ({
+  text,
+  caret,
+  hi: 0,
+  closed: false,
+});
+
 export const initialExport = (): ExportState => ({
   exportPlan: null,
   exportSettingsOpen: false,
   queueSel: 0,
   exportToast: null,
   namePreview: null,
-  templateEdit: { text: '', caret: 0, hi: 0, closed: false },
+  templateEdit: freshTemplateEdit('', 0),
 });
 
 export interface ExportActions {
@@ -180,7 +190,7 @@ export function exportActions(host: ExportHost): ExportActions {
   };
 
   const editTemplate = (text: string, caret: number) => {
-    host.set({ templateEdit: { text, caret, hi: 0, closed: false } });
+    host.set({ templateEdit: freshTemplateEdit(text, caret) });
     void setPreference('exportTemplate', { type: 'set', value: text });
   };
 
@@ -198,7 +208,7 @@ export function exportActions(host: ExportHost): ExportActions {
     if (block.type === 'template') {
       host.set({ exportSettingsOpen: true });
       // Once it's drawn.
-      setTimeout(() => document.querySelector<HTMLElement>('[data-ctl="exportTemplate"]')?.focus(), 0);
+      setTimeout(() => focusControl('exportTemplate'), 0);
     } else if (block.type === 'noFolder' || block.type === 'notWritable') {
       // The plan follows the preference (store/app.ts).
       await chooseExportFolder();
@@ -232,7 +242,7 @@ export function exportActions(host: ExportHost): ExportActions {
     },
     queueMove(delta) {
       const n = data().exports.length;
-      if (n) host.set({ queueSel: Math.max(0, Math.min(n - 1, host.state().queueSel + delta)) });
+      if (n) host.set({ queueSel: clampIndex(host.state().queueSel + delta, n) });
     },
     async cancelJob(id) {
       const j = job(id);
@@ -276,7 +286,7 @@ export function exportActions(host: ExportHost): ExportActions {
     },
     refreshNamePreview,
     beginTemplateEdit(text, caret) {
-      host.set({ templateEdit: { text, caret, hi: 0, closed: false } });
+      host.set({ templateEdit: freshTemplateEdit(text, caret) });
     },
     editTemplate,
     moveTemplateCaret(caret) {

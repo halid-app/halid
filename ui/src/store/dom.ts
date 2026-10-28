@@ -15,6 +15,13 @@ export const blurActive = () => {
   if (el instanceof HTMLElement) el.blur();
 };
 
+/** An id, written to go in a CSS selector. */
+export const cssEscape = (id: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id);
+
+/** Focus a setting's control (Edit's sidebar, Preferences, the export dialog's settings), by its control. */
+export const focusControl = (control: string) =>
+  document.querySelector<HTMLElement>(`[data-ctl="${cssEscape(control)}"]`)?.focus();
+
 /** A text field, focused with its text selected: ready to be typed over. */
 export const selectField = (id: string) =>
   setTimeout(() => {

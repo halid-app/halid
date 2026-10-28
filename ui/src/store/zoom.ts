@@ -5,6 +5,7 @@
 import type { Size } from '../domain/shape';
 import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Zoom, type ZoomView } from '../domain/zoom';
 import tokens from '../styles/design-tokens.json';
+import { clampIndex } from '../lib/lists';
 import { useData } from './data';
 import type { SliceHost } from './slice';
 
@@ -52,7 +53,7 @@ export type ZoomHost = SliceHost<
 /** The active frame's output size in pixels, once a render has said. */
 function output(active: number): Size | null {
   const d = useData.getState();
-  const id = d.open?.frameIds[Math.max(0, Math.min(d.open.frameIds.length - 1, active))];
+  const id = d.open?.frameIds[clampIndex(active, d.open.frameIds.length)];
   const size = id ? d.frames[id]?.layout?.outputSize : undefined;
   return size ? { w: size[0], h: size[1] } : null;
 }

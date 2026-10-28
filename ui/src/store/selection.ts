@@ -4,6 +4,7 @@
 // one frame selected again. A paste, Sync selection, export's "these frames"
 // and the Frame tab's crop and rotation go to every frame of it.
 import type { FrameId } from '../backend/contract.gen';
+import { clampIndex } from '../lib/lists';
 import { useData } from './data';
 import type { SliceHost } from './slice';
 
@@ -52,7 +53,7 @@ export function selectionActions(host: SelectionHost): SelectionActions {
     if (!n) return;
     const { active, selection } = host.state();
     const anchor = selection?.anchor ?? active;
-    const next = Math.max(0, Math.min(n - 1, to));
+    const next = clampIndex(to, n);
     host.set({ selection: next === anchor ? null : { anchor } });
     host.cursor(next);
   };

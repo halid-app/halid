@@ -16,8 +16,9 @@ import type {
 } from '../backend/contract.gen';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { keyLabel } from '../keys/describe';
+import { clampIndex } from '../lib/lists';
 import { useData } from './data';
-import { IDS } from './dom';
+import { IDS, selectField } from './dom';
 import type { Messages } from './messages';
 import type { OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
@@ -125,7 +126,7 @@ export function rollActions(host: RollHost): RollActions {
     moveRow(delta) {
       const rows = rollScans().flatMap((sc) => sc.variants.map((v) => ({ scan: sc.id, variant: v.id })));
       const i = rows.findIndex((x) => sameVariant(x, host.state().rowSel));
-      const next = rows[Math.max(0, Math.min(rows.length - 1, i + delta))];
+      const next = rows[clampIndex(i + delta, rows.length)];
       if (next) host.set({ rowSel: next });
     },
     async setPick() {
@@ -206,14 +207,7 @@ export function rollActions(host: RollHost): RollActions {
       const { variant } = variantOf(rollScans(), sel);
       if (!sel || !variant) return;
       host.set({ renaming: { ...sel, text: variant.name } });
-      // The name, ready to be typed over.
-      setTimeout(() => {
-        const el = document.getElementById(IDS.renameInput);
-        if (el instanceof HTMLInputElement) {
-          el.focus();
-          el.select();
-        }
-      }, 0);
+      selectField(IDS.renameInput);
     },
     setRenameText(text) {
       const r = host.state().renaming;

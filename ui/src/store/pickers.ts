@@ -5,6 +5,7 @@
 import type { Process, RollEntry, RollId, RollPatch, ShotDates, Stock } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, toIso } from '../domain/dates';
 import { PROCESS_NOTICES } from '../domain/stocks';
+import { clampIndex } from '../lib/lists';
 import { blurActive, focusById, IDS } from './dom';
 import type { ImportState } from './import';
 import type { SliceHost } from './slice';
@@ -158,7 +159,7 @@ export function pickerActions(host: PickerHost): PickerActions {
       host.set({ stock: { ...stock(), q, hi: 0, open: true } });
     },
     stockMove(delta, count) {
-      host.set({ stock: { ...stock(), hi: Math.max(0, Math.min(count - 1, stock().hi + delta)) } });
+      host.set({ stock: { ...stock(), hi: clampIndex(stock().hi + delta, count) } });
     },
     stockClose() {
       host.set({ stock: { ...stock(), open: false, custom: null } });
