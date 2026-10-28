@@ -5,7 +5,7 @@ import { correctionCommand, STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
-import { screenScopes } from '../../keys/scopes';
+import { SCREEN_SCOPES } from '../../keys/scopes';
 import type { ModeKind } from '../../store/mode';
 import { preferences } from '../../store/data';
 
@@ -98,5 +98,5 @@ export const scanHints = (detail: boolean, reviewMode: ReviewMode, open: ModeKin
   open && detail
     ? resolveHints(mode(open), ['mode'])
     : detail
-      ? resolveHints(edit(), screenScopes('detail'))
-      : resolveHints(review(reviewMode), screenScopes('scan'));
+      ? resolveHints(edit(), SCREEN_SCOPES.detail)
+      : resolveHints(review(reviewMode), SCREEN_SCOPES.scan);

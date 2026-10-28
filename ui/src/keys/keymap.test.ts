@@ -8,7 +8,7 @@ import { keyLabel } from './describe';
 import { resolveHints } from './hints';
 import { actionOf, KEYMAPS, LETTERS } from './keymap';
 import { clashes } from './remap';
-import { screenScopes } from './scopes';
+import { SCREEN_SCOPES } from './scopes';
 import { shortcutSheet } from './sheet';
 import { scanHints } from '../components/organisms/scanHints';
 import { REVEAL } from '../domain/exportJobs';
@@ -142,7 +142,7 @@ describe('hint lines match the handoff', () => {
   it("scope decides: the library's letters, the sleeve's arrows", () => {
     const lib = resolveHints(
       [{ keys: ['library.down', 'library.up'], family: 'letter', label: '' }],
-      screenScopes('library'),
+      SCREEN_SCOPES.library,
     );
     const sleeve = resolveHints([{ keys: ['sleeve.previous', 'sleeve.next'], label: '' }], ['sleeve']);
     expect(keysOf(lib)).toEqual(['j k']);

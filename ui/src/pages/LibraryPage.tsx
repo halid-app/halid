@@ -10,7 +10,7 @@ import { bandOf, scrollToShow, SLEEVES, sleevesLayout, stripsLayout } from '../d
 import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { resolveHints, show, type HintSpec } from '../keys/hints';
-import { screenScopes } from '../keys/scopes';
+import { SCREEN_SCOPES } from '../keys/scopes';
 import { useInnerSize } from '../lib/size';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
@@ -120,7 +120,7 @@ export function LibraryPage() {
           <FilterBar />
         </>
       }
-      footer={<KeyHintLine hints={resolveHints(hints, screenScopes('library'))} />}
+      footer={<KeyHintLine hints={resolveHints(hints, SCREEN_SCOPES.library)} />}
     >
       {isEmpty ? (
         <EmptyLibrary />

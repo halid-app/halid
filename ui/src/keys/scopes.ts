@@ -4,9 +4,10 @@
 // "Esc closes the dialog, otherwise goes back" works without special cases.
 import type { Screen } from '../domain/types';
 import type { AppState } from '../store/app';
+import { OVERLAY_IDS, type OverlayId } from '../store/overlays';
 
-export const SCOPES = [
-  // From focus: components mark regions with data-key-scope.
+/** From focus: components mark regions with data-key-scope. */
+const FOCUS_SCOPES = [
   'controlField',
   // The roll page's inline rename: its own ↵ and Esc, inside the text field's.
   'rename',
@@ -25,31 +26,11 @@ export const SCOPES = [
   'nameField',
   'dateField',
   'palette',
-  // From state.
+] as const;
+
+/** From state: every dialog's, a mode's, the sleeve page's, the pages', and everywhere's. */
+const STATE_SCOPES = [
   'dialog',
-  'dialog.export',
-  'dialog.remove',
-  'dialog.delVar',
-  'dialog.keys',
-  'dialog.prefs',
-  'dialog.keymap',
-  'dialog.help',
-  'dialog.guide',
-  'dialog.welcome',
-  'dialog.licences',
-  'dialog.whatsNew',
-  'dialog.removeScan',
-  'dialog.startOver',
-  'dialog.setups',
-  'dialog.confirmSetup',
-  'dialog.recipes',
-  'dialog.presets',
-  'dialog.relinkNotice',
-  'dialog.relinkError',
-  'dialog.paste',
-  'dialog.queue',
-  'dialog.quit',
-  'dialog.update',
   'mode',
   'sleeve',
   'library',
@@ -61,41 +42,58 @@ export const SCOPES = [
   'global',
 ] as const;
 
-export type Scope = (typeof SCOPES)[number];
+/** An overlay's own keys (store/overlays.ts). */
+type DialogScope = `dialog.${OverlayId}`;
+
+export type Scope = (typeof FOCUS_SCOPES)[number] | (typeof STATE_SCOPES)[number] | DialogScope;
+
+/** Each overlay's own scope. */
+export const DIALOG_SCOPES: readonly DialogScope[] = OVERLAY_IDS.map((o) => `dialog.${o}` as const);
+
+const SCOPES: ReadonlySet<string> = new Set<Scope>([...FOCUS_SCOPES, ...STATE_SCOPES, ...DIALOG_SCOPES]);
 
 /** The search stops here: keys this scope doesn't bind go to the focused element (typing). */
 const TERMINAL: ReadonlySet<Scope> = new Set(['textInput']);
 
-const isScope = (s: string): s is Scope => (SCOPES as readonly string[]).includes(s);
+const isScope = (s: string): s is Scope => SCOPES.has(s);
 
 /** The scopes of a page, most specific first. */
-export function screenScopes(screen: Screen): Scope[] {
-  switch (screen) {
-    case 'library':
-      return ['library', 'global'];
-    case 'roll':
-      return ['roll', 'global'];
-    case 'import':
-      return ['import', 'global'];
-    case 'scan':
-      return ['review', 'scan', 'global'];
-    case 'detail':
-      return ['edit', 'scan', 'global'];
-  }
-}
+export const SCREEN_SCOPES = {
+  library: ['library', 'global'],
+  roll: ['roll', 'global'],
+  import: ['import', 'global'],
+  scan: ['review', 'scan', 'global'],
+  detail: ['edit', 'scan', 'global'],
+} as const satisfies Record<Screen, readonly Scope[]>;
+
+/** An open overlay's: its own keys, then every dialog's (Esc closes it), then everywhere's. */
+const overlayScopes = (o: OverlayId): readonly Scope[] => [`dialog.${o}`, 'dialog', 'global'];
+
+/** A mode open in Edit: ↵ applies it, and the correction keys are off. */
+const MODE_SCOPES = ['mode', 'global'] as const;
+
+/** The sleeve page, open over the library. */
+const SLEEVE_SCOPES = ['sleeve', 'global'] as const;
+
+/** Every chain of scopes app state can look a key up in, a focused element's aside. */
+export const STATE_CHAINS: readonly (readonly Scope[])[] = [
+  ...Object.values(SCREEN_SCOPES),
+  MODE_SCOPES,
+  SLEEVE_SCOPES,
+  ...OVERLAY_IDS.map(overlayScopes),
+];
 
 type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode'>;
 
 /**
  * Scopes from app state: an open dialog or sleeve page shadows the page
- * underneath, and so does a mode open in Edit (↵ applies it, the
- * correction keys are off).
+ * underneath, and so does a mode open in Edit.
  */
-export function stateScopes(st: StateFor): Scope[] {
-  if (st.overlay) return [`dialog.${st.overlay}`, 'dialog', 'global'];
-  if (st.sleeveOpen && st.screen === 'library') return ['sleeve', 'global'];
-  if (st.mode && st.screen === 'detail') return ['mode', 'global'];
-  return screenScopes(st.screen);
+export function stateScopes(st: StateFor): readonly Scope[] {
+  if (st.overlay) return overlayScopes(st.overlay);
+  if (st.sleeveOpen && st.screen === 'library') return SLEEVE_SCOPES;
+  if (st.mode && st.screen === 'detail') return MODE_SCOPES;
+  return SCREEN_SCOPES[st.screen];
 }
 
 const isTextEntry = (el: Element) =>

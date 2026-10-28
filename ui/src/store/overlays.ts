@@ -48,6 +48,8 @@ type Overlays = typeof OVERLAYS;
 export type OverlayId = keyof Overlays;
 export type Overlay = OverlayId | null;
 
+export const OVERLAY_IDS = Object.keys(OVERLAYS) as readonly OverlayId[];
+
 /** Help's pages: one is open at a time, over what the first was opened from. */
 export type Page = { [O in OverlayId]: Overlays[O] extends { opens: 'page' } ? O : never }[OverlayId];
 
