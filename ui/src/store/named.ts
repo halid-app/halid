@@ -6,6 +6,7 @@ import type { Reply, Request } from '../backend/contract.gen';
 import { IDS, resetField, selectField } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
+import type { OverlayHost } from './overlays';
 
 export type NamedKind = 'recipes' | 'presets';
 
@@ -63,9 +64,9 @@ export interface NamedActions {
   deleteNamed(): Promise<void>;
 }
 
-export interface NamedHost {
+export interface NamedHost extends OverlayHost<NamedKind, Partial<NamedState>> {
   state(): NamedState;
-  set(p: Partial<NamedState> & { overlay?: NamedKind }): void;
+  set(p: Partial<NamedState>): void;
   send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
 }
@@ -88,7 +89,7 @@ export function namedActions(host: NamedHost): NamedActions {
   return {
     openNamed(kind, select = 0) {
       const at = typeof select === 'number' ? select : namesOf(kind).indexOf(select);
-      host.set({ overlay: kind, named: { kind, selected: clamp(kind, at), armed: null } });
+      host.open(kind, { named: { kind, selected: clamp(kind, at), armed: null } });
     },
     selectNamed(at) {
       const l = lib();

@@ -1,8 +1,8 @@
 // Preferences' Keys (FR-KEY-06), a slice of the app store: the action chosen
-// in the list, the search, a key being captured, why the last one couldn't
-// be taken, and the overlay to go back to. The rules are keys/remap.ts's;
-// the overrides are the core's to keep (keymap.json), sent whole on every
-// change.
+// in the list, the search, a key being captured, and why the last one
+// couldn't be taken. It opens over Preferences, to go back to
+// (store/overlays.ts). The rules are keys/remap.ts's; the overrides are the
+// core's to keep (keymap.json), sent whole on every change.
 import { backend } from '../backend';
 import type { KeyOverride, Reply, Request } from '../backend/contract.gen';
 import { baseName } from '../lib/paths';
@@ -21,8 +21,8 @@ import {
   type KeyRow,
 } from '../keys/remap';
 import { preferences, useData } from './data';
-import type { Overlay } from './app';
 import type { Messages } from './messages';
+import type { OverlayHost } from './overlays';
 
 export interface RemapState {
   /** While the Keys dialog is open. */
@@ -34,8 +34,6 @@ export interface RemapState {
     capturing: boolean;
     /** Why the last key pressed couldn't be taken. */
     note: string | null;
-    /** The overlay it was opened from (Preferences), to go back to. */
-    back: Overlay;
   } | null;
 }
 
@@ -44,7 +42,6 @@ export const initialRemap = (): RemapState => ({ remap: null });
 export interface RemapActions {
   /** Open the Keys dialog, over Preferences when it was opened there. */
   openRemap(): void;
-  closeRemap(): void;
   moveRemap(by: number): void;
   chooseRemap(hi: number): void;
   setRemapQuery(q: string): void;
@@ -60,9 +57,9 @@ export interface RemapActions {
 }
 
 /** What the Keys dialog needs from the app store it lives in. */
-export interface RemapHost {
-  state(): RemapState & { overlay: Overlay };
-  set(p: Partial<RemapState> & { overlay?: Overlay }): void;
+export interface RemapHost extends OverlayHost<'keymap', Partial<RemapState>> {
+  state(): RemapState;
+  set(p: Partial<RemapState>): void;
   send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
 }
@@ -72,16 +69,24 @@ const overrides = () => useData.getState().keymap;
 /** The rows the dialog lists now. */
 const remapRows = (q: string): KeyRow[] => keyGroups(preferences().keys, overrides(), q).flatMap((g) => g.rows);
 
+// Waiting for a key ends when the dialog closes or another row is chosen.
+let waiting: (() => void) | null = null;
+const stopWaiting = () => {
+  waiting?.();
+  waiting = null;
+};
+
+/** The key waited for goes with the dialog, however it closes. */
+export function watchRemap(app: { subscribe(listener: (s: RemapState) => void): unknown }) {
+  app.subscribe((s) => {
+    if (!s.remap) stopWaiting();
+  });
+}
+
 export function remapActions(host: RemapHost): RemapActions {
   const update = (p: Partial<NonNullable<RemapState['remap']>>) => {
     const remap = host.state().remap;
     if (remap) host.set({ remap: { ...remap, ...p } });
-  };
-  // Waiting for a key ends when the dialog closes or another row is chosen.
-  let waiting: (() => void) | null = null;
-  const stopWaiting = () => {
-    waiting?.();
-    waiting = null;
   };
   /** Choosing changes nothing but the row, and stops waiting for a key. */
   const choose = (p: { hi?: number; q?: string }) => {
@@ -95,12 +100,7 @@ export function remapActions(host: RemapHost): RemapActions {
   const send = (next: KeyOverride[]) => host.send({ type: 'setKeyMap', overrides: next });
   return {
     openRemap() {
-      const back = host.state().overlay === 'prefs' ? 'prefs' : null;
-      host.set({ remap: { hi: 0, q: '', capturing: false, note: null, back }, overlay: 'keymap' });
-    },
-    closeRemap() {
-      stopWaiting();
-      host.set({ overlay: host.state().remap?.back ?? null, remap: null });
+      host.open('keymap', { remap: { hi: 0, q: '', capturing: false, note: null } });
     },
     moveRemap(by) {
       const remap = host.state().remap;

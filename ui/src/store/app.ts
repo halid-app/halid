@@ -6,9 +6,10 @@
 //
 // One store, in slices: this file assembles them and keeps what they share
 // (the screen and navigation, the cursor and the frame actions, Review and
-// Edit's view and Edit's sidebar). The slices are export, import, the
-// pickers, the library, the roll page and the palette, beside Edit's modes,
-// zoom, the setups, the named libraries (recipes, export presets) and relink.
+// Edit's view and Edit's sidebar). The slices are the overlays, export,
+// import, the pickers, the library, the roll page and the palette, beside
+// Edit's modes, zoom, the setups, the named libraries (recipes, export
+// presets) and relink.
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
@@ -47,8 +48,18 @@ import { initialPalette, paletteActions, type PaletteActions, type PaletteState 
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
 import { initialPickers, pickerActions, type PickerActions, type PickerState } from './pickers';
 import { relinkActions, type RelinkActions, type RelinkState } from './relink';
-import { initialRemap, remapActions, type RemapActions, type RemapState } from './remap';
+import { initialRemap, remapActions, watchRemap, type RemapActions, type RemapState } from './remap';
 import { initialNamed, namedActions, type NamedActions, type NamedState } from './named';
+import {
+  allClosed,
+  closed,
+  initialOverlays,
+  opened,
+  type OverlayActions,
+  type OverlayHost,
+  type OverlayId,
+  type OverlayState,
+} from './overlays';
 import { presetActions, type PresetActions } from './presets';
 import { recipeActions, type RecipeActions } from './recipes';
 import { initialRoll, isSingleDay, rollActions, type RollActions, type RollState } from './roll';
@@ -66,33 +77,9 @@ import { initialSuggest, suggestActions, type SuggestActions, type SuggestState 
 import { initialUpdates, updatesActions, type UpdatesActions, type UpdatesState } from './updates';
 import { zoomActions, type ZoomActions } from './zoom';
 
-export type Overlay =
-  | 'keys'
-  | 'export'
-  | 'remove'
-  | 'removeScan'
-  | 'startOver'
-  | 'delVar'
-  | 'prefs'
-  | 'keymap'
-  | 'help'
-  | 'guide'
-  | 'welcome'
-  | 'licences'
-  | 'whatsNew'
-  | 'setups'
-  | 'confirmSetup'
-  | 'recipes'
-  | 'presets'
-  | 'update'
-  | 'relinkNotice'
-  | 'relinkError'
-  | 'paste'
-  | 'queue'
-  | 'quit'
-  | null;
 export interface AppState
   extends
+    OverlayState,
     SetupState,
     NamedState,
     RelinkState,
@@ -141,12 +128,12 @@ export interface AppState
   /** The import wizard (store/import.ts). */
   imp: ImportState;
 
-  overlay: Overlay;
   toastMsg: string | null;
 }
 
 export interface Actions
   extends
+    OverlayActions,
     ModeActions,
     ZoomActions,
     SetupActions,
@@ -233,9 +220,6 @@ export interface Actions
   setPreference(control: Control, op: Op): Promise<void>;
   /** Run the GPU self-test and report it (FR-VIEW-05); `announce` says how it went. */
   selfTest(announce?: boolean): Promise<void>;
-
-  // overlays
-  setOverlay(o: Overlay): void;
 }
 
 export type Store = AppState & Actions;
@@ -322,7 +306,7 @@ const initialState = (): AppState => ({
   ...initialRoll(),
   ...initialPickers(),
   imp: initialImport(),
-  overlay: null,
+  ...initialOverlays(),
   ...initialExport(),
   ...initialPalette(),
   ...initialSheet(),
@@ -354,6 +338,12 @@ export const useApp = create<Store>()((set, get) => {
       if (text) get().toast(text);
       return null;
     }
+  };
+
+  /** Overlays opened and closed with the state they show, in one change (store/overlays.ts). */
+  const overlays: OverlayHost<OverlayId, Partial<AppState>> = {
+    open: (o, p, at) => set({ ...opened(get(), o, at), ...p }),
+    close: (p) => set({ ...allClosed(get()), ...p }),
   };
 
   /** A Lab-mode action on the active frame. */
@@ -425,13 +415,12 @@ export const useApp = create<Store>()((set, get) => {
       const open = data().open;
       if (!reply || !open) return;
       const n = open.frameIds.length;
-      set({
+      overlays.close({
         screen: 'scan',
         rollId: id,
         view: { scan: ref.scan, variant: ref.variant },
         active: clamp(frame ?? open.variant.strip.activeFrame - 1, n),
         selection: null,
-        overlay: null,
         sleeveOpen: null,
         before: false,
       });
@@ -442,12 +431,11 @@ export const useApp = create<Store>()((set, get) => {
       if (!r) return;
       const scans = scansOf(r, data().setups, data().flats);
       const { scan, variant } = variantOf(scans, r.pick);
-      set({
+      overlays.close({
         screen: 'roll',
         rollId: id,
         rowSel: scan && variant ? { scan: scan.id, variant: variant.id } : null,
         shotMode: null,
-        overlay: null,
         sleeveOpen: null,
       });
     },
@@ -458,7 +446,7 @@ export const useApp = create<Store>()((set, get) => {
         if (s.rollId) s.openRoll(s.rollId);
       } else if (s.screen === 'import') {
         set({ screen: s.from === 'roll' ? 'roll' : 'library' });
-      } else set({ screen: 'library', overlay: null });
+      } else overlays.close({ screen: 'library' });
     },
     goPrev() {
       const prev = navHistory.pop();
@@ -477,21 +465,21 @@ export const useApp = create<Store>()((set, get) => {
         return true;
       }
       popping = true;
-      set({ screen: prev.screen, rollId: prev.rollId, view: prev.view, overlay: null, sleeveOpen: null });
+      overlays.close({ screen: prev.screen, rollId: prev.rollId, view: prev.view, sleeveOpen: null });
       return true;
     },
     goLibrary() {
-      set({ screen: 'library', overlay: null, sleeveOpen: null });
+      overlays.close({ screen: 'library', sleeveOpen: null });
     },
     goImport(mode, target) {
-      const sel = libList()[get().libSel]?.id;
-      set((s) => ({
+      const s = get();
+      const sel = libList()[s.libSel]?.id;
+      overlays.close({
         screen: 'import',
         from: s.screen,
-        overlay: null,
         sleeveOpen: null,
         imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
-      }));
+      });
     },
     setScreen(screen) {
       set({ screen });
@@ -554,7 +542,7 @@ export const useApp = create<Store>()((set, get) => {
       const frame = activeFrame(get());
       const copied = data().clipboard;
       if (!copied) {
-        set({ overlay: null });
+        overlays.close();
         get().toast(errorText({ type: 'nothingCopied' }) ?? '');
         return;
       }
@@ -566,12 +554,12 @@ export const useApp = create<Store>()((set, get) => {
       // Onto every selected frame (FR-ROLL-03).
       const frames = selectedFrames(get());
       if (!frame || !(await send({ type: 'paste', frames, groups: chosen }))) return;
-      set({ overlay: null, pasteChoice: null });
+      overlays.close();
       const [lo, hi] = selectedRange(get());
       get().toast(pastedText(lo + 1, chosen, hi + 1));
     },
     openPaste() {
-      set({ overlay: 'paste', pasteChoice: data().clipboard?.groups ?? [...PASTE_ALL] });
+      overlays.open('paste', { pasteChoice: data().clipboard?.groups ?? [...PASTE_ALL] });
     },
     togglePasteGroup(group) {
       const choice = get().pasteChoice ?? [];
@@ -689,6 +677,7 @@ export const useApp = create<Store>()((set, get) => {
     ...setupActions({
       state: () => get(),
       set: (p) => set(p),
+      ...overlays,
       send,
       toast: (msg) => get().toast(msg),
       impSet: (p) => get().impSet(p),
@@ -706,7 +695,7 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- the named libraries: recipes and export presets -----------------------
 
-    ...namedActions({ state: () => get(), set: (p) => set(p), send, toast: (msg) => get().toast(msg) }),
+    ...namedActions({ state: () => get(), set: (p) => set(p), ...overlays, send, toast: (msg) => get().toast(msg) }),
     ...recipeActions({
       state: () => get(),
       send,
@@ -726,7 +715,7 @@ export const useApp = create<Store>()((set, get) => {
 
     ...relinkActions({
       state: () => get(),
-      set: (p) => set(p),
+      ...overlays,
       toast: (msg) => get().toast(msg),
       importInto(roll, path) {
         get().goImport('existing', roll);
@@ -758,6 +747,7 @@ export const useApp = create<Store>()((set, get) => {
     ...rollActions({
       state: () => get(),
       set: (p) => set(p),
+      ...overlays,
       send,
       toast: (msg) => get().toast(msg),
       roll: () => curRoll(get()),
@@ -795,6 +785,7 @@ export const useApp = create<Store>()((set, get) => {
     ...exportActions({
       state: () => get(),
       set: (p) => set(p),
+      ...overlays,
       send,
       toast: (msg) => get().toast(msg),
       subject() {
@@ -812,19 +803,20 @@ export const useApp = create<Store>()((set, get) => {
       selected: () => selectedFrames(get()),
     }),
 
-    ...paletteActions({ state: () => get(), set: (p) => set(p) }),
-    ...sheetActions({ state: () => get(), set: (p) => set(p) }),
-    ...remapActions({ state: () => get(), set: (p) => set(p), send, toast: (msg) => get().toast(msg) }),
+    ...paletteActions({ state: () => get(), set: (p) => set(p), ...overlays }),
+    ...sheetActions({ state: () => get(), set: (p) => set(p), ...overlays }),
+    ...remapActions({ state: () => get(), set: (p) => set(p), ...overlays, send, toast: (msg) => get().toast(msg) }),
     ...helpActions({
       state: () => get(),
       set: (p) => set(p),
+      ...overlays,
       send: (c) => send(c),
       data: () => ({ rolls: Object.keys(data().rolls).length, preferences: data().preferences }),
     }),
 
     ...suggestActions({ state: () => get(), set: (p) => set(p) }),
     ...updatesActions({
-      set: (p) => set(p),
+      ...overlays,
       toast: (msg) => get().toast(msg),
       wanted: () => !!data().preferences?.checkUpdates,
       exporting: () => data().exports.some(isActive),
@@ -871,16 +863,16 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- overlays ------------------------------------------------------------
 
-    setOverlay(overlay) {
-      // Closing the library or its confirmation forgets what they were doing.
-      set({
-        overlay,
-        ...(overlay === 'setups' || overlay === 'confirmSetup' ? {} : { setupLib: null, pendingSetup: null }),
-        ...(overlay === 'recipes' || overlay === 'presets' ? {} : { named: null }),
-      });
+    openOverlay(o) {
+      overlays.open(o);
+    },
+    closeOverlay() {
+      set(closed(get()));
     },
   };
 });
+
+watchRemap(useApp);
 
 // Record every page change so Esc can return to the page the user came from.
 useApp.subscribe((s, prev) => {

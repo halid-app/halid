@@ -1,6 +1,7 @@
 // The few imperative DOM effects the app needs (focus moves after a pick,
 // dropping focus when a popover closes). Kept in one place so the store and
 // key handler stay testable: in tests these are no-ops on a bare document.
+import { PRIMARY } from './overlays';
 
 export const focusById = (id: string, delay = 0) =>
   setTimeout(() => {
@@ -47,28 +48,8 @@ export const IDS = {
   /** The roll page's inline rename. */
   renameInput: 'rename-input',
   dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
-  dialogPrimary: {
-    delVar: 'dlg-delvar',
-    remove: 'dlg-remove',
-    export: 'dlg-export',
-    keys: 'dlg-keys',
-    prefs: 'dlg-prefs',
-    keymap: 'dlg-keymap',
-    help: 'dlg-help',
-    guide: 'dlg-guide',
-    welcome: 'dlg-welcome',
-    licences: 'dlg-licences',
-    whatsNew: 'dlg-whats-new',
-    confirmSetup: 'dlg-setup-ok',
-    removeScan: 'dlg-rmscan',
-    startOver: 'dlg-start-over',
-    relinkNotice: 'dlg-relink-ok',
-    relinkError: 'dlg-relink-another',
-    paste: 'dlg-paste',
-    queue: 'dlg-queue',
-    quit: 'dlg-quit',
-    update: 'dlg-update',
-  },
+  /** Each overlay's main element, focused as it opens (store/overlays.ts). */
+  dialogPrimary: PRIMARY,
   /** The export dialog's blocked button, and its Settings toggle. */
   exportFix: 'dlg-xfix',
   exportSettings: 'dlg-xs-toggle',

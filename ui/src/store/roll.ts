@@ -21,6 +21,7 @@ import { keyLabel } from '../keys/describe';
 import { useData } from './data';
 import { IDS } from './dom';
 import type { Messages } from './messages';
+import type { OverlayHost } from './overlays';
 
 export interface RollState {
   /** The roll page's selected scan and variant. */
@@ -84,11 +85,12 @@ export interface RollActions {
 }
 
 /** What the roll page needs from the app store it lives in. */
-export interface RollHost {
+export interface RollHost extends OverlayHost<
+  'delVar' | 'removeScan' | 'remove' | 'startOver',
+  Partial<RollState> & { screen?: 'library' }
+> {
   state(): RollState & { rollId: RollId | null };
-  set(
-    p: Partial<RollState> & { overlay?: 'delVar' | 'removeScan' | 'remove' | 'startOver' | null; screen?: 'library' },
-  ): void;
+  set(p: Partial<RollState>): void;
   send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
   /** The roll on show. */
@@ -166,7 +168,7 @@ export function rollActions(host: RollHost): RollActions {
         host.toast(`${scan.name} has one variant — a scan needs at least one`);
         return;
       }
-      host.set({ overlay: 'delVar' });
+      host.open('delVar');
     },
     async delVar() {
       const sel = host.state().rowSel;
@@ -176,7 +178,7 @@ export function rollActions(host: RollHost): RollActions {
       if (!(await host.send({ type: 'deleteVariant', scan: scan.id, variant: variant.id }))) return;
       const left = rollScans().find((x) => x.id === scan.id)?.variants ?? [];
       const next = left[Math.max(0, at - 1)];
-      host.set({ overlay: null, rowSel: next ? { scan: scan.id, variant: next.id } : null });
+      host.close({ rowSel: next ? { scan: scan.id, variant: next.id } : null });
       host.toast(`Deleted “${variant.name}” · ${keyLabel('library.undo')} to undo`);
     },
     openSelVariant() {
@@ -240,7 +242,7 @@ export function rollActions(host: RollHost): RollActions {
       const r = host.roll();
       if (!r || !host.state().rowSel) return;
       // A roll's only scan: removing it removes the roll, which asks as such.
-      host.set({ overlay: r.scans.length > 1 ? 'removeScan' : 'remove' });
+      host.open(r.scans.length > 1 ? 'removeScan' : 'remove');
     },
     async removeScan() {
       const scans = rollScans();
@@ -250,18 +252,18 @@ export function rollActions(host: RollHost): RollActions {
       if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'scan', scan: scan.id } }))) return;
       const left = rollScans();
       const next = left[Math.min(at, left.length - 1)];
-      host.set({ overlay: null, rowSel: next?.variants[0] ? { scan: next.id, variant: next.variants[0].id } : null });
+      host.close({ rowSel: next?.variants[0] ? { scan: next.id, variant: next.variants[0].id } : null });
       host.toast(`Removed ${scan.name} from the library — its files are untouched`);
     },
     askStartOver(scan) {
       if (data().unreadable[scan]?.type !== 'damaged') return;
-      host.set({ overlay: 'startOver', startingOver: scan });
+      host.open('startOver', { startingOver: scan });
     },
     async startOver() {
       const scan = host.state().startingOver;
       const name = rollScans().find((x) => x.id === scan)?.name;
       if (!scan || !(await host.send({ type: 'startOver', scan }))) return;
-      host.set({ overlay: null, startingOver: null });
+      host.close();
       host.toast(
         `Started ${name ?? 'the scan'} over — its old settings are kept beside the RAW files, in .halid.damaged`,
       );
@@ -274,7 +276,7 @@ export function rollActions(host: RollHost): RollActions {
       const r = host.roll();
       if (!r) return;
       if (!(await host.send({ type: 'removeFromLibrary', target: { type: 'roll', roll: r.id } }))) return;
-      host.set({ overlay: null, screen: 'library' });
+      host.close({ screen: 'library' });
       host.toast('Removed from library — files untouched');
     },
     setFormFocus(formFocus) {

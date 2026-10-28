@@ -8,6 +8,7 @@ import { fileName, flatWarningText } from '../domain/setups';
 import { focusById, IDS } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
+import type { OverlayHost } from './overlays';
 
 /** What the library was opened to pick a setup for. */
 export type SetupPick = 'import' | { scan: ScanId; name: string } | null;
@@ -59,9 +60,9 @@ export interface SetupActions {
   locateFlat(scan: ScanId, name: string): Promise<void>;
 }
 
-export interface SetupHost {
+export interface SetupHost extends OverlayHost<'setups' | 'confirmSetup', Partial<SetupState>> {
   state(): SetupState & { imp: { setup: string } };
-  set(p: Partial<SetupState> & { overlay?: 'setups' | 'confirmSetup' | null }): void;
+  set(p: Partial<SetupState>): void;
   send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
   impSet(p: { setup: string }): void;
@@ -86,12 +87,12 @@ export function setupActions(host: SetupHost): SetupActions {
     if (!l?.pickFor || !setup) return;
     if (l.pickFor === 'import') {
       host.impSet({ setup: setup.name });
-      host.set({ overlay: null, setupLib: null });
+      host.close();
       return host.toast(`Setup for this import: ${setup.name}`);
     }
     const { scan, name } = l.pickFor;
     if (setupOfScan(scan) === id) return host.toast(`${name} already uses this setup`);
-    host.set({ overlay: 'confirmSetup', pendingSetup: { scan, name, setup: id } });
+    host.open('confirmSetup', { pendingSetup: { scan, name, setup: id } });
   };
 
   return {
@@ -104,7 +105,7 @@ export function setupActions(host: SetupHost): SetupActions {
             ? setupOfScan(pickFor.scan)
             : undefined;
       const selected = list.some((s) => s.id === wanted) ? wanted! : (list[0]?.id ?? null);
-      host.set({ overlay: 'setups', setupLib: { selected, pickFor, candidate: null, armed: null } });
+      host.open('setups', { setupLib: { selected, pickFor, candidate: null, armed: null } });
     },
     selectSetup(id) {
       patchLib({ selected: id, armed: null });
@@ -175,7 +176,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const p = host.state().pendingSetup;
       const setup = byId(p?.setup ?? null);
       if (!p || !setup) return;
-      host.set({ overlay: null, pendingSetup: null, setupLib: null });
+      host.close();
       if (!(await host.send({ type: 'setScanSetup', scan: p.scan, setup: setup.id }))) return;
       const held = host.scan(p.scan);
       const n = held?.variants ?? 1;

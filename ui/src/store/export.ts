@@ -18,6 +18,7 @@ import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
 import { useData } from './data';
 import { OFFLINE, type Messages } from './messages';
+import type { Overlay, OverlayHost } from './overlays';
 
 export interface ExportState {
   /** What the export dialog shows: the core's plan (FR-LAB-12). */
@@ -90,12 +91,10 @@ export interface ExportActions {
   confirmQuit(): Promise<void>;
 }
 
-type ExportOverlay = 'export' | 'queue' | 'quit' | null;
-
 /** What export needs from the app store it lives in. */
-export interface ExportHost {
-  state(): ExportState & { overlay: string | null };
-  set(p: Partial<ExportState> & { overlay?: ExportOverlay }): void;
+export interface ExportHost extends OverlayHost<'export' | 'queue' | 'quit', Partial<ExportState>> {
+  state(): ExportState & { overlay: Overlay };
+  set(p: Partial<ExportState>): void;
   send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
   /**
@@ -147,9 +146,8 @@ export function exportActions(host: ExportHost): ExportActions {
       host.toast(OFFLINE.export);
       return;
     }
-    host.set({
+    host.open('export', {
       exportPlan: reply.plan,
-      overlay: 'export',
       exportSettingsOpen: settings || host.state().exportSettingsOpen,
     });
   };
@@ -209,9 +207,8 @@ export function exportActions(host: ExportHost): ExportActions {
     exportBlockAction,
     toggleQueue() {
       // Open, it says what the finished export's toast said.
-      host.set(
-        host.state().overlay === 'queue' ? { overlay: null } : { overlay: 'queue', queueSel: 0, exportToast: null },
-      );
+      if (host.state().overlay === 'queue') host.close();
+      else host.open('queue', { queueSel: 0, exportToast: null });
     },
     queueMove(delta) {
       const n = data().exports.length;
@@ -235,7 +232,7 @@ export function exportActions(host: ExportHost): ExportActions {
       toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
     },
     askQuit() {
-      if (exporting(data().exports)) host.set({ overlay: 'quit' });
+      if (exporting(data().exports)) host.open('quit');
       else void backend().platform.quit();
     },
     async confirmQuit() {
@@ -250,7 +247,7 @@ export function exportActions(host: ExportHost): ExportActions {
       const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
       // A scan without frames offers nothing.
       if (!offer) return;
-      host.set({ overlay: null });
+      host.close();
       const busy = exporting(data().exports);
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await host.send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });

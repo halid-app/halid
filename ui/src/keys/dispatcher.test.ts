@@ -801,7 +801,7 @@ describe('dispatcher', () => {
 
   it('an inner scope shadows an outer one: Esc closes the dialog before going back', async () => {
     s().openRoll('pt');
-    s().setOverlay('keys');
+    s().openOverlay('keys');
     await press('Escape');
     expect([s().overlay, s().screen]).toEqual([null, 'roll']);
   });

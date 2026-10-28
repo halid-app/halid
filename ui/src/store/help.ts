@@ -7,21 +7,12 @@ import { backend } from '../backend';
 import type { Preferences, Reply, Request } from '../backend/contract.gen';
 import { compareVersions } from '../domain/changelog';
 import { HELP_ENTRIES, reportUrl } from '../domain/help';
-import type { Overlay } from './app';
 import { gatherDiagnostics } from './failure';
-
-/** Help's pages: one is open at a time, over what it was opened from. */
-export const HELP_PAGES = ['guide', 'welcome', 'licences', 'whatsNew'] as const;
-export type HelpPage = (typeof HELP_PAGES)[number];
-
-/** Whether `overlay` is one of Help's pages. */
-export const isHelpPage = (overlay: Overlay): overlay is HelpPage => HELP_PAGES.some((p) => p === overlay);
+import type { Overlay, OverlayHost, Page } from './overlays';
 
 export interface HelpState {
   /** The Help list's chosen entry. */
   helpHi: number;
-  /** The overlay a page goes back to: Help, a dialog, or none. */
-  helpBack: Overlay;
   /** The licences, once read; null in a build without them. */
   notices: string | null | undefined;
   /** The welcome is the first start's: it asks about new versions, nothing picked (NFR-DIST-02). */
@@ -34,7 +25,6 @@ export interface HelpState {
 
 export const initialHelp = (): HelpState => ({
   helpHi: 0,
-  helpBack: null,
   notices: undefined,
   welcomeFirst: false,
   changelog: undefined,
@@ -46,9 +36,7 @@ export interface HelpActions {
   moveHelp(by: number): void;
   chooseHelp(hi: number): void;
   /** Open a page over what's open now. */
-  openHelpPage(page: HelpPage): void;
-  /** Close it, back to what it was opened over. */
-  closeHelpPage(): void;
+  openHelpPage(page: Page): void;
   /** The new-issue page in the browser, with the diagnostics in it. */
   reportProblem(): Promise<void>;
   /**
@@ -66,9 +54,9 @@ export interface HelpActions {
 }
 
 /** What Help needs from the app store it lives in. */
-export interface HelpHost {
+export interface HelpHost extends OverlayHost<'help' | Page, Partial<HelpState>> {
   state(): HelpState & { overlay: Overlay };
-  set(p: Partial<HelpState> & { overlay?: Overlay }): void;
+  set(p: Partial<HelpState>): void;
   send(command: Request): Promise<Reply | null>;
   /** The library's rolls and the preferences, as the backend sent them. */
   data(): { rolls: number; preferences: Preferences | null };
@@ -83,7 +71,7 @@ export function helpActions(host: HelpHost): HelpActions {
   };
   return {
     openHelp() {
-      host.set({ overlay: 'help' });
+      host.open('help');
     },
     moveHelp(by) {
       const hi = host.state().helpHi + by;
@@ -93,12 +81,7 @@ export function helpActions(host: HelpHost): HelpActions {
       host.set({ helpHi: hi });
     },
     openHelpPage(page) {
-      const now = host.state().overlay;
-      // A page opened from another page goes back where that one would.
-      const back = isHelpPage(now) ? host.state().helpBack : now;
-      host.set({
-        overlay: page,
-        helpBack: back,
+      host.open(page, {
         ...(page === 'welcome' && { welcomeFirst: false }),
         ...(page === 'whatsNew' && { whatsNewSince: null }),
       });
@@ -108,16 +91,13 @@ export function helpActions(host: HelpHost): HelpActions {
           .platform.thirdPartyNotices()
           .then((notices) => host.set({ notices }));
     },
-    closeHelpPage() {
-      host.set({ overlay: host.state().helpBack, helpBack: null });
-    },
     async reportProblem() {
       await backend().platform.openUrl(reportUrl(await gatherDiagnostics()));
     },
     welcomeIfFirst(version) {
       const { rolls, preferences } = host.data();
       if (!preferences || preferences.welcomeSeen || rolls > 0) return false;
-      host.set({ overlay: 'welcome', helpBack: null, welcomeFirst: true });
+      host.open('welcome', { welcomeFirst: true }, 'root');
       // Shown once: Help opens it again.
       void host.send({
         type: 'setPreferences',
@@ -131,7 +111,7 @@ export function helpActions(host: HelpHost): HelpActions {
       void host.send({ type: 'setPreferences', preferences: { ...preferences, lastVersion: version } });
       const last = preferences.lastVersion;
       if (!last || compareVersions(version, last) !== 1 || host.state().overlay) return;
-      host.set({ overlay: 'whatsNew', helpBack: null, whatsNewSince: last });
+      host.open('whatsNew', { whatsNewSince: last }, 'root');
       readChangelog();
     },
   };

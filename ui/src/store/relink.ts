@@ -6,6 +6,7 @@ import type { RollId, ScanBrief, ScanId } from '../backend/contract.gen';
 import { backOnlineText, stateWrittenText } from '../domain/relink';
 import { useData } from './data';
 import { errorText } from './messages';
+import type { OverlayHost } from './overlays';
 
 export interface Relink {
   roll: RollId;
@@ -31,9 +32,8 @@ export interface RelinkActions {
   importInstead(): void;
 }
 
-export interface RelinkHost {
+export interface RelinkHost extends OverlayHost<'relinkNotice' | 'relinkError', Partial<RelinkState>> {
   state(): RelinkState;
-  set(p: Partial<RelinkState> & { overlay?: 'relinkNotice' | 'relinkError' | null }): void;
   toast(msg: string): void;
   /** Import `path` as a new scan of `roll`. */
   importInto(roll: RollId, path: string): void;
@@ -56,20 +56,20 @@ export function relinkActions(host: RelinkHost): RelinkActions {
       const reply = await backend().call({ type: 'relinkScan', scan, path });
       if (reply.type !== 'relinked') return;
       if (reply.others.length) {
-        host.set({ relink: { roll, scan, path, refused: null, others: reply.others }, overlay: 'relinkNotice' });
+        host.open('relinkNotice', { relink: { roll, scan, path, refused: null, others: reply.others } });
         return;
       }
-      host.set({ relink: null, overlay: null });
+      host.close();
       const files = data().rolls[roll]?.scans.find((s) => s.id === scan)?.summary?.frames.length ?? 0;
       host.toast(reply.wroteState ? stateWrittenText(name, files) : backOnlineText(name, path));
     } catch (e) {
       if (!(e instanceof CommandFailure)) throw e;
       if (e.error.type === 'notThisScan') {
         const { expected, found } = e.error;
-        host.set({ relink: { roll, scan, path, refused: { expected, found }, others: [] }, overlay: 'relinkError' });
+        host.open('relinkError', { relink: { roll, scan, path, refused: { expected, found }, others: [] } });
         return;
       }
-      host.set({ relink: null, overlay: null });
+      host.close();
       const text = errorText(e.error);
       if (text) host.toast(text);
     }
@@ -84,12 +84,12 @@ export function relinkActions(host: RelinkHost): RelinkActions {
     },
     async locateAgain() {
       const relink = host.state().relink;
-      host.set({ overlay: null });
+      host.close();
       if (relink) await pick(relink.roll, relink.scan);
     },
     importInstead() {
       const relink = host.state().relink;
-      host.set({ relink: null, overlay: null });
+      host.close();
       if (relink) host.importInto(relink.roll, relink.path);
     },
   };

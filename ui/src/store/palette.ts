@@ -1,6 +1,8 @@
 // The command palette (`:`, `Ctrl K`), a slice of the app store: open or
 // not, the query typed and the command chosen. What it lists is
 // commands/palette.ts's.
+import type { OverlayHost } from './overlays';
+
 export interface PaletteState {
   palette: { open: boolean; q: string; hi: number };
 }
@@ -15,9 +17,9 @@ export interface PaletteActions {
 }
 
 /** What the palette needs from the app store it lives in. */
-export interface PaletteHost {
+export interface PaletteHost extends Pick<OverlayHost<never, Partial<PaletteState>>, 'close'> {
   state(): PaletteState;
-  set(p: Partial<PaletteState> & { overlay?: null }): void;
+  set(p: Partial<PaletteState>): void;
 }
 
 export function paletteActions(host: PaletteHost): PaletteActions {
@@ -25,7 +27,7 @@ export function paletteActions(host: PaletteHost): PaletteActions {
   return {
     openPalette() {
       // It takes the place of any overlay.
-      host.set({ palette: { open: true, q: '', hi: 0 }, overlay: null });
+      host.close({ palette: { open: true, q: '', hi: 0 } });
     },
     closePalette() {
       host.set({ palette: { ...palette(), open: false } });
