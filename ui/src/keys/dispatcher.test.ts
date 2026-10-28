@@ -87,6 +87,13 @@ describe('Review', () => {
     expect(s().toastMsg).toBe('Review — press Z to edit frame 16');
   });
 
+  it('the reminder names the key that goes to Edit, rebound too (FR-KEY-06)', async () => {
+    useData.setState({ keymap: [{ preset: 'letters', scope: 'scan', command: 'view.toggleEdit', keys: ['Y'] }] });
+    await openCineStill();
+    await press('KeyW');
+    expect(s().toastMsg).toBe('Review — press Y to edit frame 16');
+  });
+
   it('j, k and l still move in Review: they are colour keys only in Edit', async () => {
     await openCineStill();
     const before = frame(16).edit.lab;

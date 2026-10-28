@@ -3,6 +3,7 @@
 // multiplies them by, are its preferences.
 import type { LabControl, PasteGroup } from '../backend/contract.gen';
 import { STEP_KEYS, STEP_NAMES } from '../domain/steps';
+import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
 import { defineCommands, type CommandSpec } from './define';
 
@@ -35,8 +36,9 @@ export const frameCommands = defineCommands({
 
   'review.pointToEdit': {
     title: 'Corrections are made in Edit',
-    // Review never edits: the correction keys point to Edit instead.
-    run: () => s().toast(`Review — press Z to edit frame ${s().active + 1}`),
+    // Review never edits: the correction keys point to Edit instead, naming its key.
+    run: (): void =>
+      s().toast(`Review — press ${keyLabel('view.toggleEdit', ['scan'])} to edit frame ${s().active + 1}`),
   },
   'frame.accept': { title: 'Accept frame', run: () => s().accept() },
   'frame.toggleAccept': { title: 'Toggle accepted', run: () => s().toggleAccept() },
