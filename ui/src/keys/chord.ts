@@ -123,6 +123,15 @@ export function chordFromEvent(e: KeyboardEvent): Chord | null {
 export const sameChord = (a: Chord, b: Chord) =>
   a.code === b.code && a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt;
 
+/** The flag a modifier sets on a chord. */
+const FLAG = { Ctrl: 'ctrl', Shift: 'shift', Alt: 'alt' } as const satisfies Record<Modifier, keyof Chord>;
+
+/** `c` with `m` held too. */
+export const withModifier = (c: Chord, m: Modifier): Chord => ({ ...c, [FLAG[m]]: true });
+
+/** Whether `c` is pressed with `m` held. */
+export const holds = (c: Chord, m: Modifier) => c[FLAG[m]];
+
 // ---- display ----------------------------------------------------------------
 
 /** A code's key cap: its first key's ("Esc", "Num +", "−" for Minus). */

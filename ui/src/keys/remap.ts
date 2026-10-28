@@ -8,6 +8,7 @@ import {
   chordNotation,
   formatKeys,
   keyCaps,
+  holds,
   modifierCap,
   parseKeys,
   sameChord,
@@ -15,7 +16,7 @@ import {
   type KeySequence,
 } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
-import { keymapFor, type Binding } from './keymap';
+import { COARSE, keymapFor, type Binding } from './keymap';
 import { MENU_COMMANDS, MENU_KEYS } from './menuKeys';
 import { SCOPES, screenScopes, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
@@ -87,7 +88,7 @@ export type Refusal =
   | { type: 'taken'; by: Action }
   | { type: 'menu'; item: string }
   | { type: 'clipboard' }
-  /** A correction's key held with Shift is its coarse step (§5.2). */
+  /** A correction's key held with COARSE is its coarse step (§5.2). */
   | { type: 'coarse' }
   /** The notation has no name for the key. */
   | { type: 'unnamed' };
@@ -103,7 +104,7 @@ export function refusal(keymap: readonly Binding[], action: Action, keys: KeySeq
   for (const [item, menuKeys] of Object.entries(MENU_KEYS))
     if (MENU_COMMANDS[item] !== action.command && keys.length === 1 && sameChord(parseKeys(menuKeys)[0], first))
       return { type: 'menu', item };
-  if (isCorrection(action) && (keys.length > 1 || first.shift)) return { type: 'coarse' };
+  if (isCorrection(action) && (keys.length > 1 || holds(first, COARSE))) return { type: 'coarse' };
   const [by] = clashes(keymap, action, keys);
   return by ? { type: 'taken', by: actionOf(by) } : null;
 }
@@ -203,7 +204,7 @@ function argsText(args: Record<string, unknown>): string {
     words.push(ARROWS.find((a) => a.dx === (args.dx ?? 0) && a.dy === (args.dy ?? 0))?.edge ?? '');
   if (typeof args.edge === 'string') words.push(`${args.edge} edge ${args.out ? 'out' : 'in'}`);
   if (typeof args.clockwise === 'boolean') words.push(args.clockwise ? 'clockwise' : 'anticlockwise');
-  if (args.far || args.coarse) words.push('far');
+  if (args.coarse) words.push('far');
   for (const k of ['tab', 'group', 'view', 'keys'] as const)
     if (typeof args[k] === 'string') words.push(args[k] as string);
   return words.filter(Boolean).join(', ');
@@ -316,7 +317,7 @@ export function refusalText(r: Refusal, keys: KeySequence | null): string {
     case 'clipboard':
       return `${k} is the clipboard’s Copy or Paste`;
     case 'coarse':
-      return `${modifierCap('Shift')} with a correction key is its coarse step: choose a key without it`;
+      return `${modifierCap(COARSE)} with a correction key is its coarse step: choose a key without it`;
     case 'unnamed':
       return 'That key can’t be used';
   }

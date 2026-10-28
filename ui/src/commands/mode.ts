@@ -39,7 +39,7 @@ export const modeCommands = defineCommands({
   'mode.move': {
     title: 'Move the rectangle, box or corner',
     enabled: open,
-    run: (a: { dx: number; dy: number; far?: boolean }) => s().modeMove(a.dx, a.dy, !!a.far),
+    run: (a: { dx: number; dy: number; coarse?: boolean }) => s().modeMove(a.dx, a.dy, !!a.coarse),
   },
   'mode.resize': {
     title: 'Push an edge out or pull it in',

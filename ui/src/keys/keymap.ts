@@ -12,7 +12,7 @@ import { correctionCommand, type CorrectionId } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
 import { preferences, useData } from '../store/data';
-import { parseKeys, sameChord, type KeySequence, type Modifier } from './chord';
+import { parseKeys, sameChord, withModifier, type KeySequence, type Modifier } from './chord';
 import type { Scope } from './scopes';
 
 export interface Binding {
@@ -24,9 +24,15 @@ export interface Binding {
   hint: boolean;
 }
 
-const bind = <C extends CommandId>(scope: Scope, keys: string, command: C, ...args: ArgsTuple<C>): Binding => ({
+/** A binding of `keys`, in the notation or parsed. */
+const bind = <C extends CommandId>(
+  scope: Scope,
+  keys: string | KeySequence,
+  command: C,
+  ...args: ArgsTuple<C>
+): Binding => ({
   scope,
-  keys: parseKeys(keys),
+  keys: typeof keys === 'string' ? parseKeys(keys) : keys,
   command,
   args: args[0],
   hint: true,
@@ -37,6 +43,15 @@ export const COARSE: Modifier = 'Shift';
 
 /** A working alternate that isn't advertised (PageUp for ↑, Shift+W for ×4 …). */
 const quiet = (b: Binding): Binding => ({ ...b, hint: false });
+
+/** Keys with COARSE held: a correction's coarse step, a move's or a pan's further one. */
+const coarse = (keys: KeySequence): KeySequence => [withModifier(keys[0], COARSE), ...keys.slice(1)];
+
+/** A binding, then its quiet twin with COARSE held, which tells its command so (`coarse`). */
+const withCoarse = (b: Binding): Binding[] => [
+  b,
+  quiet({ ...b, keys: coarse(b.keys), args: { ...(b.args as object | undefined), coarse: true } }),
+];
 
 /** A step and its + and − keys; null when the user took one away (FR-KEY-06). */
 type CorrectionRows = readonly (readonly [LabControl, string | null, string | null])[];
@@ -66,31 +81,29 @@ const NUMPAD_ROWS: CorrectionRows = [
 ];
 
 /** A correction row's keys and its commands: + then −, each when it has one. */
-const correctionKeys = (rows: CorrectionRows): (readonly [string, CorrectionId])[] =>
+const correctionKeys = (rows: CorrectionRows): (readonly [KeySequence, CorrectionId])[] =>
   rows.flatMap(([k, up, down]) => [
-    ...(up ? [[up, correctionCommand(k, 1)] as const] : []),
-    ...(down ? [[down, correctionCommand(k, -1)] as const] : []),
+    ...(up ? [[parseKeys(up), correctionCommand(k, 1)] as const] : []),
+    ...(down ? [[parseKeys(down), correctionCommand(k, -1)] as const] : []),
   ]);
 
 const corrections = (rows: CorrectionRows): Binding[] =>
-  correctionKeys(rows).flatMap(([key, command]) => [
-    bind('edit', key, command),
-    quiet(bind('edit', `${COARSE}+${key}`, command, { coarse: true })),
-  ]);
+  correctionKeys(rows).flatMap(([keys, command]) => withCoarse(bind('edit', keys, command)));
+
+/** Every key the correction block takes in Edit: each, and with COARSE held. */
+const blockKeys = (rows: CorrectionRows): KeySequence[] =>
+  correctionKeys(rows).flatMap(([keys]) => [keys, coarse(keys)]);
 
 /** While a control has focus, the correction keys do nothing (Esc goes back to the image). */
 const correctionsOnControls = (rows: CorrectionRows): Binding[] =>
-  correctionKeys(rows)
-    .flatMap(([key]) => [key, `${COARSE}+${key}`])
-    .map((k) => quiet(bind('controls', k, 'control.ignore')));
+  blockKeys(rows).map((k) => quiet(bind('controls', k, 'control.ignore')));
 
 /**
  * In Review the same keys don't edit: they say where editing happens. Keys
  * Review already uses to move (`j`, `k`, `l`) keep moving.
  */
 const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): Binding[] =>
-  correctionKeys(rows)
-    .flatMap(([key]) => [key, `${COARSE}+${key}`])
+  blockKeys(rows)
     .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
     .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
 
@@ -131,10 +144,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('button', 'Space', 'native.activate'),
 
   // Edit's sidebar and the Preferences sheet (FR-KEY-05, -07).
-  bind('controls', 'Up', 'control.increase'),
-  bind('controls', 'Down', 'control.decrease'),
-  quiet(bind('controls', `${COARSE}+Up`, 'control.increase', { coarse: true })),
-  quiet(bind('controls', `${COARSE}+Down`, 'control.decrease', { coarse: true })),
+  ...withCoarse(bind('controls', 'Up', 'control.increase')),
+  ...withCoarse(bind('controls', 'Down', 'control.decrease')),
   bind('controls', 'Enter', 'control.enter'),
   bind('controls', 'Space', 'control.next'),
   bind('controls', 'Shift+Enter', 'control.previous'),
@@ -344,10 +355,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   quiet(bind('edit', 'Ctrl+NumSubtract', 'view.zoomOut')),
   bind('edit', 'Ctrl+0', 'view.zoomFit'),
   bind('edit', 'Ctrl+1', 'view.zoom100'),
-  ...ARROWS.flatMap(({ key, dx, dy }) => [
-    bind('edit', `Alt+${key}`, 'view.pan', { dx, dy }),
-    quiet(bind('edit', `Alt+Shift+${key}`, 'view.pan', { dx, dy, far: true })),
-  ]),
+  ...ARROWS.flatMap(({ key, dx, dy }) => withCoarse(bind('edit', `Alt+${key}`, 'view.pan', { dx, dy }))),
   bind('edit', '[', 'edit.rotateLeft'),
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
@@ -358,8 +366,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   quiet(bind('mode', 'NumEnter', 'mode.apply')),
   bind('mode', 'Esc', 'mode.cancel'),
   ...ARROWS.flatMap(({ key, edge, dx, dy }) => [
-    bind('mode', key, 'mode.move', { dx, dy }),
-    quiet(bind('mode', `Shift+${key}`, 'mode.move', { dx, dy, far: true })),
+    ...withCoarse(bind('mode', key, 'mode.move', { dx, dy })),
     bind('mode', `Alt+${key}`, 'mode.resize', { edge, out: true }),
     bind('mode', `Alt+Shift+${key}`, 'mode.resize', { edge, out: false }),
   ]),
@@ -370,10 +377,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('mode', 'N', 'mode.negative'),
   bind('mode', 'Ctrl+=', 'mode.zoomIn'),
   bind('mode', 'Ctrl+-', 'mode.zoomOut'),
-  bind('mode', ',', 'mode.straighten', { clockwise: false }),
-  bind('mode', '.', 'mode.straighten', { clockwise: true }),
-  quiet(bind('mode', 'Shift+,', 'mode.straighten', { clockwise: false, coarse: true })),
-  quiet(bind('mode', 'Shift+.', 'mode.straighten', { clockwise: true, coarse: true })),
+  ...withCoarse(bind('mode', ',', 'mode.straighten', { clockwise: false })),
+  ...withCoarse(bind('mode', '.', 'mode.straighten', { clockwise: true })),
   // Another tab cancels it; the sidebar can still be hidden.
   ...DETAIL_TABS.map((tab, i) => quiet(bind('mode', String(i + 1), 'edit.tab', { tab }))),
   quiet(bind('mode', 'Ctrl+B', 'edit.toggleSidebar')),
