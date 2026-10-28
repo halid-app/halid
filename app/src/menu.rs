@@ -57,6 +57,9 @@ pub const UI: &str = "menu";
 impl Item {
     fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
         let native = |item: tauri::Result<PredefinedMenuItem<R>>| item.map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
+        if let Some(label) = self.ui_label(&app.package_info().name) {
+            return MenuItem::with_id(app, self.name(), label, true, None::<&str>).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
+        }
         match self {
             Item::About => native(PredefinedMenuItem::about(app, None, None)),
             Item::Separator => native(PredefinedMenuItem::separator(app)),
@@ -75,24 +78,28 @@ impl Item {
             Item::Zoom => native(PredefinedMenuItem::maximize(app, Some("Zoom"))),
             Item::Fullscreen => native(PredefinedMenuItem::fullscreen(app, None)),
             Item::CloseWindow => native(PredefinedMenuItem::close_window(app, None)),
-            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::WhatsNew | Item::Report => {
-                let label = match self {
-                    Item::CheckUpdates => "Check for Updates…".into(),
-                    Item::Help => format!("{} Help", app.package_info().name),
-                    Item::Guide => "Flat-Field Guide".into(),
-                    Item::Shortcuts => "Keyboard Shortcuts".into(),
-                    Item::Welcome => "Welcome".into(),
-                    Item::WhatsNew => format!("What’s New in {}", app.package_info().name),
-                    _ => "Report a Problem…".into(),
-                };
-                MenuItem::with_id(app, self.name(), label, true, None::<&str>).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
-            }
+            _ => unreachable!("the UI's items are built above"),
         }
+    }
+
+    /// Its label, when it's one of the UI's items: the UI runs it, not
+    /// macOS or the app.
+    fn ui_label(self, app_name: &str) -> Option<String> {
+        Some(match self {
+            Item::CheckUpdates => "Check for Updates…".into(),
+            Item::Help => format!("{app_name} Help"),
+            Item::Guide => "Flat-Field Guide".into(),
+            Item::Shortcuts => "Keyboard Shortcuts".into(),
+            Item::Welcome => "Welcome".into(),
+            Item::WhatsNew => format!("What’s New in {app_name}"),
+            Item::Report => "Report a Problem…".into(),
+            _ => return None,
+        })
     }
 
     /// Whether the UI runs it, not macOS or the app.
     fn is_ui(self) -> bool {
-        matches!(self, Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::WhatsNew | Item::Report)
+        self.ui_label("").is_some()
     }
 
     /// Its name in `app/menu.json`, and its menu event's id.
