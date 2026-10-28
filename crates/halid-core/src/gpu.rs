@@ -67,11 +67,7 @@ pub fn encode_density(density: &DensityImage) -> Vec<u8> {
 pub fn encode_look(lut: &Lut, xf: &OutputTransform) -> Vec<u8> {
     let channels = lut.channels.len();
     let size = lut.channels.first().map_or(0, |c| c.table.len());
-    let space = match xf.space {
-        OutputSpace::Srgb => 0,
-        OutputSpace::AdobeRgb => 1,
-        OutputSpace::ProPhoto => 2,
-    };
+    let space = OutputSpace::ALL.iter().position(|&s| s == xf.space).expect("every space is listed") as u32;
     let mut out = Vec::with_capacity(60 + channels * (8 + size * 4));
     out.extend_from_slice(LOOK_MAGIC);
     for v in [VERSION, channels as u32, size as u32, space, xf.mono as u32] {
@@ -116,7 +112,7 @@ pub fn decode_look(b: &[u8]) -> Option<(Lut, OutputTransform)> {
         return None;
     }
     let (channels, size) = (u32_at(b, 8)? as usize, u32_at(b, 12)? as usize);
-    let space = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto].get(u32_at(b, 16)? as usize).copied()?;
+    let space = OutputSpace::ALL.get(u32_at(b, 16)? as usize).copied()?;
     let mono = u32_at(b, 20)? != 0;
     let m = f32s(b, 24, 9)?;
     let ends = f32s(b, 60, channels * 2)?;
