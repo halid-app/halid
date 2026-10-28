@@ -44,26 +44,27 @@ impl LabControl {
         }
     }
 
-    pub fn is_color(self) -> bool {
-        matches!(self, LabControl::C | LabControl::M | LabControl::Y)
-    }
-
     /// Whether the control does anything on this film: on B&W only D and K
     /// do (FR-LAB-13).
     pub fn is_active(self, film: FilmType) -> bool {
         film == FilmType::C41 || matches!(self, LabControl::D | LabControl::K)
     }
 
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "d" => Some(LabControl::D),
-            "c" => Some(LabControl::C),
-            "m" => Some(LabControl::M),
-            "y" => Some(LabControl::Y),
-            "k" => Some(LabControl::K),
-            "s" => Some(LabControl::S),
-            _ => None,
+    /// Its letter, lower-case, as steps are written (`d=2`).
+    pub fn letter(self) -> &'static str {
+        match self {
+            LabControl::D => "d",
+            LabControl::C => "c",
+            LabControl::M => "m",
+            LabControl::Y => "y",
+            LabControl::K => "k",
+            LabControl::S => "s",
         }
+    }
+
+    /// The control a letter names, in either case.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| s.trim().eq_ignore_ascii_case(c.letter()))
     }
 }
 
