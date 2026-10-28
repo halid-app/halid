@@ -481,10 +481,16 @@ impl Previews {
     }
 
     /// Check flat-field files (FR-LENS-03), off this thread: are they there,
-    /// and how are they exposed? Reports [`Fact::FlatsChecked`].
+    /// and how are they exposed? Reports [`Fact::FlatsChecked`]. Under way
+    /// as a task is until it has, so [`Previews::wait_idle`] waits for it.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {
         let s = self.shared.clone();
+        let mut queue = s.queue.lock().unwrap();
+        queue.working += 1;
+        queue.settle(&s.activity);
+        drop(queue);
         std::thread::spawn(move || {
+            let _working = Working(&s);
             let flats = flats.into_iter().map(|flat| FlatCheck { state: flat_state(&s, &flat), flat }).collect();
             (s.report)(Fact::FlatsChecked { flats });
         });
