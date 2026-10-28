@@ -93,36 +93,20 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
         }
         Action::ResetCorrections => one(controls::reset_corrections(frame)),
         Action::ResetColour => one(with(open(&LabCorrection { c: 0, m: 0, y: 0, ..frame.lab }), LabCorrection { c: 0, m: 0, y: 0, ..frame.lab })),
-        Action::ResetFineTune => {
-            let mut next = frame.clone();
-            (next.fine_tune.black, next.fine_tune.white) = ([0.0; 3], [0.0; 3]);
-            one(if next == *frame { next } else { next.reopen() })
-        }
+        Action::ResetFineTune => one(frame.edited(|e| (e.fine_tune.black, e.fine_tune.white) = ([0.0; 3], [0.0; 3]))),
         Action::SetCrop { crop } => {
             let capture = ctx.capture.ok_or(CommandError::NoCapture)?;
             let resolved = frame.geometry.resolve([capture[0] as f64, capture[1] as f64], ctx.optics);
-            one(regeometry(frame, |g| g.crop = Some(resolved.crop_from_view(crop))))
+            one(frame.edited(|e| e.geometry.crop = Some(resolved.crop_from_view(crop))))
         }
-        Action::ResetCrop => one(regeometry(frame, |g| g.crop = None)),
+        Action::ResetCrop => one(frame.edited(|e| e.geometry.crop = None)),
         Action::PlaceCorners { corners } => {
             let [w, h] = ctx.capture.ok_or(CommandError::NoCapture)?.map(|v| v as f32);
             let points = corners.map(|[x, y]| [x.clamp(0.0, 1.0) * w, y.clamp(0.0, 1.0) * h]);
             // The crop was the old frame's: the new one starts at its largest.
-            one(regeometry(frame, |g| (g.corners, g.crop) = (Some(Corners { points, origin: CornerOrigin::Placed }), None)))
+            one(frame.edited(|e| (e.geometry.corners, e.geometry.crop) = (Some(Corners { points, origin: CornerOrigin::Placed }), None)))
         }
     })
-}
-
-/// A frame with its geometry changed by hand: an accepted frame opens
-/// again (FR-LAB-07).
-fn regeometry(frame: &FrameEdit, change: impl FnOnce(&mut halid_core::Geometry)) -> FrameEdit {
-    let mut next = frame.clone();
-    change(&mut next.geometry);
-    if next == *frame {
-        next
-    } else {
-        next.reopen()
-    }
 }
 
 #[cfg(test)]

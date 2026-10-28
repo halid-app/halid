@@ -769,7 +769,7 @@ pub fn apply_frame(control: Control, op: &Op, edit: &FrameEdit, ctx: &Context) -
     let value = value_after(control, d.kind, &get(edit, ctx), op)?;
     let mut next = edit.clone();
     put(&mut next, &value, ctx).map_err(|e| e.into_error(control))?;
-    Ok(if next == *edit { next } else { next.reopen() })
+    Ok(next.settle(edit))
 }
 
 /// A variant's settings after `op` on one of them.
@@ -806,34 +806,25 @@ pub fn clamp_preferences(prefs: Preferences) -> Preferences {
 /// `Ctrl+⌫`: every correction off, the geometry kept: the Lab steps, the
 /// levels back to auto, and the fine-tune gone.
 pub fn reset_corrections(edit: &FrameEdit) -> FrameEdit {
-    let next = FrameEdit { lab: Default::default(), levels: None, fine_tune: Default::default(), ..edit.clone() };
-    if next == *edit {
-        next
-    } else {
-        next.reopen()
-    }
+    FrameEdit { lab: Default::default(), levels: None, fine_tune: Default::default(), ..edit.clone() }.settle(edit)
 }
 
 /// `to` with `from`'s settings in `groups` (FR-ROLL-02), copied as they
 /// are (a pasted point isn't moved by its linking). The crop and the
 /// corners are in no group: never pasted.
 pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEdit {
-    let mut next = to.clone();
-    for group in groups {
-        match group {
-            PasteGroup::Lab => next.lab = from.lab,
-            PasteGroup::Levels => (next.levels, next.fine_tune) = (from.levels, from.fine_tune),
-            PasteGroup::Geometry => {
-                let g = &from.geometry;
-                (next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.straighten, g.rotate90, g.flip);
+    to.edited(|next| {
+        for group in groups {
+            match group {
+                PasteGroup::Lab => next.lab = from.lab,
+                PasteGroup::Levels => (next.levels, next.fine_tune) = (from.levels, from.fine_tune),
+                PasteGroup::Geometry => {
+                    let g = &from.geometry;
+                    (next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.straighten, g.rotate90, g.flip);
+                }
             }
         }
-    }
-    if next == *to {
-        next
-    } else {
-        next.reopen()
-    }
+    })
 }
 
 /// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region

@@ -228,15 +228,7 @@ impl Core {
     pub(super) fn apply_geometry(&mut self, from: &FrameId, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
         let (_, _, v) = self.opened()?;
         let g = v.frame(from).ok_or_else(|| not_found(Thing::Frame, from))?.geometry.clone();
-        let take = |to: &FrameEdit| {
-            let mut next = to.clone();
-            (next.geometry.crop, next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.crop, g.straighten, g.rotate90, g.flip);
-            if next == *to {
-                next
-            } else {
-                next.reopen()
-            }
-        };
+        let take = |to: &FrameEdit| to.edited(|next| (next.geometry.crop, next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.crop, g.straighten, g.rotate90, g.flip));
         Ok(Reply::Changed { frames: self.onto(frames, Some(from), take, tx)? })
     }
 
