@@ -288,6 +288,39 @@ fn median_mad(values: &mut [f32]) -> (f32, f32) {
     (med, mad)
 }
 
+/// A tail of the roll's frames: their black points, or their white points.
+#[derive(Clone, Copy)]
+enum Tail {
+    Low,
+    High,
+}
+
+impl Tail {
+    /// How far out on this tail a frame's channel lies: its black point
+    /// negated, or its white point. Negating is exact, so the low tail's
+    /// medians and MADs are the black points' own, negated.
+    fn outward(self, l: &Levels, c: usize) -> f32 {
+        match self {
+            Tail::Low => -l.lo[c],
+            Tail::High => l.hi[c],
+        }
+    }
+
+    /// Which frames, by their own levels, sit outward on this tail in any
+    /// channel by more than `rej` allows.
+    fn outliers(self, own: &[Levels], rej: OutlierRejection) -> Vec<bool> {
+        let mut outlier = vec![false; own.len()];
+        for c in 0..3 {
+            let (med, mad) = median_mad(&mut own.iter().map(|l| self.outward(l, c)).collect::<Vec<_>>());
+            let limit = (rej.k * 1.4826 * mad).max(rej.min_gap);
+            for (f, l) in own.iter().enumerate() {
+                outlier[f] |= self.outward(l, c) - med > limit;
+            }
+        }
+        outlier
+    }
+}
+
 /// Roll-wide levels with outlier-frame rejection. `None` entries (frames not
 /// analysed) and empty statistics are ignored. With `rejection: None` this is
 /// exactly [`levels_from_stats`].
@@ -299,26 +332,10 @@ pub fn roll_levels_robust(frames: &[Option<&FrameStats>], clip: ClipFractions, r
         return levels_from_stats(usable.iter().map(|(_, s)| *s), clip).map(plain);
     };
     let own: Vec<Levels> = usable.iter().map(|(_, s)| levels_from_stats([*s], clip)).collect::<Option<_>>()?;
-    let mut outlier_low = vec![false; usable.len()];
-    let mut outlier_high = vec![false; usable.len()];
-    for c in 0..3 {
-        let (lo_med, lo_mad) = median_mad(&mut own.iter().map(|l| l.lo[c]).collect::<Vec<_>>());
-        let (hi_med, hi_mad) = median_mad(&mut own.iter().map(|l| l.hi[c]).collect::<Vec<_>>());
-        let lo_limit = (rej.k * 1.4826 * lo_mad).max(rej.min_gap);
-        let hi_limit = (rej.k * 1.4826 * hi_mad).max(rej.min_gap);
-        for (f, l) in own.iter().enumerate() {
-            outlier_low[f] |= lo_med - l.lo[c] > lo_limit;
-            outlier_high[f] |= l.hi[c] - hi_med > hi_limit;
-        }
-    }
-    let low_pool = pool(usable.iter().zip(&outlier_low).filter(|(_, &o)| !o).map(|((_, s), _)| *s))?;
-    let high_pool = pool(usable.iter().zip(&outlier_high).filter(|(_, &o)| !o).map(|((_, s), _)| *s))?;
-    let pick = |flags: &[bool]| usable.iter().zip(flags).filter(|(_, &o)| o).map(|((i, _), _)| *i).collect();
-    Some(RollLevels {
-        levels: levels_from_pools(&low_pool, &high_pool, clip)?,
-        excluded_low: pick(&outlier_low),
-        excluded_high: pick(&outlier_high),
-    })
+    let [low, high] = [Tail::Low, Tail::High].map(|tail| tail.outliers(&own, rej));
+    let kept = |outlier: &[bool]| pool(usable.iter().zip(outlier).filter(|(_, &o)| !o).map(|((_, s), _)| *s));
+    let left_out = |outlier: &[bool]| usable.iter().zip(outlier).filter(|(_, &o)| o).map(|((i, _), _)| *i).collect();
+    Some(RollLevels { levels: levels_from_pools(&kept(&low)?, &kept(&high)?, clip)?, excluded_low: left_out(&low), excluded_high: left_out(&high) })
 }
 
 #[cfg(test)]
