@@ -145,10 +145,7 @@ impl ScanStore {
             self.retire_v1();
             return Ok(Some(LoadedScan { file, path, migrated_from: None, restored: restored.is_some() }));
         }
-        let Some(v1_path) = self.locate_v1()? else { return Ok(None) };
-        let bytes = std::fs::read(&v1_path).map_err(|e| StoreError::io(&v1_path, e))?;
-        let v1: RollFileV1 = versioned::parse(&bytes, &v1_path, &[], 1)?;
-        debug_assert_eq!(v1.schema_version, 1);
+        let Some((v1_path, v1)) = self.read_v1()? else { return Ok(None) };
         let (file, variant) = migrate_v1::split(v1, ids);
         // The variant first: scan.json is the commit point, so a crash in
         // between leaves the folder to be migrated again.
@@ -167,10 +164,18 @@ impl ScanStore {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
             return versioned::peek(&path, |bytes, path| versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION));
         }
-        let Some(v1_path) = self.locate_v1()? else { return Ok(None) };
-        let bytes = std::fs::read(&v1_path).map_err(|e| StoreError::io(&v1_path, e))?;
-        let v1: RollFileV1 = versioned::parse(&bytes, &v1_path, &[], 1)?;
+        let Some((_, v1)) = self.read_v1()? else { return Ok(None) };
         Ok(Some(migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0))
+    }
+
+    /// An M0 folder's `roll.json`, the folder's or M0's fallback's, and
+    /// where it is. `Ok(None)` when there's none.
+    fn read_v1(&self) -> Result<Option<(PathBuf, RollFileV1)>, StoreError> {
+        let Some(path) = self.newest_of(Path::new(V1_FILE), self.v1_fallback.as_deref())? else { return Ok(None) };
+        let bytes = std::fs::read(&path).map_err(|e| StoreError::io(&path, e))?;
+        let v1: RollFileV1 = versioned::parse(&bytes, &path, &[], 1)?;
+        debug_assert_eq!(v1.schema_version, 1);
+        Ok(Some((path, v1)))
     }
 
     /// The folder's whole state: [`ScanStore::load_scan`], then every
@@ -264,32 +269,22 @@ impl ScanStore {
     pub fn delete_variant(&self, id: &VariantId) -> Result<(), StoreError> {
         let rel = variant_path(id)?;
         let primary = self.state_dir().join(&rel);
-        match std::fs::remove_file(&primary) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) if is_read_only(&e) => return Err(StoreError::ReadOnly { path: self.folder.clone() }),
-            Err(e) => return Err(StoreError::io(&primary, e)),
-        }
-        let _ = std::fs::remove_file(versioned::backup_path(&primary));
+        remove_with_bak(&primary).map_err(|e| if is_read_only(&e) { StoreError::ReadOnly { path: self.folder.clone() } } else { StoreError::io(&primary, e) })?;
         if let Some(fb) = &self.fallback {
             let path = fb.join(&rel);
-            match std::fs::remove_file(&path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(StoreError::io(&path, e)),
-            }
-            let _ = std::fs::remove_file(versioned::backup_path(&path));
+            remove_with_bak(&path).map_err(|e| StoreError::io(&path, e))?;
         }
         Ok(())
     }
 
     /// The newer of the folder's and the fallback's copy of `rel`.
     fn locate(&self, rel: &Path) -> Result<Option<PathBuf>, StoreError> {
-        newest([Some(self.state_dir().join(rel)), self.fallback.as_ref().map(|f| f.join(rel))].into_iter().flatten())
+        self.newest_of(rel, self.fallback.as_deref())
     }
 
-    fn locate_v1(&self) -> Result<Option<PathBuf>, StoreError> {
-        newest([Some(self.state_dir().join(V1_FILE)), self.v1_fallback.as_ref().map(|f| f.join(V1_FILE))].into_iter().flatten())
+    /// The newer of the folder's copy of `rel` and `fallback`'s.
+    fn newest_of(&self, rel: &Path, fallback: Option<&Path>) -> Result<Option<PathBuf>, StoreError> {
+        newest([Some(self.state_dir().join(rel)), fallback.map(|f| f.join(rel))].into_iter().flatten())
     }
 
     /// Write `rel` into the folder, or into the fallback when the folder is
@@ -385,6 +380,17 @@ fn hide(dir: &Path) {
 
 #[cfg(not(windows))]
 fn hide(_dir: &Path) {}
+
+/// Remove `path`, and then its `.bak`. One that isn't there is gone already.
+fn remove_with_bak(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let _ = std::fs::remove_file(versioned::backup_path(path));
+    Ok(())
+}
 
 /// The most recently written of `candidates`. On a tie, the later candidate
 /// (the fallback) wins: it is only written when the folder was read-only.
