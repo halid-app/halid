@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use halid_core::model::ScanId;
+use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, Input,
-    Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand, StateProblem,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
+    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SetupDraft, ShellCommand, StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -83,50 +83,13 @@ impl Shell {
                 Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, start_over } => {
-                // "Start over" (#228): what the folder has is set aside
-                // first, nothing deleted, once the core says it may be.
-                if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
-                    if let Err(e) = self.core.importing_over(&settings) {
-                        return self.refuse(e);
-                    }
-                    let suffix = if matches!(settings, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
-                    if let Err(e) = self.set_aside(&path, suffix) {
-                        return self.refuse(e);
-                    }
-                }
-                // Every RAW file, the setup's flat-field too: the core leaves it out.
-                let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
-                let names = match summed {
-                    Some(files) => files,
-                    None => match folder::scan(&path) {
-                        Ok(l) => l.files,
-                        Err(e) => return self.refuse(e),
-                    },
-                };
-                // A folder that carries its state keeps it (FR-LIB-12), an M0
-                // one migrated; one whose state can't be read is refused.
-                let read = files::read_scan(&self.dirs, &path, &mut self.ids);
-                unreadable_logged(&read);
-                let files = files::identify(&path, &names, read.frames());
-                let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
-                let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-                if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
-                    self.kept(scan.clone(), read.kept_at);
-                }
-                self.restored(read.restored);
-                response
-            }
+            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, start_over } => self.import_scan(path, target, setup, recipe, scan_date, start_over),
             // The samplers read the frame's pixels, then the core decides (§9.3).
             ShellCommand::PickNeutral { frame, region, apply } => {
-                let job = match self.core.sample_job(&frame) {
-                    Ok(job) => job,
-                    Err(e) => return self.refuse(e),
-                };
-                match self.previews.sample_neutral(&job, region) {
-                    Ok(n) => self.run(Input::Fact(Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })),
-                    Err(e) => self.refuse(sample_refused(e, job)),
-                }
+                self.sampled(frame, |p, job| p.sample_neutral(job, region), |job, frame, n| Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })
+            }
+            ShellCommand::SampleBase { frame, region, apply } => {
+                self.sampled(frame, |p, job| p.sample_base(job, region), |job, frame, (on, base)| Fact::BaseSampled { scan: job.scan, variant: job.variant, frame, on, base, apply })
             }
             ShellCommand::ExportKeyMap { path } => {
                 match halid_io::library_store::export_keymap(&path, self.core.keymap()) {
@@ -150,74 +113,119 @@ impl Shell {
                 let raw = scan.and_then(|s| Some(self.core.folder(&s)?.join(self.core.first_file(&s)?)));
                 self.reply(Reply::ScanCamera { camera: raw.as_deref().and_then(folder::camera) })
             }
-            ShellCommand::SampleBase { frame, region, apply } => {
-                let job = match self.core.sample_job(&frame) {
-                    Ok(job) => job,
-                    Err(e) => return self.refuse(e),
-                };
-                match self.previews.sample_base(&job, region) {
-                    Ok((on, base)) => self.run(Input::Fact(Fact::BaseSampled { scan: job.scan, variant: job.variant, frame, on, base, apply })),
-                    Err(e) => self.refuse(sample_refused(e, job)),
-                }
+            ShellCommand::CheckScans => self.check_scans(),
+            ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
+            ShellCommand::StartOver { scan } => self.start_over(scan),
+        }
+    }
+
+    /// Import a folder: its RAW files, and the state it carries.
+    fn import_scan(&mut self, path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool) -> Response {
+        // "Start over" (#228): what the folder has is set aside
+        // first, nothing deleted, once the core says it may be.
+        if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
+            if let Err(e) = self.core.importing_over(&settings) {
+                return self.refuse(e);
             }
-            // Folders gone and come back (FR-LIB-11): the core decides what
-            // follows from which are there.
-            ShellCommand::CheckScans => {
-                let folders = self
-                    .core
-                    .scans()
-                    .into_iter()
-                    .map(|(scan, folder)| {
-                        let there = folder.is_dir();
-                        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
-                        let files = (there && self.core.is_loaded(&scan)).then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
-                        FolderCheck { scan, there, files }
-                    })
-                    .collect();
-                self.run(Input::Fact(Fact::FoldersChecked { folders }));
-                self.save_back_online();
-                // And their flat-field files: one beside a scan's RAWs is
-                // found there; one gone is left out of the renders, and
-                // says so, rather than failing them.
-                self.find_flats_beside_scans();
-                self.previews.check_flats(self.core.flats_in_use());
-                self.reply(Reply::Done)
-            }
-            // "Locate…": the chosen folder, and those the other offline scans
-            // would be at if they moved with it; the core decides.
-            ShellCommand::RelinkScan { scan, path } => {
-                let mut restored = Vec::new();
-                let others = self
-                    .core
-                    .relink_candidates(&scan, &path)
-                    .into_iter()
-                    .filter(|(_, p)| p.is_dir())
-                    .map(|(scan, p)| FoundScan { scan, folder: self.found(p, &mut restored) })
-                    .collect();
-                let chosen = Box::new(self.found(path, &mut restored));
-                let response = self.run(Input::Fact(Fact::Relink { scan, chosen, others }));
-                self.save_back_online();
-                self.find_flats_beside_scans();
-                self.restored(restored);
-                response
-            }
-            // "Start over" (#224): a damaged scan's state set aside, nothing
-            // deleted, and the scan made anew from its folder's RAW files.
-            // The core says first whether it can be.
-            ShellCommand::StartOver { scan } => {
-                let files = self.core.folder(&scan).map(|folder| files::raw_files(&folder, &[])).unwrap_or_default();
-                let folder = match self.core.starting_over(&scan, &files) {
-                    Ok(folder) => folder,
-                    Err(e) => return self.refuse(e),
-                };
-                if let Err(e) = self.set_aside(&folder, "damaged") {
-                    return self.refuse(e);
-                }
-                let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
-                self.kept(scan, None);
-                response
+            let suffix = if matches!(settings, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
+            if let Err(e) = self.set_aside(&path, suffix) {
+                return self.refuse(e);
             }
         }
+        // Every RAW file, the setup's flat-field too: the core leaves it out.
+        let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
+        let names = match summed {
+            Some(files) => files,
+            None => match folder::scan(&path) {
+                Ok(l) => l.files,
+                Err(e) => return self.refuse(e),
+            },
+        };
+        // A folder that carries its state keeps it (FR-LIB-12), an M0
+        // one migrated; one whose state can't be read is refused.
+        let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+        unreadable_logged(&read);
+        let files = files::identify(&path, &names, read.frames());
+        let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
+        let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
+        if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
+            self.kept(scan.clone(), read.kept_at);
+        }
+        self.restored(read.restored);
+        response
+    }
+
+    /// A sampler (§9.3): `sample` reads the frame's pixels, and the core
+    /// decides from the `fact` they make.
+    fn sampled<T>(&mut self, frame: FrameId, sample: impl FnOnce(&Previews, &SampleJob) -> Result<T, SampleError>, fact: impl FnOnce(SampleJob, FrameId, T) -> Fact) -> Response {
+        let job = match self.core.sample_job(&frame) {
+            Ok(job) => job,
+            Err(e) => return self.refuse(e),
+        };
+        match sample(&self.previews, &job) {
+            Ok(found) => self.run(Input::Fact(fact(job, frame, found))),
+            Err(e) => self.refuse(sample_refused(e, job)),
+        }
+    }
+
+    /// Folders gone and come back (FR-LIB-11): the core decides what
+    /// follows from which are there.
+    fn check_scans(&mut self) -> Response {
+        let folders = self
+            .core
+            .scans()
+            .into_iter()
+            .map(|(scan, folder)| {
+                let there = folder.is_dir();
+                // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                let files = (there && self.core.is_loaded(&scan)).then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
+                FolderCheck { scan, there, files }
+            })
+            .collect();
+        self.run(Input::Fact(Fact::FoldersChecked { folders }));
+        self.save_back_online();
+        // And their flat-field files: one beside a scan's RAWs is
+        // found there; one gone is left out of the renders, and
+        // says so, rather than failing them.
+        self.find_flats_beside_scans();
+        self.previews.check_flats(self.core.flats_in_use());
+        self.reply(Reply::Done)
+    }
+
+    /// "Locate…": the chosen folder, and those the other offline scans
+    /// would be at if they moved with it; the core decides.
+    fn relink_scan(&mut self, scan: ScanId, path: PathBuf) -> Response {
+        let mut restored = Vec::new();
+        let others = self
+            .core
+            .relink_candidates(&scan, &path)
+            .into_iter()
+            .filter(|(_, p)| p.is_dir())
+            .map(|(scan, p)| FoundScan { scan, folder: self.found(p, &mut restored) })
+            .collect();
+        let chosen = Box::new(self.found(path, &mut restored));
+        let response = self.run(Input::Fact(Fact::Relink { scan, chosen, others }));
+        self.save_back_online();
+        self.find_flats_beside_scans();
+        self.restored(restored);
+        response
+    }
+
+    /// "Start over" (#224): a damaged scan's state set aside, nothing
+    /// deleted, and the scan made anew from its folder's RAW files. The
+    /// core says first whether it can be.
+    fn start_over(&mut self, scan: ScanId) -> Response {
+        let files = self.core.folder(&scan).map(|folder| files::raw_files(&folder, &[])).unwrap_or_default();
+        let folder = match self.core.starting_over(&scan, &files) {
+            Ok(folder) => folder,
+            Err(e) => return self.refuse(e),
+        };
+        if let Err(e) = self.set_aside(&folder, "damaged") {
+            return self.refuse(e);
+        }
+        let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
+        self.kept(scan, None);
+        response
     }
 
     /// The core's commands, once the shell has read what they need.
