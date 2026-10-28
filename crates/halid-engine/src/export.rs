@@ -468,28 +468,14 @@ fn yield_to_views(s: &Shared) {
 mod tests {
     use super::*;
     use halid_core::model::{BaseSettings, ExportSettings, FrameId, VariantLook};
+    use halid_io::dng::{Cfa, Synthetic};
     use halid_state::{RenderFrame, Source};
 
     /// A small grey negative, as a DNG.
     fn raw(path: &Path) {
         let (w, h) = (48, 32);
-        let data = vec![4000u16; w * h];
-        let dng = halid_io::dng::CfaDng {
-            width: w as u32,
-            height: h as u32,
-            pattern: &halid_io::dng::BAYER_RGGB,
-            pattern_dim: (2, 2),
-            data: &data,
-            black_levels: &[512],
-            black_repeat: (1, 1),
-            white_level: 16383,
-            active_area: None,
-            make: "Halid",
-            model: "synthetic",
-            color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-            captured: None,
-        };
-        halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+        let grey = halid_core::RgbImage::from_vec(w, h, vec![[0.2198; 3]; w * h]);
+        halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
     }
 
     #[test]

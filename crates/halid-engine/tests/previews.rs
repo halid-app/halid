@@ -10,10 +10,8 @@ use halid_core::synth::SyntheticFilm;
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
 use halid_engine::previews::{FrameKey, Previews, Size, View};
 use halid_engine::{BeforeShows, ClipEnd, Crop, SampleError};
+use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, RenderFrame, Source};
-
-const BLACK: u16 = 512;
-const WHITE: u16 = 16383;
 
 /// A 14-bit RGGB DNG of a synthetic C-41 negative: a horizontal ramp from
 /// shadow to highlight, brighter by `lift`.
@@ -25,33 +23,8 @@ fn write_frame(path: &Path, lift: f32) {
 }
 
 /// A linear image as a 14-bit RGGB DNG, camera primaries Rec.2020.
-fn write_dng(path: &Path, img: &halid_core::RgbImage) {
-    let w = img.width;
-    let data: Vec<u16> = img
-        .data
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let c = halid_io::dng::BAYER_RGGB[(i / w % 2) * 2 + i % w % 2] as usize;
-            (BLACK as f32 + p[c] * (WHITE - BLACK) as f32).round() as u16
-        })
-        .collect();
-    let dng = halid_io::dng::CfaDng {
-        width: w as u32,
-        height: img.height as u32,
-        pattern: &halid_io::dng::BAYER_RGGB,
-        pattern_dim: (2, 2),
-        data: &data,
-        black_levels: &[BLACK],
-        black_repeat: (1, 1),
-        white_level: WHITE,
-        active_area: None,
-        make: "Halid",
-        model: "synthetic",
-        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-        captured: None,
-    };
-    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+fn write_dng(path: &Path, img: &RgbImage) {
+    halid_io::dng::write_linear(path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
 }
 
 struct Lab {

@@ -20,10 +20,13 @@
 //! The webview's decode and paint come on top: the app's probe measures
 //! those end to end.
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::{ms, pct, rendered, roll, Seen};
 use halid_core::model::{FrameId, RollMeta, VariantId};
 use halid_core::LabControl;
 use halid_engine::{Dirs, Engine, Size, View};
@@ -175,33 +178,5 @@ fn main() {
     engine.shutdown();
 }
 
-/// Every event so far, with when it came.
-type Seen = Vec<(Instant, Event)>;
-
 /// A kind of change in Edit: the commands for its `i`th time, the last one the change.
 type Change<'a> = &'a dyn Fn(usize) -> Vec<Command>;
-
-/// `n` copies of one RAW file, named as a camera names them.
-fn roll(raw: &Path, dir: &Path, n: u32) -> PathBuf {
-    std::fs::create_dir_all(dir).unwrap();
-    let ext = raw.extension().and_then(|e| e.to_str()).unwrap_or("raw");
-    for i in 1..=n {
-        std::fs::copy(raw, dir.join(format!("DSC_{i:04}.{ext}"))).unwrap();
-    }
-    dir.to_owned()
-}
-
-/// How many of these frames have been rendered since the analysis.
-fn rendered(events: &[(Instant, Event)], frames: &[FrameId]) -> usize {
-    frames.iter().filter(|f| events.iter().any(|(_, e)| matches!(e, Event::FrameRendered { frame, .. } if frame == *f))).count()
-}
-
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1000.0
-}
-
-fn pct(values: &[f64], p: f64) -> f64 {
-    let mut v = values.to_vec();
-    v.sort_by(f64::total_cmp);
-    v[((p / 100.0) * (v.len() - 1) as f64).round() as usize]
-}

@@ -2,48 +2,24 @@
 //! checked, a new roll with its metadata, scan date and scan setup, a new
 //! scan of that roll, the import's progress, and what survives quitting.
 
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+mod common;
 
+use std::path::{Path, PathBuf};
+
+use common::App;
 use halid_core::model::{FrameId, FrameState, Process, RollEntry, RollId, RollMeta, ScanId, ScanSetup, ShotDates, Stock, VariantId};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FlatWarning, RgbImage};
-use halid_engine::{Dirs, Engine, Options};
+use halid_engine::Dirs;
+use halid_io::dng::{Cfa, Synthetic};
 use halid_state::*;
 
-const BLACK: u16 = 512;
-const WHITE: u16 = 16383;
 const W: usize = 192;
 const H: usize = 128;
 
-/// A 14-bit RGGB DNG of a linear image.
+/// A 14-bit RGGB DNG of a linear image, from a camera, shot at a time.
 fn write_dng(path: &Path, img: &RgbImage, model: &str, captured: &str) {
-    let data: Vec<u16> = img
-        .data
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let c = halid_io::dng::BAYER_RGGB[(i / img.width % 2) * 2 + i % img.width % 2] as usize;
-            (BLACK as f32 + p[c].min(1.0) * (WHITE - BLACK) as f32).round() as u16
-        })
-        .collect();
-    let dng = halid_io::dng::CfaDng {
-        width: img.width as u32,
-        height: img.height as u32,
-        pattern: &halid_io::dng::BAYER_RGGB,
-        pattern_dim: (2, 2),
-        data: &data,
-        black_levels: &[BLACK],
-        black_repeat: (1, 1),
-        white_level: WHITE,
-        active_area: None,
-        make: "Halid",
-        model,
-        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-        captured: Some(captured),
-    };
-    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+    halid_io::dng::write_linear(path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model, captured: Some(captured) }).unwrap();
 }
 
 /// A negative of a chart: blocks of tones that vary with `seed`, lit with
@@ -72,42 +48,11 @@ fn roll(dir: &Path, with_flat: bool) -> PathBuf {
     dir.to_owned()
 }
 
-struct App {
-    engine: Engine,
-    batches: Arc<Mutex<Vec<Batch>>>,
-}
-
 fn start(root: &Path) -> App {
-    let batches = Arc::new(Mutex::new(Vec::new()));
-    let sink = batches.clone();
-    let engine = Engine::start_with(Dirs::under(root), Options { workers: 2, ..Options::default() }, move |b| sink.lock().unwrap().push(b)).unwrap();
-    App { engine, batches }
+    App::start(Dirs::under(root))
 }
 
 impl App {
-    fn send(&self, command: impl Into<Request>) -> Result<Reply, CommandError> {
-        match self.engine.dispatch(command).unwrap().outcome {
-            Outcome::Ok(reply) => Ok(reply),
-            Outcome::Error(e) => Err(e),
-        }
-    }
-
-    fn ok(&self, command: impl Into<Request>) -> Reply {
-        self.send(command).unwrap()
-    }
-
-    /// The first event so far, or within a few seconds, that `pick` takes.
-    fn wait_for<T>(&self, pick: impl Fn(&Event) -> Option<T>) -> T {
-        let until = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(t) = self.batches.lock().unwrap().iter().flat_map(|b| &b.events).find_map(&pick) {
-                return t;
-            }
-            assert!(Instant::now() < until, "timed out");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
     fn library(&self) -> (Vec<RollEntry>, Vec<Stock>, Vec<ScanSetup>) {
         self.batches.lock().unwrap().clear();
         self.ok(Command::Snapshot);

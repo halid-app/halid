@@ -23,10 +23,14 @@
 //! as for previews. Peak memory (NFR-MEM-01): run the built example under
 //! `/usr/bin/time -l` (macOS) or `/usr/bin/time -v` (Linux).
 
+mod common;
+
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use common::{ms, pct, rendered, roll, Seen};
 
 use halid_core::model::{FrameId, RollMeta, VariantId};
 use halid_core::LabControl;
@@ -84,7 +88,8 @@ fn main() {
     let o = options();
     let tmp = tempfile::tempdir().unwrap();
     let kept = o.dir.clone().unwrap_or_else(|| tmp.path().to_owned());
-    let (folder, n) = roll(&o.source, &kept.join("roll"), o.frames);
+    let n = o.frames;
+    let folder = roll(&o.source, &kept.join("roll"), n);
 
     let events: Arc<Mutex<Seen>> = Arc::default();
     let sink = events.clone();
@@ -201,42 +206,6 @@ fn main() {
     engine.shutdown();
 }
 
-/// Every event so far, with when it came.
-type Seen = Vec<(Instant, Event)>;
-
-/// A roll of `n` frames in `dir`: copies of one RAW file, or of a folder's
-/// RAW files in turn. The source is only read.
-fn roll(source: &Path, dir: &Path, n: u32) -> (PathBuf, u32) {
-    std::fs::create_dir_all(dir).unwrap();
-    let files: Vec<PathBuf> = if source.is_dir() {
-        let mut v: Vec<PathBuf> = std::fs::read_dir(source)
-            .unwrap()
-            .map(|e| e.unwrap().path())
-            .filter(|p| halid_io::folder::is_raw(p))
-            .collect();
-        v.sort();
-        v
-    } else {
-        vec![source.to_owned()]
-    };
-    assert!(!files.is_empty(), "no RAW files in {}", source.display());
-    for i in 1..=n {
-        let from = &files[(i as usize - 1) % files.len()];
-        let ext = from.extension().and_then(|e| e.to_str()).unwrap_or("raw");
-        // Kept from a run before (`--dir`), a copy keeps its cached proxies.
-        let to = dir.join(format!("DSC_{i:04}.{ext}"));
-        if !to.exists() {
-            std::fs::copy(from, to).unwrap();
-        }
-    }
-    (dir.to_owned(), n)
-}
-
-/// How many of these frames have been rendered since the analysis.
-fn rendered(events: &Seen, frames: &[FrameId]) -> usize {
-    frames.iter().filter(|f| events.iter().any(|(_, e)| matches!(e, Event::FrameRendered { frame, .. } if frame == *f))).count()
-}
-
 /// The job's latest view.
 fn last_view(events: &Seen, job: JobId) -> Option<JobView> {
     events.iter().rev().find_map(|(_, e)| match e {
@@ -271,17 +240,4 @@ fn frame_times(events: &Seen, job: JobId) -> Vec<(f64, f64)> {
     let mut v: Vec<(f64, f64)> = started.iter().filter_map(|(n, s)| ended.get(n).map(|e| (*s, *e))).collect();
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     v
-}
-
-fn ms(d: Duration) -> f64 {
-    d.as_secs_f64() * 1000.0
-}
-
-fn pct(values: &[f64], p: f64) -> f64 {
-    if values.is_empty() {
-        return f64::NAN;
-    }
-    let mut v = values.to_vec();
-    v.sort_by(f64::total_cmp);
-    v[((p / 100.0) * (v.len() - 1) as f64).round() as usize]
 }
