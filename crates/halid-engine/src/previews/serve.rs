@@ -11,7 +11,7 @@ use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
 use crate::analysis;
 use crate::frames::{flat, prepare_params, resolve, Job, RenderError, Resolved};
-use super::{Busy, Computing, FrameKey, Previews, Shared, Size, View};
+use super::{FrameKey, Previews, Shared, Size, View};
 use super::queue::store;
 use super::render::{density, render, render_frame};
 
@@ -22,7 +22,7 @@ impl Previews {
     /// rendered (yet).
     pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: Option<BeforeShows>, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
-        let _busy = Busy::new(s);
+        let _view = s.views.enter();
         if before.is_some() || view != View::Final {
             let job = s.job(key)?;
             // Asked for at a revision the frame has moved on from (crop
@@ -30,7 +30,7 @@ impl Previews {
             if job.frame.rev > rev {
                 return None;
             }
-            let _computing = Computing::new(s);
+            let _computing = s.computing.enter();
             return render(s, &job, size, view, before).ok().map(|r| Arc::new(r.jpeg));
         }
         if size == Size::Detail {
@@ -70,7 +70,7 @@ impl Previews {
     /// statistics use.
     pub fn clip_mask(&self, key: &FrameKey, end: ClipEnd) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let _busy = Busy::new(s);
+        let _view = s.views.enter();
         let job = s.job(key)?;
         let r = render(s, &job, Size::Detail, View::Final, None).ok()?;
         let mask = halid_core::render::clip_mask(&r.encoded, end);
@@ -100,8 +100,8 @@ impl Previews {
     /// preview renders from.
     pub fn density(&self, key: &FrameKey) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let _busy = Busy::new(s);
-        let _computing = Computing::new(s);
+        let _view = s.views.enter();
+        let _computing = s.computing.enter();
         let Resolved { key, meta, settings, .. } = resolve(&s.frames, &s.job(key)?, None).ok()?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
         let prepared = density(s, &key, Size::Detail, &meta, stage3, &settings).ok()?;
@@ -130,8 +130,8 @@ impl Previews {
     /// transform to sRGB, in the renderer's format; a before's when asked.
     pub fn look(&self, key: &FrameKey, before: Option<BeforeShows>) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let _busy = Busy::new(s);
-        let _computing = Computing::new(s);
+        let _view = s.views.enter();
+        let _computing = s.computing.enter();
         let Resolved { meta, settings, .. } = resolve(&s.frames, &s.job(key)?, before).ok()?;
         Some(halid_core::gpu::encode_look(&settings.lut(), &settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb)))
     }
@@ -225,7 +225,7 @@ fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
 
 /// A frame's render at `size`, made now for a view waiting on it, and kept.
 fn render_now(s: &Shared, key: &FrameKey, size: Size) -> Option<Arc<Vec<u8>>> {
-    let _computing = Computing::new(s);
+    let _computing = s.computing.enter();
     let job = s.job(key)?;
     let jpeg = Arc::new(render(s, &job, size, View::Final, None).ok()?.jpeg);
     store(s, key, size, job.frame.rev, jpeg.clone());

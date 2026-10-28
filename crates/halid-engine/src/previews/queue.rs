@@ -10,7 +10,7 @@ use halid_state::{Fact, FlatState};
 
 use crate::cache::DISK_BUDGET;
 use crate::frames::{flat, RenderError};
-use super::{Busy, Done, FrameKey, Shared, Size, Task, View, Working};
+use super::{Done, FrameKey, Shared, Size, Task, View, Working};
 use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
@@ -48,7 +48,7 @@ pub(super) fn work(s: &Shared) {
                 trim(s);
             }
             Task::Render(key) => {
-                let _busy = Busy::new(s);
+                let _view = s.views.enter();
                 let Some(job) = s.job(&key) else { continue };
                 match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
