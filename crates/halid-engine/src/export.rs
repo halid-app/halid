@@ -36,7 +36,7 @@ use halid_core::color::Mat3;
 use halid_core::geometry::{Extent, Stage3};
 use halid_core::model::{ExportFormat, IfExists, ScanExif};
 use halid_core::render::{render_rows_u16, render_u8};
-use halid_core::{ConversionSettings, PrepareParams, PreparedFrame};
+use halid_core::{ConversionSettings, PreparedFrame};
 use halid_io::{Embedded, Layout, Placed};
 use halid_state::jobs::{ExportFailure, ExportFrame, ExportJob, FrameOutcome, JobId};
 use halid_state::{Fact, FileProblem};
@@ -95,15 +95,14 @@ pub fn prepare(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, m
         }
     };
     let frame = analysis::decode_at(raw, flat, scale)?;
-    let params = PrepareParams { stage3, base: settings.base, film: settings.film, bw_source: settings.bw_source, luma: meta.luma };
+    let params = frames::prepare_params(stage3, settings, meta);
     Ok(if scale >= 1.0 && frame.scale >= 1.0 { frame.into_prepared(&params) } else { frame.prepare_at(&params, scale) })
 }
 
 /// Stages 1–5 of a draft ([`crate::Tuning::draft`]): from the superpixel
 /// decode, at its own size.
 fn draft(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, meta: &FrameMeta) -> Result<PreparedFrame, analysis::AnalysisError> {
-    let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-    let params = PrepareParams { stage3, base: settings.base, film: settings.film, bw_source: settings.bw_source, luma: meta.luma };
+    let params = frames::prepare_params(Stage3::cropped(&settings.geometry, settings.optics), settings, meta);
     Ok(analysis::decode(raw, flat)?.0.into_prepared(&params))
 }
 
@@ -360,14 +359,7 @@ fn work(s: &Shared) {
         let job = running.job.job;
         let id = frame.render.frame.clone();
         // Its proxies tell its size: what it takes in memory.
-        let src = Job {
-            raw: running.job.source.folder.join(&frame.render.file),
-            flat: running.job.source.flat.clone(),
-            optics: running.job.source.optics,
-            look: running.job.look.clone(),
-            lab: running.job.lab,
-            frame: frame.render.clone(),
-        };
+        let src = Job::new(&running.job.source, running.job.look.clone(), running.job.lab, frame.render.clone());
         let proxies = frames::proxies(&s.frames, &src.raw, src.flat.as_deref());
         let bytes = proxies.as_ref().map_or(0, |p| p.meta.frame.width * p.meta.frame.height * BYTES_PER_PIXEL);
         if !admit(s, bytes, &running) {

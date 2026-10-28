@@ -49,7 +49,7 @@ pub(super) fn work(s: &Shared) {
             }
             Task::Render(key) => {
                 let _busy = Busy::new(s);
-                let Some(job) = s.jobs.lock().unwrap().get(&key).cloned() else { continue };
+                let Some(job) = s.job(&key) else { continue };
                 match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
                         let f = &job.frame;

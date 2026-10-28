@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 use halid_core::model::BeforeShows;
 use halid_core::geometry::{Crop, Extent, Stage3};
 use halid_core::render::ClipEnd;
-use halid_core::{LinearFrame, OutputSpace, PrepareParams, RgbImage};
+use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
 use crate::analysis;
-use crate::frames::{conversion, flat, proxies, Job, RenderError};
+use crate::frames::{flat, prepare_params, resolve, Job, RenderError, Resolved};
 use super::{Busy, Computing, FrameKey, Previews, Shared, Size, View, JPEG_QUALITY};
 use super::queue::store;
-use super::render::{before_job, conversion_before, density, render, render_frame};
+use super::render::{density, render, render_frame};
 
 impl Previews {
     /// A frame as a JPEG, at revision `rev` or later. A tile waits for its
@@ -24,7 +24,7 @@ impl Previews {
         let s = &self.shared;
         let _busy = Busy::new(s);
         if before.is_some() || view != View::Final {
-            let job = s.jobs.lock().unwrap().get(key).cloned()?;
+            let job = s.job(key)?;
             // Asked for at a revision the frame has moved on from (crop
             // mode closed by its commit, say): no longer on show (#84).
             if job.frame.rev > rev {
@@ -71,7 +71,7 @@ impl Previews {
     pub fn clip_mask(&self, key: &FrameKey, end: ClipEnd) -> Option<Vec<u8>> {
         let s = &self.shared;
         let _busy = Busy::new(s);
-        let job = s.jobs.lock().unwrap().get(key).cloned()?;
+        let job = s.job(key)?;
         let r = render(s, &job, Size::Detail, View::Final, None).ok()?;
         let mask = halid_core::render::clip_mask(&r.encoded, end);
         halid_io::encode_png_mask(r.encoded.width as u32, r.encoded.height as u32, &mask).ok()
@@ -87,10 +87,7 @@ impl Previews {
     /// rendered (stepping, the view asks again for each revision it gets).
     pub fn region(&self, key: &FrameKey, rect: Crop, scale: f32, before: Option<BeforeShows>, asked: Option<u64>) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let current = || {
-            let job = s.jobs.lock().unwrap().get(key).cloned()?;
-            (!asked.is_some_and(|rev| rev < job.frame.rev)).then_some(job)
-        };
+        let current = || s.job(key).filter(|job| !asked.is_some_and(|rev| rev < job.frame.rev));
         current()?;
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
@@ -105,12 +102,9 @@ impl Previews {
         let s = &self.shared;
         let _busy = Busy::new(s);
         let _computing = Computing::new(s);
-        let job = s.jobs.lock().unwrap().get(key).cloned()?;
-        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).ok()?;
-        let meta = &p.meta.frame;
-        let (settings, _) = conversion(&s.frames, &job, &p.key, meta).ok()?;
+        let Resolved { key, meta, settings, .. } = resolve(&s.frames, &s.job(key)?, None).ok()?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &p.key, Size::Detail, meta, stage3, &settings).ok()?;
+        let prepared = density(s, &key, Size::Detail, &meta, stage3, &settings).ok()?;
         Some(halid_core::gpu::encode_density(&prepared.density))
     }
 
@@ -124,10 +118,7 @@ impl Previews {
     /// its decode isn't kept: the frame on show keeps its own.
     pub fn sharp_density(&self, key: &FrameKey, digest: &str, scale: f32, ahead: bool) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let current = || {
-            let job = s.jobs.lock().unwrap().get(key).cloned()?;
-            (job.look.density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics) == digest).then_some(job)
-        };
+        let current = || s.job(key).filter(|job| job.look.density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics) == digest);
         current()?;
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
@@ -141,10 +132,7 @@ impl Previews {
         let s = &self.shared;
         let _busy = Busy::new(s);
         let _computing = Computing::new(s);
-        let job = before_job(&s.jobs.lock().unwrap().get(key).cloned()?, before);
-        let p = proxies(&s.frames, &job.raw, job.flat.as_deref()).ok()?;
-        let meta = &p.meta.frame;
-        let (settings, _) = conversion_before(s, &job, &p.key, meta, before).ok()?;
+        let Resolved { meta, settings, .. } = resolve(&s.frames, &s.job(key)?, before).ok()?;
         Some(halid_core::gpu::encode_look(&settings.lut(), &settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb)))
     }
 
@@ -152,8 +140,7 @@ impl Previews {
     /// GPU parity tests compare the renderer with (§12).
     pub fn detail_encoded(&self, key: &FrameKey) -> Option<RgbImage> {
         let s = &self.shared;
-        let job = s.jobs.lock().unwrap().get(key).cloned()?;
-        render(s, &job, Size::Detail, View::Final, None).ok().map(|r| r.encoded)
+        render(s, &s.job(key)?, Size::Detail, View::Final, None).ok().map(|r| r.encoded)
     }
 
     /// The parity tests' judge (§12): how far a renderer's read-back of a
@@ -165,32 +152,25 @@ impl Previews {
 
 /// Part of the final view at full resolution (see [`Previews::region`]).
 pub(super) fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Option<BeforeShows>) -> Result<Vec<u8>, RenderError> {
-    let job = &before_job(job, before);
-    let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
-    let meta = &p.meta.frame;
-    let (settings, _) = conversion_before(s, job, &p.key, meta, before)?;
-    let levels = decoded(s, &p.key, job, scale, false)?;
+    let Resolved { key, meta, settings, .. } = resolve(&s.frames, job, before)?;
+    let levels = decoded(s, &key, job, scale, false)?;
     let level = level_for(&levels, scale);
     let stage3 = Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Region(rect) };
     // Stages 3–5 of the region at the zoom's scale, from the level of the
     // decoded frame just above it.
-    let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
-    let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
-    let r = render_frame(&prepared, meta, &settings, job.frame.index);
+    let prepared = level.prepare_at(&prepare_params(stage3, &settings, &meta), scale.clamp(0.01, level.scale));
+    let r = render_frame(&prepared, &meta, &settings, job.frame.index);
     Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE)?)
 }
 
 /// The whole of a frame's final view at `scale`, stage 5, in the GPU's
 /// format: from the decoded frame's level just above it.
 fn sharp_density(s: &Shared, job: &Job, scale: f32, ahead: bool) -> Result<Vec<u8>, RenderError> {
-    let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
-    let meta = &p.meta.frame;
-    let (settings, _) = conversion(&s.frames, job, &p.key, meta)?;
-    let levels = decoded(s, &p.key, job, scale, ahead)?;
+    let Resolved { key, meta, settings, .. } = resolve(&s.frames, job, None)?;
+    let levels = decoded(s, &key, job, scale, ahead)?;
     let level = level_for(&levels, scale);
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-    let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
-    let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
+    let prepared = level.prepare_at(&prepare_params(stage3, &settings, &meta), scale.clamp(0.01, level.scale));
     Ok(halid_core::gpu::encode_density(&prepared.density))
 }
 
@@ -246,7 +226,7 @@ fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
 /// A frame's render at `size`, made now for a view waiting on it, and kept.
 fn render_now(s: &Shared, key: &FrameKey, size: Size) -> Option<Arc<Vec<u8>>> {
     let _computing = Computing::new(s);
-    let job = s.jobs.lock().unwrap().get(key).cloned()?;
+    let job = s.job(key)?;
     let jpeg = Arc::new(render(s, &job, size, View::Final, None).ok()?.jpeg);
     store(s, key, size, job.frame.rev, jpeg.clone());
     Some(jpeg)

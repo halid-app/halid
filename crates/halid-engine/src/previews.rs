@@ -269,6 +269,11 @@ impl Drop for Working<'_> {
 }
 
 impl Shared {
+    /// The latest settings a frame was asked to render with.
+    fn job(&self, key: &FrameKey) -> Option<Job> {
+        self.jobs.lock().unwrap().get(key).cloned()
+    }
+
     /// Let what a view is waiting to have worked out go first, for up to
     /// `at_most`: a worker's next task waits.
     fn yield_to_views(&self, at_most: Duration) {
@@ -439,8 +444,7 @@ impl Previews {
         let mut queue = s.queue.lock().unwrap();
         for frame in frames {
             let key = (scan.clone(), variant.clone(), frame.frame.clone());
-            let raw = source.folder.join(&frame.file);
-            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), optics: source.optics, look: look.clone(), lab, frame });
+            jobs.insert(key.clone(), Job::new(&source, look.clone(), lab, frame));
             if queue.waiting.insert(key.clone()) {
                 queue.tasks.push_back(Task::Render(key));
             }
