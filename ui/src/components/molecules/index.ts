@@ -7,6 +7,7 @@ export { ExportToast } from './ExportToast';
 export { Histogram, MiniHistogram } from './Histogram';
 export { HintText } from './HintText';
 export { KeyHintLine } from './KeyHintLine';
+export { LibraryRow } from './LibraryRow';
 export { Notice } from './Notice';
 export { RadioCards } from './RadioCard';
 export { RollNavigator } from './RollNavigator';
