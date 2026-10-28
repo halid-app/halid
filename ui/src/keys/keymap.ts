@@ -63,8 +63,8 @@ const withCoarse = (b: Binding): Binding[] => [
   quiet({ ...b, keys: coarse(b.keys), args: { ...(b.args as object | undefined), coarse: true } }),
 ];
 
-/** A step and its + and − keys; null when the user took one away (FR-KEY-06). */
-type CorrectionRows = readonly (readonly [LabControl, string | null, string | null])[];
+/** A step and its + and − keys. */
+type CorrectionRows = readonly (readonly [LabControl, string, string])[];
 
 /**
  * Letters' correction block: + on the top row, − on the home row, TONE under
@@ -90,11 +90,11 @@ const NUMPAD_ROWS: CorrectionRows = [
   ['y', 'NumAdd', 'NumSubtract'],
 ];
 
-/** A correction row's keys and its commands: + then −, each when it has one. */
+/** A correction row's keys and its commands: + then −. */
 const correctionKeys = (rows: CorrectionRows): (readonly [KeySequence, CorrectionId])[] =>
   rows.flatMap(([k, up, down]) => [
-    ...(up ? [[parseKeys(up), correctionCommand(k, 1)] as const] : []),
-    ...(down ? [[parseKeys(down), correctionCommand(k, -1)] as const] : []),
+    [parseKeys(up), correctionCommand(k, 1)] as const,
+    [parseKeys(down), correctionCommand(k, -1)] as const,
   ]);
 
 const corrections = (rows: CorrectionRows): Binding[] =>
@@ -419,10 +419,31 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
 /** The user's change to an action's keys (FR-KEY-06): the action is its scope, command and arguments. */
 type Override = Pick<KeyOverride, 'scope' | 'command' | 'args' | 'keys'>;
 
+/** Whether `keys` are in the notation (a file edited by hand may hold some that aren't). */
+function parses(keys: string): boolean {
+  try {
+    parseKeys(keys);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The user's overrides of `name` as they take effect: each with those of its
+ * keys that parse. One left with none is no change: rebinding only ever
+ * replaces an action's key (FR-KEY-06), so every action keeps one, and what
+ * names it ("press Z to edit") never reads "press  to edit".
+ */
+const usable = (overrides: readonly KeyOverride[], name: KeyPreset): Override[] =>
+  overrides
+    .filter((o) => o.preset === name)
+    .map((o) => ({ ...o, keys: o.keys.filter(parses) }))
+    .filter((o) => o.keys.length > 0);
+
 /**
  * `list` with each overridden action's bindings, the preset's alternates
- * among them, replaced by its own keys, where its first one was. A key that
- * doesn't parse (a file edited by hand) is left out.
+ * among them, replaced by its own keys, where its first one was.
  */
 function applied(list: readonly Binding[], overrides: readonly Override[]): Binding[] {
   if (!overrides.length) return [...list];
@@ -434,22 +455,16 @@ function applied(list: readonly Binding[], overrides: readonly Override[]): Bind
     if (!o) return [b];
     if (placed.has(key)) return [];
     placed.add(key);
-    return o.keys.flatMap((keys) => {
-      try {
-        return [{ ...b, keys: parseKeys(keys), hint: true }];
-      } catch {
-        return [];
-      }
-    });
+    return o.keys.map((keys) => ({ ...b, keys: parseKeys(keys), hint: true }));
   });
 }
 
-/** The correction block with the overrides of its + and − keys: one key each, at most. */
+/** The correction block with the overrides of its + and − keys: one key each. */
 const rowsWith = (rows: CorrectionRows, overrides: readonly Override[]): CorrectionRows =>
   rows.map(([k, up, down]) => {
-    const key = (command: CorrectionId, now: string | null) => {
+    const key = (command: CorrectionId, now: string) => {
       const o = overrides.find((x) => actionKey(x) === actionKey({ scope: 'edit', command }));
-      return o ? (o.keys[0] ?? null) : now;
+      return o ? o.keys[0] : now;
     };
     return [k, key(correctionCommand(k, 1), up), key(correctionCommand(k, -1), down)] as const;
   });
@@ -473,7 +488,7 @@ function preset(rows: CorrectionRows, frameKeys: Binding[], overrides: readonly 
 
 /** A preset's key map, with the user's overrides of it. */
 export function keymapFor(name: KeyPreset, overrides: readonly KeyOverride[] = []): readonly Binding[] {
-  const own = overrides.filter((o) => o.preset === name);
+  const own = usable(overrides, name);
   return name === 'letters'
     ? preset(LETTER_ROWS, [], own)
     : // Letters with the correction block on the keypad, and Num Enter to accept (§7.3).

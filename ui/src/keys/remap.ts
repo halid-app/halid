@@ -138,8 +138,8 @@ export const captured = (c: Chord): string | null => chordNotation(c);
 
 /**
  * What of a key map read from a file this app can take: for actions it has,
- * with keys that parse and that clash with nothing, each checked on the
- * ones taken before it. The rest are skipped, to say so.
+ * with a key, and keys that parse and that clash with nothing, each checked
+ * on the ones taken before it. The rest are skipped, to say so.
  */
 export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[]; skipped: KeyOverride[] } {
   const kept: KeyOverride[] = [];
@@ -156,6 +156,7 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
     const ok =
       action &&
       keys &&
+      keys.length > 0 &&
       keys.every((k) => refusal(keymap, action, k) === null) &&
       new Set(o.keys).size === o.keys.length;
     (ok ? kept : skipped).push(o);
