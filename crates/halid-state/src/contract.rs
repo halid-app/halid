@@ -428,6 +428,24 @@ pub struct GpuPatch {
     pub look: Vec<u8>,
 }
 
+/// What the core starts from: the files the shell read at start-up.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct Init {
+    pub library: LibraryFile,
+    pub custom_stocks: Vec<Stock>,
+    pub setups: Vec<ScanSetup>,
+    /// The recipes, and the one last used with each stock (FR-ADJ-06).
+    pub recipes: Vec<Recipe>,
+    pub recipe_by_stock: BTreeMap<String, String>,
+    /// The export presets (FR-EXP-08).
+    pub export_presets: Vec<ExportPreset>,
+    pub preferences: Preferences,
+    /// The user's key map changes (FR-KEY-06).
+    pub keymap: Vec<KeyOverride>,
+}
+
 /// The facts the shell reports: results of file I/O and background work.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]

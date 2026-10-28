@@ -32,7 +32,6 @@ use halid_core::model::{
     ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
     ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
-use serde::{Deserialize, Serialize};
 
 use crate::contract::*;
 use crate::controls::{self, Control, PasteGroup};
@@ -41,24 +40,6 @@ use crate::preview;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
 use crate::template::Token;
-
-/// What the core starts from: the files the shell read at start-up.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase", default)]
-pub struct Init {
-    pub library: LibraryFile,
-    pub custom_stocks: Vec<Stock>,
-    pub setups: Vec<ScanSetup>,
-    /// The recipes, and the one last used with each stock (FR-ADJ-06).
-    pub recipes: Vec<Recipe>,
-    pub recipe_by_stock: BTreeMap<String, String>,
-    /// The export presets (FR-EXP-08).
-    pub export_presets: Vec<ExportPreset>,
-    pub preferences: Preferences,
-    /// The user's key map changes (FR-KEY-06).
-    pub keymap: Vec<KeyOverride>,
-}
 
 /// A loaded scan folder: `scan.json` and its variants, in display order,
 /// and what the core has learned of its frames this session. All of it is
