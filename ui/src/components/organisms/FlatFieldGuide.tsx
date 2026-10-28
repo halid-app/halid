@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
-import { runCommand } from '../../commands';
 import { keyLabel } from '../../keys/describe';
-import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 const LINE = 'var(--color-fg-soft)';
 const QUIET = 'var(--color-line-emphasis)';
@@ -89,14 +87,10 @@ function Section({ title, figure, children }: { title: string; figure?: ReactNod
  * to where it was opened.
  */
 export function FlatFieldGuide() {
-  const open = useApp((s) => s.overlay === 'guide');
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="guide"
       title="Flat-field guide"
-      focusId={IDS.dialogPrimary.guide}
       component="FlatFieldGuide"
       screenLabel="Flat-field guide"
       className="flex max-h-[calc(100vh-64px)] w-[640px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
@@ -104,7 +98,7 @@ export function FlatFieldGuide() {
       <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
         <span className="text-[17px] font-semibold">Shooting a flat-field</span>
         <div className="flex-1" />
-        <button type="button" onClick={close} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
+        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
           Close {keyLabel('dialog.close')}
         </button>
       </div>

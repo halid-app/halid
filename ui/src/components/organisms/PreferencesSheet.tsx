@@ -1,10 +1,8 @@
-import { runCommand } from '../../commands';
 import { usePreferenceRows } from '../../controls/live';
 import { controlKeys, keyLabel } from '../../keys/describe';
-import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { DetailControls } from './DetailControls';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 /**
  * Preferences (`Ctrl ,`; FR-DATA-06): the correction keys and what + does,
@@ -13,17 +11,13 @@ import { DialogShell } from './Dialog';
  * default, Esc closes.
  */
 export function PreferencesSheet() {
-  const open = useApp((s) => s.overlay === 'prefs');
   const rows = usePreferenceRows();
   const keys = controlKeys();
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="prefs"
       title="Preferences"
       // The first control takes focus, so its keys work at once.
-      focusId={IDS.dialogPrimary.prefs}
       focusSelector="[data-ctl]"
       component="PreferencesSheet"
       screenLabel="Preferences"
@@ -36,7 +30,7 @@ export function PreferencesSheet() {
         <button
           id={IDS.dialogPrimary.prefs}
           type="button"
-          onClick={close}
+          onClick={closeDialog}
           className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg"
         >
           Close {keyLabel('dialog.close')}

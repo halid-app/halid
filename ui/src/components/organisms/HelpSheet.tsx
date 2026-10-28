@@ -6,7 +6,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { KeyCap } from '../atoms';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 /**
  * Help and About (`F1`, FR-HELP-03): the version and the licence, then the
@@ -17,13 +17,10 @@ export function HelpSheet() {
   const open = useApp((s) => s.overlay === 'help');
   const hi = useApp((s) => s.helpHi);
   const info = useAppInfo(open);
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="help"
       title="Help"
-      focusId={IDS.dialogPrimary.help}
       component="HelpSheet"
       screenLabel="Help"
       className="flex max-h-[calc(100vh-64px)] w-[560px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
@@ -34,7 +31,7 @@ export function HelpSheet() {
           {info ? `${info.version} · ${info.os}` : ''}
         </span>
         <div className="flex-1" />
-        <button type="button" onClick={close} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
+        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
           Close {keyLabel('dialog.close')}
         </button>
       </div>

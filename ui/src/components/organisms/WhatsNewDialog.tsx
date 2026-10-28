@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { runCommand } from '../../commands';
 import { parseChangelog, since } from '../../domain/changelog';
 import { showDay } from '../../domain/dates';
 import { useAppInfo } from '../../hooks/useAppInfo';
@@ -7,7 +6,7 @@ import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { ChangelogText } from '../molecules';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 /**
  * What's new (NFR-DIST-02): the changelog the app is bundled with. From Help,
@@ -25,13 +24,10 @@ export function WhatsNewDialog() {
   const shown = newer.length ? newer : all;
   // One release after an update is the title's: its date goes beside it.
   const one = newer.length === 1 ? newer[0] : null;
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="whatsNew"
       title="What’s new"
-      focusId={IDS.dialogPrimary.whatsNew}
       component="WhatsNewDialog"
       screenLabel="What’s new"
       className="flex max-h-[min(760px,calc(100vh-64px))] w-[640px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
@@ -43,7 +39,7 @@ export function WhatsNewDialog() {
         {one?.date && <span className="text-small text-fg-tertiary">{showDay(one.date)}</span>}
         {newer.length > 1 && <span className="text-small text-fg-tertiary">Since {from}</span>}
         <div className="flex-1" />
-        <button type="button" onClick={close} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
+        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
           Close {keyLabel('dialog.close')}
         </button>
       </div>
