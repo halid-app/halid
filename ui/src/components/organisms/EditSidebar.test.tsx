@@ -4,7 +4,7 @@
 // sends them.
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { scales } from '../../backend/mock';
+import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
@@ -207,7 +207,7 @@ describe('the Preferences sheet', () => {
     await focusControl('uiScale');
     await press('ArrowUp');
     expect(d().preferences!.uiScale).toBe(125);
-    expect(scales.at(-1)).toBe(1.25);
+    expect(recorded.scales.at(-1)).toBe(1.25);
   });
 
   it('turns the skipping of blank frames off (FR-LAB-19)', async () => {

@@ -6,7 +6,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
-import { createMockBackend, opened } from '../../backend/mock';
+import { createMockBackend, recorded } from '../../backend/mock';
 import { parseChangelog } from '../../domain/changelog';
 import { ChangelogText } from '../molecules';
 import { startSession } from '../../store/session';
@@ -132,9 +132,9 @@ describe('the changelog’s Markdown', () => {
 
   it('opens a link to Halid’s GitHub in the browser; others are text, with no image or HTML', async () => {
     await show();
-    opened.length = 0;
+    recorded.opened.length = 0;
     fireEvent.click(screen.getByRole('button', { name: 'supported cameras' }));
-    expect(opened).toEqual(['https://github.com/halid-app/halid/blob/main/docs/cameras.md']);
+    expect(recorded.opened).toEqual(['https://github.com/halid-app/halid/blob/main/docs/cameras.md']);
     expect(screen.queryByRole('button', { name: 'link elsewhere' })).toBeNull();
     expect(screen.getByText('link elsewhere').tagName).toBe('SPAN');
     expect(document.querySelector('img, b')).toBeNull();
