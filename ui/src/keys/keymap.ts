@@ -5,10 +5,10 @@
 // changing a key here changes it everywhere. Order matters only for
 // display: the first binding of a command is its primary key. Letters match
 // either case and print as written: vi-style motions in lower case (`j k`).
-import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
+import type { KeyOverride, KeyPreset, LabControl } from '../backend/contract.gen';
 import { PASTE_GROUPS } from '../domain/paste';
 import { ARROWS } from '../domain/region';
-import { STEP_NAMES } from '../domain/steps';
+import { correctionCommand, type CorrectionId } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
 import { preferences, useData } from '../store/data';
@@ -38,9 +38,8 @@ export const COARSE: Modifier = 'Shift';
 /** A working alternate that isn't advertised (PageUp for ↑, Shift+W for ×4 …). */
 const quiet = (b: Binding): Binding => ({ ...b, hint: false });
 
-type StepName = Lowercase<(typeof STEP_NAMES)[keyof typeof STEP_NAMES]>;
-/** A correction's name and its + and − keys; null when the user took one away (FR-KEY-06). */
-type CorrectionRows = readonly (readonly [StepName, string | null, string | null])[];
+/** A step and its + and − keys; null when the user took one away (FR-KEY-06). */
+type CorrectionRows = readonly (readonly [LabControl, string | null, string | null])[];
 
 /**
  * Letters' correction block: + on the top row, − on the home row, TONE under
@@ -48,31 +47,29 @@ type CorrectionRows = readonly (readonly [StepName, string | null, string | null
  * (SPEC §7.2).
  */
 const LETTER_ROWS: CorrectionRows = [
-  ['density', 'W', 'S'],
-  ['contrast', 'E', 'D'],
-  ['saturation', 'R', 'F'],
-  ['cyan', 'U', 'J'],
-  ['magenta', 'I', 'K'],
-  ['yellow', 'O', 'L'],
+  ['d', 'W', 'S'],
+  ['k', 'E', 'D'],
+  ['s', 'R', 'F'],
+  ['c', 'U', 'J'],
+  ['m', 'I', 'K'],
+  ['y', 'O', 'L'],
 ];
 
 /** Numpad's: one hand on the keypad, + above − (SPEC §7.3). */
 const NUMPAD_ROWS: CorrectionRows = [
-  ['density', 'Num7', 'Num4'],
-  ['contrast', 'NumMultiply', 'NumDivide'],
-  ['saturation', 'NumDecimal', 'Num0'],
-  ['cyan', 'Num8', 'Num5'],
-  ['magenta', 'Num9', 'Num6'],
-  ['yellow', 'NumAdd', 'NumSubtract'],
+  ['d', 'Num7', 'Num4'],
+  ['k', 'NumMultiply', 'NumDivide'],
+  ['s', 'NumDecimal', 'Num0'],
+  ['c', 'Num8', 'Num5'],
+  ['m', 'Num9', 'Num6'],
+  ['y', 'NumAdd', 'NumSubtract'],
 ];
 
-type Correction = `lab.${StepName}.${'increase' | 'decrease'}`;
-
 /** A correction row's keys and its commands: + then −, each when it has one. */
-const correctionKeys = (rows: CorrectionRows): (readonly [string, Correction])[] =>
-  rows.flatMap(([name, up, down]) => [
-    ...(up ? [[up, `lab.${name}.increase`] as const] : []),
-    ...(down ? [[down, `lab.${name}.decrease`] as const] : []),
+const correctionKeys = (rows: CorrectionRows): (readonly [string, CorrectionId])[] =>
+  rows.flatMap(([k, up, down]) => [
+    ...(up ? [[up, correctionCommand(k, 1)] as const] : []),
+    ...(down ? [[down, correctionCommand(k, -1)] as const] : []),
   ]);
 
 const corrections = (rows: CorrectionRows): Binding[] =>
@@ -437,12 +434,12 @@ function applied(list: readonly Binding[], overrides: readonly Override[]): Bind
 
 /** The correction block with the overrides of its + and − keys: one key each, at most. */
 const rowsWith = (rows: CorrectionRows, overrides: readonly Override[]): CorrectionRows =>
-  rows.map(([name, up, down]) => {
-    const key = (command: string, now: string | null) => {
+  rows.map(([k, up, down]) => {
+    const key = (command: CorrectionId, now: string | null) => {
       const o = overrides.find((x) => x.scope === 'edit' && x.command === command && x.args == null);
       return o ? (o.keys[0] ?? null) : now;
     };
-    return [name, key(`lab.${name}.increase`, up), key(`lab.${name}.decrease`, down)] as const;
+    return [k, key(correctionCommand(k, 1), up), key(correctionCommand(k, -1), down)] as const;
   });
 
 /**

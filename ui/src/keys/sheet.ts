@@ -2,11 +2,10 @@
 // caps come from the key map. The groups and wording follow the handoff; a
 // row it words as its command's title takes the title from the command.
 import { commandTitle, type CommandId, type CommandRef } from '../commands';
-import { correctionCommand } from '../commands/frame';
 import { resizes } from '../commands/mode';
 import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
-import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
+import { correctionCommand, STEP_GROUPS, STEP_NAMES } from '../domain/steps';
 import { REVEAL } from '../domain/exportJobs';
 import { TOKEN_OPEN } from '../domain/template';
 import { DETAIL_TABS } from '../domain/types';

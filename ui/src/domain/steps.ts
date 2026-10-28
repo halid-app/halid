@@ -18,6 +18,13 @@ export const STEP_NAMES = {
   s: 'Saturation',
 } as const satisfies Record<LabControl, string>;
 
+/** A step's command, up or down: `lab.density.increase`, `lab.cyan.decrease`, … */
+export type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increase' | 'decrease'}`;
+
+/** The command that steps `k` up or down, e.g. `lab.density.increase`. */
+export const correctionCommand = (k: LabControl, direction: 1 | -1) =>
+  `lab.${STEP_NAMES[k].toLowerCase()}.${direction > 0 ? 'increase' : 'decrease'}` as CorrectionId;
+
 /**
  * Steps as the user's convention reads them (FR-LAB-05): D, or C M Y,
  * the other way round when inverted. A frame's come read already

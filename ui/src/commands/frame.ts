@@ -2,7 +2,7 @@
 // The backend applies them (halid-state); the step sizes, and what Shift
 // multiplies them by, are its preferences.
 import type { LabControl, PasteGroup } from '../backend/contract.gen';
-import { STEP_KEYS, STEP_NAMES } from '../domain/steps';
+import { correctionCommand, STEP_KEYS, STEP_NAMES, type CorrectionId } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
 import { useApp } from '../store/app';
 import { defineCommands, type CommandSpec } from './define';
@@ -16,12 +16,6 @@ const adjust = (k: LabControl, direction: 1 | -1): CommandSpec<Coarse> => ({
   title: `${STEP_NAMES[k]} ${direction > 0 ? '+' : '−'}`,
   run: (a, ctx) => s().step(k, direction, !!a?.coarse, !!ctx.repeat),
 });
-
-type CorrectionId = `lab.${Lowercase<(typeof STEP_NAMES)[LabControl]>}.${'increase' | 'decrease'}`;
-
-/** The command that steps `k` up or down, e.g. `lab.density.increase`. */
-export const correctionCommand = (k: LabControl, direction: 1 | -1) =>
-  `lab.${STEP_NAMES[k].toLowerCase()}.${direction > 0 ? 'increase' : 'decrease'}` as CorrectionId;
 
 /** `lab.density.increase`, `lab.density.decrease`, … for D, C, M, Y, K and S. */
 const correctionCommands = Object.fromEntries(

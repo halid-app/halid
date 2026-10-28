@@ -1,9 +1,9 @@
 import { useEffect, type MouseEvent } from 'react';
 import { commandTitle, invocation, runCommand } from '../../commands';
-import { correctionCommand } from '../../commands/frame';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
 import { recipeSteps } from '../../domain/recipes';
+import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';

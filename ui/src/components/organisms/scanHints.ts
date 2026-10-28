@@ -1,7 +1,6 @@
 import type { LabControl } from '../../backend/contract.gen';
-import { correctionCommand } from '../../commands/frame';
 import { resizes } from '../../commands/mode';
-import { STEP_GROUPS } from '../../domain/steps';
+import { correctionCommand, STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
