@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
 
+use crate::dirs::Renamed;
 use crate::migrate_v1::{self, RollFileV1};
 use crate::{migrate_v2, migrate_v3};
 use crate::versioned::{self, is_read_only, Loaded, Migration, StoreError};
@@ -108,31 +109,25 @@ impl ScanStore {
         &self.folder
     }
 
+    /// `<scan>/.halid`, which was `.filmconv` until M4 (#155).
+    fn state_dirs(&self) -> Renamed {
+        Renamed::new(&self.folder, STATE_DIR, OLD_STATE_DIR)
+    }
+
     /// `<scan>/.halid`, or the scan's `.filmconv` while it has only that.
     pub fn state_dir(&self) -> PathBuf {
-        let (new, old) = (self.folder.join(STATE_DIR), self.folder.join(OLD_STATE_DIR));
-        if !new.exists() && old.is_dir() {
-            old
-        } else {
-            new
-        }
+        self.state_dirs().current()
     }
 
     /// Where a save goes: `<scan>/.halid`, moved there from `.filmconv` if
     /// the scan has only that. If it can't be moved, the save goes where the
     /// state is, so a scan never has both.
     fn state_dir_to_write(&self) -> PathBuf {
-        let (new, old) = (self.folder.join(STATE_DIR), self.folder.join(OLD_STATE_DIR));
-        if new.exists() || !old.is_dir() {
-            return new;
+        let (dir, moved) = self.state_dirs().settle();
+        if moved {
+            hide(&dir);
         }
-        match std::fs::rename(&old, &new) {
-            Ok(()) => {
-                hide(&new);
-                new
-            }
-            Err(_) => old,
-        }
+        dir
     }
 
     /// Where the state goes when the folder is read-only.
@@ -346,7 +341,8 @@ impl ScanStore {
     /// none. Nothing is deleted. Returns where each went. When one can't be
     /// moved, those moved already go back.
     pub fn set_aside(&self, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
-        let dirs = [Some(self.folder.join(STATE_DIR)), Some(self.folder.join(OLD_STATE_DIR)), self.fallback.clone(), self.v1_fallback.clone()];
+        let Renamed { new, old } = self.state_dirs();
+        let dirs = [Some(new), Some(old), self.fallback.clone(), self.v1_fallback.clone()];
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         for dir in dirs.into_iter().flatten().filter(|d| d.is_dir()) {
             let to = aside(&dir, suffix);
