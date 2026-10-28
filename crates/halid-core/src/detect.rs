@@ -40,6 +40,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::density::transmittance_to_density;
 use crate::geometry::{CornerOrigin, Corners, ScanOptics};
 use crate::image::{median_rgb, RgbImage};
 use crate::pipeline::LinearFrame;
@@ -284,9 +285,10 @@ pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]
 
 // ---- levels and classes ----------------------------------------------------
 
+/// A capture pixel's log density, `L` (see the module's doc).
 #[inline]
 fn log_density(p: [f32; 3]) -> f32 {
-    -((p[0] + p[1] + p[2]) / 3.0).max(1e-6).log10()
+    transmittance_to_density((p[0] + p[1] + p[2]) / 3.0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -62,6 +62,8 @@ pub enum BwSource {
     B,
 }
 
+/// Stage 5 for one transmittance. A NaN (0 · ∞, say) reads as ε, as 0
+/// does: `max` takes the number over a NaN.
 #[inline]
 pub fn transmittance_to_density(t: f32) -> f32 {
     -(t.max(EPSILON_T)).log10()
@@ -72,8 +74,7 @@ pub fn rgb_to_density(mut img: RgbImage, base: [f32; 3]) -> RgbImage {
     let inv = base.map(|b| 1.0 / b.max(EPSILON_T));
     img.data.par_iter_mut().for_each(|p| {
         for c in 0..3 {
-            let t = p[c] * inv[c];
-            p[c] = if t.is_nan() { transmittance_to_density(0.0) } else { transmittance_to_density(t) };
+            p[c] = transmittance_to_density(p[c] * inv[c]);
         }
     });
     img
@@ -98,14 +99,7 @@ pub fn rgb_to_density_bw(img: &RgbImage, base: [f32; 3], source: BwSource, luma:
     let data = img
         .data
         .par_iter()
-        .map(|p| {
-            let t = w[0] * p[0] * inv[0] + w[1] * p[1] * inv[1] + w[2] * p[2] * inv[2];
-            if t.is_nan() {
-                transmittance_to_density(0.0)
-            } else {
-                transmittance_to_density(t)
-            }
-        })
+        .map(|p| transmittance_to_density(w[0] * p[0] * inv[0] + w[1] * p[1] * inv[1] + w[2] * p[2] * inv[2]))
         .collect();
     GrayImage::from_vec(img.width, img.height, data)
 }
@@ -121,6 +115,7 @@ mod tests {
         assert!((transmittance_to_density(0.01) - 2.0).abs() < 1e-6);
         assert_eq!(transmittance_to_density(0.0), 6.0);
         assert_eq!(transmittance_to_density(-1.0), 6.0);
+        assert_eq!(transmittance_to_density(f32::NAN), 6.0, "an unreadable pixel reads as ε");
         // Brighter than base (e.g. sprocket hole) is negative density.
         assert!(transmittance_to_density(2.0) < 0.0);
     }
