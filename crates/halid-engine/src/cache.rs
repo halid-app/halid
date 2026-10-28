@@ -44,6 +44,10 @@ const THUMBS_KEPT: usize = 4;
 /// finished (the app quit while writing it).
 const UNFINISHED: Duration = Duration::from_secs(3600);
 
+/// An entry's meta: written last, it marks the entry complete, and when it
+/// was last touched is when the entry was last used.
+const META: &str = "meta.json";
+
 #[derive(Debug, thiserror::Error)]
 pub enum CacheError {
     #[error(transparent)]
@@ -54,6 +58,11 @@ pub enum CacheError {
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CacheError + '_ {
     move |error| CacheError::Io { path: path.to_owned(), error }
+}
+
+/// Write a file atomically, replacing what was there.
+fn write(path: &Path, bytes: &[u8]) -> Result<(), CacheError> {
+    halid_io::atomic::write_atomic(path, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, bytes)).map_err(io(path))
 }
 
 /// What a frame's proxies come with.
@@ -95,7 +104,7 @@ impl Cache {
     /// Note an entry as used, once a session: the trim keeps it longest.
     fn touch(&self, key: &str) {
         if self.touched.lock().unwrap().insert(key.to_owned()) {
-            if let Ok(f) = std::fs::File::options().append(true).open(self.dir(key).join("meta.json")) {
+            if let Ok(f) = std::fs::File::options().append(true).open(self.dir(key).join(META)) {
                 let _ = f.set_modified(SystemTime::now());
             }
         }
@@ -111,7 +120,7 @@ impl Cache {
         for entry in dir.flatten() {
             let path = entry.path();
             let size = dir_size(&path);
-            let meta = path.join("meta.json");
+            let meta = path.join(META);
             let used = std::fs::metadata(&meta).and_then(|m| m.modified()).ok();
             let current = std::fs::read(&meta).ok().and_then(|b| serde_json::from_slice::<Version>(&b).ok()).is_some_and(|m| m.version == VERSION);
             let begun = entry.metadata().and_then(|m| m.modified()).unwrap_or_else(|_| SystemTime::now());
@@ -195,16 +204,14 @@ impl Cache {
         let dir = self.dir(&key);
         std::fs::create_dir_all(&dir).map_err(io(&dir))?;
         let meta = ProxyMeta { version: VERSION, frame };
-        let write = |name: &str, frame: &LinearFrame| {
+        let proxy = |name: &str, frame: &LinearFrame| {
             let p = dir.join(name);
             halid_io::proxy::write(&p, frame).map_err(io(&p))
         };
-        write("tile.fcpx", &tile)?;
-        write("detail.fcpx", &detail)?;
+        proxy("tile.fcpx", &tile)?;
+        proxy("detail.fcpx", &detail)?;
         // The meta last: it marks the entry complete.
-        let p = dir.join("meta.json");
-        let json = serde_json::to_vec(&meta).expect("serialises");
-        halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))?;
+        write(&dir.join(META), &serde_json::to_vec(&meta).expect("serialises"))?;
         Ok(Proxies { key, meta, tile, detail: Some(detail) })
     }
 
@@ -224,7 +231,7 @@ impl Cache {
         }
         let p = self.key_file(raw);
         let written = p.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok())
-            && halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, key.as_bytes())).is_ok();
+            && write(&p, key.as_bytes()).is_ok();
         if written {
             last.insert(raw.to_owned(), key.to_owned());
         }
@@ -246,11 +253,11 @@ impl Cache {
 
     /// Whether a RAW file's proxies with this flat-field are cached.
     pub fn has_proxies(&self, raw: &Path, flat: Option<&Path>) -> bool {
-        Self::key(raw, flat).is_ok_and(|key| self.dir(&key).join("meta.json").is_file())
+        Self::key(raw, flat).is_ok_and(|key| self.dir(&key).join(META).is_file())
     }
 
     pub fn meta(&self, key: &str) -> Result<ProxyMeta, CacheError> {
-        let p = self.dir(key).join("meta.json");
+        let p = self.dir(key).join(META);
         let bytes = std::fs::read(&p).map_err(io(&p))?;
         let meta: ProxyMeta = serde_json::from_slice(&bytes).map_err(|e| CacheError::Io { path: p.clone(), error: e.into() })?;
         if meta.version != VERSION {
@@ -279,9 +286,7 @@ impl Cache {
     }
 
     pub fn save_detection(&self, key: &str, prior: &Prior, detection: &Detection) -> Result<(), CacheError> {
-        let p = self.detection_path(key, prior);
-        let json = serde_json::to_vec(detection).expect("serialises");
-        halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, &json)).map_err(io(&p))
+        write(&self.detection_path(key, prior), &serde_json::to_vec(detection).expect("serialises"))
     }
 
     /// Where a scan's thumbnails are kept: `None` for a name that could
@@ -311,7 +316,7 @@ impl Cache {
         let Some(p) = self.thumb_path(scan, frame, look) else { return Ok(()) };
         let Some(dir) = p.parent() else { return Ok(()) };
         std::fs::create_dir_all(dir).map_err(io(dir))?;
-        halid_io::atomic::write_atomic(&p, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, jpeg)).map_err(io(&p))?;
+        write(&p, jpeg)?;
         let mut thumbs: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(dir)
             .map_err(io(dir))?
             .flatten()
@@ -384,8 +389,8 @@ mod tests {
         let dir = c.dir(key);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("tile.fcpx"), vec![0u8; bytes]).unwrap();
-        std::fs::write(dir.join("meta.json"), format!(r#"{{"version":{version}}}"#)).unwrap();
-        std::fs::File::options().append(true).open(dir.join("meta.json")).unwrap().set_modified(used).unwrap();
+        std::fs::write(dir.join(META), format!(r#"{{"version":{version}}}"#)).unwrap();
+        std::fs::File::options().append(true).open(dir.join(META)).unwrap().set_modified(used).unwrap();
     }
 
     #[test]
