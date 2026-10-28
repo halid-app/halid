@@ -1,37 +1,19 @@
 import { useMemo } from 'react';
 import { runCommand } from '../../commands';
 import { rollExporting } from '../../domain/exportJobs';
-import { assess, EMPTY_HISTOGRAM, histogramData, NOT_RENDERED } from '../../domain/exposure';
+import { stripInfo } from '../../domain/ranges';
 import { countAccepted, isDone, stateCounts } from '../../domain/states';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { selectedRange } from '../../store/selection';
-import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Badge, Button, ButtonKey, FrameProblemNote, RawMissingNote, StateBadge } from '../atoms';
-import { KeyHintLine, MiniHistogram, RollNavigator } from '../molecules';
+import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
+import { Badge, Button, ButtonKey, StateBadge } from '../atoms';
+import { FrameNotes, KeyHintLine, MiniHistogram, RollNavigator } from '../molecules';
 import { scanHints } from './scanHints';
 
-/** "STRIP 3/6 · 13–18". */
-export function stripInfo(n: number, per: number, active: number) {
-  const st = Math.floor(active / per);
-  const count = Math.ceil(n / per);
-  return `STRIP ${st + 1}/${count} · ${st * per + 1}–${Math.min(n, st * per + per)}`;
-}
-
 const { go } = useApp.getState();
-
-/** The active frame's histogram and verdict, from its latest render; no verdict before one. */
-export function useActiveHistogram() {
-  const frame = useFrame(useActive().id);
-  const stats = frame?.stats;
-  return useMemo(() => {
-    if (!stats) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
-    const hist = histogramData(stats);
-    return { hist, verdict: assess(hist), rendered: true };
-  }, [stats]);
-}
 
 /** Review bottom bar (68px) and its key-hint line. */
 export function ReviewBar() {
@@ -62,8 +44,7 @@ export function ReviewBar() {
               {selected} SELECTED
             </Badge>
           )}
-          {frame.missing && <RawMissingNote />}
-          {frame.problem && <FrameProblemNote problem={frame.problem} />}
+          <FrameNotes frame={frame} crop={false} />
         </div>
         <MiniHistogram h={hist} verdict={verdict} />
         <div className="flex min-w-[120px] flex-1 flex-col gap-[5px]">

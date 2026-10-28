@@ -5,6 +5,7 @@ import {
   bandsNear,
   scrollToShow,
   sleeveColumns,
+  sleeveRows,
   sleevesLayout,
   sleeveWidth,
   stripsLayout,
@@ -58,6 +59,21 @@ describe('the sleeves view', () => {
     expect(layout.bands[1].top).toBeCloseTo(28 + 398.1 + 32, 1);
     expect(bandOf(layout, 6)).toBe(2);
     expect(sleevesLayout(0, 1440).bands).toEqual([]);
+  });
+
+  it('cuts a roll’s frames into a page’s rows, the last padded to keep its width', () => {
+    const frames = Array.from({ length: 8 }, (_, i) => ({
+      id: `f${i}`,
+      index: i + 1,
+      state: 'auto' as const,
+      look: '',
+    }));
+    const rows = sleeveRows(frames, 3);
+    expect(rows.map((r) => [r.frames.map(({ i }) => i), r.pads])).toEqual([
+      [[0, 1, 2], 0],
+      [[3, 4, 5], 0],
+      [[6, 7], 1],
+    ]);
   });
 });
 

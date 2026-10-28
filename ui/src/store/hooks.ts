@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { BeforeShows, FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
+import { assess, EMPTY_HISTOGRAM, histogramData, NOT_RENDERED } from '../domain/exposure';
 import { scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import { clampIndex } from '../lib/lists';
 import { useApp } from './app';
@@ -62,4 +63,15 @@ export function useActive() {
   const index = clampIndex(active, n);
   const id = useData((d) => frameAt(d, index));
   return { index, id };
+}
+
+/** The active frame's histogram and verdict, from its latest render; no verdict before one. */
+export function useActiveHistogram() {
+  const frame = useFrame(useActive().id);
+  const stats = frame?.stats;
+  return useMemo(() => {
+    if (!stats) return { hist: EMPTY_HISTOGRAM, verdict: NOT_RENDERED, rendered: false };
+    const hist = histogramData(stats);
+    return { hist, verdict: assess(hist), rendered: true };
+  }, [stats]);
 }

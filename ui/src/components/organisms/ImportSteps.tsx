@@ -21,11 +21,10 @@ import {
 import { preferences, useData } from '../../store/data';
 import { errorText, stateProblemText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
-import { DateRangeField, Notice, RadioCards, StockPicker, SuggestField } from '../molecules';
+import { DateRangeField, FormGrid, FormLabel, Notice, RadioCards, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
 import { recipeSteps } from '../../domain/recipes';
 import { findScan } from '../../domain/rolls';
-import { FormGrid, FormLabel } from './RollMetadataForm';
 
 const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
 

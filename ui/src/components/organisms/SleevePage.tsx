@@ -1,23 +1,13 @@
 import { memo } from 'react';
 import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
-import { SLEEVES } from '../../domain/libraryLayout';
+import { sleeveRows, SLEEVES } from '../../domain/libraryLayout';
 import type { FrameSummary } from '../../domain/rolls';
 import { countAccepted } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, SelectionMarker } from '../atoms';
 import { Thumb } from './FilmStrip';
-
-/** A roll's frames cut into sleeve rows, padded so short rows keep their width. */
-export function sleeveRows(frames: readonly FrameSummary[], per: number) {
-  const rows: { frames: { f: FrameSummary; i: number }[]; pads: number }[] = [];
-  for (let k = 0; k < frames.length; k += per) {
-    const chunk = frames.slice(k, k + per).map((f, j) => ({ f, i: k + j }));
-    rows.push({ frames: chunk, pads: per - chunk.length });
-  }
-  return rows;
-}
 
 interface SleevePageProps {
   roll: RollEntry;

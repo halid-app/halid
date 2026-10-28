@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { fmt } from '../../domain/formats';
 import { shotText } from '../../domain/dates';
+import { sleeveRows } from '../../domain/libraryLayout';
 import { libraryRowInfo } from '../../domain/rolls';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
@@ -11,7 +12,6 @@ import { useLibList, usePick, useRoll } from '../../store/hooks';
 import { Button, ButtonKey } from '../atoms';
 import { HintText } from '../molecules';
 import { Thumb } from './FilmStrip';
-import { sleeveRows } from './SleevePage';
 
 const HINTS: HintSpec[] = [
   { keys: ['sleeve.previous', 'sleeve.next'], label: 'page' },
