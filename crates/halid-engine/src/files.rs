@@ -154,7 +154,7 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan
         }
         Err(e) => {
             let failed = Some(e.to_string());
-            ReadScan { state: FolderState::Unreadable { problem: problem(e) }, restored: Vec::new(), kept_at: None, failed }
+            ReadScan { state: FolderState::Unreadable { problem: state_problem(e) }, restored: Vec::new(), kept_at: None, failed }
         }
     }
 }
@@ -171,7 +171,7 @@ pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
     match dirs.scan(folder).peek_scan() {
         Ok(None) => None,
         Ok(Some(file)) => Some(FolderSettings::Saved { scan: Box::new(ScanBrief::of(&file)) }),
-        Err(e) => Some(FolderSettings::Unreadable { problem: problem(e) }),
+        Err(e) => Some(FolderSettings::Unreadable { problem: state_problem(e) }),
     }
 }
 
@@ -202,15 +202,24 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
         .collect()
 }
 
+/// What went wrong with a file, as the UI words it.
+pub fn file_problem(e: &StoreError) -> FileProblem {
+    match e {
+        StoreError::Io { source, .. } => FileProblem::of(source),
+        StoreError::ReadOnly { .. } => FileProblem::ReadOnly,
+        StoreError::Missing { .. } => FileProblem::NotFound,
+        StoreError::TooNew { .. } | StoreError::Invalid { .. } => FileProblem::Other,
+    }
+}
+
 /// What the core is told of a file it can't have.
-pub fn problem(e: StoreError) -> StateProblem {
+pub fn state_problem(e: StoreError) -> StateProblem {
+    let problem = file_problem(&e);
     match e {
         StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },
         StoreError::Invalid { path, .. } => StateProblem::Damaged { file: path },
-        StoreError::Io { path, source } => StateProblem::Unreadable { file: path, problem: FileProblem::of(&source) },
-        // Only a migration writes as it reads: an M0 folder that can't take its new files.
-        StoreError::ReadOnly { path } => StateProblem::Unreadable { file: path, problem: FileProblem::ReadOnly },
-        StoreError::Missing { path } => StateProblem::Unreadable { file: path, problem: FileProblem::NotFound },
+        // Read-only: only a migration writes as it reads, an M0 folder that can't take its new files.
+        StoreError::Io { path, .. } | StoreError::ReadOnly { path } | StoreError::Missing { path } => StateProblem::Unreadable { file: path, problem },
     }
 }
 

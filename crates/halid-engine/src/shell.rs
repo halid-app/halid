@@ -133,7 +133,7 @@ impl Shell {
                     Ok(()) => self.reply(Reply::Done),
                     Err(e) => {
                         log::warn!("couldn't export the key map: {e}");
-                        self.refuse(CommandError::NotWritten { file: path, problem: file_problem(&e) })
+                        self.refuse(CommandError::NotWritten { file: path, problem: files::file_problem(&e) })
                     }
                 }
             }
@@ -142,7 +142,7 @@ impl Shell {
                 Ok(None) => self.refuse(CommandError::UnreadableState { problem: StateProblem::Unreadable { file: path, problem: FileProblem::NotFound } }),
                 Err(e) => {
                     log::warn!("couldn't read the key map: {e}");
-                    self.refuse(CommandError::UnreadableState { problem: files::problem(e) })
+                    self.refuse(CommandError::UnreadableState { problem: files::state_problem(e) })
                 }
             },
             ShellCommand::ScanCamera => {
@@ -275,7 +275,7 @@ impl Shell {
             }
             Err(e) => {
                 log::warn!("couldn't set {}'s settings aside: {e}", folder.display());
-                Err(CommandError::NotWritten { problem: file_problem(&e), file: folder.to_path_buf() })
+                Err(CommandError::NotWritten { problem: files::file_problem(&e), file: folder.to_path_buf() })
             }
         }
     }
@@ -502,21 +502,9 @@ fn sample_refused(e: SampleError, job: SampleJob) -> CommandError {
 /// What the UI is told of a save that failed: what went wrong is logged.
 fn save_problem(e: &StoreError) -> SaveProblem {
     match e {
-        StoreError::Io { source, .. } => SaveProblem::File { problem: FileProblem::of(source) },
         StoreError::TooNew { found, supported, .. } => SaveProblem::Newer { found: *found, supported: *supported },
-        StoreError::ReadOnly { .. } => SaveProblem::File { problem: FileProblem::ReadOnly },
         StoreError::Missing { .. } => SaveProblem::FolderGone,
-        StoreError::Invalid { .. } => SaveProblem::File { problem: FileProblem::Other },
-    }
-}
-
-/// What went wrong writing a file, as the UI words it.
-fn file_problem(e: &StoreError) -> FileProblem {
-    match e {
-        StoreError::Io { source, .. } => FileProblem::of(source),
-        StoreError::ReadOnly { .. } => FileProblem::ReadOnly,
-        StoreError::Missing { .. } => FileProblem::NotFound,
-        StoreError::TooNew { .. } | StoreError::Invalid { .. } => FileProblem::Other,
+        e => SaveProblem::File { problem: files::file_problem(e) },
     }
 }
 
