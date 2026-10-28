@@ -6,10 +6,10 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use halid_cli::convert::{convert, ConvertOptions, OutputFormat, OutputSize};
+use halid_cli::convert::{convert, ConvertOptions, OutputSize};
 use halid_cli::synthroll::{self, SynthSpec};
 use halid_core::geometry::{ScanOptics, Stage3};
-use halid_core::model::{Format, FrameId, VariantId, VariantLook};
+use halid_core::model::{ExportFormat, Format, FrameId, VariantId, VariantLook};
 use halid_core::{LabConfig, PrepareParams};
 use halid_engine::analysis;
 use halid_engine::previews::{render_frame, Size, View};
@@ -35,7 +35,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     // The CLI, at proxy size, without a flat-field (an import without a setup has none).
     let mut opts = ConvertOptions::new(&roll.roll_dir, d.path().join("out"));
     opts.size = OutputSize::Proxy;
-    opts.format = OutputFormat::Jpeg;
+    opts.format = ExportFormat::Jpeg;
     let report = convert(&opts, &|_| {}).unwrap();
     let cli_base = report.variant.base.rgb.unwrap();
     let cli_levels = report.roll_levels.unwrap();
