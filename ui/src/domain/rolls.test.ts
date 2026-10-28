@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { libList } from '../store/library';
+import { libraryRolls } from '../store/data';
 import { useData } from '../store/data';
 import { shotText } from './dates';
 import { fmt } from './formats';
@@ -9,7 +9,7 @@ const d = () => useData.getState();
 
 describe('libraryRowInfo', () => {
   const info = (id: string) => {
-    const list = libList();
+    const list = libraryRolls();
     const i = list.findIndex((r) => r.id === id);
     return libraryRowInfo(list, list[i], i, 'shot', fmt(list[i].format).label, shotText(list[i].shot));
   };

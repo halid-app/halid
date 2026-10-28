@@ -6,12 +6,12 @@ import { useShallow } from 'zustand/react/shallow';
 import type { BeforeShows, FrameId, FrameState, RollEntry, RollId } from '../backend/contract.gen';
 import { scansOf, summaryFrames, variantOf } from '../domain/rolls';
 import { useApp } from './app';
-import { preferences, useData } from './data';
+import { frameAt, libraryRolls, openStates, preferences, rollOnShow, useData } from './data';
 
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const useCurRoll = (): RollEntry | undefined => {
   const id = useApp((s) => s.rollId);
-  return useData((d) => (id ? d.rolls[id] : undefined) ?? d.rolls[d.order[0]]);
+  return useData((d) => rollOnShow(d, id));
 };
 
 export const useRoll = (id: RollId | null | undefined) => useData((d) => (id ? d.rolls[id] : undefined));
@@ -34,9 +34,9 @@ export const usePick = (roll: RollEntry | undefined) => {
 
 /** The rolls the library shows, in order. */
 export function useLibList(): RollEntry[] {
-  const ids = useData((d) => d.view?.rolls);
+  const view = useData((d) => d.view);
   const rolls = useData((d) => d.rolls);
-  return useMemo(() => (ids ?? []).flatMap((id) => (rolls[id] ? [rolls[id]] : [])), [ids, rolls]);
+  return useMemo(() => libraryRolls({ view, rolls }), [view, rolls]);
 }
 
 export const useOpen = () => useData((d) => d.open);
@@ -52,14 +52,13 @@ export const useBefore = (): BeforeShows | null => {
 export const useFrame = (id: FrameId | undefined) => useData((d) => (id ? d.frames[id] : undefined));
 
 /** The open scan's frame states, in order; re-renders only when a state changes. */
-export const useOpenStates = (): FrameState[] =>
-  useData(useShallow((d) => (d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [])));
+export const useOpenStates = (): FrameState[] => useData(useShallow(openStates));
 
 /** The active frame, clamped to the open scan. */
 export function useActive() {
   const active = useApp((s) => s.active);
-  const ids = useData((d) => d.open?.frameIds);
-  const n = ids?.length ?? 0;
+  const n = useData((d) => d.open?.frameIds.length ?? 0);
   const index = Math.max(0, Math.min(n - 1, active));
-  return { index, id: ids?.[index] };
+  const id = useData((d) => frameAt(d, index));
+  return { index, id };
 }

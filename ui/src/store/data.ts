@@ -16,6 +16,7 @@ import type {
   FlatCheck,
   FormatInfo,
   FrameId,
+  FrameState,
   FrameView,
   JobView,
   KeyOverride,
@@ -249,6 +250,24 @@ export function preferences(s: Pick<DataState, 'preferences'> = useData.getState
   if (!s.preferences) throw new Error('the preferences arrive with the session’s first snapshot');
   return s.preferences;
 }
+
+// What the UI reads of the data more than once, pure: the app store reads
+// them from `getState()`, the hooks (store/hooks.ts) subscribe to them.
+
+/** The roll on show: `id`'s (the roll page's or the open scan's), else the library's first. */
+export const rollOnShow = (d: Pick<DataState, 'rolls' | 'order'>, id: RollId | null): RollEntry | undefined =>
+  (id ? d.rolls[id] : undefined) ?? d.rolls[d.order[0]];
+
+/** The rolls the library shows, in order. */
+export const libraryRolls = (d: Pick<DataState, 'view' | 'rolls'> = useData.getState()): RollEntry[] =>
+  (d.view?.rolls ?? []).flatMap((id) => (d.rolls[id] ? [d.rolls[id]] : []));
+
+/** The open scan's frame states, in frame order. */
+export const openStates = (d: Pick<DataState, 'open' | 'frames'> = useData.getState()): FrameState[] =>
+  d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [];
+
+/** The ID of the open scan's frame at `i` (from 0). */
+export const frameAt = (d: Pick<DataState, 'open'>, i: number): FrameId | undefined => d.open?.frameIds[i];
 
 /** Apply one batch of events as one change. */
 export function applyBatch(batch: Batch) {

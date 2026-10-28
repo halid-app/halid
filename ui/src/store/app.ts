@@ -13,17 +13,7 @@
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
-import type {
-  Action,
-  PasteGroup,
-  Control,
-  FrameState,
-  LabControl,
-  Op,
-  Pick as VariantRef,
-  RollEntry,
-  RollId,
-} from '../backend/contract.gen';
+import type { Action, PasteGroup, Control, LabControl, Op, Pick as VariantRef, RollId } from '../backend/contract.gen';
 import { cancelledToast, isActive } from '../domain/exportJobs';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
@@ -40,14 +30,14 @@ import { selfTest } from '../gpu/selftest';
 import { cycle } from '../lib/lists';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { keyLabel } from '../keys/describe';
-import { useData } from './data';
+import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
 import { errorText, OFFLINE } from './messages';
 import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { exportActions, initialExport, stopExportToast, type ExportActions, type ExportState } from './export';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
 import { importActions, initialImport, type ImportActions, type ImportState } from './import';
-import { initialLibrary, libList, libraryActions, type LibraryActions, type LibraryState } from './library';
+import { initialLibrary, libraryActions, type LibraryActions, type LibraryState } from './library';
 import { initialMode, MODE_TAB, modeActions, type ModeActions, type ModeState } from './mode';
 import { initialPalette, paletteActions, type PaletteActions, type PaletteState } from './palette';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
@@ -235,19 +225,10 @@ const data = () => useData.getState();
 const RUN_MS = 1000;
 
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
-export const curRoll = (s: Pick<AppState, 'rollId'>): RollEntry | undefined => {
-  const d = data();
-  return (s.rollId ? d.rolls[s.rollId] : undefined) ?? d.rolls[d.order[0]];
-};
-
-/** The open scan's frame states, in frame order. */
-const openStates = (): FrameState[] => {
-  const d = data();
-  return d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [];
-};
+export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
 
 /** The active frame's ID. */
-export const activeFrame = (s: Pick<AppState, 'active'>) => data().open?.frameIds[s.active];
+export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
 
 export const reviewCount = (s: Pick<AppState, 'reviewMode'>) => {
   const per = data().open?.framesPerStrip ?? 6;
@@ -475,7 +456,7 @@ export const useApp = create<Store>()((set, get) => {
     },
     goImport(mode, target) {
       const s = get();
-      const sel = libList()[s.libSel]?.id;
+      const sel = libraryRolls()[s.libSel]?.id;
       overlays.close({
         screen: 'import',
         from: s.screen,
@@ -756,7 +737,7 @@ export const useApp = create<Store>()((set, get) => {
       subject() {
         const s = get();
         if (s.screen === 'library') {
-          const lib = libList();
+          const lib = libraryRolls();
           const r = lib[Math.min(s.libSel, lib.length - 1)];
           if (!r) return null;
           set({ rollId: r.id });

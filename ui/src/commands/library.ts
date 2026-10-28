@@ -3,12 +3,12 @@ import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { sleeveColumns } from '../domain/libraryLayout';
 import type { LibView } from '../domain/types';
 import { useApp } from '../store/app';
-import { libList } from '../store/library';
+import { libraryRolls } from '../store/data';
 import { focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
-const list = () => libList();
+const list = () => libraryRolls();
 const hasRolls = () => list().length > 0;
 const selected = () => list()[Math.min(s().libSel, list().length - 1)];
 const select = (i: number) => s().setLibSel(Math.max(0, Math.min(list().length - 1, i)));

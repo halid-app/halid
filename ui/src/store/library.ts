@@ -2,10 +2,9 @@
 // sleeves), the selection and the sleeve open, and the query as typed —
 // sort, search and filters — whose result is the backend's
 // (`useData().view`). The roll page's undo of a deleted variant is here too.
-import type { Filters, LibraryQuery, Pick as VariantRef, RollEntry, RollId, Sort } from '../backend/contract.gen';
+import type { Filters, LibraryQuery, Pick as VariantRef, RollId, Sort } from '../backend/contract.gen';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import type { LibView, Screen } from '../domain/types';
-import { useData } from './data';
 import type { SliceHost } from './slice';
 
 export interface LibraryState {
@@ -27,10 +26,6 @@ export const initialLibrary = (): LibraryState => ({
 });
 
 /** The rolls the library shows, in order: the backend's answer to the query. */
-export const libList = (): RollEntry[] => {
-  const d = useData.getState();
-  return (d.view?.rolls ?? []).flatMap((id) => (d.rolls[id] ? [d.rolls[id]] : []));
-};
 
 export interface LibraryActions {
   setLibView(v: LibView): void;
