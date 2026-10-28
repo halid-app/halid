@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { StateProblem } from '../../backend/contract.gen';
+import { REVEAL } from '../../domain/exportJobs';
 import { stateProblemText } from '../../store/messages';
 import { VDivider } from '../atoms';
 
@@ -85,10 +86,7 @@ export function UnreadableBanner({
       label="SETTINGS CAN’T BE READ"
       path={path}
       text={<>{stateProblemText(problem)}.</>}
-      actions={[
-        { label: 'Show in folder', run: onShow },
-        ...(onStartOver ? [{ label: 'Start over…', run: onStartOver }] : []),
-      ]}
+      actions={[{ label: REVEAL, run: onShow }, ...(onStartOver ? [{ label: 'Start over…', run: onStartOver }] : [])]}
     />
   );
 }

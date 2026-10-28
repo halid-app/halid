@@ -1,5 +1,6 @@
 // App-wide commands: navigation, overlays, dialogs, undo, focus.
 import type { RollId } from '../backend/contract.gen';
+import { REVEAL } from '../domain/exportJobs';
 import { activeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
 import { blurActive, focusById, IDS } from '../store/dom';
@@ -56,7 +57,7 @@ export const appCommands = defineCommands({
   'queue.next': { title: 'Next job', run: () => s().queueMove(1) },
   'queue.previous': { title: 'Previous job', run: () => s().queueMove(-1) },
   'queue.cancel': { title: 'Cancel the job — written frames stay', run: () => void s().cancelJob() },
-  'queue.reveal': { title: 'Show in folder', run: () => void s().revealJob() },
+  'queue.reveal': { title: REVEAL, run: () => void s().revealJob() },
   'quit.confirm': { title: 'Quit and cancel the export', run: () => void s().confirmQuit() },
   'remove.confirm': { title: 'Remove from library', run: () => void s().removeCur() },
   'variant.deleteConfirm': { title: 'Delete variant', run: () => void s().delVar() },

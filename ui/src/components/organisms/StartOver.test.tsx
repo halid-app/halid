@@ -6,6 +6,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { createMockBackend, recorded } from '../../backend/mock';
+import { REVEAL } from '../../domain/exportJobs';
 import { startSession } from '../../store/session';
 import { d, press, s, settle } from '../../test/edit';
 
@@ -35,7 +36,7 @@ describe('a scan whose settings are damaged with no good copy', () => {
     expect(
       screen.getByText('scan.json is damaged, and has no good copy to come back from. Nothing was changed.'),
     ).toBeTruthy();
-    screen.getByRole('button', { name: 'Show in folder' }).click();
+    screen.getByRole('button', { name: REVEAL }).click();
     await settle();
     expect(recorded.revealed).toEqual([`${FOLDER}/.halid/scan.json`]);
   });
