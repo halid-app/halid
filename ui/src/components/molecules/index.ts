@@ -5,6 +5,7 @@ export { EdgeLabel, EdgePrint } from './EdgePrint';
 export { ExportIndicator } from './ExportIndicator';
 export { ExportToast } from './ExportToast';
 export { Histogram, MiniHistogram } from './Histogram';
+export { HintText } from './HintText';
 export { KeyHintLine } from './KeyHintLine';
 export { Notice } from './Notice';
 export { RadioCards } from './RadioCard';

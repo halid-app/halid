@@ -2,11 +2,18 @@ import { commandTitle, runCommand } from '../../commands';
 import { HELP_ENTRIES } from '../../domain/help';
 import { useAppInfo } from '../../hooks/useAppInfo';
 import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { KeyCap } from '../atoms';
-import { closeDialog, DialogShell } from './Dialog';
+import { SheetDialog } from '../templates/SheetDialog';
+
+const HINTS: HintSpec[] = [
+  { keys: ['help.previous', 'help.next'], each: true, label: 'choose' },
+  show('help.run', 'open'),
+  show('dialog.close', 'close'),
+];
 
 /**
  * Help and About (`F1`, FR-HELP-03): the version and the licence, then the
@@ -18,23 +25,20 @@ export function HelpSheet() {
   const hi = useApp((s) => s.helpHi);
   const info = useAppInfo(open);
   return (
-    <DialogShell
+    <SheetDialog
       overlay="help"
       title="Help"
-      component="HelpSheet"
-      screenLabel="Help"
-      className="flex max-h-[calc(100vh-64px)] w-[560px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
-    >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">Halid</span>
+      heading="Halid"
+      aside={
         <span data-part="version" className="font-mono text-small text-fg-tertiary">
           {info ? `${info.version} · ${info.os}` : ''}
         </span>
-        <div className="flex-1" />
-        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
-          Close {keyLabel('dialog.close')}
-        </button>
-      </div>
+      }
+      hints={HINTS}
+      component="HelpSheet"
+      screenLabel="Help"
+      className="w-[560px]"
+    >
       <div className="flex-none px-[22px] pt-3 text-small leading-normal text-fg-secondary">
         Free software under the MIT or Apache 2.0 licence. Everything runs on this computer: nothing is sent unless you
         send it.
@@ -82,10 +86,6 @@ export function HelpSheet() {
           );
         })}
       </div>
-      <div className="flex-none border-t border-line-subtle px-[22px] py-2.5 font-mono text-[10.5px] text-fg-muted">
-        {keyLabel('help.previous')} {keyLabel('help.next')} choose · {keyLabel('help.run')} open ·{' '}
-        {keyLabel('dialog.close')} close
-      </div>
-    </DialogShell>
+    </SheetDialog>
   );
 }

@@ -16,14 +16,25 @@ import {
   type TagLook,
 } from '../../domain/exportJobs';
 import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
+import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, ProgressBar } from '../atoms';
+import { HintText } from '../molecules';
 import { closeDialog, DialogShell } from './Dialog';
 
 const app = () => useApp.getState();
+
+const HINTS: HintSpec[] = [
+  { keys: ['queue.next', 'queue.previous'], each: true, label: 'choose' },
+  show('queue.cancel', 'cancel · written frames stay'),
+  show('queue.reveal', REVEAL.toLowerCase()),
+  show('queue.clear', 'clear finished'),
+  show('dialog.close', 'close'),
+];
 
 const TAG: Record<TagLook, string> = {
   running: 'border-fg-tertiary text-fg',
@@ -202,17 +213,12 @@ export function ExportQueue() {
             jobs.map((j, i) => <ExportJob key={j.job} job={j} at={i} chosen={i === chosen} />)
           )}
         </div>
-        <div className="flex h-[34px] flex-none items-center gap-4 overflow-hidden border-t border-line-sheet px-4 font-mono text-[10.5px] whitespace-nowrap text-fg-faint">
-          <span>
-            {keyLabel('queue.next')} {keyLabel('queue.previous')} choose
-          </span>
-          <span>{keyLabel('queue.cancel')} cancel · written frames stay</span>
-          <span>
-            {keyLabel('queue.reveal')} {REVEAL.toLowerCase()}
-          </span>
-          <span>{keyLabel('queue.clear')} clear finished</span>
-          <span>{keyLabel('dialog.close')} close</span>
-        </div>
+        <HintText
+          spaced
+          hints={HINTS}
+          scopes={overlayScopes('queue')}
+          className="h-[34px] flex-none items-center overflow-hidden border-t border-line-sheet px-4 whitespace-nowrap text-fg-faint"
+        />
       </div>
     </DialogShell>
   );

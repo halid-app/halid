@@ -2,15 +2,23 @@ import { useMemo } from 'react';
 import { runCommand } from '../../commands';
 import { filterPalette, paletteContext, paletteItems } from '../../commands/palette';
 import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import { useData } from '../../store/data';
 import { useShallow } from 'zustand/react/shallow';
 import { SelectionMarker } from '../atoms';
+import { HintText } from '../molecules';
 import { DialogShell } from './Dialog';
 
 const WINDOW = 10;
+
+const HINTS: HintSpec[] = [
+  { keys: ['palette.next', 'palette.previous'], each: true, separator: ' / ', label: 'move' },
+  show('palette.run', 'run'),
+  show('palette.close', 'close'),
+];
 
 /** Command palette (`:` or Ctrl K): fuzzy search across every command. */
 export function CommandPalette() {
@@ -93,13 +101,12 @@ export function CommandPalette() {
           );
         })}
       </div>
-      <div className="flex gap-4 border-t border-line-card px-3.5 py-2 font-mono text-[10.5px] text-fg-faint">
-        <span>
-          {keyLabel('palette.next')} / {keyLabel('palette.previous')} move
-        </span>
-        <span>{keyLabel('palette.run')} run</span>
-        <span>{keyLabel('palette.close')} close</span>
-      </div>
+      <HintText
+        spaced
+        hints={HINTS}
+        scopes={['palette']}
+        className="border-t border-line-card px-3.5 py-2 text-fg-faint"
+      />
     </DialogShell>
   );
 }

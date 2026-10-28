@@ -4,11 +4,12 @@ import { shotText } from '../../domain/dates';
 import { libraryRowInfo } from '../../domain/rolls';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
-import { resolveHints, show, type HintSpec } from '../../keys/hints';
+import { show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import { useLibList, usePick, useRoll } from '../../store/hooks';
 import { Button, ButtonKey } from '../atoms';
+import { HintText } from '../molecules';
 import { Thumb } from './FilmStrip';
 import { sleeveRows } from './SleevePage';
 
@@ -117,13 +118,7 @@ export function SleeveOverlay() {
           </div>
         ))}
       </div>
-      <div className="flex gap-4 font-mono text-[10.5px] text-fg-faint">
-        {resolveHints(HINTS, ['sleeve']).map((h) => (
-          <span key={h.t}>
-            {h.k} {h.t}
-          </span>
-        ))}
-      </div>
+      <HintText spaced hints={HINTS} scopes={['sleeve']} className="text-fg-faint" />
     </div>
   );
 }

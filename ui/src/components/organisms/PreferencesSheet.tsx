@@ -1,8 +1,20 @@
 import { usePreferenceRows } from '../../controls/live';
-import { controlKeys, keyLabel } from '../../keys/describe';
+import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
+import { COARSE } from '../../keys/keymap';
+import { overlayScopes } from '../../keys/scopes';
 import { IDS } from '../../store/dom';
+import { SheetDialog } from '../templates/SheetDialog';
 import { DetailControls } from './DetailControls';
-import { closeDialog, DialogShell } from './Dialog';
+
+/** A focused control's keys, as Edit's sidebar has them, and Esc's. */
+const HINTS: HintSpec[] = [
+  show('control.focusNext', 'move'),
+  { keys: ['control.increase', 'control.decrease'], label: 'change' },
+  { modifier: COARSE, label: 'coarse' },
+  show('control.reset', 'default'),
+  show('dialog.close', 'close'),
+];
 
 /**
  * Preferences (`Ctrl ,`; FR-DATA-06): the correction keys and what + does,
@@ -12,37 +24,23 @@ import { closeDialog, DialogShell } from './Dialog';
  */
 export function PreferencesSheet() {
   const rows = usePreferenceRows();
-  const keys = controlKeys();
   return (
-    <DialogShell
+    <SheetDialog
       overlay="prefs"
       title="Preferences"
+      aside={<span className="font-mono text-small text-fg-muted">{keyLabel('prefs.open')}</span>}
+      closeId={IDS.dialogPrimary.prefs}
+      hints={HINTS}
+      hintScopes={['controls', ...overlayScopes('prefs')]}
       // The first control takes focus, so its keys work at once.
       focusSelector="[data-ctl]"
       component="PreferencesSheet"
       screenLabel="Preferences"
-      className="flex max-h-[calc(100vh-64px)] w-[620px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
+      className="w-[620px]"
     >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">Preferences</span>
-        <span className="font-mono text-small text-fg-muted">{keyLabel('prefs.open')}</span>
-        <div className="flex-1" />
-        <button
-          id={IDS.dialogPrimary.prefs}
-          type="button"
-          onClick={closeDialog}
-          className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg"
-        >
-          Close {keyLabel('dialog.close')}
-        </button>
-      </div>
       <div className="min-h-0 overflow-auto px-[25px] pt-4 pb-5">
         <DetailControls rows={rows} labelWidth={150} />
       </div>
-      <div className="flex-none border-t border-line-subtle px-[22px] py-2.5 font-mono text-[10.5px] text-fg-muted">
-        {keys.move} move · {keys.adjust} change · {keys.coarse} coarse · {keys.reset} default ·{' '}
-        {keyLabel('dialog.close')} close
-      </div>
-    </DialogShell>
+    </SheetDialog>
   );
 }

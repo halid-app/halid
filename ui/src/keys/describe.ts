@@ -47,6 +47,8 @@ export interface TextOptions extends Selection {
    * when they're all on it.
    */
   block?: boolean;
+  /** Each command's primary key, in the order given: "↑ ↓" for previous and next, "⌘J / ⌘K". */
+  each?: boolean;
   /** Between keys; a space by default ("← → h l"). */
   separator?: string;
 }
@@ -85,6 +87,11 @@ function collapsed(bs: readonly Binding[]): string[] | null {
 
 /** The keys of these commands as text: "← → h l", "gg G", "Ctrl I", "1–9", "WER SDF", "Alt arrows". */
 export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): string {
+  if (opts.each)
+    return refs
+      .map((r) => keysText([r], { scopes: opts.scopes, family: opts.family, first: true }))
+      .filter(Boolean)
+      .join(opts.separator ?? ' ');
   const bs = bindingsFor(refs, opts);
   if (!bs.length) return '';
   const together = !opts.first && !opts.block && !opts.range && collapsed(bs);

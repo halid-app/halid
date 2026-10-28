@@ -20,15 +20,26 @@ import {
   type FlatStatus,
   type Flats,
 } from '../../domain/setups';
-import { keyLabel, keysText } from '../../keys/describe';
+import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
+import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, Segmented, SelectionMarker, TextField } from '../atoms';
+import { HintText } from '../molecules';
 import { closeDialog, DialogShell } from './Dialog';
 
 const app = () => useApp.getState();
+
+/** The footer's keys: ↵ uses the setup when the library was opened to pick one. */
+const hints = (pick: boolean): HintSpec[] => [
+  { keys: ['setups.up', 'setups.down'], label: 'choose' },
+  show('setups.enter', pick ? 'use' : 'edit name'),
+  show('focus.next', 'fields'),
+  show('dialog.close', 'close'),
+];
 
 /** A flat-field's badge: the bad ones inverted. */
 function FlatBadge({ status, prefix = '' }: { status: FlatStatus | 'CHECKED'; prefix?: string }) {
@@ -244,12 +255,6 @@ export function SetupLibrary() {
   const title =
     pickFor === 'import' ? 'Choose a scan setup' : pickFor ? `Change setup · ${pickFor.name}` : 'Scan setups';
   const pickLabel = pickFor === 'import' ? 'Use for this import' : pickFor ? `Use for ${pickFor.name}` : '';
-  const hint = [
-    `${keysText(['setups.up', 'setups.down'], { scopes: ['dialog.setups'] })} choose`,
-    `${keyLabel('setups.enter', ['dialog.setups'])} ${pickFor ? 'use' : 'edit name'}`,
-    'Tab fields',
-    `${keyLabel('dialog.close')} close`,
-  ].join(' · ');
   return (
     <DialogShell
       overlay="setups"
@@ -284,7 +289,7 @@ export function SetupLibrary() {
         {selected ? <SetupDetail s={selected} flats={flats} /> : <div />}
       </div>
       <div className="flex h-[52px] flex-none items-center gap-2 border-t border-line-subtle px-[22px]">
-        <span className="font-mono text-[10.5px] text-fg-faint">{hint}</span>
+        <HintText hints={hints(!!pickFor)} scopes={overlayScopes('setups')} className="text-fg-faint" />
         <div className="flex-1" />
         <Button variant="ghost" size="lg" onClick={closeDialog}>
           Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>

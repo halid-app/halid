@@ -4,16 +4,25 @@
 // twice); each library adds its own keys.
 import type { ReactNode } from 'react';
 import { runCommand } from '../../commands';
-import { keyLabel, keysText } from '../../keys/describe';
-import type { Scope } from '../../keys/scopes';
+import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
+import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import type { NamedKind } from '../../store/named';
 import { Button, ButtonKey, SelectionMarker, TextField } from '../atoms';
+import { HintText } from '../molecules';
 import { closeDialog, DialogShell } from './Dialog';
 
 const app = () => useApp.getState();
+
+const HINTS: HintSpec[] = [
+  { keys: ['named.up', 'named.down'], label: 'choose' },
+  show('named.enter', 'edit name'),
+  show('named.delete', 'delete'),
+  show('dialog.close', 'close'),
+];
 
 /** An item as its row shows it: its name, then a line or two about it. */
 export interface NamedRow {
@@ -84,13 +93,6 @@ export function NamedLibrary({
   const lib = useApp((s) => (s.named?.kind === kind ? s.named : null));
   const at = lib ? Math.min(lib.selected, rows.length - 1) : 0;
   const selected = rows[at];
-  const scope: Scope[] = [`dialog.${kind}`];
-  const hint = [
-    `${keysText(['named.up', 'named.down'], { scopes: scope })} choose`,
-    `${keyLabel('named.enter', scope)} edit name`,
-    `${keyLabel('named.delete', scope)} delete`,
-    `${keyLabel('dialog.close')} close`,
-  ].join(' · ');
   return (
     <DialogShell
       overlay={kind}
@@ -158,7 +160,7 @@ export function NamedLibrary({
         )}
       </div>
       <div className="flex h-[52px] flex-none items-center gap-2 border-t border-line-subtle px-[22px]">
-        <span className="truncate font-mono text-[10.5px] text-fg-faint">{hint}</span>
+        <HintText hints={HINTS} scopes={overlayScopes(kind)} className="truncate text-fg-faint" />
         <div className="flex-1" />
         <Button variant="ghost" size="lg" onClick={closeDialog}>
           Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
