@@ -177,23 +177,12 @@ impl FrameStats {
                         continue;
                     }
                 }
-                match density {
-                    DensityImage::Rgb(img) => {
-                        let p = img.data[i];
-                        if p.iter().all(|v| v.is_finite()) {
-                            for c in 0..3 {
-                                channels[c].bins[Histogram::bin_of(p[c])] += 1.0;
-                            }
-                            samples += 1;
-                        }
+                let p = density.samples(i);
+                if p.iter().all(|v| v.is_finite()) {
+                    for (hist, &d) in channels.iter_mut().zip(p) {
+                        hist.bins[Histogram::bin_of(d)] += 1.0;
                     }
-                    DensityImage::Gray(img) => {
-                        let v = img.data[i];
-                        if v.is_finite() {
-                            channels[0].bins[Histogram::bin_of(v)] += 1.0;
-                            samples += 1;
-                        }
-                    }
+                    samples += 1;
                 }
             }
         }

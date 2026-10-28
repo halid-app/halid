@@ -277,9 +277,8 @@ pub fn density_histogram(density: &DensityImage, excluded: &crate::image::Mask, 
             if excluded.data[i] {
                 continue;
             }
-            match density {
-                DensityImage::Rgb(img) => (0..3).for_each(|c| out[c][bin(img.data[i][c])] += 1.0),
-                DensityImage::Gray(img) => out[0][bin(img.data[i])] += 1.0,
+            for (hist, &d) in out.iter_mut().zip(density.samples(i)) {
+                hist[bin(d)] += 1.0;
             }
         }
     }

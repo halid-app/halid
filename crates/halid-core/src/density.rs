@@ -40,6 +40,14 @@ impl DensityImage {
             DensityImage::Gray(_) => crate::image::Channels::Grey,
         }
     }
+
+    /// Pixel `i`'s densities, one per channel.
+    pub fn samples(&self, i: usize) -> &[f32] {
+        match self {
+            DensityImage::Rgb(img) => &img.data[i][..],
+            DensityImage::Gray(img) => std::slice::from_ref(&img.data[i]),
+        }
+    }
 }
 
 /// B&W source channel (FR-CONV-05).
