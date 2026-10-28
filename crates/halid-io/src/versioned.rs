@@ -84,9 +84,14 @@ fn schema_version(bytes: &[u8]) -> Option<u64> {
     serde_json::from_slice::<Versioned>(bytes).ok().map(|v| v.schema_version)
 }
 
-/// A forward migration from `from` to `from + 1`, on raw JSON. A closure
+/// A forward migration from `from` to `from + 1`, on raw JSON: what changes
+/// between the two, as [`migrate`] then sets its `schemaVersion`. A closure
 /// when it needs more than its file says.
 pub type Migration<'a> = &'a dyn Fn(Value) -> Result<Value, String>;
+
+/// The migration of a version that only gains fields with defaults, or
+/// doesn't change.
+pub const UNCHANGED: Migration<'static> = &|file| Ok(file);
 
 #[derive(Debug, PartialEq)]
 pub enum MigrateError {
@@ -94,10 +99,10 @@ pub enum MigrateError {
     Invalid(String),
 }
 
-/// Run `migrations` until `value` is at `target`.
+/// Run `migrations` until `value` is at `target`, each step's file then
+/// at the version after.
 pub fn migrate(mut value: Value, migrations: &[(u64, Migration<'_>)], target: u32) -> Result<Value, MigrateError> {
-    let version = |v: &Value| v.get("schemaVersion").and_then(Value::as_u64);
-    let mut current = version(&value).ok_or_else(|| MigrateError::Invalid("missing or non-integer schemaVersion".into()))?;
+    let mut current = value.get("schemaVersion").and_then(Value::as_u64).ok_or_else(|| MigrateError::Invalid("missing or non-integer schemaVersion".into()))?;
     if current > target as u64 {
         return Err(MigrateError::TooNew(current));
     }
@@ -107,11 +112,9 @@ pub fn migrate(mut value: Value, migrations: &[(u64, Migration<'_>)], target: u3
             .find(|(from, _)| *from == current)
             .ok_or_else(|| MigrateError::Invalid(format!("no migration from schemaVersion {current}")))?;
         value = step(value).map_err(MigrateError::Invalid)?;
-        let next = version(&value).ok_or_else(|| MigrateError::Invalid("migration dropped schemaVersion".into()))?;
-        if next != current + 1 {
-            return Err(MigrateError::Invalid(format!("migration from {current} produced version {next}")));
-        }
-        current = next;
+        let Some(file) = value.as_object_mut() else { return Err(MigrateError::Invalid("not a JSON object".into())) };
+        current += 1;
+        file.insert("schemaVersion".into(), current.into());
     }
     Ok(value)
 }
@@ -244,14 +247,12 @@ mod tests {
             v["levels"]["clipLow"] = clip.clone();
             v["levels"]["clipHigh"] = clip;
             v["levels"].as_object_mut().unwrap().remove("clip");
-            v["schemaVersion"] = 2.into();
             Ok(v)
         }
         fn v2_to_v3(mut v: Value) -> Result<Value, String> {
             let name = v["roll"]["title"].take();
             v["roll"]["name"] = name;
             v["roll"].as_object_mut().unwrap().remove("title");
-            v["schemaVersion"] = 3.into();
             Ok(v)
         }
         let migrations: &[(u64, Migration)] = &[(2, &v2_to_v3), (1, &v1_to_v2)];

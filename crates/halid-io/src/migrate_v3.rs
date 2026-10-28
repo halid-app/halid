@@ -10,14 +10,6 @@
 
 use serde_json::Value;
 
-use crate::migrate_v2::set_version;
-
-/// `scan.json`, v3 → v4.
-pub(crate) fn scan_v3_to_v4(mut file: Value) -> Result<Value, String> {
-    set_version(&mut file, 4)?;
-    Ok(file)
-}
-
 /// `variants/<id>.json`, v3 → v4, for a scan whose copy of its setup is
 /// `mirrored` or not.
 pub(crate) fn variant_v3_to_v4(mut file: Value, mirrored: bool) -> Result<Value, String> {
@@ -30,7 +22,6 @@ pub(crate) fn variant_v3_to_v4(mut file: Value, mirrored: bool) -> Result<Value,
             }
         }
     }
-    set_version(&mut file, 4)?;
     Ok(file)
 }
 

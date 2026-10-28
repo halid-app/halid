@@ -44,12 +44,10 @@ pub const PREFERENCES_MIGRATIONS: &[(u64, Migration<'static>)] = &[(1, &preferen
 /// mid-grey (§5.2). There's no roll to convert them through, so they go,
 /// and take the new defaults.
 fn preferences_v1_to_v2(mut file: Value) -> Result<Value, String> {
-    let Some(obj) = file.as_object_mut() else { return Err("not a JSON object".into()) };
-    if let Some(lab) = obj.get_mut("preferences").and_then(|p| p.get_mut("lab")).and_then(Value::as_object_mut) {
+    if let Some(lab) = file.get_mut("preferences").and_then(|p| p.get_mut("lab")).and_then(Value::as_object_mut) {
         lab.remove("stepDensity");
         lab.remove("stepColor");
     }
-    obj.insert("schemaVersion".into(), 2.into());
     Ok(file)
 }
 

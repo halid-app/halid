@@ -40,8 +40,9 @@ pub const V1_KEPT: &str = "roll.json.v1";
 
 /// Per-file migrations of `scan.json`, `(from_version, migration)`.
 /// Version 2 is the first version of these files: v1→v2 splits M0's
-/// `roll.json` (see [`ScanStore::load_scan`]).
-pub const SCAN_MIGRATIONS: &[(u64, Migration<'static>)] = &[(2, &migrate_v2::scan_v2_to_v3), (3, &migrate_v3::scan_v3_to_v4)];
+/// `roll.json` (see [`ScanStore::load_scan`]). From v2 on, `scan.json` only
+/// gains fields with defaults.
+pub const SCAN_MIGRATIONS: &[(u64, Migration<'static>)] = &[(2, versioned::UNCHANGED), (3, versioned::UNCHANGED)];
 
 /// Per-file migrations of the variant files, as [`SCAN_MIGRATIONS`], given
 /// to `run`. From v3 a step needs to know whether the scan is mirrored,
