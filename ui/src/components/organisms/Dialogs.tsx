@@ -7,7 +7,7 @@ import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
 import { clipboardLabel } from '../../keys/clipboardKeys';
 import { cn } from '../../lib/cn';
-import { variantOf } from '../../domain/rolls';
+import { findScan, variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
@@ -151,8 +151,8 @@ export function ConfirmSetupDialog() {
   const pending = useApp((s) => s.pendingSetup);
   const setup = useData((d) => d.setups.find((s) => s.id === pending?.setup));
   const flats = useData((d) => d.flats);
-  const roll = useData((d) => Object.values(d.rolls).find((r) => r.scans.some((e) => e.id === pending?.scan)));
-  const entry = roll?.scans.find((e) => e.id === pending?.scan);
+  const roll = useData((d) => findScan(d.rolls, pending?.scan)?.roll);
+  const entry = useData((d) => findScan(d.rolls, pending?.scan)?.entry);
   const variants = entry?.summary?.variants ?? [];
   const status = flatStatus(setup?.flatField, flats);
   const back = () => pending && useApp.getState().openSetups({ scan: pending.scan, name: pending.name });
@@ -246,10 +246,7 @@ export function RelinkNoticeDialog() {
   const relink = useApp((s) => s.relink);
   const rolls = useData((d) => d.rolls);
   const named = useScanNames();
-  const pathOf = (scan: ScanId) =>
-    Object.values(rolls)
-      .flatMap((r) => r.scans)
-      .find((s) => s.id === scan)?.path;
+  const pathOf = (scan: ScanId) => findScan(rolls, scan)?.entry.path;
   return (
     <DialogShell overlay="relinkNotice" when={!!relink} title="Relinked" className={`w-[520px] ${confirmPanel}`}>
       <div data-component="RelinkNotice" className="flex flex-col gap-3">

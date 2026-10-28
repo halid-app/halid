@@ -4,6 +4,7 @@
 import { backend, CommandFailure } from '../backend';
 import type { RollId, ScanBrief, ScanId } from '../backend/contract.gen';
 import { backOnlineText, stateWrittenText } from '../domain/relink';
+import { findScan } from '../domain/rolls';
 import { useData } from './data';
 import { errorText } from './messages';
 import type { OverlayHost } from './overlays';
@@ -46,7 +47,7 @@ const data = () => useData.getState();
 export function relinkActions(host: RelinkHost): RelinkActions {
   const pick = async (roll: RollId, scan: ScanId) => {
     const r = data().rolls[roll];
-    const lastSeen = r?.scans.find((s) => s.id === scan)?.path;
+    const lastSeen = findScan(data().rolls, scan)?.entry.path;
     if (!r || !lastSeen) return;
     const path = await backend().platform.chooseFolder({ name: r.name, lastSeen });
     if (path) await relinkTo(roll, scan, path);
@@ -62,7 +63,7 @@ export function relinkActions(host: RelinkHost): RelinkActions {
         return;
       }
       host.close();
-      const files = data().rolls[roll]?.scans.find((s) => s.id === scan)?.summary?.frames.length ?? 0;
+      const files = findScan(data().rolls, scan)?.entry.summary?.frames.length ?? 0;
       host.toast(reply.wroteState ? stateWrittenText(name, files) : backOnlineText(name, path));
     } catch (e) {
       if (!(e instanceof CommandFailure)) throw e;

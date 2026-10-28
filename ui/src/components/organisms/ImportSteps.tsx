@@ -24,6 +24,7 @@ import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField 
 import { DateRangeField, Notice, RadioCards, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
 import { recipeSteps } from '../../domain/recipes';
+import { findScan } from '../../domain/rolls';
 import { FormGrid, FormLabel } from './RollMetadataForm';
 
 const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
@@ -492,9 +493,7 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
   const imports = useData((d) => d.imports);
   const { done, total, detected, rendered, check, failed, finished } = importProgress(imp, imports);
   const imported = imp.imported;
-  const summary = useData((d) =>
-    imported ? d.rolls[imported.roll]?.scans.find((s) => s.id === imported.scan)?.summary : undefined,
-  );
+  const summary = useData((d) => findScan(d.rolls, imported?.scan)?.entry.summary);
   const variant = summary?.variants[0];
   const previews = backend().previews;
   return (

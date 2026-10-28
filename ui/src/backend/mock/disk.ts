@@ -22,6 +22,7 @@ import type {
   Stock,
   Variant,
 } from '../contract.gen';
+import { findScan } from '../../domain/rolls';
 import type { PixelKeys } from '../../mock/preview';
 import { SETUPS, type Seed } from '../../mock/seed';
 
@@ -209,8 +210,7 @@ export class MockDisk {
 
   /** Where a scan's folder is, by the library. */
   pathOf(scan: ScanId): string | undefined {
-    for (const r of this.library) for (const s of r.scans) if (s.id === scan) return s.path;
-    return undefined;
+    return findScan(this.library, scan)?.entry.path;
   }
 
   /** A folder about to be imported. */

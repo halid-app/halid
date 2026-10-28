@@ -17,6 +17,7 @@ import type {
 } from '../backend/contract.gen';
 import { showTime, toIso } from '../domain/dates';
 import { stockRecipe } from '../domain/recipes';
+import { findScan } from '../domain/rolls';
 import type { NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
@@ -121,7 +122,7 @@ export function foundSettings(l: FolderListing | null, rolls: DataState['rolls']
     return s.problem.type === 'damaged'
       ? { kind: 'damaged', problem: s.problem }
       : { kind: 'blocked', problem: s.problem };
-  const roll = Object.values(rolls).find((r) => r.scans.some((e) => e.id === s.scan.scan));
+  const roll = findScan(rolls, s.scan.scan)?.roll;
   return roll ? { kind: 'inLibrary', roll: roll.id, brief: s.scan } : { kind: 'saved', brief: s.scan };
 }
 
@@ -368,7 +369,7 @@ export function importActions(host: ImportHost): ImportActions {
     if (adopted) {
       // Back on its roll page, its pick or its first variant selected.
       const r = data().rolls[roll];
-      const first = r?.scans.find((e) => e.id === scan)?.summary?.variants[0]?.id ?? 'default';
+      const first = findScan(data().rolls, scan)?.entry.summary?.variants[0]?.id ?? 'default';
       host.openRoll(roll, r?.pick?.scan === scan ? r.pick : { scan, variant: first });
       host.toast(`${r?.name ?? 'The roll'} is back, with its settings`);
       return;

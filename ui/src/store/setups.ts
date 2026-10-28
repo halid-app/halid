@@ -4,6 +4,7 @@
 // waiting for its confirmation. The rules are the backend's.
 import { backend } from '../backend';
 import type { FlatWarning, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import { findScan } from '../domain/rolls';
 import { fileName, flatWarningText } from '../domain/setups';
 import { focusById, IDS } from './dom';
 import { useData } from './data';
@@ -205,7 +206,6 @@ export function setupActions(host: SetupHost): SetupActions {
 
 /** The setup a scan was made with, as the library knows it. */
 function setupOfScan(scan: ScanId): string | undefined {
-  for (const roll of Object.values(useData.getState().rolls))
-    for (const e of roll.scans) if (e.id === scan) return e.summary?.setup?.id ?? e.summary?.scanSetupId ?? undefined;
-  return undefined;
+  const summary = findScan(useData.getState().rolls, scan)?.entry.summary;
+  return summary?.setup?.id ?? summary?.scanSetupId ?? undefined;
 }

@@ -15,7 +15,7 @@ import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
 import type { Action, PasteGroup, Control, LabControl, Op, Pick as VariantRef, RollId } from '../backend/contract.gen';
 import { cancelledToast, isActive } from '../domain/exportJobs';
-import { sameVariant, scansOf, variantOf } from '../domain/rolls';
+import { findScan, sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
 import {
@@ -660,8 +660,7 @@ export const useApp = create<Store>()((set, get) => {
       ...host,
       impSet: (p) => get().impSet(p),
       scan(scan) {
-        const roll = Object.values(data().rolls).find((r) => r.scans.some((e) => e.id === scan));
-        const entry = roll?.scans.find((e) => e.id === scan);
+        const entry = findScan(data().rolls, scan)?.entry;
         if (!entry) return null;
         return {
           folder: entry.path,
