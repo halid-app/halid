@@ -242,9 +242,7 @@ impl Core {
         for variant in moved {
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
             tx.analyse(scan, &variant);
-            if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                self.variant_changed(tx);
-            }
+            self.show_variant(scan, &variant, tx);
             self.render_all(scan, &variant, tx);
         }
         self.refresh_summary(scan, tx);

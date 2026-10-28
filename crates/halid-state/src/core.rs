@@ -440,6 +440,11 @@ impl Core {
         self.scan_entry(scan).map(|(_, e)| e.path.clone())
     }
 
+    /// Whether this variant is the one open.
+    fn is_open(&self, scan: &ScanId, variant: &VariantId) -> bool {
+        self.open.as_ref().is_some_and(|(s, v)| s == scan && v == variant)
+    }
+
     /// The open scan, and its open variant.
     fn opened(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
@@ -677,12 +682,10 @@ impl Core {
                 }
                 session.stats.insert(frame.clone(), stats.clone());
                 let recovered = session.failed.remove(&frame).is_some();
-                if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+                if self.is_open(&scan, &variant) {
                     // The first render tells the frame's size: its layout follows.
                     if new_capture || recovered {
-                        if let Some(view) = self.frame_view(&scan, &variant, &frame) {
-                            tx.events.push(Event::FramesChanged { frames: vec![view] });
-                        }
+                        self.show_frames(&scan, &variant, std::slice::from_ref(&frame), tx);
                     }
                     tx.events.push(Event::FrameRendered { frame, rev, stats });
                 }

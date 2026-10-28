@@ -62,10 +62,7 @@ impl Core {
         for id in &ids {
             self.new_rev(scan, variant, id);
         }
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            let views = ids.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
-            tx.events.push(Event::FramesChanged { frames: views });
-        }
+        self.show_frames(scan, variant, &ids, tx);
         tx.render(scan, variant, ids);
     }
 
@@ -120,15 +117,13 @@ impl Core {
             changed = true;
         }
         if !changed {
-            if cleared && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                self.variant_changed(tx);
+            if cleared {
+                self.show_variant(scan, variant, tx);
             }
             return Reply::Done;
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
-        }
+        self.show_variant(scan, variant, tx);
         self.render_all(scan, variant, tx);
         self.refresh_summary(scan, tx);
         Reply::Done
@@ -158,10 +153,7 @@ impl Core {
             return;
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            let views = changed.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
-            tx.events.push(Event::FramesChanged { frames: views });
-        }
+        self.show_frames(scan, variant, &changed, tx);
         self.refresh_summary(scan, tx);
     }
 
@@ -169,8 +161,8 @@ impl Core {
     /// until one does.
     pub(super) fn analysis_failed(&mut self, scan: &ScanId, variant: &VariantId, problem: AnalysisProblem, tx: &mut Tx) {
         let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else { return };
-        if session.analysis.replace(problem) != Some(problem) && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
+        if session.analysis.replace(problem) != Some(problem) {
+            self.show_variant(scan, variant, tx);
         }
     }
 
@@ -181,23 +173,19 @@ impl Core {
         if session.revs.get(&frame).is_some_and(|&current| rev < current) {
             return;
         }
-        if session.failed.insert(frame.clone(), problem) != Some(problem) && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.frame_changed(scan, &frame, tx);
+        if session.failed.insert(frame.clone(), problem) != Some(problem) {
+            self.show_frames(scan, variant, std::slice::from_ref(&frame), tx);
         }
         if self.import_failed(scan, &frame) {
             self.import_progress(scan, tx);
         }
     }
 
-    /// The open variant's frame, to the UI again.
+    /// A frame of a scan to the UI again, in the variant open, if it is
+    /// one of the scan's.
     pub(super) fn frame_changed(&mut self, scan: &ScanId, frame: &FrameId, tx: &mut Tx) {
-        let Some((open, variant)) = self.open.clone() else { return };
-        if &open != scan {
-            return;
-        }
-        if let Some(view) = self.frame_view(scan, &variant, frame) {
-            tx.events.push(Event::FramesChanged { frames: vec![view] });
-        }
+        let Some((_, variant)) = self.open.clone() else { return };
+        self.show_frames(scan, &variant, std::slice::from_ref(frame), tx);
     }
 
     /// A frame found on its capture (FR-GEO-01): remembered, and written
@@ -217,10 +205,7 @@ impl Core {
         }
         for variant in changed {
             self.new_rev(&scan, &variant, &frame);
-            if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                let view = self.frame_view(&scan, &variant, &frame).expect("exists");
-                tx.events.push(Event::FramesChanged { frames: vec![view] });
-            }
+            self.show_frames(&scan, &variant, std::slice::from_ref(&frame), tx);
             tx.render(&scan, &variant, [frame.clone()]);
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant });
             self.refresh_summary(&scan, tx);

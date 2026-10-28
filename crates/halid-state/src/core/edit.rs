@@ -86,6 +86,17 @@ impl Core {
         })
     }
 
+    /// Frames of a variant to the UI again, if it is the one open.
+    pub(super) fn show_frames(&mut self, scan: &ScanId, variant: &VariantId, frames: &[FrameId], tx: &mut Tx) {
+        if !self.is_open(scan, variant) {
+            return;
+        }
+        let views: Vec<FrameView> = frames.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
+        if !views.is_empty() {
+            tx.events.push(Event::FramesChanged { frames: views });
+        }
+    }
+
     /// What a frame's settings read and change by: its film, the levels of
     /// its last render, and its scan's mirror.
     fn frame_rules(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<controls::Context> {

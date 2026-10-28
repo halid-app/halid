@@ -75,9 +75,7 @@ impl Core {
         }
         v.meta.name = name.to_owned();
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
-        }
+        self.show_variant(scan, variant, tx);
         self.refresh_summary(scan, tx);
         Ok(Reply::Done)
     }
@@ -107,7 +105,7 @@ impl Core {
         if pick.as_ref() == Some(&Pick { scan: scan.clone(), variant: variant.meta.id.clone() }) {
             self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: neighbour });
         }
-        if self.open.as_ref() == Some(&(scan.clone(), variant.meta.id.clone())) {
+        if self.is_open(scan, &variant.meta.id) {
             self.open = None;
             tx.events.push(Event::ScanClosed);
         }
@@ -195,16 +193,17 @@ impl Core {
         let Some(v) = self.variant_mut(scan, variant) else { return };
         v.set_look(look);
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
-        }
+        self.show_variant(scan, variant, tx);
         tx.analyse(scan, variant);
         self.render_all(scan, variant, tx);
         self.refresh_summary(scan, tx);
     }
 
-    pub(super) fn variant_changed(&self, tx: &mut Tx) {
-        let Some((scan, variant)) = &self.open else { return };
+    /// A variant's own settings to the UI again, if it is the one open.
+    pub(super) fn show_variant(&self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
+        if !self.is_open(scan, variant) {
+            return;
+        }
         let Some(docs) = self.docs.get(scan) else { return };
         if let Some(v) = docs.variant(variant) {
             tx.events.push(Event::VariantChanged { variant: VariantView::of(scan, v, docs.analysis(variant)) });
