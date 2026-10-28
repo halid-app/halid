@@ -24,10 +24,9 @@ struct Seen {
     unevenness: Option<f32>,
 }
 
-/// List a folder to import. `exclude` (the scan setup's flat-field, when
-/// it is in the folder) is left out of the files.
-pub fn scan(path: &Path, exclude: Option<&Path>) -> Result<FolderListing, CommandError> {
-    let files = folder::list_raw_files(path, exclude).map_err(|_| CommandError::EmptyFolder)?;
+/// List a folder to import.
+pub fn scan(path: &Path) -> Result<FolderListing, CommandError> {
+    let files = folder::list_raw_files(path, None).map_err(|_| CommandError::EmptyFolder)?;
     if files.is_empty() {
         return Err(CommandError::EmptyFolder);
     }
@@ -57,18 +56,13 @@ pub fn scan(path: &Path, exclude: Option<&Path>) -> Result<FolderListing, Comman
 }
 
 /// The frames of an import from a summary of the same folder, in its
-/// order, `exclude` left out: `None` if the folder's RAW files have changed
-/// since, and it needs summing up again.
-pub fn frames_of(listing: &FolderListing, exclude: Option<&Path>) -> Option<Vec<String>> {
+/// order: `None` if the folder's RAW files have changed since, and it
+/// needs summing up again.
+pub fn frames_of(listing: FolderListing) -> Option<Vec<String>> {
     let now = folder::list_raw_files(&listing.path, None).ok()?;
     let names: std::collections::HashSet<String> = now.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-    if names.len() != listing.files.len() || !listing.files.iter().all(|f| names.contains(f)) {
-        return None;
-    }
-    // Left out as a listing leaves it out: by what the path is.
-    let exclude = exclude.and_then(|p| p.canonicalize().ok());
-    let left_out = |name: &String| exclude.as_ref().is_some_and(|x| listing.path.join(name).canonicalize().ok().as_ref() == Some(x));
-    Some(listing.files.iter().filter(|f| !left_out(f)).cloned().collect())
+    let same = names.len() == listing.files.len() && listing.files.iter().all(|f| names.contains(f));
+    same.then_some(listing.files)
 }
 
 /// The camera a RAW file's metadata names.

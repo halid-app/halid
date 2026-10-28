@@ -71,7 +71,7 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::ScanFolder { path } => match folder::scan(&path, None) {
+            ShellCommand::ScanFolder { path } => match folder::scan(&path) {
                 Ok(mut listing) => {
                     listing.settings = files::peek_settings(&self.dirs, &path);
                     self.listed = Some(listing.clone());
@@ -96,10 +96,10 @@ impl Shell {
                     }
                 }
                 // Every RAW file, the setup's flat-field too: the core leaves it out.
-                let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, None));
+                let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
                 let names = match summed {
                     Some(files) => files,
-                    None => match folder::scan(&path, None) {
+                    None => match folder::scan(&path) {
                         Ok(l) => l.files,
                         Err(e) => return self.refuse(e),
                     },
