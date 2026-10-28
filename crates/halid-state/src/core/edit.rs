@@ -67,7 +67,7 @@ impl Core {
         let edit = v.frame(frame)?.clone();
         let density = self.source(scan).map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics)).unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
-        let controls = controls::values(&edit, &self.frame_rules(scan, variant, frame)?);
+        let controls = controls::values(&edit, &docs.rules(v, frame));
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -95,18 +95,6 @@ impl Core {
         if !views.is_empty() {
             tx.events.push(Event::FramesChanged { frames: views });
         }
-    }
-
-    /// What a frame's settings read and change by: its film, the levels of
-    /// its last render, and its scan's mirror.
-    fn frame_rules(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<controls::Context> {
-        let docs = self.docs.get(scan)?;
-        let v = docs.variant(variant)?;
-        Some(controls::Context {
-            film: v.meta.film_type,
-            rendered_levels: docs.stats(variant, frame).and_then(|s| s.levels),
-            mirrored: docs.file.scan.optics(docs.file.roll.format).mirrored,
-        })
     }
 
     /// A frame's layout, once its capture's size is known.
@@ -160,12 +148,10 @@ impl Core {
         let (order, frames): (Vec<&FrameId>, Vec<&FrameEdit>) = docs.edits(v).map(|(f, edit)| (&f.id, edit)).unzip();
         let at = order.iter().position(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
         let ctx = Context {
-            film: v.meta.film_type,
+            rules: docs.rules(v, frame),
             steps: self.prefs.steps,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
-            rendered_levels: docs.stats(&variant, frame).and_then(|s| s.levels),
             capture: docs.captures.get(frame).copied(),
-            optics: docs.file.scan.optics(docs.file.roll.format),
         };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
         let source = (frame.clone(), frames[at].clone());
@@ -184,11 +170,10 @@ impl Core {
 
     /// "Copy" (FR-ROLL-01): a frame's settings, kept for the session.
     pub(super) fn copy_settings(&mut self, frame: FrameId, tx: &mut Tx) -> Result<Reply> {
-        let (scan, docs, v) = self.opened()?;
+        let (_, docs, v) = self.opened()?;
         let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
         let index = docs.file.scan.frame(&frame).map_or(0, |f| f.index);
-        let (scan, variant) = (scan.clone(), v.meta.id.clone());
-        let read = self.frame_rules(&scan, &variant, &frame).map(|rules| controls::values(&edit, &rules)).unwrap_or_default();
+        let read = controls::values(&edit, &docs.rules(v, &frame));
         self.clipboard = Some((frame, index, edit, read));
         tx.events.extend(self.clipboard_event());
         Ok(Reply::Done)
@@ -290,7 +275,7 @@ impl Core {
         }
         let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
         let under = v.recipe.as_ref().map(|r| r.steps).unwrap_or_default();
-        let lab = controls::neutral(edit.lab, under, n, &self.prefs.lab);
+        let lab = actions::neutral(edit.lab, under, n, &self.prefs.lab);
         if !apply {
             return Ok(Reply::NeutralPicked { steps: self.prefs.steps.read(lab) });
         }

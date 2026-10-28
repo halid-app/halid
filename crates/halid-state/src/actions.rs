@@ -2,10 +2,11 @@
 //! the frames of a variant. Pure: frames in scan order go in, the changed
 //! frames come out. A setting's control works through the registry
 //! ([`crate::controls`]); a variant's settings are the core's to change.
+//! The steps pick neutral sets are worked out here too (FR-LAB-18).
 
-use halid_core::geometry::{CornerOrigin, Corners, ScanOptics};
-use halid_core::model::{FilmType, FrameEdit, FrameState};
-use halid_core::{Levels, LabCorrection, StepConvention};
+use halid_core::geometry::{CornerOrigin, Corners};
+use halid_core::model::{FrameEdit, FrameState};
+use halid_core::{LabConfig, LabCorrection, StepConvention};
 
 use crate::contract::{Action, CommandError, Direction};
 use crate::controls;
@@ -13,17 +14,16 @@ use crate::controls;
 /// What an action needs besides the frames.
 #[derive(Clone, Copy, Debug)]
 pub struct Context {
-    pub film: FilmType,
+    /// What the frame's settings read and change by: its film, its last
+    /// render's levels and its scan's optics.
+    pub rules: controls::Context,
     /// What a key's step is: Shift's multiplier and the sign conventions.
     pub steps: StepConvention,
     /// Frames per strip, from the roll's format (§5.1).
     pub frames_per_strip: u32,
-    /// The levels the frame's last render used, which locking takes.
-    pub rendered_levels: Option<Levels>,
-    /// The frame's capture size, once a render has told it, and the scan's
-    /// optics: what the crop and the corners are placed on.
+    /// The frame's capture size, once a render has told it: what the crop
+    /// and the corners are placed on, with the scan's optics.
     pub capture: Option<[u32; 2]>,
-    pub optics: ScanOptics,
 }
 
 /// Apply `action` to the frame at `at`. Returns the frames it changed, by
@@ -36,7 +36,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
     let one = |next: FrameEdit| if &next == frame { Vec::new() } else { vec![(at, next)] };
     Ok(match action {
         Action::Step { control, direction, coarse, .. } => {
-            if !control.is_active(ctx.film) {
+            if !control.is_active(ctx.rules.film) {
                 return Err(CommandError::Inactive { control });
             }
             // A key steps in the user's convention; steps are stored in print density.
@@ -46,7 +46,7 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
                     Direction::Decrease => -1,
                 };
             let mut lab = frame.lab;
-            lab.step(control, sign * if coarse { ctx.steps.coarse_multiplier } else { 1 }, ctx.film);
+            lab.step(control, sign * if coarse { ctx.steps.coarse_multiplier } else { 1 }, ctx.rules.film);
             // Any edit leaves the frame open, even an accepted or skipped one
             // (FR-LAB-07): accepted means signed off on exactly this.
             if lab == frame.lab {
@@ -87,16 +87,13 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
                 .filter(|(j, next)| next != frames[*j])
                 .collect()
         }
-        Action::Control { control, op, .. } => {
-            let rules = controls::Context { film: ctx.film, rendered_levels: ctx.rendered_levels, mirrored: ctx.optics.mirrored };
-            one(controls::apply(control, &op, frame, &rules)?)
-        }
-        Action::ResetCorrections => one(controls::reset_corrections(frame)),
+        Action::Control { control, op, .. } => one(controls::apply(control, &op, frame, &ctx.rules)?),
+        Action::ResetCorrections => one(frame.edited(|e| (e.lab, e.levels, e.fine_tune) = (Default::default(), None, Default::default()))),
         Action::ResetColour => one(with(open(&LabCorrection { c: 0, m: 0, y: 0, ..frame.lab }), LabCorrection { c: 0, m: 0, y: 0, ..frame.lab })),
         Action::ResetFineTune => one(frame.edited(|e| (e.fine_tune.black, e.fine_tune.white) = ([0.0; 3], [0.0; 3]))),
         Action::SetCrop { crop } => {
             let capture = ctx.capture.ok_or(CommandError::NoCapture)?;
-            let resolved = frame.geometry.resolve([capture[0] as f64, capture[1] as f64], ctx.optics);
+            let resolved = frame.geometry.resolve([capture[0] as f64, capture[1] as f64], ctx.rules.optics);
             one(frame.edited(|e| e.geometry.crop = Some(resolved.crop_from_view(crop))))
         }
         Action::ResetCrop => one(frame.edited(|e| e.geometry.crop = None)),
@@ -109,13 +106,29 @@ pub fn apply(frames: &[&FrameEdit], at: usize, action: Action, ctx: &Context) ->
     })
 }
 
+/// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
+/// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
+/// keeping its density. A C/M/Y step moves its channel's `N` by `s_col / g`
+/// (§8, stage 7), the same in every channel, so the region's channels meet
+/// at the mean of their `N`s. The frame's own steps sit on `under`, the
+/// variant's recipe (FR-ADJ-06), so they make up what it leaves.
+pub fn neutral(lab: LabCorrection, under: LabCorrection, n: [f32; 3], cfg: &LabConfig) -> LabCorrection {
+    let gain = halid_core::print::PrintCurve::default().mid_grey_gain() as f32;
+    let target = n.iter().sum::<f32>() / 3.0;
+    let k = |c: usize, under: i32| ((n[c] - target) * gain / cfg.step_color).round() as i32 - under;
+    LabCorrection { c: k(0, under.c), m: k(1, under.m), y: k(2, under.y), ..lab }
+}
+
 #[cfg(test)]
 mod tests {
-    use halid_core::LabControl;
+    use halid_core::geometry::ScanOptics;
+    use halid_core::model::FilmType;
+    use halid_core::{LabControl, Levels};
 
     use super::*;
 
-    const CTX: Context = Context { film: FilmType::C41, steps: STEPS, frames_per_strip: 3, rendered_levels: None, capture: Some([6000, 4000]), optics: ScanOptics { k1: 0.0, aspect: Some(1.5), mirrored: false } };
+    const RULES: controls::Context = controls::Context { film: FilmType::C41, rendered_levels: None, optics: ScanOptics { k1: 0.0, aspect: Some(1.5), mirrored: false } };
+    const CTX: Context = Context { rules: RULES, steps: STEPS, frames_per_strip: 3, capture: Some([6000, 4000]) };
     const STEPS: StepConvention = StepConvention { coarse_multiplier: 4, invert_density: false, invert_color: false };
 
     fn frame(state: FrameState, d: i32) -> FrameEdit {
@@ -196,7 +209,7 @@ mod tests {
 
     #[test]
     fn color_steps_are_refused_on_bw() {
-        let bw = Context { film: FilmType::Bw, ..CTX };
+        let bw = Context { rules: controls::Context { film: FilmType::Bw, ..RULES }, ..CTX };
         for c in [LabControl::C, LabControl::M, LabControl::Y, LabControl::S] {
             assert_eq!(run(&roll(&[AUTO]), 0, step(c, Direction::Increase, false), &bw), Err(CommandError::Inactive { control: c }));
         }
@@ -244,6 +257,18 @@ mod tests {
         assert_eq!(states(&run(&fr, 1, Action::AcceptStrip, &CTX).unwrap()), [ACC, ACC, SKIP, COR, AUTO, AUTO, AUTO]);
         // The last strip may be short.
         assert_eq!(states(&run(&fr, 6, Action::AcceptStrip, &CTX).unwrap())[6], ACC);
+    }
+
+    #[test]
+    fn corrections_reset_but_the_geometry_stays() {
+        let mut e = FrameEdit { levels: Some(Levels { lo: [0.0; 3], hi: [1.0; 3] }), ..Default::default() };
+        e.lab.d = 3;
+        e.fine_tune.black = [0.1; 3];
+        e.geometry.straighten = 1.5;
+        let r = &run(&[e.clone()], 0, Action::ResetCorrections, &CTX).unwrap()[0];
+        assert_eq!((r.lab, r.levels, r.fine_tune), (Default::default(), None, Default::default()));
+        assert_eq!(r.geometry, e.geometry);
+        assert_eq!(r.state, COR, "it is still straightened");
     }
 
     #[test]

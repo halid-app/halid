@@ -144,6 +144,17 @@ impl ScanDocs {
         self.file.scan.frame(id).ok_or_else(|| not_found(Thing::Frame, id))
     }
 
+    /// What a frame's settings read and change by in one of the scan's
+    /// variants: its film, the levels of the frame's last render, and the
+    /// scan's optics.
+    fn rules(&self, v: &Variant, frame: &FrameId) -> controls::Context {
+        controls::Context {
+            film: v.meta.film_type,
+            rendered_levels: self.stats(&v.meta.id, frame).and_then(|s| s.levels),
+            optics: self.file.scan.optics(self.file.roll.format),
+        }
+    }
+
     /// Each of the scan's frames with a variant's settings of it, in frame
     /// order. A variant is conformed to its scan's frames when it is loaded
     /// or made, so it has settings for every one.

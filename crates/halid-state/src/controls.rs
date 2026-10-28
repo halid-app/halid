@@ -9,6 +9,7 @@
 //! What a control does is one of three [`Op`]s: set it, nudge it a step
 //! (or to the next choice), or reset it to its default.
 
+use halid_core::geometry::ScanOptics;
 use halid_core::model::{FilmType, FrameEdit, Preferences, VariantLook, DEFAULT_TEMPLATE};
 use halid_core::Levels;
 use serde::de::DeserializeOwned;
@@ -277,10 +278,10 @@ pub struct Context {
     pub film: FilmType,
     /// The levels the frame's last render used, which locking takes.
     pub rendered_levels: Option<Levels>,
-    /// Its scan's captures are mirrored ([`halid_core::geometry::ScanOptics::mirrored`]): its
-    /// straighten and quarter turns read and change as the output shows
-    /// them (FR-GEO-03, -04).
-    pub mirrored: bool,
+    /// Its scan's optics: with its captures mirrored, its straighten and
+    /// quarter turns read and change as the output shows them (FR-GEO-03,
+    /// -04).
+    pub optics: ScanOptics,
 }
 
 // ---- the declarations -------------------------------------------------------
@@ -497,9 +498,9 @@ fn declaration(control: Control) -> Declaration {
             Some(PasteGroup::Geometry),
             range(-10.0, 10.0, 0.1, 1.0, 0.0, Unit::Degrees),
             (
-                |e, ctx| ControlValue::Number(e.geometry.shown_straighten(ctx.mirrored)),
+                |e, ctx| ControlValue::Number(e.geometry.shown_straighten(ctx.optics.mirrored)),
                 |e, v, ctx| {
-                    e.geometry.set_shown_straighten(number(v)?, ctx.mirrored);
+                    e.geometry.set_shown_straighten(number(v)?, ctx.optics.mirrored);
                     Ok(())
                 },
             ),
@@ -508,10 +509,10 @@ fn declaration(control: Control) -> Declaration {
             Some(PasteGroup::Geometry),
             Kind::Choice { choices: &["0", "90", "180", "270"], default: "0" },
             (
-                |e, ctx| ControlValue::Text((e.geometry.shown_turns(ctx.mirrored) * 90).to_string()),
+                |e, ctx| ControlValue::Text((e.geometry.shown_turns(ctx.optics.mirrored) * 90).to_string()),
                 |e, v, ctx| {
                     let degrees: i32 = choice(v)?.parse().map_err(|_| Refused::Value)?;
-                    e.geometry.set_shown_turns(degrees / 90, ctx.mirrored);
+                    e.geometry.set_shown_turns(degrees / 90, ctx.optics.mirrored);
                     Ok(())
                 },
             ),
@@ -742,12 +743,6 @@ pub fn clamp_preferences(prefs: Preferences) -> Preferences {
     })
 }
 
-/// `Ctrl+⌫`: every correction off, the geometry kept: the Lab steps, the
-/// levels back to auto, and the fine-tune gone.
-pub fn reset_corrections(edit: &FrameEdit) -> FrameEdit {
-    FrameEdit { lab: Default::default(), levels: None, fine_tune: Default::default(), ..edit.clone() }.settle(edit)
-}
-
 /// `to` with `from`'s settings in `groups` (FR-ROLL-02), copied as they
 /// are (a pasted point isn't moved by its linking). The crop and the
 /// corners are in no group: never pasted.
@@ -766,19 +761,6 @@ pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEd
     })
 }
 
-/// Pick neutral (FR-LAB-18): whole C, M and Y steps that make a region
-/// sampled at `n` (its mean `N` per channel with no Lab steps) neutral,
-/// keeping its density. A C/M/Y step moves its channel's `N` by `s_col / g`
-/// (§8, stage 7), the same in every channel, so the region's channels meet
-/// at the mean of their `N`s. The frame's own steps sit on `under`, the
-/// variant's recipe (FR-ADJ-06), so they make up what it leaves.
-pub fn neutral(lab: halid_core::LabCorrection, under: halid_core::LabCorrection, n: [f32; 3], cfg: &halid_core::LabConfig) -> halid_core::LabCorrection {
-    let gain = halid_core::print::PrintCurve::default().mid_grey_gain() as f32;
-    let target = n.iter().sum::<f32>() / 3.0;
-    let k = |c: usize, under: i32| ((n[c] - target) * gain / cfg.step_color).round() as i32 - under;
-    halid_core::LabCorrection { c: k(0, under.c), m: k(1, under.m), y: k(2, under.y), ..lab }
-}
-
 #[cfg(test)]
 mod tests {
     use halid_core::density::BwSource;
@@ -788,7 +770,7 @@ mod tests {
     use super::*;
 
     fn ctx() -> Context {
-        Context { film: FilmType::C41, rendered_levels: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }), mirrored: false }
+        Context { film: FilmType::C41, rendered_levels: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }), optics: ScanOptics::default() }
     }
 
     fn nudge(up: bool) -> Op {
@@ -889,7 +871,7 @@ mod tests {
     #[test]
     fn rotate_and_straighten_turn_clockwise_as_shown_on_a_flipped_frame() {
         for (flip, mirrored) in [(true, false), (false, true), (true, true)] {
-            let shown = Context { mirrored, ..ctx() };
+            let shown = Context { optics: ScanOptics { mirrored, ..ScanOptics::default() }, ..ctx() };
             let e = FrameEdit { geometry: Geometry { flip, ..Default::default() }, ..Default::default() };
             let flipped = flip != mirrored;
             // `]`: a quarter turn clockwise as shown, kept before the flip.
@@ -1033,18 +1015,6 @@ mod tests {
         assert_eq!((c.lab.step_density, c.lab.step_saturation), (0.2, 0.005));
         assert_eq!((c.ui_scale.0, c.steps.coarse_multiplier), (100, 4), "a choice that isn't one is its default");
         assert_eq!(clamp_preferences(Preferences::default()), Preferences::default());
-    }
-
-    #[test]
-    fn corrections_reset_but_the_geometry_stays() {
-        let mut e = FrameEdit { levels: Some(Levels { lo: [0.0; 3], hi: [1.0; 3] }), ..Default::default() };
-        e.lab.d = 3;
-        e.fine_tune.black = [0.1; 3];
-        e.geometry.straighten = 1.5;
-        let r = reset_corrections(&e);
-        assert_eq!((r.lab, r.levels, r.fine_tune), (Default::default(), None, Default::default()));
-        assert_eq!(r.geometry, e.geometry);
-        assert_eq!(r.state, FrameState::Corrected, "it is still straightened");
     }
 
     #[test]
