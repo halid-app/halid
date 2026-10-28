@@ -7,11 +7,23 @@ import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen'
 import { backend } from '../../backend';
 import { shown } from '../../backend/latency';
 import { correctionsText } from '../../domain/steps';
+import { useShallow } from 'zustand/react/shallow';
+import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { useFrame } from '../../store/hooks';
+import { useBefore, useFrame } from '../../store/hooks';
+import { selectedRange } from '../../store/selection';
 import { EdgeLabel, StripFrame } from '../molecules';
 import { FilmStrip } from './FilmStrip';
 import { FrameRail } from './FrameRail';
+
+/** A frame clicked; with Shift, the selection extended to it (FR-ROLL-03). */
+const pickFrame = (i: number, extend: boolean) => (extend ? useApp.getState().selectTo(i) : useApp.getState().go(i));
+
+/** A frame double-clicked: Edit, on it. */
+function editFrame(i: number) {
+  useApp.getState().go(i);
+  useApp.getState().setScreen('detail');
+}
 
 interface TileProps {
   id: FrameId;
@@ -22,11 +34,9 @@ interface TileProps {
   width: number;
   height: number;
   big: boolean;
-  onClick: (i: number, extend: boolean) => void;
-  onDoubleClick: (i: number) => void;
 }
 
-const Tile = memo(function Tile({ id, index, active, before, width, height, big, onClick, onDoubleClick }: TileProps) {
+const Tile = memo(function Tile({ id, index, active, before, width, height, big }: TileProps) {
   const frame = useFrame(id);
   const scan = useData((d) => d.open?.scan.id);
   const variant = useData((d) => d.open?.variant.meta.id);
@@ -52,9 +62,9 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big,
       title="Double-click or Z to edit"
       onClick={(e) => {
         e.stopPropagation();
-        onClick(index, e.shiftKey);
+        pickFrame(index, e.shiftKey);
       }}
-      onDoubleClick={() => onDoubleClick(index)}
+      onDoubleClick={() => editFrame(index)}
       onShown={() => shown(id, 'tile')}
     />
   );
@@ -94,10 +104,6 @@ interface ReviewStripProps {
   ids: readonly FrameId[];
   /** The position of the first in the scan, from 0. */
   first: number;
-  active: number;
-  /** The active frame's before, while `\` is held. */
-  before: BeforeShows | null;
-  film: FilmType;
   width: number;
   height: number;
   gap: number;
@@ -105,29 +111,19 @@ interface ReviewStripProps {
   big?: boolean;
   /** `grid` (Overview) prints the corrections on the edge; `focus` (Strip, Single) in the caption. */
   layout: 'grid' | 'focus';
-  /** Several frames selected (FR-ROLL-03): the first and last, by position. */
-  selected: readonly [number, number] | null;
-  /** A click, `extend` with Shift held. */
-  onFrameClick: (i: number, extend: boolean) => void;
-  onFrameDoubleClick: (i: number) => void;
 }
 
-export function ReviewStrip({
-  ids,
-  first,
-  active,
-  before,
-  film,
-  width,
-  height,
-  gap,
-  sprockets,
-  big = false,
-  layout,
-  selected,
-  onFrameClick,
-  onFrameDoubleClick,
-}: ReviewStripProps) {
+/**
+ * The frames `ids` of the open scan, from `first`: the active one, its
+ * before while `\` is held, and the frames selected (FR-ROLL-03), as the
+ * store has them. A click picks a frame, a double-click edits it.
+ */
+export function ReviewStrip({ ids, first, width, height, gap, sprockets, big = false, layout }: ReviewStripProps) {
+  const active = useApp((s) => s.active);
+  const before = useBefore();
+  const selected = useApp(useShallow((s) => (s.selection ? selectedRange(s) : null)));
+  const film = useData((d) => d.open?.variant.meta.filmType);
+  if (!film) return null;
   const isSelected = (i: number) => !!selected && i >= selected[0] && i <= selected[1];
   return (
     <FilmStrip
@@ -145,8 +141,6 @@ export function ReviewStrip({
           width={width}
           height={height}
           big={big}
-          onClick={onFrameClick}
-          onDoubleClick={onFrameDoubleClick}
         />
       )}
       label={(j) => (
@@ -168,7 +162,7 @@ export function ReviewStrip({
         width={width}
         gap={gap}
         layout={layout}
-        onFrameClick={onFrameClick}
+        onFrameClick={pickFrame}
       />
     </FilmStrip>
   );
