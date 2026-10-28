@@ -151,7 +151,7 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
         let pick = Pick { scan: id.clone(), variant: VariantId::first() };
         entries.push(RollEntry { meta, scans: vec![ScanEntry { id, path: folder, summary: Some(summary) }], pick: Some(pick) });
     }
-    library_store::save_library(&dirs.data, &LibraryFile::new(entries))?;
+    library_store::save(&dirs.data, &LibraryFile::new(entries))?;
     Ok(SynthLibrary { app_dir, rolls, offline, frames })
 }
 
@@ -214,7 +214,7 @@ mod tests {
         let lib = write_library(out.path(), 9).unwrap();
         assert_eq!((lib.rolls, lib.offline), (9, 1));
         let dirs = Dirs::under(&lib.app_dir);
-        let file = library_store::load_library(&dirs.data).unwrap().value;
+        let file = library_store::load::<LibraryFile>(&dirs.data).unwrap().value;
         assert_eq!(file.rolls.len(), 9);
         let cache = Cache::new(dirs.cache);
         for roll in &file.rolls {

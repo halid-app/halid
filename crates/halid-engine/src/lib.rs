@@ -341,7 +341,7 @@ mod tests {
     fn a_panic_in_the_engine_thread_saves_what_was_due_then_stops() {
         let root = tempfile::tempdir().unwrap();
         let dirs = Dirs::under(root.path());
-        let stocks = dirs.config.join(halid_io::library_store::STOCKS_FILE);
+        let stocks = dirs.config.join(<halid_core::model::StocksFile as halid_io::library_store::AppFile>::NAME);
         let engine = Engine::start_with(dirs, 1, |_| {}).unwrap();
         // A change autosave would write in 500 ms.
         engine.dispatch(Command::AddCustomStock { name: "Lomo 400".into(), process: Process::C41, iso: Some(400) }).unwrap();
