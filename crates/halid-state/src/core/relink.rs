@@ -199,7 +199,6 @@ impl Core {
                 moved |= follow(&mut copy.flat_field);
             }
             if moved {
-                tx.dirty.insert(DocRef::Library);
                 tx.roll(&roll.meta.id);
             }
         }
@@ -208,8 +207,7 @@ impl Core {
             moved |= follow(&mut setup.flat_field);
         }
         if moved {
-            tx.dirty.insert(DocRef::Setups);
-            tx.setups = true;
+            self.setups_changed(tx);
         }
         for scan in again {
             self.render_scan_again(&scan, tx);
@@ -223,7 +221,6 @@ impl Core {
             entry.path = path;
             let id = roll.meta.id.clone();
             tx.roll(&id);
-            tx.dirty.insert(DocRef::Library);
         }
     }
 

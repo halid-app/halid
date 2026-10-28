@@ -117,9 +117,8 @@ impl Core {
     }
 
     /// The setups changed: saved, and the UI told.
-    fn setups_changed(&mut self, tx: &mut Tx) {
+    pub(super) fn setups_changed(&mut self, tx: &mut Tx) {
         tx.dirty.insert(DocRef::Setups);
-        tx.setups = true;
     }
 
     /// A new setup, last (it hasn't been used), its name made unique.
@@ -244,8 +243,7 @@ impl Core {
         }
         self.setups.insert(0, setup.clone());
         if found != Some(0) || setup != was {
-            tx.dirty.insert(DocRef::Setups);
-            tx.setups = true;
+            self.setups_changed(tx);
         }
         Some(ScanSetup { flat_field: flat, ..setup })
     }

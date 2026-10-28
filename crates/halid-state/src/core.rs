@@ -186,8 +186,9 @@ struct Importing {
 struct Tx {
     events: Vec<Event>,
     effects: Vec<Effect>,
+    /// The documents to save; the setups and the recipes among them are
+    /// sent to the UI too.
     dirty: BTreeSet<DocRef>,
-    deleted: Vec<(PathBuf, ScanId, VariantId)>,
     rolls: BTreeSet<RollId>,
     removed: Vec<RollId>,
     view: bool,
@@ -195,10 +196,6 @@ struct Tx {
     /// have when the input is done.
     analyses: BTreeSet<(ScanId, VariantId)>,
     renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
-    /// The setups changed.
-    setups: bool,
-    /// The recipes changed.
-    recipes: bool,
     /// The export presets changed, or the settings in use.
     presets: bool,
 }
@@ -686,12 +683,9 @@ impl Core {
                 self.last_view = Some(view);
             }
         }
-        for (folder, scan, variant) in std::mem::take(&mut tx.deleted) {
-            tx.effects.push(Effect::DeleteVariant { folder, scan, variant });
-        }
-        for doc in std::mem::take(&mut tx.dirty) {
-            if self.has_document(&doc) {
-                tx.effects.push(Effect::Write { doc });
+        for doc in &tx.dirty {
+            if self.has_document(doc) {
+                tx.effects.push(Effect::Write { doc: doc.clone() });
             }
         }
         for (scan, variant) in std::mem::take(&mut tx.analyses) {
@@ -701,14 +695,14 @@ impl Core {
             tx.effects.extend(self.render_effect(&scan, &variant, &frames));
         }
         // The setups, and how much they're used, as the library now has them.
-        if tx.setups || !tx.rolls.is_empty() {
+        if tx.dirty.contains(&DocRef::Setups) || !tx.rolls.is_empty() {
             let views = self.setup_views();
             if views != self.last_setups {
                 self.last_setups = views.clone();
                 tx.events.push(Event::Setups { setups: views });
             }
         }
-        if tx.recipes {
+        if tx.dirty.contains(&DocRef::Recipes) {
             tx.events.push(self.recipes_event());
         }
         if tx.presets {

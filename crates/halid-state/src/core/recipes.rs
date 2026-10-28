@@ -34,7 +34,6 @@ impl Core {
     /// The recipes changed: saved, and the UI told.
     fn recipes_changed(&mut self, tx: &mut Tx) {
         tx.dirty.insert(DocRef::Recipes);
-        tx.recipes = true;
     }
 
     fn name_free(&self, name: &str, but: Option<usize>) -> Result<()> {

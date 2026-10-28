@@ -112,7 +112,7 @@ impl Core {
             tx.events.push(Event::ScanClosed);
         }
         if let Some(folder) = self.folder(scan) {
-            tx.deleted.push((folder, scan.clone(), variant.meta.id.clone()));
+            tx.effects.push(Effect::DeleteVariant { folder, scan: scan.clone(), variant: variant.meta.id.clone() });
         }
         tx.dirty.remove(&DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() });
         tx.roll(roll);
