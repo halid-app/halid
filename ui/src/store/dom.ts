@@ -2,6 +2,7 @@
 // dropping focus when a popover closes). Kept in one place so the store and
 // key handler stay testable: in tests these are no-ops on a bare document.
 import { PRIMARY } from './overlays';
+import type { DateField, PickerTarget } from './pickers';
 
 export const focusById = (id: string, delay = 0) =>
   setTimeout(() => {
@@ -47,7 +48,8 @@ export const IDS = {
   namedName: 'named-name',
   /** The roll page's inline rename. */
   renameInput: 'rename-input',
-  dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
+  /** A date picker's field: its target's start or end. */
+  dateInput: (target: PickerTarget, field: DateField) => `${target}-${field}`,
   /** Each overlay's main element, focused as it opens (store/overlays.ts). */
   dialogPrimary: PRIMARY,
   /** The export dialog's blocked button, and its Settings toggle. */

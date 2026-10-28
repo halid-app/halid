@@ -269,7 +269,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             />
             <FormLabel>Shot</FormLabel>
             <DateRangeField
-              target="imp"
+              target="import"
               from={imp.from}
               to={imp.to}
               onFrom={(from) => impSet({ from })}

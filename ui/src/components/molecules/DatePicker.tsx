@@ -103,7 +103,7 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
         </button>
         <button
           type="button"
-          onMouseDown={hold(() => dpSet(dp.t, dp.field, ''))}
+          onMouseDown={hold(() => dpSet(dp.target, dp.field, ''))}
           className="h-[22px] px-2 text-[11.5px] text-fg-secondary hover:text-fg"
         >
           Clear

@@ -2,12 +2,12 @@ import type { ReactNode } from 'react';
 import { parseDay } from '../../domain/dates';
 import { useDraft } from '../../hooks/useDraft';
 import { useApp } from '../../store/app';
-import type { DateField, DateTarget } from '../../store/pickers';
+import type { DateField, PickerTarget } from '../../store/pickers';
 import { IDS } from '../../store/dom';
 import { DatePicker } from './DatePicker';
 
 interface DateInputProps {
-  target: DateTarget;
+  target: PickerTarget;
   field: DateField;
   value: string;
   onChange: (v: string) => void;
@@ -38,7 +38,7 @@ function DateInput({ target, field, value, onChange, onBlur, placeholder }: Date
 }
 
 interface DateRangeFieldProps {
-  target: DateTarget;
+  target: PickerTarget;
   from: string;
   to: string;
   single?: boolean;
@@ -52,13 +52,13 @@ interface DateRangeFieldProps {
 export function DateRangeField({ target, from, to, single = false, onFrom, onTo, children }: DateRangeFieldProps) {
   const dp = useApp((s) => s.dp);
   const { dpClose } = useApp.getState();
-  const open = dp && dp.t === target ? dp : null;
+  const open = dp && dp.target === target ? dp : null;
 
   // Close unless focus moved to the other date field.
   const onBlur = () =>
     setTimeout(() => {
-      const id = document.activeElement?.id ?? '';
-      if (!/^(roll|imp)-(from|to)$/.test(id)) dpClose();
+      const id = document.activeElement?.id;
+      if (id !== IDS.dateInput(target, 'from') && id !== IDS.dateInput(target, 'to')) dpClose();
     }, 0);
 
   const input = (field: DateField, value: string, onChange: (v: string) => void, placeholder: string) => (
