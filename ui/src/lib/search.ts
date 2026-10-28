@@ -1,4 +1,5 @@
-// Word search with ranking, for the library search and the command palette.
+// Word search: with ranking, for the library search and the command palette;
+// as a plain filter, for the shortcut sheet, Keys and the stock picker.
 import { matchSorter, rankings, type KeyOption } from 'match-sorter';
 
 export { rankings };
@@ -21,4 +22,13 @@ export function searchWords<T>(
     (list, word) => matchSorter(list, word, { keys, threshold, baseSort: (a, b) => a.index - b.index }),
     [...items],
   );
+}
+
+/** Whether every word of `query` is in one of the texts, ignoring case. */
+export function matchesWords(query: string): (...texts: string[]) => boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return (...texts) => {
+    const lower = texts.map((t) => t.toLowerCase());
+    return words.every((w) => lower.some((t) => t.includes(w)));
+  };
 }

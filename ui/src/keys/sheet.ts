@@ -12,6 +12,7 @@ import { DETAIL_TABS } from '../domain/types';
 import { keyCaps, modifierCap, parseKeys } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
 import { alternates, bindingsFor, capsFor, keyLabel, keysText, type Selection } from './describe';
+import { matchesWords } from '../lib/search';
 import { preferences } from '../store/data';
 import { COARSE } from './keymap';
 import type { Scope } from './scopes';
@@ -313,11 +314,7 @@ const EVERYWHERE: ReadonlySet<Scope> = new Set(['global', 'dialog']);
  */
 export function sheetFor(context: readonly Scope[], query = ''): SheetFor {
   const own = context.filter((s) => !EVERYWHERE.has(s));
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (r: SheetRow) => {
-    const texts = [r.label, r.caps.join(' '), r.caps.join('')].map((t) => t.toLowerCase());
-    return words.every((w) => texts.some((t) => t.includes(w)));
-  };
+  const matches = matchesWords(query);
   const here: SheetGroup[] = [];
   const others: SheetGroup[] = [];
   for (const g of shortcutSheet()) {
@@ -330,7 +327,8 @@ export function sheetFor(context: readonly Scope[], query = ''): SheetFor {
         .find((l) => l !== null) ??
       live.find((l) => l !== null) ??
       false;
-    const rows = (wanted: boolean) => g.rows.filter((r, i) => at(i) === wanted && matches(r));
+    const rows = (wanted: boolean) =>
+      g.rows.filter((r, i) => at(i) === wanted && matches(r.label, r.caps.join(' '), r.caps.join('')));
     for (const [part, wanted] of [
       [here, true],
       [others, false],

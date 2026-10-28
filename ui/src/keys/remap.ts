@@ -4,6 +4,7 @@
 import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { commandTitle, type CommandId } from '../commands';
 import { ARROWS } from '../domain/region';
+import { matchesWords } from '../lib/search';
 import {
   chordNotation,
   formatKeys,
@@ -249,7 +250,7 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
   const sheet = shortcutSheet();
   const groupOf = (a: Action) =>
     sheet.find((g) => g.rows.some((r) => r.commands?.includes(a.command)))?.title ?? 'OTHER';
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = matchesWords(query);
   const groups = new Map<string, KeyRow[]>([...sheet.map((g) => [g.title, []] as [string, KeyRow[]]), ['OTHER', []]]);
   const preset = rebindable(keymapFor(name));
   for (const { action, keys } of rebindable(keymapFor(name, overrides))) {
@@ -262,8 +263,7 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
       presetCaps: preset.find((a) => sameAction(a.action, action))?.keys.map(keyCaps) ?? [],
     };
     const caps = row.caps.flat();
-    const texts = [row.label, row.where, caps.join(' '), caps.join('')].map((t) => t.toLowerCase());
-    if (words.every((w) => texts.some((t) => t.includes(w)))) groups.get(groupOf(action))!.push(row);
+    if (matches(row.label, row.where, caps.join(' '), caps.join(''))) groups.get(groupOf(action))!.push(row);
   }
   return [...groups].filter(([, rows]) => rows.length).map(([title, rows]) => ({ title, rows }));
 }
