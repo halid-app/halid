@@ -94,12 +94,7 @@ pub fn prepare(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, m
             (edge as f32 / full.out_w.max(full.out_h).max(1) as f32).min(1.0)
         }
     };
-    // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
-    let superpixels = if scale <= 0.5 { Some(analysis::decode(raw, flat)?.0).filter(|p| p.scale >= scale * 0.999) } else { None };
-    let frame = match superpixels {
-        Some(p) => p,
-        None => analysis::decode_full(raw, flat)?,
-    };
+    let frame = analysis::decode_at(raw, flat, scale)?;
     let params = PrepareParams { stage3, base: settings.base, film: settings.film, bw_source: settings.bw_source, luma: meta.luma };
     Ok(if scale >= 1.0 && frame.scale >= 1.0 { frame.into_prepared(&params) } else { frame.prepare_at(&params, scale) })
 }

@@ -195,27 +195,21 @@ fn sharp_density(s: &Shared, job: &Job, scale: f32, ahead: bool) -> Result<Vec<u
 }
 
 /// The frame decoded with the pixels `scale` needs, and its halvings: the
-/// superpixel decode (the proxies', a fraction of the time) when it has
-/// them, as at fit, else full resolution with the export's demosaic. Kept
+/// superpixel decode (the proxies') when it has them, as at fit, else full
+/// resolution with the export's demosaic ([`analysis::decode_at`]). Kept
 /// while it's the one asked for, at most that scale; the one before is
 /// dropped first, so only one is ever in memory. Asked for `ahead`, it's
 /// decoded without taking the place of the one kept.
 fn decoded(s: &Shared, key: &str, job: &Job, scale: f32, ahead: bool) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
     let mut slot = s.decoded.lock().unwrap();
-    if let Some((_, f)) = slot.as_ref().filter(|(k, f)| k == key && f[0].scale >= scale * 0.999) {
+    if let Some((_, f)) = slot.as_ref().filter(|(k, f)| k == key && analysis::covers(f[0].scale, scale)) {
         return Ok(f.clone());
     }
     if !ahead {
         *slot = None;
     }
     let flat = flat(&s.frames, job.flat.as_deref())?;
-    // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
-    let proxy = if scale <= 0.5 { Some(analysis::decode(&job.raw, flat.as_deref())?.0) } else { None };
-    let frame = match proxy.filter(|p| p.scale >= scale * 0.999) {
-        Some(p) => p,
-        None => analysis::decode_full(&job.raw, flat.as_deref())?,
-    };
-    let f = Arc::new(pyramid(frame));
+    let f = Arc::new(pyramid(analysis::decode_at(&job.raw, flat.as_deref(), scale)?));
     if !ahead {
         *slot = Some((key.to_owned(), f.clone()));
     }
@@ -246,7 +240,7 @@ fn pyramid(decoded: LinearFrame) -> Vec<LinearFrame> {
 /// The smallest level with at least `scale` of its pixels per
 /// full-resolution pixel, else the largest.
 fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
-    levels.iter().rev().find(|l| l.scale >= scale * 0.999).unwrap_or(&levels[0])
+    levels.iter().rev().find(|l| analysis::covers(l.scale, scale)).unwrap_or(&levels[0])
 }
 
 /// A frame's render at `size`, made now for a view waiting on it, and kept.
