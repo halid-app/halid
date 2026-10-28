@@ -93,12 +93,15 @@ impl ScanSummary {
             frames: scan.frame_ids().cloned().collect(),
             variants: variants
                 .iter()
-                .map(|v| VariantSummary {
-                    id: v.meta.id.clone(),
-                    name: v.meta.name.clone(),
-                    film_type: v.meta.film_type,
-                    states: scan.frame_ids().map(|id| v.frame(id).map_or(FrameState::Auto, |f| f.state)).collect(),
-                    looks: scan.frame_ids().map(|id| v.frame(id).map(|f| v.look().digest(f, lab_config, flat, optics)).unwrap_or_default()).collect(),
+                .map(|v| {
+                    let look = v.look();
+                    VariantSummary {
+                        id: v.meta.id.clone(),
+                        name: v.meta.name.clone(),
+                        film_type: v.meta.film_type,
+                        states: scan.frame_ids().map(|id| v.frame(id).map_or(FrameState::Auto, |f| f.state)).collect(),
+                        looks: scan.frame_ids().map(|id| v.frame(id).map(|f| look.digest(f, lab_config, flat, optics)).unwrap_or_default()).collect(),
+                    }
                 })
                 .collect(),
         }
