@@ -3,6 +3,7 @@
 // map's; the core keeps the overrides as they are (keymap.json).
 import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { commandTitle, type CommandId } from '../commands';
+import { ARROWS } from '../domain/region';
 import {
   chordNotation,
   formatKeys,
@@ -195,11 +196,11 @@ function actionLabel(a: Action): string {
   return args ? `${commandTitle(a.command)} ${args}` : commandTitle(a.command);
 }
 
-const DIRECTIONS: Record<string, string> = { '-1,0': 'left', '1,0': 'right', '0,-1': 'up', '0,1': 'down' };
-
 function argsText(args: Record<string, unknown>): string {
   const words: string[] = [];
-  if ('dx' in args || 'dy' in args) words.push(DIRECTIONS[`${args.dx ?? 0},${args.dy ?? 0}`] ?? '');
+  // An arrow's move or pan: the way it points, as its edge is named.
+  if ('dx' in args || 'dy' in args)
+    words.push(ARROWS.find((a) => a.dx === (args.dx ?? 0) && a.dy === (args.dy ?? 0))?.edge ?? '');
   if (typeof args.edge === 'string') words.push(`${args.edge} edge ${args.out ? 'out' : 'in'}`);
   if (typeof args.clockwise === 'boolean') words.push(args.clockwise ? 'clockwise' : 'anticlockwise');
   if (args.far || args.coarse) words.push('far');

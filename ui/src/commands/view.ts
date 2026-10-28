@@ -18,16 +18,6 @@ const inEdit = () => s().screen === 'detail';
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
 const PAN = { near: 120, far: 400 };
 
-/** Alt+arrows' pans, for the shortcut sheet. */
-export const PANS = (
-  [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ] as const
-).map(([dx, dy]) => ({ command: 'view.pan' as const, args: { dx, dy } }));
-
 /** The sidebar's controls, for Tab from the image. */
 const sidebarControls = () =>
   [...document.querySelectorAll<HTMLElement>('[data-component="EditSidebar"] [data-ctl]')].filter(

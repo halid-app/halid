@@ -1,6 +1,6 @@
 import type { LabControl } from '../../backend/contract.gen';
 import { correctionCommand } from '../../commands/frame';
-import { MOVES, resizes } from '../../commands/mode';
+import { resizes } from '../../commands/mode';
 import { STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
@@ -40,7 +40,7 @@ const mode = (kind: ModeKind): HintSpec[] => {
   switch (kind) {
     case 'crop':
       return [
-        { keys: MOVES, label: 'move box' },
+        { keys: ['mode.move'], label: 'move box' },
         { keys: resizes(true), label: 'push edge out' },
         { keys: resizes(false), label: 'pull edge in' },
         shift,
@@ -52,7 +52,7 @@ const mode = (kind: ModeKind): HintSpec[] => {
     case 'corners':
       return [
         { keys: ['mode.nextCorner', 'mode.previousCorner'], label: 'next / previous corner' },
-        { keys: MOVES, label: 'move corner' },
+        { keys: ['mode.move'], label: 'move corner' },
         shift,
         act('mode.negative', 'negative / converted'),
         act('mode.reset', 'detected corners'),
@@ -62,7 +62,7 @@ const mode = (kind: ModeKind): HintSpec[] => {
     case 'base':
     case 'neutral':
       return [
-        { keys: MOVES, label: 'move' },
+        { keys: ['mode.move'], label: 'move' },
         { keys: resizes(true), label: 'grow' },
         { keys: resizes(false), label: 'shrink' },
         shift,

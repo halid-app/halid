@@ -1,7 +1,8 @@
 // Key labels for the UI, derived from the key map: hint lines, the shortcut
 // sheet, palette hints, key caps and button labels never spell out a key.
 import type { CommandRef } from '../commands';
-import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, modifierCap, type Chord } from './chord';
+import { ARROWS } from '../domain/region';
+import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, modifierCap, parseKeys, type Chord } from './chord';
 import { activeKeymap, COARSE, type Binding } from './keymap';
 import type { Scope } from './scopes';
 
@@ -58,7 +59,7 @@ const displayOrder = (bs: Binding[]) => [
   ...bs.filter((b) => familyOf(b) === 'letter'),
 ];
 
-const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+const ARROW_CODES = ARROWS.map(({ key }) => parseKeys(key)[0].code);
 
 /** Single chords, all with the same modifiers; null otherwise. */
 function sameModifiers(bs: readonly Binding[]): Chord[] | null {
@@ -77,7 +78,8 @@ function collapsed(bs: readonly Binding[]): string[] | null {
   const chords = sameModifiers(bs);
   if (!chords || chords.length < 2) return null;
   const mods = chordCaps(chords[0]).slice(0, -1);
-  if (chords.length === 4 && ARROWS.every((code) => chords.some((x) => x.code === code))) return [...mods, 'arrows'];
+  if (chords.length === 4 && ARROW_CODES.every((code) => chords.some((x) => x.code === code)))
+    return [...mods, 'arrows'];
   if ((chords[0].ctrl || chords[0].alt) && chords.every((x) => !x.code.startsWith('Key')))
     return [...mods, ...chords.map((x) => chordCaps(x).at(-1)!)];
   return null;

@@ -14,6 +14,14 @@ const ZOOMS = [1, 2, 4, 8] as const;
 
 export type Edge = 'left' | 'right' | 'up' | 'down';
 
+/** The arrows: each one's key, the edge it pushes, and where it moves the rectangle, box or corner. */
+export const ARROWS = [
+  { key: 'Left', edge: 'left', dx: -1, dy: 0 },
+  { key: 'Right', edge: 'right', dx: 1, dy: 0 },
+  { key: 'Up', edge: 'up', dx: 0, dy: -1 },
+  { key: 'Down', edge: 'down', dx: 0, dy: 1 },
+] as const satisfies readonly { key: string; edge: Edge; dx: number; dy: number }[];
+
 /** Four corners, TL, TR, BR, BL, normalised in their view. */
 export type Quad = [[number, number], [number, number], [number, number], [number, number]];
 

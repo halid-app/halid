@@ -3,8 +3,7 @@
 // row it words as its command's title takes the title from the command.
 import { commandTitle, type CommandId, type CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
-import { MOVES, resizes } from '../commands/mode';
-import { PANS } from '../commands/view';
+import { resizes } from '../commands/mode';
 import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
@@ -174,13 +173,13 @@ export function shortcutSheet(): SheetGroup[] {
         titled('view.zoomFit'),
         titled('view.zoom100'),
         titled('edit.toggleSidebar'),
-        row(PANS, `Pan when zoomed (${modifierCap(COARSE)} further)`),
+        row(['view.pan'], `Pan when zoomed (${modifierCap(COARSE)} further)`),
       ],
     },
     {
       title: 'CROP MODE',
       rows: [
-        row(MOVES, `Move the box (${modifierCap(COARSE)} ×${FAR})`),
+        row(['mode.move'], `Move the box (${modifierCap(COARSE)} ×${FAR})`),
         row(resizes(true), 'Push that edge out'),
         row(resizes(false), 'Pull that edge in'),
         row(['mode.straighten'], `Straighten −/+ 0.1° (${modifierCap(COARSE)} 1°)`),
@@ -193,7 +192,7 @@ export function shortcutSheet(): SheetGroup[] {
       title: 'CORNERS · SAMPLING',
       rows: [
         row(['mode.nextCorner', 'mode.previousCorner'], 'Next / previous corner'),
-        row(MOVES, `Move corner or patch (${modifierCap(COARSE)} ×${FAR})`),
+        row(['mode.move'], `Move corner or patch (${modifierCap(COARSE)} ×${FAR})`),
         row(resizes(true), `Grow the patch (${modifierCap(COARSE)} shrink)`),
         titled('mode.negative'),
         row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom in / out'),

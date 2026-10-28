@@ -6,7 +6,7 @@
 // Tab chooses a corner; `N` shows the capture as the negative or converted;
 // `Ctrl = −` zooms the eyedropper; `,` `.` straighten and `O` turns the
 // crop between landscape and portrait.
-import type { Edge } from '../domain/region';
+import { ARROWS, type Edge } from '../domain/region';
 import { useApp } from '../store/app';
 import type { ModeKind } from '../store/mode';
 import { defineCommands } from './define';
@@ -22,19 +22,9 @@ const kind =
   };
 const inEdit = () => s().screen === 'detail';
 
-/** The arrows' moves, for hints and the shortcut sheet. */
-export const MOVES = [
-  { command: 'mode.move', args: { dx: -1, dy: 0 } },
-  { command: 'mode.move', args: { dx: 1, dy: 0 } },
-  { command: 'mode.move', args: { dx: 0, dy: -1 } },
-  { command: 'mode.move', args: { dx: 0, dy: 1 } },
-] as const;
-
-const EDGES = ['left', 'right', 'up', 'down'] as const satisfies readonly Edge[];
-
 /** Each edge pushed out (Alt+arrows) or pulled in (Alt+⇧+arrows), for hints and the shortcut sheet. */
 export const resizes = (out: boolean) =>
-  EDGES.map((edge) => ({ command: 'mode.resize' as const, args: { edge, out } }));
+  ARROWS.map(({ edge }) => ({ command: 'mode.resize' as const, args: { edge, out } }));
 
 export const modeCommands = defineCommands({
   'edit.pickNeutral': { title: 'Pick neutral…', enabled: inEdit, run: () => s().startMode('neutral') },

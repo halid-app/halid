@@ -7,6 +7,7 @@
 // either case and print as written: vi-style motions in lower case (`j k`).
 import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { PASTE_GROUPS } from '../domain/paste';
+import { ARROWS } from '../domain/region';
 import { STEP_NAMES } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
@@ -95,14 +96,6 @@ const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): 
     .flatMap(([key]) => [key, `${COARSE}+${key}`])
     .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
     .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
-
-/** The arrows, the edge each one pushes, and where they move a mode's rectangle, box or corner. */
-const ARROWS = [
-  ['Left', 'left', -1, 0],
-  ['Right', 'right', 1, 0],
-  ['Up', 'up', 0, -1],
-  ['Down', 'down', 0, 1],
-] as const;
 
 /** Review's own keys: moving by frame and strip, accepting a strip, its layouts. */
 const REVIEW: readonly Binding[] = [
@@ -354,7 +347,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   quiet(bind('edit', 'Ctrl+NumSubtract', 'view.zoomOut')),
   bind('edit', 'Ctrl+0', 'view.zoomFit'),
   bind('edit', 'Ctrl+1', 'view.zoom100'),
-  ...ARROWS.flatMap(([key, , dx, dy]) => [
+  ...ARROWS.flatMap(({ key, dx, dy }) => [
     bind('edit', `Alt+${key}`, 'view.pan', { dx, dy }),
     quiet(bind('edit', `Alt+Shift+${key}`, 'view.pan', { dx, dy, far: true })),
   ]),
@@ -367,7 +360,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('mode', 'Enter', 'mode.apply'),
   quiet(bind('mode', 'NumEnter', 'mode.apply')),
   bind('mode', 'Esc', 'mode.cancel'),
-  ...ARROWS.flatMap(([key, edge, dx, dy]) => [
+  ...ARROWS.flatMap(({ key, edge, dx, dy }) => [
     bind('mode', key, 'mode.move', { dx, dy }),
     quiet(bind('mode', `Shift+${key}`, 'mode.move', { dx, dy, far: true })),
     bind('mode', `Alt+${key}`, 'mode.resize', { edge, out: true }),
