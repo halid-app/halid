@@ -13,7 +13,7 @@ use halid_core::model::{ExportFormat, Format, FrameId, VariantId, VariantLook};
 use halid_core::{LabConfig, PrepareParams};
 use halid_engine::analysis;
 use halid_engine::previews::{render_frame, Size, View};
-use halid_engine::{Dirs, Engine};
+use halid_engine::{Dirs, Engine, Options};
 use halid_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot, ShellCommand};
 
 #[test]
@@ -43,7 +43,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     // The app: import the same folder, and wait for its analysis.
     let batches = Arc::new(Mutex::new(Vec::<Batch>::new()));
     let sink = batches.clone();
-    let engine = Engine::start_with(Dirs::under(&d.path().join("app")), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
+    let engine = Engine::start_with(Dirs::under(&d.path().join("app")), Options { workers: 2, ..Options::default() }, move |b| sink.lock().unwrap().push(b)).unwrap();
     let send = |c: Command| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
@@ -150,7 +150,7 @@ fn a_real_roll_exports_from_the_app_as_from_the_cli() {
     // The app: imported, analysed, every frame exported.
     let batches = Arc::new(Mutex::new(Vec::<Batch>::new()));
     let sink = batches.clone();
-    let engine = Engine::start_with(Dirs::under(&d.path().join("app")), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
+    let engine = Engine::start_with(Dirs::under(&d.path().join("app")), Options { workers: 2, ..Options::default() }, move |b| sink.lock().unwrap().push(b)).unwrap();
     let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),

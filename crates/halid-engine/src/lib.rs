@@ -134,7 +134,7 @@ impl Default for Options {
 }
 
 pub struct Engine {
-    tx: Mutex<mpsc::Sender<Msg>>,
+    tx: mpsc::Sender<Msg>,
     thread: Mutex<Option<JoinHandle<()>>>,
     previews: Arc<Previews>,
     exports: Arc<export::Exports>,
@@ -144,31 +144,14 @@ impl Engine {
     /// Start on the files in `dirs`. `on_batch` gets every batch of events,
     /// in order, on the engine's thread.
     pub fn start(dirs: Dirs, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
-        Self::start_with_options(dirs, Options::default(), on_batch)
-    }
-
-    /// [`Engine::start`] with `workers` preview threads.
-    pub fn start_with(dirs: Dirs, workers: usize, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
-        Self::start_with_options(dirs, Options { workers, ..Options::default() }, on_batch)
-    }
-
-    /// [`Engine::start`] with `workers` preview threads and the export
-    /// runner sized as `exports` says (the export measurements, #116).
-    pub fn start_sized(dirs: Dirs, workers: usize, exports: export::Sizing, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
-        Self::start_with_options(dirs, Options { workers, exports, ..Options::default() }, on_batch)
+        Self::start_with(dirs, Options::default(), on_batch)
     }
 
     /// [`Engine::start`], run as `options` say.
-    pub fn start_with_options(dirs: Dirs, options: Options, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
+    pub fn start_with(dirs: Dirs, options: Options, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
-        let facts = Mutex::new(tx.clone());
-        let previews = Arc::new(Previews::start_tuned(dirs.cache.clone(), options.workers, options.tuning, move |fact| {
-            let _ = facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
-        }));
-        let export_facts = Mutex::new(tx.clone());
-        let exports = Arc::new(export::Exports::start_with(previews.clone(), options.exports, move |fact| {
-            let _ = export_facts.lock().expect("not poisoned").send(Msg::Fact(Box::new(fact)));
-        }));
+        let previews = Arc::new(Previews::start_with(dirs.cache.clone(), options.workers, options.tuning, report_to(tx.clone())));
+        let exports = Arc::new(export::Exports::start(previews.clone(), options.exports, options.tuning, report_to(tx.clone())));
         let (started, ready) = mpsc::channel();
         let shell_previews = previews.clone();
         let shell_exports = exports.clone();
@@ -189,7 +172,7 @@ impl Engine {
             })
             .expect("can spawn the engine thread");
         ready.recv().expect("the engine reports its start")?;
-        Ok(Self { tx: Mutex::new(tx), thread: Mutex::new(Some(thread)), previews, exports })
+        Ok(Self { tx, thread: Mutex::new(Some(thread)), previews, exports })
     }
 
     /// The frames' previews, for the protocol that serves them (§9.4).
@@ -249,7 +232,7 @@ impl Engine {
     /// Send a message that has a reply, and wait for it.
     fn ask<T>(&self, msg: impl FnOnce(mpsc::Sender<T>) -> Msg) -> Result<T, Stopped> {
         let (reply, answer) = mpsc::channel();
-        self.tx.lock().expect("not poisoned").send(msg(reply)).map_err(|_| Stopped)?;
+        self.tx.send(msg(reply)).map_err(|_| Stopped)?;
         answer.recv().map_err(|_| Stopped)
     }
 
@@ -257,7 +240,7 @@ impl Engine {
     pub fn shutdown(&self) {
         let Some(thread) = self.thread.lock().expect("not poisoned").take() else { return };
         let (done, wait) = mpsc::channel();
-        if self.tx.lock().expect("not poisoned").send(Msg::Shutdown(done)).is_ok() {
+        if self.tx.send(Msg::Shutdown(done)).is_ok() {
             let _ = wait.recv();
         }
         let _ = thread.join();
@@ -270,6 +253,13 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// Where background work's facts go: to the engine's thread, in order.
+fn report_to(tx: mpsc::Sender<Msg>) -> impl Fn(Fact) + Send + Sync + 'static {
+    move |fact| {
+        let _ = tx.send(Msg::Fact(Box::new(fact)));
     }
 }
 
@@ -342,11 +332,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dirs = Dirs::under(root.path());
         let stocks = dirs.config.join(<halid_core::model::StocksFile as halid_io::library_store::AppFile>::NAME);
-        let engine = Engine::start_with(dirs, 1, |_| {}).unwrap();
+        let engine = Engine::start_with(dirs, Options { workers: 1, ..Options::default() }, |_| {}).unwrap();
         // A change autosave would write in 500 ms.
         engine.dispatch(Command::AddCustomStock { name: "Lomo 400".into(), process: Process::C41, iso: Some(400) }).unwrap();
         assert!(!stocks.exists());
-        engine.tx.lock().unwrap().send(Msg::Panic).unwrap();
+        engine.tx.send(Msg::Panic).unwrap();
         assert!(matches!(engine.dispatch(Command::Snapshot), Err(Stopped)));
         assert!(std::fs::read_to_string(&stocks).unwrap().contains("Lomo 400"), "saved before it stopped");
     }

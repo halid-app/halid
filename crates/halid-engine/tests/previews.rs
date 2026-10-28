@@ -69,9 +69,8 @@ fn lab(frames: usize) -> Lab {
         write_frame(&folder.join(format!("DSC_{:04}.dng", i + 1)), i as f32 * 0.05);
     }
     let (tx, facts) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     Lab { _dir: dir, folder, previews, facts }
 }
@@ -475,9 +474,8 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
     // A new engine on the same cache: the key it last had is kept on disk.
     lab.previews.stop();
     let (tx, facts) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(lab._dir.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job(1, 3, 0)]);
     let until = Instant::now() + Duration::from_secs(10);

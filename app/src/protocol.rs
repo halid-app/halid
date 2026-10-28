@@ -103,7 +103,7 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
 }
 
 /// A few threads that answer requests, each one queued until one is free.
-struct Pool(Mutex<mpsc::Sender<Box<dyn FnOnce() + Send>>>);
+struct Pool(mpsc::Sender<Box<dyn FnOnce() + Send>>);
 
 impl Pool {
     fn new(name: &str, threads: usize) -> Self {
@@ -122,11 +122,11 @@ impl Pool {
                 })
                 .expect("can spawn a protocol thread");
         }
-        Self(Mutex::new(tx))
+        Self(tx)
     }
 
     fn run(&self, job: impl FnOnce() + Send + 'static) {
-        let _ = self.0.lock().expect("not poisoned").send(Box::new(job));
+        let _ = self.0.send(Box::new(job));
     }
 }
 

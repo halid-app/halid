@@ -45,6 +45,7 @@ use crate::activity::{Activity, Source as ActivitySource};
 use crate::analysis::{self, Flat, FrameMeta};
 use crate::frames::{self, Frames, Job, RenderError};
 use crate::previews::Previews;
+use crate::Tuning;
 
 /// The memory a frame takes while it's written, per sensor pixel: the RAW,
 /// the demosaiced f32 RGB, the resampled frame and its density, and the
@@ -255,6 +256,7 @@ struct Shared {
     wake: Condvar,
     pool: rayon::ThreadPool,
     budget: usize,
+    tuning: Tuning,
     report: Report,
     stop: AtomicBool,
 }
@@ -266,15 +268,10 @@ pub struct Exports {
 }
 
 impl Exports {
-    /// Start the runner on the previews' cache, sized for this machine,
-    /// yielding to the previews a view is waiting on. Facts go to
-    /// `report`, from the workers.
-    pub fn start(previews: Arc<Previews>, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
-        Self::start_with(previews, Sizing::here(), report)
-    }
-
-    /// [`Exports::start`], sized as `sizing` says.
-    pub fn start_with(previews: Arc<Previews>, sizing: Sizing, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+    /// Start the runner on the previews' cache, sized as `sizing` says,
+    /// yielding to the previews a view is waiting on, and writing as
+    /// `tuning` says. Facts go to `report`, from the workers.
+    pub fn start(previews: Arc<Previews>, sizing: Sizing, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             frames: previews.frames(),
             activity: previews.activity(),
@@ -287,6 +284,7 @@ impl Exports {
                 .build()
                 .expect("can build the export threads"),
             budget: sizing.budget,
+            tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
@@ -447,14 +445,13 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, k
         return Err(Stop::Failed(ExportFailure::RawGone { file: file.clone() }));
     }
     let (mut settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
-    let tuning = s.previews.tuning();
-    if let Some(print) = tuning.print {
+    if let Some(print) = s.tuning.print {
         settings.print = print;
     }
     let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| not_read(&src.flat.as_deref().map(file_name).unwrap_or_default(), &e.into()))?;
     yield_to_views(s);
     check()?;
-    let prepared = if tuning.draft { draft(&src.raw, flat.as_deref(), &settings, meta) } else { prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge) };
+    let prepared = if s.tuning.draft { draft(&src.raw, flat.as_deref(), &settings, meta) } else { prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge) };
     let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
     let about = about(job, frame, &src.raw);
     yield_to_views(s);
@@ -504,9 +501,8 @@ mod tests {
         raw(&folder.join("B.dng"));
         let previews = Arc::new(Previews::start(dir.path().join("cache"), 1, |_| {}));
         let (tx, rx) = std::sync::mpsc::channel();
-        let tx = Mutex::new(tx);
-        let exports = Exports::start_with(previews, Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES }, move |f| {
-            let _ = tx.lock().unwrap().send(f);
+        let exports = Exports::start(previews, Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES }, Tuning::default(), move |f| {
+            let _ = tx.send(f);
         });
         let frame = |i: u32, file: &str| ExportFrame {
             render: RenderFrame { frame: FrameId::for_index(i), index: i, file: file.into(), rev: 1, edit: Default::default(), look: String::new() },

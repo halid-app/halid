@@ -293,7 +293,7 @@ impl Session {
         let options = Options { saving: Saving::WhenAsked, tuning, ..Options::default() };
         let events = Arc::new(Events::default());
         let sink = events.clone();
-        let engine = Engine::start_with_options(dirs, options, move |batch| {
+        let engine = Engine::start_with(dirs, options, move |batch| {
             sink.seen.lock().unwrap().extend(batch.events);
             sink.came.notify_all();
         })

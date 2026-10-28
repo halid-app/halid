@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{FrameId, RollMeta, VariantId};
 use halid_core::LabControl;
 use halid_engine::export::Sizing;
-use halid_engine::{Dirs, Engine, Previews, Size, View};
+use halid_engine::{Dirs, Engine, Size, View};
 use halid_state::controls::{Control, ControlValue, Op};
 use halid_state::export::ExportOffer;
 use halid_state::jobs::{JobId, JobState, JobView};
@@ -90,7 +90,7 @@ fn main() {
     let sink = events.clone();
     // The library is the run's own; the preview cache is kept with the roll.
     let dirs = Dirs { cache: kept.join("cache"), ..Dirs::under(&tmp.path().join("app")) };
-    let engine = Engine::start_sized(dirs, Previews::default_workers(), o.sizing, move |b| {
+    let engine = Engine::start_with(dirs, halid_engine::Options { exports: o.sizing, ..Default::default() }, move |b| {
         let now = Instant::now();
         sink.lock().unwrap().extend(b.events.into_iter().map(|e| (now, e)));
     })

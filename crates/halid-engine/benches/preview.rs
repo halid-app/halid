@@ -137,9 +137,8 @@ fn import(c: &mut Criterion) {
             || tempfile::tempdir().unwrap(),
             |cache| {
                 let (tx, rx) = mpsc::channel();
-                let tx = std::sync::Mutex::new(tx);
                 let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
-                    let _ = tx.lock().unwrap().send(f);
+                    let _ = tx.send(f);
                 });
                 previews.analyse("s-1".into(), "default".into(), Source { folder: folder.clone(), flat: None, optics: Default::default() }, look(None), frames.clone());
                 loop {
@@ -157,9 +156,8 @@ fn import(c: &mut Criterion) {
     // Analysed again after a crop change, on a warm cache.
     let cache = tempfile::tempdir().unwrap();
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let analysed = |frames: Vec<AnalyseFrame>| {
@@ -191,9 +189,8 @@ fn crop_commit(c: &mut Criterion) {
     std::fs::create_dir_all(&folder).unwrap();
     synthetic_raw(&folder.join("DSC_0001.dng"));
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
@@ -229,9 +226,8 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
     std::fs::create_dir_all(&folder).unwrap();
     synthetic_raw(&folder.join("DSC_0001.dng"));
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder, flat: None, optics: Default::default() };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };

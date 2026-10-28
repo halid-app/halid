@@ -297,11 +297,11 @@ impl Previews {
     /// Start `workers` threads on the cache in `cache_dir`. Results go to
     /// `report`, from the worker threads.
     pub fn start(cache_dir: PathBuf, workers: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
-        Self::start_tuned(cache_dir, workers, Tuning::default(), report)
+        Self::start_with(cache_dir, workers, Tuning::default(), report)
     }
 
-    /// [`Previews::start`], analysing and exporting as `tuning` says.
-    pub fn start_tuned(cache_dir: PathBuf, workers: usize, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+    /// [`Previews::start`], analysing as `tuning` says.
+    pub fn start_with(cache_dir: PathBuf, workers: usize, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             frames: Arc::new(Frames::new(Cache::new(cache_dir))),
             queue: Mutex::default(),
@@ -386,11 +386,6 @@ impl Previews {
     /// flight: an export lets them go first (FR-EXP-05).
     pub(crate) fn wait_for_views(&self, at_most: Duration) {
         self.shared.views.wait_none(Instant::now() + at_most, &self.shared.stop);
-    }
-
-    /// What the analysis and exports are tuned to.
-    pub(crate) fn tuning(&self) -> Tuning {
-        self.shared.tuning
     }
 
     /// Whether no analysis or render is queued or under way.

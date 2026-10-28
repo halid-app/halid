@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{FrameId, Process, RollMeta, ScanId, ShotDates, Stock, VariantId};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{OutputSpace, RgbImage};
-use halid_engine::{Dirs, Engine};
+use halid_engine::{Dirs, Engine, Options};
 use halid_state::export::ExportOffer;
 use halid_state::jobs::{ExportFailure, JobId, JobState, JobView};
 use halid_state::*;
@@ -70,7 +70,7 @@ fn start() -> App {
     let root = tmp.path().to_owned();
     let batches = Arc::new(Mutex::new(Vec::new()));
     let sink = batches.clone();
-    let engine = Engine::start_with(Dirs::under(&root), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
+    let engine = Engine::start_with(Dirs::under(&root), Options { workers: 2, ..Options::default() }, move |b| sink.lock().unwrap().push(b)).unwrap();
     App { engine, batches, _root: tmp, root }
 }
 

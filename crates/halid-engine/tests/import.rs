@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use halid_core::model::{FrameId, FrameState, Process, RollEntry, RollId, RollMeta, ScanId, ScanSetup, ShotDates, Stock, VariantId};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FlatWarning, RgbImage};
-use halid_engine::{Dirs, Engine};
+use halid_engine::{Dirs, Engine, Options};
 use halid_state::*;
 
 const BLACK: u16 = 512;
@@ -80,7 +80,7 @@ struct App {
 fn start(root: &Path) -> App {
     let batches = Arc::new(Mutex::new(Vec::new()));
     let sink = batches.clone();
-    let engine = Engine::start_with(Dirs::under(root), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
+    let engine = Engine::start_with(Dirs::under(root), Options { workers: 2, ..Options::default() }, move |b| sink.lock().unwrap().push(b)).unwrap();
     App { engine, batches }
 }
 

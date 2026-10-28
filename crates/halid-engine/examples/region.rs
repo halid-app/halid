@@ -94,9 +94,8 @@ fn main() {
     }
 
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(tmp.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let none = VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: BaseMode::Auto, rgb: None, frame: None }, levels: LevelsSettings::default(), recipe: None };
