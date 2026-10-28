@@ -134,6 +134,12 @@ fn changed_frames(out: &Output) -> Vec<FrameView> {
     out.batch.events.iter().filter_map(|e| if let Event::FramesChanged { frames } = e { Some(frames.clone()) } else { None }).flatten().collect()
 }
 
+/// What `pick` takes from the first of `out`'s events it takes anything
+/// from.
+fn event_of<'a, T>(out: &'a Output, pick: impl FnMut(&'a Event) -> Option<T>) -> Option<T> {
+    out.batch.events.iter().find_map(pick)
+}
+
 fn writes(out: &Output) -> Vec<DocRef> {
     out.effects.iter().filter_map(|e| if let Effect::Write { doc } = e { Some(doc.clone()) } else { None }).collect()
 }
@@ -206,7 +212,7 @@ fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
 /// The scan setups' IDs, the last used first.
 fn setups(core: &mut Core) -> Vec<String> {
     let out = command(core, Command::Snapshot);
-    out.batch.events.iter().find_map(|e| if let Event::Library { setups, .. } = e { Some(setups.iter().map(|s| s.setup.id.clone()).collect()) } else { None }).unwrap()
+    event_of(&out, |e| if let Event::Library { setups, .. } = e { Some(setups.iter().map(|s| s.setup.id.clone()).collect()) } else { None }).unwrap()
 }
 
 fn import_with(core: &mut Core, setup: Option<SetupDraft>) -> Output {

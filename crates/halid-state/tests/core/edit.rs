@@ -342,7 +342,7 @@ fn copy_and_paste_by_group() {
     ok(act(&mut core, 1, step(LabControl::Y, true)));
     ok(act(&mut core, 1, control(Control::Straighten, nudge(true))));
     let copied = |out: &Output| {
-        out.batch.events.iter().find_map(|e| if let Event::Clipboard { copied } = e { Some((copied.index, copied.steps.y, copied.groups.clone())) } else { None })
+        event_of(out, |e| if let Event::Clipboard { copied } = e { Some((copied.index, copied.steps.y, copied.groups.clone())) } else { None })
     };
     let out = ok(command(&mut core, Command::CopySettings { frame: FrameId::for_index(1) }));
     assert_eq!(copied(&out), Some((1, 1, PasteGroup::ALL.to_vec())), "what the paste dialog shows");
@@ -439,7 +439,7 @@ fn the_views_carry_each_controls_value() {
     assert_eq!(variant_view(&mut core).controls.get(&Control::LevelsFrom), Some(&ControlValue::Text("roll".into())));
     // A preference, changed by its control.
     let out = ok(command(&mut core, Command::SetPreference { control: Control::CoarseMultiplier, op: nudge(true) }));
-    let controls = out.batch.events.iter().find_map(|e| if let Event::Preferences { controls, .. } = e { Some(controls.clone()) } else { None }).unwrap();
+    let controls = event_of(&out, |e| if let Event::Preferences { controls, .. } = e { Some(controls.clone()) } else { None }).unwrap();
     assert_eq!(controls.get(&Control::CoarseMultiplier), Some(&ControlValue::Text("8".into())));
     assert_eq!(err(&command(&mut core, Command::SetPreference { control: Control::Flip, op: Op::Reset })), &CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame });
 }

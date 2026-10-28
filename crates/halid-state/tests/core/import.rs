@@ -69,7 +69,7 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     assert_eq!(setups(&mut core), ["copy-stand-led-panel"]);
     let flat = |core: &mut Core| {
         let out = command(core, Command::Snapshot);
-        out.batch.events.iter().find_map(|e| if let Event::Library { setups, .. } = e { setups[0].setup.flat_field.clone() } else { None })
+        event_of(&out, |e| if let Event::Library { setups, .. } = e { setups[0].setup.flat_field.clone() } else { None })
     };
     assert_eq!(flat(&mut core).as_deref(), Some("/flats/b.NEF"));
     // Another setup is first once it is used, and the stand again after it.
@@ -131,7 +131,7 @@ fn a_frame_that_cant_be_rendered_doesnt_hold_up_its_import() {
     let f = FrameId::for_index(1);
     ok(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f.clone(), problem: None })));
     let out = ok(core.handle(Input::Fact(Fact::RenderFailed { scan, variant: VariantId::first(), frame: f, rev: 0, problem: FileProblem::Other })));
-    let done = out.batch.events.iter().find_map(|e| if let Event::ImportProgress { total, rendered, failed, .. } = e { Some((*total, *rendered, failed.clone())) } else { None });
+    let done = event_of(&out, |e| if let Event::ImportProgress { total, rendered, failed, .. } = e { Some((*total, *rendered, failed.clone())) } else { None });
     assert_eq!(done, Some((1, 1, vec!["IMG_0001.CR3".to_owned()])), "done with, and named");
 }
 
@@ -264,7 +264,7 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
     let again = ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
     assert!(!again.batch.events.iter().any(|e| matches!(e, Event::ScanUnreadable { .. })), "nothing new");
     let snapshot = command(&mut core, Command::Snapshot);
-    let listed = snapshot.batch.events.iter().find_map(|e| if let Event::Library { unreadable, .. } = e { Some(unreadable.clone()) } else { None });
+    let listed = event_of(&snapshot, |e| if let Event::Library { unreadable, .. } = e { Some(unreadable.clone()) } else { None });
     assert_eq!(listed, Some(vec![UnreadableScan { scan: SCAN.into(), problem: newer() }]));
     let file = scan_file(2);
     let read = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));

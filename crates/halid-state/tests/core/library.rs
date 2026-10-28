@@ -161,7 +161,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
 #[test]
 fn the_query_result_follows_the_query_and_the_library() {
     let mut core = opened(1);
-    let view = |out: &Output| out.batch.events.iter().find_map(|e| if let Event::LibraryView { view } = e { Some(view.clone()) } else { None });
+    let view = |out: &Output| event_of(out, |e| if let Event::LibraryView { view } = e { Some(view.clone()) } else { None });
     let q = query::LibraryQuery { search: "portra".into(), ..Default::default() };
     let out = ok(command(&mut core, Command::SetLibraryQuery { query: q.clone() }));
     assert_eq!(view(&out).unwrap().rolls, [RollId::from(ROLL)]);
@@ -180,7 +180,7 @@ fn preferences_are_set_whole_and_clamped() {
     let mut p = Preferences::default();
     p.lab.step_density = 9.0;
     let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
-    let saved = out.batch.events.iter().find_map(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }).unwrap();
+    let saved = event_of(&out, |e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }).unwrap();
     assert_eq!(saved.lab.step_density, 0.2);
 }
 
