@@ -19,14 +19,9 @@ impl Core {
     /// What the shell samples a frame of the open scan with (pick neutral,
     /// the base eyedropper, §9.3): its render's inputs.
     pub fn sample_job(&self, frame: &FrameId) -> Result<SampleJob> {
-        let (scan, docs, v) = self.opened()?;
+        let (scan, docs, v) = self.editing()?;
         let variant = &v.meta.id;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
-        if !docs.file.scan.frame_ids().any(|id| id == frame) {
-            return Err(not_found(Thing::Frame, frame));
-        }
+        docs.frame(frame)?;
         let Some(Effect::Render { source, look, lab, mut frames, .. }) = self.render_effect(scan, variant, &BTreeSet::from([frame.clone()])) else {
             return Err(not_found(Thing::Frame, frame));
         };

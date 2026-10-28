@@ -139,6 +139,11 @@ impl ScanDocs {
         self.variants.iter().find(|v| &v.meta.id == id)
     }
 
+    /// One of the scan's frames.
+    fn frame(&self, id: &FrameId) -> Result<&ScanFrame> {
+        self.file.scan.frame(id).ok_or_else(|| not_found(Thing::Frame, id))
+    }
+
     /// Each of the scan's frames with a variant's settings of it, in frame
     /// order. A variant is conformed to its scan's frames when it is loaded
     /// or made, so it has settings for every one.
@@ -405,6 +410,14 @@ impl Core {
         self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == scan).map(|s| (r, s)))
     }
 
+    /// A scan's library entry to change, with its roll's ID.
+    fn entry_mut(&mut self, scan: &ScanId) -> Option<(RollId, &mut ScanEntry)> {
+        self.rolls.iter_mut().find_map(|r| {
+            let entry = r.scans.iter_mut().find(|s| &s.id == scan)?;
+            Some((r.meta.id.clone(), entry))
+        })
+    }
+
     fn roll_of(&self, scan: &ScanId) -> Result<RollId> {
         self.scan_entry(scan).map(|(r, _)| r.meta.id.clone()).ok_or_else(|| not_found(Thing::Scan, scan))
     }
@@ -432,6 +445,22 @@ impl Core {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
         let docs = self.docs.get(scan).ok_or(CommandError::NoOpenScan)?;
         Ok((scan, docs, docs.variant(variant).ok_or(CommandError::NoOpenScan)?))
+    }
+
+    /// The open scan and variant, to change its frames: not while it's
+    /// offline (FR-LIB-11).
+    fn editing(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
+        let (scan, docs, v) = self.opened()?;
+        self.ensure_online(scan)?;
+        Ok((scan, docs, v))
+    }
+
+    /// A scan's frames are out of reach while it's offline (FR-LIB-11).
+    fn ensure_online(&self, scan: &ScanId) -> Result<()> {
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        Ok(())
     }
 
     fn variant_mut(&mut self, scan: &ScanId, variant: &VariantId) -> Option<&mut Variant> {
@@ -588,7 +617,7 @@ impl Core {
             Fact::Relink { scan, chosen, others } => self.relink(&scan, *chosen, others, tx),
             Fact::ScanUnavailable { scan } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                self.gone_offline(&scan, tx);
+                self.set_offline(&scan, true, tx);
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {

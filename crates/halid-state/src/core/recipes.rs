@@ -96,9 +96,7 @@ impl Core {
     /// settings, as its controls make, so every frame renders again and
     /// keeps its state. It becomes the recipe last used with the roll's stock.
     pub(super) fn set_variant_recipe(&mut self, scan: &ScanId, variant: &VariantId, name: Option<&str>, tx: &mut Tx) -> Result<Reply> {
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        self.ensure_online(scan)?;
         let recipe = self.recipe(name)?;
         let v = self.docs(scan)?.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = VariantLook { recipe, ..v.look() };

@@ -165,9 +165,7 @@ impl Core {
         if control.spec().scope != Scope::Variant {
             return Err(CommandError::WrongScope { control, scope: control.spec().scope });
         }
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        self.ensure_online(scan)?;
         let v = self.docs(scan)?.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = controls::apply_variant(control, op, &v.look())?;
         self.change_variant(scan, variant, look, false, tx);

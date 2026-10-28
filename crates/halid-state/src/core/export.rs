@@ -23,7 +23,7 @@ impl Core {
         let (roll, number) = self.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan).map(|i| (r, i as u32 + 1)))?;
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
-        let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
+        let f = docs.file.scan.frame(frame)?;
         Some(Naming {
             roll: roll.meta.name.clone(),
             stock: roll.meta.stock.as_ref().map(|s| s.name.clone()),

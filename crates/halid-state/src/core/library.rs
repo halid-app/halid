@@ -255,12 +255,10 @@ impl Core {
         let Some(docs) = self.docs.get(scan) else { return };
         let Some(source) = self.source(scan) else { return };
         let summary = ScanSummary::of(&docs.file.scan, &docs.variants, &self.prefs.lab, source.flat.as_deref(), &source.optics);
-        let Some(roll) = self.rolls.iter_mut().find(|r| r.scans.iter().any(|s| &s.id == scan)) else { return };
-        let entry = roll.scans.iter_mut().find(|s| &s.id == scan).expect("found above");
+        let Some((roll, entry)) = self.entry_mut(scan) else { return };
         if entry.summary.as_ref() != Some(&summary) {
             entry.summary = Some(summary);
-            let id = roll.meta.id.clone();
-            tx.roll(&id);
+            tx.roll(&roll);
         }
     }
 

@@ -93,9 +93,7 @@ impl Core {
     /// that version, and one that can't be read needs its permissions.
     pub fn starting_over(&self, scan: &ScanId, files: &[RawFile]) -> Result<PathBuf> {
         let (_, entry) = self.scan_entry(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        self.ensure_online(scan)?;
         if !matches!(self.unreadable.get(scan), Some(StateProblem::Damaged { .. })) {
             return Err(CommandError::NotDamaged { scan: scan.clone() });
         }
@@ -210,10 +208,7 @@ impl Core {
         }
         self.docs.insert(scan.clone(), ScanDocs::new(file, variants));
         self.readable(scan, tx);
-        if self.offline.remove(scan) {
-            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
-            tx.view = true;
-        }
+        self.set_offline(scan, false, tx);
         self.sync_roll_copy(scan, tx);
         self.pick_one_there(scan, tx);
         self.refresh_summary(scan, tx);
@@ -294,7 +289,7 @@ impl Core {
     /// An imported frame that can't be read or rendered: it counts in every
     /// stage, and its file is named (FR-IMP-04). Whether it's news.
     pub(super) fn import_failed(&mut self, scan: &ScanId, frame: &FrameId) -> bool {
-        let file = self.docs.get(scan).and_then(|d| d.file.scan.frames.iter().find(|f| &f.id == frame)).map(|f| f.file.clone());
+        let file = self.docs.get(scan).and_then(|d| d.file.scan.frame(frame)).map(|f| f.file.clone());
         let Some(imp) = self.importing.get_mut(scan).filter(|imp| imp.frames.contains(frame)) else { return false };
         let news = imp.unreadable.insert(frame.clone());
         if news {
