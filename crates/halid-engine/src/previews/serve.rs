@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use halid_core::model::BeforeShows;
+use halid_core::model::{BeforeShows, FrameId, ScanId};
 use halid_core::geometry::{Crop, Extent, Stage3};
 use halid_core::render::ClipEnd;
 use halid_core::{LinearFrame, OutputSpace, RgbImage};
@@ -15,7 +15,60 @@ use super::{FrameKey, Previews, Shared, Size, View};
 use super::queue::store;
 use super::render::{density, render, render_frame};
 
+/// What a view asks for, as `fc://` names it (§9.4).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    /// A frame at a size, at revision `rev` or later ([`Previews::frame`]).
+    Preview { key: FrameKey, size: Size, rev: u64, before: Option<BeforeShows>, view: View },
+    /// Part of the final view at full resolution ([`Previews::region`]).
+    Region { key: FrameKey, rect: Crop, scale: f32, before: Option<BeforeShows>, rev: Option<u64> },
+    /// Stage 5 at detail size; with `sharp`, fit's sharp density at a
+    /// digest and a scale, and whether it's the next frame's (`ahead`).
+    Density { key: FrameKey, sharp: Option<(String, f32, bool)> },
+    Look { key: FrameKey, before: Option<BeforeShows> },
+    Clip { key: FrameKey, end: ClipEnd },
+    Thumb { scan: ScanId, frame: FrameId, look: String },
+    Embedded { scan: ScanId, frame: FrameId },
+}
+
+impl Ask {
+    /// Whether answering it waits: for something being made (a tile's
+    /// render, a thumbnail, an embedded preview), or, a region and fit's
+    /// sharp density, for the views to be answered and the renders done
+    /// first (§9.4). The rest are worked out now.
+    pub fn waits(&self) -> bool {
+        match self {
+            Ask::Preview { size, before, view, .. } => made_ahead(*size, *before, *view),
+            Ask::Density { sharp, .. } => sharp.is_some(),
+            Ask::Region { .. } | Ask::Thumb { .. } | Ask::Embedded { .. } => true,
+            Ask::Look { .. } | Ask::Clip { .. } => false,
+        }
+    }
+}
+
+/// Whether a preview is one the workers render as frames change: a tile of
+/// the final view. Asked for, it's waited for; any other is rendered when
+/// it's asked for.
+fn made_ahead(size: Size, before: Option<BeforeShows>, view: View) -> bool {
+    size == Size::Tile && before.is_none() && view == View::Final
+}
+
 impl Previews {
+    /// What a view asked for: `None` when it can't be had (yet). What waits
+    /// ([`Ask::waits`]) waits up to `timeout` for something being made.
+    pub fn answer(&self, ask: Ask, timeout: Duration) -> Option<Vec<u8>> {
+        match ask {
+            Ask::Preview { key, size, rev, before, view } => self.frame(&key, size, rev, before, view, timeout).map(|j| j.as_ref().clone()),
+            Ask::Region { key, rect, scale, before, rev } => self.region(&key, rect, scale, before, rev),
+            Ask::Density { key, sharp: Some((digest, scale, ahead)) } => self.sharp_density(&key, &digest, scale, ahead),
+            Ask::Density { key, sharp: None } => self.density(&key),
+            Ask::Look { key, before } => self.look(&key, before),
+            Ask::Clip { key, end } => self.clip_mask(&key, end),
+            Ask::Thumb { scan, frame, look } => self.thumb(scan.as_str(), frame.as_str(), &look, timeout),
+            Ask::Embedded { scan, frame } => self.embedded(&scan, &frame, timeout),
+        }
+    }
+
     /// A frame as a JPEG, at revision `rev` or later. A tile waits for its
     /// render, up to `timeout`; a detail, a before or another view is
     /// rendered now if it hasn't been. `None` when the frame can't be
@@ -23,6 +76,9 @@ impl Previews {
     pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: Option<BeforeShows>, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
         let _view = s.views.enter();
+        if made_ahead(size, before, view) {
+            return tile(s, key, rev, timeout);
+        }
         if before.is_some() || view != View::Final {
             let job = s.job(key)?;
             // Asked for at a revision the frame has moved on from (crop
@@ -33,36 +89,10 @@ impl Previews {
             let _computing = s.computing.enter();
             return render(s, &job, size, view, before).ok().map(|r| Arc::new(r.jpeg));
         }
-        if size == Size::Detail {
-            if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
-                return Some(d.jpeg);
-            }
-            return render_now(s, key, size);
+        if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
+            return Some(d.jpeg);
         }
-        let deadline = Instant::now() + timeout;
-        let mut done = s.done.lock().unwrap();
-        loop {
-            let latest = done.get(&(key.clone(), size));
-            if let Some(d) = &latest {
-                if d.rev >= rev {
-                    return Some(d.jpeg.clone());
-                }
-            }
-            // Let go over the budget (#198), and not on its way again: made
-            // now, as a detail is, rather than waited for.
-            if latest.is_none() && done.gone(&(key.clone(), size)) {
-                drop(done);
-                if !s.queue.lock().unwrap().waiting.contains(key) {
-                    return render_now(s, key, size);
-                }
-                done = s.done.lock().unwrap();
-            }
-            let now = Instant::now();
-            if now >= deadline || s.failed.lock().unwrap().get(key).is_some_and(|&r| r >= rev) {
-                return latest.map(|d| d.jpeg);
-            }
-            done = s.finished.wait_timeout(done, deadline - now).unwrap().0;
-        }
+        render_now(s, key, size)
     }
 
     /// The pixels of a frame's detail render that clip at one end, as a PNG
@@ -223,6 +253,36 @@ fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
     levels.iter().rev().find(|l| analysis::covers(l.scale, scale)).unwrap_or(&levels[0])
 }
 
+/// A frame's tile at revision `rev` or later, as the workers render it:
+/// waited for up to `timeout`, the latest there is after that.
+fn tile(s: &Shared, key: &FrameKey, rev: u64, timeout: Duration) -> Option<Arc<Vec<u8>>> {
+    let k = (key.clone(), Size::Tile);
+    let deadline = Instant::now() + timeout;
+    let mut done = s.done.lock().unwrap();
+    loop {
+        let latest = done.get(&k);
+        if let Some(d) = &latest {
+            if d.rev >= rev {
+                return Some(d.jpeg.clone());
+            }
+        }
+        // Let go over the budget (#198), and not on its way again: made
+        // now, as a detail is, rather than waited for.
+        if latest.is_none() && done.gone(&k) {
+            drop(done);
+            if !s.queue.lock().unwrap().waiting.contains(key) {
+                return render_now(s, key, Size::Tile);
+            }
+            done = s.done.lock().unwrap();
+        }
+        let now = Instant::now();
+        if now >= deadline || s.failed.lock().unwrap().get(key).is_some_and(|&r| r >= rev) {
+            return latest.map(|d| d.jpeg);
+        }
+        done = s.finished.wait_timeout(done, deadline - now).unwrap().0;
+    }
+}
+
 /// A frame's render at `size`, made now for a view waiting on it, and kept.
 fn render_now(s: &Shared, key: &FrameKey, size: Size) -> Option<Arc<Vec<u8>>> {
     let _computing = s.computing.enter();
@@ -237,6 +297,21 @@ mod tests {
     use halid_core::image::{Mask, RgbImage};
 
     use super::*;
+
+    #[test]
+    fn what_waits_is_kept_from_what_works() {
+        let key = || -> FrameKey { ("s-1".into(), "default".into(), "f001".into()) };
+        let preview = |size, before, view| Ask::Preview { key: key(), size, rev: 1, before, view };
+        assert!(preview(Size::Tile, None, View::Final).waits(), "a tile waits for its render");
+        assert!(Ask::Thumb { scan: "s-1".into(), frame: "f001".into(), look: "ab".into() }.waits());
+        assert!(Ask::Embedded { scan: "s-1".into(), frame: "f001".into() }.waits());
+        assert!(Ask::Region { key: key(), rect: Crop { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, scale: 1.0, before: None, rev: None }.waits(), "a region waits for the views first");
+        assert!(Ask::Density { key: key(), sharp: Some(("k".into(), 0.5, false)) }.waits(), "and so does fit's sharp density");
+        assert!(!preview(Size::Detail, None, View::Final).waits(), "a detail is rendered now");
+        assert!(!preview(Size::Tile, Some(BeforeShows::Auto), View::Final).waits());
+        assert!(!Ask::Density { key: key(), sharp: None }.waits(), "the detail density, at once");
+        assert!(!Ask::Look { key: key(), before: None }.waits());
+    }
 
     #[test]
     fn a_region_samples_the_halving_just_above_its_scale() {

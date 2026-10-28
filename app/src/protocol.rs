@@ -16,54 +16,11 @@ use std::sync::mpsc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use halid_engine::{BeforeShows, ClipEnd, Crop, FrameKey, Previews, Size, View};
+use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, FrameKey, Previews, Size, View};
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
 const WAIT: Duration = Duration::from_secs(5);
-
-/// A frame of a scan's variant, as a request names it.
-#[derive(Clone, Debug, PartialEq)]
-struct Frame<'a> {
-    scan: Cow<'a, str>,
-    variant: Cow<'a, str>,
-    frame: Cow<'a, str>,
-}
-
-impl Frame<'_> {
-    fn key(&self) -> FrameKey {
-        (self.scan.as_ref().into(), self.variant.as_ref().into(), self.frame.as_ref().into())
-    }
-}
-
-/// What a request asks for, as its path and query say.
-#[derive(Debug, PartialEq)]
-enum Route<'a> {
-    Preview { frame: Frame<'a>, size: Size, rev: u64, before: Option<BeforeShows>, view: View },
-    Region { frame: Frame<'a>, rect: Crop, scale: f32, before: Option<BeforeShows>, rev: Option<u64> },
-    /// Stage 5 at detail size; with `sharp`, fit's sharp density at a key
-    /// and a scale, and whether it's the next frame's (`ahead`).
-    Density { frame: Frame<'a>, sharp: Option<(Cow<'a, str>, f32, bool)> },
-    Look { frame: Frame<'a>, before: Option<BeforeShows> },
-    Clip { frame: Frame<'a>, end: ClipEnd },
-    Thumb { scan: Cow<'a, str>, frame: Cow<'a, str>, look: Cow<'a, str> },
-    Embedded { scan: Cow<'a, str>, frame: Cow<'a, str> },
-}
-
-impl Route<'_> {
-    /// Whether answering it waits: for something being made (a tile's
-    /// render, a thumbnail, an embedded preview), or, a region and fit's
-    /// sharp density, for the views to be answered and the renders done
-    /// first (§9.4). The rest are worked out now.
-    fn waits(&self) -> bool {
-        match self {
-            Route::Preview { size, before, view, .. } => *size == Size::Tile && before.is_none() && *view == View::Final,
-            Route::Density { sharp, .. } => sharp.is_some(),
-            Route::Region { .. } | Route::Thumb { .. } | Route::Embedded { .. } => true,
-            Route::Look { .. } | Route::Clip { .. } => false,
-        }
-    }
-}
 
 /// A path's part or a query's value, percent-decoded as the UI encodes it
 /// (`encodeURIComponent`): `None` when it isn't valid.
@@ -87,22 +44,22 @@ fn decode(s: &str) -> Option<Cow<'_, str>> {
     String::from_utf8(out).ok().map(Cow::Owned)
 }
 
-/// Read a request's path and query. `None` for anything else.
-fn route<'a>(path: &'a str, query: Option<&'a str>) -> Option<Route<'a>> {
+/// What a request's path and query ask for. `None` for anything else.
+fn route(path: &str, query: Option<&str>) -> Option<Ask> {
     let parts: Vec<Cow<str>> = path.trim_start_matches('/').split('/').map(decode).collect::<Option<_>>()?;
     let names: Vec<&str> = parts.iter().map(|p| p.as_ref()).collect();
-    let part = |i: usize| parts[i].clone();
-    let query = |name: &str| -> Option<Cow<'a, str>> { query.unwrap_or("").split('&').find_map(|kv| decode(kv.strip_prefix(name)?.strip_prefix('=')?)) };
+    let part = |i: usize| names[i];
+    let query = |name: &str| query.unwrap_or("").split('&').find_map(|kv| decode(kv.strip_prefix(name)?.strip_prefix('=')?));
     // What a before shows (FR-VIEW-01).
     let before = match query("before").as_deref() {
         Some("auto") => Some(BeforeShows::Auto),
         Some("uncorrected") => Some(BeforeShows::Uncorrected),
         _ => None,
     };
-    let frame = || Frame { scan: part(1), variant: part(2), frame: part(3) };
+    let key = || -> FrameKey { (part(1).into(), part(2).into(), part(3).into()) };
     Some(match names.as_slice() {
-        ["preview", _, _, _] => Route::Preview {
-            frame: frame(),
+        ["preview", _, _, _] => Ask::Preview {
+            key: key(),
             size: if query("size").as_deref() == Some("detail") { Size::Detail } else { Size::Tile },
             rev: query("rev").and_then(|r| r.parse().ok()).unwrap_or(0),
             before,
@@ -118,8 +75,8 @@ fn route<'a>(path: &'a str, query: Option<&'a str>) -> Option<Route<'a>> {
         ["region", _, _, _] => {
             let rect: Vec<f32> = query("rect")?.split(',').map(|v| v.parse().ok()).collect::<Option<_>>()?;
             let &[x, y, w, h] = rect.as_slice() else { return None };
-            Route::Region {
-                frame: frame(),
+            Ask::Region {
+                key: key(),
                 rect: Crop { x, y, w, h },
                 scale: query("scale").and_then(|v| v.parse().ok()).unwrap_or(1.0),
                 before,
@@ -130,17 +87,17 @@ fn route<'a>(path: &'a str, query: Option<&'a str>) -> Option<Route<'a>> {
         // revision only name what the UI has; the engine has the latest. A
         // density at a `scale` is fit's sharp one, out of date at a key the
         // frame has moved on from; `ahead`, the next frame's.
-        ["density", _, _, _] => Route::Density {
-            frame: frame(),
+        ["density", _, _, _] => Ask::Density {
+            key: key(),
             sharp: match (query("key"), query("scale").and_then(|v| v.parse().ok())) {
-                (Some(key), Some(scale)) => Some((key, scale, query("ahead").as_deref() == Some("1"))),
+                (Some(digest), Some(scale)) => Some((digest.into_owned(), scale, query("ahead").as_deref() == Some("1"))),
                 _ => None,
             },
         },
-        ["look", _, _, _] => Route::Look { frame: frame(), before },
-        ["clip", _, _, _] => Route::Clip { frame: frame(), end: if query("end").as_deref() == Some("shadows") { ClipEnd::Shadows } else { ClipEnd::Highlights } },
-        ["thumb", _, _, _] => Route::Thumb { scan: part(1), frame: part(2), look: part(3) },
-        ["embedded", _, _] => Route::Embedded { scan: part(1), frame: part(2) },
+        ["look", _, _, _] => Ask::Look { key: key(), before },
+        ["clip", _, _, _] => Ask::Clip { key: key(), end: if query("end").as_deref() == Some("shadows") { ClipEnd::Shadows } else { ClipEnd::Highlights } },
+        ["thumb", _, _, _] => Ask::Thumb { scan: part(1).into(), frame: part(2).into(), look: part(3).into() },
+        ["embedded", _, _] => Ask::Embedded { scan: part(1).into(), frame: part(2).into() },
         _ => return None,
     })
 }
@@ -183,31 +140,21 @@ static WORK: LazyLock<Pool> = LazyLock::new(|| Pool::new("fc-work", 6));
 /// Answer a request on the pool for its kind, off the protocol's thread
 /// (§9.4): the waits on one, the work on the other.
 pub fn answer(previews: Arc<Previews>, request: Request<Vec<u8>>, respond: impl FnOnce(Response<Vec<u8>>) + Send + 'static) {
-    let waits = route(request.uri().path(), request.uri().query()).is_some_and(|r| r.waits());
-    let pool = if waits { &*WAITS } else { &*WORK };
-    pool.run(move || respond(serve(&previews, &request)));
+    let ask = route(request.uri().path(), request.uri().query());
+    let pool = if ask.as_ref().is_some_and(Ask::waits) { &*WAITS } else { &*WORK };
+    pool.run(move || respond(serve(&previews, ask)));
 }
 
-pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let uri = request.uri();
-    let (bytes, kind, cache) = match route(uri.path(), uri.query()) {
-        Some(Route::Preview { frame, size, rev, before, view }) => {
-            (previews.frame(&frame.key(), size, rev, before, view, WAIT).map(|j| j.as_ref().clone()), "image/jpeg", "no-store")
-        }
-        Some(Route::Region { frame, rect, scale, before, rev }) => (previews.region(&frame.key(), rect, scale, before, rev), "image/jpeg", "no-store"),
-        Some(Route::Density { frame, sharp }) => {
-            let density = match sharp {
-                Some((digest, scale, ahead)) => previews.sharp_density(&frame.key(), &digest, scale, ahead),
-                None => previews.density(&frame.key()),
-            };
-            (density, "application/octet-stream", "no-store")
-        }
-        Some(Route::Look { frame, before }) => (previews.look(&frame.key(), before), "application/octet-stream", "no-store"),
-        Some(Route::Clip { frame, end }) => (previews.clip_mask(&frame.key(), end), "image/png", "no-store"),
-        Some(Route::Thumb { scan, frame, look }) => (previews.thumb(&scan, &frame, &look, WAIT), "image/jpeg", "max-age=31536000, immutable"),
-        Some(Route::Embedded { scan, frame }) => (previews.embedded(&scan.as_ref().into(), &frame.as_ref().into(), WAIT), "image/jpeg", "no-store"),
-        None => (None, "image/jpeg", "no-store"),
+/// What a request asked for, with its headers, or Not Found.
+fn serve(previews: &Previews, ask: Option<Ask>) -> Response<Vec<u8>> {
+    let (kind, cache) = match &ask {
+        Some(Ask::Density { .. } | Ask::Look { .. }) => ("application/octet-stream", "no-store"),
+        Some(Ask::Clip { .. }) => ("image/png", "no-store"),
+        // Named by its look, a thumbnail never changes.
+        Some(Ask::Thumb { .. }) => ("image/jpeg", "max-age=31536000, immutable"),
+        Some(Ask::Preview { .. } | Ask::Region { .. } | Ask::Embedded { .. }) | None => ("image/jpeg", "no-store"),
     };
+    let bytes = ask.and_then(|ask| previews.answer(ask, WAIT));
     let response = Response::builder().header("Cache-Control", cache).header("Access-Control-Allow-Origin", "*");
     match bytes {
         Some(bytes) => response.status(StatusCode::OK).header("Content-Type", kind).body(bytes),
@@ -220,7 +167,9 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
 mod tests {
     use super::*;
 
-    const FRAME: Frame<'static> = Frame { scan: Cow::Borrowed("s-0123456789ab"), variant: Cow::Borrowed("default"), frame: Cow::Borrowed("f012") };
+    fn key() -> FrameKey {
+        ("s-0123456789ab".into(), "default".into(), "f012".into())
+    }
 
     #[test]
     fn a_pool_runs_its_jobs_side_by_side() {
@@ -246,55 +195,41 @@ mod tests {
     fn every_route_reads_as_the_ui_writes_it() {
         assert_eq!(
             route("/preview/s-0123456789ab/default/f012", Some("size=detail&rev=7&before=uncorrected&view=negative")),
-            Some(Route::Preview { frame: FRAME, size: Size::Detail, rev: 7, before: Some(BeforeShows::Uncorrected), view: View::CaptureNegative })
+            Some(Ask::Preview { key: key(), size: Size::Detail, rev: 7, before: Some(BeforeShows::Uncorrected), view: View::CaptureNegative })
         );
         assert_eq!(
             route("/preview/s-0123456789ab/default/f012", Some("rev=3")),
-            Some(Route::Preview { frame: FRAME, size: Size::Tile, rev: 3, before: None, view: View::Final }),
+            Some(Ask::Preview { key: key(), size: Size::Tile, rev: 3, before: None, view: View::Final }),
             "a tile of the final view by default"
         );
         assert_eq!(
             route("/region/s-0123456789ab/default/f012", Some("rev=2&rect=0.25,0.5,0.25,0.125&scale=0.5&before=auto")),
-            Some(Route::Region { frame: FRAME, rect: Crop { x: 0.25, y: 0.5, w: 0.25, h: 0.125 }, scale: 0.5, before: Some(BeforeShows::Auto), rev: Some(2) })
+            Some(Ask::Region { key: key(), rect: Crop { x: 0.25, y: 0.5, w: 0.25, h: 0.125 }, scale: 0.5, before: Some(BeforeShows::Auto), rev: Some(2) })
         );
-        assert_eq!(route("/density/s-0123456789ab/default/f012", Some("key=ab12")), Some(Route::Density { frame: FRAME, sharp: None }));
+        assert_eq!(route("/density/s-0123456789ab/default/f012", Some("key=ab12")), Some(Ask::Density { key: key(), sharp: None }));
         assert_eq!(
             route("/density/s-0123456789ab/default/f012", Some("key=ab12&scale=0.25&ahead=1")),
-            Some(Route::Density { frame: FRAME, sharp: Some(("ab12".into(), 0.25, true)) })
+            Some(Ask::Density { key: key(), sharp: Some(("ab12".into(), 0.25, true)) })
         );
-        assert_eq!(route("/look/s-0123456789ab/default/f012", Some("rev=9&before=auto")), Some(Route::Look { frame: FRAME, before: Some(BeforeShows::Auto) }));
-        assert_eq!(route("/clip/s-0123456789ab/default/f012", Some("rev=1&end=shadows")), Some(Route::Clip { frame: FRAME, end: ClipEnd::Shadows }));
-        assert_eq!(route("/thumb/s-0123456789ab/f012/0f1e2d", None), Some(Route::Thumb { scan: "s-0123456789ab".into(), frame: "f012".into(), look: "0f1e2d".into() }));
-        assert_eq!(route("/embedded/s-0123456789ab/f012", None), Some(Route::Embedded { scan: "s-0123456789ab".into(), frame: "f012".into() }));
+        assert_eq!(route("/look/s-0123456789ab/default/f012", Some("rev=9&before=auto")), Some(Ask::Look { key: key(), before: Some(BeforeShows::Auto) }));
+        assert_eq!(route("/clip/s-0123456789ab/default/f012", Some("rev=1&end=shadows")), Some(Ask::Clip { key: key(), end: ClipEnd::Shadows }));
+        assert_eq!(route("/thumb/s-0123456789ab/f012/0f1e2d", None), Some(Ask::Thumb { scan: "s-0123456789ab".into(), frame: "f012".into(), look: "0f1e2d".into() }));
+        assert_eq!(route("/embedded/s-0123456789ab/f012", None), Some(Ask::Embedded { scan: "s-0123456789ab".into(), frame: "f012".into() }));
     }
 
     #[test]
     fn parts_and_values_are_percent_decoded() {
-        let frame = Frame { scan: "s-1 2".into(), variant: "warm/copy".into(), frame: "f012".into() };
-        assert_eq!(route("/look/s-1%202/warm%2Fcopy/f012", Some("before=auto")), Some(Route::Look { frame, before: Some(BeforeShows::Auto) }));
+        let key = ("s-1 2".into(), "warm/copy".into(), "f012".into());
+        assert_eq!(route("/look/s-1%202/warm%2Fcopy/f012", Some("before=auto")), Some(Ask::Look { key, before: Some(BeforeShows::Auto) }));
         assert_eq!(
             route("/density/s-1/default/f001", Some("key=a%26b&scale=0.5")),
-            Some(Route::Density { frame: Frame { scan: "s-1".into(), variant: "default".into(), frame: "f001".into() }, sharp: Some(("a&b".into(), 0.5, false)) }),
+            Some(Ask::Density { key: ("s-1".into(), "default".into(), "f001".into()), sharp: Some(("a&b".into(), 0.5, false)) }),
             "a value's & doesn't end it"
         );
         assert_eq!(decode("%E2%86%92"), Some("→".into()));
         assert_eq!(decode("100%"), None, "a % with nothing after it");
         assert_eq!(decode("%+1"), None);
         assert_eq!(decode("%FF"), None, "not UTF-8");
-    }
-
-    #[test]
-    fn what_waits_is_kept_from_what_works() {
-        let waits = |path: &str, query: &str| route(path, Some(query)).unwrap().waits();
-        assert!(waits("/preview/s-1/default/f001", "rev=1"), "a tile waits for its render");
-        assert!(waits("/thumb/s-1/f001/ab", ""));
-        assert!(waits("/embedded/s-1/f001", ""));
-        assert!(waits("/region/s-1/default/f001", "rect=0,0,1,1&scale=1"), "a region waits for the views first");
-        assert!(waits("/density/s-1/default/f001", "key=k&scale=0.5"), "and so does fit's sharp density");
-        assert!(!waits("/preview/s-1/default/f001", "size=detail&rev=1"), "a detail is rendered now");
-        assert!(!waits("/preview/s-1/default/f001", "rev=1&before=auto"));
-        assert!(!waits("/density/s-1/default/f001", "key=k"), "the detail density, at once");
-        assert!(!waits("/look/s-1/default/f001", "rev=1"));
     }
 
     #[test]
