@@ -369,7 +369,7 @@ impl Shell {
                         log::warn!("couldn't delete variant {variant} in {}: {e}", folder.display());
                     }
                 }
-                Effect::Analyse { scan, variant, source, look, frames } => self.previews.analyse(scan, variant, source, look, frames),
+                Effect::Analyse { scan, variant, rev, source, look, frames } => self.previews.analyse(scan, variant, rev, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
                 Effect::Export { job } => self.exports.run(*job),

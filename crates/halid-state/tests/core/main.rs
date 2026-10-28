@@ -84,13 +84,29 @@ fn unloaded() -> Core {
 
 /// The same, with `edit` made to the variant first.
 fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
+    opening_with(frames, edit).0
+}
+
+/// [`opened`], and the revision of the analysis opening it asked for: what
+/// that analysis's facts carry.
+fn opening(frames: u32) -> (Core, u64) {
+    opening_with(frames, |_| {})
+}
+
+/// [`opened_with`], and its opening's analysis's revision.
+fn opening_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
     let mut core = unloaded();
     let file = scan_file(frames);
     let mut v = variant("default", &file);
     edit(&mut v);
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
-    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
-    core
+    let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    (core, analysis(&out))
+}
+
+/// The revision of the analysis `out` asks for.
+fn analysis(out: &Output) -> u64 {
+    out.effects.iter().find_map(|e| if let Effect::Analyse { rev, .. } = e { Some(*rev) } else { None }).expect("an analysis")
 }
 
 fn command(core: &mut Core, c: Command) -> Output {
@@ -226,8 +242,9 @@ fn corners(x: f32, origin: CornerOrigin) -> Corners {
     Corners { points: [[x, 10.0], [500.0, 10.0], [500.0, 300.0], [x, 300.0]], origin }
 }
 
-fn detected(core: &mut Core, frame: u32, corners: Corners) -> Output {
-    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), frame: FrameId::for_index(frame), corners: Some(corners) })))
+/// Where the `default` variant's analysis at `rev` found a frame.
+fn detected(core: &mut Core, rev: u64, frame: u32, corners: Corners) -> Output {
+    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), variant: VariantId::first(), rev, frame: FrameId::for_index(frame), corners: Some(corners) })))
 }
 
 /// The open scan's frames as the UI gets them.

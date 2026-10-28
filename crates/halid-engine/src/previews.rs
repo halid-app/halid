@@ -119,6 +119,8 @@ impl From<RenderError> for SampleError {
 struct AnalyseJob {
     scan: ScanId,
     variant: VariantId,
+    /// Its revision, which what it reports carries.
+    rev: u64,
     source: Source,
     look: VariantLook,
     frames: Vec<AnalyseFrame>,
@@ -440,9 +442,9 @@ impl Previews {
         s.wake.notify_all();
     }
 
-    /// Analyse a variant (an `Effect::Analyse`). It goes ahead of renders:
-    /// they need its base and levels.
-    pub fn analyse(&self, scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Vec<AnalyseFrame>) {
+    /// Analyse a variant (an `Effect::Analyse`) at revision `rev`. It goes
+    /// ahead of renders: they need its base and levels.
+    pub fn analyse(&self, scan: ScanId, variant: VariantId, rev: u64, source: Source, look: VariantLook, frames: Vec<AnalyseFrame>) {
         let s = &self.shared;
         {
             let mut files = s.files.lock().unwrap();
@@ -453,7 +455,7 @@ impl Previews {
         let mut queue = s.queue.lock().unwrap();
         // A newer analysis of the same variant replaces one still waiting.
         queue.tasks.retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
-        queue.tasks.push_front(Task::Analyse(AnalyseJob { scan, variant, source, look, frames }));
+        queue.tasks.push_front(Task::Analyse(AnalyseJob { scan, variant, rev, source, look, frames }));
         queue.settle(&s.activity);
         drop(queue);
         s.wake.notify_all();

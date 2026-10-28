@@ -74,7 +74,7 @@ fn main() {
     let none = VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: BaseMode::Auto, rgb: None, frame: None }, levels: LevelsSettings::default(), recipe: None };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: file.clone(), geometry: Geometry::default(), skipped: false, find_blank: false };
     let t = Instant::now();
-    previews.analyse("s-1".into(), "default".into(), source.clone(), none.clone(), vec![frame]);
+    previews.analyse("s-1".into(), "default".into(), 1, source.clone(), none.clone(), vec![frame]);
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(300)).expect("the analysis") {
             break (base, roll);

@@ -66,7 +66,9 @@ impl Core {
         tx.render(scan, variant, ids);
     }
 
-    pub(super) fn analyse_effect(&self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
+    /// An analysis of a variant as it is now, at a new revision: what one
+    /// still under way finds from now on is superseded.
+    pub(super) fn analyse_effect(&mut self, scan: &ScanId, variant: &VariantId) -> Option<Effect> {
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
         let frames = docs
@@ -79,7 +81,20 @@ impl Core {
                 find_blank: self.prefs.skip_blanks && finds_blank(edit),
             })
             .collect();
-        Some(Effect::Analyse { scan: scan.clone(), variant: variant.clone(), source: self.source(scan)?, look: v.look(), frames })
+        let (source, look) = (self.source(scan)?, v.look());
+        let session = self.docs.get_mut(scan)?.session(variant)?;
+        self.next_rev += 1;
+        session.analysis_rev = self.next_rev;
+        Some(Effect::Analyse { scan: scan.clone(), variant: variant.clone(), rev: self.next_rev, source, look, frames })
+    }
+
+    /// Whether what a variant's analysis at `rev` found is superseded: a
+    /// newer analysis has been asked for since, a change made while it ran,
+    /// and what that one finds is coming. Like an older revision's render,
+    /// it is dropped, whichever finishes first: its base, levels and blank
+    /// frames are those of settings the variant no longer has (#246).
+    fn superseded(&self, scan: &ScanId, variant: &VariantId, rev: u64) -> bool {
+        self.docs.get(scan).and_then(|d| d.sessions.get(variant)).is_some_and(|s| rev < s.analysis_rev)
     }
 
     pub(super) fn render_effect(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Effect> {
@@ -108,8 +123,13 @@ impl Core {
 
     /// A variant's film base and roll levels, worked out from its frames
     /// (FR-CONV-02, FR-LVL-06): when they changed, every frame renders again.
-    /// The blank frames it found start skipped (FR-LAB-19).
-    pub(super) fn analysed(&mut self, scan: &ScanId, variant: &VariantId, base: Option<[f32; 3]>, roll: Option<Levels>, blanks: Vec<FoundBlank>, tx: &mut Tx) -> Reply {
+    /// The blank frames it found start skipped (FR-LAB-19). A superseded
+    /// analysis's are dropped.
+    #[allow(clippy::too_many_arguments)] // `Fact::Analysed`'s six fields, as each fact's handler takes its own
+    pub(super) fn analysed(&mut self, scan: &ScanId, variant: &VariantId, rev: u64, base: Option<[f32; 3]>, roll: Option<Levels>, blanks: Vec<FoundBlank>, tx: &mut Tx) -> Reply {
+        if self.superseded(scan, variant, rev) {
+            return Reply::Done;
+        }
         let cleared = self.docs.get_mut(scan).and_then(|d| d.session(variant)).is_some_and(|s| s.analysis.take().is_some());
         self.found_blanks(scan, variant, blanks, tx);
         let Some(v) = self.variant_mut(scan, variant) else { return Reply::Nothing };
@@ -165,7 +185,10 @@ impl Core {
 
     /// A variant's analysis that found no base and levels: it says why
     /// until one does.
-    pub(super) fn analysis_failed(&mut self, scan: &ScanId, variant: &VariantId, problem: AnalysisProblem, tx: &mut Tx) {
+    pub(super) fn analysis_failed(&mut self, scan: &ScanId, variant: &VariantId, rev: u64, problem: AnalysisProblem, tx: &mut Tx) {
+        if self.superseded(scan, variant, rev) {
+            return;
+        }
         let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else { return };
         if session.analysis.replace(problem) != Some(problem) {
             self.show_variant(scan, variant, tx);
@@ -221,8 +244,12 @@ impl Core {
 
     /// A frame found on its capture (FR-GEO-01): remembered, and written
     /// into the frame in every variant, except over corners placed by hand.
-    /// Like the roll levels, it is not a change to undo.
-    pub(super) fn detected(&mut self, scan: ScanId, frame: FrameId, corners: Option<Corners>, tx: &mut Tx) {
+    /// Like the roll levels, it is not a change to undo. A superseded
+    /// analysis's is dropped: the newer one finds every frame again.
+    pub(super) fn detected(&mut self, scan: ScanId, variant: &VariantId, rev: u64, frame: FrameId, corners: Option<Corners>, tx: &mut Tx) {
+        if self.superseded(&scan, variant, rev) {
+            return;
+        }
         let Some(docs) = self.docs.get_mut(&scan) else { return };
         docs.detections.insert(frame.clone(), corners);
         let mut changed = Vec::new();

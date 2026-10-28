@@ -104,7 +104,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     // every analysis, a change to the levels too.
     for (f, d) in job.frames.iter().zip(&detections) {
         if let Some(d) = d {
-            (s.report)(Fact::FrameDetected { scan: job.scan.clone(), frame: f.frame.clone(), corners: d.corners });
+            (s.report)(Fact::FrameDetected { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, frame: f.frame.clone(), corners: d.corners });
         }
     }
     // The statistics are taken inside the crops the core now has.
@@ -124,7 +124,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let base_of = |skipped: &[bool]| if auto { analysis::roll_base(&samples, skipped) } else { job.look.base.rgb };
     let Some(mut base) = base_of(&skipped) else {
         log::warn!("no film base could be sampled in {}", job.source.folder.display());
-        return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), problem: AnalysisProblem::NoBase });
+        return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, problem: AnalysisProblem::NoBase });
     };
     let flat = flat_path.is_some();
     let params_for = |base| {
@@ -172,5 +172,5 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         }
     }
     let roll = detailed.map(|r| r.levels);
-    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll, blanks })
+    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, base: auto.then_some(base), roll, blanks })
 }

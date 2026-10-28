@@ -114,7 +114,7 @@ fn import(c: &mut Criterion) {
                 let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
                     let _ = tx.send(f);
                 });
-                previews.analyse("s-1".into(), "default".into(), Source { folder: folder.clone(), flat: None, optics: Default::default() }, look(None), frames.clone());
+                previews.analyse("s-1".into(), "default".into(), 1, Source { folder: folder.clone(), flat: None, optics: Default::default() }, look(None), frames.clone());
                 loop {
                     match rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
                         Fact::Analysed { .. } => break,
@@ -135,7 +135,7 @@ fn import(c: &mut Criterion) {
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let analysed = |frames: Vec<AnalyseFrame>| {
-        previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), frames);
+        previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None), frames);
         loop {
             if let Fact::Analysed { .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
                 break;
@@ -168,7 +168,7 @@ fn crop_commit(c: &mut Criterion) {
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
-    previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), vec![frame]);
+    previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None), vec![frame]);
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
             break (base, roll);
@@ -205,7 +205,7 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
     });
     let source = Source { folder, flat: None, optics: Default::default() };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
-    previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), vec![frame]);
+    previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None), vec![frame]);
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
             break (base, roll);
