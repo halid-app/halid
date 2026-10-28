@@ -29,6 +29,8 @@ mod variant;
 
 use serde::{Deserialize, Serialize};
 
+use crate::image::Channels;
+
 pub use date::{Date, DateError, DateTime};
 pub use exif::{Fraction, ScanExif};
 pub use export::{Destination, ExportFormat, ExportPreset, ExportSettings, ExportSize, IfExists, OutputSpec, TiffCompression, DEFAULT_TEMPLATE};
@@ -69,6 +71,17 @@ pub enum FilmType {
     #[default]
     C41,
     Bw,
+}
+
+impl FilmType {
+    /// The channels its density has, and its exports: B&W is greyscale
+    /// (FR-EXP-01).
+    pub fn channels(self) -> Channels {
+        match self {
+            FilmType::C41 => Channels::Rgb,
+            FilmType::Bw => Channels::Grey,
+        }
+    }
 }
 
 impl std::str::FromStr for FilmType {

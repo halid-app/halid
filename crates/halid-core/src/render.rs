@@ -19,6 +19,7 @@ use crate::color::{self, mat_mul, Mat3, OutputSpace};
 use crate::density::DensityImage;
 use crate::image::RgbImage;
 use crate::lut::Lut;
+use crate::model::FilmType;
 
 /// Stage 9 parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,6 +62,14 @@ impl OutputTransform {
 
     pub fn mono(space: OutputSpace) -> Self {
         Self { matrix: color::mat_to_f32(&color::IDENTITY), space, mono: true }
+    }
+
+    /// Stages 9–10 for a film: B&W skips stage 9, and `saturation` with it.
+    pub fn for_film(film: FilmType, cam_to_2020: &Mat3, saturation: f32, space: OutputSpace) -> Self {
+        match film {
+            FilmType::C41 => Self::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation }, space),
+            FilmType::Bw => Self::mono(space),
+        }
     }
 
     /// Linear positive → encoded export RGB in [0, 1].

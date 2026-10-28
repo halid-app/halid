@@ -26,7 +26,7 @@ use crate::levels::Levels;
 use crate::lut::{self, Lut, LutParams};
 use crate::model::FilmType;
 use crate::print::PrintCurve;
-use crate::render::{render_encoded, ColorParams, OutputTransform};
+use crate::render::{render_encoded, OutputTransform};
 
 /// The formats' version: the renderer refuses any other. 2: colour
 /// densities carry four channels (#84).
@@ -169,10 +169,7 @@ impl Fixture {
         let lut = lut::bake(&LutParams { levels: &levels, lab: &lab, lab_config: &lab_config, print: &PrintCurve::default(), film });
         // A camera matrix that keeps white white, as camera_to_rec2020's do.
         let cam_to_2020 = [[1.62, -0.41, -0.21], [-0.18, 1.39, -0.21], [0.04, -0.36, 1.32]];
-        let xf = match film {
-            FilmType::C41 => OutputTransform::color(&ColorParams { cam_to_2020, saturation: lab.saturation_factor(&lab_config) }, OutputSpace::Srgb),
-            FilmType::Bw => OutputTransform::mono(OutputSpace::Srgb),
-        };
+        let xf = OutputTransform::for_film(film, &cam_to_2020, lab.saturation_factor(&lab_config), OutputSpace::Srgb);
         Self { density, lut, xf }
     }
 

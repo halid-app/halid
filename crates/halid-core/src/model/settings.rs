@@ -8,7 +8,7 @@ use crate::lab::{LabConfig, LabCorrection};
 use crate::levels::Levels;
 use crate::lut::{self, Lut, LutParams};
 use crate::print::PrintCurve;
-use crate::render::{ColorParams, OutputTransform};
+use crate::render::OutputTransform;
 
 /// Everything the pipeline needs for one frame, from its variant and the
 /// user's Lab preferences ([`super::Variant::conversion_settings`]).
@@ -40,9 +40,6 @@ impl ConversionSettings {
 
     /// Resolve stages 9–10. B&W skips stage 9.
     pub fn output_transform(&self, cam_to_2020: &Mat3, space: OutputSpace) -> OutputTransform {
-        match self.film {
-            FilmType::Bw => OutputTransform::mono(space),
-            FilmType::C41 => OutputTransform::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation: self.lab.saturation_factor(&self.lab_config) }, space),
-        }
+        OutputTransform::for_film(self.film, cam_to_2020, self.lab.saturation_factor(&self.lab_config), space)
     }
 }

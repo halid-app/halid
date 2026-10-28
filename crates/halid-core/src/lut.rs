@@ -92,11 +92,7 @@ pub fn bake(p: &LutParams) -> Lut {
     let shift = shifts(p);
     let curve = p.print.eval_prepared(p.lab.contrast_scale(p.lab_config));
     let (n_lo, n_hi) = curve.saturation_range(SATURATION_TOL);
-    let n_channels = match p.film {
-        FilmType::C41 => 3,
-        FilmType::Bw => 1,
-    };
-    let channels = (0..n_channels)
+    let channels = (0..p.film.channels().count())
         .map(|c| {
             let lo = p.levels.lo[c] as f64;
             let range = (p.levels.hi[c] - p.levels.lo[c]) as f64;

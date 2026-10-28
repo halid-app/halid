@@ -200,13 +200,7 @@ mod tests {
 
     fn render_u16(p: &PreparedFrame, lv: &Levels, lab: LabCorrection, cfg: LabConfig, film: FilmType) -> Vec<u16> {
         let lut = lut::bake(&LutParams { levels: lv, lab: &lab, lab_config: &cfg, print: &PrintCurve::default(), film });
-        let xf = match film {
-            FilmType::C41 => OutputTransform::color(
-                &render::ColorParams { cam_to_2020: cam_matrix(), saturation: lab.saturation_factor(&cfg) },
-                OutputSpace::Srgb,
-            ),
-            FilmType::Bw => OutputTransform::mono(OutputSpace::Srgb),
-        };
+        let xf = OutputTransform::for_film(film, &cam_matrix(), lab.saturation_factor(&cfg), OutputSpace::Srgb);
         render::render_u16(&p.density, &lut, &xf)
     }
 
