@@ -203,7 +203,9 @@ export function ExportQueue() {
           )}
         </div>
         <div className="flex h-[34px] flex-none items-center gap-4 overflow-hidden border-t border-line-sheet px-4 font-mono text-[10.5px] whitespace-nowrap text-fg-faint">
-          <span>j k choose</span>
+          <span>
+            {keyLabel('queue.next')} {keyLabel('queue.previous')} choose
+          </span>
           <span>{keyLabel('queue.cancel')} cancel · written frames stay</span>
           <span>
             {keyLabel('queue.reveal')} {REVEAL.toLowerCase()}
