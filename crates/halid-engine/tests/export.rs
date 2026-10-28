@@ -1,7 +1,8 @@
 //! Exports through the engine, on real files (#113, §9.5): the core's job
 //! written by the runner, named by the template, placed as the existing-file
-//! setting says, greyscale for B&W, at a long edge, a frame that fails
-//! leaving the others, and a cancel leaving no temporary file.
+//! setting says, greyscale for B&W, at a long edge, with their metadata, a
+//! frame that fails leaving the others, and a cancel leaving no temporary
+//! file.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -206,6 +207,31 @@ fn the_engine_says_when_it_has_work_under_way_and_when_it_has_none() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(heard.lock().unwrap().first(), Some(&true), "busy while it's written");
+}
+
+/// FR-EXP-07: each file carries its RAW file's camera and scan time as
+/// EXIF, and the roll's details as XMP; with the setting off, neither.
+#[test]
+fn the_files_carry_the_scanning_camera_and_the_roll_unless_left_out() {
+    let app = start();
+    let folder = roll(&app.root.join("scans/meta"), 2, 192, 128);
+    let scan = app.imported(&folder, Process::C41);
+    let has = |bytes: &[u8], text: &str| bytes.windows(text.len()).any(|w| w == text.as_bytes());
+    assert_eq!(app.finished(app.export(&scan, ExportOffer::All)).written, 2);
+    let out = folder.join("export");
+    let tiff = std::fs::read(out.join("dsc_0002.tif")).unwrap();
+    for text in ["synthetic", "2026:09:22 14:00:00", "<halid:stock>Test 400</halid:stock>", "<halid:frame>2</halid:frame>", "<halid:shotStart>2026-09-20</halid:shotStart>", "<rdf:li>Test 400</rdf:li>"] {
+        assert!(has(&tiff, text), "{text}");
+    }
+    halid_io::read_tiff16(&out.join("dsc_0002.tif")).expect("still a TIFF the reader takes");
+
+    app.set(Control::ExportMetadata, ControlValue::Toggle(false));
+    app.set(Control::ExportFormat, ControlValue::Text("jpeg".into()));
+    assert_eq!(app.finished(app.export(&scan, ExportOffer::All)).written, 2);
+    let jpeg = std::fs::read(out.join("dsc_0002.jpg")).unwrap();
+    for text in ["synthetic", "2026:09:22", "Exif", "halid:", "Test 400"] {
+        assert!(!has(&jpeg, text), "{text} left out");
+    }
 }
 
 #[test]

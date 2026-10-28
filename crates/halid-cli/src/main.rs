@@ -190,6 +190,10 @@ struct ExportArgs {
     if_exists: IfExistsArg,
     #[arg(long, default_value = halid_core::model::DEFAULT_TEMPLATE, help = template_help())]
     template: String,
+    /// Leave out the metadata (FR-EXP-07): the scanning camera's EXIF and
+    /// the roll's details as XMP.
+    #[arg(long)]
+    no_metadata: bool,
 }
 
 /// Knobs for tuning experiments: never saved, and not in the app.
@@ -262,6 +266,7 @@ impl From<ConvertArgs> for ConvertOptions {
         opts.size = export.size;
         opts.if_exists = export.if_exists.into();
         opts.template = export.template;
+        opts.metadata = !export.no_metadata;
 
         if tuning.print_gamma.is_some() || tuning.print_n0.is_some() || tuning.print_range.is_some() {
             let d = PrintCurve::default();

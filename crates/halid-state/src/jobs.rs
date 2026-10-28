@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use halid_core::model::{ExportSettings, FrameId, OutputSpec, RollId, VariantLook};
+use halid_core::model::{ExportSettings, FrameId, OutputSpec, RollId, RollMeta, VariantLook};
 use halid_core::LabConfig;
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +36,9 @@ pub struct ExportJob {
     pub destination: PathBuf,
     pub output: OutputSpec,
     pub if_exists: IfExists,
+    /// The roll's details, which the files carry with the scanning camera's
+    /// (FR-EXP-07); none when the settings leave the metadata out.
+    pub roll: Option<RollMeta>,
     pub frames: Vec<ExportFrame>,
 }
 
@@ -366,6 +369,7 @@ mod tests {
             destination: "/out".into(),
             output: ExportSettings::default().output(),
             if_exists: IfExists::KeepBoth,
+            roll: None,
             frames: Vec::new(),
         }
     }

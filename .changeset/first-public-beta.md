@@ -39,6 +39,8 @@ Everything below is new: this is Halid's first release.
 **Export**
 
 - 16-bit TIFF and 8-bit JPEG, in sRGB, Adobe RGB or ProPhoto with the profile embedded; greyscale for B&W.
+- Each file carries the scanning camera and when the frame was scanned (EXIF), and the roll's stock, dates, film
+  camera, lens and notes (XMP), so photo apps file and find it; or nothing, if you turn it off.
 - Full size or a long edge, file names from a template, beside the RAWs or in a folder you choose, and nothing
   overwritten unless you say so.
 - Export presets, an export guard for frames not accepted yet, and a background queue.

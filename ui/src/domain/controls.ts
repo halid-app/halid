@@ -192,6 +192,11 @@ export const CONTROLS = {
     tip: 'Full writes every pixel of the crop. Long edge scales the longer side to the pixels you type; it never enlarges.',
   },
   exportLongEdge: { label: 'Long edge', place: 'export' },
+  exportMetadata: {
+    label: 'Metadata',
+    place: 'export',
+    tip: 'Inside each file: the scanning camera’s details and when the frame was scanned (EXIF), and the roll’s stock, dates, film camera, lens and notes (XMP). Off, a file carries only its pixels and colour profile.',
+  },
   exportDestination: {
     label: 'Where',
     place: 'export',

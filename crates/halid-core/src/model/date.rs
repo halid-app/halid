@@ -133,6 +133,12 @@ impl DateTime {
         let [y, m, d] = date.as_slice() else { return None };
         format!("{y}-{m}-{d}T{time}").parse().ok()
     }
+
+    /// As EXIF writes it, `YYYY:MM:DD HH:MM:SS`.
+    pub fn to_exif(self) -> String {
+        let d = self.date;
+        format!("{:04}:{:02}:{:02} {:02}:{:02}:{:02}", d.year(), d.month(), d.day(), self.hour, self.minute, self.second)
+    }
 }
 
 impl fmt::Display for DateTime {
@@ -188,6 +194,9 @@ mod tests {
     #[test]
     fn reads_exif_capture_times() {
         assert_eq!(DateTime::from_exif("2026:09:22 14:02:31\0"), "2026-09-22T14:02:31".parse().ok());
+        let t: DateTime = "2026-09-02T04:02:01".parse().unwrap();
+        assert_eq!(t.to_exif(), "2026:09:02 04:02:01");
+        assert_eq!(DateTime::from_exif(&t.to_exif()), Some(t));
         for bad in ["    :  :     :  :  ", "0000:00:00 00:00:00", "2026:09:22", "2026-09-22 14:02:31", ""] {
             assert_eq!(DateTime::from_exif(bad), None, "{bad}");
         }

@@ -35,6 +35,9 @@ flag, with its default.
   exports as `dsc_0751.tif`), and names that clash get `_2`, `_3`.
 - `--if-exists keep-both|skip|replace`: a file that's already there is kept
   (the new one gets `_2`, the default), left, or replaced. Never silently.
+- `--no-metadata`: the files leave out what they otherwise carry, as the
+  app's *Metadata* setting does: the scanning camera's EXIF and the roll's
+  details as XMP ([Export](guide/export.md#metadata)).
 - `--base-region FRAME:x,y,w,h`: the film base sampled from a region of a
   frame's rebate (full-resolution pixels), for every frame. A region on the
   picture is refused, as in the app (FR-CONV-03).

@@ -61,7 +61,7 @@ impl Previews {
 /// A RAW file's embedded preview, ~1024 px, as a JPEG.
 fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
     let p = halid_raw::embedded_preview(raw, analysis::TILE_LONG_EDGE as u32).ok()??;
-    halid_io::encode_jpeg(halid_io::Layout::rgb(p.width as u32, p.height as u32), &p.rgb, JPEG_QUALITY, None).ok().map(Arc::new)
+    halid_io::encode_jpeg(halid_io::Layout::rgb(p.width as u32, p.height as u32), &p.rgb, JPEG_QUALITY, &halid_io::Embedded::NONE).ok().map(Arc::new)
 }
 
 /// The embedded previews of the frames read for the first time, all of them
@@ -108,5 +108,5 @@ pub(super) fn thumbnail(rgb: &RgbFrame) -> Option<Vec<u8>> {
             }
         }
     }
-    halid_io::encode_jpeg(halid_io::Layout::rgb(w as u32, h as u32), &out, JPEG_QUALITY, None).ok()
+    halid_io::encode_jpeg(halid_io::Layout::rgb(w as u32, h as u32), &out, JPEG_QUALITY, &halid_io::Embedded::NONE).ok()
 }

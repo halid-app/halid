@@ -1,6 +1,6 @@
-//! 16-bit TIFF and 8-bit JPEG output with embedded ICC profiles
-//! (FR-EXP-01/02), in RGB or, for B&W frames, greyscale; plus a TIFF reader
-//! for golden comparisons.
+//! 16-bit TIFF and 8-bit JPEG output with an embedded ICC profile, EXIF and
+//! XMP (FR-EXP-01, -02, -07; [`crate::metadata`]), in RGB or, for B&W
+//! frames, greyscale; plus a TIFF reader for golden comparisons.
 
 use std::io::{self, Seek, Write};
 use std::path::Path;
@@ -10,11 +10,12 @@ pub use halid_core::Channels;
 use tiff::encoder::TiffEncoder;
 use tiff::tags::{Predictor, Tag, Type};
 
+use crate::metadata::{self, Embedded};
 
 /// A TIFF's compression: the export settings' own (FR-EXP-01).
 pub use halid_core::model::TiffCompression;
 
-fn to_io(e: tiff::TiffError) -> io::Error {
+pub(crate) fn to_io(e: tiff::TiffError) -> io::Error {
     match e {
         tiff::TiffError::IoError(e) => e,
         other => io::Error::other(other.to_string()),
@@ -50,10 +51,10 @@ impl Layout {
 const STRIP_BYTES: usize = 1 << 20;
 
 /// Encode interleaved 16-bit samples as TIFF into `w`.
-pub fn encode_tiff16<W: Write + Seek>(w: W, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression) -> io::Result<()> {
+pub fn encode_tiff16<W: Write + Seek>(w: W, layout: Layout, samples: &[u16], embedded: &Embedded, compression: TiffCompression) -> io::Result<()> {
     assert_eq!(samples.len(), layout.samples());
     let row_samples = layout.row_samples();
-    encode_tiff16_with(w, layout, icc, compression, |row0, out| {
+    encode_tiff16_with(w, layout, embedded, compression, |row0, out| {
         out.copy_from_slice(&samples[row0 * row_samples..row0 * row_samples + out.len()]);
         Ok(())
     })
@@ -74,7 +75,7 @@ const DEFLATE_LEVEL: u32 = 1;
 /// writer. The `tiff` crate's own image encoder compresses strip by strip on
 /// one thread, which took ≈ 2–4 s for a 24 MP frame and alone would miss
 /// NFR-PERF-05 (< 2 s per export).
-pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, fill: impl Fn(usize, &mut [u16]) -> io::Result<()> + Sync) -> io::Result<()> {
+pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, embedded: &Embedded, compression: TiffCompression, fill: impl Fn(usize, &mut [u16]) -> io::Result<()> + Sync) -> io::Result<()> {
     use rayon::prelude::*;
     use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration};
 
@@ -118,6 +119,8 @@ pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u
         .collect::<io::Result<_>>()?;
 
     let mut enc = TiffEncoder::new(w).map_err(to_io)?;
+    // The EXIF IFD goes first: the image's IFD points to it.
+    let exif_ifd = embedded.exif.map(|exif| metadata::write_exif_ifd(&mut enc, exif)).transpose().map_err(to_io)?;
     let mut dir = enc.image_directory().map_err(to_io)?;
     let mut offsets = Vec::with_capacity(strips.len());
     let mut counts = Vec::with_capacity(strips.len());
@@ -152,11 +155,20 @@ pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u
     if compression == TiffCompression::Deflate {
         dir.write_tag(Tag::Predictor, Predictor::Horizontal.to_u16()).map_err(to_io)?;
     }
-    dir.write_tag(Tag::Software, concat!("Halid ", env!("CARGO_PKG_VERSION"))).map_err(to_io)?;
-    if let Some(icc) = icc {
+    dir.write_tag(Tag::Software, metadata::SOFTWARE).map_err(to_io)?;
+    if let Some(icc) = embedded.icc {
         // ICC profiles are type UNDEFINED (TIFF/EP, ICC.1 Annex B).
         let entry = dir.write_entry_bytes(Type::UNDEFINED, icc).map_err(to_io)?;
         dir.extend_from(&[(Tag::IccProfile, entry)].into_iter().collect());
+    }
+    if let Some(exif) = embedded.exif {
+        metadata::write_camera(&mut dir, exif).map_err(to_io)?;
+    }
+    if let Some(pointer) = exif_ifd {
+        dir.write_tag(Tag::ExifDirectory, pointer).map_err(to_io)?;
+    }
+    if let Some(xmp) = embedded.xmp {
+        metadata::write_xmp(&mut dir, xmp).map_err(to_io)?;
     }
     dir.finish().map_err(to_io)
 }
@@ -196,8 +208,10 @@ pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<
     Ok(out)
 }
 
-/// Encode 8-bit samples, RGB or greyscale, as a JPEG in memory.
-pub fn encode_jpeg(layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8]>) -> io::Result<Vec<u8>> {
+/// Encode 8-bit samples, RGB or greyscale, as a JPEG in memory: the EXIF
+/// first, then the ICC profile and the XMP, each in its APP segment. An XMP
+/// packet too long for one segment (about 64 KB) is left out and logged.
+pub fn encode_jpeg(layout: Layout, samples: &[u8], quality: u8, embedded: &Embedded) -> io::Result<Vec<u8>> {
     assert_eq!(samples.len(), layout.samples());
     let Layout { width, height, channels } = layout;
     let (w16, h16) = (u16::try_from(width), u16::try_from(height));
@@ -206,14 +220,24 @@ pub fn encode_jpeg(layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8
     };
     let mut out = Vec::with_capacity(samples.len() / 4);
     let mut enc = jpeg_encoder::Encoder::new(&mut out, quality.clamp(1, 100));
-    if let Some(icc) = icc {
-        enc.add_icc_profile(icc).map_err(|e| io::Error::other(e.to_string()))?;
+    let jpeg_error = |e: jpeg_encoder::EncodingError| io::Error::other(e.to_string());
+    if let Some(exif) = embedded.exif {
+        enc.add_exif_metadata(&metadata::exif_block(exif)?).map_err(jpeg_error)?;
+    }
+    if let Some(icc) = embedded.icc {
+        enc.add_icc_profile(icc).map_err(jpeg_error)?;
+    }
+    if let Some(xmp) = embedded.xmp {
+        let segment = [metadata::XMP_JPEG_HEADER, xmp.as_bytes()].concat();
+        if let Err(e) = enc.add_app_segment(1, segment) {
+            ::log::warn!("left the XMP out of a JPEG: {e}");
+        }
     }
     let color = match channels {
         Channels::Rgb => jpeg_encoder::ColorType::Rgb,
         Channels::Grey => jpeg_encoder::ColorType::Luma,
     };
-    enc.encode(samples, w16, h16, color).map_err(|e| io::Error::other(e.to_string()))?;
+    enc.encode(samples, w16, h16, color).map_err(jpeg_error)?;
     Ok(out)
 }
 
@@ -268,12 +292,12 @@ mod tests {
 
     /// A 16-bit TIFF written atomically, as the export writes it.
     fn write_tiff16(path: &Path, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
-        write_atomic(path, overwrite, |w| encode_tiff16(w, layout, samples, icc, compression))
+        write_atomic(path, overwrite, |w| encode_tiff16(w, layout, samples, &Embedded { icc, ..Embedded::NONE }, compression))
     }
 
     /// An 8-bit JPEG written atomically.
     fn write_jpeg(path: &Path, layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8]>, overwrite: Overwrite) -> io::Result<()> {
-        let out = encode_jpeg(layout, samples, quality, icc)?;
+        let out = encode_jpeg(layout, samples, quality, &Embedded { icc, ..Embedded::NONE })?;
         write_atomic(path, overwrite, |w| w.write_all(&out))
     }
 
@@ -341,6 +365,68 @@ mod tests {
             };
             assert_eq!(decoded.color(), want);
         }
+    }
+
+    /// The APP segments of a JPEG, in order, up to its first scan.
+    fn app_segments(jpeg: &[u8]) -> Vec<(u8, &[u8])> {
+        let mut out = Vec::new();
+        let mut i = 2;
+        while jpeg[i] == 0xFF && jpeg[i + 1] != 0xDA {
+            let len = u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]) as usize;
+            if (0xE0..=0xEF).contains(&jpeg[i + 1]) {
+                out.push((jpeg[i + 1] - 0xE0, &jpeg[i + 4..i + 2 + len]));
+            }
+            i += 2 + len;
+        }
+        out
+    }
+
+    /// FR-EXP-07: the camera's EXIF and the roll's XMP are in the file, and
+    /// it still reads as the same picture.
+    #[test]
+    fn a_tiff_carries_the_exif_and_the_xmp() {
+        use crate::metadata::tests::{check_exif, first_ifd, ifd, roll, scan_exif};
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout { width: 300, height: 200, channels: Channels::Rgb };
+        let samples: Vec<u16> = (0..layout.samples() as u32).map(|i| (i * 7) as u16).collect();
+        let icc = crate::icc::icc_bytes(OutputSpace::AdobeRgb, Channels::Rgb).unwrap();
+        let (exif, xmp) = (scan_exif(), metadata::xmp(&roll(), 3));
+        let p = dir.path().join("meta.tif");
+        let embedded = Embedded { icc: Some(&icc), exif: Some(&exif), xmp: Some(&xmp) };
+        write_atomic(&p, Overwrite::Refuse, |w| encode_tiff16(w, layout, &samples, &embedded, TiffCompression::Deflate)).unwrap();
+        let back = read_tiff16(&p).unwrap();
+        assert_eq!((back.layout, &back.samples, back.icc.as_deref()), (layout, &samples, Some(&icc[..])));
+        let bytes = std::fs::read(&p).unwrap();
+        let ifd0 = ifd(&bytes, first_ifd(&bytes));
+        check_exif(&bytes, &ifd0);
+        assert_eq!(ifd0[&700].0, 1, "XMP is BYTEs");
+        assert_eq!(std::str::from_utf8(&ifd0[&700].2).unwrap(), xmp);
+        assert!(ifd0.keys().copied().collect::<Vec<_>>().is_sorted(), "tags ascend");
+    }
+
+    #[test]
+    fn a_jpeg_carries_the_exif_first_then_the_profile_and_the_xmp() {
+        use crate::metadata::tests::{check_exif, first_ifd, ifd, roll, scan_exif};
+        let layout = Layout { width: 64, height: 48, channels: Channels::Grey };
+        let icc = crate::icc::icc_bytes(OutputSpace::Srgb, Channels::Grey).unwrap();
+        let (exif, xmp) = (scan_exif(), metadata::xmp(&roll(), 3));
+        let jpeg = encode_jpeg(layout, &vec![128u8; layout.samples()], 90, &Embedded { icc: Some(&icc), exif: Some(&exif), xmp: Some(&xmp) }).unwrap();
+        let segments = app_segments(&jpeg);
+        let numbers: Vec<u8> = segments.iter().map(|s| s.0).collect();
+        assert_eq!(numbers, [0, 1, 2, 1], "JFIF, EXIF, the profile, XMP");
+        let block = segments[1].1.strip_prefix(b"Exif\0\0").expect("an EXIF segment");
+        check_exif(block, &ifd(block, first_ifd(block)));
+        let packet = segments[3].1.strip_prefix(metadata::XMP_JPEG_HEADER).expect("an XMP segment");
+        assert_eq!(std::str::from_utf8(packet).unwrap(), xmp);
+        assert_eq!(image::load_from_memory(&jpeg).unwrap().color(), image::ColorType::L8);
+    }
+
+    #[test]
+    fn an_xmp_too_long_for_a_jpeg_segment_is_left_out() {
+        let layout = Layout { width: 16, height: 16, channels: Channels::Grey };
+        let xmp = "x".repeat(70_000);
+        let jpeg = encode_jpeg(layout, &vec![0u8; layout.samples()], 90, &Embedded { xmp: Some(&xmp), ..Embedded::NONE }).unwrap();
+        assert_eq!(app_segments(&jpeg).iter().map(|s| s.0).collect::<Vec<_>>(), [0]);
     }
 
     /// Lab (D50) through a profile, from samples in `format`.
@@ -424,7 +510,7 @@ mod tests {
                     }
                 }
             }
-            let jpeg = encode_jpeg(layout, &rgb, 100, Some(&crate::icc::icc_bytes(space, Channels::Rgb).unwrap())).unwrap();
+            let jpeg = encode_jpeg(layout, &rgb, 100, &Embedded::icc(&crate::icc::icc_bytes(space, Channels::Rgb).unwrap())).unwrap();
             let decoded = image::load_from_memory(&jpeg).unwrap().to_rgb8();
             let embedded = Profile::new_icc(&crate::icc::icc_bytes(space, Channels::Rgb).unwrap()).unwrap();
             // Each patch's centre pixel.

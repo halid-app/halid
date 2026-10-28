@@ -80,6 +80,7 @@ export function exportRows(
     ...setting('exportSpace'),
     ...setting('exportSize'),
     ...setting('exportLongEdge'),
+    ...setting('exportMetadata'),
     group('NAME'),
     {
       type: 'template',

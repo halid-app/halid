@@ -230,6 +230,33 @@ pub fn captured(path: &Path) -> Result<Option<halid_core::model::DateTime>> {
     })
 }
 
+/// What an export copies into its EXIF (FR-EXP-07), read from the RAW
+/// file's metadata alone.
+pub fn scan_exif(path: &Path) -> Result<halid_core::model::ScanExif> {
+    with_decoder(path, |source, decoder, params| Ok(scan_exif_of(decoder.raw_metadata(source, params)?)))
+}
+
+/// The scanning camera, its lens and the scan's exposure. The lens is the
+/// one the camera recorded, else the one rawler knows from its ID.
+fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanExif {
+    use halid_core::model::{DateTime, Fraction, ScanExif};
+    let fraction = |r: rawler::formats::tiff::Rational| (r.d != 0).then_some(Fraction { num: r.n, den: r.d });
+    let text = |s: Option<String>| s.map(|s| s.trim_matches(|c: char| c == '\0' || c.is_whitespace()).to_owned()).filter(|s| !s.is_empty());
+    let e = meta.exif;
+    ScanExif {
+        lens_make: text(e.lens_make).or_else(|| text(meta.lens.as_ref().map(|l| l.lens_make.clone()))),
+        lens_model: text(e.lens_model).or_else(|| text(meta.lens.map(|l| l.lens_model))),
+        exposure_time: e.exposure_time.and_then(fraction),
+        f_number: e.fnumber.and_then(fraction),
+        iso: e.iso_speed_ratings.or_else(|| e.iso_speed.and_then(|v| u16::try_from(v).ok())),
+        focal_length: e.focal_length.and_then(fraction),
+        scanned: e.date_time_original.as_deref().and_then(DateTime::from_exif),
+        offset: text(e.offset_time_original),
+        make: meta.make,
+        model: meta.model,
+    }
+}
+
 /// Run `f` on a RAW file's decoder, its panics reported as decode errors.
 fn with_decoder<T: Send + 'static>(
     path: &Path,

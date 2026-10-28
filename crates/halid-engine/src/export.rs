@@ -14,7 +14,9 @@
 //! 2. decoded with the full demosaic (or as superpixels, when a long edge
 //!    needs no more), and flat-fielded;
 //! 3. stages 3–5, at the long edge's scale;
-//! 4. stages 6–10 strip by strip into the encoder, greyscale for B&W;
+//! 4. stages 6–10 strip by strip into the encoder, greyscale for B&W, with
+//!    the scanning camera's EXIF and the roll's details as XMP, unless the
+//!    settings leave them out (FR-EXP-07);
 //! 5. a temporary file in the destination, renamed as the existing-file
 //!    setting says ([`halid_io::write_new`]).
 //!
@@ -32,10 +34,10 @@ use std::time::Duration;
 
 use halid_core::color::Mat3;
 use halid_core::geometry::{Extent, Stage3};
-use halid_core::model::{ExportFormat, IfExists};
+use halid_core::model::{ExportFormat, IfExists, ScanExif};
 use halid_core::render::{render_rows_u16, render_u8};
 use halid_core::{ConversionSettings, PrepareParams, PreparedFrame};
-use halid_io::{Layout, Placed};
+use halid_io::{Embedded, Layout, Placed};
 use halid_state::jobs::{ExportFailure, ExportFrame, ExportJob, FrameOutcome, JobId};
 use halid_state::{Fact, FileProblem};
 
@@ -114,12 +116,28 @@ fn cancelled() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "cancelled")
 }
 
-/// Write a job's prepared frame to its file (FR-EXP-01, -02): stages 6–10
-/// strip by strip into the TIFF encoder, or into the JPEG's samples,
+/// What a frame's file says about it besides its pixels (FR-EXP-07).
+struct About {
+    /// The scanning camera's, from the frame's RAW file; none when it can't
+    /// be read, which leaves the rest.
+    exif: Option<ScanExif>,
+    /// The roll's details, as XMP.
+    xmp: String,
+}
+
+/// What a frame's file says about it, unless the job leaves metadata out.
+fn about(job: &ExportJob, frame: &ExportFrame, raw: &Path) -> Option<About> {
+    let roll = job.roll.as_ref()?;
+    let exif = halid_raw::scan_exif(raw).inspect_err(|e| log::warn!("couldn't read {}'s EXIF to export it: {e}", frame.render.file)).ok();
+    Some(About { exif, xmp: halid_io::metadata::xmp(roll, frame.render.index) })
+}
+
+/// Write a job's prepared frame to its file (FR-EXP-01, -02, -07): stages
+/// 6–10 strip by strip into the TIFF encoder, or into the JPEG's samples,
 /// dithered by the frame's number; greyscale for a B&W frame, with its ICC
-/// profile; placed as the job's existing-file setting says. `cancel` stops
-/// it between strips.
-fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2020: &Mat3, job: &ExportJob, frame: &ExportFrame, cancel: &AtomicBool) -> io::Result<Placed> {
+/// profile and what `about` says; placed as the job's existing-file setting
+/// says. `cancel` stops it between strips.
+fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2020: &Mat3, job: &ExportJob, frame: &ExportFrame, about: Option<&About>, cancel: &AtomicBool) -> io::Result<Placed> {
     let (output, seed, path, if_exists) = (&job.output, frame.render.index, &job.destination.join(&frame.name), job.if_exists);
     let check = || if cancel.load(Ordering::Relaxed) { Err(cancelled()) } else { Ok(()) };
     let lut = settings.lut();
@@ -127,12 +145,13 @@ fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2
     let (w, h) = prepared.density.dims();
     let layout = Layout { width: w as u32, height: h as u32, channels: prepared.density.layout() };
     let icc = halid_io::icc::icc_bytes(output.space, layout.channels).map_err(io::Error::other)?;
+    let embedded = Embedded { icc: Some(&icc), exif: about.and_then(|a| a.exif.as_ref()), xmp: about.map(|a| a.xmp.as_str()) };
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
     match output.format {
         ExportFormat::Tiff16 => halid_io::write_new(path, if_exists, |out| {
-            halid_io::image_io::encode_tiff16_with(out, layout, Some(&icc), output.compression, |row0, strip| {
+            halid_io::image_io::encode_tiff16_with(out, layout, &embedded, output.compression, |row0, strip| {
                 check()?;
                 render_rows_u16(&prepared.density, &lut, &xf, row0, strip);
                 Ok(())
@@ -142,7 +161,7 @@ fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2
             check()?;
             let samples = render_u8(&prepared.density, &lut, &xf, seed);
             check()?;
-            let jpeg = halid_io::encode_jpeg(layout, &samples, output.quality, Some(&icc))?;
+            let jpeg = halid_io::encode_jpeg(layout, &samples, output.quality, &embedded)?;
             halid_io::write_new(path, if_exists, |out| io::Write::write_all(out, &jpeg))
         }
     }
@@ -450,9 +469,10 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, k
     check()?;
     let prepared = if tuning.draft { draft(&src.raw, flat.as_deref(), &settings, meta) } else { prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge) };
     let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
+    let about = about(job, frame, &src.raw);
     yield_to_views(s);
     check()?;
-    write_frame(&prepared, &settings, &meta.cam_to_2020, job, frame, &running.cancel).map_err(|e| not_written(&path, &e))
+    write_frame(&prepared, &settings, &meta.cam_to_2020, job, frame, about.as_ref(), &running.cancel).map_err(|e| not_written(&path, &e))
 }
 
 /// Let renders a view is waiting on go first (FR-EXP-05), for a moment.
@@ -515,6 +535,7 @@ mod tests {
             destination: dir.path().join("out"),
             output: ExportSettings::default().output(),
             if_exists: IfExists::Replace,
+            roll: None,
             frames: vec![frame(1, "A.dng"), frame(2, "B.dng")],
         });
         let mut ended = Vec::new();

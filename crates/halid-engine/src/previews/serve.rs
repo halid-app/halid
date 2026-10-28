@@ -177,7 +177,7 @@ pub(super) fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Opti
     let params = PrepareParams { stage3, base: settings.base, film: job.look.film_type, bw_source: settings.bw_source, luma: meta.luma };
     let prepared = level.prepare_at(&params, scale.clamp(0.01, level.scale));
     let r = render_frame(&prepared, meta, &settings, job.frame.index);
-    Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, None)?)
+    Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE)?)
 }
 
 /// The whole of a frame's final view at `scale`, stage 5, in the GPU's

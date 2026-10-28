@@ -11,16 +11,20 @@ import { middleCut } from './template';
 export const REVEAL =
   typeof navigator !== 'undefined' && /Mac|darwin/i.test(navigator.userAgent) ? 'Show in Finder' : 'Show in folder';
 
-/** The settings an export uses, in one line: "TIFF 16-bit · Adobe RGB · full size · greyscale". */
+/** The settings an export uses, in one line: "TIFF 16-bit · Adobe RGB · full size · greyscale", and "no metadata" when it's left out. */
 export function settingsLine(s: ExportSettings, greyscale: boolean): string {
   const format =
     s.format === 'jpeg'
       ? `JPEG ${s.quality}`
       : `${choiceLabel('exportFormat', s.format) ?? s.format}${s.compression === 'none' ? ' · uncompressed' : ''}`;
   const size = s.size === 'longEdge' ? `${s.longEdge} px` : 'full size';
-  return [format, choiceLabel('exportSpace', s.space) ?? s.space, size, ...(greyscale ? ['greyscale'] : [])].join(
-    ' · ',
-  );
+  return [
+    format,
+    choiceLabel('exportSpace', s.space) ?? s.space,
+    size,
+    ...(greyscale ? ['greyscale'] : []),
+    ...(s.metadata ? [] : ['no metadata']),
+  ].join(' · ');
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

@@ -96,6 +96,9 @@ pub struct ExportSettings {
     pub size: ExportSize,
     /// In pixels, with [`ExportSize::LongEdge`].
     pub long_edge: u32,
+    /// Whether the files carry the roll's details and the scanning
+    /// camera's (FR-EXP-07).
+    pub metadata: bool,
     pub destination: Destination,
     /// With [`Destination::Folder`]; none until one is chosen.
     pub folder: Option<String>,
@@ -114,6 +117,7 @@ impl Default for ExportSettings {
             space: OutputSpace::AdobeRgb,
             size: ExportSize::default(),
             long_edge: 3000,
+            metadata: true,
             destination: Destination::default(),
             folder: None,
             template: DEFAULT_TEMPLATE.into(),
@@ -170,6 +174,7 @@ mod tests {
         assert_eq!(p.export, ExportSettings::default());
         let partial: ExportSettings = serde_json::from_str(r#"{"format": "jpeg", "quality": 80}"#).unwrap();
         assert_eq!((partial.format, partial.quality, partial.template.as_str()), (ExportFormat::Jpeg, 80, "{original}"));
+        assert!(partial.metadata, "files written before the setting carry metadata");
     }
 
     #[test]
@@ -181,6 +186,7 @@ mod tests {
             space: OutputSpace::Srgb,
             size: ExportSize::LongEdge,
             long_edge: 2400,
+            metadata: false,
             destination: Destination::Folder,
             folder: Some("/Users/eva/Pictures/film".into()),
             template: "{roll}_{frame:02}".into(),

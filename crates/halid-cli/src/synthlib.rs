@@ -192,7 +192,7 @@ fn thumbnails() -> Result<Vec<Vec<u8>>> {
                     rgb.extend(tint.map(|c| (255.0 * (c * light).clamp(0.0, 1.0)) as u8));
                 }
             }
-            Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(w as u32, h as u32), &rgb, 90, None)?)
+            Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(w as u32, h as u32), &rgb, 90, &halid_io::Embedded::NONE)?)
         })
         .collect()
 }
