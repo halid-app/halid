@@ -399,7 +399,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'EXPORT QUEUE',
     rows: [
-      [['J', 'K'], 'Choose a job (also ↑ ↓)'],
+      [['j', 'k'], 'Choose a job (also ↑ ↓)'],
       [['⌫'], 'Cancel the job — written frames stay'],
       [['↵'], REVEAL],
       [['C'], 'Clear finished jobs'],
@@ -412,7 +412,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
 const KEYS_GROUP = {
   t: 'KEYS',
   rows: [
-    [['J', 'K'], 'Choose an action (also ↑ ↓)'],
+    [['j', 'k'], 'Choose an action (also ↑ ↓)'],
     [['↵'], 'Change its key: press the new one'],
     [['⌫'], 'Back to the preset’s key'],
     [['/'], 'Search the actions'],
@@ -431,7 +431,7 @@ const HELP_GROUP = {
   t: 'HELP',
   rows: [
     [['F1'], 'Help, About, the flat-field guide'],
-    [['J', 'K'], 'Choose (also ↑ ↓)'],
+    [['j', 'k'], 'Choose (also ↑ ↓)'],
     [['↵'], 'Open it'],
   ],
 };
