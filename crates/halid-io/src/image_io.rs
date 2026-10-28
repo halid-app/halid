@@ -8,7 +8,8 @@ use std::path::Path;
 pub use halid_core::Channels;
 
 use tiff::encoder::TiffEncoder;
-use tiff::tags::{Predictor, Tag, Type};
+use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration, Predictor, Tag, Type};
+use tiff::TiffResult;
 
 use crate::metadata::{self, Embedded};
 
@@ -77,11 +78,8 @@ const DEFLATE_LEVEL: u32 = 1;
 /// NFR-PERF-05 (< 2 s per export).
 pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, embedded: &Embedded, compression: TiffCompression, fill: impl Fn(usize, &mut [u16]) -> io::Result<()> + Sync) -> io::Result<()> {
     use rayon::prelude::*;
-    use tiff::tags::{CompressionMethod, PhotometricInterpretation, PlanarConfiguration};
 
-    let Layout { width, height, channels } = layout;
-    let hu = height as usize;
-    let n = channels.count();
+    let hu = layout.height as usize;
     let row_samples = layout.row_samples();
     let rows_per_strip = (STRIP_BYTES / (row_samples * 2)).clamp(1, hu.max(1));
     let strips: Vec<Vec<u8>> = (0..hu.div_ceil(rows_per_strip))
@@ -91,86 +89,102 @@ pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, embedded: &Embe
             let rows = rows_per_strip.min(hu - row0);
             let mut chunk = vec![0u16; rows * row_samples];
             fill(row0, &mut chunk)?;
-            let chunk = &chunk[..];
-            // Little-endian samples, as the encoder writes an "II" file.
-            let mut bytes = Vec::with_capacity(chunk.len() * 2);
-            match compression {
-                TiffCompression::None => chunk.iter().for_each(|v| bytes.extend_from_slice(&v.to_le_bytes())),
-                TiffCompression::Deflate => {
-                    for row in chunk.chunks_exact(row_samples) {
-                        // Predictor 2: each sample minus the same channel of
-                        // the previous pixel, modulo 2^16.
-                        for (i, v) in row.iter().enumerate() {
-                            let d = if i >= n { v.wrapping_sub(row[i - n]) } else { *v };
-                            bytes.extend_from_slice(&d.to_le_bytes());
-                        }
-                    }
-                }
-            }
-            match compression {
-                TiffCompression::None => Ok(bytes),
-                TiffCompression::Deflate => {
-                    let mut z = flate2::write::ZlibEncoder::new(Vec::with_capacity(bytes.len() / 2), flate2::Compression::new(DEFLATE_LEVEL));
-                    z.write_all(&bytes)?;
-                    z.finish()
-                }
-            }
+            encode_strip(&chunk, row_samples, layout.channels.count(), compression)
         })
         .collect::<io::Result<_>>()?;
+    write_directory(w, layout, embedded, compression, rows_per_strip, &strips).map_err(to_io)
+}
 
-    let mut enc = TiffEncoder::new(w).map_err(to_io)?;
+/// A strip's interleaved samples as the file holds them, `n` per pixel:
+/// little-endian, as the encoder writes an "II" file, and for Deflate
+/// through the predictor first.
+fn encode_strip(chunk: &[u16], row_samples: usize, n: usize, compression: TiffCompression) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(chunk.len() * 2);
+    match compression {
+        TiffCompression::None => {
+            chunk.iter().for_each(|v| bytes.extend_from_slice(&v.to_le_bytes()));
+            Ok(bytes)
+        }
+        TiffCompression::Deflate => {
+            for row in chunk.chunks_exact(row_samples) {
+                // Predictor 2: each sample minus the same channel of the
+                // previous pixel, modulo 2^16.
+                for (i, v) in row.iter().enumerate() {
+                    let d = if i >= n { v.wrapping_sub(row[i - n]) } else { *v };
+                    bytes.extend_from_slice(&d.to_le_bytes());
+                }
+            }
+            let mut z = flate2::write::ZlibEncoder::new(Vec::with_capacity(bytes.len() / 2), flate2::Compression::new(DEFLATE_LEVEL));
+            z.write_all(&bytes)?;
+            z.finish()
+        }
+    }
+}
+
+/// The tags that say how a TIFF's strips are compressed: the method, and
+/// the predictor its samples went through, if any.
+fn compression_tags(compression: TiffCompression) -> (CompressionMethod, Option<Predictor>) {
+    match compression {
+        TiffCompression::None => (CompressionMethod::None, None),
+        TiffCompression::Deflate => (CompressionMethod::Deflate, Some(Predictor::Horizontal)),
+    }
+}
+
+/// The file around its encoded `strips`: the EXIF IFD, the strips, and the
+/// image's IFD with what [`Embedded`] has.
+fn write_directory<W: Write + Seek>(w: W, layout: Layout, embedded: &Embedded, compression: TiffCompression, rows_per_strip: usize, strips: &[Vec<u8>]) -> TiffResult<()> {
+    let Layout { width, height, channels } = layout;
+    let n = channels.count();
+    let mut enc = TiffEncoder::new(w)?;
     // The EXIF IFD goes first: the image's IFD points to it.
-    let exif_ifd = embedded.exif.map(|exif| metadata::write_exif_ifd(&mut enc, exif)).transpose().map_err(to_io)?;
-    let mut dir = enc.image_directory().map_err(to_io)?;
+    let exif_ifd = embedded.exif.map(|exif| metadata::write_exif_ifd(&mut enc, exif)).transpose()?;
+    let mut dir = enc.image_directory()?;
     let mut offsets = Vec::with_capacity(strips.len());
     let mut counts = Vec::with_capacity(strips.len());
-    for strip in &strips {
-        let offset = dir.write_data(&strip[..]).map_err(to_io)?;
+    for strip in strips {
+        let offset = dir.write_data(&strip[..])?;
         offsets.push(u32::try_from(offset).map_err(|_| io::Error::other("TIFF larger than 4 GiB"))?);
         counts.push(strip.len() as u32);
     }
-    dir.write_tag(Tag::ImageWidth, width).map_err(to_io)?;
-    dir.write_tag(Tag::ImageLength, height).map_err(to_io)?;
-    dir.write_tag(Tag::BitsPerSample, &[16u16, 16, 16][..n]).map_err(to_io)?;
-    let method = match compression {
-        TiffCompression::None => CompressionMethod::None,
-        TiffCompression::Deflate => CompressionMethod::Deflate,
-    };
-    dir.write_tag(Tag::Compression, method.to_u16()).map_err(to_io)?;
+    let (method, predictor) = compression_tags(compression);
+    dir.write_tag(Tag::ImageWidth, width)?;
+    dir.write_tag(Tag::ImageLength, height)?;
+    dir.write_tag(Tag::BitsPerSample, &[16u16, 16, 16][..n])?;
+    dir.write_tag(Tag::Compression, method.to_u16())?;
     let photometric = match channels {
         Channels::Rgb => PhotometricInterpretation::RGB,
         Channels::Grey => PhotometricInterpretation::BlackIsZero,
     };
-    dir.write_tag(Tag::PhotometricInterpretation, photometric.to_u16()).map_err(to_io)?;
-    dir.write_tag(Tag::StripOffsets, &offsets[..]).map_err(to_io)?;
-    dir.write_tag(Tag::SamplesPerPixel, n as u16).map_err(to_io)?;
-    dir.write_tag(Tag::RowsPerStrip, rows_per_strip as u32).map_err(to_io)?;
-    dir.write_tag(Tag::StripByteCounts, &counts[..]).map_err(to_io)?;
-    dir.write_tag(Tag::PlanarConfiguration, PlanarConfiguration::Chunky.to_u16()).map_err(to_io)?;
+    dir.write_tag(Tag::PhotometricInterpretation, photometric.to_u16())?;
+    dir.write_tag(Tag::StripOffsets, &offsets[..])?;
+    dir.write_tag(Tag::SamplesPerPixel, n as u16)?;
+    dir.write_tag(Tag::RowsPerStrip, rows_per_strip as u32)?;
+    dir.write_tag(Tag::StripByteCounts, &counts[..])?;
+    dir.write_tag(Tag::PlanarConfiguration, PlanarConfiguration::Chunky.to_u16())?;
     // Required for baseline RGB by TIFF 6.0. Scans have no meaningful print
     // size; 300 dpi is the usual placeholder.
-    dir.write_tag(Tag::XResolution, tiff::encoder::Rational { n: 300, d: 1 }).map_err(to_io)?;
-    dir.write_tag(Tag::YResolution, tiff::encoder::Rational { n: 300, d: 1 }).map_err(to_io)?;
-    dir.write_tag(Tag::ResolutionUnit, tiff::tags::ResolutionUnit::Inch.to_u16()).map_err(to_io)?;
-    if compression == TiffCompression::Deflate {
-        dir.write_tag(Tag::Predictor, Predictor::Horizontal.to_u16()).map_err(to_io)?;
+    dir.write_tag(Tag::XResolution, tiff::encoder::Rational { n: 300, d: 1 })?;
+    dir.write_tag(Tag::YResolution, tiff::encoder::Rational { n: 300, d: 1 })?;
+    dir.write_tag(Tag::ResolutionUnit, tiff::tags::ResolutionUnit::Inch.to_u16())?;
+    if let Some(predictor) = predictor {
+        dir.write_tag(Tag::Predictor, predictor.to_u16())?;
     }
-    dir.write_tag(Tag::Software, metadata::SOFTWARE).map_err(to_io)?;
+    dir.write_tag(Tag::Software, metadata::SOFTWARE)?;
     if let Some(icc) = embedded.icc {
         // ICC profiles are type UNDEFINED (TIFF/EP, ICC.1 Annex B).
-        let entry = dir.write_entry_bytes(Type::UNDEFINED, icc).map_err(to_io)?;
+        let entry = dir.write_entry_bytes(Type::UNDEFINED, icc)?;
         dir.extend_from(&[(Tag::IccProfile, entry)].into_iter().collect());
     }
     if let Some(exif) = embedded.exif {
-        metadata::write_camera(&mut dir, exif).map_err(to_io)?;
+        metadata::write_camera(&mut dir, exif)?;
     }
     if let Some(pointer) = exif_ifd {
-        dir.write_tag(Tag::ExifDirectory, pointer).map_err(to_io)?;
+        dir.write_tag(Tag::ExifDirectory, pointer)?;
     }
     if let Some(xmp) = embedded.xmp {
-        metadata::write_xmp(&mut dir, xmp).map_err(to_io)?;
+        metadata::write_xmp(&mut dir, xmp)?;
     }
-    dir.finish().map_err(to_io)
+    dir.finish()
 }
 
 /// Encode a mask as a PNG in memory: white, `alpha` its coverage, one byte
