@@ -293,6 +293,15 @@ pub struct SampleJob {
     pub frame: RenderFrame,
 }
 
+/// What renders frames of a variant (§9.4): its source and look, what a
+/// Lab step is worth, and each frame at its revision, in frame order.
+struct Rendering {
+    source: Source,
+    look: VariantLook,
+    lab: halid_core::LabConfig,
+    frames: Vec<RenderFrame>,
+}
+
 fn not_found(what: Thing, id: impl ToString) -> CommandError {
     CommandError::NotFound { what, id: id.to_string() }
 }

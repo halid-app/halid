@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use halid_core::model::{Destination, FilmType, FrameId, FrameState, ScanId, VariantId};
 
-use super::{not_found, Core, Result, Tx};
+use super::{not_found, Core, Rendering, Result, Tx};
 use crate::contract::*;
 use crate::export::{self, ExportBlock, ExportOffer, ExportPlan, ExportScope};
 use crate::jobs::{ExportFrame, ExportJob, JobTitle, Next};
@@ -167,7 +167,7 @@ impl Core {
         }
         let ids = export::frames_of(&offer, &self.states(scan, variant)?);
         let names = self.file_names(scan, variant, &ids).map_err(|error| CommandError::ExportBlocked { block: ExportBlock::Template { error } })?;
-        let Some(Effect::Render { source, look, lab, frames, .. }) = self.render_effect(scan, variant, &ids.iter().cloned().collect()) else {
+        let Some(Rendering { source, look, lab, frames }) = self.rendering(scan, variant, &ids.iter().cloned().collect()) else {
             return Err(not_found(Thing::Variant, variant));
         };
         // Both in frame order.

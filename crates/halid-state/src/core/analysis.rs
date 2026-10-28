@@ -11,7 +11,7 @@ use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
 
-use super::{not_found, Core, Result, SampleJob, Stage, Tx};
+use super::{not_found, Core, Rendering, Result, SampleJob, Stage, Tx};
 use crate::contract::*;
 use crate::preview;
 
@@ -22,7 +22,7 @@ impl Core {
         let (scan, docs, v) = self.editing()?;
         let variant = &v.meta.id;
         docs.frame(frame)?;
-        let Some(Effect::Render { source, look, lab, mut frames, .. }) = self.render_effect(scan, variant, &BTreeSet::from([frame.clone()])) else {
+        let Some(Rendering { source, look, lab, mut frames }) = self.rendering(scan, variant, &BTreeSet::from([frame.clone()])) else {
             return Err(not_found(Thing::Frame, frame));
         };
         Ok(SampleJob { scan: scan.clone(), variant: variant.clone(), source, look, lab, frame: frames.remove(0) })
@@ -83,6 +83,12 @@ impl Core {
     }
 
     pub(super) fn render_effect(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Effect> {
+        let Rendering { source, look, lab, frames } = self.rendering(scan, variant, ids)?;
+        Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })
+    }
+
+    /// What renders these frames of a variant.
+    pub(super) fn rendering(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Rendering> {
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
         let source = self.source(scan)?;
@@ -97,7 +103,7 @@ impl Core {
                 RenderFrame { frame: f.id.clone(), index: f.index, file: f.file.clone(), rev, edit, look: digest }
             })
             .collect();
-        Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })
+        Some(Rendering { source, look, lab, frames })
     }
 
     /// A variant's film base and roll levels, worked out from its frames
