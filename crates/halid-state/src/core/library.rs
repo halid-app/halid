@@ -154,11 +154,6 @@ impl Core {
         self.keymap = overrides;
     }
 
-    /// The user's key map changes, for the shell to export.
-    pub fn keymap(&self) -> &[KeyOverride] {
-        &self.keymap
-    }
-
     /// Custom stocks are saved for reuse (FR-LIB-03): one a roll uses that
     /// isn't saved yet (a folder from another library brings its own).
     pub(super) fn remember_stock(&mut self, stock: &Stock, tx: &mut Tx) {

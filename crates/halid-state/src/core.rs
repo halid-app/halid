@@ -7,8 +7,10 @@
 //!
 //! The rules are split by area: the library, the variants, the open scan
 //! (`edit`), analysis and rendering, import, offline scans and "Locate…"
-//! (`relink`), the scan setups, the recipes, export and its presets. This module keeps the state, the
-//! lookups, the routing of each input, and what its changes become.
+//! (`relink`), the scan setups, the recipes, export and its presets, and
+//! what the shell reads of the state between inputs (`queries`). This
+//! module keeps the state, the lookups, the routing of each input, and
+//! what its changes become.
 
 mod analysis;
 mod edit;
@@ -16,6 +18,7 @@ mod export;
 mod import;
 mod library;
 mod presets;
+mod queries;
 mod recipes;
 mod relink;
 mod setups;
@@ -385,34 +388,6 @@ impl Core {
         Needs { scans, writable }
     }
 
-    /// The number of the last batch: what a reply from the shell itself,
-    /// which changes nothing, has caught up with.
-    pub fn seq(&self) -> u64 {
-        self.seq
-    }
-
-    /// Where a scan's folder was last seen.
-    pub fn folder_of(&self, scan: &ScanId) -> Option<PathBuf> {
-        self.folder(scan)
-    }
-
-    /// Why a scan's saved state couldn't be read when it was last read, if
-    /// it couldn't (NFR-REL-02).
-    pub fn unreadable(&self, scan: &ScanId) -> Option<&StateProblem> {
-        self.unreadable.get(scan)
-    }
-
-    /// The RAW file of a loaded scan's first frame.
-    pub fn first_file(&self, scan: &ScanId) -> Option<&str> {
-        Some(self.docs.get(scan)?.file.scan.frames.first()?.file.as_str())
-    }
-
-    /// Every scan in the library, with its folder: the shell checks them at
-    /// start-up (FR-LIB-11).
-    pub fn scans(&self) -> Vec<(ScanId, PathBuf)> {
-        self.rolls.iter().flat_map(|r| r.scans.iter().map(|s| (s.id.clone(), s.path.clone()))).collect()
-    }
-
     pub fn handle(&mut self, input: Input) -> Output {
         self.seq += 1;
         let mut tx = Tx::default();
@@ -462,10 +437,6 @@ impl Core {
             Some(problem) => CommandError::UnreadableState { problem: problem.clone() },
             None => CommandError::NotLoaded { scan: scan.clone() },
         }
-    }
-
-    fn folder(&self, scan: &ScanId) -> Option<PathBuf> {
-        self.scan_entry(scan).map(|(_, e)| e.path.clone())
     }
 
     /// Whether this variant is the one open.

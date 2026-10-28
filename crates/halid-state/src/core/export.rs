@@ -205,9 +205,4 @@ impl Core {
         tx.effects.extend(next.start.map(|job| Effect::Export { job: Box::new(job) }));
         tx.events.push(Event::Exports { jobs: self.exports.views() });
     }
-
-    /// Whether an export is running or waiting: quitting asks first.
-    pub fn exporting(&self) -> bool {
-        self.exports.busy()
-    }
 }

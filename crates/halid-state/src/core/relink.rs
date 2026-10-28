@@ -20,9 +20,9 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{RawFile, ScanFrame, ScanId};
+use halid_core::model::{RawFile, ScanId};
 
-use super::{not_found, Core, Result, ScanDocs, Tx};
+use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
 
 /// Where a folder moved: the parts of its old and new paths before what
@@ -52,40 +52,6 @@ impl Core {
             .filter(|(s, _)| s != scan && self.offline.contains(s))
             .filter_map(|(s, p)| Some((s, to.join(p.strip_prefix(&from).ok()?))))
             .collect()
-    }
-
-    /// Whether a scan is offline.
-    pub fn is_offline(&self, scan: &ScanId) -> bool {
-        self.offline.contains(scan)
-    }
-
-    /// The loaded scans' flat-field files, with their folders: one missing
-    /// from where its setup says may be beside the scan's RAWs.
-    pub fn scan_flats(&self) -> Vec<(ScanId, PathBuf, PathBuf)> {
-        let flat = |d: &ScanDocs| d.file.scan.setup.as_ref()?.flat_field.as_ref().map(PathBuf::from);
-        self.docs.iter().filter_map(|(id, d)| Some((id.clone(), flat(d)?, self.folder(id)?))).collect()
-    }
-
-    /// The scan open in Review and Edit.
-    pub fn open_scan(&self) -> Option<&ScanId> {
-        self.open.as_ref().map(|(scan, _)| scan)
-    }
-
-    /// Whether the core has a scan's files loaded.
-    pub fn is_loaded(&self, scan: &ScanId) -> bool {
-        self.docs.contains_key(scan)
-    }
-
-    /// A loaded scan's frames, with what each one's RAW file is: none for
-    /// one that isn't loaded.
-    pub fn frames_of(&self, scan: &ScanId) -> &[ScanFrame] {
-        self.docs.get(scan).map_or(&[], |d| &d.file.scan.frames)
-    }
-
-    /// Where a loaded scan's state is kept when its folder can't take it
-    /// (FR-DATA-02).
-    pub fn kept_at(&self, scan: &ScanId) -> Option<&Path> {
-        self.docs.get(scan).and_then(|d| d.kept_at.as_deref())
     }
 
     pub(super) fn relink(&mut self, scan: &ScanId, chosen: FoundFolder, others: Vec<FoundScan>, tx: &mut Tx) -> Result<Reply> {
