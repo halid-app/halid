@@ -16,17 +16,10 @@ import {
   type KeySequence,
 } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
-import { COARSE, keymapFor, type Binding } from './keymap';
+import { actionKey, actionOf, COARSE, keymapFor, type Action, type Binding } from './keymap';
 import { MENU_COMMANDS, MENU_KEYS } from './menuKeys';
 import { SCOPES, screenScopes, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
-
-/** An action: a command, its arguments, and the scope its keys work in. */
-export interface Action {
-  scope: Scope;
-  command: CommandId;
-  args?: unknown;
-}
 
 const DIALOGS = SCOPES.filter((s) => s.startsWith('dialog.'));
 
@@ -60,9 +53,8 @@ const CHAINS: readonly (readonly Scope[])[] = [
 /** Bindings the correction block makes that give way to a real one: Review's reminder, a focused control's silence. */
 const YIELDING: ReadonlySet<CommandId> = new Set(['review.pointToEdit', 'control.ignore']);
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-const sameAction = (a: Action, b: Action) => a.scope === b.scope && a.command === b.command && same(a.args, b.args);
-export const actionOf = (b: Binding): Action => ({ scope: b.scope, command: b.command, args: b.args });
+/** Whether actions, bindings or overrides are of the same action. */
+const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionKey(a) === actionKey(b);
 
 /** The same keys, or one starting the other ("g" and "g g"). */
 const collide = (a: KeySequence, b: KeySequence) => a.slice(0, b.length).every((c, i) => !b[i] || sameChord(c, b[i]));
@@ -75,7 +67,7 @@ export function rebindable(keymap: readonly Binding[]): { action: Action; keys: 
   const out: { action: Action; keys: KeySequence[] }[] = [];
   for (const b of keymap) {
     if (!REBINDABLE.includes(b.scope) || YIELDING.has(b.command)) continue;
-    const found = out.find((a) => sameAction(a.action, actionOf(b)));
+    const found = out.find((a) => sameAction(a.action, b));
     if (found) {
       if (b.hint) found.keys.push(b.keys);
     } else if (b.hint) out.push({ action: actionOf(b), keys: [b.keys] });
@@ -116,11 +108,7 @@ export function refusal(keymap: readonly Binding[], action: Action, keys: KeySeq
  */
 export const clashes = (keymap: readonly Binding[], action: Action, keys: KeySequence): Binding[] =>
   keymap.filter(
-    (b) =>
-      !YIELDING.has(b.command) &&
-      !sameAction(actionOf(b), action) &&
-      meet(b.scope, action.scope) &&
-      collide(b.keys, keys),
+    (b) => !YIELDING.has(b.command) && !sameAction(b, action) && meet(b.scope, action.scope) && collide(b.keys, keys),
   );
 
 /** `overrides` with `action`'s keys in `preset` set to `keys`: none left when they are the preset's own. */
@@ -130,7 +118,7 @@ export function withKeys(
   action: Action,
   keys: readonly string[],
 ): KeyOverride[] {
-  const others = overrides.filter((o) => !(o.preset === preset && sameAction(asAction(o), action)));
+  const others = overrides.filter((o) => !(o.preset === preset && sameAction(o, action)));
   if (shipped(preset, action, keys.map(parseKeys))) return others;
   return [
     ...others,
@@ -149,14 +137,7 @@ export const withPresetKeys = (
   overrides: readonly KeyOverride[],
   preset: KeyPreset,
   action: Action | null,
-): KeyOverride[] =>
-  overrides.filter((o) => o.preset !== preset || (action !== null && !sameAction(asAction(o), action)));
-
-const asAction = (o: KeyOverride): Action => ({
-  scope: o.scope as Scope,
-  command: o.command as CommandId,
-  args: o.args,
-});
+): KeyOverride[] => overrides.filter((o) => o.preset !== preset || (action !== null && !sameAction(o, action)));
 
 const sameKeys = (a: readonly KeySequence[], b: readonly KeySequence[]) =>
   a.length === b.length && a.every((s, i) => s.length === b[i].length && s.every((c, j) => sameChord(c, b[i][j])));
@@ -174,7 +155,7 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
   const skipped: KeyOverride[] = [];
   for (const o of read) {
     const keymap = keymapFor(o.preset, kept);
-    const action = rebindable(keymapFor(o.preset)).find((a) => sameAction(a.action, asAction(o)))?.action;
+    const action = rebindable(keymapFor(o.preset)).find((a) => sameAction(a.action, o))?.action;
     let keys: KeySequence[] | null;
     try {
       keys = o.keys.map(parseKeys);
@@ -277,7 +258,7 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
       label: actionLabel(action),
       where: scopeName(action.scope),
       caps: keys.map(keyCaps),
-      changed: overrides.some((o) => o.preset === name && sameAction(asAction(o), action)),
+      changed: overrides.some((o) => o.preset === name && sameAction(o, action)),
       presetCaps: preset.find((a) => sameAction(a.action, action))?.keys.map(keyCaps) ?? [],
     };
     const caps = row.caps.flat();

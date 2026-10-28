@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyOverride } from '../backend/contract.gen';
 import { parseKeys, sameChord } from './chord';
-import { keymapFor, LETTERS, NUMPAD, type Binding } from './keymap';
-import { importable, refusal, rebindable, withKeys, withPresetKeys, type Action } from './remap';
+import { keymapFor, LETTERS, NUMPAD, type Action, type Binding } from './keymap';
+import { importable, refusal, rebindable, withKeys, withPresetKeys } from './remap';
 
 const on = (keymap: readonly Binding[], scope: string, keys: string) => {
   const want = parseKeys(keys);

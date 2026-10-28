@@ -3,7 +3,7 @@
 import type { CommandRef } from '../commands';
 import { ARROWS } from '../domain/region';
 import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, modifierCap, parseKeys, type Chord } from './chord';
-import { activeKeymap, COARSE, type Binding } from './keymap';
+import { actionKey, activeKeymap, COARSE, type Binding } from './keymap';
 import type { Scope } from './scopes';
 
 /** Letters (vi-style keys), named keys, or Ctrl/Alt chords. */
@@ -22,11 +22,9 @@ const familyOf = (b: Binding): Family => {
   return c.ctrl || c.alt ? 'ctrl' : isLetter(c) ? 'letter' : 'named';
 };
 
-const sameArgs = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-
 /** A bare command id matches all of its bindings; `{ command, args }` just the one with those arguments. */
 const refers = (ref: CommandRef, b: Binding) =>
-  typeof ref === 'string' ? ref === b.command : ref.command === b.command && sameArgs(ref.args, b.args);
+  typeof ref === 'string' ? ref === b.command : actionKey({ ...ref, scope: b.scope }) === actionKey(b);
 
 /** The advertised bindings of these commands, in key-map order. */
 export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {

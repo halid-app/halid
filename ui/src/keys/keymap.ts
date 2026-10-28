@@ -15,14 +15,24 @@ import { preferences, useData } from '../store/data';
 import { parseKeys, sameChord, withModifier, type KeySequence, type Modifier } from './chord';
 import type { Scope } from './scopes';
 
-export interface Binding {
+/** An action: a command, its arguments, and the scope its keys work in. */
+export interface Action {
   scope: Scope;
-  keys: KeySequence;
   command: CommandId;
   args?: unknown;
+}
+
+export interface Binding extends Action {
+  keys: KeySequence;
   /** Shown in hints and the shortcut sheet. Alternates and modifier variants are not. */
   hint: boolean;
 }
+
+export const actionOf = (b: Binding): Action => ({ scope: b.scope, command: b.command, args: b.args });
+
+/** An action's identity, a binding's or an override's: the same for the same scope, command and arguments. */
+export const actionKey = (a: { scope: string; command: string; args?: unknown }) =>
+  `${a.scope} ${a.command} ${JSON.stringify(a.args ?? null)}`;
 
 /** A binding of `keys`, in the notation or parsed. */
 const bind = <C extends CommandId>(
@@ -409,9 +419,6 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
 /** The user's change to an action's keys (FR-KEY-06): the action is its scope, command and arguments. */
 type Override = Pick<KeyOverride, 'scope' | 'command' | 'args' | 'keys'>;
 
-const actionKey = (scope: string, command: string, args: unknown) =>
-  `${scope} ${command} ${JSON.stringify(args ?? null)}`;
-
 /**
  * `list` with each overridden action's bindings, the preset's alternates
  * among them, replaced by its own keys, where its first one was. A key that
@@ -419,10 +426,10 @@ const actionKey = (scope: string, command: string, args: unknown) =>
  */
 function applied(list: readonly Binding[], overrides: readonly Override[]): Binding[] {
   if (!overrides.length) return [...list];
-  const by = new Map(overrides.map((o) => [actionKey(o.scope, o.command, o.args), o]));
+  const by = new Map(overrides.map((o) => [actionKey(o), o]));
   const placed = new Set<string>();
   return list.flatMap((b) => {
-    const key = actionKey(b.scope, b.command, b.args);
+    const key = actionKey(b);
     const o = by.get(key);
     if (!o) return [b];
     if (placed.has(key)) return [];
@@ -441,7 +448,7 @@ function applied(list: readonly Binding[], overrides: readonly Override[]): Bind
 const rowsWith = (rows: CorrectionRows, overrides: readonly Override[]): CorrectionRows =>
   rows.map(([k, up, down]) => {
     const key = (command: CorrectionId, now: string | null) => {
-      const o = overrides.find((x) => x.scope === 'edit' && x.command === command && x.args == null);
+      const o = overrides.find((x) => actionKey(x) === actionKey({ scope: 'edit', command }));
       return o ? (o.keys[0] ?? null) : now;
     };
     return [k, key(correctionCommand(k, 1), up), key(correctionCommand(k, -1), down)] as const;
