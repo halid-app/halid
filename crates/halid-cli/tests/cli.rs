@@ -10,8 +10,12 @@ use halid_core::image::Image;
 use halid_core::model::{CountingIds, Variant, VariantId};
 use halid_io::ScanStore;
 
-fn halid_cli() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_halid"))
+/// The binary, with the app's directories under `home` (`HALID_DIR`), so
+/// no test reads or writes the user's own library.
+fn halid_cli(home: &Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_halid"));
+    cmd.env(halid_engine::DIR_VAR, home.join("app"));
+    cmd
 }
 
 fn run(cmd: &mut Command) -> (bool, String) {
@@ -38,7 +42,7 @@ fn exit_criterion_command_produces_tiffs() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(12, 600, 400)).unwrap();
     let out = d.path().join("out");
-    let (ok, log) = run(halid_cli()
+    let (ok, log) = run(halid_cli(d.path())
         .arg("convert")
         .arg(&roll.roll_dir)
         .args(["--film", "c41", "--flat"])
@@ -74,16 +78,16 @@ fn exit_criterion_command_produces_tiffs() {
 
     // Exports never overwrite silently (FR-EXP-04): both kept by default,
     // or the file there skipped, or replaced when asked…
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--flat"]).arg(&roll.flat).arg("--out").arg(&out));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--flat"]).arg(&roll.flat).arg("--out").arg(&out));
     assert!(ok && log.contains("dsc_0012_2.tif (a file was there: both kept)"), "{log}");
     assert_eq!(names(&out).len(), 24);
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--if-exists", "skip", "--flat"]).arg(&roll.flat).arg("--out").arg(&out));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--if-exists", "skip", "--flat"]).arg(&roll.flat).arg("--out").arg(&out));
     assert!(ok && log.contains("(skipped: a file is there)") && names(&out).len() == 24, "{log}");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--if-exists", "replace", "--flat"]).arg(&roll.flat).arg("--out").arg(&out));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--if-exists", "replace", "--flat"]).arg(&roll.flat).arg("--out").arg(&out));
     assert!(ok && log.contains("(replaced the file there)") && names(&out).len() == 24, "{log}");
     // …and a re-run from the saved state reproduces the same pixels.
     let out2 = d.path().join("out2");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out2));
     assert!(ok, "{log}");
     assert_eq!(halid_io::read_tiff16(&out2.join("dsc_0012.tif")).unwrap().samples, t.samples);
 }
@@ -96,17 +100,17 @@ fn files_are_named_by_the_template() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(3, 240, 159) }).unwrap();
     let out = d.path().join("named");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--template", "Roll {variant}/{frame:02} – {n}", "--out"]).arg(&out));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--template", "Roll {variant}/{frame:02} – {n}", "--out"]).arg(&out));
     assert!(ok, "{log}");
     assert_eq!(names(&out), ["roll_default"]);
     assert_eq!(names(&out.join("roll_default")), ["01_1.tif", "02_2.tif", "03_3.tif"]);
     // One name for every frame: told apart by number.
     let out = d.path().join("clash");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--template", "{variant}", "--out"]).arg(&out));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--template", "{variant}", "--out"]).arg(&out));
     assert!(ok, "{log}");
     assert_eq!(names(&out), ["default.tif", "default_2.tif", "default_3.tif"]);
     // A broken template says what and where.
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--template", "{rol}", "--out"]).arg(d.path().join("x")));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--template", "{rol}", "--out"]).arg(d.path().join("x")));
     assert!(!ok && log.contains("--template: unknown token {rol}: did you mean {roll}? (characters 1–5)"), "{log}");
 }
 
@@ -115,7 +119,7 @@ fn works_without_flat_and_writes_jpeg_in_other_spaces() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(3, 480, 318) }).unwrap();
     let out = d.path().join("jpeg");
-    let (ok, log) = run(halid_cli()
+    let (ok, log) = run(halid_cli(d.path())
         .arg("convert")
         .arg(&roll.roll_dir)
         .args(["--film", "c41", "--format", "jpeg", "--space", "adobergb", "--levels", "frame", "--out"])
@@ -127,7 +131,7 @@ fn works_without_flat_and_writes_jpeg_in_other_spaces() {
     assert!(bytes.windows(12).any(|w| w == b"ICC_PROFILE\0"));
 
     let out = d.path().join("prophoto");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--space", "prophoto", "--size", "proxy", "--out"]).arg(&out));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--space", "prophoto", "--size", "proxy", "--out"]).arg(&out));
     assert!(ok, "{log}");
     let t = halid_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap();
     assert_eq!((t.layout.width, t.layout.height), (238, 159), "3:2 (FR-GEO-02)");
@@ -139,7 +143,7 @@ fn bw_roll_ignores_color_steps_with_a_warning() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec { film: halid_core::FilmType::Bw, ..SynthSpec::c41(2, 360, 240) }).unwrap();
     let out = d.path().join("out");
-    let (ok, log) = run(halid_cli()
+    let (ok, log) = run(halid_cli(d.path())
         .arg("convert")
         .arg(&roll.roll_dir)
         .args(["--film", "bw", "--flat"])
@@ -163,7 +167,7 @@ fn bw_roll_ignores_color_steps_with_a_warning() {
 fn base_eyedropper_region() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_capture_roll(d.path(), halid_core::model::Format::Mm35, &halid_core::synth::CaptureSpec::mm35(1800, 1200), 2).unwrap();
-    let convert = |out: &str, extra: &[&str]| run(halid_cli().arg("convert").arg(&roll.roll_dir).args(extra).arg("--out").arg(d.path().join(out)).arg("--save"));
+    let convert = |out: &str, extra: &[&str]| run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(extra).arg("--out").arg(d.path().join(out)).arg("--save"));
     let (ok, log) = convert("auto", &[]);
     assert!(ok, "{log}");
     assert_eq!(saved_variant(&roll.roll_dir).base.mode, halid_core::model::BaseMode::Auto);
@@ -199,7 +203,7 @@ fn snow_outlier_does_not_shift_the_roll() {
     let roll = synthroll::write_roll(d.path(), &spec).unwrap();
     let convert = |out: &str, extra: &[&str]| {
         let out = d.path().join(out);
-        let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
+        let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
         assert!(ok, "{log}");
         (halid_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap(), log)
     };
@@ -238,7 +242,7 @@ fn saved_levels_ignore_steps() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(5, 480, 318)).unwrap();
     let levels = |out: &str, steps: &[&str]| {
-        let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(steps).arg("--out").arg(d.path().join(out)).arg("--save"));
+        let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(steps).arg("--out").arg(d.path().join(out)).arg("--save"));
         assert!(ok, "{log}");
         saved_variant(&roll.roll_dir).levels.roll.unwrap()
     };
@@ -269,7 +273,7 @@ fn migrates_an_m0_folder() {
     std::fs::write(roll.roll_dir.join(".filmconv/roll.json"), v1).unwrap();
 
     let out = d.path().join("out");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out).arg("--data-dir").arg(d.path().join("data")));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).arg("--out").arg(&out).arg("--data-dir").arg(d.path().join("data")));
     assert!(ok, "{log}");
     assert!(log.contains("migrated") && log.contains("roll.json.v1"), "{log}");
     assert!(log.contains("f001 DSC_0001.dng [D+3 C0 M0 Y0 K0 S0]"), "the M0 steps are used: {log}");
@@ -297,7 +301,7 @@ fn renders_the_picked_or_named_variant() {
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 360, 240)).unwrap();
     let data = d.path().join("data");
     let convert = |out: &str, extra: &[&str]| {
-        run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(d.path().join(out)).arg("--data-dir").arg(&data))
+        run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(d.path().join(out)).arg("--data-dir").arg(&data))
     };
     // A first save creates the scan and its default variant.
     let (ok, log) = convert("a", &["--save"]);
@@ -336,7 +340,7 @@ fn crop_rotate_and_print_overrides() {
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 600, 400)).unwrap();
     let base = |out: &str, extra: &[&str]| {
         let out = d.path().join(out);
-        let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
+        let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).arg("--flat").arg(&roll.flat).args(extra).arg("--out").arg(&out));
         assert!(ok, "{log}");
         (halid_io::read_tiff16(&out.join("dsc_0001.tif")).unwrap(), halid_io::read_tiff16(&out.join("dsc_0002.tif")).unwrap())
     };
@@ -359,7 +363,7 @@ fn crop_rotate_and_print_overrides() {
     let (plain, _) = base("plain", &[]);
     let (soft, _) = base("soft", &["--print-gamma", "3", "--print-n0", "0.3"]);
     assert_ne!(plain.samples, soft.samples);
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--crop", "5,5,1", "--out"]).arg(d.path().join("bad")));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--crop", "5,5,1", "--out"]).arg(d.path().join("bad")));
     assert!(!ok && log.contains("--crop"), "{log}");
 }
 
@@ -367,11 +371,11 @@ fn crop_rotate_and_print_overrides() {
 fn bad_arguments_fail_cleanly() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(2, 240, 160)).unwrap();
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--steps", "f099:d=1", "--out"]).arg(d.path().join("o")));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--steps", "f099:d=1", "--out"]).arg(d.path().join("o")));
     assert!(!ok && log.contains("no frame 'f099'"), "{log}");
-    let (ok, log) = run(halid_cli().arg("convert").arg(&roll.roll_dir).args(["--steps", "f001:q=1", "--out"]).arg(d.path().join("o")));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(&roll.roll_dir).args(["--steps", "f001:q=1", "--out"]).arg(d.path().join("o")));
     assert!(!ok && log.contains("unknown control"), "{log}");
-    let (ok, log) = run(halid_cli().arg("convert").arg(d.path().join("missing")).arg("--out").arg(d.path().join("o")));
+    let (ok, log) = run(halid_cli(d.path()).arg("convert").arg(d.path().join("missing")).arg("--out").arg(d.path().join("o")));
     assert!(!ok && log.contains("reading roll folder"), "{log}");
 }
 
@@ -380,7 +384,7 @@ fn bad_arguments_fail_cleanly() {
 #[test]
 fn golden_synthetic_cases_pass() {
     let d = tempfile::tempdir().unwrap();
-    let (ok, log) = run(halid_cli().args(["golden", "check", "--synthetic", "--width", "720", "--height", "480", "--work"]).arg(d.path()));
+    let (ok, log) = run(halid_cli(d.path()).args(["golden", "check", "--synthetic", "--width", "720", "--height", "480", "--work"]).arg(d.path()));
     assert!(ok, "{log}");
     assert!(log.contains("20 passed, 0 failed"), "{log}");
 }
@@ -398,7 +402,7 @@ fn golden_manifest_in_repo_is_valid() {
 fn probe_reports_synthetic_dng() {
     let d = tempfile::tempdir().unwrap();
     let roll = synthroll::write_roll(d.path(), &SynthSpec::c41(1, 240, 160)).unwrap();
-    let (ok, log) = run(halid_cli().arg("probe").arg(&roll.files[0]).arg(d.path().join("nope.NEF")));
+    let (ok, log) = run(halid_cli(d.path()).arg("probe").arg(&roll.files[0]).arg(d.path().join("nope.NEF")));
     assert!(!ok);
     assert!(log.contains("OK") && log.contains("Bayer RGGB  240x156") && log.contains("matrix D65"), "{log}");
     assert!(log.contains("FAIL"), "{log}");

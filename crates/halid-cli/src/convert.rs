@@ -148,6 +148,8 @@ pub struct ConvertOptions {
     pub metadata: bool,
     /// The app data directory: where the library is read from (for the
     /// pick), and where state goes when the scan folder is read-only.
+    /// `None` is a scratch one, so a caller reads the user's library only
+    /// when it asks to: the binary passes the app's own.
     pub data_dir: Option<PathBuf>,
 }
 
@@ -183,7 +185,7 @@ impl ConvertOptions {
             if_exists: IfExists::KeepBoth,
             template: halid_core::model::DEFAULT_TEMPLATE.into(),
             metadata: true,
-            data_dir: halid_io::dirs::data_dir(),
+            data_dir: None,
         }
     }
 }

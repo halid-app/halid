@@ -134,7 +134,6 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
         opts.steps = step_specs;
         opts.space = space;
         opts.format = OutputFormat::Tiff;
-        opts.data_dir = None;
         opts.if_exists = halid_core::model::IfExists::Replace;
         let report = convert::convert(&opts, log)?;
         for (i, fr) in report.frames.iter().enumerate() {
@@ -271,8 +270,6 @@ fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> 
     opts.space = parse_space(case.space.as_deref())?;
     opts.format = OutputFormat::Tiff;
     opts.if_exists = halid_core::model::IfExists::Replace;
-    // Golden runs never read or write state outside the fixture tree.
-    opts.data_dir = None;
     Ok(opts)
 }
 

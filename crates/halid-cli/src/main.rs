@@ -22,6 +22,7 @@ use halid_cli::{golden, synthlib, synthroll};
 use halid_core::geometry::Perspective;
 use halid_core::model::{IfExists, LevelsMode};
 use halid_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, PrintCurve, StepConvention};
+use halid_engine::Dirs;
 use halid_io::TiffCompression;
 use halid_state::template::Token;
 
@@ -59,7 +60,8 @@ struct ConvertArgs {
     #[arg(long, alias = "save-roll")]
     save: bool,
     /// The app data directory: the library (for the pick) and the state of
-    /// read-only scan folders. Default: the app's own.
+    /// read-only scan folders. Default: the app's own (`$HALID_DIR/data`
+    /// when that is set).
     #[arg(long, value_name = "DIR")]
     data_dir: Option<PathBuf>,
     #[command(flatten)]
@@ -234,9 +236,7 @@ impl From<ConvertArgs> for ConvertOptions {
         let mut opts = ConvertOptions::new(scan_dir, export.out);
         opts.variant = variant.as_deref().map(halid_core::model::VariantId::from);
         opts.save = save;
-        if data_dir.is_some() {
-            opts.data_dir = data_dir;
-        }
+        opts.data_dir = data_dir.or_else(|| Dirs::user().map(|d| d.data));
 
         opts.film = look.film.map(Into::into);
         opts.bw_source = look.bw_source.map(Into::into);
