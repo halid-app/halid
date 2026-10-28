@@ -7,6 +7,7 @@ import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
+import { drag } from '../../lib/drag';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
@@ -25,13 +26,7 @@ function SidebarResizeHandle() {
   const down = (e: MouseEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const move = (ev: globalThis.MouseEvent) => app().setSidebarWidth(window.innerWidth - ev.clientX);
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    drag((ev) => app().setSidebarWidth(window.innerWidth - ev.clientX));
   };
   return (
     <div

@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent } from 'react';
 import type { Crop, CropHold } from '../../backend/contract.gen';
 import { anchorOf, aspectOf, dragCorner, edgeHold, MOVED, pushEdge, type Corner } from '../../domain/crop';
 import type { Edge } from '../../domain/region';
+import { drag } from '../../lib/drag';
 
 const CORNERS: Corner[] = ['tl', 'tr', 'br', 'bl'];
 const EDGES: Edge[] = ['up', 'right', 'down', 'left'];
@@ -74,23 +75,19 @@ export function CropOverlay({ draft, size, onSet }: CropOverlayProps) {
     const box = draft;
     const aspect = aspectOf(box, size);
     setDragging(true);
-    const move = (ev: globalThis.MouseEvent) => {
-      const p = point(ev.clientX, ev.clientY);
-      const [dx, dy] = [p[0] - from[0], p[1] - from[1]];
-      if (what === 'move') onSet({ ...box, x: box.x + dx, y: box.y + dy }, MOVED);
-      else if (what === 'up' || what === 'down')
-        onSet(pushEdge(box, what, what === 'up' ? -dy : dy, size), edgeHold(box, what));
-      else if (what === 'left' || what === 'right')
-        onSet(pushEdge(box, what, what === 'left' ? -dx : dx, size), edgeHold(box, what));
-      else onSet(dragCorner(box, what, p, aspect, size), { type: 'point', at: anchorOf(box, what) });
-    };
-    const up = () => {
-      setDragging(false);
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    drag(
+      (ev) => {
+        const p = point(ev.clientX, ev.clientY);
+        const [dx, dy] = [p[0] - from[0], p[1] - from[1]];
+        if (what === 'move') onSet({ ...box, x: box.x + dx, y: box.y + dy }, MOVED);
+        else if (what === 'up' || what === 'down')
+          onSet(pushEdge(box, what, what === 'up' ? -dy : dy, size), edgeHold(box, what));
+        else if (what === 'left' || what === 'right')
+          onSet(pushEdge(box, what, what === 'left' ? -dx : dx, size), edgeHold(box, what));
+        else onSet(dragCorner(box, what, p, aspect, size), { type: 'point', at: anchorOf(box, what) });
+      },
+      () => setDragging(false),
+    );
   };
 
   return (
