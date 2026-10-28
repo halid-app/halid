@@ -21,21 +21,61 @@ import { showTime, toIso } from '../domain/dates';
 import { stockRecipe } from '../domain/recipes';
 import type { NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
+import { cycle } from '../lib/lists';
 import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
 import type { Messages } from './messages';
 
-/**
- * Where the import's flat-field comes from (FR-IMP-06): the one suggested
- * (`suggestedFlat`), a file picked with "Choose another file…", or none.
- */
-export type FlatChoice = 'suggested' | 'file' | 'none';
+/** The import's choices, each a radio group of a step, in the page's order: what j/k move through. */
+export const IMPORT_CHOICES = {
+  /** A folder with a scan's settings (#228): imported with them, or as new, the settings set aside. */
+  existing: ['keep', 'startOver'],
+  /** A new roll, or a new scan of a roll the library has. */
+  mode: ['new', 'existing'],
+  /**
+   * Where the flat-field comes from (FR-IMP-06): the one suggested
+   * (`suggestedFlat`), a file picked with "Choose another file…", or none.
+   */
+  flat: ['suggested', 'file', 'none'],
+} as const;
+
+type Choice = keyof typeof IMPORT_CHOICES;
+export type FlatChoice = (typeof IMPORT_CHOICES.flat)[number];
+
+interface ImportStep {
+  readonly id: string;
+  /** Its name on the step rail. */
+  readonly label: string;
+  /** The choice its j/k move through. */
+  readonly choice?: Choice;
+}
+
+/** The import's steps, in order. */
+export const IMPORT_STEPS = [
+  { id: 'folder', label: 'Folder', choice: 'existing' },
+  { id: 'roll', label: 'Roll', choice: 'mode' },
+  { id: 'metadata', label: 'Metadata' },
+  { id: 'setup', label: 'Scan setup', choice: 'flat' },
+  { id: 'progress', label: 'Import' },
+] as const satisfies readonly ImportStep[];
+
+export type StepId = (typeof IMPORT_STEPS)[number]['id'];
+
+/** A step's place in the import, from 0. */
+export const stepIndex = (step: StepId) => IMPORT_STEPS.findIndex((s) => s.id === step);
+
+/** The step after `step`. */
+const nextStep = (step: StepId): StepId => IMPORT_STEPS[stepIndex(step) + 1]?.id ?? step;
+
+/** The step Back goes to: none from the first, nor once the import has started. */
+export const prevStep = (step: StepId): StepId | null =>
+  step === 'progress' ? null : (IMPORT_STEPS[stepIndex(step) - 1]?.id ?? null);
 
 /** The import wizard (FR-IMP-01…07). */
 export interface ImportState {
-  step: number;
+  step: StepId;
   listing: FolderListing | null;
-  mode: 'new' | 'existing';
+  mode: (typeof IMPORT_CHOICES.mode)[number];
   target: RollId;
   flat: FlatChoice;
   /** The file "Choose another file…" picked. */
@@ -59,7 +99,7 @@ export interface ImportState {
    * A folder with a scan's settings (#228): imported with them, or as new,
    * the settings set aside.
    */
-  existing: 'keep' | 'startOver';
+  existing: (typeof IMPORT_CHOICES.existing)[number];
   /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
   imported: { roll: RollId; scan: ScanId; adopted: boolean } | null;
 }
@@ -137,6 +177,55 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
   };
 }
 
+/** The choice j/k move through on the import's step, if it has one: the folder's only when it has a scan's settings. */
+export function stepChoice(imp: ImportState, found: FoundSettings['kind']): Choice | null {
+  const step: ImportStep = IMPORT_STEPS[stepIndex(imp.step)];
+  return step.choice && (imp.step !== 'folder' || found === 'saved') ? step.choice : null;
+}
+
+/** What Continue (`import.next`) does on the import's step. */
+type NextAction = 'chooseFolder' | 'adopt' | 'nextStep' | 'chooseFlatFile' | 'start' | 'finish';
+
+export interface ImportNext {
+  /** Null: nothing, while the import runs or the folder can't be imported. */
+  action: NextAction | null;
+  /** The button's text, and whether its key goes beside it. */
+  label: string;
+  keyed: boolean;
+  /** A folder with settings that can't be imported (#228): the button is off. */
+  blocked: boolean;
+}
+
+/**
+ * What Continue does now and says: one decision for the key and the
+ * button. `found` is what the folder has of Halid's settings; `finished`,
+ * whether the import has read every frame.
+ */
+export function importNext(imp: ImportState, found: FoundSettings['kind'], finished: boolean): ImportNext {
+  const says = (action: NextAction | null, label: string, also?: Partial<ImportNext>): ImportNext => ({
+    action,
+    label,
+    keyed: true,
+    blocked: false,
+    ...also,
+  });
+  switch (imp.step) {
+    case 'folder':
+      if (!imp.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
+      // A folder with settings (#228): imported with them at once, or not at all.
+      if (found === 'inLibrary' || found === 'blocked') return says(null, 'Continue', { blocked: true });
+      if (found === 'saved' && imp.existing === 'keep') return says('adopt', 'Import with its settings');
+      return says('nextStep', 'Continue');
+    case 'setup':
+      return says(imp.flat === 'file' && !imp.flatFile ? 'chooseFlatFile' : 'start', 'Start import');
+    case 'progress':
+      if (!finished) return says(null, 'Importing…', { keyed: false });
+      return says('finish', imp.mode === 'new' ? 'Open roll' : 'Go to roll page');
+    default:
+      return says('nextStep', 'Continue');
+  }
+}
+
 /**
  * A new import: nothing about the roll made up (FR-LIB-06). Its stock,
  * dates, camera and lens are the user's to give; the camera and lens
@@ -145,7 +234,7 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
 export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId): ImportState => {
   const d = data();
   return {
-    step: 0,
+    step: 'folder',
     listing: null,
     mode,
     target: target ?? d.order[0] ?? '',
@@ -176,6 +265,8 @@ export interface ImportActions {
   dropFolder(path: string): Promise<void>;
   impNext(): Promise<void>;
   impPrev(): void;
+  /** j/k: the step's choice moved by `by`, round its options. */
+  impChoose(by: number): void;
 }
 
 /** What the import needs from the app store it lives in. */
@@ -235,7 +326,7 @@ export function importActions(host: ImportHost): ImportActions {
       im.mode === 'new' ? { type: 'newRoll', meta: newRoll(im) } : { type: 'existingRoll', roll: im.target };
     // A folder with settings got this far to start over: they're set aside first (#228).
     const found = foundSettings(im.listing, data().rolls).kind;
-    impSet({ step: 4 });
+    impSet({ step: 'progress' });
     const reply = await host.send({
       type: 'importScan',
       path: im.listing.path,
@@ -246,7 +337,7 @@ export function importActions(host: ImportHost): ImportActions {
       startOver: found === 'saved' || found === 'damaged',
     });
     if (reply?.type !== 'imported') {
-      impSet({ step: 3 });
+      impSet({ step: 'setup' });
       return;
     }
     impSet({ imported: { roll: reply.roll, scan: reply.scan, adopted: false } });
@@ -259,7 +350,7 @@ export function importActions(host: ImportHost): ImportActions {
   const adopt = async () => {
     const im = host.state().imp;
     if (!im.listing) return;
-    impSet({ step: 4 });
+    impSet({ step: 'progress' });
     const reply = await host.send({
       type: 'importScan',
       path: im.listing.path,
@@ -270,7 +361,7 @@ export function importActions(host: ImportHost): ImportActions {
       startOver: false,
     });
     if (reply?.type !== 'imported') {
-      impSet({ step: 0 });
+      impSet({ step: 'folder' });
       return;
     }
     impSet({ imported: { roll: reply.roll, scan: reply.scan, adopted: true } });
@@ -297,6 +388,17 @@ export function importActions(host: ImportHost): ImportActions {
     }
   };
 
+  const found = (im: ImportState) => foundSettings(im.listing, data().rolls).kind;
+
+  const next: Record<NextAction, () => unknown> = {
+    chooseFolder,
+    adopt,
+    nextStep: () => impSet({ step: nextStep(host.state().imp.step) }),
+    chooseFlatFile,
+    start: startImport,
+    finish: finishImport,
+  };
+
   return {
     impSet,
     readFolder,
@@ -304,30 +406,27 @@ export function importActions(host: ImportHost): ImportActions {
     chooseFlatFile,
     async dropFolder(path) {
       const s = host.state();
-      if (s.screen === 'import' && s.imp.step === 4) {
+      if (s.screen === 'import' && s.imp.step === 'progress') {
         // Not while an import is under way; after one, a new import.
         if (!importProgress(s.imp, data().imports).finished) return;
         host.goImport();
-      } else if (s.screen === 'import') impSet({ step: 0 });
+      } else if (s.screen === 'import') impSet({ step: 'folder' });
       else host.goImport();
       await readFolder(path);
     },
     async impNext() {
       const im = host.state().imp;
-      if (im.step === 0 && !im.listing) return chooseFolder();
-      if (im.step === 0) {
-        const found = foundSettings(im.listing, data().rolls).kind;
-        if (found === 'inLibrary' || found === 'blocked') return;
-        if (found === 'saved' && im.existing === 'keep') return adopt();
-      }
-      if (im.step < 3) return impSet({ step: im.step + 1 });
-      if (im.step === 3 && im.flat === 'file' && !im.flatFile) return chooseFlatFile();
-      if (im.step === 3) return startImport();
-      if (im.step === 4 && importProgress(im, data().imports).finished) return finishImport();
+      const { action } = importNext(im, found(im), importProgress(im, data().imports).finished);
+      if (action) await next[action]();
     },
     impPrev() {
+      const prev = prevStep(host.state().imp.step);
+      if (prev) impSet({ step: prev });
+    },
+    impChoose(by) {
       const im = host.state().imp;
-      if (im.step > 0 && im.step < 4) impSet({ step: im.step - 1 });
+      const choice = stepChoice(im, found(im));
+      if (choice) impSet({ [choice]: cycle(IMPORT_CHOICES[choice], im[choice], by) });
     },
   };
 }

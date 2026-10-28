@@ -3,12 +3,10 @@ import type { RollId, ScanId } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
-import { foundSettings } from '../store/import';
+import { foundSettings, prevStep, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
-
-const FLAT_CHOICES = ['suggested', 'file', 'none'] as const;
 
 /** Roll-page commands run from elsewhere (the palette) open the roll page first. */
 const onRollPage = (fn: () => void) => {
@@ -25,27 +23,10 @@ const damagedScan = (): ScanId | undefined => {
   return roll?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
 };
 
-/** Import: the steps with options to choose between. */
+/** Import: whether the step has options to choose between. */
 const choosable = () => {
   const im = s().imp;
-  return (
-    im.step === 1 ||
-    im.step === 3 ||
-    (im.step === 0 && foundSettings(im.listing, useData.getState().rolls).kind === 'saved')
-  );
-};
-
-/** Import: j/k choose between the options of the current step. */
-const choose = (direction: 1 | -1) => {
-  const im = s().imp;
-  // A folder with a scan's settings: import with them, or start over (#228).
-  if (im.step === 0) {
-    if (foundSettings(im.listing, useData.getState().rolls).kind === 'saved')
-      s().impSet({ existing: im.existing === 'keep' ? 'startOver' : 'keep' });
-    return;
-  }
-  if (im.step === 1) s().impSet({ mode: im.mode === 'new' ? 'existing' : 'new' });
-  else s().impSet({ flat: FLAT_CHOICES[(FLAT_CHOICES.indexOf(im.flat) + direction + 3) % 3] });
+  return !!stepChoice(im, foundSettings(im.listing, useData.getState().rolls).kind);
 };
 
 export const rollCommands = defineCommands({
@@ -111,9 +92,9 @@ export const rollCommands = defineCommands({
   'import.next': { title: 'Continue', run: () => void s().impNext() },
   'import.back': {
     title: 'Previous step',
-    enabled: () => s().imp.step > 0 && s().imp.step < 4,
+    enabled: () => !!prevStep(s().imp.step),
     run: () => s().impPrev(),
   },
-  'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => choose(-1) },
-  'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => choose(1) },
+  'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
+  'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },
 });

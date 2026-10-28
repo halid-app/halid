@@ -6,7 +6,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey } from '../atoms';
-import { RadioCard } from '../molecules';
+import { RadioCards } from '../molecules';
 import { DetailControls } from './DetailControls';
 import { closeDialog, DialogShell } from './Dialog';
 
@@ -21,6 +21,11 @@ function Point({ title, children }: { title: string; children: React.ReactNode }
     </div>
   );
 }
+
+const ANSWERS = [
+  { value: true, title: 'Yes, tell me' },
+  { value: false, title: 'No, thanks' },
+];
 
 /**
  * Whether Halid tells you about new versions (NFR-DIST-02): asked, never
@@ -49,8 +54,7 @@ function NewVersions({ open }: { open: boolean }) {
         new. Nothing else is sent, and you can change this in Preferences.
       </Point>
       <div className="grid grid-cols-2 gap-2">
-        <RadioCard layout="inline" selected={said === true} onSelect={() => say(true)} title="Yes, tell me" />
-        <RadioCard layout="inline" selected={said === false} onSelect={() => say(false)} title="No, thanks" />
+        <RadioCards layout="inline" options={ANSWERS} value={said} onChange={say} />
       </div>
     </div>
   );

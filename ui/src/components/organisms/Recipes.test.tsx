@@ -89,7 +89,7 @@ describe('recipes', () => {
     await act(async () => {
       s().goImport();
       await s().readFolder('/Users/eva/Scans/2026-09-22 ektar');
-      s().impSet({ step: 2, stock: d().rolls.cs.stock });
+      s().impSet({ step: 'metadata', stock: d().rolls.cs.stock });
     });
     await settle();
     const select = screen.getByRole('combobox', { name: 'Recipe' }) as HTMLSelectElement;
@@ -101,7 +101,7 @@ describe('recipes', () => {
     expect(s().imp.recipe).toEqual({ name: null });
     fireEvent.change(select, { target: { value: 'LED panel' } });
     await act(async () => {
-      s().impSet({ step: 3, flat: 'none' });
+      s().impSet({ step: 'setup', flat: 'none' });
       await s().impNext();
     });
     await settle();
