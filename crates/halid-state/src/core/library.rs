@@ -21,7 +21,7 @@ impl Core {
             setups: self.last_setups.clone(),
             flats: self.flat_checks(),
         });
-        tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::preference_values(&self.prefs) });
+        tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::values(&self.prefs, &()) });
         tx.events.push(Event::KeyMap { overrides: self.keymap.clone() });
         tx.events.push(self.recipes_event());
         tx.events.push(self.presets_event());
@@ -97,7 +97,7 @@ impl Core {
         let previews = preferences.preview != self.prefs.preview;
         let blanks = preferences.skip_blanks != self.prefs.skip_blanks;
         tx.dirty.insert(DocRef::Preferences);
-        tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::preference_values(&preferences) });
+        tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::values(&preferences, &()) });
         self.prefs = preferences;
         if previews {
             tx.events.push(Event::PreviewMode { mode: self.preview_mode() });

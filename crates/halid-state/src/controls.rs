@@ -278,14 +278,13 @@ pub struct Context {
 
 // ---- the declarations -------------------------------------------------------
 
-type Get<T> = fn(&T) -> ControlValue;
-/// A frame's settings read as its scan shows them.
-type FrameGet = fn(&FrameEdit, &Context) -> ControlValue;
-type Put<T> = fn(&mut T, &ControlValue, &Context) -> Result<(), Refused>;
+/// How a control reads its setting: a frame's as its scan shows it.
+type Get<S> = fn(&S, &<S as Scoped>::Rules) -> ControlValue;
+type Put<S> = fn(&mut S, &ControlValue, &<S as Scoped>::Rules) -> Result<(), Refused>;
 
 /// Why a setting refused a value: not one it takes, or a rule.
 #[derive(Debug)]
-enum Refused {
+pub(crate) enum Refused {
     Value,
     Rule(CommandError),
 }
@@ -307,9 +306,9 @@ impl Refused {
 
 /// How a control reads and writes its setting.
 #[derive(Clone, Copy)]
-enum Access {
+pub(crate) enum Access {
     Variant(Get<VariantLook>, Put<VariantLook>),
-    Frame(FrameGet, Put<FrameEdit>),
+    Frame(Get<FrameEdit>, Put<FrameEdit>),
     Preferences(Get<Preferences>, Put<Preferences>),
 }
 
@@ -384,12 +383,12 @@ fn declaration(control: Control) -> Declaration {
         _ => None,
     };
     let (group, kind, access) = match control {
-        C::Process => (None, Kind::Choice { choices: &["c41", "bw"], default: "c41" }, Access::Variant(|l| named(l.film_type), |l, v, _| assign(&mut l.film_type, v))),
+        C::Process => (None, Kind::Choice { choices: &["c41", "bw"], default: "c41" }, Access::Variant(|l, _| named(l.film_type), |l, v, _| assign(&mut l.film_type, v))),
         C::BwSource => (
             None,
             Kind::Choice { choices: &["luminance", "r", "g", "b"], default: "luminance" },
             Access::Variant(
-                |l| named(l.bw_source),
+                |l, _| named(l.bw_source),
                 |l, v, _| match l.film_type {
                     FilmType::Bw => assign(&mut l.bw_source, v),
                     FilmType::C41 => Err(CommandError::InactiveControl { control: C::BwSource }.into()),
@@ -400,7 +399,7 @@ fn declaration(control: Control) -> Declaration {
             None,
             Kind::Choice { choices: &["auto", "manual"], default: "auto" },
             Access::Variant(
-                |l| named(l.base.mode),
+                |l, _| named(l.base.mode),
                 |l, v, _| {
                     assign(&mut l.base.mode, v)?;
                     // Auto is sampled from every frame again.
@@ -411,16 +410,16 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::LevelsFrom => (None, Kind::Choice { choices: &["roll", "frame"], default: "roll" }, Access::Variant(|l| named(l.levels.mode), |l, v, _| assign(&mut l.levels.mode, v))),
+        C::LevelsFrom => (None, Kind::Choice { choices: &["roll", "frame"], default: "roll" }, Access::Variant(|l, _| named(l.levels.mode), |l, v, _| assign(&mut l.levels.mode, v))),
         C::ClipLow => (
             None,
             CLIP,
-            Access::Variant(|l| ControlValue::Number(l.levels.clip_low * 100.0), |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0)),
+            Access::Variant(|l, _| ControlValue::Number(l.levels.clip_low * 100.0), |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0)),
         ),
         C::ClipHigh => (
             None,
             CLIP,
-            Access::Variant(|l| ControlValue::Number(l.levels.clip_high * 100.0), |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0)),
+            Access::Variant(|l, _| ControlValue::Number(l.levels.clip_high * 100.0), |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0)),
         ),
         C::Levels => (
             Some(PasteGroup::Levels),
@@ -488,132 +487,132 @@ fn declaration(control: Control) -> Declaration {
         C::StepDensity => (
             None,
             range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density),
-            Access::Preferences(|p| ControlValue::Number(p.lab.step_density), |p, v, _| store(&mut p.lab.step_density, number(v)?)),
+            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_density), |p, v, _| store(&mut p.lab.step_density, number(v)?)),
         ),
         C::StepColor => (
             None,
             range(0.005, 0.1, 0.005, 0.025, 0.02, Unit::Density),
-            Access::Preferences(|p| ControlValue::Number(p.lab.step_color), |p, v, _| store(&mut p.lab.step_color, number(v)?)),
+            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_color), |p, v, _| store(&mut p.lab.step_color, number(v)?)),
         ),
         C::StepContrast => (
             None,
             range(1.01, 1.2, 0.01, 0.05, 1.05, Unit::Times),
-            Access::Preferences(|p| ControlValue::Number(p.lab.step_contrast), |p, v, _| store(&mut p.lab.step_contrast, number(v)?)),
+            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_contrast), |p, v, _| store(&mut p.lab.step_contrast, number(v)?)),
         ),
         C::StepSaturation => (
             None,
             range(0.5, 10.0, 0.5, 2.5, 2.5, Unit::Percent),
-            Access::Preferences(|p| ControlValue::Number(p.lab.step_saturation * 100.0), |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0)),
+            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_saturation * 100.0), |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0)),
         ),
         C::CoarseMultiplier => (
             None,
             Kind::Choice { choices: &["2", "4", "8", "10"], default: "4" },
             Access::Preferences(
-                |p| ControlValue::Text(p.steps.coarse_multiplier.to_string()),
+                |p, _| ControlValue::Text(p.steps.coarse_multiplier.to_string()),
                 |p, v, _| store(&mut p.steps.coarse_multiplier, choice(v)?.parse().map_err(|_| Refused::Value)?),
             ),
         ),
         C::InvertDensity => (
             None,
             Kind::Toggle { default: false },
-            Access::Preferences(|p| ControlValue::Toggle(p.steps.invert_density), |p, v, _| store(&mut p.steps.invert_density, toggle(v)?)),
+            Access::Preferences(|p, _| ControlValue::Toggle(p.steps.invert_density), |p, v, _| store(&mut p.steps.invert_density, toggle(v)?)),
         ),
         C::InvertColor => (
             None,
             Kind::Toggle { default: false },
-            Access::Preferences(|p| ControlValue::Toggle(p.steps.invert_color), |p, v, _| store(&mut p.steps.invert_color, toggle(v)?)),
+            Access::Preferences(|p, _| ControlValue::Toggle(p.steps.invert_color), |p, v, _| store(&mut p.steps.invert_color, toggle(v)?)),
         ),
-        C::KeyPreset => (None, Kind::Choice { choices: &["letters", "numpad"], default: "letters" }, Access::Preferences(|p| named(p.keys), |p, v, _| assign(&mut p.keys, v))),
+        C::KeyPreset => (None, Kind::Choice { choices: &["letters", "numpad"], default: "letters" }, Access::Preferences(|p, _| named(p.keys), |p, v, _| assign(&mut p.keys, v))),
         C::PreviewRendering => (
             None,
             Kind::Choice { choices: &["auto", "gpu", "cpu"], default: "auto" },
-            Access::Preferences(|p| named(p.preview), |p, v, _| assign(&mut p.preview, v)),
+            Access::Preferences(|p, _| named(p.preview), |p, v, _| assign(&mut p.preview, v)),
         ),
         C::BeforeShows => (
             None,
             Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" },
-            Access::Preferences(|p| named(p.before), |p, v, _| assign(&mut p.before, v)),
+            Access::Preferences(|p, _| named(p.before), |p, v, _| assign(&mut p.before, v)),
         ),
         C::Theme => (
             None,
             Kind::Choice { choices: &["auto", "standard", "highContrast"], default: "auto" },
-            Access::Preferences(|p| named(p.theme), |p, v, _| assign(&mut p.theme, v)),
+            Access::Preferences(|p, _| named(p.theme), |p, v, _| assign(&mut p.theme, v)),
         ),
         C::UiScale => (
             None,
             Kind::Choice { choices: &["100", "125", "150", "175", "200"], default: "100" },
             Access::Preferences(
-                |p| ControlValue::Text(p.ui_scale.0.to_string()),
+                |p, _| ControlValue::Text(p.ui_scale.0.to_string()),
                 |p, v, _| store(&mut p.ui_scale.0, choice(v)?.parse().map_err(|_| Refused::Value)?),
             ),
         ),
         C::SkipBlanks => (
             None,
             Kind::Toggle { default: true },
-            Access::Preferences(|p| ControlValue::Toggle(p.skip_blanks), |p, v, _| store(&mut p.skip_blanks, toggle(v)?)),
+            Access::Preferences(|p, _| ControlValue::Toggle(p.skip_blanks), |p, v, _| store(&mut p.skip_blanks, toggle(v)?)),
         ),
         C::CheckUpdates => (
             None,
             Kind::Toggle { default: false },
-            Access::Preferences(|p| ControlValue::Toggle(p.check_updates), |p, v, _| store(&mut p.check_updates, toggle(v)?)),
+            Access::Preferences(|p, _| ControlValue::Toggle(p.check_updates), |p, v, _| store(&mut p.check_updates, toggle(v)?)),
         ),
         C::ExportFormat => (
             None,
             Kind::Choice { choices: &["tiff16", "jpeg"], default: "tiff16" },
-            Access::Preferences(|p| named(p.export.format), |p, v, _| assign(&mut p.export.format, v)),
+            Access::Preferences(|p, _| named(p.export.format), |p, v, _| assign(&mut p.export.format, v)),
         ),
         C::ExportCompression => (
             None,
             Kind::Choice { choices: &["deflate", "none"], default: "deflate" },
-            Access::Preferences(|p| named(p.export.compression), |p, v, _| assign(&mut p.export.compression, v)),
+            Access::Preferences(|p, _| named(p.export.compression), |p, v, _| assign(&mut p.export.compression, v)),
         ),
         C::ExportQuality => (
             None,
             QUALITY,
-            Access::Preferences(|p| ControlValue::Number(p.export.quality as f32), |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8)),
+            Access::Preferences(|p, _| ControlValue::Number(p.export.quality as f32), |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8)),
         ),
         C::ExportSpace => (
             None,
             Kind::Choice { choices: &["srgb", "adobergb", "prophoto"], default: "adobergb" },
-            Access::Preferences(|p| named(p.export.space), |p, v, _| assign(&mut p.export.space, v)),
+            Access::Preferences(|p, _| named(p.export.space), |p, v, _| assign(&mut p.export.space, v)),
         ),
         C::ExportSize => (
             None,
             Kind::Choice { choices: &["full", "longEdge"], default: "full" },
-            Access::Preferences(|p| named(p.export.size), |p, v, _| assign(&mut p.export.size, v)),
+            Access::Preferences(|p, _| named(p.export.size), |p, v, _| assign(&mut p.export.size, v)),
         ),
         C::ExportLongEdge => (
             None,
             LONG_EDGE,
-            Access::Preferences(|p| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32)),
+            Access::Preferences(|p, _| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32)),
         ),
         C::ExportMetadata => (
             None,
             Kind::Toggle { default: true },
-            Access::Preferences(|p| ControlValue::Toggle(p.export.metadata), |p, v, _| store(&mut p.export.metadata, toggle(v)?)),
+            Access::Preferences(|p, _| ControlValue::Toggle(p.export.metadata), |p, v, _| store(&mut p.export.metadata, toggle(v)?)),
         ),
         C::ExportDestination => (
             None,
             Kind::Choice { choices: &["beside", "folder"], default: "beside" },
-            Access::Preferences(|p| named(p.export.destination), |p, v, _| assign(&mut p.export.destination, v)),
+            Access::Preferences(|p, _| named(p.export.destination), |p, v, _| assign(&mut p.export.destination, v)),
         ),
         C::ExportFolder => (
             None,
             Kind::Text { default: "", max_length: 4096 },
             Access::Preferences(
-                |p| ControlValue::Text(p.export.folder.clone().unwrap_or_default()),
+                |p, _| ControlValue::Text(p.export.folder.clone().unwrap_or_default()),
                 |p, v, _| store(&mut p.export.folder, Some(text(v)?.to_owned()).filter(|f| !f.is_empty())),
             ),
         ),
         C::ExportTemplate => (
             None,
             Kind::Text { default: DEFAULT_TEMPLATE, max_length: 200 },
-            Access::Preferences(|p| ControlValue::Text(p.export.template.clone()), |p, v, _| store(&mut p.export.template, text(v)?.to_owned())),
+            Access::Preferences(|p, _| ControlValue::Text(p.export.template.clone()), |p, v, _| store(&mut p.export.template, text(v)?.to_owned())),
         ),
         C::ExportIfExists => (
             None,
             Kind::Choice { choices: &["keepBoth", "skip", "replace"], default: "keepBoth" },
-            Access::Preferences(|p| named(p.export.if_exists), |p, v, _| assign(&mut p.export.if_exists, v)),
+            Access::Preferences(|p, _| named(p.export.if_exists), |p, v, _| assign(&mut p.export.if_exists, v)),
         ),
     };
     Declaration { group, kind, access, applies }
@@ -718,87 +717,92 @@ fn sign(direction: Direction) -> f32 {
 /// Every control's value in a scope, as the UI shows them.
 pub type Values = std::collections::BTreeMap<Control, ControlValue>;
 
-/// A frame's settings, by control, as its scan shows them.
-pub fn frame_values(edit: &FrameEdit, ctx: &Context) -> Values {
-    Control::ALL.into_iter().filter_map(|c| Some((c, frame_value(c, edit, ctx)?))).collect()
-}
+/// One scope's settings: a frame's, a variant's or the preferences.
+pub(crate) trait Scoped: Clone + PartialEq {
+    /// What their rules need besides the settings.
+    type Rules;
 
-/// A variant's own settings, by control.
-pub fn variant_values(look: &VariantLook) -> Values {
-    Control::ALL.into_iter().filter_map(|c| Some((c, variant_value(c, look)?))).collect()
-}
+    /// How a control reads and writes them; `None` for another scope's.
+    fn access(access: Access) -> Option<(Get<Self>, Put<Self>)>;
 
-/// The preferences, by control.
-pub fn preference_values(prefs: &Preferences) -> Values {
-    Control::ALL.into_iter().filter_map(|c| Some((c, preference_value(c, prefs)?))).collect()
-}
-
-/// A frame's setting, as its scan shows it.
-pub fn frame_value(control: Control, edit: &FrameEdit, ctx: &Context) -> Option<ControlValue> {
-    match declaration(control).access {
-        Access::Frame(get, _) => Some(get(edit, ctx)),
-        _ => None,
+    /// The settings changed to `next`: as they are, unless the scope has
+    /// a rule for a change.
+    fn settle(_before: &Self, next: Self) -> Self {
+        next
     }
 }
 
-/// A variant's setting.
-pub fn variant_value(control: Control, look: &VariantLook) -> Option<ControlValue> {
-    match declaration(control).access {
-        Access::Variant(get, _) => Some(get(look)),
-        _ => None,
+impl Scoped for FrameEdit {
+    type Rules = Context;
+
+    fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
+        match access {
+            Access::Frame(get, put) => Some((get, put)),
+            _ => None,
+        }
+    }
+
+    /// A change to a frame's own settings opens an accepted frame again
+    /// (FR-LAB-07).
+    fn settle(before: &Self, next: Self) -> Self {
+        next.settle(before)
     }
 }
 
-/// A preference.
-pub fn preference_value(control: Control, prefs: &Preferences) -> Option<ControlValue> {
-    match declaration(control).access {
-        Access::Preferences(get, _) => Some(get(prefs)),
-        _ => None,
+impl Scoped for VariantLook {
+    type Rules = ();
+
+    fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
+        match access {
+            Access::Variant(get, put) => Some((get, put)),
+            _ => None,
+        }
     }
+}
+
+impl Scoped for Preferences {
+    type Rules = ();
+
+    fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
+        match access {
+            Access::Preferences(get, put) => Some((get, put)),
+            _ => None,
+        }
+    }
+}
+
+/// One scope's settings, by control, as the UI shows them.
+pub(crate) fn values<S: Scoped>(settings: &S, rules: &S::Rules) -> Values {
+    Control::ALL.into_iter().filter_map(|c| Some((c, value(c, settings, rules)?))).collect()
+}
+
+/// A setting, as the UI shows it; `None` for another scope's control.
+pub(crate) fn value<S: Scoped>(control: Control, settings: &S, rules: &S::Rules) -> Option<ControlValue> {
+    let (get, _) = S::access(declaration(control).access)?;
+    Some(get(settings, rules))
 }
 
 fn wrong_scope(control: Control) -> CommandError {
     CommandError::WrongScope { control, scope: control.spec().scope }
 }
 
-/// A frame after `op` on one of its settings. A change to a frame's own
-/// settings opens an accepted frame again (FR-LAB-07).
-pub fn apply_frame(control: Control, op: &Op, edit: &FrameEdit, ctx: &Context) -> Result<FrameEdit, CommandError> {
+/// One scope's settings after `op` on one of them.
+pub(crate) fn apply<S: Scoped>(control: Control, op: &Op, settings: &S, rules: &S::Rules) -> Result<S, CommandError> {
     let d = declaration(control);
-    let Access::Frame(get, put) = d.access else { return Err(wrong_scope(control)) };
-    let value = value_after(control, d.kind, &get(edit, ctx), op)?;
-    let mut next = edit.clone();
-    put(&mut next, &value, ctx).map_err(|e| e.into_error(control))?;
-    Ok(next.settle(edit))
-}
-
-/// A variant's settings after `op` on one of them.
-pub fn apply_variant(control: Control, op: &Op, look: &VariantLook) -> Result<VariantLook, CommandError> {
-    let d = declaration(control);
-    let Access::Variant(get, put) = d.access else { return Err(wrong_scope(control)) };
-    let value = value_after(control, d.kind, &get(look), op)?;
-    let mut next = look.clone();
-    put(&mut next, &value, &Context { film: look.film_type, rendered_levels: None, mirrored: false }).map_err(|e| e.into_error(control))?;
-    Ok(next)
-}
-
-/// The preferences after `op` on one of them.
-pub fn apply_preferences(control: Control, op: &Op, prefs: &Preferences) -> Result<Preferences, CommandError> {
-    let d = declaration(control);
-    let Access::Preferences(get, put) = d.access else { return Err(wrong_scope(control)) };
-    let value = value_after(control, d.kind, &get(prefs), op)?;
-    let mut next = prefs.clone();
-    put(&mut next, &value, &Context { film: FilmType::C41, rendered_levels: None, mirrored: false }).map_err(|e| e.into_error(control))?;
-    Ok(next)
+    let (get, put) = S::access(d.access).ok_or_else(|| wrong_scope(control))?;
+    let value = value_after(control, d.kind, &get(settings, rules), op)?;
+    let mut next = settings.clone();
+    put(&mut next, &value, rules).map_err(|e| e.into_error(control))?;
+    Ok(S::settle(settings, next))
 }
 
 /// Preferences as the declarations allow them: each number within its
 /// range, each choice one of its own (FR-DATA-06's `set_preferences`).
 pub fn clamp_preferences(prefs: Preferences) -> Preferences {
-    Control::ALL.into_iter().fold(prefs, |p, control| match (preference_value(control, &p), declaration(control).kind) {
-        (Some(value @ ControlValue::Number(_)), _) => apply_preferences(control, &Op::Set { value }, &p).unwrap_or(p),
+    Control::ALL.into_iter().fold(prefs, |p, control| match (value(control, &p, &()), declaration(control).kind) {
+        (Some(value @ ControlValue::Number(_)), _) => apply(control, &Op::Set { value }, &p, &()).unwrap_or(p),
         // A choice that isn't one (a file edited by hand): its default.
-        (Some(ControlValue::Text(t)), Kind::Choice { choices, .. }) if !choices.contains(&t.as_str()) => apply_preferences(control, &Op::Reset, &p).unwrap_or(p),
+        (Some(ControlValue::Text(t)), Kind::Choice { choices, .. }) if !choices.contains(&t.as_str()) => apply(control, &Op::Reset, &p, &()).unwrap_or(p),
         _ => p,
     })
 }
@@ -863,12 +867,12 @@ mod tests {
             for c in choices {
                 let set = Op::Set { value: ControlValue::Text(c.clone()) };
                 let read = match control.spec().scope {
-                    Scope::Frame => frame_value(control, &apply_frame(control, &set, &FrameEdit::default(), &ctx()).unwrap(), &ctx()),
+                    Scope::Frame => value(control, &apply(control, &set, &FrameEdit::default(), &ctx()).unwrap(), &ctx()),
                     Scope::Variant => {
                         let look = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
-                        variant_value(control, &apply_variant(control, &set, &look).unwrap())
+                        value(control, &apply(control, &set, &look, &()).unwrap(), &())
                     }
-                    Scope::Preferences => preference_value(control, &apply_preferences(control, &set, &Preferences::default()).unwrap()),
+                    Scope::Preferences => value(control, &apply(control, &set, &Preferences::default(), &()).unwrap(), &()),
                 };
                 assert_eq!(read, Some(ControlValue::Text(c.clone())), "{control:?}");
             }
@@ -885,7 +889,7 @@ mod tests {
                 ControlKind::Choice { default, .. } | ControlKind::Text { default, .. } => ControlValue::Text(default),
                 ControlKind::Toggle { default } => ControlValue::Toggle(default),
             };
-            let read = frame_value(control, &FrameEdit::default(), &ctx()).or_else(|| variant_value(control, &look)).or_else(|| preference_value(control, &Preferences::default()));
+            let read = value(control, &FrameEdit::default(), &ctx()).or_else(|| value(control, &look, &())).or_else(|| value(control, &Preferences::default(), &()));
             match (read.unwrap(), default) {
                 (ControlValue::Number(a), ControlValue::Number(b)) => assert!((a - b).abs() < 1e-5, "{control:?}: {a} vs {b}"),
                 (a, b) => assert_eq!(a, b, "{control:?}"),
@@ -896,15 +900,15 @@ mod tests {
     #[test]
     fn numbers_are_clamped_and_nudged_on_their_grid() {
         let edit = FrameEdit::default();
-        let set = |x: f32| apply_frame(Control::Straighten, &Op::Set { value: ControlValue::Number(x) }, &edit, &ctx()).unwrap();
+        let set = |x: f32| apply(Control::Straighten, &Op::Set { value: ControlValue::Number(x) }, &edit, &ctx()).unwrap();
         assert_eq!(set(25.0).geometry.straighten, 10.0);
-        assert!(apply_frame(Control::Straighten, &Op::Set { value: ControlValue::Number(f32::NAN) }, &edit, &ctx()).is_err());
+        assert!(apply(Control::Straighten, &Op::Set { value: ControlValue::Number(f32::NAN) }, &edit, &ctx()).is_err());
         let mut e = edit.clone();
         for _ in 0..7 {
-            e = apply_frame(Control::Straighten, &nudge(true), &e, &ctx()).unwrap();
+            e = apply(Control::Straighten, &nudge(true), &e, &ctx()).unwrap();
         }
         assert!((e.geometry.straighten - 0.7).abs() < 1e-6, "{}", e.geometry.straighten);
-        let coarse = apply_frame(Control::Straighten, &Op::Nudge { direction: Direction::Decrease, coarse: true }, &e, &ctx()).unwrap();
+        let coarse = apply(Control::Straighten, &Op::Nudge { direction: Direction::Decrease, coarse: true }, &e, &ctx()).unwrap();
         assert!((coarse.geometry.straighten + 0.3).abs() < 1e-6);
     }
 
@@ -912,8 +916,8 @@ mod tests {
     fn the_clip_points_stay_between_0_and_5_percent() {
         // FR-LVL-04: 0.1% at each end by default, from 0 to 5%, for every frame.
         let look = VariantLook::default();
-        assert_eq!(variant_value(Control::ClipLow, &look), Some(ControlValue::Number(0.1)));
-        let set = |control, x: f32| apply_variant(control, &Op::Set { value: ControlValue::Number(x) }, &look).unwrap();
+        assert_eq!(value(Control::ClipLow, &look, &()), Some(ControlValue::Number(0.1)));
+        let set = |control, x: f32| apply(control, &Op::Set { value: ControlValue::Number(x) }, &look, &()).unwrap();
         assert!((set(Control::ClipLow, 9.0).levels.clip_low - 0.05).abs() < 1e-6, "5% at most");
         assert_eq!(set(Control::ClipHigh, -1.0).levels.clip_high, 0.0, "0 at least");
     }
@@ -927,11 +931,11 @@ mod tests {
                 // Somewhere inside the range, on its grid.
                 if let ControlKind::Range { min, max, step, .. } = control.spec().kind {
                     let x = ((min + (max - min) * 0.1 + rng.next_f32() * (max - min) * 0.8) / step).round() * step;
-                    e = apply_frame(control, &Op::Set { value: ControlValue::Number(x) }, &e, &ctx()).unwrap();
+                    e = apply(control, &Op::Set { value: ControlValue::Number(x) }, &e, &ctx()).unwrap();
                 }
-                let up = apply_frame(control, &nudge(true), &e, &ctx()).unwrap();
-                let back = apply_frame(control, &nudge(false), &up, &ctx()).unwrap();
-                assert_eq!(frame_value(control, &back, &ctx()), frame_value(control, &e, &ctx()), "{control:?}");
+                let up = apply(control, &nudge(true), &e, &ctx()).unwrap();
+                let back = apply(control, &nudge(false), &up, &ctx()).unwrap();
+                assert_eq!(value(control, &back, &ctx()), value(control, &e, &ctx()), "{control:?}");
             }
         }
     }
@@ -939,12 +943,12 @@ mod tests {
     #[test]
     fn choices_cycle_and_unknown_ones_are_refused() {
         let e = FrameEdit::default();
-        let r = apply_frame(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
+        let r = apply(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
         assert_eq!(r.geometry.rotate90, 3, "0 → 270");
         let bad = Op::Set { value: ControlValue::Text("45".into()) };
-        assert_eq!(apply_frame(Control::Rotate, &bad, &e, &ctx()), Err(CommandError::BadValue { control: Control::Rotate }));
+        assert_eq!(apply(Control::Rotate, &bad, &e, &ctx()), Err(CommandError::BadValue { control: Control::Rotate }));
         let e6 = Op::Set { value: ControlValue::Text("e6".into()) };
-        assert!(apply_variant(Control::Process, &e6, &VariantLook::default()).is_err(), "E-6 isn't converted");
+        assert!(apply(Control::Process, &e6, &VariantLook::default(), &()).is_err(), "E-6 isn't converted");
     }
 
     #[test]
@@ -954,43 +958,43 @@ mod tests {
             let e = FrameEdit { geometry: Geometry { flip, ..Default::default() }, ..Default::default() };
             let flipped = flip != mirrored;
             // `]`: a quarter turn clockwise as shown, kept before the flip.
-            let r = apply_frame(Control::Rotate, &nudge(true), &e, &shown).unwrap();
-            assert_eq!(frame_value(Control::Rotate, &r, &shown), Some(ControlValue::Text("90".into())), "flip {flip}, mirrored {mirrored}");
+            let r = apply(Control::Rotate, &nudge(true), &e, &shown).unwrap();
+            assert_eq!(value(Control::Rotate, &r, &shown), Some(ControlValue::Text("90".into())), "flip {flip}, mirrored {mirrored}");
             assert_eq!(r.geometry.rotate90, if flipped { 3 } else { 1 });
             // `.`: clockwise as shown.
-            let s = apply_frame(Control::Straighten, &nudge(true), &e, &shown).unwrap();
-            assert_eq!(frame_value(Control::Straighten, &s, &shown), Some(ControlValue::Number(0.1)), "flip {flip}, mirrored {mirrored}");
+            let s = apply(Control::Straighten, &nudge(true), &e, &shown).unwrap();
+            assert_eq!(value(Control::Straighten, &s, &shown), Some(ControlValue::Number(0.1)), "flip {flip}, mirrored {mirrored}");
             assert_eq!(s.geometry.straighten, if flipped { -0.1 } else { 0.1 });
             // The flip mirrors them as shown, and keeps them before it.
-            let unflipped = apply_frame(Control::Flip, &nudge(true), &r, &shown).unwrap();
-            assert_eq!((unflipped.geometry.rotate90, frame_value(Control::Rotate, &unflipped, &shown)), (r.geometry.rotate90, Some(ControlValue::Text("270".into()))));
+            let unflipped = apply(Control::Flip, &nudge(true), &r, &shown).unwrap();
+            assert_eq!((unflipped.geometry.rotate90, value(Control::Rotate, &unflipped, &shown)), (r.geometry.rotate90, Some(ControlValue::Text("270".into()))));
         }
     }
 
     #[test]
     fn a_frames_change_opens_it_again() {
         let accepted = FrameEdit { state: FrameState::Accepted, ..Default::default() };
-        let flipped = apply_frame(Control::Flip, &nudge(true), &accepted, &ctx()).unwrap();
+        let flipped = apply(Control::Flip, &nudge(true), &accepted, &ctx()).unwrap();
         assert_eq!(flipped.state, FrameState::Corrected, "a flip is a correction");
-        let back = apply_frame(Control::Flip, &nudge(true), &flipped, &ctx()).unwrap();
+        let back = apply(Control::Flip, &nudge(true), &flipped, &ctx()).unwrap();
         assert_eq!(back.state, FrameState::Auto, "every setting at its default again");
         let skipped = FrameEdit { state: FrameState::Skipped, ..Default::default() };
-        assert_eq!(apply_frame(Control::Flip, &nudge(true), &skipped, &ctx()).unwrap().state, FrameState::Corrected, "a skipped one too (§5.3)");
+        assert_eq!(apply(Control::Flip, &nudge(true), &skipped, &ctx()).unwrap().state, FrameState::Corrected, "a skipped one too (§5.3)");
     }
 
     #[test]
     fn levels_lock_at_the_last_render_and_need_one() {
         let lock = Op::Set { value: ControlValue::Text("locked".into()) };
-        let e = apply_frame(Control::Levels, &lock, &FrameEdit::default(), &ctx()).unwrap();
+        let e = apply(Control::Levels, &lock, &FrameEdit::default(), &ctx()).unwrap();
         assert_eq!(e.levels, ctx().rendered_levels);
         let unrendered = Context { rendered_levels: None, ..ctx() };
-        assert_eq!(apply_frame(Control::Levels, &lock, &FrameEdit::default(), &unrendered), Err(CommandError::NotRendered));
+        assert_eq!(apply(Control::Levels, &lock, &FrameEdit::default(), &unrendered), Err(CommandError::NotRendered));
     }
 
     #[test]
     fn linked_points_move_together_and_bw_is_always_linked() {
         let e = FrameEdit::default();
-        let set = |e: &FrameEdit, film| apply_frame(Control::BlackG, &Op::Set { value: ControlValue::Number(0.05) }, e, &Context { film, ..ctx() }).unwrap();
+        let set = |e: &FrameEdit, film| apply(Control::BlackG, &Op::Set { value: ControlValue::Number(0.05) }, e, &Context { film, ..ctx() }).unwrap();
         assert_eq!(set(&e, FilmType::C41).fine_tune.black, [0.05; 3]);
         let unlinked = FrameEdit { fine_tune: halid_core::model::FineTune { linked: false, ..Default::default() }, ..e };
         assert_eq!(set(&unlinked, FilmType::C41).fine_tune.black, [0.0, 0.05, 0.0]);
@@ -1000,30 +1004,30 @@ mod tests {
     #[test]
     fn linking_puts_the_channels_on_their_mean() {
         let separate = FrameEdit { fine_tune: halid_core::model::FineTune { black: [0.1, 0.0, -0.04], white: [0.0, 0.3, 0.0], linked: false }, ..Default::default() };
-        let linked = apply_frame(Control::FineTuneLinked, &Op::Set { value: ControlValue::Toggle(true) }, &separate, &ctx()).unwrap();
+        let linked = apply(Control::FineTuneLinked, &Op::Set { value: ControlValue::Toggle(true) }, &separate, &ctx()).unwrap();
         assert_eq!((linked.fine_tune.black, linked.fine_tune.white), ([0.02; 3], [0.1; 3]));
     }
 
     #[test]
     fn base_auto_forgets_the_sampled_frame() {
         let manual = VariantLook { base: halid_core::model::BaseSettings { mode: halid_core::model::BaseMode::Manual, rgb: Some([0.5; 3]), frame: Some(7) }, ..Default::default() };
-        let auto = apply_variant(Control::BaseMode, &Op::Reset, &manual).unwrap();
+        let auto = apply(Control::BaseMode, &Op::Reset, &manual, &()).unwrap();
         assert_eq!((auto.base.mode, auto.base.frame), (halid_core::model::BaseMode::Auto, None));
     }
 
     #[test]
     fn the_bw_source_is_for_bw() {
         let set = Op::Set { value: ControlValue::Text("r".into()) };
-        assert_eq!(apply_variant(Control::BwSource, &set, &VariantLook::default()), Err(CommandError::InactiveControl { control: Control::BwSource }));
+        assert_eq!(apply(Control::BwSource, &set, &VariantLook::default(), &()), Err(CommandError::InactiveControl { control: Control::BwSource }));
         let bw = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
-        assert_eq!(apply_variant(Control::BwSource, &set, &bw).unwrap().bw_source, BwSource::R);
+        assert_eq!(apply(Control::BwSource, &set, &bw, &()).unwrap().bw_source, BwSource::R);
     }
 
     #[test]
     fn scopes_are_kept_apart() {
         let flip = Op::Set { value: ControlValue::Toggle(true) };
-        assert_eq!(apply_variant(Control::Flip, &flip, &VariantLook::default()), Err(CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame }));
-        assert!(apply_frame(Control::KeyPreset, &Op::Reset, &FrameEdit::default(), &ctx()).is_err());
+        assert_eq!(apply(Control::Flip, &flip, &VariantLook::default(), &()), Err(CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame }));
+        assert!(apply(Control::KeyPreset, &Op::Reset, &FrameEdit::default(), &ctx()).is_err());
     }
 
     /// Every `applies` names a choice of its own scope, by values it has.
@@ -1045,21 +1049,21 @@ mod tests {
     fn the_export_settings_are_declared_with_their_ranges() {
         // FR-EXP-01, -02, -06, -10 and their defaults (§6.9).
         let p = Preferences::default();
-        let read = |c| preference_value(c, &p).unwrap();
+        let read = |c| value(c, &p, &()).unwrap();
         assert_eq!(read(Control::ExportFormat), ControlValue::Text("tiff16".into()));
         assert_eq!(read(Control::ExportSpace), ControlValue::Text("adobergb".into()));
         assert_eq!(read(Control::ExportQuality), ControlValue::Number(92.0));
         assert_eq!(read(Control::ExportTemplate), ControlValue::Text("{original}".into()));
         assert_eq!(read(Control::ExportFolder), ControlValue::Text(String::new()));
-        let set = |c, v: f32| apply_preferences(c, &Op::Set { value: ControlValue::Number(v) }, &p).unwrap();
+        let set = |c, v: f32| apply(c, &Op::Set { value: ControlValue::Number(v) }, &p, &()).unwrap();
         assert_eq!(set(Control::ExportQuality, 0.0).export.quality, 1);
         assert_eq!(set(Control::ExportQuality, 250.0).export.quality, 100);
         assert_eq!(set(Control::ExportLongEdge, 120.0).export.long_edge, 500);
         let typed = set(Control::ExportLongEdge, 3449.0);
         assert_eq!(typed.export.long_edge, 3449, "a typed value is kept");
-        let nudged = apply_preferences(Control::ExportLongEdge, &nudge(true), &typed).unwrap();
+        let nudged = apply(Control::ExportLongEdge, &nudge(true), &typed, &()).unwrap();
         assert_eq!(nudged.export.long_edge, 3500, "↑ goes onto the 100 px grid");
-        let up = apply_preferences(Control::ExportLongEdge, &Op::Nudge { direction: Direction::Increase, coarse: true }, &p).unwrap();
+        let up = apply(Control::ExportLongEdge, &Op::Nudge { direction: Direction::Increase, coarse: true }, &p, &()).unwrap();
         assert_eq!(up.export.long_edge, 4000, "⇧ moves 1000 px");
         // A setting that doesn't apply keeps its value: a JPEG's quality
         // while the format is TIFF.
@@ -1070,17 +1074,17 @@ mod tests {
     #[test]
     fn text_settings_keep_what_is_typed_within_their_length() {
         let p = Preferences::default();
-        let set = |c, t: &str| apply_preferences(c, &Op::Set { value: ControlValue::Text(t.into()) }, &p);
+        let set = |c, t: &str| apply(c, &Op::Set { value: ControlValue::Text(t.into()) }, &p, &());
         // The template keeps even a broken one: its errors are reported where it's used.
         assert_eq!(set(Control::ExportTemplate, "{rol}_{frame:02").unwrap().export.template, "{rol}_{frame:02");
         assert_eq!(set(Control::ExportTemplate, &"x".repeat(201)), Err(CommandError::BadValue { control: Control::ExportTemplate }));
         assert_eq!(set(Control::ExportFolder, "/Volumes/Prints").unwrap().export.folder.as_deref(), Some("/Volumes/Prints"));
         assert_eq!(set(Control::ExportFolder, "").unwrap().export.folder, None, "empty is none chosen");
-        assert!(apply_preferences(Control::ExportTemplate, &nudge(true), &p).is_err(), "text has no steps");
+        assert!(apply(Control::ExportTemplate, &nudge(true), &p, &()).is_err(), "text has no steps");
         let typed = set(Control::ExportTemplate, "{roll}").unwrap();
-        assert_eq!(apply_preferences(Control::ExportTemplate, &Op::Reset, &typed).unwrap().export.template, "{original}");
+        assert_eq!(apply(Control::ExportTemplate, &Op::Reset, &typed, &()).unwrap().export.template, "{original}");
         assert_eq!(set(Control::ExportTemplate, "a").err(), None);
-        assert!(apply_preferences(Control::ExportTemplate, &Op::Set { value: ControlValue::Number(1.0) }, &p).is_err());
+        assert!(apply(Control::ExportTemplate, &Op::Set { value: ControlValue::Number(1.0) }, &p, &()).is_err());
     }
 
     #[test]
@@ -1131,7 +1135,7 @@ mod tests {
             for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame) {
                 let pasted = control.spec().group.is_some_and(|g| groups.contains(&g));
                 let expected = if pasted { &from } else { &to };
-                assert_eq!(frame_value(control, &p, &ctx()), frame_value(control, expected, &ctx()), "{control:?}");
+                assert_eq!(value(control, &p, &ctx()), value(control, expected, &ctx()), "{control:?}");
             }
             assert_eq!((p.geometry.crop, p.geometry.corners), (to.geometry.crop, to.geometry.corners));
             assert_eq!(p.lab == from.lab, groups.contains(&PasteGroup::Lab) || to.lab == from.lab);

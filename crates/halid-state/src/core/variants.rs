@@ -165,7 +165,7 @@ impl Core {
         }
         self.ensure_online(scan)?;
         let v = self.docs(scan)?.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
-        let look = controls::apply_variant(control, op, &v.look())?;
+        let look = controls::apply(control, op, &v.look(), &())?;
         self.change_variant(scan, variant, look, false, tx);
         self.variant_view(scan, variant).map(|variant| Reply::Variant { variant })
     }

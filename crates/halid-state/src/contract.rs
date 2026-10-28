@@ -1298,7 +1298,7 @@ impl VariantView {
             base: v.base,
             levels: v.levels,
             strip: v.strip,
-            controls: crate::controls::variant_values(&v.look()),
+            controls: crate::controls::values(&v.look(), &()),
             problem,
             recipe: v.recipe.clone(),
         }

@@ -571,7 +571,7 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::SetPreference { control, op } => {
-                let preferences = controls::apply_preferences(control, &op, &self.prefs)?;
+                let preferences = controls::apply(control, &op, &self.prefs, &())?;
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }

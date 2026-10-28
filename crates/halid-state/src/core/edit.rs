@@ -67,7 +67,7 @@ impl Core {
         let edit = v.frame(frame)?.clone();
         let density = self.source(scan).map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics)).unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
-        let controls = controls::frame_values(&edit, &self.frame_rules(scan, variant, frame)?);
+        let controls = controls::values(&edit, &self.frame_rules(scan, variant, frame)?);
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -150,7 +150,7 @@ impl Core {
             match control.spec().scope {
                 Scope::Variant => {
                     docs.frame(frame)?;
-                    let look = controls::apply_variant(*control, op, &v.look())?;
+                    let look = controls::apply(*control, op, &v.look(), &())?;
                     return Ok(self.change_variant(&scan, &variant, look, drag, tx));
                 }
                 Scope::Preferences => return Err(CommandError::WrongScope { control: *control, scope: Scope::Preferences }),
@@ -188,7 +188,7 @@ impl Core {
         let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
         let index = docs.file.scan.frame(&frame).map_or(0, |f| f.index);
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
-        let read = self.frame_rules(&scan, &variant, &frame).map(|rules| controls::frame_values(&edit, &rules)).unwrap_or_default();
+        let read = self.frame_rules(&scan, &variant, &frame).map(|rules| controls::values(&edit, &rules)).unwrap_or_default();
         self.clipboard = Some((frame, index, edit, read));
         tx.events.extend(self.clipboard_event());
         Ok(Reply::Done)
