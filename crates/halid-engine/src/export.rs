@@ -43,6 +43,7 @@ use halid_state::{Fact, FileProblem};
 
 use crate::activity::{Activity, Source as ActivitySource};
 use crate::analysis::{self, Flat, FrameMeta};
+use crate::budget::Budget;
 use crate::frames::{self, Frames, Job, RenderError};
 use crate::previews::Previews;
 use crate::Tuning;
@@ -219,8 +220,6 @@ struct Running {
 #[derive(Default)]
 struct State {
     jobs: VecDeque<Arc<Running>>,
-    /// Bytes of the frames being written now.
-    in_flight: usize,
     /// Frames a worker has taken and not finished.
     handling: usize,
     /// Whether the engine's activity has been told there's work (#201).
@@ -255,7 +254,8 @@ struct Shared {
     state: Mutex<State>,
     wake: Condvar,
     pool: rayon::ThreadPool,
-    budget: usize,
+    /// What the frames being written hold (NFR-MEM-01).
+    budget: Budget,
     tuning: Tuning,
     report: Report,
     stop: AtomicBool,
@@ -283,7 +283,7 @@ impl Exports {
                 .thread_name(|i| format!("fc-export-{i}"))
                 .build()
                 .expect("can build the export threads"),
-            budget: sizing.budget,
+            budget: Budget::new(sizing.budget),
             tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
@@ -318,12 +318,14 @@ impl Exports {
         state.settle(&self.shared.activity);
         drop(state);
         self.shared.wake.notify_all();
+        // A frame waiting for the budget gives up.
+        self.shared.budget.wake();
     }
 
     /// Whether a job is being written.
     pub fn busy(&self) -> bool {
-        let state = self.shared.state.lock().unwrap();
-        !state.jobs.is_empty() || state.in_flight > 0
+        let queued = !self.shared.state.lock().unwrap().jobs.is_empty();
+        queued || self.shared.budget.held() > 0
     }
 
     /// Stop every job and the workers; frames being written leave no file.
@@ -336,6 +338,7 @@ impl Exports {
         state.settle(&self.shared.activity);
         drop(state);
         self.shared.wake.notify_all();
+        self.shared.budget.wake();
         for w in self.workers.lock().unwrap().drain(..) {
             let _ = w.join();
         }
@@ -360,16 +363,16 @@ fn work(s: &Shared) {
         let src = Job::new(&running.job.source, running.job.look.clone(), running.job.lab, frame.render.clone());
         let proxies = frames::proxies(&s.frames, &src.raw, src.flat.as_deref());
         let bytes = proxies.as_ref().map_or(0, |p| p.meta.frame.width * p.meta.frame.height * BYTES_PER_PIXEL);
-        if !admit(s, bytes, &running) {
-            continue;
-        }
+        // Once it fits the budget, or nothing else is being written; not
+        // once the job is cancelled meanwhile.
+        let Some(held) = s.budget.take_unless(bytes, || running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst)) else { continue };
         (s.report)(Fact::ExportFrameStarted { job, frame: id.clone() });
         // A panic writing it fails the frame, and the job goes on (NFR-REL-03).
         let written = catch_unwind(AssertUnwindSafe(|| {
             let p = proxies.map_err(|e| not_read(&frame.render.file, &e))?;
             s.pool.install(|| export_frame(s, &running, frame, &src, &p.key, &p.meta.frame))
         }));
-        release(s, bytes);
+        drop(held);
         let outcome = match written {
             Ok(Ok(placed)) => outcome(placed),
             Ok(Err(_)) if running.cancel.load(Ordering::SeqCst) => FrameOutcome::Cancelled,
@@ -405,25 +408,6 @@ fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
         }
         state = s.wake.wait(state).unwrap();
     }
-}
-
-/// Wait until `bytes` fit the budget, or nothing else is being written. False
-/// when the job was cancelled meanwhile.
-fn admit(s: &Shared, bytes: usize, running: &Running) -> bool {
-    let mut state = s.state.lock().unwrap();
-    while state.in_flight > 0 && state.in_flight + bytes > s.budget && !running.cancel.load(Ordering::SeqCst) && !s.stop.load(Ordering::SeqCst) {
-        state = s.wake.wait(state).unwrap();
-    }
-    if running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst) {
-        return false;
-    }
-    state.in_flight += bytes;
-    true
-}
-
-fn release(s: &Shared, bytes: usize) {
-    s.state.lock().unwrap().in_flight -= bytes;
-    s.wake.notify_all();
 }
 
 /// A frame from its settings to its file: stages 1–10, yielding between
@@ -514,7 +498,7 @@ mod tests {
             }
         }
         assert_eq!(ended[0], FrameOutcome::Failed { reason: ExportFailure::Internal });
-        assert_eq!(exports.shared.state.lock().unwrap().in_flight, 0, "its memory is released");
+        assert_eq!(exports.shared.budget.held(), 0, "its memory is released");
     }
 
     #[test]
