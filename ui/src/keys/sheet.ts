@@ -1,6 +1,7 @@
 // The shortcut sheet (`?`) as data: every row names commands, and its key
-// caps come from the key map. The groups and wording follow the handoff.
-import type { CommandId, CommandRef } from '../commands';
+// caps come from the key map. The groups and wording follow the handoff; a
+// row it words as its command's title takes the title from the command.
+import { commandTitle, type CommandId, type CommandRef } from '../commands';
 import { correctionCommand } from '../commands/frame';
 import { MOVES, resizes } from '../commands/mode';
 import { PANS } from '../commands/view';
@@ -40,6 +41,8 @@ const row = (
   commands: [...keys.map((k) => (typeof k === 'string' ? k : k.command)), ...also],
 });
 const primary = (command: CommandId, label: string) => row([command], label, { first: true });
+/** A row of one command's keys, named as the command is. */
+const titled = (command: CommandId, sel?: Selection) => row([command], commandTitle(command), sel);
 
 const lab = (k: LabControl, label: string) =>
   row([correctionCommand(k, 1), correctionCommand(k, -1)], label, { scopes: ['edit'] });
@@ -64,8 +67,8 @@ export function shortcutSheet(): SheetGroup[] {
           caps: [modifierCap(COARSE)],
           label: `Hold with any of the above: ×${steps.coarseMultiplier} steps`,
         },
-        row(['frame.reset'], 'Reset frame to auto'),
-        row(['frame.copyPrevious'], "Copy previous frame's steps"),
+        titled('frame.reset'),
+        titled('frame.copyPrevious'),
       ],
     },
     {
@@ -73,8 +76,8 @@ export function shortcutSheet(): SheetGroup[] {
       rows: [
         row(['frame.accept'], 'Accept frame  ·  in Edit, then the next'),
         row(['frame.toggleAccept'], 'Toggle accepted · unskips a skipped frame'),
-        row(['strip.accept'], 'Accept strip, go to next strip'),
-        row(['frame.applyToRemaining'], 'Apply steps to remaining frames'),
+        titled('strip.accept'),
+        titled('frame.applyToRemaining'),
         row(['frame.skip'], 'Skip / unskip frame  ·  in Edit, a skip goes to the next'),
         row(['frame.previous', 'frame.next'], 'Previous / next frame', { family: 'named' }),
         row(['strip.previous', 'strip.next'], 'Previous / next strip  ·  roll in library', { family: 'named' }),
@@ -87,8 +90,8 @@ export function shortcutSheet(): SheetGroup[] {
         row(['review.cycleLayout'], 'Review layout: overview → strip → single  ·  strips ↔ sleeves (library)', {
           also: ['library.toggleView'],
         }),
-        row(['view.toggleEdit'], 'Review ↔ edit frame'),
-        row(['view.before'], 'Hold: show before image'),
+        titled('view.toggleEdit'),
+        titled('view.before'),
         row(['shortcuts.toggle'], 'This sheet'),
         row(['nav.back'], 'Close overlay, otherwise previous page'),
       ],
@@ -96,23 +99,23 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'GO',
       rows: [
-        row(['nav.up'], 'Back one level'),
-        row(['nav.library'], 'Library'),
+        titled('nav.up'),
+        titled('nav.library'),
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
         // The frame's history in Review and Edit, the library's elsewhere: the same keys.
         row(['frame.undo', 'frame.redo'], 'Undo / redo'),
-        row(['library.search'], 'Search library', { family: 'ctrl' }),
+        titled('library.search', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),
       ],
     },
     {
       title: 'SLEEVE PAGE',
       rows: [
-        row(['sleeve.openScan'], 'Open scanning'),
-        row(['sleeve.openRoll'], 'Edit roll page'),
+        titled('sleeve.openScan'),
+        titled('sleeve.openRoll'),
         row(['sleeve.previous', 'sleeve.next'], 'Previous / next page', { family: 'named' }),
-        row(['sleeve.close'], 'Close'),
+        titled('sleeve.close'),
       ],
     },
     {
@@ -137,11 +140,11 @@ export function shortcutSheet(): SheetGroup[] {
         row(['library.left', 'library.right'], `Left / right (same as ${named('library.left', 'library.right')})`, {
           family: 'letter',
         }),
-        row(['library.first'], 'First roll'),
-        row(['library.last'], 'Last roll'),
+        titled('library.first'),
+        titled('library.last'),
         primary('library.search', 'Search'),
         row(['library.openRoll'], 'Roll page (library)'),
-        row(['library.openScan'], 'Open scanning'),
+        titled('library.openScan'),
         row(['library.openSleeve'], 'Sleeve page (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
@@ -153,9 +156,9 @@ export function shortcutSheet(): SheetGroup[] {
         row(['control.focusNext', 'control.focusPrevious'], 'Next / previous control in the sidebar'),
         row(['control.increase', 'control.decrease'], 'Adjust the focused control'),
         { caps: [modifierCap(COARSE), ...capsFor(['control.increase', 'control.decrease'])], label: 'Coarse steps' },
-        row(['control.enter'], 'Next option · type a value (sliders)'),
-        row(['control.previous'], 'Previous option'),
-        row(['control.reset'], 'Reset the control to its default'),
+        titled('control.enter'),
+        titled('control.previous'),
+        titled('control.reset'),
         row(['control.leave'], 'Focus back to the image'),
         row(['edit.tab'], `Tabs: ${DETAIL_TABS.join(' ')}`, { range: true }),
       ],
@@ -163,14 +166,14 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'EDIT · VIEW & GEOMETRY',
       rows: [
-        row(['edit.crop'], 'Crop mode'),
+        titled('edit.crop'),
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
-        row(['edit.toggleClipping'], 'Clipping warnings'),
+        titled('edit.toggleClipping'),
         row(['view.zoomIn', 'view.zoomOut'], 'Zoom in / out'),
-        row(['view.zoomFit'], 'Zoom to fit'),
-        row(['view.zoom100'], 'Zoom 100%'),
-        row(['edit.toggleSidebar'], 'Hide / show the sidebar'),
+        titled('view.zoomFit'),
+        titled('view.zoom100'),
+        titled('edit.toggleSidebar'),
         row(PANS, `Pan when zoomed (${modifierCap(COARSE)} further)`),
       ],
     },
@@ -182,8 +185,8 @@ export function shortcutSheet(): SheetGroup[] {
         row(resizes(false), 'Pull that edge in'),
         row(['mode.straighten'], `Straighten −/+ 0.1° (${modifierCap(COARSE)} 1°)`),
         row(['mode.reset'], 'Reset to the detected frame'),
-        row(['mode.apply'], 'Apply'),
-        row(['mode.cancel'], 'Cancel'),
+        titled('mode.apply'),
+        titled('mode.cancel'),
       ],
     },
     {
@@ -192,11 +195,11 @@ export function shortcutSheet(): SheetGroup[] {
         row(['mode.nextCorner', 'mode.previousCorner'], 'Next / previous corner'),
         row(MOVES, `Move corner or patch (${modifierCap(COARSE)} ×${FAR})`),
         row(resizes(true), `Grow the patch (${modifierCap(COARSE)} shrink)`),
-        row(['mode.negative'], 'Negative ↔ converted'),
+        titled('mode.negative'),
         row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom in / out'),
         row(['mode.reset'], 'Back to detected corners'),
         row(['mode.apply'], 'Apply · use as film base'),
-        row(['mode.cancel'], 'Cancel'),
+        titled('mode.cancel'),
       ],
     },
     {
@@ -206,7 +209,7 @@ export function shortcutSheet(): SheetGroup[] {
         { caps: keyCaps(parseKeys(CLIPBOARD.copy)), label: 'Copy the frame’s settings' },
         { caps: keyCaps(parseKeys(CLIPBOARD.paste)), label: 'Paste (last selection)' },
         row(['frame.pasteChoose'], 'Paste, choose what'),
-        row(['frame.resetCorrections'], 'Reset all but geometry'),
+        titled('frame.resetCorrections'),
         row(['variant.duplicateOpen'], 'Duplicate the variant'),
       ],
     },
@@ -215,7 +218,7 @@ export function shortcutSheet(): SheetGroup[] {
       rows: [
         row(['roll.openVariant'], 'Open the variant'),
         row(['roll.newScan'], 'New scan of this roll'),
-        row(['roll.newVariantFromAuto'], 'New variant from auto'),
+        titled('roll.newVariantFromAuto'),
         row(['roll.newVariant'], 'Duplicate the variant'),
         primary('roll.rename', `Rename the variant (also ${alternates('roll.rename')})`),
         row(['roll.changeSetup'], 'Change the scan’s setup'),
@@ -243,10 +246,10 @@ export function shortcutSheet(): SheetGroup[] {
         row(['queue.next', 'queue.previous'], `Choose a job (also ${named('queue.previous', 'queue.next')})`, {
           family: 'letter',
         }),
-        row(['queue.cancel'], 'Cancel the job — written frames stay'),
+        titled('queue.cancel'),
         row(['queue.reveal'], REVEAL),
         row(['queue.clear'], 'Clear finished jobs'),
-        row(['dialog.close'], 'Close', { scopes: ['dialog'] }),
+        titled('dialog.close', { scopes: ['dialog'] }),
       ],
     },
     {
@@ -256,7 +259,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['select.previous', 'select.next'], 'Select the frames either side too'),
         row(['select.previousStrip', 'select.nextStrip'], 'By a strip'),
         row(['select.first', 'select.last'], 'To the first or last frame'),
-        row(['select.clear'], 'One frame again'),
+        titled('select.clear'),
       ],
     },
     {
@@ -269,8 +272,8 @@ export function shortcutSheet(): SheetGroup[] {
           { family: 'letter', ...KEYS },
         ),
         row(['keymap.change'], 'Change its key: press the new one', KEYS),
-        row(['keymap.reset'], 'Back to the preset’s key'),
-        row(['keymap.search'], 'Search the actions', { first: true, ...KEYS }),
+        titled('keymap.reset'),
+        titled('keymap.search', { first: true, ...KEYS }),
       ],
     },
     {
@@ -283,7 +286,7 @@ export function shortcutSheet(): SheetGroup[] {
           `Choose (also ${keysText(['help.previous', 'help.next'], { family: 'named' })})`,
           { family: 'letter' },
         ),
-        row(['help.run'], 'Open it'),
+        titled('help.run'),
       ],
     },
   ];

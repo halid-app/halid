@@ -1,4 +1,4 @@
-import { runCommand } from '../../commands';
+import { commandTitle, runCommand } from '../../commands';
 import { HELP_ENTRIES } from '../../domain/help';
 import { useAppInfo } from '../../hooks/useAppInfo';
 import { keyLabel } from '../../keys/describe';
@@ -77,7 +77,7 @@ export function HelpSheet() {
                 ▸
               </span>
               <span className="min-w-0">
-                <span className="block text-[13px] text-fg">{e.label}</span>
+                <span className="block text-[13px] text-fg">{commandTitle(e.command)}</span>
                 <span className="block truncate text-small text-fg-tertiary">{e.note}</span>
               </span>
               {keys && <KeyCap size="md">{keys}</KeyCap>}
