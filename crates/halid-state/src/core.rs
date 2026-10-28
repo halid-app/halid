@@ -186,6 +186,14 @@ struct Importing {
     check: BTreeSet<FrameId>,
 }
 
+/// What an import's progress counts its frames through (FR-IMP-04).
+#[derive(Clone, Copy, Debug)]
+enum Stage {
+    Read,
+    Detected,
+    Rendered,
+}
+
 /// What one input changed, collected until [`Core::finish`].
 #[derive(Default)]
 struct Tx {
@@ -668,27 +676,7 @@ impl Core {
             // Nothing changes: the reply says what the region lies on.
             Fact::BaseSampled { on, base, .. } => Ok(Reply::BaseProbed { on, base }),
             Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
-                if let Some(imp) = self.importing.get_mut(&scan) {
-                    if imp.frames.contains(&frame) && imp.rendered.insert(frame.clone()) {
-                        self.import_progress(&scan, tx);
-                    }
-                }
-                let Some(docs) = self.docs.get_mut(&scan) else { return Ok(Reply::Done) };
-                let new_capture = docs.captures.insert(frame.clone(), capture) != Some(capture);
-                let Some(session) = docs.session(&variant) else { return Ok(Reply::Done) };
-                // A render of an older revision is superseded: a newer one is coming.
-                if session.revs.get(&frame).is_some_and(|&current| rev < current) {
-                    return Ok(Reply::Done);
-                }
-                session.stats.insert(frame.clone(), stats.clone());
-                let recovered = session.failed.remove(&frame).is_some();
-                if self.is_open(&scan, &variant) {
-                    // The first render tells the frame's size: its layout follows.
-                    if new_capture || recovered {
-                        self.show_frames(&scan, &variant, std::slice::from_ref(&frame), tx);
-                    }
-                    tx.events.push(Event::FrameRendered { frame, rev, stats });
-                }
+                self.rendered(&scan, &variant, frame, rev, stats, capture, tx);
                 Ok(Reply::Done)
             }
         }

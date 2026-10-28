@@ -11,7 +11,7 @@ use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
 
-use super::{not_found, Core, Result, SampleJob, Tx};
+use super::{not_found, Core, Result, SampleJob, Stage, Tx};
 use crate::contract::*;
 use crate::preview;
 
@@ -166,6 +166,31 @@ impl Core {
         }
     }
 
+    /// A frame rendered at `rev`: its stats, and its capture's size, which
+    /// lays it out. An older revision's render is superseded.
+    #[allow(clippy::too_many_arguments)] // `Fact::Rendered`'s six fields, as each fact's handler takes its own
+    pub(super) fn rendered(&mut self, scan: &ScanId, variant: &VariantId, frame: FrameId, rev: u64, stats: RenderStats, capture: [u32; 2], tx: &mut Tx) {
+        if self.importing.get_mut(scan).is_some_and(|imp| imp.reached(Stage::Rendered, &frame)) {
+            self.import_progress(scan, tx);
+        }
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let new_capture = docs.captures.insert(frame.clone(), capture) != Some(capture);
+        let Some(session) = docs.session(variant) else { return };
+        // A render of an older revision is superseded: a newer one is coming.
+        if session.revs.get(&frame).is_some_and(|&current| rev < current) {
+            return;
+        }
+        session.stats.insert(frame.clone(), stats.clone());
+        let recovered = session.failed.remove(&frame).is_some();
+        if self.is_open(scan, variant) {
+            // The first render tells the frame's size: its layout follows.
+            if new_capture || recovered {
+                self.show_frames(scan, variant, std::slice::from_ref(&frame), tx);
+            }
+            tx.events.push(Event::FrameRendered { frame, rev, stats });
+        }
+    }
+
     /// A frame that couldn't be rendered at `rev`: it says why until a
     /// render of it succeeds. An older revision's report is superseded.
     pub(super) fn render_failed(&mut self, scan: &ScanId, variant: &VariantId, frame: FrameId, rev: u64, problem: FileProblem, tx: &mut Tx) {
@@ -211,7 +236,7 @@ impl Core {
             self.refresh_summary(&scan, tx);
         }
         if let Some(imp) = self.importing.get_mut(&scan).filter(|imp| imp.frames.contains(&frame)) {
-            imp.detected.insert(frame.clone());
+            imp.reached(Stage::Detected, &frame);
             if corners.is_some_and(|c| c.origin == CornerOrigin::Unsure) {
                 imp.check.insert(frame);
             } else {

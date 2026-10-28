@@ -12,7 +12,7 @@ use halid_core::model::{
     Date, FilmType, FrameId, Pick, RawFile, Recipe, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
 };
 
-use super::{not_found, Core, Importing, Result, ScanDocs, Tx};
+use super::{not_found, Core, Importing, Result, ScanDocs, Stage, Tx};
 use crate::contract::*;
 use crate::names;
 
@@ -276,8 +276,7 @@ impl Core {
         if was != problem {
             self.frame_changed(scan, &frame, tx);
         }
-        let Some(imp) = self.importing.get_mut(scan) else { return };
-        if !imp.frames.contains(&frame) || !imp.read.insert(frame.clone()) {
+        if !self.importing.get_mut(scan).is_some_and(|imp| imp.reached(Stage::Read, &frame)) {
             return;
         }
         if problem.is_some() {
@@ -300,6 +299,16 @@ impl Core {
 }
 
 impl Importing {
+    /// One of its frames reached `stage`: whether that's news.
+    pub(super) fn reached(&mut self, stage: Stage, frame: &FrameId) -> bool {
+        let at = match stage {
+            Stage::Read => &mut self.read,
+            Stage::Detected => &mut self.detected,
+            Stage::Rendered => &mut self.rendered,
+        };
+        self.frames.contains(frame) && at.insert(frame.clone())
+    }
+
     /// Its progress (FR-IMP-04), and whether it is done: every frame
     /// rendered.
     fn progress(&self, scan: &ScanId) -> (Event, bool) {
