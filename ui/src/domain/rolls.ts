@@ -13,6 +13,7 @@ import type {
   VariantSummary,
 } from '../backend/contract.gen';
 import { showDay } from './dates';
+import type { FormatSpec } from './formats';
 import { flatStatus, type Flats } from './setups';
 
 export interface ScanInfo {
@@ -146,6 +147,17 @@ export interface RowInfo {
   meta: string;
   /** "1/2" among rolls shot the same day; empty otherwise. */
   seqText: string;
+}
+
+/** A roll as the library shows it, a row of the strips or a sleeve page: its pick, the pick's frames, and its words. */
+export interface LibraryRoll {
+  roll: RollEntry;
+  scan: ScanInfo | undefined;
+  variant: VariantSummary | undefined;
+  format: FormatSpec;
+  frames: FrameSummary[];
+  offline: boolean;
+  info: RowInfo;
 }
 
 /** Header text for a library row or sleeve label (handoff: Library strips view). */

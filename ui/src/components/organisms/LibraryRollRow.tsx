@@ -1,8 +1,6 @@
 import { memo } from 'react';
-import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
-import { fmt } from '../../domain/formats';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
-import type { FrameSummary, RowInfo } from '../../domain/rolls';
+import type { LibraryRoll } from '../../domain/rolls';
 import { acceptedText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
@@ -11,33 +9,20 @@ import { DayHeading } from '../molecules';
 import { ThumbStrip } from './FilmStrip';
 
 interface LibraryRollRowProps {
-  roll: RollEntry;
-  /** Its pick. */
-  scan: ScanId | undefined;
-  variant: VariantId | undefined;
-  frames: FrameSummary[];
-  offline: boolean;
+  row: LibraryRoll;
   idx: number;
   selected: boolean;
-  info: RowInfo;
   /** False while the list flings past: its thumbnails wait. */
   still?: boolean;
 }
 
 /** One roll in the strips view: its header line and a sideways-scrolling strip. */
-export const LibraryRollRow = memo(function LibraryRollRow({
-  roll,
-  scan,
-  variant,
-  frames,
-  offline,
-  idx,
-  selected,
-  info,
-  still = true,
-}: LibraryRollRowProps) {
+export const LibraryRollRow = memo(function LibraryRollRow({ row, idx, selected, still = true }: LibraryRollRowProps) {
   const { setLibSel, openRoll, openScan, locate } = useApp.getState();
-  const F = fmt(roll.format);
+  const { roll, frames, offline, info, format: F } = row;
+  // Its pick.
+  const scan = row.scan?.id;
+  const variant = row.variant?.id;
   const thumb = stripThumb(F);
   // The heights the library's layout gives it (domain/libraryLayout).
   const parts = stripRowParts({ format: F, dayHeading: !!info.dayHeading, grouped: info.grouped });

@@ -7,7 +7,7 @@ import { VirtualScroller } from '../components/templates/VirtualScroller';
 import { shotText } from '../domain/dates';
 import { fmt } from '../domain/formats';
 import { bandOf, scrollToShow, SLEEVES, sleevesLayout, stripsLayout } from '../domain/libraryLayout';
-import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from '../domain/rolls';
+import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf, type LibraryRoll } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { resolveHints, show, type HintSpec } from '../keys/hints';
 import { SCREEN_SCOPES } from '../keys/scopes';
@@ -33,7 +33,7 @@ export function LibraryPage() {
 
   const rows = useMemo(
     () =>
-      list.map((roll, i) => {
+      list.map((roll, i): LibraryRoll => {
         const { scan, variant } = variantOf(scansOf(roll, setups, flats), roll.pick);
         const format = fmt(roll.format);
         return {
@@ -140,18 +140,7 @@ export function LibraryPage() {
           onScroll={(top) => (scrolledTo[libView] = top)}
           band={(b, still) =>
             libView === 'strips' ? (
-              <LibraryRollRow
-                key={rows[b].roll.id}
-                roll={rows[b].roll}
-                scan={rows[b].scan?.id}
-                variant={rows[b].variant?.id}
-                frames={rows[b].frames}
-                offline={rows[b].offline}
-                idx={b}
-                selected={b === sel}
-                info={rows[b].info}
-                still={still}
-              />
+              <LibraryRollRow key={rows[b].roll.id} row={rows[b]} idx={b} selected={b === sel} still={still} />
             ) : (
               <div
                 className="grid h-full"
@@ -161,25 +150,10 @@ export function LibraryPage() {
                   padding: `0 ${SLEEVES.padX}px`,
                 }}
               >
-                {rows
-                  .slice(b * layout.columns, (b + 1) * layout.columns)
-                  .map(({ roll, scan, variant, frames, offline, info }, j) => {
-                    const i = b * layout.columns + j;
-                    return (
-                      <SleevePage
-                        key={roll.id}
-                        roll={roll}
-                        scan={scan?.id}
-                        variant={variant?.id}
-                        frames={frames}
-                        offline={offline}
-                        idx={i}
-                        selected={i === sel}
-                        seqText={info.seqText}
-                        still={still}
-                      />
-                    );
-                  })}
+                {rows.slice(b * layout.columns, (b + 1) * layout.columns).map((row, j) => {
+                  const i = b * layout.columns + j;
+                  return <SleevePage key={row.roll.id} row={row} idx={i} selected={i === sel} still={still} />;
+                })}
               </div>
             )
           }
