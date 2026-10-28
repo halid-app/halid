@@ -3,7 +3,7 @@ import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
 import { sleeveRows, SLEEVES } from '../../domain/libraryLayout';
 import type { FrameSummary } from '../../domain/rolls';
-import { countAccepted } from '../../domain/states';
+import { acceptedText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, SelectionMarker } from '../atoms';
@@ -92,9 +92,7 @@ export const SleevePage = memo(function SleevePage({
         <span className="font-mono text-[11px] text-fg-muted">{seqText}</span>
         {offline && <Badge size="xs">OFFLINE</Badge>}
         <div className="flex-1" />
-        <span className="font-mono text-[11.5px] text-fg-tertiary">
-          {countAccepted(frames.map((f) => f.state))}/{frames.length} accepted
-        </span>
+        <span className="font-mono text-[11.5px] text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
       </div>
     </div>
   );

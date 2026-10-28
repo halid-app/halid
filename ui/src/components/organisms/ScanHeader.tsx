@@ -1,7 +1,7 @@
 import { commandTitle, runCommand } from '../../commands';
 import { analysisProblem } from '../../domain/problems';
 import { recipeSteps } from '../../domain/recipes';
-import { countAccepted } from '../../domain/states';
+import { acceptedText } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
 import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, SURROUNDS } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
@@ -131,9 +131,7 @@ export function ScanHeader() {
         aria-label="Surround"
       />
       <Pipe />
-      <span className="font-mono text-[12.5px] font-medium text-fg tabular-nums">
-        {countAccepted(states)}/{states.length} accepted
-      </span>
+      <span className="font-mono text-[12.5px] font-medium text-fg tabular-nums">{acceptedText(states)}</span>
       <button
         type="button"
         title={commandTitle('shortcuts.toggle')}

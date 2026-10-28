@@ -3,7 +3,7 @@ import type { RollEntry, ScanId, VariantId } from '../../backend/contract.gen';
 import { fmt } from '../../domain/formats';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { FrameSummary, RowInfo } from '../../domain/rolls';
-import { countAccepted } from '../../domain/states';
+import { acceptedText } from '../../domain/states';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { Badge, Button, SelectionMarker } from '../atoms';
@@ -90,7 +90,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
           )}
           <div className="flex-1" />
           <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
-            {countAccepted(frames.map((f) => f.state))}/{frames.length} accepted
+            {acceptedText(frames.map((f) => f.state))}
           </span>
         </div>
         {/* It scrolls sideways by keys and the library's wheel, not as a scroller of its own (LibraryPage). */}

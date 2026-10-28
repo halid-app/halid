@@ -30,6 +30,10 @@ export function stateCounts(states: readonly FrameState[]) {
 
 export const countAccepted = (states: readonly FrameState[]) => states.filter((s) => s === 'accepted').length;
 
+/** "14/36 accepted": of the frames these states are of, `of` when they may be fewer (a variant's, of its scan's). */
+export const acceptedText = (states: readonly FrameState[], of = states.length) =>
+  `${countAccepted(states)}/${of} accepted`;
+
 /** Every frame is either accepted or skipped. */
 export const isDone = (states: readonly FrameState[]) => states.every((s) => s === 'accepted' || s === 'skipped');
 
