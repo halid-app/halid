@@ -5,6 +5,7 @@ import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
 import { zoomOrigin } from '../../domain/region';
+import { SURROUNDS } from '../../domain/types';
 import { roomOf, zoomView } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
@@ -17,7 +18,6 @@ import { BeforeBadge, Frame } from '../atoms';
 import { CornersOverlay } from '../molecules/CornersOverlay';
 import { CropOverlay } from '../molecules/CropOverlay';
 import { RegionTool } from '../molecules/RegionTool';
-import { SURROUND_BG } from './surround';
 import { ZoomedFrame } from './ZoomedFrame';
 
 /** Crop mode's readout, over the frame view. */
@@ -170,7 +170,7 @@ export function LightTable() {
     <div
       data-component="LightTable"
       className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden"
-      style={{ background: SURROUND_BG[surround] }}
+      style={{ background: SURROUNDS[surround].bg }}
     >
       {before && !kind && <BeforeBadge shows={before} className="absolute top-3 left-4 z-[5]" />}
       {hidden && (

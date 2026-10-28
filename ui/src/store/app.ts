@@ -28,8 +28,16 @@ import { cancelledToast, isActive } from '../domain/exportJobs';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
-import type { DetailTab, ReviewMode, Screen, Surround } from '../domain/types';
+import {
+  REVIEW_MODE_KEYS,
+  SURROUND_KEYS,
+  type DetailTab,
+  type ReviewMode,
+  type Screen,
+  type Surround,
+} from '../domain/types';
 import { selfTest } from '../gpu/selftest';
+import { cycle } from '../lib/lists';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { keyLabel } from '../keys/describe';
 import { useData } from './data';
@@ -271,8 +279,6 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const navHistory: { screen: Screen; rollId: RollId | null; view: VariantRef | null }[] = [];
 let popping = false;
 
-const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
-const REVIEW_MODES: ReviewMode[] = ['grid', 'strip', 'single'];
 const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
 
 const initialState = (): AppState => ({
@@ -610,15 +616,14 @@ export const useApp = create<Store>()((set, get) => {
       set({ reviewMode });
     },
     cycleReviewMode() {
-      set((s) => ({ reviewMode: REVIEW_MODES[(REVIEW_MODES.indexOf(s.reviewMode) + 1) % 3] }));
+      set((s) => ({ reviewMode: cycle(REVIEW_MODE_KEYS, s.reviewMode, 1) }));
     },
     setSurround(which, v) {
       set(which === 'edit' ? { surroundEdit: v } : { surroundReview: v });
     },
     cycleSurround() {
       const s = get();
-      const next = SURROUNDS[(SURROUNDS.indexOf(surroundOf(s)) + 1) % 3];
-      s.setSurround(s.screen === 'detail' ? 'edit' : 'review', next);
+      s.setSurround(s.screen === 'detail' ? 'edit' : 'review', cycle(SURROUND_KEYS, surroundOf(s), 1));
     },
     setDetailTab(detailTab) {
       set({ detailTab });

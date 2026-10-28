@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { fmt } from '../../domain/formats';
+import { SURROUNDS } from '../../domain/types';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
@@ -7,7 +8,6 @@ import { selectedRange } from '../../store/selection';
 import { useShallow } from 'zustand/react/shallow';
 import { BeforeBadge } from '../atoms';
 import { ReviewStrip } from './ReviewStrip';
-import { SURROUND_BG } from './surround';
 
 const GAP = 10;
 
@@ -62,7 +62,7 @@ export function ReviewGrid() {
       // Not a Tab stop (Chromium makes a scroller one): keys move through what it shows.
       tabIndex={-1}
       className="relative min-h-0 flex-1 overflow-auto"
-      style={{ background: SURROUND_BG[surround] }}
+      style={{ background: SURROUNDS[surround].bg }}
     >
       {before && <BeforeBadge shows={before} className="sticky top-3 left-4 z-2 -mb-5 w-max" />}
       {open.offline && (

@@ -6,7 +6,7 @@
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { isOffline } from '../domain/rolls';
-import type { Screen, Surround } from '../domain/types';
+import { SURROUND_KEYS, type Screen } from '../domain/types';
 import { resolve } from '../keys/dispatcher';
 import { activeKeymap } from '../keys/keymap';
 import { stateScopes, type Scope } from '../keys/scopes';
@@ -69,7 +69,7 @@ const NOT_OFFERED: ReadonlySet<CommandId> = new Set([
   'view.halfPageUp',
 ]);
 
-const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
+const SURROUNDS = SURROUND_KEYS;
 
 export interface PaletteContext {
   /** Every roll, as the library lists them. */
