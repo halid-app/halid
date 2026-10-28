@@ -2,12 +2,12 @@
 // metadata and the import's. The stock picker searches the catalog and the
 // custom stocks, and adds one (FR-LIB-03); the date picker sets the shot
 // dates, a single day or a range.
-import type { Process, Reply, Request, RollEntry, RollId, RollPatch, ShotDates, Stock } from '../backend/contract.gen';
+import type { Process, RollEntry, RollId, RollPatch, ShotDates, Stock } from '../backend/contract.gen';
 import { addDays, addMonths, formatDay, parseDay, showDay, toIso } from '../domain/dates';
 import { PROCESS_NOTICES } from '../domain/stocks';
 import { blurActive, focusById, IDS } from './dom';
 import type { ImportState } from './import';
-import type { Messages } from './messages';
+import type { SliceHost } from './slice';
 
 export type DateTarget = 'roll' | 'imp';
 export type DateField = 'from' | 'to';
@@ -75,11 +75,7 @@ export interface PickerActions {
 }
 
 /** What the pickers need from the app store they live in. */
-export interface PickerHost {
-  state(): PickerState & { imp: ImportState };
-  set(p: Partial<PickerState>): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface PickerHost extends SliceHost<PickerState & { imp: ImportState }, Partial<PickerState>> {
   /** The roll on show. */
   roll(): RollEntry | undefined;
   /** Whether the roll on show was shot on a single day, as the roll page has it. */

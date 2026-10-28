@@ -8,8 +8,6 @@ import type {
   Format,
   Op,
   Pick as VariantRef,
-  Reply,
-  Request,
   RollEntry,
   RollId,
   RollPatch,
@@ -22,6 +20,7 @@ import { useData } from './data';
 import { IDS } from './dom';
 import type { Messages } from './messages';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface RollState {
   /** The roll page's selected scan and variant. */
@@ -85,14 +84,10 @@ export interface RollActions {
 }
 
 /** What the roll page needs from the app store it lives in. */
-export interface RollHost extends OverlayHost<
-  'delVar' | 'removeScan' | 'remove' | 'startOver',
-  Partial<RollState> & { screen?: 'library' }
-> {
-  state(): RollState & { rollId: RollId | null };
-  set(p: Partial<RollState>): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface RollHost
+  extends
+    SliceHost<RollState & { rollId: RollId | null }, Partial<RollState>>,
+    OverlayHost<'delVar' | 'removeScan' | 'remove' | 'startOver', Partial<RollState> & { screen?: 'library' }> {
   /** The roll on show. */
   roll(): RollEntry | undefined;
   openVariant(roll: RollId, ref: VariantRef): Promise<void>;

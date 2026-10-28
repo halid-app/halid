@@ -15,14 +15,12 @@ import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
 import type {
   Action,
-  Request,
   PasteGroup,
   Control,
   FrameState,
   LabControl,
   Op,
   Pick as VariantRef,
-  Reply,
   RollEntry,
   RollId,
 } from '../backend/contract.gen';
@@ -31,23 +29,22 @@ import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
 import type { DetailTab, ReviewMode, Screen, Surround } from '../domain/types';
-import type { Zoom } from '../domain/zoom';
 import { selfTest } from '../gpu/selftest';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { keyLabel } from '../keys/describe';
 import { useData } from './data';
-import { errorText, OFFLINE, type Messages } from './messages';
+import { errorText, OFFLINE } from './messages';
 import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { exportActions, initialExport, stopExportToast, type ExportActions, type ExportState } from './export';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
 import { importActions, initialImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libList, libraryActions, type LibraryActions, type LibraryState } from './library';
-import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
+import { initialMode, MODE_TAB, modeActions, type ModeActions, type ModeState } from './mode';
 import { initialPalette, paletteActions, type PaletteActions, type PaletteState } from './palette';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
 import { initialPickers, pickerActions, type PickerActions, type PickerState } from './pickers';
-import { relinkActions, type RelinkActions, type RelinkState } from './relink';
+import { initialRelink, relinkActions, type RelinkActions, type RelinkState } from './relink';
 import { initialRemap, remapActions, watchRemap, type RemapActions, type RemapState } from './remap';
 import { initialNamed, namedActions, type NamedActions, type NamedState } from './named';
 import {
@@ -63,7 +60,8 @@ import {
 import { presetActions, type PresetActions } from './presets';
 import { recipeActions, type RecipeActions } from './recipes';
 import { initialRoll, isSingleDay, rollActions, type RollActions, type RollState } from './roll';
-import { setupActions, type SetupActions, type SetupState } from './setups';
+import { initialSetups, setupActions, type SetupActions, type SetupState } from './setups';
+import type { Send } from './slice';
 import {
   initialSelection,
   selectedFrames,
@@ -75,11 +73,13 @@ import {
 import { initialSheet, sheetActions, type SheetActions, type SheetState } from './sheet';
 import { initialSuggest, suggestActions, type SuggestActions, type SuggestState } from './suggest';
 import { initialUpdates, updatesActions, type UpdatesActions, type UpdatesState } from './updates';
-import { zoomActions, type ZoomActions } from './zoom';
+import { initialZoom, zoomActions, type ZoomActions, type ZoomState } from './zoom';
 
 export interface AppState
   extends
     OverlayState,
+    ModeState,
+    ZoomState,
     SetupState,
     NamedState,
     RelinkState,
@@ -119,11 +119,6 @@ export interface AppState
   clipping: boolean;
   /** The Levels tab's fine-tune shown before any point has moved. */
   fineTune: boolean;
-  /** A mode open in Edit: a sampler, crop mode or the frame's corners. */
-  mode: EditMode | null;
-  /** Edit's zoom (FR-VIEW-03): fit or a scale, and the view's centre on the frame. */
-  zoom: Zoom;
-  centre: [number, number];
 
   /** The import wizard (store/import.ts). */
   imp: ImportState;
@@ -295,14 +290,12 @@ const initialState = (): AppState => ({
   sidebar: loadSidebar(),
   clipping: false,
   fineTune: false,
-  mode: null,
-  zoom: 'fit',
-  centre: [0.5, 0.5],
-  setupLib: null,
+  ...initialMode(),
+  ...initialZoom(),
+  ...initialSetups(),
   ...initialNamed(),
-  relink: null,
+  ...initialRelink(),
   pasteChoice: null,
-  pendingSetup: null,
   ...initialRoll(),
   ...initialPickers(),
   imp: initialImport(),
@@ -327,7 +320,7 @@ export const useApp = create<Store>()((set, get) => {
    * Send a command. Resolves with its reply once the data has caught up, or
    * with null after telling the user why the backend refused it.
    */
-  const send = async (command: Request, messages?: Messages): Promise<Reply | null> => {
+  const send: Send = async (command, messages) => {
     // Anything but a Lab step ends a run of them.
     if (command.type !== 'applyAction' || command.action.type !== 'step') lastStep = null;
     try {
@@ -345,6 +338,9 @@ export const useApp = create<Store>()((set, get) => {
     open: (o, p, at) => set({ ...opened(get(), o, at), ...p }),
     close: (p) => set({ ...allClosed(get()), ...p }),
   };
+
+  /** What every slice gets (store/slice.ts): the state, the backend, the toast and the overlays. */
+  const host = { state: get, set, send, toast: (msg: string) => get().toast(msg), ...overlays };
 
   /** A Lab-mode action on the active frame. */
   const act = (action: Action) => {
@@ -670,16 +666,12 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- Edit's zoom ------------------------------------------------------------
 
-    ...zoomActions({ state: () => get(), set: (p) => set(p) }),
+    ...zoomActions(host),
 
     // ---- the scan-setup library -----------------------------------------------
 
     ...setupActions({
-      state: () => get(),
-      set: (p) => set(p),
-      ...overlays,
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       impSet: (p) => get().impSet(p),
       scan(scan) {
         const roll = Object.values(data().rolls).find((r) => r.scans.some((e) => e.id === scan));
@@ -695,11 +687,9 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- the named libraries: recipes and export presets -----------------------
 
-    ...namedActions({ state: () => get(), set: (p) => set(p), ...overlays, send, toast: (msg) => get().toast(msg) }),
+    ...namedActions(host),
     ...recipeActions({
-      state: () => get(),
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       openNamed: (kind, select) => get().openNamed(kind, select),
       frame: () => {
         const id = activeFrame(get());
@@ -707,16 +697,13 @@ export const useApp = create<Store>()((set, get) => {
       },
     }),
     ...presetActions({
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       openNamed: (kind, select) => get().openNamed(kind, select),
       chosen: () => data().preferences?.exportPreset ?? null,
     }),
 
     ...relinkActions({
-      state: () => get(),
-      ...overlays,
-      toast: (msg) => get().toast(msg),
+      ...host,
       importInto(roll, path) {
         get().goImport('existing', roll);
         void get().readFolder(path);
@@ -725,40 +712,20 @@ export const useApp = create<Store>()((set, get) => {
 
     // ---- Edit's modes ----------------------------------------------------------
 
-    ...modeActions({
-      mode: () => get().mode,
-      // A mode opens on the whole frame: the view fits.
-      setMode: (mode, also) =>
-        set({
-          mode,
-          ...(mode && !get().mode ? { zoom: 'fit' as const, centre: [0.5, 0.5] as [number, number] } : {}),
-          ...also,
-        }),
-      frame: () => activeFrame(get()),
-      send,
-      act,
-      toast: (msg) => get().toast(msg),
-    }),
+    ...modeActions({ ...host, frame: () => activeFrame(get()), act }),
 
     // ---- the library, the roll page and the pickers --------------------------
 
-    ...libraryActions({ state: () => get(), set: (p) => set(p), send, toast: (msg) => get().toast(msg) }),
+    ...libraryActions(host),
 
     ...rollActions({
-      state: () => get(),
-      set: (p) => set(p),
-      ...overlays,
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       roll: () => curRoll(get()),
       openVariant: (roll, ref) => get().openVariant(roll, ref),
     }),
 
     ...pickerActions({
-      state: () => get(),
-      set: (p) => set(p),
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       roll: () => curRoll(get()),
       singleDay: (r) => isSingleDay(get(), r),
       setRoll: (id, patch) => get().setRoll(id, patch),
@@ -768,10 +735,7 @@ export const useApp = create<Store>()((set, get) => {
     // ---- import ----------------------------------------------------------------
 
     ...importActions({
-      state: () => get(),
-      set: (p) => set(p),
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       goImport: () => get().goImport(),
       openVariant: (roll, ref, frame) => get().openVariant(roll, ref, frame),
       openRoll(roll, row) {
@@ -783,11 +747,7 @@ export const useApp = create<Store>()((set, get) => {
     // ---- export ----------------------------------------------------------------
 
     ...exportActions({
-      state: () => get(),
-      set: (p) => set(p),
-      ...overlays,
-      send,
-      toast: (msg) => get().toast(msg),
+      ...host,
       subject() {
         const s = get();
         if (s.screen === 'library') {
@@ -803,36 +763,29 @@ export const useApp = create<Store>()((set, get) => {
       selected: () => selectedFrames(get()),
     }),
 
-    ...paletteActions({ state: () => get(), set: (p) => set(p), ...overlays }),
-    ...sheetActions({ state: () => get(), set: (p) => set(p), ...overlays }),
-    ...remapActions({ state: () => get(), set: (p) => set(p), ...overlays, send, toast: (msg) => get().toast(msg) }),
+    ...paletteActions(host),
+    ...sheetActions(host),
+    ...remapActions(host),
     ...helpActions({
-      state: () => get(),
-      set: (p) => set(p),
-      ...overlays,
-      send: (c) => send(c),
+      ...host,
       data: () => ({ rolls: Object.keys(data().rolls).length, preferences: data().preferences }),
     }),
 
-    ...suggestActions({ state: () => get(), set: (p) => set(p) }),
+    ...suggestActions(host),
     ...updatesActions({
-      ...overlays,
-      toast: (msg) => get().toast(msg),
+      ...host,
       wanted: () => !!data().preferences?.checkUpdates,
       exporting: () => data().exports.some(isActive),
     }),
     ...selectionActions({
-      state: () => get(),
-      set: (p) => set(p),
+      ...host,
       cursor: (i) => {
         set({ active: i });
         reportCursor();
       },
-      send: (c) => send(c),
-      toast: (msg) => get().toast(msg),
     }),
 
-    ...failureActions({ set: (p) => set(p), toast: (msg) => get().toast(msg) }),
+    ...failureActions(host),
 
     // ---- the variant on show, and the preferences ----------------------------
 

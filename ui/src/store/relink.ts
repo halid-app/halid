@@ -7,6 +7,7 @@ import { backOnlineText, stateWrittenText } from '../domain/relink';
 import { useData } from './data';
 import { errorText } from './messages';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface Relink {
   roll: RollId;
@@ -23,6 +24,8 @@ export interface RelinkState {
   relink: Relink | null;
 }
 
+export const initialRelink = (): RelinkState => ({ relink: null });
+
 export interface RelinkActions {
   /** Locate…: the roll's offline scan, in a folder picked for it. */
   locate(roll: RollId): Promise<void>;
@@ -32,9 +35,8 @@ export interface RelinkActions {
   importInstead(): void;
 }
 
-export interface RelinkHost extends OverlayHost<'relinkNotice' | 'relinkError', Partial<RelinkState>> {
-  state(): RelinkState;
-  toast(msg: string): void;
+export interface RelinkHost
+  extends SliceHost<RelinkState>, OverlayHost<'relinkNotice' | 'relinkError', Partial<RelinkState>> {
   /** Import `path` as a new scan of `roll`. */
   importInto(roll: RollId, path: string): void;
 }

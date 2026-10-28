@@ -4,11 +4,12 @@
 // update; and Report a problem. Help's
 // entries are commands (domain/help.ts), which `help.run` runs.
 import { backend } from '../backend';
-import type { Preferences, Reply, Request } from '../backend/contract.gen';
+import type { Preferences } from '../backend/contract.gen';
 import { compareVersions } from '../domain/changelog';
 import { HELP_ENTRIES, reportUrl } from '../domain/help';
 import { gatherDiagnostics } from './failure';
 import type { Overlay, OverlayHost, Page } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface HelpState {
   /** The Help list's chosen entry. */
@@ -54,10 +55,10 @@ export interface HelpActions {
 }
 
 /** What Help needs from the app store it lives in. */
-export interface HelpHost extends OverlayHost<'help' | Page, Partial<HelpState>> {
-  state(): HelpState & { overlay: Overlay };
-  set(p: Partial<HelpState>): void;
-  send(command: Request): Promise<Reply | null>;
+export interface HelpHost
+  extends
+    SliceHost<HelpState & { overlay: Overlay }, Partial<HelpState>>,
+    OverlayHost<'help' | Page, Partial<HelpState>> {
   /** The library's rolls and the preferences, as the backend sent them. */
   data(): { rolls: number; preferences: Preferences | null };
 }

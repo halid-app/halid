@@ -2,6 +2,7 @@
 // not, the query typed and the command chosen. What it lists is
 // commands/palette.ts's.
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface PaletteState {
   palette: { open: boolean; q: string; hi: number };
@@ -17,10 +18,8 @@ export interface PaletteActions {
 }
 
 /** What the palette needs from the app store it lives in. */
-export interface PaletteHost extends Pick<OverlayHost<never, Partial<PaletteState>>, 'close'> {
-  state(): PaletteState;
-  set(p: Partial<PaletteState>): void;
-}
+export interface PaletteHost
+  extends SliceHost<PaletteState>, Pick<OverlayHost<never, Partial<PaletteState>>, 'close'> {}
 
 export function paletteActions(host: PaletteHost): PaletteActions {
   const palette = () => host.state().palette;

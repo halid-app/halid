@@ -4,7 +4,7 @@
 // (store/overlays.ts). The rules are keys/remap.ts's; the overrides are the
 // core's to keep (keymap.json), sent whole on every change.
 import { backend } from '../backend';
-import type { KeyOverride, Reply, Request } from '../backend/contract.gen';
+import type { KeyOverride } from '../backend/contract.gen';
 import { baseName } from '../lib/paths';
 import { parseKeys } from '../keys/chord';
 import { captureNextKey } from '../keys/capture';
@@ -21,8 +21,8 @@ import {
   type KeyRow,
 } from '../keys/remap';
 import { preferences, useData } from './data';
-import type { Messages } from './messages';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface RemapState {
   /** While the Keys dialog is open. */
@@ -57,12 +57,7 @@ export interface RemapActions {
 }
 
 /** What the Keys dialog needs from the app store it lives in. */
-export interface RemapHost extends OverlayHost<'keymap', Partial<RemapState>> {
-  state(): RemapState;
-  set(p: Partial<RemapState>): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
-}
+export interface RemapHost extends SliceHost<RemapState>, OverlayHost<'keymap', Partial<RemapState>> {}
 
 const overrides = () => useData.getState().keymap;
 

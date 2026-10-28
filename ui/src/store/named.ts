@@ -2,11 +2,11 @@
 // export presets, FR-EXP-08), a slice of the app store: which one is open,
 // its selected item, and a delete waiting for its confirmation. Each kind
 // says how its items are renamed and deleted; the rules are the backend's.
-import type { Reply, Request } from '../backend/contract.gen';
+import type { Request } from '../backend/contract.gen';
 import { IDS, resetField, selectField } from './dom';
 import { useData } from './data';
-import type { Messages } from './messages';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export type NamedKind = 'recipes' | 'presets';
 
@@ -64,12 +64,7 @@ export interface NamedActions {
   deleteNamed(): Promise<void>;
 }
 
-export interface NamedHost extends OverlayHost<NamedKind, Partial<NamedState>> {
-  state(): NamedState;
-  set(p: Partial<NamedState>): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
-}
+export interface NamedHost extends SliceHost<NamedState>, OverlayHost<NamedKind, Partial<NamedState>> {}
 
 /** The selected item's name field, ready to be typed over. */
 export const editName = () => selectField(IDS.namedName);

@@ -3,12 +3,13 @@
 // "Change setup…"), a new flat-field checked before it's used, and a delete
 // waiting for its confirmation. The rules are the backend's.
 import { backend } from '../backend';
-import type { FlatWarning, Reply, Request, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import type { FlatWarning, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
 import { fileName, flatWarningText } from '../domain/setups';
 import { focusById, IDS } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 /** What the library was opened to pick a setup for. */
 export type SetupPick = 'import' | { scan: ScanId; name: string } | null;
@@ -38,6 +39,8 @@ export interface SetupState {
   pendingSetup: PendingSetup | null;
 }
 
+export const initialSetups = (): SetupState => ({ setupLib: null, pendingSetup: null });
+
 export interface SetupActions {
   /** Open the library: to look, or to pick a setup for an import or a scan. */
   openSetups(pickFor?: SetupPick): void;
@@ -60,11 +63,10 @@ export interface SetupActions {
   locateFlat(scan: ScanId, name: string): Promise<void>;
 }
 
-export interface SetupHost extends OverlayHost<'setups' | 'confirmSetup', Partial<SetupState>> {
-  state(): SetupState & { imp: { setup: string } };
-  set(p: Partial<SetupState>): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface SetupHost
+  extends
+    SliceHost<SetupState & { imp: { setup: string } }, Partial<SetupState>>,
+    OverlayHost<'setups' | 'confirmSetup', Partial<SetupState>> {
   impSet(p: { setup: string }): void;
   /** The folder of a scan, and what it holds: frames and variants. */
   scan(scan: ScanId): { folder: string; frames: number; variants: number } | null;

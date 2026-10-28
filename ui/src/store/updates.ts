@@ -5,6 +5,7 @@
 import { backend } from '../backend';
 import type { UpdateCheck } from '../backend/client';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 /** A newer release, as the dialog offers it. */
 export interface UpdateOffer {
@@ -27,8 +28,8 @@ export interface UpdatesActions {
   installUpdate(): Promise<void>;
 }
 
-export interface UpdatesHost extends OverlayHost<'update', Partial<UpdatesState>> {
-  toast(msg: string): void;
+export interface UpdatesHost
+  extends Pick<SliceHost<UpdatesState>, 'toast'>, OverlayHost<'update', Partial<UpdatesState>> {
   /** Whether Preferences' Check for updates is on. */
   wanted(): boolean;
   /** Whether an export is being written. */

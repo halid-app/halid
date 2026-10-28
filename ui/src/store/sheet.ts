@@ -4,6 +4,7 @@
 // is keys/sheet.ts's.
 import type { Scope } from '../keys/scopes';
 import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface SheetState {
   /** While the sheet is open: the scopes in play where `?` was pressed, and the search. */
@@ -19,10 +20,7 @@ export interface SheetActions {
 }
 
 /** What the sheet needs from the app store it lives in. */
-export interface SheetHost extends OverlayHost<'keys', Partial<SheetState>> {
-  state(): SheetState;
-  set(p: Partial<SheetState>): void;
-}
+export interface SheetHost extends SliceHost<SheetState>, OverlayHost<'keys', Partial<SheetState>> {}
 
 export function sheetActions(host: SheetHost): SheetActions {
   return {

@@ -10,15 +10,14 @@ import type {
   NamePreview,
   Op,
   Pick as VariantRef,
-  Reply,
-  Request,
 } from '../backend/contract.gen';
 import { canReveal, isActive, startedToast } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
 import { useData } from './data';
-import { OFFLINE, type Messages } from './messages';
+import { OFFLINE } from './messages';
 import type { Overlay, OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface ExportState {
   /** What the export dialog shows: the core's plan (FR-LAB-12). */
@@ -92,11 +91,10 @@ export interface ExportActions {
 }
 
 /** What export needs from the app store it lives in. */
-export interface ExportHost extends OverlayHost<'export' | 'queue' | 'quit', Partial<ExportState>> {
-  state(): ExportState & { overlay: Overlay };
-  set(p: Partial<ExportState>): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface ExportHost
+  extends
+    SliceHost<ExportState & { overlay: Overlay }, Partial<ExportState>>,
+    OverlayHost<'export' | 'queue' | 'quit', Partial<ExportState>> {
   /**
    * What the dialog exports: the open variant in Review and Edit, else the
    * roll on show's pick. On the library, its selected roll is on show then.

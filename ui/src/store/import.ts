@@ -7,8 +7,6 @@ import type {
   FolderListing,
   ImportTarget,
   Pick as VariantRef,
-  Reply,
-  Request,
   RollId,
   RollMeta,
   ScanBrief,
@@ -24,7 +22,7 @@ import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
 import { fileIn } from '../lib/paths';
 import { useData, type DataState } from './data';
-import type { Messages } from './messages';
+import type { SliceHost } from './slice';
 
 /** The import's choices, each a radio group of a step, in the page's order: what j/k move through. */
 export const IMPORT_CHOICES = {
@@ -270,11 +268,7 @@ export interface ImportActions {
 }
 
 /** What the import needs from the app store it lives in. */
-export interface ImportHost {
-  state(): { imp: ImportState; screen: Screen };
-  set(p: { imp: ImportState }): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface ImportHost extends SliceHost<{ imp: ImportState; screen: Screen }, { imp: ImportState }> {
   /** Import, from the start. */
   goImport(): void;
   openVariant(roll: RollId, ref: VariantRef, frame?: number): Promise<void>;
