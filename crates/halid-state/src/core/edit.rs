@@ -353,13 +353,14 @@ impl Core {
             Record::From((from, edit)) => session.history.record(Some((from, edit)), &recorded),
             Record::Drag((from, edit)) => session.history.amend(Some((from, edit)), &recorded),
         }
-        let mut views = Vec::new();
-        for (id, _, _) in &recorded {
+        let ids: Vec<FrameId> = recorded.iter().map(|(id, _, _)| id.clone()).collect();
+        for id in &ids {
             self.new_rev(scan, variant, id);
-            views.push(self.frame_view(scan, variant, id).expect("exists"));
         }
-        tx.events.push(Event::FramesChanged { frames: views });
-        tx.render(scan, variant, recorded.iter().map(|(id, _, _)| id.clone()));
+        // The UI shows the open variant's frames only: a pick neutral on
+        // another one changes it without a word to the view.
+        self.show_frames(scan, variant, &ids, tx);
+        tx.render(scan, variant, ids);
         if reanalyse {
             tx.analyse(scan, variant);
         }

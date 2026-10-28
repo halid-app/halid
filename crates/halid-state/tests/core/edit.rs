@@ -417,6 +417,18 @@ fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
 }
 
 #[test]
+fn a_neutral_picked_on_another_variant_changes_it_without_a_word_to_the_view() {
+    let mut core = opened(1);
+    let other = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: other }));
+    let out = ok(core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], apply: true })));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }));
+    assert!(changed_frames(&out).is_empty(), "the view shows the open variant's frames");
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    assert_eq!(frames(&mut core)[0].lab.c, 10, "the variant it was picked on changed");
+}
+
+#[test]
 fn the_base_eyedropper_takes_the_rebate_only() {
     let mut core = opened(3);
     let sampled = |core: &mut Core, on| {
