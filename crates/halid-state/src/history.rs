@@ -45,6 +45,32 @@ impl<T> Stacks<T> {
     fn top(&self, undo: bool) -> Option<u64> {
         if undo { self.undo.last() } else { self.redo.last() }.map(|e| e.batch)
     }
+
+    /// The top entry undone (`undo`) or redone: moved to the other stack.
+    fn shift(&mut self, undo: bool) -> &Entry<T> {
+        let (from, to) = if undo { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+        to.push(from.pop().expect("the top entry exists"));
+        to.last().expect("just moved")
+    }
+}
+
+impl<T: PartialEq> Stacks<T> {
+    /// A drag's later step: the latest change ends at `after` now, and is
+    /// gone if that's where it started.
+    fn amend_top(&mut self, after: T) {
+        let entry = self.undo.last_mut().expect("a change to amend");
+        entry.after = after;
+        if entry.before == entry.after {
+            self.undo.pop();
+        }
+    }
+}
+
+impl<T> Entry<T> {
+    /// The settings an undo restores, or a redo.
+    fn restores(&self, undo: bool) -> &T {
+        if undo { &self.before } else { &self.after }
+    }
 }
 
 /// Most entries kept per frame, and for the variant; the oldest go first.
@@ -95,13 +121,7 @@ impl History {
             return self.record(from, changes);
         }
         for (id, _, after) in changes {
-            let stacks = self.frames.get_mut(id).expect("checked above");
-            let entry = stacks.undo.last_mut().expect("checked above");
-            entry.after = after.clone();
-            // Dragged back to where it started: nothing to undo.
-            if entry.before == entry.after {
-                stacks.undo.pop();
-            }
+            self.frames.get_mut(id).expect("checked above").amend_top(after.clone());
         }
     }
 
@@ -113,14 +133,10 @@ impl History {
 
     /// A drag's later step on the variant's settings, as [`Self::amend`].
     pub fn amend_variant(&mut self, before: VariantLook, after: VariantLook) {
-        match self.variant.undo.last_mut() {
-            Some(entry) if entry.batch == self.next_batch => {
-                entry.after = after;
-                if entry.before == entry.after {
-                    self.variant.undo.pop();
-                }
-            }
-            _ => self.record_variant(before, after),
+        if self.variant.top(true) == Some(self.next_batch) {
+            self.variant.amend_top(after);
+        } else {
+            self.record_variant(before, after);
         }
     }
 
@@ -160,25 +176,18 @@ impl History {
     fn step(&mut self, frame: &FrameId, undo: bool) -> Option<Step> {
         let (batch, variant) = self.next(frame, undo)?;
         if variant {
-            let s = &mut self.variant;
-            let (from, to) = if undo { (&mut s.undo, &mut s.redo) } else { (&mut s.redo, &mut s.undo) };
-            let entry = from.pop().expect("the top entry exists");
-            let look = if undo { entry.before.clone() } else { entry.after.clone() };
-            to.push(entry);
-            return Some(Step::Variant(look));
+            return Some(Step::Variant(self.variant.shift(undo).restores(undo).clone()));
         }
         let mut out = Vec::new();
         for (id, stacks) in &mut self.frames {
             if stacks.top(undo) != Some(batch) {
                 continue;
             }
-            let (from, to) = if undo { (&mut stacks.undo, &mut stacks.redo) } else { (&mut stacks.redo, &mut stacks.undo) };
-            let entry = from.pop().expect("the top entry exists");
+            let entry = stacks.shift(undo);
             // The entry on the frame a change was made from may change nothing.
             if entry.before != entry.after {
-                out.push((id.clone(), if undo { entry.before.clone() } else { entry.after.clone() }));
+                out.push((id.clone(), entry.restores(undo).clone()));
             }
-            to.push(entry);
         }
         out.sort_by(|a, b| a.0.cmp(&b.0));
         Some(Step::Frames(out))

@@ -299,8 +299,8 @@ impl Core {
             self.offline.remove(scan);
             self.readable(scan, tx);
             self.importing.remove(scan);
-            self.deleted.0.retain(|d| &d.scan != scan);
-            self.deleted.1.retain(|d| &d.scan != scan);
+            self.deleted.undo.retain(|d| &d.scan != scan);
+            self.deleted.redo.retain(|d| &d.scan != scan);
             if self.open.as_ref().is_some_and(|(s, _)| s == scan) {
                 self.open = None;
                 tx.events.push(Event::ScanClosed);

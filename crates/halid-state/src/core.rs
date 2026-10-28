@@ -159,6 +159,13 @@ struct Deleted {
     pick: Option<Pick>,
 }
 
+/// The deletes the roll page can undo, and those it can redo.
+#[derive(Clone, Debug, Default)]
+struct Deletions {
+    undo: Vec<Deleted>,
+    redo: Vec<Deleted>,
+}
+
 /// An import whose frames are still being read (FR-IMP-04).
 #[derive(Clone, Debug, Default)]
 struct Importing {
@@ -238,7 +245,7 @@ pub struct Core {
     query: LibraryQuery,
     last_view: Option<LibraryView>,
     open: Option<(ScanId, VariantId)>,
-    deleted: (Vec<Deleted>, Vec<Deleted>),
+    deleted: Deletions,
     /// The settings copied to paste (FR-ROLL-01), and the groups the last
     /// paste chose.
     /// The frame "Copy" kept, its number, and its settings then, with how
@@ -297,7 +304,7 @@ impl Core {
             query: LibraryQuery::default(),
             last_view: None,
             open: None,
-            deleted: (Vec::new(), Vec::new()),
+            deleted: Deletions::default(),
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),

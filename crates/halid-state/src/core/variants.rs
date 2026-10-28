@@ -90,8 +90,8 @@ impl Core {
         }
         let roll = self.roll_of(scan)?;
         let deleted = self.remove_variant(&roll, scan, position, tx);
-        self.deleted.0.push(deleted);
-        self.deleted.1.clear();
+        self.deleted.undo.push(deleted);
+        self.deleted.redo.clear();
         Ok(Reply::Done)
     }
 
@@ -121,7 +121,7 @@ impl Core {
     }
 
     pub(super) fn library_undo(&mut self, tx: &mut Tx) -> Result<Reply> {
-        let Some(mut d) = self.deleted.0.pop() else { return Ok(Reply::Nothing) };
+        let Some(mut d) = self.deleted.undo.pop() else { return Ok(Reply::Nothing) };
         let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
             // The scan has left the library or isn't loaded: nothing to restore into.
             return Ok(Reply::Nothing);
@@ -136,19 +136,19 @@ impl Core {
         tx.roll(&roll);
         self.refresh_summary(&d.scan, tx);
         let reply = Reply::VariantRestored { scan: d.scan.clone(), variant: id };
-        self.deleted.1.push(d);
+        self.deleted.redo.push(d);
         Ok(reply)
     }
 
     pub(super) fn library_redo(&mut self, tx: &mut Tx) -> Result<Reply> {
-        let Some(d) = self.deleted.1.pop() else { return Ok(Reply::Nothing) };
+        let Some(d) = self.deleted.redo.pop() else { return Ok(Reply::Nothing) };
         let Ok(roll) = self.roll_of(&d.scan) else { return Ok(Reply::Nothing) };
         let Some(position) = self.docs.get(&d.scan).and_then(|docs| docs.variants.iter().position(|v| v.meta.id == d.variant.meta.id)) else {
             return Ok(Reply::Nothing);
         };
         let deleted = self.remove_variant(&roll, &d.scan, position, tx);
         let reply = Reply::VariantDeleted { scan: deleted.scan.clone(), variant: deleted.variant.meta.id.clone() };
-        self.deleted.0.push(deleted);
+        self.deleted.undo.push(deleted);
         Ok(reply)
     }
 
