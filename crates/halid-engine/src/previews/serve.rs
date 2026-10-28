@@ -11,7 +11,7 @@ use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
 use crate::analysis;
 use crate::frames::{flat, prepare_params, resolve, Job, RenderError, Resolved};
-use super::{Busy, Computing, FrameKey, Previews, Shared, Size, View, JPEG_QUALITY};
+use super::{Busy, Computing, FrameKey, Previews, Shared, Size, View};
 use super::queue::store;
 use super::render::{density, render, render_frame};
 
@@ -160,7 +160,7 @@ pub(super) fn region(s: &Shared, job: &Job, rect: Crop, scale: f32, before: Opti
     // decoded frame just above it.
     let prepared = level.prepare_at(&prepare_params(stage3, &settings, &meta), scale.clamp(0.01, level.scale));
     let r = render_frame(&prepared, &meta, &settings, job.frame.index);
-    Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE)?)
+    Ok(r.rgb.jpeg()?)
 }
 
 /// The whole of a frame's final view at `scale`, stage 5, in the GPU's

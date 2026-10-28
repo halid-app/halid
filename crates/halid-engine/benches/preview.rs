@@ -31,7 +31,7 @@ use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, Variant
 use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
 use halid_engine::analysis::FrameMeta;
-use halid_engine::previews::{render_frame, Previews, Size, View, JPEG_QUALITY};
+use halid_engine::previews::{render_frame, Previews, Size, View};
 use halid_state::{AnalyseFrame, Fact, Source};
 
 fn look(base: Option<[f32; 3]>) -> VariantLook {
@@ -65,7 +65,7 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
-            halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE).unwrap()
+            r.rgb.jpeg().unwrap()
         })
     });
 }
