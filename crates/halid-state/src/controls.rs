@@ -14,7 +14,7 @@ use halid_core::Levels;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::contract::{CommandError, Direction};
+use crate::contract::{contract_name, CommandError, Direction};
 
 #[cfg(feature = "ts")]
 use ts_rs::TS;
@@ -151,7 +151,7 @@ impl Control {
     pub fn spec(self) -> ControlSpec {
         let d = declaration(self);
         let applies = d.applies.map(|(control, is)| Applies { control, is: is.iter().map(|c| c.to_string()).collect() });
-        ControlSpec { control: self, scope: d.access.scope(), group: d.group, kind: d.kind.spec(), applies }
+        ControlSpec { control: self, scope: d.access.scope(), group: d.access.group(), kind: d.kind.spec(), applies }
     }
 }
 
@@ -195,6 +195,13 @@ pub enum ControlValue {
     Toggle(bool),
     Number(f32),
     Text(String),
+}
+
+impl ControlValue {
+    /// A contract enum's value as a choice: its name in the contract.
+    pub fn named(value: impl Serialize) -> ControlValue {
+        ControlValue::Text(contract_name(value))
+    }
 }
 
 /// How a range's numbers read.
@@ -304,11 +311,12 @@ impl Refused {
     }
 }
 
-/// How a control reads and writes its setting.
+/// How a control reads and writes its setting; a frame's is pasted with
+/// its group, if it has one.
 #[derive(Clone, Copy)]
 pub(crate) enum Access {
     Variant(Get<VariantLook>, Put<VariantLook>),
-    Frame(Get<FrameEdit>, Put<FrameEdit>),
+    Frame(Get<FrameEdit>, Put<FrameEdit>, Option<PasteGroup>),
     Preferences(Get<Preferences>, Put<Preferences>),
 }
 
@@ -318,6 +326,13 @@ impl Access {
             Access::Variant(..) => Scope::Variant,
             Access::Frame(..) => Scope::Frame,
             Access::Preferences(..) => Scope::Preferences,
+        }
+    }
+
+    fn group(self) -> Option<PasteGroup> {
+        match self {
+            Access::Frame(_, _, group) => group,
+            _ => None,
         }
     }
 }
@@ -350,11 +365,46 @@ impl Kind {
 }
 
 struct Declaration {
-    group: Option<PasteGroup>,
     kind: Kind,
     access: Access,
     /// When it applies: while this control has one of these values.
     applies: Option<(Control, &'static [&'static str])>,
+}
+
+impl Declaration {
+    /// It applies only while `control` has one of these values.
+    fn when(self, control: Control, is: &'static [&'static str]) -> Self {
+        Declaration { applies: Some((control, is)), ..self }
+    }
+}
+
+/// A frame's setting, pasted with its group (FR-ROLL-02), if it has one.
+fn frame(group: Option<PasteGroup>, kind: Kind, (get, put): (Get<FrameEdit>, Put<FrameEdit>)) -> Declaration {
+    Declaration { kind, access: Access::Frame(get, put, group), applies: None }
+}
+
+/// A variant's setting.
+fn variant(kind: Kind, (get, put): (Get<VariantLook>, Put<VariantLook>)) -> Declaration {
+    Declaration { kind, access: Access::Variant(get, put), applies: None }
+}
+
+/// A preference.
+fn pref(kind: Kind, (get, put): (Get<Preferences>, Put<Preferences>)) -> Declaration {
+    Declaration { kind, access: Access::Preferences(get, put), applies: None }
+}
+
+/// How a setting that is one field, kept as it is, reads and writes: a
+/// contract enum (by its name), a toggle or a number.
+macro_rules! field {
+    (named $($f:ident).+) => {
+        (|s, _| ControlValue::named(s.$($f).+), |s, v, _| assign(&mut s.$($f).+, v))
+    };
+    (toggle $($f:ident).+) => {
+        (|s, _| ControlValue::Toggle(s.$($f).+), |s, v, _| store(&mut s.$($f).+, toggle(v)?))
+    };
+    (number $($f:ident).+) => {
+        (|s, _| ControlValue::Number(s.$($f).+), |s, v, _| store(&mut s.$($f).+, number(v)?))
+    };
 }
 
 const fn range(min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit) -> Kind {
@@ -374,32 +424,23 @@ const LONG_EDGE: Kind = range(500.0, 20000.0, 100.0, 1000.0, 3000.0, Unit::Pixel
 /// Every control, declared.
 fn declaration(control: Control) -> Declaration {
     use Control as C;
-    let applies = match control {
-        C::BwSource => Some((C::Process, &["bw"][..])),
-        C::ExportCompression => Some((C::ExportFormat, &["tiff16"][..])),
-        C::ExportQuality => Some((C::ExportFormat, &["jpeg"][..])),
-        C::ExportLongEdge => Some((C::ExportSize, &["longEdge"][..])),
-        C::ExportFolder => Some((C::ExportDestination, &["folder"][..])),
-        _ => None,
-    };
-    let (group, kind, access) = match control {
-        C::Process => (None, Kind::Choice { choices: &["c41", "bw"], default: "c41" }, Access::Variant(|l, _| named(l.film_type), |l, v, _| assign(&mut l.film_type, v))),
-        C::BwSource => (
-            None,
+    match control {
+        C::Process => variant(Kind::Choice { choices: &["c41", "bw"], default: "c41" }, field!(named film_type)),
+        C::BwSource => variant(
             Kind::Choice { choices: &["luminance", "r", "g", "b"], default: "luminance" },
-            Access::Variant(
-                |l, _| named(l.bw_source),
+            (
+                |l, _| ControlValue::named(l.bw_source),
                 |l, v, _| match l.film_type {
                     FilmType::Bw => assign(&mut l.bw_source, v),
                     FilmType::C41 => Err(CommandError::InactiveControl { control: C::BwSource }.into()),
                 },
             ),
-        ),
-        C::BaseMode => (
-            None,
+        )
+        .when(C::Process, &["bw"]),
+        C::BaseMode => variant(
             Kind::Choice { choices: &["auto", "manual"], default: "auto" },
-            Access::Variant(
-                |l, _| named(l.base.mode),
+            (
+                |l, _| ControlValue::named(l.base.mode),
                 |l, v, _| {
                     assign(&mut l.base.mode, v)?;
                     // Auto is sampled from every frame again.
@@ -410,21 +451,13 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::LevelsFrom => (None, Kind::Choice { choices: &["roll", "frame"], default: "roll" }, Access::Variant(|l, _| named(l.levels.mode), |l, v, _| assign(&mut l.levels.mode, v))),
-        C::ClipLow => (
-            None,
-            CLIP,
-            Access::Variant(|l, _| ControlValue::Number(l.levels.clip_low * 100.0), |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0)),
-        ),
-        C::ClipHigh => (
-            None,
-            CLIP,
-            Access::Variant(|l, _| ControlValue::Number(l.levels.clip_high * 100.0), |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0)),
-        ),
-        C::Levels => (
+        C::LevelsFrom => variant(Kind::Choice { choices: &["roll", "frame"], default: "roll" }, field!(named levels.mode)),
+        C::ClipLow => variant(CLIP, (|l, _| ControlValue::Number(l.levels.clip_low * 100.0), |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0))),
+        C::ClipHigh => variant(CLIP, (|l, _| ControlValue::Number(l.levels.clip_high * 100.0), |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0))),
+        C::Levels => frame(
             Some(PasteGroup::Levels),
             Kind::Choice { choices: &["auto", "locked"], default: "auto" },
-            Access::Frame(
+            (
                 |e, _| ControlValue::Text(if e.levels.is_some() { "locked" } else { "auto" }.into()),
                 |e, v, ctx| {
                     e.levels = match choice(v)? {
@@ -435,16 +468,16 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::BlackR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.black[0]), |e, v, ctx| set_point(e, false, 0, v, ctx))),
-        C::BlackG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.black[1]), |e, v, ctx| set_point(e, false, 1, v, ctx))),
-        C::BlackB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.black[2]), |e, v, ctx| set_point(e, false, 2, v, ctx))),
-        C::WhiteR => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.white[0]), |e, v, ctx| set_point(e, true, 0, v, ctx))),
-        C::WhiteG => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.white[1]), |e, v, ctx| set_point(e, true, 1, v, ctx))),
-        C::WhiteB => (Some(PasteGroup::Levels), POINT, Access::Frame(|e, _| ControlValue::Number(e.fine_tune.white[2]), |e, v, ctx| set_point(e, true, 2, v, ctx))),
-        C::FineTuneLinked => (
+        C::BlackR => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.black[0]), |e, v, ctx| set_point(e, false, 0, v, ctx))),
+        C::BlackG => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.black[1]), |e, v, ctx| set_point(e, false, 1, v, ctx))),
+        C::BlackB => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.black[2]), |e, v, ctx| set_point(e, false, 2, v, ctx))),
+        C::WhiteR => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.white[0]), |e, v, ctx| set_point(e, true, 0, v, ctx))),
+        C::WhiteG => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.white[1]), |e, v, ctx| set_point(e, true, 1, v, ctx))),
+        C::WhiteB => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.white[2]), |e, v, ctx| set_point(e, true, 2, v, ctx))),
+        C::FineTuneLinked => frame(
             Some(PasteGroup::Levels),
             Kind::Toggle { default: true },
-            Access::Frame(
+            (
                 |e, _| ControlValue::Toggle(e.fine_tune.linked),
                 |e, v, _| {
                     let linked = toggle(v)?;
@@ -459,11 +492,11 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::Perspective => (None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, Access::Frame(|e, _| named(e.geometry.perspective), |e, v, _| assign(&mut e.geometry.perspective, v))),
-        C::Straighten => (
+        C::Perspective => frame(None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, field!(named geometry.perspective)),
+        C::Straighten => frame(
             Some(PasteGroup::Geometry),
             range(-10.0, 10.0, 0.1, 1.0, 0.0, Unit::Degrees),
-            Access::Frame(
+            (
                 |e, ctx| ControlValue::Number(e.geometry.shown_straighten(ctx.mirrored)),
                 |e, v, ctx| {
                     e.geometry.set_shown_straighten(number(v)?, ctx.mirrored);
@@ -471,10 +504,10 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::Rotate => (
+        C::Rotate => frame(
             Some(PasteGroup::Geometry),
             Kind::Choice { choices: &["0", "90", "180", "270"], default: "0" },
-            Access::Frame(
+            (
                 |e, ctx| ControlValue::Text((e.geometry.shown_turns(ctx.mirrored) * 90).to_string()),
                 |e, v, ctx| {
                     let degrees: i32 = choice(v)?.parse().map_err(|_| Refused::Value)?;
@@ -483,139 +516,46 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::Flip => (Some(PasteGroup::Geometry), Kind::Toggle { default: false }, Access::Frame(|e, _| ControlValue::Toggle(e.geometry.flip), |e, v, _| store(&mut e.geometry.flip, toggle(v)?))),
-        C::StepDensity => (
-            None,
-            range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density),
-            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_density), |p, v, _| store(&mut p.lab.step_density, number(v)?)),
-        ),
-        C::StepColor => (
-            None,
-            range(0.005, 0.1, 0.005, 0.025, 0.02, Unit::Density),
-            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_color), |p, v, _| store(&mut p.lab.step_color, number(v)?)),
-        ),
-        C::StepContrast => (
-            None,
-            range(1.01, 1.2, 0.01, 0.05, 1.05, Unit::Times),
-            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_contrast), |p, v, _| store(&mut p.lab.step_contrast, number(v)?)),
-        ),
-        C::StepSaturation => (
-            None,
+        C::Flip => frame(Some(PasteGroup::Geometry), Kind::Toggle { default: false }, field!(toggle geometry.flip)),
+        C::StepDensity => pref(range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density), field!(number lab.step_density)),
+        C::StepColor => pref(range(0.005, 0.1, 0.005, 0.025, 0.02, Unit::Density), field!(number lab.step_color)),
+        C::StepContrast => pref(range(1.01, 1.2, 0.01, 0.05, 1.05, Unit::Times), field!(number lab.step_contrast)),
+        C::StepSaturation => pref(
             range(0.5, 10.0, 0.5, 2.5, 2.5, Unit::Percent),
-            Access::Preferences(|p, _| ControlValue::Number(p.lab.step_saturation * 100.0), |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0)),
+            (|p, _| ControlValue::Number(p.lab.step_saturation * 100.0), |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0)),
         ),
-        C::CoarseMultiplier => (
-            None,
+        C::CoarseMultiplier => pref(
             Kind::Choice { choices: &["2", "4", "8", "10"], default: "4" },
-            Access::Preferences(
-                |p, _| ControlValue::Text(p.steps.coarse_multiplier.to_string()),
-                |p, v, _| store(&mut p.steps.coarse_multiplier, choice(v)?.parse().map_err(|_| Refused::Value)?),
-            ),
+            (|p, _| ControlValue::Text(p.steps.coarse_multiplier.to_string()), |p, v, _| store(&mut p.steps.coarse_multiplier, choice(v)?.parse().map_err(|_| Refused::Value)?)),
         ),
-        C::InvertDensity => (
-            None,
-            Kind::Toggle { default: false },
-            Access::Preferences(|p, _| ControlValue::Toggle(p.steps.invert_density), |p, v, _| store(&mut p.steps.invert_density, toggle(v)?)),
-        ),
-        C::InvertColor => (
-            None,
-            Kind::Toggle { default: false },
-            Access::Preferences(|p, _| ControlValue::Toggle(p.steps.invert_color), |p, v, _| store(&mut p.steps.invert_color, toggle(v)?)),
-        ),
-        C::KeyPreset => (None, Kind::Choice { choices: &["letters", "numpad"], default: "letters" }, Access::Preferences(|p, _| named(p.keys), |p, v, _| assign(&mut p.keys, v))),
-        C::PreviewRendering => (
-            None,
-            Kind::Choice { choices: &["auto", "gpu", "cpu"], default: "auto" },
-            Access::Preferences(|p, _| named(p.preview), |p, v, _| assign(&mut p.preview, v)),
-        ),
-        C::BeforeShows => (
-            None,
-            Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" },
-            Access::Preferences(|p, _| named(p.before), |p, v, _| assign(&mut p.before, v)),
-        ),
-        C::Theme => (
-            None,
-            Kind::Choice { choices: &["auto", "standard", "highContrast"], default: "auto" },
-            Access::Preferences(|p, _| named(p.theme), |p, v, _| assign(&mut p.theme, v)),
-        ),
-        C::UiScale => (
-            None,
+        C::InvertDensity => pref(Kind::Toggle { default: false }, field!(toggle steps.invert_density)),
+        C::InvertColor => pref(Kind::Toggle { default: false }, field!(toggle steps.invert_color)),
+        C::KeyPreset => pref(Kind::Choice { choices: &["letters", "numpad"], default: "letters" }, field!(named keys)),
+        C::PreviewRendering => pref(Kind::Choice { choices: &["auto", "gpu", "cpu"], default: "auto" }, field!(named preview)),
+        C::BeforeShows => pref(Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" }, field!(named before)),
+        C::Theme => pref(Kind::Choice { choices: &["auto", "standard", "highContrast"], default: "auto" }, field!(named theme)),
+        C::UiScale => pref(
             Kind::Choice { choices: &["100", "125", "150", "175", "200"], default: "100" },
-            Access::Preferences(
-                |p, _| ControlValue::Text(p.ui_scale.0.to_string()),
-                |p, v, _| store(&mut p.ui_scale.0, choice(v)?.parse().map_err(|_| Refused::Value)?),
-            ),
+            (|p, _| ControlValue::Text(p.ui_scale.0.to_string()), |p, v, _| store(&mut p.ui_scale.0, choice(v)?.parse().map_err(|_| Refused::Value)?)),
         ),
-        C::SkipBlanks => (
-            None,
-            Kind::Toggle { default: true },
-            Access::Preferences(|p, _| ControlValue::Toggle(p.skip_blanks), |p, v, _| store(&mut p.skip_blanks, toggle(v)?)),
-        ),
-        C::CheckUpdates => (
-            None,
-            Kind::Toggle { default: false },
-            Access::Preferences(|p, _| ControlValue::Toggle(p.check_updates), |p, v, _| store(&mut p.check_updates, toggle(v)?)),
-        ),
-        C::ExportFormat => (
-            None,
-            Kind::Choice { choices: &["tiff16", "jpeg"], default: "tiff16" },
-            Access::Preferences(|p, _| named(p.export.format), |p, v, _| assign(&mut p.export.format, v)),
-        ),
-        C::ExportCompression => (
-            None,
-            Kind::Choice { choices: &["deflate", "none"], default: "deflate" },
-            Access::Preferences(|p, _| named(p.export.compression), |p, v, _| assign(&mut p.export.compression, v)),
-        ),
-        C::ExportQuality => (
-            None,
-            QUALITY,
-            Access::Preferences(|p, _| ControlValue::Number(p.export.quality as f32), |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8)),
-        ),
-        C::ExportSpace => (
-            None,
-            Kind::Choice { choices: &["srgb", "adobergb", "prophoto"], default: "adobergb" },
-            Access::Preferences(|p, _| named(p.export.space), |p, v, _| assign(&mut p.export.space, v)),
-        ),
-        C::ExportSize => (
-            None,
-            Kind::Choice { choices: &["full", "longEdge"], default: "full" },
-            Access::Preferences(|p, _| named(p.export.size), |p, v, _| assign(&mut p.export.size, v)),
-        ),
-        C::ExportLongEdge => (
-            None,
-            LONG_EDGE,
-            Access::Preferences(|p, _| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32)),
-        ),
-        C::ExportMetadata => (
-            None,
-            Kind::Toggle { default: true },
-            Access::Preferences(|p, _| ControlValue::Toggle(p.export.metadata), |p, v, _| store(&mut p.export.metadata, toggle(v)?)),
-        ),
-        C::ExportDestination => (
-            None,
-            Kind::Choice { choices: &["beside", "folder"], default: "beside" },
-            Access::Preferences(|p, _| named(p.export.destination), |p, v, _| assign(&mut p.export.destination, v)),
-        ),
-        C::ExportFolder => (
-            None,
+        C::SkipBlanks => pref(Kind::Toggle { default: true }, field!(toggle skip_blanks)),
+        C::CheckUpdates => pref(Kind::Toggle { default: false }, field!(toggle check_updates)),
+        C::ExportFormat => pref(Kind::Choice { choices: &["tiff16", "jpeg"], default: "tiff16" }, field!(named export.format)),
+        C::ExportCompression => pref(Kind::Choice { choices: &["deflate", "none"], default: "deflate" }, field!(named export.compression)).when(C::ExportFormat, &["tiff16"]),
+        C::ExportQuality => pref(QUALITY, (|p, _| ControlValue::Number(p.export.quality as f32), |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8))).when(C::ExportFormat, &["jpeg"]),
+        C::ExportSpace => pref(Kind::Choice { choices: &["srgb", "adobergb", "prophoto"], default: "adobergb" }, field!(named export.space)),
+        C::ExportSize => pref(Kind::Choice { choices: &["full", "longEdge"], default: "full" }, field!(named export.size)),
+        C::ExportLongEdge => pref(LONG_EDGE, (|p, _| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32))).when(C::ExportSize, &["longEdge"]),
+        C::ExportMetadata => pref(Kind::Toggle { default: true }, field!(toggle export.metadata)),
+        C::ExportDestination => pref(Kind::Choice { choices: &["beside", "folder"], default: "beside" }, field!(named export.destination)),
+        C::ExportFolder => pref(
             Kind::Text { default: "", max_length: 4096 },
-            Access::Preferences(
-                |p, _| ControlValue::Text(p.export.folder.clone().unwrap_or_default()),
-                |p, v, _| store(&mut p.export.folder, Some(text(v)?.to_owned()).filter(|f| !f.is_empty())),
-            ),
-        ),
-        C::ExportTemplate => (
-            None,
-            Kind::Text { default: DEFAULT_TEMPLATE, max_length: 200 },
-            Access::Preferences(|p, _| ControlValue::Text(p.export.template.clone()), |p, v, _| store(&mut p.export.template, text(v)?.to_owned())),
-        ),
-        C::ExportIfExists => (
-            None,
-            Kind::Choice { choices: &["keepBoth", "skip", "replace"], default: "keepBoth" },
-            Access::Preferences(|p, _| named(p.export.if_exists), |p, v, _| assign(&mut p.export.if_exists, v)),
-        ),
-    };
-    Declaration { group, kind, access, applies }
+            (|p, _| ControlValue::Text(p.export.folder.clone().unwrap_or_default()), |p, v, _| store(&mut p.export.folder, Some(text(v)?.to_owned()).filter(|f| !f.is_empty()))),
+        )
+        .when(C::ExportDestination, &["folder"]),
+        C::ExportTemplate => pref(Kind::Text { default: DEFAULT_TEMPLATE, max_length: 200 }, (|p, _| ControlValue::Text(p.export.template.clone()), |p, v, _| store(&mut p.export.template, text(v)?.to_owned()))),
+        C::ExportIfExists => pref(Kind::Choice { choices: &["keepBoth", "skip", "replace"], default: "keepBoth" }, field!(named export.if_exists)),
+    }
 }
 
 /// A fine-tune point set: with the channels linked (always on B&W), the
@@ -634,11 +574,6 @@ fn set_point(e: &mut FrameEdit, white: bool, channel: usize, v: &ControlValue, c
 }
 
 // ---- values -----------------------------------------------------------------
-
-/// A contract enum's value as its choice: its name in the contract.
-fn named<T: Serialize>(value: T) -> ControlValue {
-    ControlValue::Text(serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default())
-}
 
 /// A choice as the contract enum it names.
 fn parse<T: DeserializeOwned>(v: &ControlValue) -> Result<T, Refused> {
@@ -737,7 +672,7 @@ impl Scoped for FrameEdit {
 
     fn access(access: Access) -> Option<(Get<Self>, Put<Self>)> {
         match access {
-            Access::Frame(get, put) => Some((get, put)),
+            Access::Frame(get, put, _) => Some((get, put)),
             _ => None,
         }
     }

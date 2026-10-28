@@ -1526,6 +1526,12 @@ pub struct Output {
     pub effects: Vec<Effect>,
 }
 
+/// A contract enum's value by its name in the contract: what a choice or
+/// a template's token is called.
+pub(crate) fn contract_name(value: impl Serialize) -> String {
+    serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

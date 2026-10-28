@@ -95,7 +95,7 @@ impl Token {
 
     /// Its name in a template: its name in the contract.
     pub fn name(self) -> String {
-        serde_json::to_value(self).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+        crate::contract::contract_name(self)
     }
 
     pub fn kind(self) -> TokenKind {
