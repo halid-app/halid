@@ -185,50 +185,44 @@ fn gaussian_blur_grid(grid: &[[f32; 3]], w: usize, h: usize, sigma: f32) -> Vec<
     let ksum: f32 = kernel.iter().sum();
     let kernel: Vec<f32> = kernel.iter().map(|k| k / ksum).collect();
 
-    let sample = |line: &dyn Fn(usize) -> [f32; 3], n: usize, i: isize| -> [f32; 3] {
-        let last = n as isize - 1;
-        if i < 0 {
-            let edge = line(0);
-            let inner = line((-i).min(last) as usize);
-            [2.0 * edge[0] - inner[0], 2.0 * edge[1] - inner[1], 2.0 * edge[2] - inner[2]]
-        } else if i > last {
-            let edge = line(last as usize);
-            let inner = line((2 * last - i).max(0) as usize);
-            [2.0 * edge[0] - inner[0], 2.0 * edge[1] - inner[1], 2.0 * edge[2] - inner[2]]
-        } else {
-            line(i as usize)
-        }
-    };
+    // Along the rows, then down the columns.
+    let rows = blur_pass(grid, &kernel, h, w, |y, x| y * w + x);
+    blur_pass(&rows, &kernel, w, h, |x, y| y * w + x)
+}
 
-    let mut tmp = vec![[0f32; 3]; w * h];
-    for y in 0..h {
-        let line = |x: usize| grid[y * w + x];
-        for x in 0..w {
+/// One pass of the blur over `lines` lines of `n` values, value `i` of line
+/// `l` at `at(l, i)`.
+fn blur_pass(src: &[[f32; 3]], kernel: &[f32], lines: usize, n: usize, at: impl Fn(usize, usize) -> usize) -> Vec<[f32; 3]> {
+    let radius = (kernel.len() / 2) as isize;
+    let mut out = vec![[0f32; 3]; src.len()];
+    for l in 0..lines {
+        let line = |i: usize| src[at(l, i)];
+        for i in 0..n {
             let mut acc = [0f32; 3];
             for (k, &kv) in kernel.iter().enumerate() {
-                let s = sample(&line, w, x as isize + k as isize - radius);
+                let s = reflected(line, n, i as isize + k as isize - radius);
                 for c in 0..3 {
                     acc[c] += kv * s[c];
                 }
             }
-            tmp[y * w + x] = acc;
-        }
-    }
-    let mut out = vec![[0f32; 3]; w * h];
-    for x in 0..w {
-        let line = |y: usize| tmp[y * w + x];
-        for y in 0..h {
-            let mut acc = [0f32; 3];
-            for (k, &kv) in kernel.iter().enumerate() {
-                let s = sample(&line, h, y as isize + k as isize - radius);
-                for c in 0..3 {
-                    acc[c] += kv * s[c];
-                }
-            }
-            out[y * w + x] = acc;
+            out[at(l, i)] = acc;
         }
     }
     out
+}
+
+/// Value `i` of a line of `n`, reflected oddly about its ends past them.
+fn reflected(line: impl Fn(usize) -> [f32; 3], n: usize, i: isize) -> [f32; 3] {
+    let last = n as isize - 1;
+    let (edge, inner) = if i < 0 {
+        (0, (-i).min(last))
+    } else if i > last {
+        (last, (2 * last - i).max(0))
+    } else {
+        return line(i as usize);
+    };
+    let (edge, inner) = (line(edge as usize), line(inner as usize));
+    [2.0 * edge[0] - inner[0], 2.0 * edge[1] - inner[1], 2.0 * edge[2] - inner[2]]
 }
 
 /// Camera and size of an image, for matching a flat against a roll.
