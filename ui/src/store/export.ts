@@ -11,9 +11,10 @@ import type {
   Op,
   Pick as VariantRef,
 } from '../backend/contract.gen';
-import { canReveal, isActive, startedToast } from '../domain/exportJobs';
+import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
+import type { useApp } from './app';
 import { useData } from './data';
 import { OFFLINE } from './messages';
 import type { Overlay, OverlayHost } from './overlays';
@@ -119,6 +120,27 @@ export const stopExportToast = () => clearTimeout(toastTimer);
 const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
 const data = () => useData.getState();
+
+/** Export's reactions to the stores. */
+export function watchExport(app: typeof useApp) {
+  // A job that has just finished says so (v7's ExportToast); a cancelled one,
+  // in a plain toast.
+  useData.subscribe((d, prev) => {
+    if (d.exports === prev.exports) return;
+    const before = new Map(prev.exports.map((j) => [j.job, j.state.type]));
+    for (const job of d.exports) {
+      const was = before.get(job.job);
+      if (was !== 'running' && was !== 'waiting') continue;
+      if (job.state.type === 'done') app.getState().showExportToast(job);
+      else if (job.state.type === 'cancelled') app.getState().toast(cancelledToast(job));
+    }
+  });
+  // The export dialog follows the settings: changed in it, or anywhere else.
+  useData.subscribe((d, prev) => {
+    if (d.preferenceValues !== prev.preferenceValues && app.getState().overlay === 'export')
+      void app.getState().replanExport();
+  });
+}
 
 export function exportActions(host: ExportHost): ExportActions {
   const setPreference = (control: Control, op: Op) => host.send({ type: 'setPreference', control, op });

@@ -19,7 +19,8 @@ import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, typ
 import { edgeHold, MOVED, pushEdge, REFITTED } from '../domain/crop';
 import { colourText } from '../domain/steps';
 import type { DetailTab } from '../domain/types';
-import { useData } from './data';
+import type { useApp } from './app';
+import { frameAt, useData } from './data';
 import { blurActive } from './dom';
 import type { Messages } from './messages';
 import type { SliceHost } from './slice';
@@ -84,7 +85,7 @@ export interface ModeState {
 export const initialMode = (): ModeState => ({ mode: null });
 
 /** The tab each mode belongs to: another tab closes it. */
-export const MODE_TAB = {
+const MODE_TAB = {
   base: 'Base',
   neutral: 'Lab',
   crop: 'Frame',
@@ -133,6 +134,25 @@ export interface ModeHost extends SliceHost<
 }
 
 const view = (id: string | undefined): FrameView | undefined => (id ? useData.getState().frames[id] : undefined);
+
+/** A mode's reactions to the stores. */
+export function watchMode(app: typeof useApp) {
+  // The crop box sits on its frame's geometry: when that changes under it,
+  // whatever changed it (a straighten, a turn, new corners, an undo), the box
+  // is fitted to the picture again.
+  useData.subscribe((d, prev) => {
+    const id = frameAt(d, app.getState().active);
+    const [before, after] = id ? [prev.frames[id]?.edit.geometry, d.frames[id]?.edit.geometry] : [];
+    if (before && after && before !== after) app.getState().geometryChanged(before, after);
+  });
+  // A mode belongs to its frame and its tab: moving to another frame, tab or
+  // page closes it, as Esc does.
+  app.subscribe((s, prev) => {
+    if (!s.mode) return;
+    if (s.screen !== 'detail' || s.active !== prev.active || s.detailTab !== MODE_TAB[s.mode.kind])
+      app.setState({ mode: null });
+  });
+}
 
 /** A dry run that can't answer yet (the frame hasn't rendered) says nothing. */
 const QUIET: Messages = { noCapture: null, notRendered: null, inactive: null };

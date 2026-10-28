@@ -1,0 +1,195 @@
+// Navigation, a slice of the app store: the page on show, the roll and the
+// variant it shows, and the way back. Esc goes back to the page you came
+// from (§7.4), so every page change is recorded here; `Ctrl [` steps up a
+// level (Edit → Review → roll page → library).
+import type { Pick as VariantRef, RollId } from '../backend/contract.gen';
+import { sameVariant, scansOf, variantOf } from '../domain/rolls';
+import type { Screen } from '../domain/types';
+import type { useApp } from './app';
+import { libraryRolls, useData } from './data';
+import { initialImport, type ImportState } from './import';
+import type { LibraryState } from './library';
+import { OFFLINE } from './messages';
+import type { OverlayHost } from './overlays';
+import type { RollState } from './roll';
+import type { SelectionState } from './selection';
+import type { SliceHost } from './slice';
+
+export interface NavState {
+  screen: Screen;
+  /** Where Import was opened from, for its back button. */
+  from: Screen;
+  /** The roll on the roll page, or open in Review and Edit. */
+  rollId: RollId | null;
+  /** The variant Review and Edit show. */
+  view: VariantRef | null;
+}
+
+export const initialNav = (): NavState => ({ screen: 'library', from: 'library', rollId: null, view: null });
+
+export interface NavActions {
+  openScan(id: RollId, frame?: number): Promise<void>;
+  openVariant(id: RollId, ref: VariantRef, frame?: number): Promise<void>;
+  openRoll(id: RollId): void;
+  /** `Ctrl [`: up a level. */
+  back(): void;
+  /** Esc: back to the page you came from. False when there's none to go back to. */
+  goPrev(): boolean;
+  goLibrary(): void;
+  goImport(mode?: ImportState['mode'], target?: RollId): void;
+  setScreen(screen: 'scan' | 'detail'): void;
+  toggleEdit(): void;
+}
+
+/** What a page change sets beside the page: the cursor, and what the pages had open. */
+type Opened = Partial<
+  NavState &
+    SelectionState &
+    Pick<LibraryState, 'sleeveOpen'> &
+    Pick<RollState, 'rowSel' | 'shotMode'> & { active: number; before: boolean; imp: ImportState }
+>;
+
+/** What navigation needs from the app store it lives in. */
+export interface NavHost
+  extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
+  /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */
+  reportCursor(): void;
+}
+
+/** Pages visited, for Esc ("back to the page you came from"). */
+const history: Pick<NavState, 'screen' | 'rollId' | 'view'>[] = [];
+/** Going back: the page change it makes isn't recorded. */
+let popping = false;
+
+/** Forget the pages visited: a new session's. */
+export function resetNav() {
+  history.length = 0;
+  popping = false;
+}
+
+/** Record every page change, so Esc can return to the page the user came from. */
+export function watchNav(app: typeof useApp) {
+  app.subscribe((s, prev) => {
+    if (s.screen === prev.screen && s.rollId === prev.rollId) return;
+    if (!popping) {
+      history.push({ screen: prev.screen, rollId: prev.rollId, view: prev.view });
+      if (history.length > 50) history.shift();
+    }
+    popping = false;
+  });
+}
+
+const data = () => useData.getState();
+
+/** The variant open in the backend. */
+const openRef = (): VariantRef | null => {
+  const o = data().open;
+  return o && { scan: o.scan.id, variant: o.variant.meta.id };
+};
+
+const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
+
+export function navActions(host: NavHost): NavActions {
+  const openRoll = (id: RollId) => {
+    const r = data().rolls[id];
+    if (!r) return;
+    const scans = scansOf(r, data().setups, data().flats);
+    const { scan, variant } = variantOf(scans, r.pick);
+    host.close({
+      screen: 'roll',
+      rollId: id,
+      rowSel: scan && variant ? { scan: scan.id, variant: variant.id } : null,
+      shotMode: null,
+      sleeveOpen: null,
+    });
+  };
+
+  const openVariant = async (id: RollId, ref: VariantRef, frame?: number) => {
+    // Frames are matched across a roll's scans and variants by number
+    // (FR-VER-04): switching from the roll's open one to another keeps the
+    // frame, even by way of the roll page.
+    const was = openRef();
+    const switching = !!was && !sameVariant(was, ref) && !!data().rolls[id]?.scans.some((e) => e.id === was.scan);
+    frame ??= switching ? host.state().active : undefined;
+    const reply = await host.send(
+      { type: 'openScan', scan: ref.scan, variant: ref.variant },
+      { offline: OFFLINE.review, notLoaded: OFFLINE.review },
+    );
+    // A scan whose settings are damaged shows its roll page instead,
+    // where it can start over (#224).
+    if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') openRoll(id);
+    const open = data().open;
+    if (!reply || !open) return;
+    const n = open.frameIds.length;
+    host.close({
+      screen: 'scan',
+      rollId: id,
+      view: { scan: ref.scan, variant: ref.variant },
+      active: clamp(frame ?? open.variant.strip.activeFrame - 1, n),
+      selection: null,
+      sleeveOpen: null,
+      before: false,
+    });
+    if (frame !== undefined) host.reportCursor();
+  };
+
+  const back = () => {
+    const s = host.state();
+    if (s.screen === 'detail') host.set({ screen: 'scan' });
+    else if (s.screen === 'scan') {
+      if (s.rollId) openRoll(s.rollId);
+    } else if (s.screen === 'import') {
+      host.set({ screen: s.from === 'roll' ? 'roll' : 'library' });
+    } else host.close({ screen: 'library' });
+  };
+
+  return {
+    async openScan(id, frame) {
+      const r = data().rolls[id];
+      if (!r) return;
+      const { scan, variant } = variantOf(scansOf(r, data().setups, data().flats), r.pick);
+      if (scan && variant) await openVariant(id, { scan: scan.id, variant: variant.id }, frame);
+    },
+    openVariant,
+    openRoll,
+    back,
+    goPrev() {
+      const prev = history.pop();
+      if (!prev) {
+        if (host.state().screen !== 'library') {
+          back();
+          return true;
+        }
+        return false;
+      }
+      const scanPage = prev.screen === 'scan' || prev.screen === 'detail';
+      if (scanPage && prev.view && prev.rollId && !sameVariant(prev.view, openRef())) {
+        // Back to a variant that's no longer open: open it again.
+        void openVariant(prev.rollId, prev.view).then(() => host.set({ screen: prev.screen }));
+        return true;
+      }
+      popping = true;
+      host.close({ screen: prev.screen, rollId: prev.rollId, view: prev.view, sleeveOpen: null });
+      return true;
+    },
+    goLibrary() {
+      host.close({ screen: 'library', sleeveOpen: null });
+    },
+    goImport(mode, target) {
+      const s = host.state();
+      const sel = libraryRolls()[s.libSel]?.id;
+      host.close({
+        screen: 'import',
+        from: s.screen,
+        sleeveOpen: null,
+        imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
+      });
+    },
+    setScreen(screen) {
+      host.set({ screen });
+    },
+    toggleEdit() {
+      host.set({ screen: host.state().screen === 'detail' ? 'scan' : 'detail' });
+    },
+  };
+}

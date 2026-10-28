@@ -20,6 +20,7 @@ import {
   withPresetKeys,
   type KeyRow,
 } from '../keys/remap';
+import type { useApp } from './app';
 import { preferences, useData } from './data';
 import type { OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
@@ -72,7 +73,7 @@ const stopWaiting = () => {
 };
 
 /** The key waited for goes with the dialog, however it closes. */
-export function watchRemap(app: { subscribe(listener: (s: RemapState) => void): unknown }) {
+export function watchRemap(app: typeof useApp) {
   app.subscribe((s) => {
     if (!s.remap) stopWaiting();
   });

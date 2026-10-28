@@ -5,40 +5,41 @@
 // The behaviour follows the Claude Design prototype (v3, and v6 for Edit).
 //
 // One store, in slices: this file assembles them and keeps what they share
-// (the screen and navigation, the cursor and the frame actions, Review and
-// Edit's view and Edit's sidebar). The slices are the overlays, export,
-// import, the pickers, the library, the roll page and the palette, beside
-// Edit's modes, zoom, the setups, the named libraries (recipes, export
-// presets) and relink.
+// (the cursor and the frame actions, Review and Edit's view and Edit's
+// sidebar). The slices are navigation, the overlays, copy and paste,
+// export, import, the pickers, the library, the roll page and the palette,
+// beside Edit's modes, zoom, the setups, the named libraries (recipes,
+// export presets) and relink. Each slice's reactions to the stores are its
+// own (`watchX`), started here.
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
-import type { Action, PasteGroup, Control, LabControl, Op, Pick as VariantRef, RollId } from '../backend/contract.gen';
-import { cancelledToast, isActive } from '../domain/exportJobs';
-import { findScan, sameVariant, scansOf, variantOf } from '../domain/rolls';
+import type { Action, Control, LabControl, Op, Pick as VariantRef } from '../backend/contract.gen';
+import { isActive } from '../domain/exportJobs';
+import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
 import { nextOpen } from '../domain/states';
-import {
-  REVIEW_MODE_KEYS,
-  SURROUND_KEYS,
-  type DetailTab,
-  type ReviewMode,
-  type Screen,
-  type Surround,
-} from '../domain/types';
+import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
 import { cycle } from '../lib/lists';
-import { clipboardLabel } from '../keys/clipboardKeys';
 import { keyLabel } from '../keys/describe';
 import { frameAt, libraryRolls, openStates, rollOnShow, useData } from './data';
-import { errorText, OFFLINE } from './messages';
-import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
-import { exportActions, initialExport, stopExportToast, type ExportActions, type ExportState } from './export';
+import { errorText } from './messages';
+import {
+  exportActions,
+  initialExport,
+  stopExportToast,
+  watchExport,
+  type ExportActions,
+  type ExportState,
+} from './export';
+import { clipboardActions, initialClipboard, type ClipboardActions, type ClipboardState } from './clipboard';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
 import { importActions, initialImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libraryActions, type LibraryActions, type LibraryState } from './library';
-import { initialMode, MODE_TAB, modeActions, type ModeActions, type ModeState } from './mode';
+import { initialMode, modeActions, watchMode, type ModeActions, type ModeState } from './mode';
+import { initialNav, navActions, resetNav, watchNav, type NavActions, type NavState } from './nav';
 import { initialPalette, paletteActions, type PaletteActions, type PaletteState } from './palette';
 import { clampWidth, loadSidebar, saveSidebar, type SidebarLayout } from './persist';
 import { initialPickers, pickerActions, type PickerActions, type PickerState } from './pickers';
@@ -63,7 +64,6 @@ import type { Send } from './slice';
 import {
   initialSelection,
   selectedFrames,
-  selectedRange,
   selectionActions,
   type SelectionActions,
   type SelectionState,
@@ -75,6 +75,7 @@ import { initialZoom, zoomActions, type ZoomActions, type ZoomState } from './zo
 
 export interface AppState
   extends
+    NavState,
     OverlayState,
     ModeState,
     ZoomState,
@@ -92,19 +93,10 @@ export interface AppState
     SuggestState,
     SelectionState,
     UpdatesState,
-    FailureState {
-  screen: Screen;
-  /** Where Import was opened from, for its back button. */
-  from: Screen;
-  /** The roll on the roll page, or open in Review and Edit. */
-  rollId: RollId | null;
-  /** The variant Review and Edit show. */
-  view: VariantRef | null;
+    FailureState,
+    ClipboardState {
   /** The cursor: the active frame's position in the open scan, from 0. */
   active: number;
-
-  /** The paste dialog's choice of groups (FR-ROLL-02). */
-  pasteChoice: PasteGroup[] | null;
 
   reviewMode: ReviewMode;
   surroundReview: Surround;
@@ -126,6 +118,7 @@ export interface AppState
 
 export interface Actions
   extends
+    NavActions,
     OverlayActions,
     ModeActions,
     ZoomActions,
@@ -146,19 +139,9 @@ export interface Actions
     SuggestActions,
     SelectionActions,
     UpdatesActions,
-    FailureActions {
+    FailureActions,
+    ClipboardActions {
   toast(msg: string): void;
-
-  // navigation
-  openScan(id: RollId, frame?: number): Promise<void>;
-  openVariant(id: RollId, ref: VariantRef, frame?: number): Promise<void>;
-  openRoll(id: RollId): void;
-  back(): void;
-  goPrev(): boolean;
-  goLibrary(): void;
-  goImport(mode?: ImportState['mode'], target?: RollId): void;
-  setScreen(screen: 'scan' | 'detail'): void;
-  toggleEdit(): void;
 
   // frames (Review and Edit)
   /** A Lab step on the active frame; `held`: its key is held down. */
@@ -168,13 +151,6 @@ export interface Actions
   acceptStrip(): Promise<void>;
   applyRemaining(): Promise<void>;
   copyPrev(): void;
-  /** Copy: the active frame's settings, kept to paste (FR-ROLL-01). */
-  copySettings(): Promise<void>;
-  /** Paste onto the active frame: these groups, or the last ones (FR-ROLL-02). */
-  pasteSettings(groups?: PasteGroup[]): Promise<void>;
-  /** Paste, choosing what: the dialog, on the last choice. */
-  openPaste(): void;
-  togglePasteGroup(group: PasteGroup): void;
   /** Every correction off but the geometry: the steps, the levels back to auto, the fine-tune gone. */
   resetCorrections(): void;
   skip(): void;
@@ -237,12 +213,6 @@ export const reviewCount = (s: Pick<AppState, 'reviewMode'>) => {
 
 export const surroundOf = (s: AppState) => (s.screen === 'detail' ? s.surroundEdit : s.surroundReview);
 
-/** The variant open in the backend. */
-const openRef = (): VariantRef | null => {
-  const o = data().open;
-  return o && { scan: o.scan.id, variant: o.variant.meta.id };
-};
-
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
 /** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
@@ -256,17 +226,10 @@ function exportSubject(s: AppState): VariantRef | null {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** Pages visited, for Esc ("back to the page you came from"). */
-const navHistory: { screen: Screen; rollId: RollId | null; view: VariantRef | null }[] = [];
-let popping = false;
-
 const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
 
 const initialState = (): AppState => ({
-  screen: 'library',
-  from: 'library',
-  rollId: null,
-  view: null,
+  ...initialNav(),
   active: 0,
   ...initialLibrary(),
   reviewMode: 'grid',
@@ -282,7 +245,7 @@ const initialState = (): AppState => ({
   ...initialSetups(),
   ...initialNamed(),
   ...initialRelink(),
-  pasteChoice: null,
+  ...initialClipboard(),
   ...initialRoll(),
   ...initialPickers(),
   imp: initialImport(),
@@ -373,103 +336,7 @@ export const useApp = create<Store>()((set, get) => {
       toastTimer = setTimeout(() => set({ toastMsg: null }), 2400);
     },
 
-    // ---- navigation --------------------------------------------------------
-
-    async openScan(id, frame) {
-      const r = data().rolls[id];
-      if (!r) return;
-      const { scan, variant } = variantOf(scansOf(r, data().setups, data().flats), r.pick);
-      if (scan && variant) await get().openVariant(id, { scan: scan.id, variant: variant.id }, frame);
-    },
-    async openVariant(id, ref, frame) {
-      // Frames are matched across a roll's scans and variants by number
-      // (FR-VER-04): switching from the roll's open one to another keeps the
-      // frame, even by way of the roll page.
-      const was = openRef();
-      const switching = !!was && !sameVariant(was, ref) && !!data().rolls[id]?.scans.some((e) => e.id === was.scan);
-      frame ??= switching ? get().active : undefined;
-      const reply = await send(
-        { type: 'openScan', scan: ref.scan, variant: ref.variant },
-        { offline: OFFLINE.review, notLoaded: OFFLINE.review },
-      );
-      // A scan whose settings are damaged shows its roll page instead,
-      // where it can start over (#224).
-      if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && get().screen !== 'roll') get().openRoll(id);
-      const open = data().open;
-      if (!reply || !open) return;
-      const n = open.frameIds.length;
-      overlays.close({
-        screen: 'scan',
-        rollId: id,
-        view: { scan: ref.scan, variant: ref.variant },
-        active: clamp(frame ?? open.variant.strip.activeFrame - 1, n),
-        selection: null,
-        sleeveOpen: null,
-        before: false,
-      });
-      if (frame !== undefined) reportCursor();
-    },
-    openRoll(id) {
-      const r = data().rolls[id];
-      if (!r) return;
-      const scans = scansOf(r, data().setups, data().flats);
-      const { scan, variant } = variantOf(scans, r.pick);
-      overlays.close({
-        screen: 'roll',
-        rollId: id,
-        rowSel: scan && variant ? { scan: scan.id, variant: variant.id } : null,
-        shotMode: null,
-        sleeveOpen: null,
-      });
-    },
-    back() {
-      const s = get();
-      if (s.screen === 'detail') set({ screen: 'scan' });
-      else if (s.screen === 'scan') {
-        if (s.rollId) s.openRoll(s.rollId);
-      } else if (s.screen === 'import') {
-        set({ screen: s.from === 'roll' ? 'roll' : 'library' });
-      } else overlays.close({ screen: 'library' });
-    },
-    goPrev() {
-      const prev = navHistory.pop();
-      const s = get();
-      if (!prev) {
-        if (s.screen !== 'library') {
-          s.back();
-          return true;
-        }
-        return false;
-      }
-      const scanPage = prev.screen === 'scan' || prev.screen === 'detail';
-      if (scanPage && prev.view && prev.rollId && !sameVariant(prev.view, openRef())) {
-        // Back to a variant that's no longer open: open it again.
-        void s.openVariant(prev.rollId, prev.view).then(() => set({ screen: prev.screen }));
-        return true;
-      }
-      popping = true;
-      overlays.close({ screen: prev.screen, rollId: prev.rollId, view: prev.view, sleeveOpen: null });
-      return true;
-    },
-    goLibrary() {
-      overlays.close({ screen: 'library', sleeveOpen: null });
-    },
-    goImport(mode, target) {
-      const s = get();
-      const sel = libraryRolls()[s.libSel]?.id;
-      overlays.close({
-        screen: 'import',
-        from: s.screen,
-        sleeveOpen: null,
-        imp: initialImport(mode, target ?? (s.screen === 'library' ? sel : (s.rollId ?? undefined))),
-      });
-    },
-    setScreen(screen) {
-      set({ screen });
-    },
-    toggleEdit() {
-      set((s) => ({ screen: s.screen === 'detail' ? 'scan' : 'detail' }));
-    },
+    ...navActions({ ...host, reportCursor }),
 
     // ---- frames --------------------------------------------------------------
 
@@ -514,39 +381,6 @@ export const useApp = create<Store>()((set, get) => {
     },
     copyPrev() {
       void act({ type: 'copyPrevious' });
-    },
-    async copySettings() {
-      const frame = activeFrame(get());
-      if (!frame || !(await send({ type: 'copySettings', frame }))) return;
-      const index = data().clipboard?.index ?? get().active + 1;
-      get().toast(copiedText(index, clipboardLabel('paste'), keyLabel('frame.pasteChoose')));
-    },
-    async pasteSettings(groups) {
-      const frame = activeFrame(get());
-      const copied = data().clipboard;
-      if (!copied) {
-        overlays.close();
-        get().toast(errorText({ type: 'nothingCopied' }) ?? '');
-        return;
-      }
-      const chosen = groups ?? copied.groups;
-      if (!chosen.length) {
-        get().toast('Nothing chosen to paste');
-        return;
-      }
-      // Onto every selected frame (FR-ROLL-03).
-      const frames = selectedFrames(get());
-      if (!frame || !(await send({ type: 'paste', frames, groups: chosen }))) return;
-      overlays.close();
-      const [lo, hi] = selectedRange(get());
-      get().toast(pastedText(lo + 1, chosen, hi + 1));
-    },
-    openPaste() {
-      overlays.open('paste', { pasteChoice: data().clipboard?.groups ?? [...PASTE_ALL] });
-    },
-    togglePasteGroup(group) {
-      const choice = get().pasteChoice ?? [];
-      set({ pasteChoice: choice.includes(group) ? choice.filter((g) => g !== group) : [...choice, group] });
     },
     resetCorrections() {
       void act({ type: 'resetCorrections' });
@@ -771,6 +605,7 @@ export const useApp = create<Store>()((set, get) => {
     }),
 
     ...failureActions(host),
+    ...clipboardActions({ ...host, frame: () => activeFrame(get()) }),
 
     // ---- the variant on show, and the preferences ----------------------------
 
@@ -810,59 +645,16 @@ export const useApp = create<Store>()((set, get) => {
   };
 });
 
+// Each slice's reactions to the stores.
+watchNav(useApp);
 watchRemap(useApp);
-
-// Record every page change so Esc can return to the page the user came from.
-useApp.subscribe((s, prev) => {
-  if (s.screen === prev.screen && s.rollId === prev.rollId) return;
-  if (!popping) {
-    navHistory.push({ screen: prev.screen, rollId: prev.rollId, view: prev.view });
-    if (navHistory.length > 50) navHistory.shift();
-  }
-  popping = false;
-});
-
-// The crop box sits on its frame's geometry: when that changes under it,
-// whatever changed it (a straighten, a turn, new corners, an undo), the box
-// is fitted to the picture again.
-useData.subscribe((d, prev) => {
-  const id = activeFrame(useApp.getState());
-  const [before, after] = id ? [prev.frames[id]?.edit.geometry, d.frames[id]?.edit.geometry] : [];
-  if (before && after && before !== after) useApp.getState().geometryChanged(before, after);
-});
-
-// A mode belongs to its frame and its tab: moving to another frame, tab or
-// page closes it, as Esc does.
-useApp.subscribe((s, prev) => {
-  if (!s.mode) return;
-  if (s.screen !== 'detail' || s.active !== prev.active || s.detailTab !== MODE_TAB[s.mode.kind])
-    useApp.setState({ mode: null });
-});
-
-// A job that has just finished says so (v7's ExportToast); a cancelled one,
-// in a plain toast.
-useData.subscribe((d, prev) => {
-  if (d.exports === prev.exports) return;
-  const before = new Map(prev.exports.map((j) => [j.job, j.state.type]));
-  for (const job of d.exports) {
-    const was = before.get(job.job);
-    if (was !== 'running' && was !== 'waiting') continue;
-    if (job.state.type === 'done') useApp.getState().showExportToast(job);
-    else if (job.state.type === 'cancelled') useApp.getState().toast(cancelledToast(job));
-  }
-});
-
-// The export dialog follows the settings: changed in it, or anywhere else.
-useData.subscribe((d, prev) => {
-  if (d.preferenceValues !== prev.preferenceValues && useApp.getState().overlay === 'export')
-    void useApp.getState().replanExport();
-});
+watchMode(useApp);
+watchExport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
   clearTimeout(toastTimer);
   stopExportToast();
-  navHistory.length = 0;
-  popping = false;
+  resetNav();
   useApp.setState(initialState());
 }
