@@ -997,34 +997,18 @@ pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out
         }
         (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
     } else {
-        let rows: Vec<(Vec<[f32; 3]>, Vec<bool>)> = (0..h)
-            .into_par_iter()
-            .map(|y| {
-                let mut row = Vec::with_capacity(w);
-                let mut mrow = Vec::with_capacity(w);
-                for x in 0..w {
-                    let [sx, sy] = map.source_of(x, y);
-                    let (p, m) = sample_bilinear(img, excluded, sx * to_image, sy * to_image);
-                    row.push(p);
-                    mrow.push(m);
-                }
-                (row, mrow)
-            })
-            .collect();
-        let mut data = Vec::with_capacity(w * h);
-        let mut m = Vec::with_capacity(w * h);
-        for (r, mr) in rows {
-            data.extend(r);
-            m.extend(mr);
-        }
+        let mut data = vec![[0.0; 3]; w * h];
+        let mut m = vec![false; w * h];
+        data.par_chunks_mut(w).zip(m.par_chunks_mut(w)).enumerate().for_each(|(y, (row, mrow))| {
+            for x in 0..w {
+                let [sx, sy] = map.source_of(x, y);
+                (row[x], mrow[x]) = sample_bilinear(img, excluded, sx * to_image, sy * to_image);
+            }
+        });
         (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
     };
-    let turned = (rotate90(&out, resolved.turn.rotate90), rotate90(&mask, resolved.turn.rotate90));
-    if resolved.turn.flip {
-        (flip_h(&turned.0), flip_h(&turned.1))
-    } else {
-        turned
-    }
+    let turn = resolved.view_turn();
+    (oriented(out, turn), oriented(mask, turn))
 }
 
 /// Like [`apply`], but takes ownership, so an identity geometry costs no
@@ -1032,10 +1016,10 @@ pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out
 pub fn apply_owned(stage: &Stage3, img: RgbImage, excluded: Mask, scale: f32) -> (RgbImage, Mask) {
     let capture = [img.width as f64 / scale as f64, img.height as f64 / scale as f64];
     let map = stage.geometry.resolve(capture, stage.optics).inverse_map(scale, stage.extent);
-    let turn = map.resolved.view_turn();
-    let identity = map.exact == Some((0, 0)) && (map.out_w, map.out_h) == (img.width, img.height) && !turn.flip && turn.rotate90.rem_euclid(4) == 0;
-    if identity {
-        (img, excluded)
+    if map.exact == Some((0, 0)) && (map.out_w, map.out_h) == (img.width, img.height) {
+        // The whole image: turned and flipped, or moved as it is.
+        let turn = map.resolved.view_turn();
+        (oriented(img, turn), oriented(excluded, turn))
     } else {
         apply(stage, &img, &excluded, scale)
     }
@@ -1071,41 +1055,44 @@ fn sample_bilinear(img: &RgbImage, excluded: &Mask, sx: f64, sy: f64) -> ([f32; 
     (p, m)
 }
 
-pub fn flip_h<T: Copy>(img: &Image<T>) -> Image<T> {
-    let mut data = Vec::with_capacity(img.data.len());
-    for row in img.rows() {
-        data.extend(row.iter().rev().copied());
-    }
-    Image::from_vec(img.width, img.height, data)
+/// Mirror left to right (exact pixel permutation).
+pub fn flip_h<T: Copy + Send + Sync>(img: &Image<T>) -> Image<T> {
+    permuted(img, ViewTurn { rotate90: 0, flip: true })
 }
 
 /// Rotate by `quarter_turns × 90°` clockwise (exact pixel permutation).
-pub fn rotate90<T: Copy>(img: &Image<T>, quarter_turns: i32) -> Image<T> {
-    let (w, h) = (img.width, img.height);
-    match quarter_turns.rem_euclid(4) {
-        0 => img.clone(),
-        1 => {
-            // Clockwise: out(x, y) = in(y, h − 1 − x); out is h × w.
-            let mut data = Vec::with_capacity(w * h);
-            for y in 0..w {
-                for x in 0..h {
-                    data.push(img.data[(h - 1 - x) * w + y]);
-                }
-            }
-            Image::from_vec(h, w, data)
-        }
-        2 => Image::from_vec(w, h, img.data.iter().rev().copied().collect()),
-        _ => {
-            // Counter-clockwise: out(x, y) = in(w − 1 − y, x).
-            let mut data = Vec::with_capacity(w * h);
-            for y in 0..w {
-                for x in 0..h {
-                    data.push(img.data[x * w + (w - 1 - y)]);
-                }
-            }
-            Image::from_vec(h, w, data)
-        }
+pub fn rotate90<T: Copy + Send + Sync>(img: &Image<T>, quarter_turns: i32) -> Image<T> {
+    permuted(img, ViewTurn { rotate90: quarter_turns, flip: false })
+}
+
+/// An image turned and flipped as the output is (FR-GEO-03); one that
+/// isn't comes back as it is, uncopied.
+fn oriented<T: Copy + Send + Sync>(img: Image<T>, turn: ViewTurn) -> Image<T> {
+    if turn.rotate90.rem_euclid(4) == 0 && !turn.flip {
+        img
+    } else {
+        permuted(&img, turn)
     }
+}
+
+/// A copy of an image turned by quarter turns clockwise, then flipped: one
+/// pass, each output pixel read from where the turns and the flip take it.
+fn permuted<T: Copy + Send + Sync>(img: &Image<T>, turn: ViewTurn) -> Image<T> {
+    let (w, h) = (img.width, img.height);
+    let turns = turn.rotate90.rem_euclid(4);
+    let (ow, oh) = if turns % 2 == 1 { (h, w) } else { (w, h) };
+    let source = |x: usize, y: usize| {
+        let x = if turn.flip { ow - 1 - x } else { x };
+        match turns {
+            0 => y * w + x,
+            // Clockwise: out(x, y) = in(y, h − 1 − x).
+            1 => (h - 1 - x) * w + y,
+            2 => (h - 1 - y) * w + (w - 1 - x),
+            // Counter-clockwise: out(x, y) = in(w − 1 − y, x).
+            _ => x * w + (w - 1 - y),
+        }
+    };
+    Image::from_vec(ow, oh, (0..ow * oh).into_par_iter().map(|i| img.data[source(i % ow, i / ow)]).collect())
 }
 
 
