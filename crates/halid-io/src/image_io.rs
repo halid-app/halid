@@ -302,8 +302,6 @@ mod tests {
     use halid_core::OutputSpace;
     use lcms2::{CIExyY, GlobalContext, Intent, PixelFormat, Profile, Transform};
 
-    const SPACES: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
-
     /// A 16-bit TIFF written atomically, as the export writes it.
     fn write_tiff16(path: &Path, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
         write_atomic(path, overwrite, |w| encode_tiff16(w, layout, samples, &Embedded { icc, ..Embedded::NONE }, compression))
@@ -472,7 +470,7 @@ mod tests {
     fn a_16_bit_tiff_means_what_its_profile_says() {
         let dir = tempfile::tempdir().unwrap();
         let working = crate::icc::linear_rec2020().unwrap();
-        for space in SPACES {
+        for space in OutputSpace::ALL {
             // Colour: stage 10, as an export runs it.
             let colours = working_colours(space, 2048);
             let xf = OutputTransform::color(&ColorParams::default(), space);
@@ -510,7 +508,7 @@ mod tests {
     fn a_jpeg_means_what_its_profile_says() {
         const PATCH: u32 = 16;
         let working = crate::icc::linear_rec2020().unwrap();
-        for space in SPACES {
+        for space in OutputSpace::ALL {
             let colours = working_colours(space, 64);
             let xf = OutputTransform::color(&ColorParams::default(), space);
             let layout = Layout { width: 8 * PATCH, height: 8 * PATCH, channels: Channels::Rgb };

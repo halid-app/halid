@@ -59,20 +59,16 @@ fn build(primaries: &Primaries, channels: Channels, curve: &ToneCurve, descripti
 pub const ICC_VERSION: f64 = 2.4;
 
 /// Profile description embedded for each export space, in RGB or grey.
-pub fn description(space: OutputSpace, channels: Channels) -> &'static str {
-    match (channels, space) {
-        (Channels::Rgb, OutputSpace::Srgb) => "sRGB (Halid)",
-        (Channels::Rgb, OutputSpace::AdobeRgb) => "Adobe RGB (1998)-compatible (Halid)",
-        (Channels::Rgb, OutputSpace::ProPhoto) => "ProPhoto RGB (Halid)",
-        (Channels::Grey, OutputSpace::Srgb) => "Grey, sRGB tone curve (Halid)",
-        (Channels::Grey, OutputSpace::AdobeRgb) => "Grey, Adobe RGB (1998)-compatible tone curve (Halid)",
-        (Channels::Grey, OutputSpace::ProPhoto) => "Grey, ProPhoto RGB tone curve (Halid)",
+pub fn description(space: OutputSpace, channels: Channels) -> String {
+    match channels {
+        Channels::Rgb => format!("{} (Halid)", space.label()),
+        Channels::Grey => format!("Grey, {} tone curve (Halid)", space.label()),
     }
 }
 
 /// The lcms2 profile for an export space, in RGB or grey.
 pub fn profile(space: OutputSpace, channels: Channels) -> Result<Profile, IccError> {
-    build(space.primaries(), channels, &trc(space)?, description(space, channels))
+    build(space.primaries(), channels, &trc(space)?, &description(space, channels))
 }
 
 /// Creation date written into every profile header (ICC.1 §7.2.1):
@@ -108,11 +104,9 @@ mod tests {
     use halid_core::color::mat_vec;
     use lcms2::{Intent, PixelFormat, Transform};
 
-    const SPACES: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
-
     #[test]
     fn profiles_are_valid_and_described() {
-        for space in SPACES {
+        for space in OutputSpace::ALL {
             for channels in [Channels::Rgb, Channels::Grey] {
                 let bytes = icc_bytes(space, channels).unwrap();
                 assert!(bytes.len() > 200);
@@ -139,7 +133,7 @@ mod tests {
     #[test]
     fn halid_core_matches_lcms() {
         let src = linear_rec2020().unwrap();
-        for space in SPACES {
+        for space in OutputSpace::ALL {
             let dst = Profile::new_icc(&icc_bytes(space, Channels::Rgb).unwrap()).unwrap();
             let xf: Transform<[f32; 3], [f32; 3]> =
                 Transform::new(&src, PixelFormat::RGB_FLT, &dst, PixelFormat::RGB_FLT, Intent::RelativeColorimetric).unwrap();
@@ -171,7 +165,7 @@ mod tests {
     /// CMS's transform from linear grey into the embedded grey profile.
     #[test]
     fn halid_core_matches_lcms_in_grey() {
-        for space in SPACES {
+        for space in OutputSpace::ALL {
             let src = linear_grey(space).unwrap();
             let dst = Profile::new_icc(&icc_bytes(space, Channels::Grey).unwrap()).unwrap();
             let xf: Transform<f32, f32> = Transform::new(&src, PixelFormat::GRAY_FLT, &dst, PixelFormat::GRAY_FLT, Intent::RelativeColorimetric).unwrap();
