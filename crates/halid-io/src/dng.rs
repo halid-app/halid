@@ -5,6 +5,8 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use halid_core::RgbImage;
+
 use crate::atomic::{write_atomic, Overwrite};
 
 /// A synthetic CFA raw.
@@ -46,6 +48,37 @@ pub const XTRANS: [u8; 36] = [
     1, 1, 0, 1, 1, 2, //
     0, 2, 1, 2, 0, 1,
 ];
+
+/// The colour filter array a synthetic RAW is mosaicked onto.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cfa {
+    Bayer,
+    XTrans,
+}
+
+impl Cfa {
+    /// Its pattern, row-major, and the pattern's size (rows, cols).
+    pub fn pattern(self) -> (&'static [u8], (u16, u16)) {
+        match self {
+            Cfa::Bayer => (&BAYER_RGGB, (2, 2)),
+            Cfa::XTrans => (&XTRANS, (6, 6)),
+        }
+    }
+}
+
+/// What a synthetic RAW written by [`write_linear`] says of itself.
+#[derive(Clone, Copy, Debug)]
+pub struct Synthetic<'a> {
+    pub cfa: Cfa,
+    pub make: &'a str,
+    pub model: &'a str,
+    /// EXIF `DateTimeOriginal`, as in [`CfaDng::captured`].
+    pub captured: Option<&'a str>,
+}
+
+/// The levels [`write_linear`] writes: a 14-bit RAW.
+const BLACK: u16 = 512;
+const WHITE: u16 = 16383;
 
 enum Val {
     Byte(Vec<u8>),
@@ -198,6 +231,45 @@ pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
     write_atomic(path, overwrite, |w| w.write_all(&bytes))
 }
 
+/// Mosaic a linear image onto its CFA and write it, atomically, as a 14-bit
+/// DNG whose camera primaries are Rec.2020: stage 9's matrix is then the
+/// identity.
+pub fn write_linear(path: &Path, img: &RgbImage, synthetic: &Synthetic) -> io::Result<()> {
+    let (pattern, pattern_dim) = synthetic.cfa.pattern();
+    let dng = CfaDng {
+        width: img.width as u32,
+        height: img.height as u32,
+        pattern,
+        pattern_dim,
+        data: &mosaic(img, synthetic.cfa),
+        black_levels: &[BLACK],
+        black_repeat: (1, 1),
+        white_level: WHITE,
+        active_area: None,
+        make: synthetic.make,
+        model: synthetic.model,
+        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
+        captured: synthetic.captured,
+    };
+    write(path, &dng, Overwrite::Replace)
+}
+
+/// Each pixel's channel under the CFA, as a 14-bit value: 1 is the white
+/// level, and what is over it clips.
+fn mosaic(img: &RgbImage, cfa: Cfa) -> Vec<u16> {
+    let (pattern, (rows, cols)) = cfa.pattern();
+    let (rows, cols) = (rows as usize, cols as usize);
+    img.data
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let (x, y) = (i % img.width, i / img.width);
+            let v = p[pattern[(y % rows) * cols + x % cols] as usize];
+            (BLACK as f32 + v * (WHITE - BLACK) as f32).round().clamp(0.0, WHITE as f32) as u16
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +297,12 @@ mod tests {
         assert_eq!(b.len() % 2, 0);
         // The strip is at the end.
         assert_eq!(&b[b.len() - 2..], &1000u16.to_le_bytes());
+    }
+
+    #[test]
+    fn a_linear_image_is_mosaicked_onto_its_cfa_and_clips_at_white() {
+        let img = RgbImage::from_vec(2, 2, vec![[0.0, 0.5, 1.0], [0.0, 0.5, 1.0], [0.0, 0.5, 1.0], [2.0, 2.0, 2.0]]);
+        // R G / G B, the last over white.
+        assert_eq!(mosaic(&img, Cfa::Bayer), [BLACK, 8448, 8448, WHITE]);
     }
 }
