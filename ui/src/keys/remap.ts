@@ -17,7 +17,7 @@ import {
 } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
 import { actionKey, actionOf, COARSE, keymapFor, type Action, type Binding } from './keymap';
-import { MENU_COMMANDS, MENU_KEYS } from './menuKeys';
+import { MENU_COMMANDS, MENU_ITEMS } from './menuKeys';
 import { SCOPES, screenScopes, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
 
@@ -93,8 +93,8 @@ export function refusal(keymap: readonly Binding[], action: Action, keys: KeySeq
   // The clipboard's first: Copy and Paste are the menu's too.
   if (keys.length === 1 && Object.values(CLIPBOARD).some((k) => sameChord(parseKeys(k)[0], first)))
     return { type: 'clipboard' };
-  for (const [item, menuKeys] of Object.entries(MENU_KEYS))
-    if (MENU_COMMANDS[item] !== action.command && keys.length === 1 && sameChord(parseKeys(menuKeys)[0], first))
+  for (const [item, menu] of Object.entries(MENU_ITEMS))
+    if (MENU_COMMANDS[item] !== action.command && keys.length === 1 && sameChord(parseKeys(menu.keys)[0], first))
       return { type: 'menu', item };
   if (isCorrection(action) && (keys.length > 1 || holds(first, COARSE))) return { type: 'coarse' };
   const [by] = clashes(keymap, action, keys);
@@ -274,19 +274,6 @@ export function shipped(name: KeyPreset, action: Action, keys: readonly KeySeque
   return !!own && sameKeys(own.keys, keys);
 }
 
-/** The menu's items, as macOS names them. */
-const MENU_ITEMS: Readonly<Record<string, string>> = {
-  hide: 'Hide Halid',
-  hideOthers: 'Hide Others',
-  quit: 'Quit',
-  cut: 'Cut',
-  copy: 'Copy',
-  paste: 'Paste',
-  selectAll: 'Select All',
-  minimize: 'Minimize',
-  closeWindow: 'Close Window',
-};
-
 /** Why a key couldn't be taken, in words. */
 export function refusalText(r: Refusal, keys: KeySequence | null): string {
   const k = keys ? formatKeys(keys) : 'That key';
@@ -294,7 +281,7 @@ export function refusalText(r: Refusal, keys: KeySequence | null): string {
     case 'taken':
       return `${k} is taken: ${actionLabel(r.by)} (${scopeName(r.by.scope)})`;
     case 'menu':
-      return `${k} is the menu’s ${MENU_ITEMS[r.item] ?? r.item}`;
+      return `${k} is the menu’s ${MENU_ITEMS[r.item]?.title ?? r.item}`;
     case 'clipboard':
       return `${k} is the clipboard’s Copy or Paste`;
     case 'coarse':
