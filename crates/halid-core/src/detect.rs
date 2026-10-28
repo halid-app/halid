@@ -41,7 +41,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geometry::{CornerOrigin, Corners, ScanOptics};
-use crate::image::median_rgb;
+use crate::image::{median_rgb, RgbImage};
 use crate::pipeline::LinearFrame;
 
 /// Bumped when detection changes, so cached detections are made again.
@@ -270,11 +270,7 @@ pub fn sample_region(frame: &LinearFrame, quad: Option<[[f32; 2]; 4]>, region: [
         Surface::Rebate
     };
     // The base: the region's most common film density, as a rebate's.
-    let base = mode(&film.iter().map(|f| f.0).collect::<Vec<_>>()).and_then(|m| {
-        let at_base: Vec<[f32; 3]> = film.iter().filter(|f| (f.0 - m).abs() <= AT_BASE).map(|f| f.1).collect();
-        median_rgb(&at_base)
-    });
-    Some((on, base))
+    Some((on, base_of(&film, 1)))
 }
 
 /// A frame's film base sample from outside `quad` (full-resolution
@@ -362,14 +358,13 @@ impl Levels {
     /// whatever scratches let light through.
     fn thinnest(&self, frame: &LinearFrame) -> Option<[f32; 3]> {
         let img = &frame.image;
-        let stride = ((img.width * img.height) as f32 / 1_500_000.0).sqrt().floor().max(1.0) as usize;
-        let at_base: Vec<[f32; 3]> = (0..img.height)
+        let stride = detail_stride(img);
+        let film = (0..img.height)
             .step_by(stride)
             .flat_map(|y| (0..img.width).step_by(stride).map(move |x| y * img.width + x))
-            .filter(|&i| !frame.clipped.data[i] && (log_density(img.data[i]) - self.base).abs() <= AT_BASE)
-            .map(|i| img.data[i])
-            .collect();
-        median_rgb(&at_base)
+            .filter(|&i| !frame.clipped.data[i])
+            .map(|i| (log_density(img.data[i]), img.data[i]));
+        colour_at(film, self.base, 1)
     }
 }
 
@@ -1194,7 +1189,7 @@ fn rebate_base(frame: &LinearFrame, levels: &Levels, lines: &[Line; 4]) -> Optio
     }
     let (near, far) = (0.01 * short + 2.0, 0.12 * short);
     let img = &frame.image;
-    let stride = ((img.width * img.height) as f32 / 1_500_000.0).sqrt().floor().max(1.0) as usize;
+    let stride = detail_stride(img);
     let mut found: Vec<(f32, [f32; 3])> = Vec::new();
     for y in (0..img.height).step_by(stride) {
         for x in (0..img.width).step_by(stride) {
@@ -1213,12 +1208,31 @@ fn rebate_base(frame: &LinearFrame, levels: &Levels, lines: &[Line; 4]) -> Optio
     if found.len() < 64 {
         return None;
     }
-    let m = mode(&found.iter().map(|f| f.0).collect::<Vec<_>>())?;
-    let at_base: Vec<[f32; 3]> = found.iter().filter(|f| (f.0 - m).abs() <= AT_BASE).map(|f| f.1).collect();
-    if at_base.len() < 32 {
+    base_of(&found, 32)
+}
+
+/// The base of film (log densities, and colours) around a frame: its most
+/// common density, a rebate's, and the median colour at it, from at least
+/// `min` pixels.
+fn base_of(film: &[(f32, [f32; 3])], min: usize) -> Option<[f32; 3]> {
+    let m = mode(&film.iter().map(|f| f.0).collect::<Vec<_>>())?;
+    colour_at(film.iter().copied(), m, min)
+}
+
+/// The median colour of the film within [`AT_BASE`] of a density, from at
+/// least `min` pixels.
+fn colour_at(film: impl IntoIterator<Item = (f32, [f32; 3])>, density: f32, min: usize) -> Option<[f32; 3]> {
+    let at: Vec<[f32; 3]> = film.into_iter().filter(|f| (f.0 - density).abs() <= AT_BASE).map(|f| f.1).collect();
+    if at.len() < min {
         return None;
     }
-    median_rgb(&at_base)
+    median_rgb(&at)
+}
+
+/// The step between the pixels of a detail image the base is sampled
+/// from: about 1.5 Mpx of them.
+fn detail_stride(img: &RgbImage) -> usize {
+    ((img.width * img.height) as f32 / 1_500_000.0).sqrt().floor().max(1.0) as usize
 }
 
 #[cfg(test)]
