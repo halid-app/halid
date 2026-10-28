@@ -224,13 +224,13 @@ impl Queue {
         Some(effect)
     }
 
-    /// Queue a job of `frames` (each its number and name, in order), with
-    /// what the shell is to write. It starts at once if nothing runs.
-    pub fn add(&mut self, title: JobTitle, frames: Vec<(FrameId, u32, String)>, mut effect: ExportJob) -> (JobId, Next) {
+    /// Queue a job, with what the shell is to write: its frames, each its
+    /// number and name, in order. It starts at once if nothing runs.
+    pub fn add(&mut self, title: JobTitle, mut effect: ExportJob) -> (JobId, Next) {
         self.next_id += 1;
         let id = self.next_id;
         effect.job = id;
-        let frames = frames.into_iter().map(|(id, number, name)| JobFrame { id, number, name, status: Status::Queued }).collect();
+        let frames = effect.frames.iter().map(|f| JobFrame { id: f.render.frame.clone(), number: f.render.index, name: f.name.clone(), status: Status::Queued }).collect();
         self.jobs.push(Job { id, title, frames, pending: Some(effect), started: false, cancelled: false });
         (id, Next { cancel: Vec::new(), start: self.start_next() })
     }
@@ -347,6 +347,7 @@ impl Queue {
 mod tests {
     use super::*;
     use halid_core::geometry::ScanOptics;
+    use halid_core::model::FrameEdit;
 
     fn title() -> JobTitle {
         JobTitle {
@@ -360,7 +361,12 @@ mod tests {
         }
     }
 
-    fn effect() -> ExportJob {
+    /// A job of `n` frames.
+    fn effect(n: u32) -> ExportJob {
+        let frame = |i: u32| ExportFrame {
+            render: RenderFrame { frame: FrameId::for_index(i), index: i, file: format!("DSC_{i:04}.dng"), rev: 1, edit: FrameEdit::default(), look: String::new() },
+            name: format!("dsc_{i:04}.tif"),
+        };
         ExportJob {
             job: 0,
             source: Source { folder: "/scan".into(), flat: None, optics: ScanOptics::default() },
@@ -370,12 +376,8 @@ mod tests {
             output: ExportSettings::default().output(),
             if_exists: IfExists::KeepBoth,
             roll: None,
-            frames: Vec::new(),
+            frames: (1..=n).map(frame).collect(),
         }
-    }
-
-    fn frames(n: u32) -> Vec<(FrameId, u32, String)> {
-        (1..=n).map(|i| (FrameId::for_index(i), i, format!("dsc_{i:04}.tif"))).collect()
     }
 
     fn written() -> FrameOutcome {
@@ -393,9 +395,9 @@ mod tests {
     #[test]
     fn jobs_run_one_at_a_time_in_order() {
         let mut q = Queue::default();
-        let (a, next) = q.add(title(), frames(2), effect());
+        let (a, next) = q.add(title(), effect(2));
         assert_eq!(next.start.map(|e| e.job), Some(a), "the first starts at once");
-        let (b, next) = q.add(title(), frames(1), effect());
+        let (b, next) = q.add(title(), effect(1));
         assert_eq!(next.start, None, "the second waits");
         assert_eq!(states(&q), [JobState::Running, JobState::Waiting { place: 1 }]);
         assert!(q.started(a, &FrameId::for_index(1)));
@@ -415,7 +417,7 @@ mod tests {
     #[test]
     fn outcomes_are_counted() {
         let mut q = Queue::default();
-        let (a, _) = q.add(title(), frames(4), effect());
+        let (a, _) = q.add(title(), effect(4));
         q.ended(a, &FrameId::for_index(1), FrameOutcome::Written { path: "/out/a_2.tif".into(), renamed: true });
         q.ended(a, &FrameId::for_index(2), FrameOutcome::Replaced { path: "/out/b.tif".into() });
         q.ended(a, &FrameId::for_index(3), FrameOutcome::Skipped { path: "/out/c.tif".into() });
@@ -428,9 +430,9 @@ mod tests {
     #[test]
     fn cancelling_keeps_what_is_written_and_starts_the_next() {
         let mut q = Queue::default();
-        let (a, _) = q.add(title(), frames(3), effect());
-        let (b, _) = q.add(title(), frames(2), effect());
-        let (c, _) = q.add(title(), frames(2), effect());
+        let (a, _) = q.add(title(), effect(3));
+        let (b, _) = q.add(title(), effect(2));
+        let (c, _) = q.add(title(), effect(2));
         q.ended(a, &FrameId::for_index(1), written());
         q.started(a, &FrameId::for_index(2));
         // A waiting job is dropped at once.
@@ -455,8 +457,8 @@ mod tests {
     #[test]
     fn cancel_all_stops_the_running_job_and_drops_the_rest() {
         let mut q = Queue::default();
-        let (a, _) = q.add(title(), frames(2), effect());
-        q.add(title(), frames(2), effect());
+        let (a, _) = q.add(title(), effect(2));
+        q.add(title(), effect(2));
         q.started(a, &FrameId::for_index(1));
         let next = q.cancel_all();
         assert_eq!((next.cancel, next.start), (vec![a], None));

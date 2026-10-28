@@ -172,7 +172,6 @@ impl Core {
         };
         // Both in frame order.
         let frames: Vec<ExportFrame> = frames.into_iter().zip(names).map(|(render, name)| ExportFrame { render, name }).collect();
-        let listed = frames.iter().map(|f| (f.render.frame.clone(), f.render.index, f.name.clone())).collect();
         let destination = plan.destination.expect("an export that isn't blocked has a destination");
         let entry = &self.rolls[self.roll_index(&plan.roll)?];
         let title = JobTitle {
@@ -195,7 +194,7 @@ impl Core {
             roll: plan.settings.metadata.then(|| entry.meta.clone()),
             frames,
         };
-        let (job, next) = self.exports.add(title, listed, effect);
+        let (job, next) = self.exports.add(title, effect);
         self.queue_changed(next, tx);
         Ok(Reply::ExportStarted { job })
     }
