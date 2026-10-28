@@ -36,6 +36,7 @@
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::color::{self, Mat3};
 use crate::image::{Image, Mask, RgbImage};
 
 /// Per-frame geometry, as stored in a variant file (§9.6, schema v4).
@@ -285,37 +286,73 @@ impl Lens {
     }
 }
 
-/// How the frame lies on the undistorted capture.
+/// A plane-to-plane homography, as a 3 × 3 matrix on `[x, y, 1]`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Placement {
-    /// `(u, v)` in the unit square (the frame scaled to 1 × 1) to
-    /// `((a·u + b·v + c), (d·u + e·v + f)) / (g·u + h·v + 1)`.
-    Projective([f64; 8]),
-    /// Turned by an angle about `centre`, the frame's centre landing on it.
-    Turned { centre: P2, cos: f64, sin: f64 },
-}
+pub(crate) struct Homography(pub(crate) Mat3);
 
-impl Placement {
-    /// The homography taking the unit square's TL, TR, BR, BL to `q`
-    /// (Heckbert's square-to-quad).
-    fn square_to(q: [P2; 4]) -> Self {
+impl Homography {
+    /// The unit square's TL, TR, BR, BL to `q` (Heckbert's square-to-quad).
+    pub(crate) fn square_to(q: [P2; 4]) -> Self {
         let [p0, p1, p2, p3] = q;
         let (dx1, dy1) = (p1[0] - p2[0], p1[1] - p2[1]);
         let (dx2, dy2) = (p3[0] - p2[0], p3[1] - p2[1]);
         let (dx3, dy3) = (p0[0] - p1[0] + p2[0] - p3[0], p0[1] - p1[1] + p2[1] - p3[1]);
         let den = dx1 * dy2 - dx2 * dy1;
-        let (g, h) = if (dx3 == 0.0 && dy3 == 0.0) || den == 0.0 { (0.0, 0.0) } else { ((dx3 * dy2 - dx2 * dy3) / den, (dx1 * dy3 - dx3 * dy1) / den) };
-        Placement::Projective([p1[0] - p0[0] + g * p1[0], p3[0] - p0[0] + h * p3[0], p0[0], p1[1] - p0[1] + g * p1[1], p3[1] - p0[1] + h * p3[1], p0[1], g, h])
+        let (g, h) = if den == 0.0 { (0.0, 0.0) } else { ((dx3 * dy2 - dx2 * dy3) / den, (dx1 * dy3 - dx3 * dy1) / den) };
+        Self([
+            [p1[0] - p0[0] + g * p1[0], p3[0] - p0[0] + h * p3[0], p0[0]],
+            [p1[1] - p0[1] + g * p1[1], p3[1] - p0[1] + h * p3[1], p0[1]],
+            [g, h, 1.0],
+        ])
     }
 
+    /// `self` after `first`.
+    pub(crate) fn then_after(&self, first: &Homography) -> Self {
+        Self(color::mat_mul(&self.0, &first.0))
+    }
+
+    /// The map back.
+    pub(crate) fn inverse(&self) -> Self {
+        let m = self.0;
+        let cof = |r: usize, c: usize| {
+            let (r0, r1) = ((r + 1) % 3, (r + 2) % 3);
+            let (c0, c1) = ((c + 1) % 3, (c + 2) % 3);
+            m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0]
+        };
+        let det: f64 = (0..3).map(|c| m[0][c] * cof(0, c)).sum();
+        Self(std::array::from_fn(|i| std::array::from_fn(|j| cof(j, i) / det)))
+    }
+
+    /// Where it takes `p`.
+    pub(crate) fn apply(&self, p: P2) -> P2 {
+        let m = self.0;
+        let w = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2];
+        [(m[0][0] * p[0] + m[0][1] * p[1] + m[0][2]) / w, (m[1][0] * p[0] + m[1][1] * p[1] + m[1][2]) / w]
+    }
+
+    /// Where it takes the origin, when all it does to the unit square is
+    /// scale it to a `size` rectangle and move it.
+    fn translation(&self, size: P2) -> Option<P2> {
+        const EPS: f64 = 1e-9;
+        let [[a, b, c], [d, e, f], [g, h, _]] = self.0;
+        (g.abs() < EPS && h.abs() < EPS && (a - size[0]).abs() < EPS && b.abs() < EPS && d.abs() < EPS && (e - size[1]).abs() < EPS).then_some([c, f])
+    }
+}
+
+/// How the frame lies on the undistorted capture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Placement {
+    /// From the unit square: the frame scaled to 1 × 1.
+    Projective(Homography),
+    /// Turned by an angle about `centre`, the frame's centre landing on it.
+    Turned { centre: P2, cos: f64, sin: f64 },
+}
+
+impl Placement {
     /// A frame point (in its W × H rectangle) on the undistorted capture.
     fn map(&self, f: P2, size: P2) -> P2 {
         match *self {
-            Placement::Projective([a, b, c, d, e, ff, g, h]) => {
-                let (u, v) = (f[0] / size[0], f[1] / size[1]);
-                let w = g * u + h * v + 1.0;
-                [(a * u + b * v + c) / w, (d * u + e * v + ff) / w]
-            }
+            Placement::Projective(h) => h.apply([f[0] / size[0], f[1] / size[1]]),
             Placement::Turned { centre, cos, sin } => {
                 let o = sub(f, mul(size, 0.5));
                 add(centre, [cos * o[0] - sin * o[1], sin * o[0] + cos * o[1]])
@@ -328,9 +365,7 @@ impl Placement {
     fn translation(&self, size: P2) -> Option<P2> {
         const EPS: f64 = 1e-9;
         match *self {
-            Placement::Projective([a, b, c, d, e, f, g, h]) => {
-                (g.abs() < EPS && h.abs() < EPS && (a - size[0]).abs() < EPS && b.abs() < EPS && d.abs() < EPS && (e - size[1]).abs() < EPS).then_some([c, f])
-            }
+            Placement::Projective(h) => h.translation(size),
             Placement::Turned { centre, cos, sin } => ((cos - 1.0).abs() < EPS && sin.abs() < EPS).then(|| sub(centre, mul(size, 0.5))),
         }
     }
@@ -450,7 +485,7 @@ impl Geometry {
                 let phi = axis[1].atan2(axis[0]);
                 Placement::Turned { centre: mul(q.into_iter().fold([0.0, 0.0], add), 0.25), cos: phi.cos(), sin: phi.sin() }
             }
-            _ => Placement::square_to(q),
+            _ => Placement::Projective(Homography::square_to(q)),
         };
         let flip = self.flipped(optics.mirrored);
         let (sin, cos) = (self.straighten as f64).to_radians().sin_cos();
@@ -1233,23 +1268,6 @@ mod tests {
         assert_eq!(flipped.layout(None).turn, ViewTurn { rotate90: 1, flip: false });
     }
 
-    /// A 3×3 matrix inverse, for the tests' own frame-to-capture maps.
-    fn inverse(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
-        let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        let c = |r0: usize, c0: usize, r1: usize, c1: usize| m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
-        [
-            [c(1, 1, 2, 2) / det, -c(0, 1, 2, 2) / det, c(0, 1, 1, 2) / det],
-            [-c(1, 0, 2, 2) / det, c(0, 0, 2, 2) / det, -c(0, 0, 1, 2) / det],
-            [c(1, 0, 2, 1) / det, -c(0, 0, 2, 1) / det, c(0, 0, 1, 1) / det],
-        ]
-    }
-
-    fn project(m: [[f64; 3]; 3], p: P2) -> P2 {
-        let w = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2];
-        [(m[0][0] * p[0] + m[0][1] * p[1] + m[0][2]) / w, (m[1][0] * p[0] + m[1][1] * p[1] + m[1][2]) / w]
-    }
-
     /// A capture whose pixels hold the frame position they show, under a
     /// frame-to-capture map: what a resample of the frame must give back.
     fn capture_of(w: usize, h: usize, to_frame: impl Fn(P2) -> P2) -> RgbImage {
@@ -1288,10 +1306,10 @@ mod tests {
         // capture: a homography the tests define themselves.
         let (fw, fh) = (600.0, 400.0);
         let t = 3f64.to_radians();
-        let g = [[t.cos(), -t.sin(), 110.0], [t.sin(), t.cos(), 80.0], [0.00012, -0.00008, 1.0]];
-        let to_frame = inverse(g);
-        let img = capture_of(800, 600, |p| project(to_frame, p));
-        let corners = [[0.0, 0.0], [fw, 0.0], [fw, fh], [0.0, fh]].map(|f| project(g, f));
+        let g = Homography([[t.cos(), -t.sin(), 110.0], [t.sin(), t.cos(), 80.0], [0.00012, -0.00008, 1.0]]);
+        let to_frame = g.inverse();
+        let img = capture_of(800, 600, |p| to_frame.apply(p));
+        let corners = [[0.0, 0.0], [fw, 0.0], [fw, fh], [0.0, fh]].map(|f| g.apply(f));
         // The frame's size from the corners: mean lengths of opposite sides.
         let w = (len(sub(corners[1], corners[0])) + len(sub(corners[2], corners[3]))) / 2.0;
         let h = (len(sub(corners[3], corners[0])) + len(sub(corners[2], corners[1]))) / 2.0;
