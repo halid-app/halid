@@ -51,6 +51,7 @@ fn a_snapshot_has_everything() {
         .map(|e| match e {
             Event::Library { .. } => "library",
             Event::Preferences { .. } => "preferences",
+            Event::KeyMap { .. } => "keymap",
             Event::PreviewMode { .. } => "previews",
             Event::LibraryView { .. } => "view",
             Event::ScanOpened { .. } => "scan",
@@ -58,7 +59,7 @@ fn a_snapshot_has_everything() {
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["library", "preferences", "previews", "scan", "exports", "view"]);
+    assert_eq!(kinds, ["library", "preferences", "keymap", "previews", "scan", "exports", "view"]);
 }
 
 #[test]

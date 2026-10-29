@@ -6,6 +6,7 @@ import {
   DeleteVariantDialog,
   ExportDialog,
   ExportQueue,
+  KeymapDialog,
   PreferencesSheet,
   SetupLibrary,
   RemoveDialog,
@@ -59,6 +60,7 @@ export function App() {
       </div>
       <ShortcutSheet />
       <PreferencesSheet />
+      <KeymapDialog />
       <SetupLibrary />
       <ConfirmSetupDialog />
       {hasRolls && (

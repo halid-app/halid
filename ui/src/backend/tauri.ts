@@ -4,11 +4,14 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
 import { createBackend, EngineStopped, type AppInfo, type Backend } from './client';
 import type { Batch, Request, Response } from './contract.gen';
 import type { FrameRef, Previews } from './previews';
+
+/** A key map's files (FR-KEY-06). */
+const KEYMAP_FILTERS = [{ name: 'Halid key map', extensions: ['json'] }];
 
 /** The engine's previews protocol (SPEC §9.4); Windows serves it as http://fc.localhost. */
 const BASE =
@@ -107,6 +110,15 @@ export async function createTauriBackend(): Promise<Backend> {
       },
       async chooseExportFolder() {
         const path = await open({ directory: true, title: 'Choose a folder to export into' });
+        return typeof path === 'string' ? path : null;
+      },
+      async chooseKeyMapToSave() {
+        return (
+          (await save({ title: 'Export the key map', defaultPath: 'halid keys.json', filters: KEYMAP_FILTERS })) ?? null
+        );
+      },
+      async chooseKeyMap() {
+        const path = await open({ title: 'Import a key map', filters: KEYMAP_FILTERS });
         return typeof path === 'string' ? path : null;
       },
       // The opener plugin's command, as its JavaScript package calls it.

@@ -20,6 +20,8 @@ export const IDS = {
   paletteInput: 'palette-input',
   /** The shortcut sheet's search. */
   sheetSearch: 'sheet-search',
+  /** The Keys dialog's search (FR-KEY-06). */
+  keymapSearch: 'keymap-search',
   /** The setup library's list, and the selected setup's name field. */
   setupList: 'setup-list',
   setupName: 'setup-name',
@@ -32,6 +34,7 @@ export const IDS = {
     export: 'dlg-export',
     keys: 'dlg-keys',
     prefs: 'dlg-prefs',
+    keymap: 'dlg-keymap',
     confirmSetup: 'dlg-setup-ok',
     removeScan: 'dlg-rmscan',
     relinkNotice: 'dlg-relink-ok',

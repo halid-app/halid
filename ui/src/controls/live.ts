@@ -2,14 +2,22 @@
 // read once for the keys (commands/controls.ts), from the same functions.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { Control, ControlSpec, ExportPlan, Op, Pick as VariantRef, VariantView } from '../backend/contract.gen';
+import type {
+  Control,
+  ControlSpec,
+  ExportPlan,
+  Op,
+  Pick as VariantRef,
+  Preferences,
+  VariantView,
+} from '../backend/contract.gen';
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { conversionRows, offlineConversionRows } from './conversion';
 import { exportRows, type ExportActions } from './export';
-import { preferenceRows, type PreferenceActions } from './preferences';
+import { preferenceRows, type PreferenceActions, type PreferenceInput } from './preferences';
 import { controlsIn, type Row } from './rows';
 import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from './sidebar';
 
@@ -32,7 +40,19 @@ const ACTIONS: SidebarActions = {
 const PREFERENCE_ACTIONS: PreferenceActions = {
   set: (control, op) => void app().setPreference(control, op),
   selfTest: () => void app().selfTest(true),
+  changeKeys: () => app().openRemap(),
 };
+
+/** Preferences' input: the keys changed are the preset's in use. */
+const preferenceInput = (
+  controls: readonly ControlSpec[],
+  d: Pick<DataState, 'preferenceValues' | 'preview' | 'keymap'> & { preferences: Preferences },
+): PreferenceInput => ({
+  specs: specsOf(controls),
+  values: d.preferenceValues,
+  preview: d.preview,
+  keysChanged: d.keymap.filter((o) => o.preset === d.preferences.keys).length,
+});
 
 const EXPORT_ACTIONS: ExportActions = {
   set: (control, op) => void app().setPreference(control, op),
@@ -104,9 +124,16 @@ export function usePreferenceRows(): Row[] {
   // The keys it lists follow the preset, which the key map reads from the preferences.
   const preferences = useData((d) => d.preferences);
   const preview = useData((d) => d.preview);
+  const keymap = useData((d) => d.keymap);
   return useMemo(
-    () => (preferences ? preferenceRows(specsOf(controls), values, preview, PREFERENCE_ACTIONS) : []),
-    [controls, values, preferences, preview],
+    () =>
+      preferences
+        ? preferenceRows(
+            preferenceInput(controls, { preferenceValues: values, preview, keymap, preferences }),
+            PREFERENCE_ACTIONS,
+          )
+        : [],
+    [controls, values, preferences, preview, keymap],
   );
 }
 
@@ -163,7 +190,7 @@ function liveRows(): Row[] {
   if (s.overlay === 'export') return s.exportSettingsOpen ? dialogRows(s.exportPlan, d) : [];
   if (s.overlay === 'prefs')
     return d.preferences
-      ? preferenceRows(specsOf(d.catalog.controls), d.preferenceValues, d.preview, PREFERENCE_ACTIONS)
+      ? preferenceRows(preferenceInput(d.catalog.controls, { ...d, preferences: d.preferences }), PREFERENCE_ACTIONS)
       : [];
   if (s.screen === 'roll') return rollRows(s.rowSel, s.rollVariant, d.catalog.controls, d);
   if (s.screen !== 'detail') return [];

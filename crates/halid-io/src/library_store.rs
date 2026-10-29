@@ -1,23 +1,26 @@
 //! `library.json` in the app data directory (FR-LIB-02, §9.6), and the
-//! config directory's custom stocks, scan setups and preferences (FR-LIB-03,
-//! FR-LENS-02, FR-DATA-06). Each file is versioned and written atomically;
-//! a missing file reads as empty, or as the defaults, and a damaged one
-//! comes back from its `.bak`, which [`Loaded::restored`] tells.
+//! config directory's custom stocks, scan setups, preferences and key map
+//! changes (FR-LIB-03, FR-LENS-02, FR-DATA-06, FR-KEY-06). Each file is
+//! versioned and written atomically; a missing file reads as empty, or as
+//! the defaults, and a damaged one comes back from its `.bak`, which
+//! [`Loaded::restored`] tells.
 
 use std::path::{Path, PathBuf};
 
 use halid_core::model::{
-    LibraryFile, Preferences, PreferencesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION,
-    PREFERENCES_SCHEMA_VERSION,
+    KeyMapFile, KeyOverride, LibraryFile, Preferences, PreferencesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION,
+    KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
 use serde_json::Value;
 
+use crate::atomic::{write_atomic, Overwrite};
 use crate::versioned::{self, Loaded, Migration, StoreError};
 
 pub const LIBRARY_FILE: &str = "library.json";
 pub const STOCKS_FILE: &str = "stocks.json";
 pub const SETUPS_FILE: &str = "setups.json";
 pub const PREFERENCES_FILE: &str = "preferences.json";
+pub const KEYMAP_FILE: &str = "keymap.json";
 
 /// Migrations of `library.json`, `(from_version, migration)`. Version 1 is
 /// the first; add `(1, migrate_v1_to_v2)` when the schema changes.
@@ -25,6 +28,9 @@ pub const LIBRARY_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
 /// Migrations of `stocks.json` and `setups.json`. Version 1 is the first.
 pub const CONFIG_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
+
+/// Migrations of `keymap.json`, and of a key map exported. Version 1 is the first.
+pub const KEYMAP_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
 /// Migrations of `preferences.json`.
 pub const PREFERENCES_MIGRATIONS: &[(u64, Migration<'static>)] = &[(1, &preferences_v1_to_v2)];
@@ -92,11 +98,60 @@ pub fn save_preferences(config_dir: &Path, preferences: &Preferences) -> Result<
     versioned::write(&config_dir.join(PREFERENCES_FILE), &PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: preferences.clone() })
 }
 
+/// The user's key map changes (FR-KEY-06); none when there's no `keymap.json`.
+pub fn load_keymap(config_dir: &Path) -> Result<Loaded<Vec<KeyOverride>>, StoreError> {
+    read_keymap(&config_dir.join(KEYMAP_FILE)).map(|file| or_default(file, Vec::new))
+}
+
+pub fn save_keymap(config_dir: &Path, overrides: &[KeyOverride]) -> Result<(), StoreError> {
+    versioned::write(&config_dir.join(KEYMAP_FILE), &keymap_file(overrides))
+}
+
+/// A key map anywhere: the config directory's, or one to import. `Ok(None)` when it isn't there.
+pub fn read_keymap(path: &Path) -> Result<Option<Loaded<Vec<KeyOverride>>>, StoreError> {
+    let file: Option<Loaded<KeyMapFile>> = versioned::read(path, KEYMAP_MIGRATIONS, KEYMAP_SCHEMA_VERSION)?;
+    Ok(file.map(|f| f.map(|f| f.overrides)))
+}
+
+/// A key map exported, to `path` the user chose: replaced atomically, with no `.bak` left beside it.
+pub fn export_keymap(path: &Path, overrides: &[KeyOverride]) -> Result<(), StoreError> {
+    let bytes = versioned::to_json(&keymap_file(overrides));
+    write_atomic(path, Overwrite::Replace, |w| std::io::Write::write_all(w, &bytes)).map_err(|e| StoreError::io(path, e))
+}
+
+fn keymap_file(overrides: &[KeyOverride]) -> KeyMapFile {
+    KeyMapFile { schema_version: KEYMAP_SCHEMA_VERSION, overrides: overrides.to_vec() }
+}
+
 #[cfg(test)]
 mod tests {
-    use halid_core::model::{Pick, Process, RollEntry, RollId, RollMeta, ScanEntry};
+    use halid_core::model::{KeyPreset, Pick, Process, RollEntry, RollId, RollMeta, ScanEntry};
 
     use super::*;
+
+    #[test]
+    fn a_key_map_round_trips_through_the_config_and_an_export() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(load_keymap(dir.path()).unwrap().value.is_empty(), "none yet");
+        let overrides = vec![
+            KeyOverride { preset: KeyPreset::Letters, scope: "edit".into(), command: "edit.crop".into(), args: None, keys: vec!["Shift+C".into()] },
+            KeyOverride {
+                preset: KeyPreset::Numpad,
+                scope: "edit".into(),
+                command: "edit.tab".into(),
+                args: Some(serde_json::json!({ "tab": "Levels" })),
+                keys: vec!["Alt+3".into()],
+            },
+        ];
+        save_keymap(dir.path(), &overrides).unwrap();
+        assert_eq!(load_keymap(dir.path()).unwrap().value, overrides);
+        let exported = dir.path().join("mine.json");
+        export_keymap(&exported, &overrides).unwrap();
+        assert_eq!(read_keymap(&exported).unwrap().unwrap().value, overrides);
+        assert!(!dir.path().join("mine.json.bak").exists());
+        export_keymap(&exported, &overrides[..1]).unwrap();
+        assert!(!dir.path().join("mine.json.bak").exists(), "an export replaced leaves no .bak");
+    }
 
     #[test]
     fn library_round_trips_and_starts_empty() {

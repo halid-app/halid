@@ -37,6 +37,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   nameTaken: (e) => `A setup is already called “${e.name}”`,
   emptyFolder: () => 'No RAW files in this folder',
   unreadable: (e) => `Can’t read ${baseName(e.file)}: ${fileProblemText(e.problem)}`,
+  notWritten: (e) => `Couldn’t write ${baseName(e.file)}: ${fileProblemText(e.problem)}`,
   emptyRegion: () => 'That region has nothing to sample — draw it over the picture',
   alreadyInLibrary: () => 'This scan is already in the library',
   notLoaded: () => OFFLINE.edit,

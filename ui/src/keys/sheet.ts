@@ -249,10 +249,26 @@ export function shortcutSheet(): SheetGroup[] {
         row(['dialog.close'], 'Close', { scopes: ['dialog'] }),
       ],
     },
+    {
+      // Preferences' Keys (FR-KEY-06).
+      title: 'KEYS',
+      rows: [
+        row(
+          ['keymap.next', 'keymap.previous'],
+          `Choose an action (also ${keysText(['keymap.previous', 'keymap.next'], { family: 'named', ...KEYS })})`,
+          { family: 'letter', ...KEYS },
+        ),
+        row(['keymap.change'], 'Change its key: press the new one', KEYS),
+        row(['keymap.reset'], 'Back to the preset’s key'),
+        row(['keymap.search'], 'Search the actions', { first: true, ...KEYS }),
+      ],
+    },
   ];
 }
 
 const named = (...commands: CommandId[]) => keysText(commands, { family: 'named' });
+/** The Keys dialog's own keys, not its search field's. */
+const KEYS: Selection = { scopes: ['dialog.keymap'] };
 
 /** The sheet in two parts: the rows whose keys work where it was opened, then the rest. */
 export interface SheetFor {

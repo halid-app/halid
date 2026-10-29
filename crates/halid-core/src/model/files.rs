@@ -26,6 +26,9 @@ pub const CONFIG_SCHEMA_VERSION: u32 = 1;
 /// were negative density; version 2's are print density at mid-grey (§5.2).
 pub const PREFERENCES_SCHEMA_VERSION: u32 = 2;
 
+/// Schema version of `keymap.json` (FR-KEY-06).
+pub const KEYMAP_SCHEMA_VERSION: u32 = 1;
+
 /// `<scan>/.halid/scan.json`: the scan, and a copy of its roll's
 /// metadata, so the folder describes itself (FR-LIB-12).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

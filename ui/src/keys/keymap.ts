@@ -5,12 +5,12 @@
 // changing a key here changes it everywhere. Order matters only for
 // display: the first binding of a command is its primary key. Letters match
 // either case and print as written: vi-style motions in lower case (`j k`).
-import type { KeyPreset } from '../backend/contract.gen';
+import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { PASTE_GROUPS } from '../domain/paste';
 import { STEP_NAMES } from '../domain/steps';
 import { DETAIL_TABS } from '../domain/types';
 import type { ArgsTuple, CommandId } from '../commands';
-import { preferences } from '../store/data';
+import { preferences, useData } from '../store/data';
 import { parseKeys, sameChord, type KeySequence, type Modifier } from './chord';
 import type { Scope } from './scopes';
 
@@ -38,7 +38,8 @@ export const COARSE: Modifier = 'Shift';
 const quiet = (b: Binding): Binding => ({ ...b, hint: false });
 
 type StepName = Lowercase<(typeof STEP_NAMES)[keyof typeof STEP_NAMES]>;
-type CorrectionRows = readonly (readonly [StepName, string, string])[];
+/** A correction's name and its + and − keys; null when the user took one away (FR-KEY-06). */
+type CorrectionRows = readonly (readonly [StepName, string | null, string | null])[];
 
 /**
  * Letters' correction block: + on the top row, − on the home row, TONE under
@@ -64,18 +65,25 @@ const NUMPAD_ROWS: CorrectionRows = [
   ['yellow', 'NumAdd', 'NumSubtract'],
 ];
 
-const corrections = (rows: CorrectionRows): Binding[] =>
+type Correction = `lab.${StepName}.${'increase' | 'decrease'}`;
+
+/** A correction row's keys and its commands: + then −, each when it has one. */
+const correctionKeys = (rows: CorrectionRows): (readonly [string, Correction])[] =>
   rows.flatMap(([name, up, down]) => [
-    bind('edit', up, `lab.${name}.increase`),
-    bind('edit', down, `lab.${name}.decrease`),
-    quiet(bind('edit', `${COARSE}+${up}`, `lab.${name}.increase`, { coarse: true })),
-    quiet(bind('edit', `${COARSE}+${down}`, `lab.${name}.decrease`, { coarse: true })),
+    ...(up ? [[up, `lab.${name}.increase`] as const] : []),
+    ...(down ? [[down, `lab.${name}.decrease`] as const] : []),
+  ]);
+
+const corrections = (rows: CorrectionRows): Binding[] =>
+  correctionKeys(rows).flatMap(([key, command]) => [
+    bind('edit', key, command),
+    quiet(bind('edit', `${COARSE}+${key}`, command, { coarse: true })),
   ]);
 
 /** While a control has focus, the correction keys do nothing (Esc goes back to the image). */
 const correctionsOnControls = (rows: CorrectionRows): Binding[] =>
-  rows
-    .flatMap(([, up, down]) => [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`])
+  correctionKeys(rows)
+    .flatMap(([key]) => [key, `${COARSE}+${key}`])
     .map((k) => quiet(bind('controls', k, 'control.ignore')));
 
 /**
@@ -83,8 +91,8 @@ const correctionsOnControls = (rows: CorrectionRows): Binding[] =>
  * Review already uses to move (`j`, `k`, `l`) keep moving.
  */
 const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): Binding[] =>
-  rows
-    .flatMap(([, up, down]) => [up, down, `${COARSE}+${up}`, `${COARSE}+${down}`])
+  correctionKeys(rows)
+    .flatMap(([key]) => [key, `${COARSE}+${key}`])
     .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
     .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
 
@@ -111,10 +119,11 @@ const REVIEW: readonly Binding[] = [
 ];
 
 /**
- * A preset: its correction block, and its own keys for the frame (first, so
- * hints show them). Every other key is the same in both.
+ * A preset's own bindings, but for Review's and what the correction block
+ * makes: its keys for the frame first (so hints show them). Every other key
+ * is the same in both.
  */
-const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] => [
+const source = (frameKeys: Binding[]): readonly Binding[] => [
   // ---- focused controls ------------------------------------------------------
   // A slider's value field: ↵ uses what was typed, Esc goes back to the value.
   bind('controlField', 'Enter', 'control.commit'),
@@ -136,7 +145,6 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('controls', 'Tab', 'control.focusNext'),
   bind('controls', 'Shift+Tab', 'control.focusPrevious'),
   bind('controls', 'Esc', 'control.leave'),
-  ...correctionsOnControls(rows),
 
   // Esc is the text field's own; ↵ and ↓ also leave the search for the results.
   bind('librarySearch', 'Enter', 'focus.blur'),
@@ -178,6 +186,19 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('dialog', 'Esc', 'dialog.close'),
   bind('dialog.keys', '/', 'shortcuts.search'),
   quiet(bind('dialog.keys', 'Ctrl+F', 'shortcuts.search')),
+  // Keys: j k and ↑ ↓ move, as in the queue; ↵ waits for the new key.
+  bind('dialog.keymap', 'Up', 'keymap.previous'),
+  bind('dialog.keymap', 'Down', 'keymap.next'),
+  bind('dialog.keymap', 'J', 'keymap.next'),
+  bind('dialog.keymap', 'K', 'keymap.previous'),
+  bind('dialog.keymap', 'Enter', 'keymap.change'),
+  bind('dialog.keymap', 'Backspace', 'keymap.reset'),
+  bind('dialog.keymap', '/', 'keymap.search'),
+  quiet(bind('dialog.keymap', 'Ctrl+F', 'keymap.search')),
+  // Its search field: ↑ ↓ move the list under the typing, ↵ waits for the key.
+  bind('keymapSearch', 'Up', 'keymap.previous'),
+  bind('keymapSearch', 'Down', 'keymap.next'),
+  bind('keymapSearch', 'Enter', 'keymap.change'),
   bind('dialog.export', 'Enter', 'export.accepted'),
   bind('dialog.export', 'A', 'export.all'),
   bind('dialog.export', 'S', 'export.toggleSettings'),
@@ -228,7 +249,7 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('library', 'Left', 'library.left'),
   bind('library', 'Right', 'library.right'),
   bind('library', 'g g', 'library.first'),
-  bind('library', 'Shift+G', 'library.last'),
+  bind('library', 'Shift+g', 'library.last'),
   bind('library', 'Enter', 'library.openRoll'),
   bind('library', 'o', 'library.openScan'),
   bind('library', 'Space', 'library.openSleeve'),
@@ -287,10 +308,6 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('scan', 'Ctrl+Z', 'frame.undo'),
   bind('scan', 'Ctrl+Shift+Z', 'frame.redo'),
 
-  ...REVIEW,
-  ...correctionsInReview(rows, REVIEW),
-
-  ...corrections(rows),
   quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
   bind('edit', 'Tab', 'edit.focusControls'),
@@ -359,12 +376,86 @@ const preset = (rows: CorrectionRows, frameKeys: Binding[]): readonly Binding[] 
   bind('global', 'Ctrl+U', 'view.halfPageUp'),
 ];
 
-export const LETTERS = preset(LETTER_ROWS, []);
+/** The user's change to an action's keys (FR-KEY-06): the action is its scope, command and arguments. */
+type Override = Pick<KeyOverride, 'scope' | 'command' | 'args' | 'keys'>;
 
-/** Letters with the correction block on the keypad, and Num Enter to accept (§7.3). */
-export const NUMPAD = preset(NUMPAD_ROWS, [bind('scan', 'NumEnter', 'frame.accept')]);
+const actionKey = (scope: string, command: string, args: unknown) =>
+  `${scope} ${command} ${JSON.stringify(args ?? null)}`;
 
+/**
+ * `list` with each overridden action's bindings, the preset's alternates
+ * among them, replaced by its own keys, where its first one was. A key that
+ * doesn't parse (a file edited by hand) is left out.
+ */
+function applied(list: readonly Binding[], overrides: readonly Override[]): Binding[] {
+  if (!overrides.length) return [...list];
+  const by = new Map(overrides.map((o) => [actionKey(o.scope, o.command, o.args), o]));
+  const placed = new Set<string>();
+  return list.flatMap((b) => {
+    const key = actionKey(b.scope, b.command, b.args);
+    const o = by.get(key);
+    if (!o) return [b];
+    if (placed.has(key)) return [];
+    placed.add(key);
+    return o.keys.flatMap((keys) => {
+      try {
+        return [{ ...b, keys: parseKeys(keys), hint: true }];
+      } catch {
+        return [];
+      }
+    });
+  });
+}
+
+/** The correction block with the overrides of its + and − keys: one key each, at most. */
+const rowsWith = (rows: CorrectionRows, overrides: readonly Override[]): CorrectionRows =>
+  rows.map(([name, up, down]) => {
+    const key = (command: string, now: string | null) => {
+      const o = overrides.find((x) => x.scope === 'edit' && x.command === command && x.args == null);
+      return o ? (o.keys[0] ?? null) : now;
+    };
+    return [name, key(`lab.${name}.increase`, up), key(`lab.${name}.decrease`, down)] as const;
+  });
+
+/**
+ * A preset, with the user's overrides applied to its own rows before what
+ * they make is made: one correction key is four bindings (plain and coarse
+ * in Edit, ignored on a focused control, Review's reminder).
+ */
+function preset(rows: CorrectionRows, frameKeys: Binding[], overrides: readonly Override[] = []): readonly Binding[] {
+  const block = rowsWith(rows, overrides);
+  const review = applied(REVIEW, overrides);
+  return [
+    ...applied(source(frameKeys), overrides),
+    ...correctionsOnControls(block),
+    ...review,
+    ...correctionsInReview(block, review),
+    ...corrections(block),
+  ];
+}
+
+/** A preset's key map, with the user's overrides of it. */
+export function keymapFor(name: KeyPreset, overrides: readonly KeyOverride[] = []): readonly Binding[] {
+  const own = overrides.filter((o) => o.preset === name);
+  return name === 'letters'
+    ? preset(LETTER_ROWS, [], own)
+    : // Letters with the correction block on the keypad, and Num Enter to accept (§7.3).
+      preset(NUMPAD_ROWS, [bind('scan', 'NumEnter', 'frame.accept')], own);
+}
+
+export const LETTERS = keymapFor('letters');
+export const NUMPAD = keymapFor('numpad');
+
+/** The presets as they ship. */
 export const KEYMAPS = { letters: LETTERS, numpad: NUMPAD } as const satisfies Record<KeyPreset, readonly Binding[]>;
 
-/** The preset the preferences name. Remapping (FR-KEY-06) will extend this. */
-export const activeKeymap = (): readonly Binding[] => KEYMAPS[preferences().keys];
+let made: { name: KeyPreset; overrides: readonly KeyOverride[]; keymap: readonly Binding[] } | null = null;
+
+/** The preset the preferences name, with the user's overrides of it (FR-KEY-06). */
+export function activeKeymap(): readonly Binding[] {
+  const name = preferences().keys;
+  const overrides = useData.getState().keymap;
+  if (made?.name !== name || made.overrides !== overrides)
+    made = { name, overrides, keymap: keymapFor(name, overrides) };
+  return made.keymap;
+}

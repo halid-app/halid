@@ -4,6 +4,7 @@
 // letting the browser keep keys a command passes on.
 import { isEnabled, releaseOf, runFromKey, type CommandId } from '../commands';
 import { useApp } from '../store/app';
+import { handOver } from './capture';
 import { chordFromEvent, sameChord, type Chord } from './chord';
 import { activeKeymap, type Binding } from './keymap';
 import { activeScopes, type Scope } from './scopes';
@@ -36,6 +37,10 @@ export function resolve(seq: Chord[], scopes: readonly Scope[]): Resolution {
 export function onKeyDown(e: KeyboardEvent) {
   const chord = chordFromEvent(e);
   if (!chord) return;
+  if (handOver(chord)) {
+    e.preventDefault();
+    return;
+  }
   const scopes = activeScopes(e.target, useApp.getState());
   const now = Date.now();
   const continuing = pending && now - pending.at < SEQUENCE_MS ? pending.chords : [];

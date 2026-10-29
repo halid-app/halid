@@ -7,6 +7,7 @@ import { formatKeys, sameChord } from './chord';
 import { keyLabel } from './describe';
 import { resolveHints } from './hints';
 import { KEYMAPS, LETTERS } from './keymap';
+import { actionOf, clashes } from './remap';
 import { screenScopes } from './scopes';
 import { shortcutSheet } from './sheet';
 import { scanHints } from '../components/organisms/scanHints';
@@ -18,6 +19,20 @@ import type { Preferences } from '../backend/contract.gen';
 const prefer = (change: (p: Preferences) => Preferences) => useData.setState({ preferences: change(preferences()) });
 
 const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
+
+/** Keys an inner place takes from everywhere: Esc, Ctrl I, Ctrl Z, Tab. */
+const SHADOWING = [
+  'dialog dialog.close | global nav.back',
+  'edit edit.focusControls | global focus.next',
+  'edit edit.focusControlsLast | global focus.previous',
+  'global focus.next | mode mode.nextCorner',
+  'global focus.previous | mode mode.previousCorner',
+  'global import.open | roll roll.newScan',
+  'global library.redo | scan frame.redo',
+  'global library.undo | scan frame.undo',
+  'global nav.back | mode mode.cancel',
+  'global nav.back | sleeve sleeve.close',
+];
 
 describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
   it('binds each key at most once per scope', () => {
@@ -36,6 +51,16 @@ describe.each(Object.entries(KEYMAPS))('the %s key map', (_, keymap) => {
           b.keys.every((c, i) => sameChord(c, seq.keys[i])),
           `${formatKeys(b.keys)} vs ${formatKeys(seq.keys)} in ${seq.scope}`,
         ).toBe(false);
+  });
+
+  // The rule remapping refuses a key by (keys/remap.ts): what it finds in a
+  // preset is an inner place's key shadowing everywhere's on purpose.
+  it('clashes only where a key shadows everywhere’s on purpose', () => {
+    const found = new Set<string>();
+    for (const b of keymap)
+      for (const c of clashes(keymap, actionOf(b), b.keys))
+        found.add([`${b.scope} ${b.command}`, `${c.scope} ${c.command}`].sort().join(' | '));
+    expect([...found].sort()).toEqual(SHADOWING);
   });
 
   it('gives the date picker the keys its footer names (arrows day · PgUp/Dn month · ↵)', () => {
@@ -134,7 +159,7 @@ const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.m
 
 describe('shortcut sheet', () => {
   it('matches the handoff, row for row', () => {
-    expect(sheetRows()).toEqual(V6_SHEET);
+    expect(sheetRows()).toEqual([...V6_SHEET, KEYS_GROUP]);
   });
 
   it('has a row for every key of the library, the roll page, Review, Edit and its modes', () => {
@@ -165,7 +190,7 @@ describe('shortcut sheet', () => {
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
-    expect(rest).toEqual(V6_SHEET.slice(2));
+    expect(rest).toEqual([...V6_SHEET.slice(2), KEYS_GROUP]);
   });
 
   it('says what the step convention and multiplier make the keys do', () => {
@@ -381,3 +406,14 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
     ],
   },
 ];
+
+/** After the handoff's groups: Preferences' Keys (FR-KEY-06). */
+const KEYS_GROUP = {
+  t: 'KEYS',
+  rows: [
+    [['J', 'K'], 'Choose an action (also ↑ ↓)'],
+    [['↵'], 'Change its key: press the new one'],
+    [['⌫'], 'Back to the preset’s key'],
+    [['/'], 'Search the actions'],
+  ],
+};

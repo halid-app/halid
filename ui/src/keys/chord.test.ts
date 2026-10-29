@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chordFromEvent, formatKeys, keyCaps, parseKeys, sameChord } from './chord';
+import { chordFromEvent, chordNotation, formatKeys, keyCaps, parseKeys, sameChord } from './chord';
+import { LETTERS, NUMPAD } from './keymap';
 import { writeKeysAsMac } from './platform';
 
 const one = (text: string) => parseKeys(text)[0];
@@ -79,5 +80,21 @@ describe('on macOS (FR-KEY-03)', () => {
       writeKeysAsMac(false);
     }
     expect(formatKeys(parseKeys('Ctrl+Shift+E'))).toBe('Ctrl ⇧E');
+  });
+});
+
+describe('chordNotation', () => {
+  it('writes every preset key back as parseKeys reads it', () => {
+    for (const keymap of [LETTERS, NUMPAD])
+      for (const b of keymap)
+        for (const c of b.keys) {
+          const text = chordNotation(c);
+          expect(text, b.command).not.toBeNull();
+          expect(sameChord(parseKeys(text!)[0], c), text!).toBe(true);
+        }
+    expect(chordNotation({ code: 'KeyE', ctrl: true, shift: true, alt: false })).toBe('Ctrl+Shift+E');
+    expect(chordNotation({ code: 'Escape', ctrl: false, shift: false, alt: false })).toBe('Esc');
+    expect(chordNotation({ code: 'F5', ctrl: false, shift: false, alt: true })).toBe('Alt+F5');
+    expect(chordNotation({ code: 'IntlBackslash', ctrl: false, shift: false, alt: false })).toBeNull();
   });
 });

@@ -1,10 +1,10 @@
 //! The library (§9.6): its rolls and their metadata, the custom stocks,
-//! the user's preferences, and removing rolls and scans, which never
+//! the user's preferences and key map, and removing rolls and scans, which never
 //! deletes files. A loaded scan keeps a copy of its roll's metadata, which
 //! the library's wins over; the library keeps a summary of each scan, which
 //! the library and the roll page show.
 
-use halid_core::model::{Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary, Stock, VariantId};
+use halid_core::model::{KeyOverride, Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary, Stock, VariantId};
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
@@ -21,6 +21,7 @@ impl Core {
             flats: self.flat_checks(),
         });
         tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::preference_values(&self.prefs) });
+        tx.events.push(Event::KeyMap { overrides: self.keymap.clone() });
         tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
         self.last_view = None;
         tx.view = true;
@@ -107,6 +108,22 @@ impl Core {
                 self.refresh_summary(&scan, tx);
             }
         }
+    }
+
+    /// The user's key map changes (FR-KEY-06), kept as they're sent: what
+    /// they mean is the UI's.
+    pub(super) fn set_keymap(&mut self, overrides: Vec<KeyOverride>, tx: &mut Tx) {
+        if overrides == self.keymap {
+            return;
+        }
+        tx.dirty.insert(DocRef::KeyMap);
+        tx.events.push(Event::KeyMap { overrides: overrides.clone() });
+        self.keymap = overrides;
+    }
+
+    /// The user's key map changes, for the shell to export.
+    pub fn keymap(&self) -> &[KeyOverride] {
+        &self.keymap
     }
 
     /// Custom stocks are saved for reuse (FR-LIB-03): one a roll uses that

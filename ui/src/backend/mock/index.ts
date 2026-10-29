@@ -43,6 +43,8 @@ const exposure = (w: FlatWarning) => w.type === 'clipped' || w.type === 'underex
 export const READ_MS = 110;
 /** How long the mock takes to write one exported frame. */
 export const EXPORT_MS = 120;
+/** Where the mock's file dialogs export a key map to, and import it from. */
+export const KEYMAP_PATH = '/Users/eva/Desktop/halid keys.json';
 /** The film base the mock's analysis finds in a new import. */
 const SAMPLE_BASE: [number, number, number] = [0.8, 0.45, 0.25];
 
@@ -96,6 +98,7 @@ class MockShell implements Transport {
       customStocks: this.disk.customStocks,
       setups: this.disk.setups,
       preferences: this.disk.preferences,
+      keymap: this.disk.keymap,
     });
     for (const r of this.disk.library)
       for (const s of r.scans)
@@ -188,6 +191,20 @@ class MockShell implements Transport {
         );
         this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
         return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
+      }
+      case 'exportKeyMap': {
+        const doc = this.core.document({ type: 'keyMap' });
+        if (doc?.type === 'keyMap') this.disk.keymapFiles.set(command.path, doc.file);
+        return this.reply({ type: 'done' });
+      }
+      case 'readKeyMap': {
+        const file = this.disk.keymapFiles.get(command.path);
+        if (!file)
+          return this.refuse({
+            type: 'unreadableState',
+            problem: { type: 'unreadable', file: command.path, problem: 'notFound' },
+          });
+        return this.reply({ type: 'keyMap', overrides: file.overrides });
       }
       // The sample's scans were all made with one camera.
       case 'scanCamera':
@@ -462,6 +479,8 @@ export async function createMockBackend(): Promise<Backend> {
     },
     // v7's sample folder.
     chooseExportFolder: async () => '/Users/eva/Pictures/film',
+    chooseKeyMapToSave: async () => KEYMAP_PATH,
+    chooseKeyMap: async () => KEYMAP_PATH,
     async reveal(path) {
       revealed.push(path);
     },

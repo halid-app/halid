@@ -1,6 +1,7 @@
 // The Preferences sheet as rows (FR-DATA-06; the handoff's v6 Preferences):
-// the correction keys, what + does, the step sizes, preview rendering and
-// the GPU's self-test, and what before/after shows.
+// the correction keys, the way to Keys (FR-KEY-06), what + does, the step
+// sizes, preview rendering and the GPU's self-test, and what before/after
+// shows.
 import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
 import { correctionCommand } from '../commands/frame';
 import { BEFORE_BADGE } from '../domain/controls';
@@ -23,9 +24,22 @@ export interface PreferenceActions {
   set(control: Control, op: Op): void;
   /** Run the GPU self-test again. */
   selfTest(): void;
+  /** Open Keys, to change an action's keys. */
+  changeKeys(): void;
 }
 
-export function preferenceRows(specs: Specs, values: Values, preview: PreviewMode, act: PreferenceActions): Row[] {
+export interface PreferenceInput {
+  specs: Specs;
+  values: Values;
+  preview: PreviewMode;
+  /** How many of the preset's actions have the user's keys. */
+  keysChanged: number;
+}
+
+export function preferenceRows(
+  { specs, values, preview, keysChanged }: PreferenceInput,
+  act: PreferenceActions,
+): Row[] {
   const set = act.set;
   const setting = (control: Control, over?: Overrides): Row[] => {
     const spec = specs[control];
@@ -37,6 +51,8 @@ export function preferenceRows(specs: Specs, values: Values, preview: PreviewMod
   return [
     group('CORRECTION KEYS'),
     ...setting('keyPreset'),
+    { type: 'buttons', key: 'keys', buttons: [{ id: 'changeKeys', label: 'Change keys…', run: act.changeKeys }] },
+    ...(keysChanged ? [note('keysChanged', '', `${keysChanged} changed from the preset`, 'soft')] : []),
     note('tone', names(STEP_GROUPS.tone), keysOf(STEP_GROUPS.tone)),
     note('colour', names(STEP_GROUPS.colour), keysOf(STEP_GROUPS.colour)),
     ...setting('invertDensity'),

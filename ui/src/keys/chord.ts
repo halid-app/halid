@@ -31,7 +31,7 @@ const NAMED: Record<string, string> = {
   Escape: 'Escape',
   Backspace: 'Backspace',
   Delete: 'Delete',
-  F2: 'F2',
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`F${i + 1}`, `F${i + 1}`])),
   Tab: 'Tab',
   Home: 'Home',
   End: 'End',
@@ -91,6 +91,23 @@ function parseChord(text: string): Chord {
  * "g g". A letter matches either case; how it is written is how it prints.
  */
 export const parseKeys = (text: string): KeySequence => text.trim().split(/\s+/).map(parseChord);
+
+/** A code's name in the notation, the first that names it ("Esc", not "Escape"). */
+const NAME_OF: Record<string, string> = Object.fromEntries(
+  Object.entries({ ...NAMED, ...NUMPAD })
+    .reverse()
+    .map(([name, code]) => [code, name]),
+);
+
+/** A chord in keymap notation, as `parseKeys` reads it: "Ctrl+Shift+E", "Alt+Left", "Num7". Null for a key it has no name for. */
+export function chordNotation(c: Chord): string | null {
+  const key =
+    /^Key([A-Z])$/.exec(c.code)?.[1] ??
+    /^Digit(\d)$/.exec(c.code)?.[1] ??
+    (/^Numpad(\d)$/.exec(c.code) ? `Num${c.code.slice(6)}` : NAME_OF[c.code]);
+  if (!key) return null;
+  return [...(c.ctrl ? ['Ctrl'] : []), ...(c.alt ? ['Alt'] : []), ...(c.shift ? ['Shift'] : []), key].join('+');
+}
 
 const MODIFIER_CODES = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
 
@@ -161,8 +178,10 @@ export function chordCaps(c: Chord): string[] {
   if (keypad) key = `Num ${keypad}`;
   else if (letter) {
     key = c.lower && isLetter(c) && !shift ? letter.toLowerCase() : letter;
-    // A plain letter's capital shows Shift ("G"); with Ctrl it has to be written ("Ctrl ⇧Z").
-    if (isLetter(c)) shift = false;
+    // A vi-style letter's capital shows Shift ("G", written Shift+g). A
+    // letter written as a capital is plain, so with Shift it says so ("⇧C"),
+    // as it does with Ctrl ("Ctrl ⇧Z").
+    if (isLetter(c) && c.lower) shift = false;
   } else if (shift && SHIFTED_GLYPHS[c.code]) {
     key = SHIFTED_GLYPHS[c.code];
     shift = false;

@@ -101,6 +101,41 @@ test('command palette runs a filter', async ({ page }) => {
   );
 });
 
+test('a key changed in Keys works at once, and the sheet shows it (FR-KEY-06)', async ({ page }) => {
+  await page.keyboard.press('Shift+Semicolon');
+  await page.keyboard.type('change keys');
+  await page.keyboard.press('Enter');
+  const keys = page.locator('[data-component="KeymapDialog"]');
+  await expect(keys).toBeVisible();
+  await page.keyboard.press('Slash');
+  await expect(page.locator('#keymap-search')).toBeFocused();
+  await page.keyboard.type('crop');
+  await page.keyboard.press('Enter');
+  await expect(keys.locator('[data-part="capturing"]')).toBeVisible();
+  // A key that's taken is refused, and says what has it.
+  await page.keyboard.press('KeyW');
+  await expect(keys.locator('[data-part="refused"]')).toHaveText(/^W is taken: .+ \(Edit\)$/);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+KeyC');
+  await expect(keys.locator('[data-component="KeyRow"][aria-current="true"]')).toContainText('was');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(keys).toBeHidden();
+
+  await page.keyboard.press('o');
+  await page.keyboard.press('z');
+  await expect(page.locator('[data-component="EditSidebar"]')).toBeVisible();
+  await page.keyboard.press('KeyC');
+  await expect(page.locator('[data-component="ModeBar"]')).toBeHidden();
+  await page.keyboard.press('Shift+KeyC');
+  await expect(page.locator('[data-component="ModeBar"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Slash');
+  await expect(
+    page.locator('[data-component="ShortcutSheet"] [data-group] > div').filter({ hasText: /^⇧CCrop mode$/ }),
+  ).toHaveCount(1);
+});
+
 test('date picker: keys move the cursor, picking the start moves to the end', async ({ page }) => {
   await page.keyboard.press('j');
   await page.keyboard.press('Enter'); // Portra roll page

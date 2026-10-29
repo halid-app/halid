@@ -8,8 +8,9 @@ import { DialogShell } from './Dialog';
 
 /**
  * Preferences (`Ctrl ,`; FR-DATA-06): the correction keys and what + does,
- * and the step sizes. The same controls and keys as Edit's sidebar: Tab
- * moves, ↑ ↓ change, ⇧ for coarse, ⌫ for the default, Esc closes.
+ * the way to Keys (FR-KEY-06), and the step sizes. The same controls and
+ * keys as Edit's sidebar: Tab moves, ↑ ↓ change, ⇧ for coarse, ⌫ for the
+ * default, Esc closes.
  */
 export function PreferencesSheet() {
   const open = useApp((s) => s.overlay === 'prefs');

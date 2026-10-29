@@ -10,6 +10,8 @@ const platform: Platform = {
   onDropFolder: () => () => {},
   onFocus: () => () => {},
   chooseExportFolder: async () => null,
+  chooseKeyMapToSave: async () => null,
+  chooseKeyMap: async () => null,
   reveal: async () => {},
   quit: async () => {},
   onQuitRequested: () => () => {},

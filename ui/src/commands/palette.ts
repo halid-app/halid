@@ -161,6 +161,9 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
         ]
       : []),
     item('Preferences', 'Preferences…', 'prefs.open'),
+    item('Preferences', 'Change keys…', 'keymap.open'),
+    item('Preferences', 'Export the key map…', 'keymap.export'),
+    item('Preferences', 'Import a key map…', 'keymap.import'),
     // Only found by searching: no page lists them on its own.
     item('Preferences', 'Use the Letters keys', 'prefs.setKeys', { keys: 'letters' }),
     item('Preferences', 'Use the Numpad keys', 'prefs.setKeys', { keys: 'numpad' }),
