@@ -29,6 +29,7 @@ pub mod folder;
 pub mod previews;
 mod shell;
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -49,6 +50,9 @@ enum Msg {
     Dispatch(Box<Request>, mpsc::Sender<Response>),
     /// A result of background work: an analysis or a render.
     Fact(Box<Fact>),
+    /// Panic in the engine thread: how the tests check one is caught.
+    #[cfg(test)]
+    Panic,
     Shutdown(mpsc::Sender<()>),
 }
 
@@ -150,28 +154,71 @@ impl Drop for Engine {
 }
 
 /// The engine's loop: commands as they come, saves as they fall due.
+///
+/// A panic ends it (NFR-REL-03), once what was due to be saved is on disk:
+/// the input that panicked gets no reply, and every later one is refused
+/// with [`Stopped`]. The panic is in the log (FR-HELP-04).
 fn run(shell: &mut Shell, rx: &mpsc::Receiver<Msg>) {
     loop {
         let msg = match shell.next_save() {
             Some(at) => rx.recv_timeout(at.saturating_duration_since(Instant::now())),
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
-        match msg {
-            Ok(Msg::Dispatch(command, reply)) => {
-                let _ = reply.send(shell.dispatch(*command));
-            }
-            Ok(Msg::Fact(fact)) => shell.fact(*fact),
-            Ok(Msg::Shutdown(done)) => {
-                shell.save_all();
-                let _ = done.send(());
-                return;
-            }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => {
-                shell.save_all();
+        match catch_unwind(AssertUnwindSafe(|| step(shell, msg))) {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(_) => {
+                log::error!("the engine stopped after a panic; saving what it has");
+                if catch_unwind(AssertUnwindSafe(|| shell.save_all())).is_err() {
+                    log::error!("saving after the panic panicked too");
+                }
                 return;
             }
         }
-        shell.save_due(Instant::now());
+    }
+}
+
+/// One message, then the saves that are due. False once the engine is to stop.
+fn step(shell: &mut Shell, msg: Result<Msg, RecvTimeoutError>) -> bool {
+    match msg {
+        Ok(Msg::Dispatch(command, reply)) => {
+            let _ = reply.send(shell.dispatch(*command));
+        }
+        Ok(Msg::Fact(fact)) => shell.fact(*fact),
+        #[cfg(test)]
+        Ok(Msg::Panic) => panic!("a panic in the engine thread, for a test"),
+        Ok(Msg::Shutdown(done)) => {
+            shell.save_all();
+            let _ = done.send(());
+            return false;
+        }
+        Err(RecvTimeoutError::Timeout) => {}
+        Err(RecvTimeoutError::Disconnected) => {
+            shell.save_all();
+            return false;
+        }
+    }
+    shell.save_due(Instant::now());
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use halid_core::model::Process;
+    use halid_state::Command;
+
+    #[test]
+    fn a_panic_in_the_engine_thread_saves_what_was_due_then_stops() {
+        let root = tempfile::tempdir().unwrap();
+        let dirs = Dirs::under(root.path());
+        let stocks = dirs.config.join(halid_io::library_store::STOCKS_FILE);
+        let engine = Engine::start_with(dirs, 1, |_| {}).unwrap();
+        // A change autosave would write in 500 ms.
+        engine.dispatch(Command::AddCustomStock { name: "Lomo 400".into(), process: Process::C41, iso: Some(400) }).unwrap();
+        assert!(!stocks.exists());
+        engine.tx.lock().unwrap().send(Msg::Panic).unwrap();
+        assert!(matches!(engine.dispatch(Command::Snapshot), Err(Stopped)));
+        assert!(std::fs::read_to_string(&stocks).unwrap().contains("Lomo 400"), "saved before it stopped");
     }
 }

@@ -20,6 +20,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 anyhow = "1"
+# The logging facade, already in the app through Tauri; halid-io's own
+# writer keeps the file (FR-HELP-04).
+log = { version = "0.4", features = ["std"] }
 rawler = "0.8.0"
 lcms2 = "6.2"
 tiff = "0.11"

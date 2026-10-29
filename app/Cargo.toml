@@ -13,7 +13,9 @@ tauri-build.workspace = true
 
 [dependencies]
 halid-engine.workspace = true
+halid-io.workspace = true
 halid-state.workspace = true
+log.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true

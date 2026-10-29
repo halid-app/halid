@@ -1,11 +1,13 @@
 // SPEC §12's persistence test: edits autosaved, one more edit, the app
 // killed before it can save that one, then relaunched: it comes back to the
-// last autosave, schema v3's settings too (the S step, a locked frame).
+// last autosave, schema v3's settings too (the S step, a locked frame). The
+// log kept both starts and the accept (FR-HELP-04).
 import { browser, expect } from '@wdio/globals';
 import {
   brief,
   crash,
   importRoll,
+  logText,
   press,
   relaunch,
   savedVariant,
@@ -56,5 +58,11 @@ describe('the persistence test', function () {
     });
     await press('Digit3');
     await expect(browser.$('[data-component="TabDiff"]')).toHaveText(expect.stringContaining('LV Locked'));
+  });
+
+  it('kept a log of both starts and the accept, across the crash', () => {
+    const log = logText();
+    expect(log.match(/ INFO {2}halid_app: Halid \S+ on /g)).toHaveLength(2);
+    expect(log).toMatch(/ INFO {2}halid::accept: frame f001: 1 changed\n/);
   });
 });

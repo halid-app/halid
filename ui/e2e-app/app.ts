@@ -271,6 +271,15 @@ export function savedRoll(name: string): SavedRoll | undefined {
   }
 }
 
+/** The app's log (FR-HELP-04), as it is on disk now: empty before there is one. */
+export function logText(): string {
+  try {
+    return fs.readFileSync(path.join(process.env.HALID_DIR!, 'logs', 'halid.log'), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
 /** Wait until `ok` holds of what's on disk, re-reading it every poll. */
 export async function waitForDisk(ok: () => boolean, what: string, timeout = slow(10_000)) {
   await browser.waitUntil(

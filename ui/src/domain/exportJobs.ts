@@ -2,7 +2,7 @@
 // ExportToast and QuitWhileExporting): what the core's job views say. The
 // queue's rules (its order, the places, the counts) are the core's; nothing
 // is decided here.
-import type { ExportSettings, JobView } from '../backend/contract.gen';
+import type { ExportFailure, ExportSettings, JobView } from '../backend/contract.gen';
 import { choiceLabel } from './controls';
 import { middleCut } from './template';
 
@@ -97,10 +97,28 @@ export function jobNote(j: JobView): string {
   return '';
 }
 
+/** Why a frame couldn't be exported (NFR-REL-03): what the system said is in the log. */
+export function failureText(f: ExportFailure): string {
+  switch (f.type) {
+    case 'rawGone':
+      return `${f.file} is gone: its drive or folder isn’t there`;
+    case 'unreadable':
+      return `can’t read ${f.file}`;
+    case 'diskFull':
+      return 'the disk is full';
+    case 'notWritable':
+      return 'the folder can’t be written to';
+    case 'writeFailed':
+      return 'the file couldn’t be written';
+    case 'internal':
+      return 'something went wrong in Halid — the log says what';
+  }
+}
+
 /** A failed frame: "FRAME 22", "dsc_0022.tif — the disk is full". */
 export const failedLine = (f: JobView['failed'][number]) => ({
   frame: `FRAME ${f.number}`,
-  text: `${f.name} — ${f.reason}`,
+  text: `${f.name} — ${failureText(f.reason)}`,
 });
 
 /** The panel's header: "1 exporting · 1 waiting · 2 finished". */
@@ -165,7 +183,7 @@ export function finishedToast(j: JobView): { title: string; extra: string[] } {
   const title = failed
     ? `${j.written} of ${j.total} exported · ${failed} failed${to}`
     : `${plural(j.written, 'frame')} exported${to}`;
-  const extra = [...placedNotes(j), ...j.failed.slice(0, 2).map((f) => `frame ${f.number}: ${f.reason}`)];
+  const extra = [...placedNotes(j), ...j.failed.slice(0, 2).map((f) => `frame ${f.number}: ${failureText(f.reason)}`)];
   return { title, extra };
 }
 

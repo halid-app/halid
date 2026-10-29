@@ -23,6 +23,7 @@
 
 use std::collections::VecDeque;
 use std::io;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -35,11 +36,11 @@ use halid_core::model::{ExportFormat, IfExists, OutputSpec};
 use halid_core::render::{render_rows_u16, render_u8};
 use halid_core::{ConversionSettings, PrepareParams, PreparedFrame};
 use halid_io::{Layout, Placed};
-use halid_state::jobs::{ExportFrame, ExportJob, FrameOutcome, JobId};
+use halid_state::jobs::{ExportFailure, ExportFrame, ExportJob, FrameOutcome, JobId};
 use halid_state::Fact;
 
 use crate::analysis::{self, Flat, FrameMeta};
-use crate::frames::{self, Frames, Job};
+use crate::frames::{self, Frames, Job, RenderError};
 use crate::previews::Previews;
 
 /// The memory a frame takes while it's written, per sensor pixel: the RAW,
@@ -147,14 +148,41 @@ fn outcome(placed: Placed) -> FrameOutcome {
     }
 }
 
-/// Why a frame couldn't be written, in words.
-fn reason(e: &io::Error) -> String {
-    match e.kind() {
-        io::ErrorKind::StorageFull => "the disk is full".into(),
-        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => "the folder can't be written to".into(),
-        _ => e.to_string(),
-    }
+/// Why a frame stopped before its file was placed.
+enum Stop {
+    Cancelled,
+    Failed(ExportFailure),
 }
+
+/// A file a frame is made from that couldn't be read, logged with what went
+/// wrong. The cache, or a roll not analysed (which the core doesn't
+/// export), is the app's own failing.
+fn not_read(file: &str, e: &RenderError) -> Stop {
+    log::warn!("couldn't read {file} to export it: {e}");
+    Stop::Failed(match e {
+        RenderError::Cache(_) | RenderError::NotAnalysed => ExportFailure::Internal,
+        RenderError::Analysis(_) | RenderError::Io(_) => ExportFailure::Unreadable { file: file.to_owned() },
+    })
+}
+
+/// A file that couldn't be written, logged with what the system said.
+fn not_written(path: &Path, e: &io::Error) -> Stop {
+    log::warn!("couldn't write {}: {e}", path.display());
+    Stop::Failed(match e.kind() {
+        io::ErrorKind::StorageFull => ExportFailure::DiskFull,
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => ExportFailure::NotWritable,
+        _ => ExportFailure::WriteFailed,
+    })
+}
+
+/// A path's last part, as the UI names a file.
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+/// Panic writing the next frame: how the tests check a panic is caught.
+#[cfg(test)]
+static PANIC_NEXT: AtomicBool = AtomicBool::new(false);
 
 /// A job being written.
 struct Running {
@@ -289,12 +317,21 @@ fn work(s: &Shared) {
             continue;
         }
         (s.report)(Fact::ExportFrameStarted { job, frame: id.clone() });
-        let result = proxies.map_err(|e| e.to_string()).and_then(|p| s.pool.install(|| export_frame(s, &running, frame, &src, &p.key, &p.meta.frame)));
+        // A panic writing it fails the frame, and the job goes on (NFR-REL-03).
+        let written = catch_unwind(AssertUnwindSafe(|| {
+            let p = proxies.map_err(|e| not_read(&frame.render.file, &e))?;
+            s.pool.install(|| export_frame(s, &running, frame, &src, &p.key, &p.meta.frame))
+        }));
         release(s, bytes);
-        let outcome = match result {
-            Ok(placed) => outcome(placed),
-            Err(_) if running.cancel.load(Ordering::SeqCst) => FrameOutcome::Cancelled,
-            Err(reason) => FrameOutcome::Failed { reason },
+        let outcome = match written {
+            Ok(Ok(placed)) => outcome(placed),
+            Ok(Err(_)) if running.cancel.load(Ordering::SeqCst) => FrameOutcome::Cancelled,
+            Ok(Err(Stop::Cancelled)) => FrameOutcome::Cancelled,
+            Ok(Err(Stop::Failed(reason))) => FrameOutcome::Failed { reason },
+            Err(_) => {
+                log::error!("exporting {} panicked", frame.render.file);
+                FrameOutcome::Failed { reason: ExportFailure::Internal }
+            }
         };
         (s.report)(Fact::ExportFrameEnded { job, frame: id, outcome });
     }
@@ -342,25 +379,30 @@ fn release(s: &Shared, bytes: usize) {
 
 /// A frame from its settings to its file: stages 1–10, yielding between
 /// stages to renders a view is waiting on.
-fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, key: &str, meta: &FrameMeta) -> Result<Placed, String> {
+fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, key: &str, meta: &FrameMeta) -> Result<Placed, Stop> {
+    #[cfg(test)]
+    if PANIC_NEXT.swap(false, Ordering::SeqCst) {
+        panic!("a panic writing a frame, for a test");
+    }
     let job = &running.job;
-    let check = || if running.cancel.load(Ordering::SeqCst) { Err("cancelled".to_string()) } else { Ok(()) };
+    let check = || if running.cancel.load(Ordering::SeqCst) { Err(Stop::Cancelled) } else { Ok(()) };
     let path = job.destination.join(&frame.name);
     // Skipped, a file there costs no decode.
     if job.if_exists == IfExists::Skip && path.exists() {
         return Ok(Placed::Skipped(path));
     }
+    let file = &frame.render.file;
     if !src.raw.exists() {
-        return Err(format!("{} is gone: its drive or folder isn't there", frame.render.file));
+        return Err(Stop::Failed(ExportFailure::RawGone { file: file.clone() }));
     }
-    let (settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| e.to_string())?;
-    let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| e.to_string())?;
+    let (settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
+    let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| not_read(&src.flat.as_deref().map(file_name).unwrap_or_default(), &e.into()))?;
     yield_to_views(s);
     check()?;
-    let prepared = prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge).map_err(|e| e.to_string())?;
+    let prepared = prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge).map_err(|e| not_read(file, &e.into()))?;
     yield_to_views(s);
     check()?;
-    write_frame(&prepared, &settings, &meta.cam_to_2020, &job.output, frame.render.index, &path, job.if_exists, &running.cancel).map_err(|e| reason(&e))
+    write_frame(&prepared, &settings, &meta.cam_to_2020, &job.output, frame.render.index, &path, job.if_exists, &running.cancel).map_err(|e| not_written(&path, &e))
 }
 
 /// Let renders a view is waiting on go first (FR-EXP-05), for a moment.
@@ -371,6 +413,69 @@ fn yield_to_views(s: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use halid_core::model::{BaseSettings, ExportSettings, FrameId, VariantLook};
+    use halid_state::{RenderFrame, Source};
+
+    /// A small grey negative, as a DNG.
+    fn raw(path: &Path) {
+        let (w, h) = (48, 32);
+        let data = vec![4000u16; w * h];
+        let dng = halid_io::dng::CfaDng {
+            width: w as u32,
+            height: h as u32,
+            pattern: &halid_io::dng::BAYER_RGGB,
+            pattern_dim: (2, 2),
+            data: &data,
+            black_levels: &[512],
+            black_repeat: (1, 1),
+            white_level: 16383,
+            active_area: None,
+            make: "Halid",
+            model: "synthetic",
+            color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
+            captured: None,
+        };
+        halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+    }
+
+    #[test]
+    fn a_panic_writing_a_frame_fails_it_and_the_job_goes_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("roll");
+        std::fs::create_dir_all(&folder).unwrap();
+        raw(&folder.join("A.dng"));
+        raw(&folder.join("B.dng"));
+        let previews = Arc::new(Previews::start(dir.path().join("cache"), 1, |_| {}));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx = Mutex::new(tx);
+        let exports = Exports::start_with(previews, Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES }, move |f| {
+            let _ = tx.lock().unwrap().send(f);
+        });
+        let frame = |i: u32, file: &str| ExportFrame {
+            render: RenderFrame { frame: FrameId::for_index(i), index: i, file: file.into(), rev: 1, edit: Default::default(), look: String::new() },
+            name: format!("{i}.tif"),
+        };
+        let look = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.45, 0.25]), ..Default::default() }, ..Default::default() };
+        PANIC_NEXT.store(true, Ordering::SeqCst);
+        exports.run(ExportJob {
+            job: 1,
+            source: Source { folder, flat: None, optics: Default::default() },
+            look,
+            lab: Default::default(),
+            destination: dir.path().join("out"),
+            output: ExportSettings::default().output(),
+            if_exists: IfExists::Replace,
+            frames: vec![frame(1, "A.dng"), frame(2, "B.dng")],
+        });
+        let mut ended = Vec::new();
+        while ended.len() < 2 {
+            if let Fact::ExportFrameEnded { outcome, .. } = rx.recv_timeout(Duration::from_secs(60)).unwrap() {
+                ended.push(outcome);
+            }
+        }
+        assert_eq!(ended[0], FrameOutcome::Failed { reason: ExportFailure::Internal });
+        assert_eq!(exports.shared.state.lock().unwrap().in_flight, 0, "its memory is released");
+    }
 
     #[test]
     fn the_runner_is_sized_by_the_cores() {

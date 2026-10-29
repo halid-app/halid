@@ -3,6 +3,7 @@
 // the real core (halid-state, compiled to WebAssembly), so the browser build
 // runs the same rules as the app. Only src/backend/mock imports this folder.
 import type {
+  ExportFailure,
   FilmType,
   FlatWarning,
   FolderListing,
@@ -134,7 +135,7 @@ export interface Seed {
   /** Files already exported, which an export keeps both of, skips or replaces. */
   exported: string[];
   /** Files that can't be written, and why (v7's "frame 22: the disk is full"). */
-  failing: Record<string, string>;
+  failing: Record<string, ExportFailure>;
 }
 
 interface ScanSpec {
@@ -483,6 +484,6 @@ export function seed(rolls = ROLLS.length): Seed {
       '/Users/eva/Scans/2026-09 cinestill/export/dsc_0001.tif',
       '/Users/eva/Scans/2026-09 cinestill/export/dsc_0002.tif',
     ],
-    failing: { '/Users/eva/Scans/2026-09 cinestill/export/dsc_0022.tif': 'the disk is full' },
+    failing: { '/Users/eva/Scans/2026-09 cinestill/export/dsc_0022.tif': { type: 'diskFull' } },
   };
 }

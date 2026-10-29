@@ -12,7 +12,7 @@ use halid_core::synth::SyntheticFilm;
 use halid_core::{OutputSpace, RgbImage};
 use halid_engine::{Dirs, Engine};
 use halid_state::export::ExportOffer;
-use halid_state::jobs::{JobId, JobState, JobView};
+use halid_state::jobs::{ExportFailure, JobId, JobState, JobView};
 use halid_state::*;
 
 const BLACK: u16 = 512;
@@ -206,7 +206,7 @@ fn a_frame_that_cant_be_written_leaves_the_others() {
     assert_eq!((job.state, job.written), (JobState::Done, 2));
     assert_eq!(job.failed.len(), 1);
     assert_eq!((job.failed[0].number, job.failed[0].name.as_str()), (2, "dsc_0002.tif"));
-    assert!(job.failed[0].reason.contains("gone"), "{}", job.failed[0].reason);
+    assert_eq!(job.failed[0].reason, ExportFailure::RawGone { file: "DSC_0002.dng".into() });
     assert_eq!(files(&folder.join("export")), ["dsc_0001.tif", "dsc_0003.tif"]);
 }
 

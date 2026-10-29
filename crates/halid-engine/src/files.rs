@@ -18,6 +18,8 @@ pub struct Dirs {
     pub config: PathBuf,
     /// Preview proxies and thumbnails (§9.4): safe to delete.
     pub cache: PathBuf,
+    /// The log file (FR-HELP-04), which the app starts.
+    pub log: PathBuf,
 }
 
 /// Keeps the app's files under one directory instead of the user's (for
@@ -26,12 +28,17 @@ pub const DIR_VAR: &str = "HALID_DIR";
 
 impl Dirs {
     /// The user's directories for the app, or `$HALID_DIR/data`,
-    /// `/config` and `/cache` when that is set.
+    /// `/config`, `/cache` and `/logs` when that is set.
     pub fn user() -> Option<Self> {
         if let Some(root) = std::env::var_os(DIR_VAR).filter(|v| !v.is_empty()).map(PathBuf::from) {
             return Some(Self::under(&root));
         }
-        Some(Self { data: halid_io::dirs::data_dir()?, config: halid_io::dirs::config_dir()?, cache: halid_io::dirs::cache_dir()? })
+        Some(Self {
+            data: halid_io::dirs::data_dir()?,
+            config: halid_io::dirs::config_dir()?,
+            cache: halid_io::dirs::cache_dir()?,
+            log: halid_io::dirs::log_dir()?,
+        })
     }
 
     /// [`Dirs::user`], for the app's start: its directories that still have
@@ -44,9 +51,9 @@ impl Dirs {
         Self::user()
     }
 
-    /// Everything under one directory: `data`, `config` and `cache`.
+    /// Everything under one directory: `data`, `config`, `cache` and `logs`.
     pub fn under(root: &Path) -> Self {
-        Self { data: root.join("data"), config: root.join("config"), cache: root.join("cache") }
+        Self { data: root.join("data"), config: root.join("config"), cache: root.join("cache"), log: root.join("logs") }
     }
 
     fn scan(&self, folder: &Path) -> ScanStore {

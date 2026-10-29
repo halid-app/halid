@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+log.workspace = true
 
 # Hides a scan's `.halid` folder on Windows (already in the app through Tauri).
 [target.'cfg(windows)'.dependencies]

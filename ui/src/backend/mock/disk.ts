@@ -3,6 +3,7 @@
 // disconnected. It starts from the sample library in src/mock/seed.ts.
 import type {
   Doc,
+  ExportFailure,
   FolderListing,
   FoundFolder,
   FrameOutcome,
@@ -51,7 +52,7 @@ export class MockDisk {
   private readOnly: string[];
   /** Files exported, by path. */
   private exported: Set<string>;
-  private failing: Record<string, string>;
+  private failing: Record<string, ExportFailure>;
 
   constructor(seed: Seed) {
     this.library = seed.rolls;
