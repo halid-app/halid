@@ -300,7 +300,7 @@ fn opening_a_scan_finds_its_frames_again() {
 
 #[test]
 fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
-    let mut core = opened(1);
+    let (mut core, analysed) = opening(1);
     let fit_holding = |core: &mut Core, crop, hold| match command(core, Command::FitCrop { frame: FrameId::for_index(1), crop, hold, drawn_in: None }).response.outcome {
         Outcome::Ok(Reply::Crop { crop, .. }) => crop,
         other => panic!("{other:?}"),
@@ -311,7 +311,7 @@ fn a_crop_and_corners_drawn_on_screen_land_where_they_were_drawn() {
     ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
     // Detection: the layout says where it found the frame.
     let found = Corners { points: [[300.0, 200.0], [5700.0, 200.0], [5700.0, 3800.0], [300.0, 3800.0]], origin: CornerOrigin::Detected };
-    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), frame: FrameId::for_index(1), corners: Some(found) })));
+    detected(&mut core, analysed, 1, found);
     let layout = frame_views(&mut core)[0].layout.clone().expect("rendered");
     assert_eq!(layout.detected, Some([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]));
     assert_eq!(fit(&mut core, None), layout.crop, "none: the largest, as the frame has it");
@@ -378,12 +378,12 @@ fn sync_takes_a_frames_settings_to_others_as_one_change_and_leaves_the_clipboard
 fn crop_and_rotation_go_to_the_frames_asked_and_land_on_each_ones_picture() {
     // Frames 2 and 3 found in other places on their captures; frame 1 cropped, straightened, turned and flipped.
     let crop = halid_core::geometry::Crop { x: 0.1, y: 0.05, w: 0.7, h: 0.8 };
-    let mut core = opened_with(3, |v| {
+    let (mut core, rev) = opening_with(3, |v| {
         let g = &mut v.frame_mut(&FrameId::for_index(1)).unwrap().geometry;
         (g.crop, g.straighten, g.rotate90, g.flip) = (Some(crop), 1.5, 1, true);
     });
-    detected(&mut core, 2, corners(40.0, CornerOrigin::Detected));
-    detected(&mut core, 3, corners(80.0, CornerOrigin::Detected));
+    detected(&mut core, rev, 2, corners(40.0, CornerOrigin::Detected));
+    detected(&mut core, rev, 3, corners(80.0, CornerOrigin::Detected));
     let out = ok(command(&mut core, Command::ApplyGeometry { from: FrameId::for_index(1), frames: (2..=3).map(FrameId::for_index).collect() }));
     assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 2 }));
     let f = frames(&mut core);

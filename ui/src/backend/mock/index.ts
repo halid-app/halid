@@ -431,6 +431,8 @@ class MockShell implements Transport {
         input: {
           type: 'frameDetected',
           scan: e.scan,
+          variant: e.variant,
+          rev: e.rev,
           frame: f.frame,
           corners: this.detection(e.source.folder, Number(f.frame.slice(1))),
         },
@@ -447,7 +449,15 @@ class MockShell implements Transport {
         this.run({
           kind: 'fact',
           // The sample has no blank frames to skip (FR-LAB-19).
-          input: { type: 'analysed', scan: e.scan, variant: e.variant, base: SAMPLE_BASE, roll: null, blanks: [] },
+          input: {
+            type: 'analysed',
+            scan: e.scan,
+            variant: e.variant,
+            rev: e.rev,
+            base: SAMPLE_BASE,
+            roll: null,
+            blanks: [],
+          },
         });
       },
       READ_MS * (e.frames.length + 1),

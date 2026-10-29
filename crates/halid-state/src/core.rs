@@ -77,6 +77,9 @@ struct Session {
     failed: HashMap<FrameId, FileProblem>,
     /// Why the last analysis found no base and levels, if it didn't.
     analysis: Option<AnalysisProblem>,
+    /// The revision of the analysis last asked for: what an older one
+    /// reports is superseded.
+    analysis_rev: u64,
 }
 
 impl ScanDocs {
@@ -625,7 +628,7 @@ impl Core {
                 tx.events.push(Event::SaveFailed { doc, problem });
                 Ok(Reply::Done)
             }
-            Fact::Analysed { scan, variant, base, roll, blanks } => Ok(self.analysed(&scan, &variant, base, roll, blanks, tx)),
+            Fact::Analysed { scan, variant, rev, base, roll, blanks } => Ok(self.analysed(&scan, &variant, rev, base, roll, blanks, tx)),
             Fact::FrameRead { scan, frame, problem } => {
                 self.frame_read(&scan, frame, problem, tx);
                 Ok(Reply::Done)
@@ -634,12 +637,12 @@ impl Core {
                 self.render_failed(&scan, &variant, frame, rev, problem, tx);
                 Ok(Reply::Done)
             }
-            Fact::AnalysisFailed { scan, variant, problem } => {
-                self.analysis_failed(&scan, &variant, problem, tx);
+            Fact::AnalysisFailed { scan, variant, rev, problem } => {
+                self.analysis_failed(&scan, &variant, rev, problem, tx);
                 Ok(Reply::Done)
             }
-            Fact::FrameDetected { scan, frame, corners } => {
-                self.detected(scan, frame, corners, tx);
+            Fact::FrameDetected { scan, variant, rev, frame, corners } => {
+                self.detected(scan, &variant, rev, frame, corners, tx);
                 Ok(Reply::Done)
             }
             Fact::NeutralSampled { scan, variant, frame, n, apply } => self.neutral_sampled(&scan, &variant, frame, n, apply, tx),

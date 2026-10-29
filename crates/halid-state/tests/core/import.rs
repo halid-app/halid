@@ -140,6 +140,7 @@ fn an_imports_progress_moves_through_its_stages() {
     let mut core = opened(1);
     let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
     let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
+    let rev = analysis(&out);
     type Progress = (u32, u32, u32, Vec<String>, Vec<FrameId>);
     let progress = |out: Output| -> Option<Progress> {
         out.batch.events.into_iter().find_map(|e| match e {
@@ -159,7 +160,7 @@ fn an_imports_progress_moves_through_its_stages() {
     // Detected: the frames detection was unsure of are to be checked, until
     // the roll's second look finds them.
     let corners = |origin| Some(Corners { points: [[10.0, 10.0], [500.0, 10.0], [500.0, 300.0], [10.0, 300.0]], origin });
-    let detected = |core: &mut Core, i: u32, origin| progress(core.handle(Input::Fact(Fact::FrameDetected { scan: scan.clone(), frame: f(i), corners: corners(origin) })));
+    let detected = |core: &mut Core, i: u32, origin| progress(core.handle(Input::Fact(Fact::FrameDetected { scan: scan.clone(), variant: VariantId::first(), rev, frame: f(i), corners: corners(origin) })));
     assert_eq!(detected(&mut core, 1, CornerOrigin::Detected), Some((3, 2, 1, unreadable.clone(), vec![])));
     assert_eq!(detected(&mut core, 3, CornerOrigin::Unsure), Some((3, 3, 1, unreadable.clone(), vec![f(3)])));
     assert_eq!(detected(&mut core, 3, CornerOrigin::Detected), Some((3, 3, 1, unreadable.clone(), vec![])));

@@ -490,11 +490,20 @@ pub enum Fact {
     /// A damaged scan's state was moved aside ([`ShellCommand::StartOver`]):
     /// its folder's RAW files now, to make it anew from.
     StartedOver { scan: ScanId, files: Vec<RawFile> },
-    /// A variant's analysis: the film base sampled from its frames (when
-    /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01),
-    /// and what it found of the frames it was to decide the skip of: blank
-    /// or not (FR-LAB-19). The base and levels leave the blank ones out.
-    Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels>, blanks: Vec<FoundBlank> },
+    /// A variant's analysis at revision `rev`: the film base sampled from
+    /// its frames (when its base is automatic) and the roll levels
+    /// (FR-CONV-02, FR-LVL-01), and what it found of the frames it was to
+    /// decide the skip of: blank or not (FR-LAB-19). The base and levels
+    /// leave the blank ones out.
+    Analysed {
+        scan: ScanId,
+        variant: VariantId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        base: Option<[f32; 3]>,
+        roll: Option<Levels>,
+        blanks: Vec<FoundBlank>,
+    },
     /// An analysis read a frame's RAW file: its proxies were made or found
     /// in the cache, or the file couldn't be read (`problem`). What an
     /// import's progress counts (FR-IMP-04).
@@ -508,13 +517,26 @@ pub enum Fact {
         rev: u64,
         problem: FileProblem,
     },
-    /// A variant's analysis found no film base and levels.
-    AnalysisFailed { scan: ScanId, variant: VariantId, problem: AnalysisProblem },
-    /// An analysis found a frame on its capture (FR-GEO-01): its corners,
-    /// `Unsure` when it needs a check, or `None` when there was no film.
-    /// The core writes them into the frame in every variant, except over
-    /// corners placed by hand.
-    FrameDetected { scan: ScanId, frame: FrameId, corners: Option<Corners> },
+    /// A variant's analysis at revision `rev` found no film base and levels.
+    AnalysisFailed {
+        scan: ScanId,
+        variant: VariantId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        problem: AnalysisProblem,
+    },
+    /// A variant's analysis at revision `rev` found a frame on its capture
+    /// (FR-GEO-01): its corners, `Unsure` when it needs a check, or `None`
+    /// when there was no film. The core writes them into the frame in every
+    /// variant, except over corners placed by hand.
+    FrameDetected {
+        scan: ScanId,
+        variant: VariantId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        frame: FrameId,
+        corners: Option<Corners>,
+    },
     /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
     /// channel with the frame's levels and no Lab steps.
     NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], apply: bool },
@@ -1460,8 +1482,18 @@ pub enum Effect {
     ReadScan { scan: ScanId, folder: PathBuf },
     /// Work out a variant's film base and roll levels from its frames: after
     /// import, a new variant, a new film type, or a change of which frames
-    /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`].
-    Analyse { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Vec<AnalyseFrame> },
+    /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`]. What
+    /// it reports carries the analysis's revision, `rev`: once a newer
+    /// analysis of the variant is asked for, an older one's is superseded.
+    Analyse {
+        scan: ScanId,
+        variant: VariantId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        source: Source,
+        look: VariantLook,
+        frames: Vec<AnalyseFrame>,
+    },
     /// Render these frames of a variant, each at its revision, with these
     /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
     Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },

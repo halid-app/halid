@@ -83,7 +83,7 @@ fn analyse(lab: &Lab, skipped: &[bool]) -> (Option<[f32; 3]>, Option<Levels>) {
         .enumerate()
         .map(|(i, &skipped)| AnalyseFrame { frame: FrameId::for_index(i as u32 + 1), file: format!("DSC_{:04}.dng", i + 1), geometry: Geometry::default(), skipped, find_blank: false })
         .collect();
-    lab.previews.analyse("s-1".into(), "default".into(), source(lab), look(None, None), frames);
+    lab.previews.analyse("s-1".into(), "default".into(), 1, source(lab), look(None, None), frames);
     let facts = collect(lab, |f| matches!(f, Fact::Analysed { .. }));
     match facts.last() {
         Some(Fact::Analysed { base, roll, .. }) => (*base, *roll),
@@ -171,7 +171,7 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
     let frames: Vec<AnalyseFrame> =
         (1..=2).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false, find_blank: false }).collect();
     let detections = |lab: &Lab| {
-        lab.previews.analyse("s-1".into(), "default".into(), source(lab), look(None, None), frames.clone());
+        lab.previews.analyse("s-1".into(), "default".into(), 1, source(lab), look(None, None), frames.clone());
         collect(lab, |f| matches!(f, Fact::Analysed { .. })).into_iter().filter(|f| matches!(f, Fact::FrameDetected { .. })).count()
     };
     let cached = |lab: &Lab| {
@@ -203,7 +203,7 @@ fn a_frame_the_second_look_finds_again_is_reported_once_as_found_then() {
         (1..=5).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Geometry::default(), skipped: false, find_blank: false }).collect();
     let source = Source { optics: halid_core::geometry::ScanOptics { aspect: Some(1.5), ..Default::default() }, ..source(&lab) };
     let found = || {
-        lab.previews.analyse("s-1".into(), "default".into(), source.clone(), look(None, None), frames.clone());
+        lab.previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None, None), frames.clone());
         collect(&lab, |f| matches!(f, Fact::Analysed { .. }))
             .into_iter()
             .filter_map(|f| match f {
@@ -243,7 +243,7 @@ fn blank_frames_and_fogged_leader_start_skipped_and_leave_the_base_and_levels_as
     let source = Source { optics: halid_core::geometry::ScanOptics { aspect: Some(1.5), ..Default::default() }, ..source(&lab) };
     let analyse = |frame: &dyn Fn(u32) -> AnalyseFrame| {
         let frames = (1..=7).map(frame).collect();
-        lab.previews.analyse("s-1".into(), "default".into(), source.clone(), look(None, None), frames);
+        lab.previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None, None), frames);
         let facts = collect(&lab, |f| matches!(f, Fact::Analysed { .. }));
         let Some(Fact::Analysed { base, roll, blanks, .. }) = facts.into_iter().find(|f| matches!(f, Fact::Analysed { .. })) else { panic!("analysed") };
         (base, roll, blanks)
@@ -365,7 +365,7 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     // refused as that: the file itself is fine.
     let early = sample_job(&lab, look(None, None), edit.clone());
     assert!(matches!(lab.previews.sample_neutral(&early, region(0.1)), Err(SampleError::NotAnalysed)));
-    lab.previews.analyse("s-1".into(), "default".into(), source(&lab), look(None, None), frames);
+    lab.previews.analyse("s-1".into(), "default".into(), 1, source(&lab), look(None, None), frames);
     let Some(Fact::Analysed { base, roll, .. }) = collect(&lab, |f| matches!(f, Fact::Analysed { .. })).pop() else { panic!() };
     let job = sample_job(&lab, look(base, roll), edit);
     let cfg = LabConfig::default();
