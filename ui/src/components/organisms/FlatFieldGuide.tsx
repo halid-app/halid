@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { keyLabel } from '../../keys/describe';
 import { IDS } from '../../store/dom';
-import { closeDialog, DialogShell } from './Dialog';
+import { SectionLabel } from '../atoms';
+import { SheetDialog } from '../templates/SheetDialog';
 
 const LINE = 'var(--color-fg-soft)';
 const QUIET = 'var(--color-line-emphasis)';
@@ -72,7 +72,7 @@ function ExposureFigure() {
 function Section({ title, figure, children }: { title: string; figure?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2.5 pt-5">
-      <h3 className="font-mono text-label font-semibold tracking-[.16em] text-fg-muted">{title}</h3>
+      <SectionLabel as="h3">{title}</SectionLabel>
       {figure && <div className="rounded-control border border-line-subtle bg-app px-3 py-2.5">{figure}</div>}
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[12.5px] leading-normal text-pretty text-fg-secondary">
         {children}
@@ -88,20 +88,14 @@ function Section({ title, figure, children }: { title: string; figure?: ReactNod
  */
 export function FlatFieldGuide() {
   return (
-    <DialogShell
+    <SheetDialog
       overlay="guide"
       title="Flat-field guide"
+      heading="Shooting a flat-field"
       component="FlatFieldGuide"
       screenLabel="Flat-field guide"
-      className="flex max-h-[calc(100vh-64px)] w-[640px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
+      className="w-[640px]"
     >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">Shooting a flat-field</span>
-        <div className="flex-1" />
-        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
-          Close {keyLabel('dialog.close')}
-        </button>
-      </div>
       {/* Focused, so ↑ ↓ and the page keys scroll it. */}
       <div
         id={IDS.dialogPrimary.guide}
@@ -142,6 +136,6 @@ export function FlatFieldGuide() {
           Add the flat when you import a roll, at its scan setup, or later from the roll page.
         </p>
       </div>
-    </DialogShell>
+    </SheetDialog>
   );
 }

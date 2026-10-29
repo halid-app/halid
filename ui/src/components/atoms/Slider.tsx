@@ -1,5 +1,6 @@
 import { useRef, type MouseEvent } from 'react';
 import { cn } from '../../lib/cn';
+import { drag } from '../../lib/drag';
 
 interface SliderProps {
   /** The control it changes: `data-ctl`, for the keys (commands/controls.ts). */
@@ -62,13 +63,7 @@ export function Slider({
       sent = true;
     };
     set(e.clientX);
-    const move = (ev: globalThis.MouseEvent) => set(ev.clientX);
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    drag((ev) => set(ev.clientX));
   };
 
   return (

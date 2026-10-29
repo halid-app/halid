@@ -13,6 +13,7 @@ import type {
   VariantSummary,
 } from '../backend/contract.gen';
 import { showDay } from './dates';
+import type { FormatSpec } from './formats';
 import { flatStatus, type Flats } from './setups';
 
 export interface ScanInfo {
@@ -80,6 +81,37 @@ export function variantOf(scans: readonly ScanInfo[], ref: Pick | null | undefin
 export const sameVariant = (a: Pick | null | undefined, b: Pick | null | undefined) =>
   !!a && !!b && a.scan === b.scan && a.variant === b.variant;
 
+/**
+ * The variant that becomes the roll's pick when `variant`, its pick, is
+ * deleted: the one before it, or the second when it's the first. None when
+ * it isn't the pick.
+ */
+export function pickAfterDelete(
+  roll: RollEntry | undefined,
+  scan: ScanInfo | undefined,
+  variant: VariantSummary | undefined,
+): VariantSummary | undefined {
+  if (!scan || !variant || !sameVariant(roll?.pick, { scan: scan.id, variant: variant.id })) return undefined;
+  const at = scan.variants.indexOf(variant);
+  return scan.variants[at === 0 ? 1 : at - 1];
+}
+
+/**
+ * Where the pick goes when `scan`, which holds it, is removed, as the core
+ * moves it: to the first variant of the roll's first other scan that has
+ * one. None when it doesn't hold the pick.
+ */
+export function pickAfterRemoveScan(
+  roll: RollEntry | undefined,
+  scans: readonly ScanInfo[],
+  scan: ScanInfo | undefined,
+): { scan: ScanInfo; variant: VariantSummary } | undefined {
+  if (!roll || !scan || roll.pick?.scan !== scan.id) return undefined;
+  const next = roll.scans.find((e) => e.id !== scan.id && e.summary?.variants.length);
+  const other = scans.find((sc) => sc.id === next?.id);
+  return other?.variants[0] && { scan: other, variant: other.variants[0] };
+}
+
 export interface FrameSummary {
   id: FrameId;
   /** Frame number, from 1. */
@@ -115,6 +147,17 @@ export interface RowInfo {
   meta: string;
   /** "1/2" among rolls shot the same day; empty otherwise. */
   seqText: string;
+}
+
+/** A roll as the library shows it, a row of the strips or a sleeve page: its pick, the pick's frames, and its words. */
+export interface LibraryRoll {
+  roll: RollEntry;
+  scan: ScanInfo | undefined;
+  variant: VariantSummary | undefined;
+  format: FormatSpec;
+  frames: FrameSummary[];
+  offline: boolean;
+  info: RowInfo;
 }
 
 /** Header text for a library row or sleeve label (handoff: Library strips view). */

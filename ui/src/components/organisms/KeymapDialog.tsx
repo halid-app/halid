@@ -1,18 +1,24 @@
 import { useEffect, useRef } from 'react';
 import { runCommand } from '../../commands';
-import { keyLabel, keysText } from '../../keys/describe';
+import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
 import { keyGroups, type KeyRow } from '../../keys/remap';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyCap } from '../atoms';
-import { closeDialog, DialogShell } from './Dialog';
+import { Button, ButtonKey, KeyCap, SectionLabel, SelectionMarker } from '../atoms';
+import { SheetDialog } from '../templates/SheetDialog';
 
 const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
 
-/** The list's own ↑ ↓, not its search field's. */
-const MOVE = () => keysText(['keymap.previous', 'keymap.next'], { family: 'named', scopes: ['dialog.keymap'] });
+const HINTS: HintSpec[] = [
+  // ↑ ↓, not the J K the list takes too.
+  { keys: ['keymap.previous', 'keymap.next'], family: 'named', label: 'move' },
+  show('keymap.change', 'change'),
+  show('keymap.reset', 'preset’s key'),
+  show('dialog.close', 'close'),
+];
 
 /**
  * Keys (FR-KEY-06), opened from Preferences: every action that can be
@@ -41,18 +47,12 @@ export function KeymapDialog() {
 
   let at = 0;
   return (
-    <DialogShell
+    <SheetDialog
       overlay="keymap"
       when={!!remap}
       title="Keys"
-      component="KeymapDialog"
-      screenLabel="Keys"
-      className="flex h-[calc(100vh-64px)] max-h-[720px] w-[760px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
-    >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">Keys</span>
-        <span className="text-small text-fg-tertiary">{PRESET_NAMES[preset]} preset</span>
-        <div className="flex-1" />
+      aside={<span className="text-small text-fg-tertiary">{PRESET_NAMES[preset]} preset</span>}
+      tools={
         <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
           <KeyCap size="sm">{keyLabel('keymap.search')}</KeyCap>
           <input
@@ -65,10 +65,30 @@ export function KeymapDialog() {
             className="h-full min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg-faint"
           />
         </label>
-        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
-          Close {keyLabel('dialog.close')}
-        </button>
-      </div>
+      }
+      hints={HINTS}
+      actions={
+        <>
+          <Button size="sm" variant="quiet" onClick={() => runCommand('keymap.import')}>
+            Import…
+          </Button>
+          <Button size="sm" variant="quiet" onClick={() => runCommand('keymap.export')}>
+            Export…
+          </Button>
+          <Button
+            size="sm"
+            variant="quiet"
+            disabled={!overrides.some((o) => o.preset === preset)}
+            onClick={() => runCommand('keymap.resetAll')}
+          >
+            All back to the preset
+          </Button>
+        </>
+      }
+      component="KeymapDialog"
+      screenLabel="Keys"
+      className="h-[calc(100vh-64px)] max-h-[720px] w-[760px]"
+    >
       <div
         ref={list}
         id={IDS.dialogPrimary.keymap}
@@ -80,9 +100,7 @@ export function KeymapDialog() {
       >
         {groups.map((g) => (
           <div key={g.title} data-group={g.title} className="pb-4">
-            <div className="border-b border-line-sheet pb-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted">
-              {g.title}
-            </div>
+            <SectionLabel className="border-b border-line-sheet pb-1">{g.title}</SectionLabel>
             {g.rows.map((row) => {
               const i = at++;
               return (
@@ -102,27 +120,7 @@ export function KeymapDialog() {
           <div className="py-6 text-[12.5px] text-fg-tertiary">No action or key matches “{remap?.q}”.</div>
         )}
       </div>
-      <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-[22px] py-2.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-fg-muted">
-          {MOVE()} move · {keyLabel('keymap.change')} change · {keyLabel('keymap.reset')} preset’s key ·{' '}
-          {keyLabel('dialog.close')} close
-        </span>
-        <Button size="sm" variant="quiet" onClick={() => runCommand('keymap.import')}>
-          Import…
-        </Button>
-        <Button size="sm" variant="quiet" onClick={() => runCommand('keymap.export')}>
-          Export…
-        </Button>
-        <Button
-          size="sm"
-          variant="quiet"
-          disabled={!overrides.some((o) => o.preset === preset)}
-          onClick={() => runCommand('keymap.resetAll')}
-        >
-          All back to the preset
-        </Button>
-      </div>
-    </DialogShell>
+    </SheetDialog>
   );
 }
 
@@ -172,12 +170,7 @@ function Row({
         chosen && 'bg-job-selected',
       )}
     >
-      <span
-        className={cn('font-mono text-[11px] font-semibold', chosen ? 'text-accent' : 'text-transparent')}
-        aria-hidden
-      >
-        ▸
-      </span>
+      <SelectionMarker on={chosen} />
       <span className="min-w-0 truncate text-fg-soft">
         {row.label}
         <span className="pl-2 text-fg-faint">{row.where}</span>

@@ -2,21 +2,21 @@ import { useEffect, type MouseEvent } from 'react';
 import { commandTitle, invocation, runCommand } from '../../commands';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
+import { stripInfo } from '../../domain/ranges';
 import { recipeSteps } from '../../domain/recipes';
 import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
+import { drag } from '../../lib/drag';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
-import { checkCrop } from '../../domain/states';
-import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, CheckCropNote, FrameProblemNote, RawMissingNote, StateBadge } from '../atoms';
-import { ExposureReadout, Histogram, LevelsHistogram, RollNavigator, StepReadoutLarge } from '../molecules';
+import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
+import { Button, StateBadge } from '../atoms';
+import { ExposureReadout, FrameNotes, Histogram, LevelsHistogram, RollNavigator, StepReadoutLarge } from '../molecules';
 import { ClipLegend } from '../molecules/ClipOverlay';
 import { DetailControls } from './DetailControls';
-import { stripInfo, useActiveHistogram } from './ReviewBar';
 
 const app = () => useApp.getState();
 
@@ -25,13 +25,7 @@ function SidebarResizeHandle() {
   const down = (e: MouseEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const move = (ev: globalThis.MouseEvent) => app().setSidebarWidth(window.innerWidth - ev.clientX);
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    drag((ev) => app().setSidebarWidth(window.innerWidth - ev.clientX));
   };
   return (
     <div
@@ -226,9 +220,7 @@ function SidebarFrame() {
         <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
         <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
         <StateBadge edit={frame.edit} />
-        {frame.missing && <RawMissingNote />}
-        {frame.problem && <FrameProblemNote problem={frame.problem} />}
-        {checkCrop(frame.edit) && <CheckCropNote />}
+        <FrameNotes frame={frame} />
         <div className="flex-1" />
         <span className="font-mono text-[10.5px] font-medium text-fg-muted">
           {stripInfo(states.length, per, active)}

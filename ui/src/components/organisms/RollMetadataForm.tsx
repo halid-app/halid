@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect } from 'react';
 import type { RollEntry, RollPatch } from '../../backend/contract.gen';
 import { showDay } from '../../domain/dates';
 import { formatOptions } from '../../domain/formats';
@@ -9,7 +9,7 @@ import { isSingleDay } from '../../store/roll';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, Segmented, SectionLabel, TextArea, TextField } from '../atoms';
-import { DateRangeField, StockPicker, SuggestField } from '../molecules';
+import { DateRangeField, FormGrid, FormLabel, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
 import { useShallow } from 'zustand/react/shallow';
 import { DetailControls } from './DetailControls';
@@ -18,17 +18,6 @@ const RANGE_OPTIONS = [
   { value: 'single', label: 'Single day' },
   { value: 'range', label: 'Range' },
 ] as const;
-
-export const FormLabel = ({ children, top = false }: { children: ReactNode; top?: boolean }) => (
-  <label className={top ? 'self-start pt-2 text-[12.5px] text-fg-tertiary' : 'text-[12.5px] text-fg-tertiary'}>
-    {children}
-  </label>
-);
-
-/** The label/field grid shared by the roll page and import. */
-export const FormGrid = ({ children }: { children: ReactNode }) => (
-  <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5">{children}</div>
-);
 
 const { setRoll, setFormat, setFormFocus, openOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
 

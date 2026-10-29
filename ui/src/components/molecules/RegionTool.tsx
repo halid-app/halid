@@ -1,6 +1,7 @@
 import { useRef, type MouseEvent } from 'react';
 import type { Crop } from '../../backend/contract.gen';
 import { around, moved, spanning } from '../../domain/region';
+import { drag } from '../../lib/drag';
 
 /** A press that moves less than this is a click: it places the rectangle there. */
 const CLICK_PX = 3;
@@ -33,19 +34,17 @@ export function RegionTool({ region, onSet }: RegionToolProps) {
       start[1] <= region.y + region.h;
     const origin = { x: e.clientX, y: e.clientY };
     let dragged = false;
-    const move = (ev: globalThis.MouseEvent) => {
-      if (!dragged && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < CLICK_PX) return;
-      dragged = true;
-      const p = point(ev.clientX, ev.clientY);
-      onSet(inside ? moved(region, p[0] - start[0], p[1] - start[1]) : spanning(start, p));
-    };
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      if (!dragged && !inside) onSet(around(start, region.w, region.h));
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    drag(
+      (ev) => {
+        if (!dragged && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < CLICK_PX) return;
+        dragged = true;
+        const p = point(ev.clientX, ev.clientY);
+        onSet(inside ? moved(region, p[0] - start[0], p[1] - start[1]) : spanning(start, p));
+      },
+      () => {
+        if (!dragged && !inside) onSet(around(start, region.w, region.h));
+      },
+    );
   };
 
   return (

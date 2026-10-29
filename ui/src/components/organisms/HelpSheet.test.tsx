@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
 import { createMockBackend, recorded } from '../../backend/mock';
 import { ISSUES_NEW } from '../../domain/help';
+import { useData } from '../../store/data';
 import { startSession } from '../../store/session';
 import { d, press, s, settle } from '../../test/edit';
 
@@ -43,6 +44,13 @@ describe('Help', () => {
     expect(s().overlay).toBe('help');
     await press('Escape');
     expect(s().overlay).toBeNull();
+  });
+
+  it('names its keys in its footer, as the key map has them', async () => {
+    useData.setState({ keymap: [{ preset: 'letters', scope: 'dialog.help', command: 'help.next', keys: ['N'] }] });
+    await library();
+    await press('F1');
+    expect(text('HelpSheet')).toContain('↑ N choose · ↵ open · Esc close');
   });
 
   it('shows the licences the app is bundled with', async () => {

@@ -7,19 +7,15 @@ import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
 import { clipboardLabel } from '../../keys/clipboardKeys';
 import { cn } from '../../lib/cn';
-import { findScan, variantOf } from '../../domain/rolls';
+import { findScan, pickAfterDelete, pickAfterRemoveScan, variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
-import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { IDS } from '../../store/dom';
 import { useAppInfo } from '../../hooks/useAppInfo';
 import { useCurRoll, useScans } from '../../store/hooks';
-import { Badge, Button, KeyCap } from '../atoms';
+import { Badge, KeyCap } from '../atoms';
 import { ChangelogMarkdown, ChangelogText } from '../molecules';
-import { closeDialog, DialogActions, DialogShell } from './Dialog';
-
-const confirmPanel = 'flex flex-col gap-3 rounded-dialog border border-line bg-panel px-6 py-[22px]';
+import { cancel, ConfirmDialog, ConfirmNote } from '../templates/ConfirmDialog';
 
 /** Delete variant (⌫ on the roll page). A scan's last variant can't be deleted. */
 export function DeleteVariantDialog() {
@@ -27,39 +23,27 @@ export function DeleteVariantDialog() {
   const scans = useScans(roll);
   const sel = useApp((s) => s.rowSel);
   const { scan, variant } = variantOf(scans, sel);
-  const isPick = !!scan && !!variant && roll?.pick?.scan === scan.id && roll.pick.variant === variant.id;
-  const at = variant ? (scan?.variants.indexOf(variant) ?? 0) : 0;
-  const next = scan?.variants[at === 0 ? 1 : at - 1];
+  const next = pickAfterDelete(roll, scan, variant);
   return (
-    <DialogShell
+    <ConfirmDialog
       overlay="delVar"
       when={!!variant}
       title={`Delete variant ${variant?.name}`}
-      className={`w-[460px] ${confirmPanel}`}
+      heading={<>Delete variant “{variant?.name}”?</>}
+      text={
+        <>
+          Its corrections and accept/skip states for {scan?.name} are removed. The RAW files, other variants and past
+          exports stay.
+        </>
+      }
+      width="w-[460px]"
+      actions={[
+        cancel(),
+        { label: 'Delete variant', command: 'variant.deleteConfirm', variant: 'confirm', primary: true },
+      ]}
     >
-      <span className="text-[16px] font-semibold">Delete variant “{variant?.name}”?</span>
-      <span className="leading-[1.55] text-pretty text-fg-secondary">
-        Its corrections and accept/skip states for {scan?.name} are removed. The RAW files, other variants and past
-        exports stay.
-      </span>
-      {isPick && next && (
-        <span className="text-[12.5px] text-fg">It's the roll's pick — “{next.name}” becomes the pick.</span>
-      )}
-      <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={closeDialog}>
-          Cancel {keyLabel('dialog.close')}
-        </Button>
-        <Button
-          id={IDS.dialogPrimary.delVar}
-          variant="confirm"
-          size="lg"
-          className="text-[13.33px] focus:focus-ring"
-          onClick={() => runCommand('variant.deleteConfirm')}
-        >
-          Delete variant {keyLabel('variant.deleteConfirm')}
-        </Button>
-      </DialogActions>
-    </DialogShell>
+      {next && <ConfirmNote>It's the roll's pick — “{next.name}” becomes the pick.</ConfirmNote>}
+    </ConfirmDialog>
   );
 }
 
@@ -69,43 +53,30 @@ export function RemoveScanDialog() {
   const scans = useScans(roll);
   const sel = useApp((s) => s.rowSel);
   const scan = scans.find((sc) => sc.id === sel?.scan);
-  // The pick moves as the core moves it: to the first variant of the
-  // library's first other scan that has one.
-  const holdsPick = !!scan && roll?.pick?.scan === scan.id;
-  const next = roll?.scans.find((e) => e.id !== scan?.id && e.summary?.variants.length);
-  const other = scans.find((sc) => sc.id === next?.id);
+  const next = pickAfterRemoveScan(roll, scans, scan);
   return (
-    <DialogShell
+    <ConfirmDialog
       overlay="removeScan"
       when={!!scan}
       title={`Remove ${scan?.name} from the library`}
-      className={`w-[480px] ${confirmPanel}`}
+      heading={<>Remove {scan?.name} from the library?</>}
+      text={
+        <>
+          Nothing is deleted. The scan's RAW files, its variants' settings and any exports stay on disk. The roll's
+          other scans are not touched. Add the folder again as a new scan to bring it back.
+        </>
+      }
+      actions={[
+        cancel(),
+        { label: 'Remove from library', command: 'removeScan.confirm', variant: 'confirm', primary: true },
+      ]}
     >
-      <span className="text-[16px] font-semibold">Remove {scan?.name} from the library?</span>
-      <span className="leading-[1.55] text-pretty text-fg-secondary">
-        Nothing is deleted. The scan's RAW files, its variants' settings and any exports stay on disk. The roll's other
-        scans are not touched. Add the folder again as a new scan to bring it back.
-      </span>
-      {holdsPick && other?.variants[0] && (
-        <span className="text-[12.5px] text-fg">
-          It holds the pick — {other.name} · {other.variants[0].name} becomes the pick.
-        </span>
+      {next && (
+        <ConfirmNote>
+          It holds the pick — {next.scan.name} · {next.variant.name} becomes the pick.
+        </ConfirmNote>
       )}
-      <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
-          Cancel {keyLabel('dialog.close')}
-        </Button>
-        <Button
-          id={IDS.dialogPrimary.removeScan}
-          variant="confirm"
-          size="lg"
-          className="text-[13.33px] focus:focus-ring"
-          onClick={() => runCommand('removeScan.confirm')}
-        >
-          Remove from library {keyLabel('removeScan.confirm')}
-        </Button>
-      </DialogActions>
-    </DialogShell>
+    </ConfirmDialog>
   );
 }
 
@@ -116,33 +87,20 @@ export function StartOverDialog() {
   const id = useApp((s) => s.startingOver);
   const scan = scans.find((sc) => sc.id === id);
   return (
-    <DialogShell
+    <ConfirmDialog
       overlay="startOver"
       when={!!scan}
       title={`Start ${scan?.name} over`}
-      className={`w-[480px] ${confirmPanel}`}
-    >
-      <span className="text-[16px] font-semibold">Start {scan?.name} over?</span>
-      <span className="leading-[1.55] text-pretty text-fg-secondary">
-        Its settings are damaged and have no good copy, so it can’t open. Halid moves them aside, into .halid.damaged
-        beside the RAW files, and reads the RAW files again as a new scan of this roll: every frame starts from auto,
-        and the roll’s details stay. Nothing is deleted.
-      </span>
-      <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
-          Cancel {keyLabel('dialog.close')}
-        </Button>
-        <Button
-          id={IDS.dialogPrimary.startOver}
-          variant="confirm"
-          size="lg"
-          className="text-[13.33px] focus:focus-ring"
-          onClick={() => runCommand('startOver.confirm')}
-        >
-          Start over {keyLabel('startOver.confirm')}
-        </Button>
-      </DialogActions>
-    </DialogShell>
+      heading={<>Start {scan?.name} over?</>}
+      text={
+        <>
+          Its settings are damaged and have no good copy, so it can’t open. Halid moves them aside, into .halid.damaged
+          beside the RAW files, and reads the RAW files again as a new scan of this roll: every frame starts from auto,
+          and the roll’s details stay. Nothing is deleted.
+        </>
+      }
+      actions={[cancel(), { label: 'Start over', command: 'startOver.confirm', variant: 'confirm', primary: true }]}
+    />
   );
 }
 
@@ -157,48 +115,40 @@ export function ConfirmSetupDialog() {
   const status = flatStatus(setup?.flatField, flats);
   const back = () => pending && useApp.getState().openSetups({ scan: pending.scan, name: pending.name });
   return (
-    <DialogShell
+    <ConfirmDialog
       overlay="confirmSetup"
       when={!!pending && !!setup}
       title={`Change ${pending?.name} to ${setup?.name}`}
-      className={`w-[500px] ${confirmPanel}`}
+      heading={
+        <>
+          Change {pending?.name} to “{setup?.name}”?
+        </>
+      }
+      text={
+        <>
+          Every variant of {pending?.name} is rendered again with this setup's flat-field and distortion:{' '}
+          {variants.map((v) => v.name).join(', ')}. Corrections, accepted states and crops are kept.
+        </>
+      }
+      width="w-[500px]"
+      actions={[
+        { label: 'Back to setups', run: back },
+        cancel(),
+        { label: 'Render again', command: 'setup.apply', primary: true },
+      ]}
     >
-      <span className="text-[16px] font-semibold">
-        Change {pending?.name} to “{setup?.name}”?
-      </span>
-      <span className="leading-[1.55] text-pretty text-fg-secondary">
-        Every variant of {pending?.name} is rendered again with this setup's flat-field and distortion:{' '}
-        {variants.map((v) => v.name).join(', ')}. Corrections, accepted states and crops are kept.
-      </span>
       <span className="font-mono text-small text-fg-muted">
         {roll?.name} · {entry?.summary?.frames.length ?? 0} frames × {variants.length} variant
         {variants.length === 1 ? '' : 's'}
       </span>
       {status !== 'OK' && (
-        <span className="text-[12.5px]">
+        <ConfirmNote>
           {status === 'NONE'
             ? 'This setup has no flat-field — edge falloff stays in the scans.'
             : `Its flat-field is ${status}.`}
-        </span>
+        </ConfirmNote>
       )}
-      <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={back}>
-          Back to setups
-        </Button>
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
-          Cancel {keyLabel('dialog.close')}
-        </Button>
-        <Button
-          id={IDS.dialogPrimary.confirmSetup}
-          variant="primary"
-          size="lg"
-          className="text-[12.5px] focus:focus-ring"
-          onClick={() => runCommand('setup.apply')}
-        >
-          Render again {keyLabel('setup.apply')}
-        </Button>
-      </DialogActions>
-    </DialogShell>
+    </ConfirmDialog>
   );
 }
 
@@ -208,28 +158,24 @@ export function RemoveDialog() {
   const scans = useScans(roll);
   const path = variantOf(scans, roll?.pick).scan?.entry.path;
   return (
-    <DialogShell overlay="remove" when={!!roll} title={`Remove ${roll?.name}`} className={`w-[480px] ${confirmPanel}`}>
-      <span className="text-[16px] font-semibold">Remove {roll?.name} from the library?</span>
-      <span className="leading-[1.55] text-pretty text-fg-secondary">
-        Nothing is deleted. The RAW files, the roll's settings and any exports stay on disk. Import the folder again to
-        bring it back.
-      </span>
+    <ConfirmDialog
+      overlay="remove"
+      when={!!roll}
+      title={`Remove ${roll?.name}`}
+      heading={<>Remove {roll?.name} from the library?</>}
+      text={
+        <>
+          Nothing is deleted. The RAW files, the roll's settings and any exports stay on disk. Import the folder again
+          to bring it back.
+        </>
+      }
+      actions={[
+        cancel(),
+        { label: 'Remove from library', command: 'remove.confirm', variant: 'confirm', primary: true },
+      ]}
+    >
       <span className="font-mono text-small text-fg-muted">{path}</span>
-      <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={closeDialog}>
-          Cancel
-        </Button>
-        <Button
-          id={IDS.dialogPrimary.remove}
-          variant="confirm"
-          size="lg"
-          className="text-[13.33px] focus:focus-ring"
-          onClick={() => runCommand('remove.confirm')}
-        >
-          Remove from library
-        </Button>
-      </DialogActions>
-    </DialogShell>
+    </ConfirmDialog>
   );
 }
 
@@ -248,36 +194,30 @@ export function RelinkNoticeDialog() {
   const named = useScanNames();
   const pathOf = (scan: ScanId) => findScan(rolls, scan)?.entry.path;
   return (
-    <DialogShell overlay="relinkNotice" when={!!relink} title="Relinked" className={`w-[520px] ${confirmPanel}`}>
-      <div data-component="RelinkNotice" className="flex flex-col gap-3">
-        <span className="flex items-center gap-2.5">
-          <Badge tone="bright" size="md">
-            RELINKED
-          </Badge>
-          <span className="text-[16px] font-semibold">{relink && rolls[relink.roll]?.name} is back online</span>
-        </span>
-        <span className="leading-[1.55] text-fg-secondary">{foundText(relink?.others.length ?? 0)}</span>
-        <div className="flex flex-col gap-1.5 rounded-control border border-line-card px-3 py-2.5">
-          {relink?.others.map((scan) => (
-            <div key={scan} className="flex flex-col gap-0.5">
-              <span className="text-[13px]">{named(scan)}</span>
-              <span className="font-mono text-[11.5px] text-fg-tertiary">{pathOf(scan)}</span>
-            </div>
-          ))}
-        </div>
-        <DialogActions>
-          <Button
-            id={IDS.dialogPrimary.relinkNotice}
-            variant="primary"
-            size="lg"
-            className="text-[12.5px] focus:focus-ring"
-            onClick={closeDialog}
-          >
-            OK {keyLabel('relink.ok')}
-          </Button>
-        </DialogActions>
+    <ConfirmDialog
+      overlay="relinkNotice"
+      when={!!relink}
+      title="Relinked"
+      heading={<>{relink && rolls[relink.roll]?.name} is back online</>}
+      badge={
+        <Badge tone="bright" size="md">
+          RELINKED
+        </Badge>
+      }
+      text={foundText(relink?.others.length ?? 0)}
+      width="w-[520px]"
+      component="RelinkNotice"
+      actions={[{ label: 'OK', command: 'relink.ok', primary: true }]}
+    >
+      <div className="flex flex-col gap-1.5 rounded-control border border-line-card px-3 py-2.5">
+        {relink?.others.map((scan) => (
+          <div key={scan} className="flex flex-col gap-0.5">
+            <span className="text-[13px]">{named(scan)}</span>
+            <span className="font-mono text-[11.5px] text-fg-tertiary">{pathOf(scan)}</span>
+          </div>
+        ))}
       </div>
-    </DialogShell>
+    </ConfirmDialog>
   );
 }
 
@@ -287,43 +227,35 @@ export function RelinkErrorDialog() {
   const named = useScanNames();
   const refused = relink?.refused;
   return (
-    <DialogShell overlay="relinkError" when={!!refused} title="Not this scan" className={`w-[560px] ${confirmPanel}`}>
-      <div data-component="RelinkError" className="flex flex-col gap-3">
-        <span className="flex items-center gap-2.5">
-          <Badge tone="fallback" size="md">
-            NOT THIS SCAN
-          </Badge>
-          <span className="text-[16px] font-semibold">This folder holds a different scan</span>
-        </span>
-        {refused && (
-          <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] leading-normal">
-            <span className="text-fg-tertiary">Expected</span>
-            <span>{briefText(refused.expected, named)}</span>
-            <span className="text-fg-tertiary">Found</span>
-            <span>{briefText(refused.found, named)}</span>
-            <span className="text-fg-tertiary">Folder</span>
-            <span className="font-mono text-fg-secondary">{relink.path}</span>
-          </div>
-        )}
-        <DialogActions className="pt-1">
-          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
-            Cancel {keyLabel('dialog.close')}
-          </Button>
-          <Button size="lg" className="text-[12.5px]" onClick={() => runCommand('relink.importInstead')}>
-            Import as a new scan instead
-          </Button>
-          <Button
-            id={IDS.dialogPrimary.relinkError}
-            variant="primary"
-            size="lg"
-            className="text-[12.5px] focus:focus-ring"
-            onClick={() => runCommand('relink.another')}
-          >
-            Choose another folder… {keyLabel('relink.another')}
-          </Button>
-        </DialogActions>
-      </div>
-    </DialogShell>
+    <ConfirmDialog
+      overlay="relinkError"
+      when={!!refused}
+      title="Not this scan"
+      heading="This folder holds a different scan"
+      badge={
+        <Badge tone="fallback" size="md">
+          NOT THIS SCAN
+        </Badge>
+      }
+      width="w-[560px]"
+      component="RelinkError"
+      actions={[
+        cancel(),
+        { label: 'Import as a new scan instead', command: 'relink.importInstead', variant: 'outline' },
+        { label: 'Choose another folder…', command: 'relink.another', primary: true },
+      ]}
+    >
+      {refused && (
+        <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-[12.5px] leading-normal">
+          <span className="text-fg-tertiary">Expected</span>
+          <span>{briefText(refused.expected, named)}</span>
+          <span className="text-fg-tertiary">Found</span>
+          <span>{briefText(refused.found, named)}</span>
+          <span className="text-fg-tertiary">Folder</span>
+          <span className="font-mono text-fg-secondary">{relink.path}</span>
+        </div>
+      )}
+    </ConfirmDialog>
   );
 }
 
@@ -335,68 +267,55 @@ export function PasteDialog() {
   const film = useData((d) => d.open?.variant.meta.filmType ?? 'c41');
   const from = useData((d) => d.open?.variant.levels.mode ?? 'roll');
   return (
-    <DialogShell overlay="paste" title="Paste settings" className={`w-[600px] ${confirmPanel}`}>
-      <div data-component="PasteDialog" className="flex flex-col gap-3">
-        <span className="flex flex-col gap-1">
-          <span className="text-[16px] font-semibold">Paste settings to frame {active + 1}</span>
-          <span className="font-mono text-[12px] text-fg-tertiary">Copied from frame {copied?.index ?? '—'}</span>
+    <ConfirmDialog
+      overlay="paste"
+      title="Paste settings"
+      heading={<>Paste settings to frame {active + 1}</>}
+      sub={<span className="font-mono text-[12px] text-fg-tertiary">Copied from frame {copied?.index ?? '—'}</span>}
+      width="w-[600px]"
+      component="PasteDialog"
+      actions={[cancel(), { label: 'Paste', command: 'paste.confirm', primary: true }]}
+      footnote={
+        <span className="font-mono text-[10.5px] text-fg-muted">
+          1–{PASTE_GROUPS.length} toggle · {clipboardLabel('paste')} reuses this selection
         </span>
-        {!copied && (
-          <span className="text-[12.5px]">Nothing copied yet — press {clipboardLabel('copy')} on a frame first.</span>
-        )}
-        <div className="flex flex-col gap-0.5">
-          {PASTE_GROUPS.map(({ group, label, value }, i) => {
-            const on = choice.includes(group);
-            return (
-              <button
-                key={group}
-                type="button"
-                onClick={() => runCommand('paste.toggle', { group })}
-                className="grid h-[34px] grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
+      }
+    >
+      {!copied && <ConfirmNote>Nothing copied yet — press {clipboardLabel('copy')} on a frame first.</ConfirmNote>}
+      <div className="flex flex-col gap-0.5">
+        {PASTE_GROUPS.map(({ group, label, value }, i) => {
+          const on = choice.includes(group);
+          return (
+            <button
+              key={group}
+              type="button"
+              onClick={() => runCommand('paste.toggle', { group })}
+              className="grid h-[34px] grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
+            >
+              <KeyCap>{String(i + 1)}</KeyCap>
+              <span
+                className={cn(
+                  'flex size-4 items-center justify-center rounded-[2px] border font-mono text-[11px] leading-none font-semibold',
+                  on ? 'border-highlight' : 'border-line-emphasis',
+                )}
               >
-                <KeyCap>{String(i + 1)}</KeyCap>
-                <span
-                  className={cn(
-                    'flex size-4 items-center justify-center rounded-[2px] border font-mono text-[11px] leading-none font-semibold',
-                    on ? 'border-highlight' : 'border-line-emphasis',
-                  )}
-                >
-                  {on ? '✓' : ''}
-                </span>
-                <span className="text-[13px]">{label}</span>
-                <span className="truncate font-mono text-[11.5px] text-fg-tertiary">
-                  {copied ? value(copied, film, from) : ''}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex gap-2.5 rounded-control border border-dashed border-line-strong px-3 py-2.5 text-[12px] leading-normal text-fg-secondary">
-          <span className="flex-none font-mono text-[9.5px] leading-[18px] font-semibold tracking-[.08em] text-fg">
-            NEVER PASTED
-          </span>
-          <span>Crop and frame corners — each frame sits in its own place on the film.</span>
-        </div>
-        <DialogActions className="pt-1">
-          <span className="font-mono text-[10.5px] text-fg-muted">
-            1–{PASTE_GROUPS.length} toggle · {clipboardLabel('paste')} reuses this selection
-          </span>
-          <div className="flex-1" />
-          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
-            Cancel {keyLabel('dialog.close')}
-          </Button>
-          <Button
-            id={IDS.dialogPrimary.paste}
-            variant="primary"
-            size="lg"
-            className="text-[12.5px] focus:focus-ring"
-            onClick={() => runCommand('paste.confirm')}
-          >
-            Paste {keyLabel('paste.confirm')}
-          </Button>
-        </DialogActions>
+                {on ? '✓' : ''}
+              </span>
+              <span className="text-[13px]">{label}</span>
+              <span className="truncate font-mono text-[11.5px] text-fg-tertiary">
+                {copied ? value(copied, film, from) : ''}
+              </span>
+            </button>
+          );
+        })}
       </div>
-    </DialogShell>
+      <div className="flex gap-2.5 rounded-control border border-dashed border-line-strong px-3 py-2.5 text-[12px] leading-normal text-fg-secondary">
+        <span className="flex-none font-mono text-[9.5px] leading-[18px] font-semibold tracking-[.08em] text-fg">
+          NEVER PASTED
+        </span>
+        <span>Crop and frame corners — each frame sits in its own place on the film.</span>
+      </div>
+    </ConfirmDialog>
   );
 }
 
@@ -405,37 +324,26 @@ export function QuitDialog() {
   const jobs = useData((d) => d.exports);
   const q = quitText(jobs);
   return (
-    <DialogShell
+    <ConfirmDialog
       overlay="quit"
       title="Quit while exporting"
+      heading="Quit while exporting?"
+      text={q.text}
+      width="w-[500px]"
+      component="QuitWhileExporting"
       screenLabel="Quit while exporting"
-      className={`w-[500px] max-w-full ${confirmPanel}`}
+      actions={[
+        cancel('Keep exporting'),
+        { label: 'Quit and cancel the export', command: 'quit.confirm', variant: 'confirm', primary: true },
+      ]}
     >
-      <div data-component="QuitWhileExporting" className="flex flex-col gap-3">
-        <span className="text-[16px] font-semibold">Quit while exporting?</span>
-        <span className="leading-[1.55] text-pretty text-fg-secondary">{q.text}</span>
-        {q.destination && (
-          <span title={q.destination} className="truncate font-mono text-small text-fg-soft">
-            {middleCut(q.destination, 64)}
-          </span>
-        )}
-        {q.dropped && <span className="text-[12.5px] text-fg">{q.dropped}</span>}
-        <DialogActions className="pt-1.5">
-          <Button variant="ghost" size="lg" className="px-3" onClick={closeDialog}>
-            Keep exporting {keyLabel('dialog.close')}
-          </Button>
-          <Button
-            id={IDS.dialogPrimary.quit}
-            variant="confirm"
-            size="lg"
-            className="focus:focus-ring"
-            onClick={() => runCommand('quit.confirm')}
-          >
-            Quit and cancel the export {keyLabel('quit.confirm')}
-          </Button>
-        </DialogActions>
-      </div>
-    </DialogShell>
+      {q.destination && (
+        <span title={q.destination} className="truncate font-mono text-small text-fg-soft">
+          {middleCut(q.destination, 64)}
+        </span>
+      )}
+      {q.dropped && <ConfirmNote>{q.dropped}</ConfirmNote>}
+    </ConfirmDialog>
   );
 }
 
@@ -463,41 +371,29 @@ export function UpdateDialog() {
   const exporting = useData((d) => d.exports.some(isActive));
   const running = useAppInfo(open)?.version;
   return (
-    <DialogShell
+    <ConfirmDialog
       overlay="update"
       when={!!update}
       title={update ? `Halid ${update.version} is out` : 'An update'}
+      heading={<>Halid {update?.version} is out</>}
+      width="w-[520px]"
+      component="UpdateDialog"
       screenLabel="An update"
-      className={`w-[520px] max-w-full ${confirmPanel}`}
+      actions={[
+        cancel('Later'),
+        { label: 'Install and restart', command: 'update.install', primary: true, disabled: exporting },
+      ]}
     >
-      <div data-component="UpdateDialog" className="flex flex-col gap-3">
-        <span className="text-[16px] font-semibold">Halid {update?.version} is out</span>
-        {update?.notes && (
-          <div data-part="notes" className="max-h-[320px] overflow-auto">
-            <UpdateNotes notes={update.notes} version={update.version} running={running} />
-          </div>
-        )}
-        <span className="text-[12.5px] leading-[1.55] text-fg-tertiary">
-          {exporting
-            ? 'It can be installed once the export is written.'
-            : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}
-        </span>
-        <DialogActions className="pt-1.5">
-          <Button variant="ghost" size="lg" className="px-3" onClick={closeDialog}>
-            Later {keyLabel('dialog.close')}
-          </Button>
-          <Button
-            id={IDS.dialogPrimary.update}
-            variant="primary"
-            size="lg"
-            className="focus:focus-ring"
-            disabled={exporting}
-            onClick={() => runCommand('update.install')}
-          >
-            Install and restart {keyLabel('update.install')}
-          </Button>
-        </DialogActions>
-      </div>
-    </DialogShell>
+      {update?.notes && (
+        <div data-part="notes" className="max-h-[320px] overflow-auto">
+          <UpdateNotes notes={update.notes} version={update.version} running={running} />
+        </div>
+      )}
+      <span className="text-[12.5px] leading-[1.55] text-fg-tertiary">
+        {exporting
+          ? 'It can be installed once the export is written.'
+          : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}
+      </span>
+    </ConfirmDialog>
   );
 }

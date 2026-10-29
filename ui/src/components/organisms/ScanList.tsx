@@ -2,7 +2,7 @@ import { runCommand } from '../../commands';
 import type { RollEntry } from '../../backend/contract.gen';
 import type { ScanInfo } from '../../domain/rolls';
 import { magnificationText } from '../../domain/setups';
-import { countAccepted } from '../../domain/states';
+import { acceptedText, countAccepted } from '../../domain/states';
 import { keyLabel, keysText } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
@@ -124,7 +124,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   </span>
                   <ProgressBar value={n ? acc / n : 0} />
                   <span className="text-right font-mono text-small text-fg-secondary tabular-nums">
-                    {acc}/{n} accepted
+                    {acceptedText(v.states, n)}
                   </span>
                 </div>
               );

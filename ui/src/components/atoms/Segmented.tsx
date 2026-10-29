@@ -39,6 +39,8 @@ interface SegmentedProps<T extends string> extends VariantProps<typeof option> {
    * Tab stops.
    */
   control?: { id: string; disabled?: boolean };
+  /** Switched by a key of its own (the export dialog's scope): its options aren't Tab stops either. */
+  keyed?: boolean;
 }
 
 export function Segmented<T extends string>({
@@ -51,6 +53,7 @@ export function Segmented<T extends string>({
   className,
   'aria-label': ariaLabel,
   control,
+  keyed = false,
 }: SegmentedProps<T>) {
   return (
     <div
@@ -74,7 +77,7 @@ export function Segmented<T extends string>({
             aria-pressed={on}
             aria-disabled={o.why ? true : undefined}
             title={o.why}
-            tabIndex={control ? -1 : undefined}
+            tabIndex={control || keyed ? -1 : undefined}
             disabled={control?.disabled}
             onClick={() => onChange(o.value)}
             className={cn(

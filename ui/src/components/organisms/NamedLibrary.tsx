@@ -4,16 +4,23 @@
 // twice); each library adds its own keys.
 import type { ReactNode } from 'react';
 import { runCommand } from '../../commands';
-import { keyLabel, keysText } from '../../keys/describe';
-import type { Scope } from '../../keys/scopes';
+import { show, type HintSpec } from '../../keys/hints';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
 import type { NamedKind } from '../../store/named';
-import { Button, ButtonKey, SelectionMarker, TextField } from '../atoms';
-import { closeDialog, DialogShell } from './Dialog';
+import { TextField } from '../atoms';
+import { LibraryRow } from '../molecules';
+import { LibraryDetail, LibraryDialog } from '../templates/LibraryDialog';
 
 const app = () => useApp.getState();
+
+const HINTS: HintSpec[] = [
+  { keys: ['named.up', 'named.down'], label: 'choose' },
+  show('named.enter', 'edit name'),
+  show('named.delete', 'delete'),
+  show('dialog.close', 'close'),
+];
 
 /** An item as its row shows it: its name, then a line or two about it. */
 export interface NamedRow {
@@ -40,35 +47,6 @@ interface NamedLibraryProps {
   empty: ReactNode;
 }
 
-function Row({ row, at, selected }: { row: NamedRow; at: number; selected: boolean }) {
-  return (
-    <div
-      id={`named-${at}`}
-      role="option"
-      aria-selected={selected}
-      tabIndex={-1}
-      data-component="NamedRow"
-      onClick={() => app().selectNamed(at)}
-      onDoubleClick={() => app().enterNamed()}
-      className={cn(
-        'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 gap-y-1 py-2.5 pr-[18px] pl-2.5 hover:bg-row-hover',
-        selected && 'bg-press hover:bg-press',
-      )}
-    >
-      <SelectionMarker on={selected} className="row-span-3 text-[11px]" />
-      <span className="truncate text-[13px] font-medium">{row.name}</span>
-      {row.lines.map((line, i) => (
-        <span
-          key={line}
-          className={cn('truncate', i ? 'text-small text-fg-tertiary' : 'font-mono text-[11.5px] text-fg-secondary')}
-        >
-          {line}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 export function NamedLibrary({
   kind,
   title,
@@ -84,86 +62,75 @@ export function NamedLibrary({
   const lib = useApp((s) => (s.named?.kind === kind ? s.named : null));
   const at = lib ? Math.min(lib.selected, rows.length - 1) : 0;
   const selected = rows[at];
-  const scope: Scope[] = [`dialog.${kind}`];
-  const hint = [
-    `${keysText(['named.up', 'named.down'], { scopes: scope })} choose`,
-    `${keyLabel('named.enter', scope)} edit name`,
-    `${keyLabel('named.delete', scope)} delete`,
-    `${keyLabel('dialog.close')} close`,
-  ].join(' · ');
+  const armed = !!selected && lib?.armed === selected.name;
   return (
-    <DialogShell
+    <LibraryDialog
       overlay={kind}
       when={!!lib}
       title={title}
-      focusId={IDS.namedList}
+      sub={sub}
+      action={action}
       component={component}
       screenLabel={title}
-      className="flex h-[520px] w-[860px] max-w-full flex-col overflow-hidden rounded-dialog border border-line bg-panel"
-    >
-      <div className="flex h-[52px] flex-none items-center gap-3.5 border-b border-line-subtle px-[22px]">
-        <span className="text-[16px] font-semibold">{title}</span>
-        <span className="truncate text-small text-fg-muted">{sub}</span>
-        <div className="flex-1" />
-        {action}
-      </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <div
-          id={IDS.namedList}
-          role="listbox"
-          aria-label={title}
-          aria-activedescendant={selected ? `named-${at}` : undefined}
-          tabIndex={0}
-          className="overflow-auto border-r border-line-subtle py-2 outline-none"
+      listId={IDS.namedList}
+      listLabel={title}
+      activeId={selected && `named-${at}`}
+      rows={rows.map((r, i) => (
+        <LibraryRow
+          key={r.name}
+          id={`named-${i}`}
+          selected={i === at}
+          component="NamedRow"
+          onClick={() => app().selectNamed(i)}
+          onDoubleClick={() => app().enterNamed()}
         >
-          {rows.map((r, i) => (
-            <Row key={r.name} row={r} at={i} selected={i === at} />
+          <span className="truncate text-[13px] font-medium">{r.name}</span>
+          {r.lines.map((line, j) => (
+            <span
+              key={line}
+              className={cn(
+                'truncate',
+                j ? 'text-small text-fg-tertiary' : 'font-mono text-[11.5px] text-fg-secondary',
+              )}
+            >
+              {line}
+            </span>
           ))}
-          {!rows.length && (
-            <div className="flex flex-col gap-2 px-[22px] py-3 text-[12.5px] leading-[1.55] text-fg-secondary">
-              {empty}
-            </div>
-          )}
-        </div>
-        {selected ? (
-          <div className="flex flex-col gap-3.5 overflow-auto px-[22px] py-[18px]">
-            <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5">
-              <label htmlFor={IDS.namedName} className="text-[12.5px] text-fg-tertiary">
-                Name
-              </label>
-              <TextField
-                // Its name as the library has it, again after a rename or another choice.
-                key={selected.name}
-                id={IDS.namedName}
-                data-key-scope="nameField"
-                defaultValue={selected.name}
-                onBlur={(e) => void app().renameNamed(e.currentTarget.value)}
-                className="h-[30px] text-[13px]"
-              />
-              {detail}
-            </div>
+        </LibraryRow>
+      ))}
+      empty={empty}
+      detail={
+        selected && (
+          <LibraryDetail
+            fields={
+              <>
+                <label htmlFor={IDS.namedName} className="text-[12.5px] text-fg-tertiary">
+                  Name
+                </label>
+                <TextField
+                  // Its name as the library has it, again after a rename or another choice.
+                  key={selected.name}
+                  id={IDS.namedName}
+                  data-key-scope="nameField"
+                  defaultValue={selected.name}
+                  onBlur={(e) => void app().renameNamed(e.currentTarget.value)}
+                  className="h-[30px] text-[13px]"
+                />
+                {detail}
+              </>
+            }
+            deletion={{
+              label: armed ? `Delete “${selected.name}”` : deleteLabel,
+              armed,
+              run: () => runCommand('named.delete'),
+            }}
+          >
             <p className="text-[12.5px] leading-[1.55] text-fg-secondary">{about}</p>
-            <div className="mt-auto flex gap-2">
-              <Button
-                variant={lib?.armed === selected.name ? 'confirm' : 'quiet'}
-                size="md"
-                onClick={() => runCommand('named.delete')}
-              >
-                {lib?.armed === selected.name ? `Delete “${selected.name}”` : deleteLabel}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div />
-        )}
-      </div>
-      <div className="flex h-[52px] flex-none items-center gap-2 border-t border-line-subtle px-[22px]">
-        <span className="truncate font-mono text-[10.5px] text-fg-faint">{hint}</span>
-        <div className="flex-1" />
-        <Button variant="ghost" size="lg" onClick={closeDialog}>
-          Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
-        </Button>
-      </div>
-    </DialogShell>
+          </LibraryDetail>
+        )
+      }
+      hints={HINTS}
+      size="md"
+    />
   );
 }

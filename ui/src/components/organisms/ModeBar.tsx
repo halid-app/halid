@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { runRef, type CommandId } from '../../commands';
 import { SURFACES } from '../../domain/controls';
 import { cropReadout } from '../../domain/crop';
@@ -9,7 +8,7 @@ import { keyLabel, keysText } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useActive, useFrame } from '../../store/hooks';
 import type { EditMode } from '../../store/mode';
-import { Button, ButtonKey } from '../atoms';
+import { Badge, Button, ButtonKey } from '../atoms';
 
 const CORNER_NAMES = ['top left', 'top right', 'bottom right', 'bottom left'];
 
@@ -92,12 +91,6 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
   }
 }
 
-const Tag = ({ children }: { children: ReactNode }) => (
-  <span className="inline-flex h-4 items-center rounded-badge border border-line-emphasis px-[5px] font-mono text-[9px] leading-none font-semibold tracking-[.08em] text-fg">
-    {children}
-  </span>
-);
-
 /**
  * Under the light table while a mode is open (the handoff's `ModeBar`):
  * what it's working on, and its actions with their keys. ↵ applies, never
@@ -118,7 +111,7 @@ export function ModeBar() {
         <span className="max-w-full min-w-0 truncate font-mono text-[10.5px] font-semibold tracking-[.14em] text-fg">
           {b.title}
         </span>
-        {b.tag && <Tag>{b.tag}</Tag>}
+        {b.tag && <Badge className="text-[9px]">{b.tag}</Badge>}
         <span className="min-w-0 truncate font-mono text-small font-medium text-fg-secondary tabular-nums">
           {b.info}
         </span>

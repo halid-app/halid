@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { EXPORT_MS, recorded, requestQuit } from '../../backend/mock';
 import { REVEAL } from '../../domain/exportJobs';
+import { useData } from '../../store/data';
 import { d, press, s, settle } from '../../test/edit';
 
 const text = (component: string) => document.querySelector(`[data-component="${component}"]`)?.textContent ?? null;
@@ -148,6 +149,7 @@ describe('the export queue (v7)', () => {
     await press('Ctrl+KeyJ');
     expect(s().overlay).toBe('queue');
     const panel = () => text('ExportQueue')!;
+    expect(panel()).toContain('J K choose');
     expect(panel()).toContain('1 exporting · 1 waiting');
     expect(panel()).toContain('EXPORTING');
     expect(panel()).toContain('WAITING · 1');
@@ -175,6 +177,13 @@ describe('the export queue (v7)', () => {
     await press('Escape');
     expect(s().overlay).toBe(null);
     expect(text('ExportIndicator')).toBeNull();
+  });
+
+  it('names the keys that choose a job as the key map has them, rebound too (FR-KEY-06)', async () => {
+    useData.setState({ keymap: [{ preset: 'letters', scope: 'dialog.queue', command: 'queue.next', keys: ['N'] }] });
+    await review();
+    await press('Ctrl+KeyJ');
+    expect(text('ExportQueue')).toContain('N K choose');
   });
 
   it('a frame that fails leaves the others; Show what failed opens the queue on it', async () => {

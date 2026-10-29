@@ -32,6 +32,38 @@ export function PageHeader({ backLabel, backKey, onBack, title, children }: Page
   );
 }
 
+/** A banner under the roll page's header: what's wrong, where, why, and what can be done about it. */
+function Banner({
+  label,
+  path,
+  text,
+  actions,
+}: {
+  label: string;
+  path: string;
+  text: ReactNode;
+  actions: readonly { label: string; run: () => void }[];
+}) {
+  return (
+    <div className="flex flex-none items-center gap-3.5 border-b border-line-subtle bg-well px-6 py-2.5">
+      <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg">{label}</span>
+      <span className="font-mono text-[12.5px] text-fg-secondary">{path}</span>
+      <span className="text-[12.5px] text-fg-muted">{text}</span>
+      <div className="flex-1" />
+      {actions.map((a) => (
+        <button
+          key={a.label}
+          type="button"
+          onClick={a.run}
+          className="h-[26px] flex-none rounded-control border border-line-strong px-3 text-small text-fg hover:bg-press"
+        >
+          {a.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The roll page's banner while a scan's saved settings can't be read
  * (NFR-REL-02): why, and where they are. Damaged with no good copy, the scan
@@ -49,39 +81,26 @@ export function UnreadableBanner({
   onStartOver?: () => void;
 }) {
   return (
-    <div className="flex flex-none items-center gap-3.5 border-b border-line-subtle bg-well px-6 py-2.5">
-      <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg">SETTINGS CAN’T BE READ</span>
-      <span className="font-mono text-[12.5px] text-fg-secondary">{path}</span>
-      <span className="text-[12.5px] text-fg-muted">{stateProblemText(problem)}.</span>
-      <div className="flex-1" />
-      <button type="button" onClick={onShow} className={bannerButton}>
-        Show in folder
-      </button>
-      {onStartOver && (
-        <button type="button" onClick={onStartOver} className={bannerButton}>
-          Start over…
-        </button>
-      )}
-    </div>
+    <Banner
+      label="SETTINGS CAN’T BE READ"
+      path={path}
+      text={<>{stateProblemText(problem)}.</>}
+      actions={[
+        { label: 'Show in folder', run: onShow },
+        ...(onStartOver ? [{ label: 'Start over…', run: onStartOver }] : []),
+      ]}
+    />
   );
 }
-
-const bannerButton =
-  'h-[26px] flex-none rounded-control border border-line-strong px-3 text-small text-fg hover:bg-press';
 
 /** The roll page's banner while the roll's drive is disconnected. */
 export function OfflineBanner({ path, onLocate }: { path: string; onLocate: () => void }) {
   return (
-    <div className="flex flex-none items-center gap-3.5 border-b border-line-subtle bg-well px-6 py-2.5">
-      <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg">DRIVE NOT CONNECTED</span>
-      <span className="font-mono text-[12.5px] text-fg-secondary">{path}</span>
-      <span className="text-[12.5px] text-fg-muted">
-        Showing cached thumbnails. Editing and export need the RAW files.
-      </span>
-      <div className="flex-1" />
-      <button type="button" onClick={onLocate} className={bannerButton}>
-        Locate…
-      </button>
-    </div>
+    <Banner
+      label="DRIVE NOT CONNECTED"
+      path={path}
+      text="Showing cached thumbnails. Editing and export need the RAW files."
+      actions={[{ label: 'Locate…', run: onLocate }]}
+    />
   );
 }

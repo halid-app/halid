@@ -2,6 +2,7 @@ import { useRef, type MouseEvent, type ReactNode } from 'react';
 import type { Picture } from '../../backend';
 import type { Quad } from '../../domain/region';
 import { cn } from '../../lib/cn';
+import { drag } from '../../lib/drag';
 import { Frame } from '../atoms';
 
 /** The loupe: 176 px across, at 5×. */
@@ -109,13 +110,7 @@ export function CornersOverlay({ quad, selected, picture, size, onCorner }: Corn
     const r = el.getBoundingClientRect();
     const point = (x: number, y: number): [number, number] => [(x - r.left) / r.width, (y - r.top) / r.height];
     onCorner(i, quad[i]);
-    const move = (ev: globalThis.MouseEvent) => onCorner(i, point(ev.clientX, ev.clientY));
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    drag((ev) => onCorner(i, point(ev.clientX, ev.clientY)));
   };
 
   const at = quad[selected];

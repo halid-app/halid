@@ -2,7 +2,7 @@ import { keyLabel } from '../../keys/describe';
 import { sheetFor, type SheetGroup } from '../../keys/sheet';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { KeyCap } from '../atoms';
+import { KeyCap, SectionLabel } from '../atoms';
 import { closeDialog, DialogShell } from './Dialog';
 
 /** The keyboard sheet (`?`): the keys of where it was opened first, then the rest (FR-KEY-03). */
@@ -69,9 +69,7 @@ function Groups({ part, groups }: { part: 'here' | 'others'; groups: SheetGroup[
     <div data-part={part} className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-9 gap-y-6">
       {groups.map((g) => (
         <div key={g.title} data-group={g.title} className="flex flex-col gap-2">
-          <div className="border-b border-line-sheet pb-1 font-mono text-label font-semibold tracking-[.16em] text-fg-muted">
-            {g.title}
-          </div>
+          <SectionLabel className="border-b border-line-sheet pb-1">{g.title}</SectionLabel>
           {g.rows.map(({ caps, label }) => (
             <div
               key={label}

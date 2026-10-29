@@ -3,6 +3,7 @@
 // rows draw themselves with these measures, so where the model puts a row
 // is where it is: keys can scroll to a roll that isn't drawn yet.
 import type { FormatSpec } from './formats';
+import type { FrameSummary } from './rolls';
 
 /** The strips view, in CSS pixels. */
 const STRIPS = {
@@ -166,4 +167,14 @@ export function scrollToShow(
   if (above < top) return above;
   if (below > top + height) return Math.max(0, Math.min(above, below - height));
   return null;
+}
+
+/** A roll's frames cut into sleeve rows, padded so short rows keep their width. */
+export function sleeveRows(frames: readonly FrameSummary[], per: number) {
+  const rows: { frames: { f: FrameSummary; i: number }[]; pads: number }[] = [];
+  for (let k = 0; k < frames.length; k += per) {
+    const chunk = frames.slice(k, k + per).map((f, j) => ({ f, i: k + j }));
+    rows.push({ frames: chunk, pads: per - chunk.length });
+  }
+  return rows;
 }

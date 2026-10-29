@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { backend, CommandFailure } from '../../backend';
+import { Fragment, type ReactNode } from 'react';
+import { backend } from '../../backend';
 import { runCommand } from '../../commands';
 import type { FlatWarning, FolderListing } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
 import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
+import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
@@ -21,11 +22,10 @@ import {
 import { preferences, useData } from '../../store/data';
 import { errorText, stateProblemText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
-import { DateRangeField, Notice, RadioCards, StockPicker, SuggestField } from '../molecules';
+import { DateRangeField, FormGrid, FormLabel, Notice, RadioCards, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
 import { recipeSteps } from '../../domain/recipes';
 import { findScan } from '../../domain/rolls';
-import { FormGrid, FormLabel } from './RollMetadataForm';
 
 const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
 
@@ -223,23 +223,15 @@ function RecipeChoice({ imp }: { imp: ImportState }) {
   );
 }
 
-/** The name the backend will give the new roll (FR-LIB-06). */
+/** The name the backend will give the new roll (FR-LIB-06): the last it gave, while it works out another. */
 function useSuggestedName(imp: ImportState) {
-  const [name, setName] = useState<string | null>(null);
-  const stock = imp.stock;
   const start = toIso(imp.from);
   const end = toIso(imp.to);
-  useEffect(() => {
-    let live = true;
-    const shot = { start: start ?? undefined, end: end ?? undefined };
-    void backend()
-      .call({ type: 'suggestRollName', stock, shot })
-      .then((r) => live && r.type === 'rollName' && setName(r.name));
-    return () => {
-      live = false;
-    };
-  }, [stock, start, end]);
-  return name;
+  const shot = { start: start ?? undefined, end: end ?? undefined };
+  const name = useBackendQuery({ type: 'suggestRollName', stock: imp.stock, shot }, (r) =>
+    r.type === 'rollName' ? r.name : undefined,
+  );
+  return name?.value ?? null;
 }
 
 export function MetadataStep({ imp }: { imp: ImportState }) {
@@ -318,28 +310,14 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   );
 }
 
-/** The backend's check of a flat-field against the folder's frames (FR-LENS-03). */
+/** The backend's check of a flat-field against the folder's frames (FR-LENS-03): none while it checks another. */
 function useFlatCheck(flat: string | null, folder: string | undefined) {
-  const [check, setCheck] = useState<
-    { flat: string; warnings: FlatWarning[] } | { flat: string; error: string } | null
-  >(null);
-  useEffect(() => {
-    if (!flat || !folder) return;
-    let live = true;
-    backend()
-      .call({ type: 'checkFlat', flat, folder })
-      .then(
-        (r) => live && r.type === 'flatChecked' && setCheck({ flat, warnings: r.warnings }),
-        (e: unknown) => {
-          if (!(e instanceof CommandFailure)) throw e;
-          if (live) setCheck({ flat, error: errorText(e.error) ?? '' });
-        },
-      );
-    return () => {
-      live = false;
-    };
-  }, [flat, folder]);
-  return check?.flat === flat ? check : null;
+  const check = useBackendQuery<{ warnings: FlatWarning[] } | { error: string }>(
+    flat && folder ? { type: 'checkFlat', flat, folder } : null,
+    (r) => (r.type === 'flatChecked' ? { warnings: r.warnings } : undefined),
+    (error) => ({ error: errorText(error) ?? '' }),
+  );
+  return check?.current ? check.value : null;
 }
 
 export function SetupStep({ imp }: { imp: ImportState }) {

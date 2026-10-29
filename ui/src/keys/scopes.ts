@@ -67,7 +67,7 @@ export const SCREEN_SCOPES = {
 } as const satisfies Record<Screen, readonly Scope[]>;
 
 /** An open overlay's: its own keys, then every dialog's (Esc closes it), then everywhere's. */
-const overlayScopes = (o: OverlayId): readonly Scope[] => [`dialog.${o}`, 'dialog', 'global'];
+export const overlayScopes = (o: OverlayId): readonly Scope[] => [`dialog.${o}`, 'dialog', 'global'];
 
 /** A mode open in Edit: ↵ applies it, and the correction keys are off. */
 const MODE_SCOPES = ['mode', 'global'] as const;

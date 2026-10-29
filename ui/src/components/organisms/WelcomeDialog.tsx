@@ -5,10 +5,11 @@ import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey } from '../atoms';
+import { Button, ButtonKey, SectionLabel } from '../atoms';
 import { RadioCards } from '../molecules';
 import { DetailControls } from './DetailControls';
-import { closeDialog, DialogShell } from './Dialog';
+import { SheetDialog } from '../templates/SheetDialog';
+import { closeDialog } from './Dialog';
 
 /** Preferences' rows the welcome offers: the key preset, and the keys it gives. */
 const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
@@ -16,7 +17,7 @@ const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
 function Point({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="font-mono text-label font-semibold tracking-[.16em] text-fg-muted">{title}</span>
+      <SectionLabel>{title}</SectionLabel>
       <span className="text-[12.5px] leading-normal text-pretty text-fg-secondary">{children}</span>
     </div>
   );
@@ -70,20 +71,13 @@ export function WelcomeDialog() {
   const open = useApp((s) => s.overlay === 'welcome');
   const rows = usePreferenceRows().filter((r) => PRESET_ROWS.has(r.key));
   return (
-    <DialogShell
+    <SheetDialog
       overlay="welcome"
       title="Welcome to Halid"
       component="WelcomeDialog"
       screenLabel="Welcome"
-      className="flex max-h-[calc(100vh-64px)] w-[600px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
+      className="w-[600px]"
     >
-      <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
-        <span className="text-[17px] font-semibold">Welcome to Halid</span>
-        <div className="flex-1" />
-        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
-          Close {keyLabel('dialog.close')}
-        </button>
-      </div>
       <div className="flex min-h-0 flex-col gap-4 overflow-auto px-[22px] pt-4 pb-5">
         <p className="text-[13px] leading-normal text-pretty text-fg">
           Halid turns film negatives, photographed frame by frame as RAW files, into positives, the way a lab scanner
@@ -99,9 +93,7 @@ export function WelcomeDialog() {
           {keyLabel('palette.open')} for every command.
         </Point>
         <div className="flex flex-col gap-1.5">
-          <span className="font-mono text-label font-semibold tracking-[.16em] text-fg-muted">
-            YOUR CORRECTION KEYS
-          </span>
+          <SectionLabel>YOUR CORRECTION KEYS</SectionLabel>
           <DetailControls rows={rows} labelWidth={110} />
         </div>
         <Point title="A FLAT-FIELD HELPS">
@@ -128,6 +120,6 @@ export function WelcomeDialog() {
           <ButtonKey>{keyLabel('import.open')}</ButtonKey>
         </Button>
       </div>
-    </DialogShell>
+    </SheetDialog>
   );
 }

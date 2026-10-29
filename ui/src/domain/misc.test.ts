@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { useData } from '../store/data';
-import { frameRanges } from './ranges';
+import { frameRanges, stripInfo } from './ranges';
 import { pickerStocks, searchStocks, stockText } from './stocks';
 import { readout, readoutText, signed } from './steps';
 
@@ -9,6 +9,11 @@ describe('frameRanges', () => {
     expect(frameRanges([1, 2, 3, 5, 7, 8])).toBe('1–3, 5, 7–8');
     expect(frameRanges([4])).toBe('4');
     expect(frameRanges([])).toBe('—');
+  });
+
+  it('names the active frame’s strip and its frames, the last strip short', () => {
+    expect(stripInfo(36, 6, 14)).toBe('STRIP 3/6 · 13–18');
+    expect(stripInfo(38, 6, 37)).toBe('STRIP 7/7 · 37–38');
   });
 });
 
