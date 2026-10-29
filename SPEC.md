@@ -782,7 +782,7 @@ halid/
     thumbs/<scan>/<frame>/<look>.jpg       the thumbnails
     ```
 
-    The cache keeps to a size budget, the least recently used going first. At start, what an older cache version left and what belongs to scans no longer in the library are deleted, and a scan's entries go when it's removed from the library (NFR-MEM-01's counterpart on disk).
+    The cache keeps to a size budget of 4 GB, the least recently used going first, and a frame keeps its latest few thumbnails. At start, what an older cache version left or never finished, and the thumbnails of scans no longer in the library, are deleted; a scan's proxies and thumbnails go when it's removed from the library (NFR-MEM-01's counterpart on disk).
 
     A proxy's key is a digest of its RAW file (path, size and modification time) and its flat-field, so a changed file or flat makes new proxies. A RAW that's gone (its scan offline, FR-LIB-11) renders from the proxies it last had, found by its path under `keys/`: an offline frame shows in Review and Edit as it last was, at full preview size. What needs the RAW itself (zoomed regions, fit's sharp density) waits until it's back. A detection is named by what it knew of the roll (its format, and the frame size of the second look) and by the detection's version.
 - **Density cache:** the stage 5 density buffer is kept in memory for the current strip and the next one, with LRU eviction. Other frames rebuild it from their cached proxy when needed.

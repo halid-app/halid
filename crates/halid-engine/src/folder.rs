@@ -11,9 +11,9 @@ use halid_core::{FlatWarning, RgbImage};
 use halid_io::folder;
 use halid_raw::{DecodeOptions, Preview};
 use halid_state::{CaptureWindow, CommandError, FileProblem, FolderListing};
-use rayon::prelude::*;
 
 use crate::analysis;
+use crate::budget::{decode_bytes, on_threads, DECODES};
 
 /// What one file adds to the listing.
 struct Seen {
@@ -31,7 +31,7 @@ pub fn scan(path: &Path, exclude: Option<&Path>) -> Result<FolderListing, Comman
     if files.is_empty() {
         return Err(CommandError::EmptyFolder);
     }
-    let seen: Vec<Seen> = files.par_iter().map(|p| look_at(p)).collect();
+    let seen: Vec<Seen> = on_threads(&files, |p| look_at(p));
     let captured: Vec<Option<DateTime>> = seen.iter().map(|s| s.captured).collect();
     let order = frame_order(&captured);
     // The camera most of the files name; on a tie, the one named first.
@@ -81,7 +81,11 @@ fn look_at(path: &Path) -> Seen {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let glance = halid_raw::glance(path).ok();
     let thumbnail = glance.as_ref().and_then(|g| g.thumbnail.as_ref()).map(linear);
-    let image = thumbnail.or_else(|| halid_raw::decode_file(path, &DecodeOptions::proxy()).ok().map(|d| d.frame.downsample(halid_raw::GLANCE_LONG_EDGE as usize).image));
+    // No embedded preview: decoded, under the decodes' budget (budget.rs).
+    let image = thumbnail.or_else(|| {
+        let _held = DECODES.take(decode_bytes(path));
+        halid_raw::decode_file(path, &DecodeOptions::proxy()).ok().map(|d| d.frame.downsample(halid_raw::GLANCE_LONG_EDGE as usize).image)
+    });
     let (camera, captured) = glance.map(|g| (g.camera, g.captured)).unwrap_or_default();
     Seen { name, camera, captured, unevenness: image.as_ref().and_then(unevenness) }
 }

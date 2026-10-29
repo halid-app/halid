@@ -34,7 +34,8 @@ use halid_core::{BwSource, ConversionSettings, DensityImage, FilmType, FrameStat
 use halid_state::{AnalyseFrame, AnalysisProblem, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, RenderStats, SampleJob, Source, Surface};
 
 use crate::analysis::{self, FrameMeta, THUMB_LONG_EDGE};
-use crate::cache::{Cache, Lru, Proxies};
+use crate::budget::{decode_bytes, on_threads, DECODES};
+use crate::cache::{Cache, Lru, DISK_BUDGET};
 use crate::frames::{conversion, flat, frame_stats, linear, prepare_key, proxies, stats_params, Frames, Job, RenderError};
 
 /// JPEG quality of previews (§9.4).
@@ -237,13 +238,38 @@ impl Previews {
             report: Box::new(report),
             stop: AtomicBool::new(false),
         });
-        let workers = (0..workers.max(1))
+        let mut workers: Vec<JoinHandle<()>> = (0..workers.max(1))
             .map(|i| {
                 let shared = shared.clone();
                 std::thread::Builder::new().name(format!("fc-previews-{i}")).spawn(move || work(&shared)).expect("can spawn a worker")
             })
             .collect();
+        // The cache to its budget, from the start (#172).
+        let trimming = shared.clone();
+        workers.push(std::thread::Builder::new().name("fc-cache-trim".into()).spawn(move || trim(&trimming)).expect("can spawn the trim"));
         Self { shared, workers: Mutex::new(workers) }
+    }
+
+    /// Only these scans' thumbnails stay in the cache: the library's (§9.4).
+    pub fn keep_thumbs_of(&self, scans: &[ScanId]) {
+        let keep: Vec<&str> = scans.iter().map(ScanId::as_str).collect();
+        self.shared.frames.cache.keep_thumbs_of(&keep);
+    }
+
+    /// A scan removed from the library: its previews go, from memory and
+    /// from the cache (#172). Its RAW files are `files` in `folder`, or,
+    /// when they aren't known, those the folder holds now.
+    pub fn forget(&self, scan: &ScanId, folder: &Path, files: &[String]) {
+        let s = &self.shared;
+        let raws: Vec<PathBuf> = if files.is_empty() {
+            halid_io::folder::list_raw_files(folder, None).unwrap_or_default()
+        } else {
+            files.iter().map(|f| folder.join(f)).collect()
+        };
+        s.frames.cache.forget(scan.as_str(), &raws);
+        s.jobs.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
+        s.done.lock().unwrap().retain(|((sc, _, _), _), _| sc != scan);
+        s.failed.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
     }
 
     /// The cache previews share with exports (§9.5).
@@ -590,6 +616,8 @@ fn work(s: &Shared) {
                 if let Some(fact) = analyse(s, &job) {
                     (s.report)(fact);
                 }
+                // What it added to the cache may take it over its budget.
+                trim(s);
             }
             Task::Render(key) => {
                 let _busy = Busy::new(s);
@@ -721,27 +749,44 @@ fn base_sample(s: &Shared, key: &str, geometry: &Geometry, detection: &Detection
     b
 }
 
+/// The cache to its budget on disk (#172).
+fn trim(s: &Shared) {
+    let freed = s.frames.cache.trim(DISK_BUDGET);
+    if freed > 0 {
+        log::info!("the preview cache freed {} MB", freed >> 20);
+    }
+}
+
+/// A frame the analysis read: its proxies' key, and what rendering needs
+/// from its RAW file.
+struct Read {
+    key: String,
+    meta: FrameMeta,
+}
+
 fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     use rayon::prelude::*;
     embedded_first(s, job);
     let flat_path = job.source.flat.as_deref();
     let prior = Prior::of(job.source.optics);
-    // Each frame read, and found on its capture: its first look.
-    let made: Vec<Option<(Proxies, Detection)>> = job
-        .frames
-        .par_iter()
-        .map(|f| {
-            let made = proxies(&s.frames, &job.source.folder.join(&f.file), flat_path);
-            if let Err(e) = &made {
-                log::warn!("couldn't analyse {}: {e}", f.file);
-            }
-            let problem = made.as_ref().err().map(RenderError::problem);
-            (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), problem });
-            let p = made.ok()?;
-            let d = detection(s, &p.key, p.detail.as_ref(), prior);
-            Some((p, d))
-        })
-        .collect();
+    // Each frame read, and found on its capture: its first look. A frame
+    // whose proxies aren't cached yet is decoded under the decodes' memory
+    // budget (budget.rs), and only its proxies' key and meta are kept: the
+    // images are in the disk cache, and a roll's worth of them in memory is
+    // what #133 measured (NFR-MEM-01).
+    let made: Vec<Option<(Read, Detection)>> = on_threads(&job.frames, |f| {
+        let raw = job.source.folder.join(&f.file);
+        let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) { 0 } else { decode_bytes(&raw) });
+        let made = proxies(&s.frames, &raw, flat_path);
+        if let Err(e) = &made {
+            log::warn!("couldn't analyse {}: {e}", f.file);
+        }
+        let problem = made.as_ref().err().map(RenderError::problem);
+        (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), problem });
+        let p = made.ok()?;
+        let d = detection(s, &p.key, p.detail.as_ref(), prior);
+        Some((Read { key: p.key, meta: p.meta.frame }, d))
+    });
     // The roll's second look, with the frame size its sure frames agree on.
     let mut detections: Vec<Option<Detection>> = made.iter().map(|m| m.as_ref().map(|(_, d)| d.clone())).collect();
     if let Some((again, frames)) = analysis::second_look(&detections.iter().map(Option::as_ref).collect::<Vec<_>>(), prior) {
@@ -749,7 +794,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             .into_par_iter()
             .filter_map(|i| {
                 let (p, _) = made[i].as_ref()?;
-                Some((i, detection(s, &p.key, p.detail.as_ref(), again)))
+                Some((i, detection(s, &p.key, None, again)))
             })
             .collect();
         for (i, d) in found {
@@ -786,7 +831,7 @@ fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let stats: Vec<Option<FrameStats>> = made
         .par_iter()
         .zip(&geometries)
-        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta.frame, Stage3::cropped(g, job.source.optics), &params).ok()))
+        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta, Stage3::cropped(g, job.source.optics), &params).ok()))
         .collect();
     let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })

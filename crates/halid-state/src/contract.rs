@@ -1268,6 +1268,10 @@ pub enum Effect {
     ///
     /// [`Core::document`]: crate::Core::document
     Write { doc: DocRef },
+    /// A scan removed from the library: its previews leave the cache (§9.4).
+    /// Its RAW files are `files` in `folder`, or, when the core never had
+    /// them loaded, none: the shell looks.
+    DropPreviews { scan: ScanId, folder: PathBuf, files: Vec<String> },
     /// Delete a variant's file (FR-VER-02). Removing a roll or a scan from
     /// the library never deletes files (FR-LIB-02).
     DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },

@@ -444,7 +444,27 @@ Three passes would add about 0.67 s a frame on 8 threads. On an M1 that's about 
 
 ## The import
 
-The import, not the export, is now the app's peak: 2.9–3.8 GB on a 36-frame roll of 20–24 MP files, and 5.0–6.7 GB on 24 frames of 60 MP. The analysis decodes as many frames at once as there are threads, and keeps every frame's proxies until the roll is analysed. This is #133 (M4).
+At M3 the import, not the export, was the app's peak: 2.9–3.8 GB on a 36-frame roll of 20–24 MP files, and 5.0–6.7 GB on 24 frames of 60 MP. The analysis decoded as many frames at once as there are threads, and kept every frame's proxies until the roll was analysed.
+
+M4 fixed it (#133), in two parts.
+- **A memory budget for decoding** (`halid-engine/src/budget.rs`): 1 GB, each RAW decode counted at four times its file's size. It covers the analysis's decodes, and the import's listing of files that have no embedded preview, which decoded them all at once too. Only plain threads wait on it, so the analysis reads its frames on threads of its own; a rayon thread that waited could deadlock with the decode's own parallel work.
+- **Only each frame's proxies' key and meta are kept** through the analysis. The images are in the disk cache, which the later steps read back.
+
+Measured on the M5 Pro, with `/usr/bin/time -l`'s peak memory footprint:
+
+| Roll | M3 | M4 |
+|---|---|---|
+| 36 × 24 MP, the import (`--import`) | 3.4–3.8 GB, 2.6 s | **1.62–1.64 GB**, 2.5–2.7 s |
+| 24 × 60 MP, the import | 7.1 GB, 4.7–5.7 s | **2.04–2.20 GB**, 3.2–3.4 s |
+| 24 × 60 MP X-Trans; B&W | | 1.31 GB; 2.24 GB |
+| 36 × 24 MP on 8 threads | | 1.57 GB, 3.0 s |
+| 36 × 24 MP, import then export with keys | | 1.70–1.75 GB |
+| 24 × 60 MP, import then export with keys | | 2.33–3.13 GB (five runs; median 2.48) |
+| 24 × 60 MP, the export alone (`--dir`, the import from the cache) | 2.5–2.7 GB | 2.59–2.71 GB |
+
+The whole 60 MP session's worst run is over NFR-MEM-01 by 0.13 GB: the export on top of what a fresh import leaves in the previews' memory (#198).
+
+The preview cache on disk keeps to a 4 GB budget, the least recently used going first. At start, what an older cache version left or never finished goes, with the thumbnails of scans no longer in the library, and a frame keeps its latest four thumbnails. A scan removed from the library takes its proxies and thumbnails with it (#172).
 
 ## Reproducing
 
@@ -461,6 +481,11 @@ RAYON_NUM_THREADS=8 target/release/examples/export path/to/raw/folder 36 --keys
 
 # Peak memory of the whole run, the import included
 /usr/bin/time -l target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --keys
+# The import's alone
+/usr/bin/time -l target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --import
+# The export's alone: the first run fills a kept cache, the second's import reads it
+target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --import --dir /tmp/keep60
+/usr/bin/time -l target/release/examples/export /tmp/synth60/c41-bayer/roll 24 --keys --dir /tmp/keep60
 
 # Criterion, also in CI's benchmark report
 cargo bench -p halid-cli --bench export
