@@ -56,7 +56,6 @@ fn a_roll_in_its_holder_converts_as_one_cropped_by_hand() {
         let mut opts = ConvertOptions::new(&roll.roll_dir, d.path().join(out));
         opts.size = OutputSize::Proxy;
         opts.format = OutputFormat::Jpeg;
-        opts.data_dir = None;
         opts.crop = crop;
         convert(&opts, &|_| {}).unwrap()
     };

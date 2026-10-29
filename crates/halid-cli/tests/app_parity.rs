@@ -36,7 +36,6 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     let mut opts = ConvertOptions::new(&roll.roll_dir, d.path().join("out"));
     opts.size = OutputSize::Proxy;
     opts.format = OutputFormat::Jpeg;
-    opts.data_dir = None;
     let report = convert(&opts, &|_| {}).unwrap();
     let cli_base = report.variant.base.rgb.unwrap();
     let cli_levels = report.roll_levels.unwrap();
@@ -101,7 +100,6 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
     // the app's default space, the same samples.
     let mut full = ConvertOptions::new(&roll.roll_dir, d.path().join("cli-full"));
     full.space = halid_core::OutputSpace::AdobeRgb;
-    full.data_dir = None;
     convert(&full, &|_| {}).unwrap();
     let Reply::ExportStarted { job } = send(Command::Export { scan, variant: VariantId::first(), offer: halid_state::export::ExportOffer::All }) else { panic!() };
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -147,7 +145,6 @@ fn a_real_roll_exports_from_the_app_as_from_the_cli() {
     // The CLI first: its analysis is its own, it writes nothing into the folder.
     let mut cli = ConvertOptions::new(&roll, d.path().join("cli"));
     cli.space = halid_core::OutputSpace::AdobeRgb;
-    cli.data_dir = None;
     convert(&cli, &|_| {}).unwrap();
 
     // The app: imported, analysed, every frame exported.

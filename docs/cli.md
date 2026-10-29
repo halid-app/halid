@@ -66,7 +66,8 @@ flag, with its default.
 - `--variant ID`: the variant to render and save. Default: the roll's pick
   if the scan is in the library, else `default`.
 - `--data-dir DIR`: where the library and the state of read-only scan
-  folders live (default: the app's data directory).
+  folders live (default: the app's data directory, or `$HALID_DIR/data`
+  when `HALID_DIR` is set, as for the app).
 
 `halid probe <files>` shows what the decoder sees in RAW files.
 `halid golden library --out DIR --rolls 500` writes a library of that many
