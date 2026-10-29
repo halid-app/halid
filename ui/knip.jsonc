@@ -1,0 +1,16 @@
+// knip (#175): files, exports and dependencies nothing uses. `npm run knip`.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    // The design-review tools, run by hand, and the release's smoke test.
+    "scripts/*.mjs",
+    // The real-app tests: their WebdriverIO configs and specs.
+    "e2e-app/wdio*.conf.ts",
+    "e2e-app/*.e2e.ts",
+    "e2e-app/*.perf.ts"
+  ],
+  // Named only as strings in the WebdriverIO configs: `runner: 'local'`, `reporters: ['spec']`.
+  "ignoreDependencies": ["@wdio/local-runner", "@wdio/spec-reporter"],
+  // A type a module exports and uses itself is part of what it says.
+  "ignoreExportsUsedInFile": { "interface": true, "type": true }
+}

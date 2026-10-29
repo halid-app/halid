@@ -41,7 +41,7 @@ type Coarse = { coarse?: boolean } | undefined;
 const css = (id: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id);
 
 /** Focus a control of the panel on show. */
-export const focusControl = (id: string) => document.querySelector<HTMLElement>(`[data-ctl="${css(id)}"]`)?.focus();
+const focusControl = (id: string) => document.querySelector<HTMLElement>(`[data-ctl="${css(id)}"]`)?.focus();
 
 /** The value field being typed in, if any. */
 const field = () => {

@@ -4,7 +4,7 @@
 import type { RollEntry } from '../backend/contract.gen';
 
 /** How many a field offers at once. */
-export const SHOWN = 6;
+const SHOWN = 6;
 
 const key = (s: string) => s.trim().toLowerCase();
 

@@ -32,7 +32,7 @@ export function tailPath(path: string): string {
 }
 
 /** Frames that ran to an outcome: written, skipped or failed; not cancelled. */
-export const ran = (j: JobView) => j.finished - j.cancelled;
+const ran = (j: JobView) => j.finished - j.cancelled;
 
 export const isActive = (j: JobView) => j.state.type === 'running' || j.state.type === 'waiting';
 export const isFinished = (j: JobView) => !isActive(j);

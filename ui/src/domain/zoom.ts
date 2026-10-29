@@ -7,7 +7,7 @@ import type { Crop } from '../backend/contract.gen';
 import type { Size } from './shape';
 
 /** The zoom steps, 25% to 400%. */
-export const ZOOMS = [0.25, 0.5, 1, 2, 4] as const;
+const ZOOMS = [0.25, 0.5, 1, 2, 4] as const;
 
 export type Zoom = 'fit' | number;
 

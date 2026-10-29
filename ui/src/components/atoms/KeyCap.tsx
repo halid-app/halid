@@ -25,5 +25,3 @@ type KeyCapProps = ComponentProps<'span'> & VariantProps<typeof keyCap>;
 export function KeyCap({ size, className, ...props }: KeyCapProps) {
   return <span className={cn(keyCap({ size }), className)} {...props} />;
 }
-
-export { keyCap };

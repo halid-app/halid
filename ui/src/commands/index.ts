@@ -1,7 +1,7 @@
 // The command registry: every user action in one table.
 import { appCommands } from './app';
 import { controlCommands } from './controls';
-import type { CommandContext, CommandSpec } from './define';
+import type { CommandSpec } from './define';
 import { frameCommands } from './frame';
 import { helpCommands } from './help';
 import { libraryCommands } from './library';
@@ -85,4 +85,4 @@ export const runRef = (ref: CommandRef) =>
 export const commandTitle = (id: CommandId) => spec(id).title;
 export const releaseOf = (id: CommandId) => spec(id).release;
 
-export type { CommandContext, CommandSpec };
+export type { CommandSpec };
