@@ -1,8 +1,8 @@
 import type { MouseEvent } from 'react';
 import { calendarGrid, formatDay, isSameDay, monthTitle } from '../../domain/dates';
 import { cn } from '../../lib/cn';
-import type { DatePickerState } from '../../store/app';
 import { useApp } from '../../store/app';
+import type { DatePickerState } from '../../store/pickers';
 
 interface DatePickerProps {
   dp: DatePickerState;

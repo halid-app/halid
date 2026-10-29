@@ -1,0 +1,278 @@
+// Export (§6.9, v7), a slice of the app store: the dialog with the core's
+// plan (FR-LAB-12), the file name field (FR-EXP-04), the queue (FR-EXP-05),
+// a finished export's toast, and quitting while an export runs.
+import { backend } from '../backend';
+import type {
+  Control,
+  ExportPlan,
+  FrameId,
+  JobView,
+  NamePreview,
+  Op,
+  Pick as VariantRef,
+  Reply,
+  Request,
+} from '../backend/contract.gen';
+import { canReveal, isActive, startedToast } from '../domain/exportJobs';
+import { completion, insertToken } from '../domain/template';
+import { keyLabel } from '../keys/describe';
+import { useData } from './data';
+import { OFFLINE, type Messages } from './messages';
+
+export interface ExportState {
+  /** What the export dialog shows: the core's plan (FR-LAB-12). */
+  exportPlan: ExportPlan | null;
+  /** The export dialog's settings are open (v7's Settings ▸, `S`). */
+  exportSettingsOpen: boolean;
+  /** The export queue's chosen job, by its place in the list. */
+  queueSel: number;
+  /** A finished export's toast (v7's ExportToast): the job as it ended. */
+  exportToast: JobView | null;
+  /** The Export tab's preview of the frame on show: its file name, and where it goes. */
+  namePreview: NamePreview | null;
+  /**
+   * The file name field being typed in (v7's TemplateField): its text and
+   * caret, the token list's choice, and whether Esc closed the list.
+   */
+  templateEdit: { text: string; caret: number; hi: number; closed: boolean };
+}
+
+export const initialExport = (): ExportState => ({
+  exportPlan: null,
+  exportSettingsOpen: false,
+  queueSel: 0,
+  exportToast: null,
+  namePreview: null,
+  templateEdit: { text: '', caret: 0, hi: 0, closed: false },
+});
+
+export interface ExportActions {
+  /**
+   * The export dialog for the whole roll, or the frame on show
+   * (`Ctrl+Shift+E`); `settings`, with its settings open (the palette's
+   * "Export settings…").
+   */
+  openExport(scope?: 'roll' | 'frame', settings?: boolean): Promise<void>;
+  doExport(all: boolean): void;
+  /** The name the template gives the frame on show, and where it would go (the Export tab). */
+  refreshNamePreview(): Promise<void>;
+  /** The file name field gets focus: typing starts from the template as set. */
+  beginTemplateEdit(text: string, caret: number): void;
+  /** The file name field's text and caret, as typed: the template is set to it. */
+  editTemplate(text: string, caret: number): void;
+  /** The field's caret moved: the token list follows it. */
+  moveTemplateCaret(caret: number): void;
+  tokenMove(delta: number): void;
+  /** A token into the template at the caret: `name` (a chip), or the token list's choice. */
+  insertTemplateToken(name?: string): void;
+  closeTokenList(): void;
+  /** "Choose…": a folder to export into (FR-EXP-10), through the system's picker. */
+  chooseExportFolder(): Promise<void>;
+  /** The dialog's plan again: its settings or scope changed. */
+  replanExport(): Promise<void>;
+  /** `F`: the whole roll ↔ the frame on show. */
+  switchExportScope(): void;
+  toggleExportSettings(): void;
+  /** What a blocked export's button does: fix the file name, or choose a folder. */
+  exportBlockAction(): Promise<void>;
+  /** The export queue (`Ctrl J`), open or closed. */
+  toggleQueue(): void;
+  queueMove(delta: number): void;
+  /** Cancel a job, the queue's chosen one or `job`: the frames written stay. */
+  cancelJob(job?: number): Promise<void>;
+  /** Show a job's folder in the file manager: the chosen one's, or `job`'s. */
+  revealJob(job?: number): Promise<void>;
+  clearJobs(): Promise<void>;
+  showExportToast(job: JobView): void;
+  /** Quit: while an export runs, ask first (v7's QuitWhileExporting). */
+  askQuit(): void;
+  /** Cancel every export, then quit. */
+  confirmQuit(): Promise<void>;
+}
+
+type ExportOverlay = 'export' | 'queue' | 'quit' | null;
+
+/** What export needs from the app store it lives in. */
+export interface ExportHost {
+  state(): ExportState & { overlay: string | null };
+  set(p: Partial<ExportState> & { overlay?: ExportOverlay }): void;
+  send(command: Request, messages?: Messages): Promise<Reply | null>;
+  toast(msg: string): void;
+  /**
+   * What the dialog exports: the open variant in Review and Edit, else the
+   * roll on show's pick. On the library, its selected roll is on show then.
+   */
+  subject(): VariantRef | null;
+  /** Whether Review or Edit is on show. */
+  onScan(): boolean;
+  /** The active frame of the open scan. */
+  frame(): FrameId | undefined;
+}
+
+/** How long a finished export's toast stays (v7). */
+export const EXPORT_TOAST_MS = 9000;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** The finished export's toast, gone: a new session's. */
+export const stopExportToast = () => clearTimeout(toastTimer);
+
+/** Whether any export is running or waiting. */
+export const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
+
+const data = () => useData.getState();
+
+export function exportActions(host: ExportHost): ExportActions {
+  const setPreference = (control: Control, op: Op) => host.send({ type: 'setPreference', control, op });
+  const job = (id: number | undefined) =>
+    id === undefined ? data().exports[host.state().queueSel] : data().exports.find((j) => j.job === id);
+
+  const openExport = async (scope: 'roll' | 'frame' = 'roll', settings = false) => {
+    const subject = host.subject();
+    if (!subject) return;
+    const frame = host.frame();
+    const planScope =
+      scope === 'frame' && host.onScan() && frame ? { type: 'frame' as const, frame } : { type: 'roll' as const };
+    // The core plans it (FR-LAB-12): an offline roll gets no dialog.
+    const reply = await host.send({ type: 'planExport', ...subject, scope: planScope }, { offline: OFFLINE.export });
+    if (reply?.type !== 'exportPlan') return;
+    if (reply.plan.blocked?.type === 'offline') {
+      host.toast(OFFLINE.export);
+      return;
+    }
+    host.set({
+      exportPlan: reply.plan,
+      overlay: 'export',
+      exportSettingsOpen: settings || host.state().exportSettingsOpen,
+    });
+  };
+
+  const refreshNamePreview = async () => {
+    const frame = host.frame();
+    if (!frame) return;
+    const reply = await host.send({ type: 'namePreview', frame }, { noOpenScan: null, notFound: null });
+    if (reply?.type === 'namePreview') host.set({ namePreview: reply.preview });
+  };
+
+  const editTemplate = (text: string, caret: number) => {
+    host.set({ templateEdit: { text, caret, hi: 0, closed: false } });
+    void setPreference('exportTemplate', { type: 'set', value: text });
+  };
+
+  const chooseExportFolder = async () => {
+    const folder = await backend().platform.chooseExportFolder();
+    if (!folder) return;
+    await setPreference('exportFolder', { type: 'set', value: folder });
+    await setPreference('exportDestination', { type: 'set', value: 'folder' });
+    void refreshNamePreview();
+  };
+
+  const exportBlockAction = async () => {
+    const block = host.state().exportPlan?.blocked;
+    if (!block) return;
+    if (block.type === 'template') {
+      host.set({ exportSettingsOpen: true });
+      // Once it's drawn.
+      setTimeout(() => document.querySelector<HTMLElement>('[data-ctl="exportTemplate"]')?.focus(), 0);
+    } else if (block.type === 'noFolder' || block.type === 'notWritable') {
+      // The plan follows the preference (store/app.ts).
+      await chooseExportFolder();
+    }
+  };
+
+  return {
+    openExport,
+    async replanExport() {
+      const plan = host.state().exportPlan;
+      if (!plan || host.state().overlay !== 'export') return;
+      const reply = await host.send(
+        { type: 'planExport', scan: plan.scan, variant: plan.variant, scope: plan.scope },
+        { offline: OFFLINE.export },
+      );
+      if (reply?.type === 'exportPlan' && host.state().overlay === 'export') host.set({ exportPlan: reply.plan });
+    },
+    switchExportScope() {
+      const plan = host.state().exportPlan;
+      if (!plan || !host.onScan()) return;
+      void openExport(plan.scope.type === 'frame' ? 'roll' : 'frame');
+    },
+    toggleExportSettings() {
+      host.set({ exportSettingsOpen: !host.state().exportSettingsOpen });
+    },
+    exportBlockAction,
+    toggleQueue() {
+      // Open, it says what the finished export's toast said.
+      host.set(
+        host.state().overlay === 'queue' ? { overlay: null } : { overlay: 'queue', queueSel: 0, exportToast: null },
+      );
+    },
+    queueMove(delta) {
+      const n = data().exports.length;
+      if (n) host.set({ queueSel: Math.max(0, Math.min(n - 1, host.state().queueSel + delta)) });
+    },
+    async cancelJob(id) {
+      const j = job(id);
+      if (j && isActive(j)) await host.send({ type: 'cancelJob', job: j.job });
+    },
+    async revealJob(id) {
+      const j = job(id);
+      if (j && canReveal(j)) await backend().platform.reveal(j.title.destination);
+    },
+    async clearJobs() {
+      await host.send({ type: 'clearJobs' });
+      host.set({ queueSel: 0 });
+    },
+    showExportToast(j) {
+      clearTimeout(toastTimer);
+      host.set({ exportToast: j });
+      toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
+    },
+    askQuit() {
+      if (exporting(data().exports)) host.set({ overlay: 'quit' });
+      else void backend().platform.quit();
+    },
+    async confirmQuit() {
+      await host.send({ type: 'cancelAll' });
+      await backend().platform.quit();
+    },
+    async doExport(all) {
+      const plan = host.state().exportPlan;
+      if (!plan) return;
+      // Blocked, ↵ and A do what its button says (v7's ExportBlocked).
+      if (plan.blocked) return exportBlockAction();
+      const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
+      // A scan without frames offers nothing.
+      if (!offer) return;
+      host.set({ overlay: null });
+      const busy = exporting(data().exports);
+      // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
+      const reply = await host.send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
+      if (reply?.type === 'exportStarted')
+        host.toast(startedToast(offer.count, plan.destination ?? '', busy, keyLabel('queue.toggle')));
+    },
+    refreshNamePreview,
+    beginTemplateEdit(text, caret) {
+      host.set({ templateEdit: { text, caret, hi: 0, closed: false } });
+    },
+    editTemplate,
+    moveTemplateCaret(caret) {
+      const e = host.state().templateEdit;
+      if (e.caret !== caret) host.set({ templateEdit: { ...e, caret, hi: 0 } });
+    },
+    tokenMove(delta) {
+      const e = host.state().templateEdit;
+      const n = completion(e.text, e.caret, data().catalog.tokens)?.matches.length ?? 0;
+      if (n) host.set({ templateEdit: { ...e, hi: (e.hi + delta + n) % n } });
+    },
+    insertTemplateToken(name) {
+      const e = host.state().templateEdit;
+      const chosen = name ?? completion(e.text, e.caret, data().catalog.tokens)?.matches[e.hi]?.name;
+      if (!chosen) return;
+      const r = insertToken(e.text, e.caret, chosen);
+      editTemplate(r.text, r.caret);
+    },
+    closeTokenList() {
+      host.set({ templateEdit: { ...host.state().templateEdit, closed: true } });
+    },
+    chooseExportFolder,
+  };
+}

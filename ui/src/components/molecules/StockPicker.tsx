@@ -3,7 +3,8 @@ import type { Process, Stock } from '../../backend/contract.gen';
 import { PROCESS_LABELS, PROCESS_NOTICES, pickerStocks, stockText } from '../../domain/stocks';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
-import { useApp, type CustomStockDraft } from '../../store/app';
+import { useApp } from '../../store/app';
+import type { CustomStockDraft } from '../../store/pickers';
 import { useData } from '../../store/data';
 import { Badge, Button, ButtonKey, Segmented, SectionLabel, TextField } from '../atoms';
 

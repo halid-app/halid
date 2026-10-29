@@ -12,7 +12,8 @@ import {
 import { ScreenLayout } from '../components/templates/ScreenLayout';
 import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
-import { importProgress, useApp } from '../store/app';
+import { useApp } from '../store/app';
+import { importProgress } from '../store/import';
 import { useData } from '../store/data';
 import { useRoll } from '../store/hooks';
 
