@@ -321,6 +321,11 @@ fn renders_the_picked_or_named_variant() {
     assert!(ok && log.contains("variant 'default'") && !log.contains("skipped"), "--variant wins: {log}");
     let (ok, log) = convert("missing", &["--variant", "v-nope"]);
     assert!(!ok && log.contains("no variant 'v-nope'") && log.contains("default, v-0000beef"), "{log}");
+    // A pick naming a variant the folder no longer holds: one it has is rendered (#189).
+    let gone = LibraryFile::new(vec![RollEntry { pick: Some(Pick { scan: scan.scan.id.clone(), variant: "v-gone".into() }), ..library.rolls[0].clone() }]);
+    halid_io::library_store::save_library(&data, &gone).unwrap();
+    let (ok, log) = convert("gone", &[]);
+    assert!(ok && (log.contains("variant 'default'") || log.contains("variant 'v-0000beef'")), "{log}");
 }
 
 /// Manual corners, per-frame rotation and straightening, lens and

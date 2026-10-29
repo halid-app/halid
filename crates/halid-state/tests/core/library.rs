@@ -32,6 +32,29 @@ fn loading_brings_the_scans_copy_of_the_roll_up_to_date() {
 }
 
 #[test]
+fn a_pick_naming_a_variant_the_folder_no_longer_holds_moves_to_one_it_has() {
+    // The library's pick says "default"; the folder holds only "warm" (#189).
+    let entry = |variant: &str| RollEntry {
+        meta: meta(),
+        scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
+        pick: Some(Pick { scan: SCAN.into(), variant: variant.into() }),
+    };
+    let mut core = Core::new(Init { library: LibraryFile::new(vec![entry("default")]), ..Default::default() }, Box::new(CountingIds::default()));
+    let file = scan_file(2);
+    let warm = variant("v-0000beef", &file);
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![warm] })));
+    assert_eq!(library(&mut core)[0].pick, Some(Pick { scan: SCAN.into(), variant: "v-0000beef".into() }));
+    assert!(writes(&out).contains(&DocRef::Library), "saved");
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::RollsChanged { .. })), "and the library told");
+    // A pick that's there stays.
+    let mut core = Core::new(Init { library: LibraryFile::new(vec![entry("v-0000beef")]), ..Default::default() }, Box::new(CountingIds::default()));
+    let file = scan_file(2);
+    let variants = vec![variant("default", &file), variant("v-0000beef", &file)];
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants })));
+    assert_eq!(library(&mut core)[0].pick, Some(Pick { scan: SCAN.into(), variant: "v-0000beef".into() }));
+}
+
+#[test]
 fn a_new_stock_moves_variants_on_its_old_film_type() {
     let mut core = opened(2);
     let warm = created(&ok(command(&mut core, Command::CreateVariant { scan: SCAN.into(), from: VariantSource::Auto, name: None })));

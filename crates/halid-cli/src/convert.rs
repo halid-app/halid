@@ -38,7 +38,7 @@ use halid_state::export::{ExportBlock, ExportOffer, ExportScope};
 use halid_state::jobs::{ExportFailure, FrameOutcome};
 use halid_state::{
     Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SetupDraft, SetupPatch,
-    ShellCommand,
+    ShellCommand, Thing,
 };
 use serde::Serialize;
 
@@ -451,14 +451,18 @@ impl Run<'_> {
 
     /// Open the variant: `--variant`, else the roll's pick (FR-VER-03).
     fn open(&mut self, scan: &ScanId) -> Result<VariantId> {
-        let (rolls, _) = self.s.snapshot()?;
-        let library = LibraryFile::new(rolls);
-        let variant = match &self.opts.variant {
+        let picked = |s: &Session| -> Result<VariantId> { Ok(LibraryFile::new(s.snapshot()?.0).picked_variant(scan).cloned().unwrap_or_else(VariantId::first)) };
+        let mut variant = match &self.opts.variant {
             Some(v) => v.clone(),
-            None => library.picked_variant(scan).cloned().unwrap_or_else(VariantId::first),
+            None => picked(self.s)?,
         };
         let from = self.s.mark();
-        let opened = self.s.ask(Command::OpenScan { scan: scan.clone(), variant: variant.clone() })?;
+        let mut opened = self.s.ask(Command::OpenScan { scan: scan.clone(), variant: variant.clone() })?;
+        // A pick naming a variant the folder no longer holds is on one it has once the scan is read (#189).
+        if self.opts.variant.is_none() && matches!(opened, Err(CommandError::NotFound { what: Thing::Variant, .. })) {
+            variant = picked(self.s)?;
+            opened = self.s.ask(Command::OpenScan { scan: scan.clone(), variant: variant.clone() })?;
+        }
         self.restored(from);
         match opened {
             Ok(_) => {}
