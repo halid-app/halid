@@ -129,6 +129,7 @@ Before opening a PR, run what your change touches:
 ```sh
 cargo test --workspace
 cargo clippy --workspace --all-targets
+cargo deny check              # a new dependency: its licence, advisories and source (deny.toml)
 cd ui && npm run check        # tokens, typecheck, lint, unit tests
 cd ui && npm run e2e          # keyboard tests in Chrome, on the mock backend
 ```
