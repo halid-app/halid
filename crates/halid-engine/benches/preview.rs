@@ -65,7 +65,7 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
-            halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, None).unwrap()
+            halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE).unwrap()
         })
     });
 }

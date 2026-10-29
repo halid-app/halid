@@ -89,7 +89,7 @@ fn export(c: &mut Criterion) {
     g.bench_function("tiff_deflate", |b| {
         b.iter(|| {
             let mut buf = std::io::Cursor::new(Vec::new());
-            halid_io::image_io::encode_tiff16(&mut buf, halid_io::Layout::rgb(w, h), &rgb, Some(&icc), TiffCompression::Deflate).unwrap();
+            halid_io::image_io::encode_tiff16(&mut buf, halid_io::Layout::rgb(w, h), &rgb, &halid_io::Embedded::icc(&icc), TiffCompression::Deflate).unwrap();
             black_box(buf)
         })
     });
@@ -102,7 +102,7 @@ fn export(c: &mut Criterion) {
             let lut = settings.lut();
             let (w, h) = prepared.density.dims();
             let mut buf = std::io::Cursor::new(Vec::new());
-            halid_io::image_io::encode_tiff16_with(&mut buf, halid_io::Layout::rgb(w as u32, h as u32), Some(&icc), TiffCompression::Deflate, |row0, strip| {
+            halid_io::image_io::encode_tiff16_with(&mut buf, halid_io::Layout::rgb(w as u32, h as u32), &halid_io::Embedded::icc(&icc), TiffCompression::Deflate, |row0, strip| {
                 render::render_rows_u16(&prepared.density, &lut, &xf, row0, strip);
                 Ok(())
             })

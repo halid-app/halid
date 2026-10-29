@@ -192,6 +192,7 @@ impl Core {
             destination,
             output: plan.settings.output(),
             if_exists: plan.settings.if_exists,
+            roll: plan.settings.metadata.then(|| entry.meta.clone()),
             frames,
         };
         let (job, next) = self.exports.add(title, listed, effect);

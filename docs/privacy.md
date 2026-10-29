@@ -11,6 +11,10 @@ the person installing or operating it.**
   first.
 - **Your files stay on your machine.** It reads your RAW files where they are, and writes its settings, previews and
   log on the same machine ([where your files are](guide/files.md)).
+- **What your exports carry.** Each exported file holds the scanning camera's details and the scan time (EXIF), and
+  the roll's details, your notes included (XMP), so photo apps can show them. Not the camera's serial number, its
+  owner or a location. Turn *Metadata* off in the export settings for files without them
+  ([Export](guide/export.md#metadata)).
 - **Report a problem** (in Help) opens a new issue on GitHub in your browser, with the app's diagnostics in it: the
   version, your operating system, the GPU and how the preview self-test went, the open scan's camera, and where the
   log is. Nothing is sent until you submit the issue, and you can read and change it first. *Copy diagnostics* only

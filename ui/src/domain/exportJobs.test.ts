@@ -17,6 +17,7 @@ const job = (over: Partial<JobView> = {}): JobView => ({
       space: 'adobergb',
       size: 'full',
       longEdge: 3000,
+      metadata: true,
       destination: 'beside',
       folder: null,
       template: '{original}',
@@ -48,6 +49,7 @@ describe('the export queue’s words', () => {
     expect(settingsLine({ ...s, format: 'jpeg', quality: 85, space: 'srgb', size: 'longEdge' }, false)).toBe(
       'JPEG 85 · sRGB · 3000 px',
     );
+    expect(settingsLine({ ...s, metadata: false }, false)).toBe('TIFF 16-bit · Adobe RGB · full size · no metadata');
     expect(jobSettings(job({ total: 1 }))).toBe(
       'TIFF 16-bit · Adobe RGB · full size · 1 frame · if it exists: keep both',
     );

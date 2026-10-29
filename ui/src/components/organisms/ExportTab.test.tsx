@@ -1,4 +1,4 @@
-// Edit's Export tab (FR-EXP-01, -02, -04, -06, -10; v7's ExportSettings),
+// Edit's Export tab (FR-EXP-01, -02, -04, -06, -07, -10; v7's ExportSettings),
 // on the rendered app and the mock backend (the real core, as WebAssembly).
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { useApp } from '../../store/app';
 import { d, openEdit, press, s, settle } from '../../test/edit';
 
 const tab = () => document.querySelector('[data-component="SidebarControls"]')!.textContent!;
-const set = async (control: Parameters<ReturnType<typeof s>['setPreference']>[0], value: string | number) => {
+const set = async (control: Parameters<ReturnType<typeof s>['setPreference']>[0], value: string | number | boolean) => {
   await act(() => s().setPreference(control, { type: 'set', value }));
   await settle();
 };
@@ -31,6 +31,16 @@ describe('the Export tab', () => {
     expect(document.querySelector('[data-component="NumberControl"]')).toBeNull();
     await set('exportSize', 'longEdge');
     expect(document.querySelector('[data-component="NumberControl"] input')?.getAttribute('value')).toBe('3000 px');
+  });
+
+  it('carries the metadata unless it’s turned off (FR-EXP-07)', async () => {
+    await openEdit('Export');
+    const row = () => document.querySelector('[data-ctl="exportMetadata"]')!;
+    expect(row().closest('[data-component="ControlRow"]')?.textContent ?? row().textContent).toContain('On');
+    expect(d().preferenceValues.exportMetadata).toBe(true);
+    await set('exportMetadata', false);
+    expect(d().preferenceValues.exportMetadata).toBe(false);
+    expect(tab()).toContain('Metadata');
   });
 
   it('names the frame on show by the template, and says where it goes', async () => {

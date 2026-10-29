@@ -108,7 +108,7 @@ export type CommandError = { "type": "notFound", what: Thing, id: string, } | { 
 /**
  * A setting a control changes.
  */
-export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "checkUpdates" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
+export type Control = "process" | "bwSource" | "baseMode" | "levelsFrom" | "clipLow" | "clipHigh" | "levels" | "blackR" | "blackG" | "blackB" | "whiteR" | "whiteG" | "whiteB" | "fineTuneLinked" | "perspective" | "straighten" | "rotate" | "flip" | "stepDensity" | "stepColor" | "stepContrast" | "stepSaturation" | "coarseMultiplier" | "invertDensity" | "invertColor" | "keyPreset" | "previewRendering" | "beforeShows" | "theme" | "uiScale" | "skipBlanks" | "checkUpdates" | "exportFormat" | "exportCompression" | "exportQuality" | "exportSpace" | "exportSize" | "exportLongEdge" | "exportMetadata" | "exportDestination" | "exportFolder" | "exportTemplate" | "exportIfExists";
 
 /**
  * A control's values.
@@ -245,7 +245,12 @@ export type ExportJob = { job: number, source: Source, look: VariantLook, lab: L
 /**
  * The folder the files go in; made when it isn't there.
  */
-destination: string, output: OutputSpec, ifExists: IfExists, frames: Array<ExportFrame>, };
+destination: string, output: OutputSpec, ifExists: IfExists, 
+/**
+ * The roll's details, which the files carry with the scanning camera's
+ * (FR-EXP-07); none when the settings leave the metadata out.
+ */
+roll: RollMeta | null, frames: Array<ExportFrame>, };
 
 /**
  * What the dialog says beside its offers.
@@ -339,7 +344,12 @@ quality: number, space: OutputSpace, size: ExportSize,
 /**
  * In pixels, with [`ExportSize::LongEdge`].
  */
-longEdge: number, destination: Destination, 
+longEdge: number, 
+/**
+ * Whether the files carry the roll's details and the scanning
+ * camera's (FR-EXP-07).
+ */
+metadata: boolean, destination: Destination, 
 /**
  * With [`Destination::Folder`]; none until one is chosen.
  */

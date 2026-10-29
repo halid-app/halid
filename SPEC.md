@@ -359,7 +359,7 @@ The export settings are the user's, not a roll's: one set, kept with the prefere
 | FR-EXP-04 | File names come from a template of text and tokens: `{original}` (the RAW file's name, without its extension), `{roll}`, `{stock}`, `{scan}` (the scan's number in its roll), `{variant}`, `{frame}` (the frame's number on the roll), `{n}` (its place in this export), `{shotDate}` (the roll's first shot date) and `{scanDate}`. Number tokens take a width with leading zeros (`{frame:02}`), and `/` makes a subfolder. The default template is `{original}`.<br>• **Every name is lowercase, with underscores:** in each folder and file name, any character outside `a–z`, `0–9` and `_` becomes `_`, runs of `_` become one, and none are left at either end. "Portra 400 · Aug 2026" in a name is `portra_400_aug_2026`, and dates read `2026_08_12`.<br>• Names that clash within one export get `_2`, `_3`.<br>• **Existing files are never overwritten silently.** A setting decides: Keep both (the default: the new file gets `_2`, or the next free number), Skip, or Replace.<br>• A template with an error (an unknown token, a brace left open) says what and where, and exporting waits until it's fixed. | P0 |
 | FR-EXP-05 | A background export queue with progress and cancel. The app stays usable while exporting.<br>• Exports run one at a time, in the order they were started. Each takes its frames, their names and the settings when Export is pressed, so a later change never alters it.<br>• Cancelling keeps the frames already written.<br>• A frame that can't be written (a full disk, a folder that can't be written to, a RAW file gone) is reported with its reason, and the others go on.<br>• Quitting while an export runs asks first. | P0 |
 | FR-EXP-06 | Output size: full resolution, or a long edge from 500 to 20000 px. | P1 |
-| FR-EXP-07 | Metadata:<br>• **EXIF describes the scanning camera.** Make, Model, lens and the scan exposure are carried over from the source RAW. `DateTimeOriginal` is therefore the **scan** time.<br>• **Roll metadata (FR-IMP-07) goes in XMP:** film stock, format, shot dates, film camera, film lens and notes, in an app namespace (`fc:`). The film stock is also added to the keywords (`dc:subject`) so other apps can read it.<br>• The film camera is **never** written into the EXIF Make/Model fields. | P1 |
+| FR-EXP-07 | Metadata, inside each file (a TIFF's tags, a JPEG's APP segments; no sidecar), unless the export settings' *Metadata* is off (it's on by default; `halid convert --no-metadata`):<br>• **EXIF describes the scanning camera.** Make, Model, lens and the scan exposure are carried over from the source RAW. `DateTimeOriginal` (and `DateTimeDigitized`) is therefore the **scan** time, so photo apps file a roll on the day it was scanned (decided 2026-10-28). Nothing else is copied: no serial numbers, owner or location.<br>• **Roll metadata (FR-IMP-07) goes in XMP:** film stock, process, box speed, format, shot dates, film camera, film lens and notes, with the roll's name and the frame's number, in Halid's namespace (`halid:`, `https://github.com/halid-app/halid/xmp/1.0/`). The film stock is also added to the keywords (`dc:subject`) so other apps can read it. The shot dates aren't written as a capture date (`photoshop:DateCreated`), which apps would read against the scan time.<br>• The film camera is **never** written into the EXIF Make/Model fields. | P1 |
 | FR-EXP-08 | **Export presets:** named sets of every export setting, kept in the config directory (FR-DATA-06), made from the settings in use. Choosing one, in the Export tab or the export dialog's settings, sets them all. A setting changed afterwards marks the preset as changed, and it can be saved again or as a new one.<br>• The preferences name the preset chosen last; choosing none leaves the settings as they are.<br>• The presets dialog (the Export tab's Presets…, the palette) renames one or deletes it; the settings in use stay. | P1 |
 | FR-EXP-09 | Linear DNG positive output. | P2 |
 | FR-EXP-10 | **Destination:** a folder named `export` in the scan's folder (the default), or one folder the user chooses, which is remembered. When the scan's folder can't be written to (a read-only drive), the export asks for a folder. | P0 |
@@ -653,7 +653,7 @@ halid/
 ├── crates/
 │   ├── halid-core/     # pipeline stages, data model (rolls, scans, variants, stocks), stats, LUT baking — no I/O, no UI
 │   ├── halid-raw/      # RAW decode + demosaic (rawler; a fallback decoder is a plan, §9.7)
-│   ├── halid-io/       # TIFF/JPEG writers, ICC (lcms2), scan/variant/library files + migrations; EXIF/XMP to come (FR-EXP-07)
+│   ├── halid-io/       # TIFF/JPEG writers with ICC (lcms2), EXIF and XMP (FR-EXP-07), scan/variant/library files + migrations
 │   ├── halid-state/    # the app's rules as a pure state machine: commands, events, undo, the library query
 │   ├── halid-engine/   # the shell around halid-state: its thread, the files, autosave, folder listing and import, previews, exports
 │   ├── halid-wasm/     # halid-state compiled to WebAssembly, for the UI's mock backend
@@ -1079,7 +1079,7 @@ The image pipeline doesn't change: stages 1–10, levels, the lookup tables, the
 | Parallelism | `rayon` | |
 | TIFF / JPEG | `tiff`, a JPEG encoder crate | 16-bit TIFF with Deflate. |
 | ICC / color | `lcms2` (Little CMS) | Builds and embeds output profiles. |
-| EXIF / XMP | To be decided | Reading and writing are both needed. |
+| EXIF / XMP | No crate of its own (#120) | `rawler` reads the RAW's EXIF; the `tiff` crate writes the EXIF IFD (a TIFF's, and the block in a JPEG's APP1); `jpeg-encoder` writes the APP segments; the XMP packet is a few lines of text. |
 | Benchmarks | `criterion` | |
 
 ## 10. UI outline
@@ -1393,7 +1393,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 | GPU previews | **Available as an option:** a *Preview rendering* setting of Auto, GPU or CPU, using WebGL2 in the webview. Export stays on the CPU (FR-VIEW-05, §9.4). |
 | Lensfun | **Acceptable.** The chosen route is to read the lensfun database directly in Rust instead of linking the LGPL C library, which avoids building a C dependency on three platforms. Linking the library stays as the fallback (FR-LENS-07, §9.7). |
 | Flat-field at import | **Recommended, not required** (FR-IMP-06). |
-| EXIF/XMP content | **EXIF describes the scanning camera.** Film camera, film lens, stock and shooting date go in XMP (FR-EXP-07). |
+| EXIF/XMP content | **EXIF describes the scanning camera,** and its date is the scan time (2026-10-28). Film camera, film lens, stock and shooting dates go in XMP (FR-EXP-07). Both are written without a crate of their own (§9.7, #120). |
 | License | **Open source, dual-licensed MIT OR Apache-2.0**, the Rust ecosystem norm. It is compatible with the LGPL dependencies, and with shipping the CC BY-SA lens database as a separate data file. The LGPL dependencies are rawler (LGPL-2.1, statically linked, so binaries fall under its relinking terms, which publishing the source satisfies), LibRaw if it's adopted, and lensfun. Until the source is public or offered, release builds stay internal: draft releases only (#117). The bundles carry LICENSE-MIT, LICENSE-APACHE and THIRD-PARTY-NOTICES.md, which `ui/scripts/notices.mjs` writes at bundle time from every crate the app links and every npm package the UI ships. |
 | RAW coverage | **rawler is the primary decoder.** It covers every FR-IMP-02 format, CR3 and X-Trans RAF included, with three gaps: Nikon HE/HE★, Sony ARW compression 32766, and cameras missing from its database. A fallback for those is planned, not built: LibRaw (untested on these gaps); until then, converting to DNG gets round them (`docs/raw-coverage.md`, §9.7). Testers' reports go to [#153](https://github.com/halid-app/halid/issues/153). |
 | Library storage | **Files stay in place.** The library points to scan folders and never moves, copies or deletes RAW files (FR-LIB-02). |
@@ -1409,7 +1409,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ### 14.2 Still open
 
-1. **EXIF/XMP crate.** Which Rust crate reads and writes EXIF and XMP well enough for TIFF and JPEG output? Settled in #120 (FR-EXP-07).
+Nothing at the moment.
 
 ## 15. Glossary
 

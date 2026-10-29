@@ -38,7 +38,7 @@ pub(super) fn render(s: &Shared, job: &Job, size: Size, view: View, before: Opti
         let encoded = negative_preview(&lin.image, &lin.clipped, &meta.cam_to_2020);
         let st = output_stats(&encoded, OutputSpace::Srgb, false, 2);
         let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, f.index) };
-        let jpeg = halid_io::encode_jpeg(halid_io::Layout::rgb(rgb.width as u32, rgb.height as u32), &rgb.data, JPEG_QUALITY, None)?;
+        let jpeg = halid_io::encode_jpeg(halid_io::Layout::rgb(rgb.width as u32, rgb.height as u32), &rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE)?;
         let stats = RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() };
         return Ok(Rendering { jpeg, rgb, stats, capture: capture_of(meta), encoded });
     }
@@ -55,7 +55,7 @@ pub(super) fn render(s: &Shared, job: &Job, size: Size, view: View, before: Opti
     r.stats.levels = Some(in_use);
     r.stats.points = Some(settings.levels);
     r.stats.density = halid_core::render::density_histogram(&prepared.density, &prepared.excluded, 2);
-    let jpeg = halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, None)?;
+    let jpeg = halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE)?;
     Ok(Rendering { jpeg, rgb: r.rgb, stats: r.stats, capture: capture_of(meta), encoded: r.encoded })
 }
 

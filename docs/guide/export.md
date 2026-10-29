@@ -25,6 +25,8 @@ tab (`5`), and under *Settings* (`S`) in the export dialog.
   keep every colour the film holds, with a 16-bit TIFF and a colour-managed editor. The profile is embedded. B&W rolls
   are written as greyscale files.
 - **Size:** full resolution, or a long edge from 500 to 20000 px. Halid never enlarges.
+- **Metadata:** on by default, the files carry the scanning camera's details and the roll's (see
+  [Metadata](#metadata)). Turn it off for files you'd rather share bare.
 - **File name:** a template of text and tokens. The default, `{original}`, is the RAW file's name. Type `{` for the
   tokens: `{original}`, `{roll}`, `{stock}`, `{scan}`, `{variant}`, `{frame}` (its number on the roll), `{n}` (its
   place in this export), `{shotDate}` and `{scanDate}`. Numbers take a width, `{frame:02}`, and `/` makes a folder.
@@ -33,6 +35,22 @@ tab (`5`), and under *Settings* (`S`) in the export dialog.
   read-only drive asks for a folder.
 - **If a file exists:** nothing is overwritten unless you say so. **Keep both** (the default) adds `_2`, or the next
   free number; **Skip** leaves the old file; **Replace** writes over it.
+
+## Metadata
+
+Each file carries its details inside it, in the two formats photo apps read. There's no separate file next to it.
+
+- **EXIF**, the scanning camera's: its make, model and lens, the scan's exposure, and **when the frame was scanned**,
+  copied from its RAW file. Photo apps such as Apple Photos, Lightroom and Google Photos file a picture by this date,
+  so a roll shows up on the day you scanned it. The film camera is never written here; nor are the camera's serial
+  number, its owner or a location.
+- **XMP**, the roll's: the film stock, also as a keyword (so you can search a library for "Portra 400"), its process
+  and box speed, the format, the dates the roll was shot, the film camera and lens, your notes, the roll's name and
+  the frame's number. Lightroom, Capture One, darktable and digiKam show XMP; the roll's own fields are in Halid's
+  namespace, `https://github.com/halid-app/halid/xmp/1.0/`, with the prefix `halid:` (`halid:stock`,
+  `halid:shotStart`, `halid:notes` and so on).
+
+Turn **Metadata** off and a file carries only its pixels and its colour profile.
 
 ## Presets
 

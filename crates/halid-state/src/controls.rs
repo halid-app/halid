@@ -89,6 +89,9 @@ pub enum Control {
     /// Full size or a long edge (FR-EXP-06).
     ExportSize,
     ExportLongEdge,
+    /// Whether the files carry the roll's details and the scanning camera's
+    /// (FR-EXP-07).
+    ExportMetadata,
     /// Beside the RAW files or a folder (FR-EXP-10).
     ExportDestination,
     ExportFolder,
@@ -99,7 +102,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub const ALL: [Control; 42] = [
+    pub const ALL: [Control; 43] = [
         Control::Process,
         Control::BwSource,
         Control::BaseMode,
@@ -138,6 +141,7 @@ impl Control {
         Control::ExportSpace,
         Control::ExportSize,
         Control::ExportLongEdge,
+        Control::ExportMetadata,
         Control::ExportDestination,
         Control::ExportFolder,
         Control::ExportTemplate,
@@ -582,6 +586,11 @@ fn declaration(control: Control) -> Declaration {
             None,
             LONG_EDGE,
             Access::Preferences(|p| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32)),
+        ),
+        C::ExportMetadata => (
+            None,
+            Kind::Toggle { default: true },
+            Access::Preferences(|p| ControlValue::Toggle(p.export.metadata), |p, v, _| store(&mut p.export.metadata, toggle(v)?)),
         ),
         C::ExportDestination => (
             None,

@@ -13,6 +13,7 @@ export function presetSummary(s: ExportSettings): [string, string][] {
     [CONTROLS.exportFormat.label, format],
     [CONTROLS.exportSpace.label, choiceLabel('exportSpace', s.space) ?? s.space],
     [CONTROLS.exportSize.label, s.size === 'longEdge' ? `Long edge ${s.longEdge} px` : 'Full'],
+    [CONTROLS.exportMetadata.label, s.metadata ? 'On' : 'Off'],
     [CONTROLS.exportTemplate.label, s.template],
     [
       CONTROLS.exportDestination.label,

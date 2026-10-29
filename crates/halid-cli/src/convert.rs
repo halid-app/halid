@@ -143,6 +143,9 @@ pub struct ConvertOptions {
     pub if_exists: IfExists,
     /// The file name template (FR-EXP-04).
     pub template: String,
+    /// The files carry the scanning camera's EXIF and the roll's details as
+    /// XMP (FR-EXP-07).
+    pub metadata: bool,
     /// The app data directory: where the library is read from (for the
     /// pick), and where state goes when the scan folder is read-only.
     pub data_dir: Option<PathBuf>,
@@ -179,6 +182,7 @@ impl ConvertOptions {
             print: None,
             if_exists: IfExists::KeepBoth,
             template: halid_core::model::DEFAULT_TEMPLATE.into(),
+            metadata: true,
             data_dir: halid_io::dirs::data_dir(),
         }
     }
@@ -405,6 +409,7 @@ impl Run<'_> {
             (Control::ExportFolder, ControlValue::Text(out.to_string_lossy().into_owned())),
             (Control::ExportTemplate, ControlValue::Text(o.template.clone())),
             (Control::ExportIfExists, named(o.if_exists)),
+            (Control::ExportMetadata, ControlValue::Toggle(o.metadata)),
         ];
         for (control, value) in set {
             self.s.send(Command::SetPreference { control, op: Op::Set { value } }).with_context(|| format!("{control:?}"))?;

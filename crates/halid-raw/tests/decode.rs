@@ -3,7 +3,7 @@
 
 use halid_io::dng::{self, CfaDng};
 use halid_io::Overwrite;
-use halid_raw::{decode_file, glance, DecodeOptions, Sensor};
+use halid_raw::{decode_file, glance, scan_exif, DecodeOptions, Sensor};
 
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
@@ -166,8 +166,8 @@ fn xtrans_dng_with_active_area() {
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
 }
 
-/// The camera and capture time come from the metadata alone (FR-LIB-05),
-/// for every fixture's layout.
+/// The camera and capture time come from the metadata alone (FR-LIB-05,
+/// FR-EXP-07), for every fixture's layout.
 #[test]
 fn every_fixture_glances_its_camera_and_capture_time() {
     let dir = tempfile::tempdir().unwrap();
@@ -184,6 +184,8 @@ fn every_fixture_glances_its_camera_and_capture_time() {
         assert_eq!(g.captured, "2026-09-22T14:02:31".parse().ok(), "{name}");
         assert_eq!(g.camera.as_deref(), Some(format!("Synthetic {name}").as_str()));
         assert_eq!(g.thumbnail, None, "the fixtures embed no preview");
+        let exif = scan_exif(&path).unwrap();
+        assert_eq!((exif.make.as_str(), exif.model.as_str(), exif.scanned), ("Synthetic", name.as_str(), g.captured), "what an export copies (FR-EXP-07)");
     }
 }
 
@@ -203,6 +205,7 @@ fn real_samples_if_available() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let at = glance(&path).map(|g| (g.camera, g.captured, g.thumbnail.map(|t| (t.width, t.height))));
         println!("     {name:40} {at:?}");
+        println!("     {name:40} {:?}", scan_exif(&path));
         match decode_file(&path, &DecodeOptions::proxy()) {
             Ok(p) => {
                 let full = decode_file(&path, &DecodeOptions::full()).expect("proxy decoded, so full must too");
