@@ -1,0 +1,161 @@
+//! Analysis and rendering: renders, the roll's analysis, frame detection
+//! (FR-GEO-01), and where previews render.
+
+use super::*;
+
+#[test]
+fn a_detection_is_written_into_the_frame_and_is_not_a_change_to_undo() {
+    let mut core = opened(2);
+    let out = detected(&mut core, 1, corners(20.0, CornerOrigin::Unsure));
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(corners(20.0, CornerOrigin::Unsure)));
+    assert_eq!(changed_frames(&out).len(), 1, "the open frame's overlays move");
+    assert_eq!(renders(&out).len(), 1, "and it renders again");
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    assert_eq!(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }).response.outcome, Outcome::Ok(Reply::Nothing));
+    let out = detected(&mut core, 1, corners(20.0, CornerOrigin::Unsure));
+    assert!(out.effects.is_empty() && out.batch.events.is_empty(), "the same again changes nothing");
+}
+
+#[test]
+fn an_undo_never_brings_back_an_older_detection() {
+    let mut core = opened(2);
+    detected(&mut core, 1, corners(20.0, CornerOrigin::Unsure));
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    // The roll's second look finds it again.
+    detected(&mut core, 1, corners(30.0, CornerOrigin::Detected));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.lab.d, f.geometry.corners), (0, Some(corners(30.0, CornerOrigin::Detected))));
+}
+
+#[test]
+fn a_late_detection_leaves_an_accepted_frame_alone_until_it_changes_again() {
+    let mut core = opened(2);
+    ok(act(&mut core, 1, Action::Accept));
+    // Detection comes in after frame 1 was accepted: its crop stays as it
+    // was accepted (§5.3); frame 2, not accepted, takes its detection.
+    let out = detected(&mut core, 1, corners(20.0, CornerOrigin::Detected));
+    assert!(out.effects.is_empty() && out.batch.events.is_empty(), "nothing moves");
+    detected(&mut core, 2, corners(20.0, CornerOrigin::Detected));
+    let f = frames(&mut core);
+    assert_eq!((f[0].state, f[0].geometry.corners), (FrameState::Accepted, None));
+    assert_eq!(f[1].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
+    // Changed again, it opens and takes the detection with the change.
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    let f = &frames(&mut core)[0];
+    assert_eq!((f.state, f.geometry.corners), (FrameState::Corrected, Some(corners(20.0, CornerOrigin::Detected))));
+}
+
+#[test]
+fn placed_corners_stay_until_the_frame_is_detected_again() {
+    let placed = Geometry::placed_rect(40.0, 40.0, 480.0, 280.0);
+    let mut core = opened_with(2, |v| v.frame_mut(&FrameId::for_index(1)).unwrap().geometry.corners = Some(placed));
+    detected(&mut core, 1, corners(20.0, CornerOrigin::Detected));
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
+    // "Detect frame again": back on the detection, which changes the frame's
+    // base and levels; one change, undone like any other.
+    let out = ok(command(&mut core, Command::DetectAgain { frames: vec![FrameId::for_index(1), FrameId::for_index(2)] }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }), "frame 2 had no placed corners");
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
+}
+
+#[test]
+fn the_preview_mode_follows_the_gpu_reports_and_the_preference() {
+    let mut core = opened(1);
+    let modes = |out: &Output| -> Vec<PreviewMode> {
+        out.batch.events.iter().filter_map(|e| if let Event::PreviewMode { mode } = e { Some(mode.clone()) } else { None }).collect()
+    };
+    // Untested: the CPU, without the badge.
+    let snap = ok(command(&mut core, Command::Snapshot));
+    assert_eq!(modes(&snap), [PreviewMode { gpu: false, fallback: false, status: GpuStatus::Untested }]);
+    // The fixtures, read back exactly as the CPU renders them: passed.
+    let Outcome::Ok(Reply::GpuFixtures { c41, bw }) = command(&mut core, Command::GpuFixtures).response.outcome else { panic!() };
+    assert_eq!((&c41.density[..4], &bw.look[..4]), (&b"FCDN"[..], &b"FCLK"[..]));
+    let read_back = |film| {
+        let cpu = halid_core::gpu::Fixture::new(film).render();
+        cpu.data.iter().flat_map(|p| [p[0], p[1], p[2]].map(|v| (v * 255.0).round() as u8).into_iter().chain([255])).collect::<Vec<u8>>()
+    };
+    let report = GpuReport::SelfTest { renderer: "test".into(), ms: 3.0, c41: read_back(FilmType::C41), bw: read_back(FilmType::Bw) };
+    let out = ok(command(&mut core, Command::ReportGpu { report }));
+    assert!(modes(&out)[0].gpu);
+    // Forced to the CPU, then back to Auto.
+    let cpu = ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Set { value: ControlValue::Text("cpu".into()) } }));
+    assert_eq!(modes(&cpu).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, false)]);
+    ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Reset }));
+    // A lost context: the CPU, with the badge.
+    let lost = ok(command(&mut core, Command::ReportGpu { report: GpuReport::Lost }));
+    assert_eq!(modes(&lost).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, true)]);
+}
+
+#[test]
+fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
+    let mut core = opened(2);
+    let out = ok(act(&mut core, 1, Action::Accept));
+    let rev = changed_frames(&out)[0].rev;
+    let rendered = |rev| Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5), capture: [6000, 4000] });
+    let out = ok(core.handle(rendered(rev)));
+    // The first render says how big the capture is: the frame comes again,
+    // with where its overlays sit (a 6000 × 4000 capture, 35mm: 3:2).
+    let [Event::FramesChanged { frames }, last] = out.batch.events.as_slice() else { panic!("{:?}", out.batch.events) };
+    assert_eq!(frames[0].layout.as_ref().map(|l| l.output_size), Some([6000.0, 4000.0]));
+    assert_eq!(last, &Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) });
+    let out = ok(core.handle(rendered(rev)));
+    assert_eq!(out.batch.events, [Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) }], "the size is known now");
+    // A render of an older revision arrives late: dropped.
+    let out = ok(core.handle(rendered(rev - 1)));
+    assert!(out.batch.events.is_empty());
+    // The latest stats come with the frame from then on.
+    let out = ok(command(&mut core, Command::Snapshot));
+    let snapshot = out.batch.events.iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).unwrap();
+    assert_eq!(snapshot.frames[0].stats, Some(stats(0.5)));
+}
+
+#[test]
+fn a_render_carries_each_frames_settings_and_look() {
+    let mut core = opened(3);
+    let out = ok(act(&mut core, 2, step(LabControl::D, true)));
+    let Some(Effect::Render { source, look, frames, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Render { .. })) else { panic!() };
+    assert_eq!(source.folder, std::path::PathBuf::from("/scans/portra"));
+    assert_eq!(look.film_type, FilmType::C41);
+    assert_eq!(frames.len(), 1);
+    assert_eq!((frames[0].index, frames[0].edit.lab.d), (2, 1));
+    // The look follows the settings, and names the frame's thumbnail in the library.
+    let before = frames[0].look.clone();
+    let out = ok(act(&mut core, 2, step(LabControl::D, false)));
+    let after = &renders(&out)[0].look;
+    assert_ne!(&before, after);
+    let roll = library(&mut core).remove(0);
+    let summary = roll.scans[0].summary.clone().unwrap();
+    assert_eq!(&summary.variants[0].looks[1], after);
+}
+
+#[test]
+fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
+    let mut core = opened(3);
+    let levels = halid_core::Levels { lo: [0.1; 3], hi: [1.2; 3] };
+    let analysed = |base| Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base, roll: Some(levels) });
+    let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
+    assert_eq!(renders(&out).len(), 3, "a new look for every frame");
+    assert_eq!(changed_frames(&out).len(), 3, "the open variant's frames, with new revisions");
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::VariantChanged { variant } if variant.base.rgb == Some([0.8, 0.5, 0.3]) && variant.levels.roll == Some(levels))));
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    // The same analysis again changes nothing.
+    let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
+    assert!(out.effects.is_empty() && out.batch.events.is_empty());
+}
+
+#[test]
+fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
+    let mut core = opened(3);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    let out = ok(act(&mut core, 2, Action::ToggleSkip));
+    let Some(Effect::Analyse { frames: analysed, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Analyse { .. })) else { panic!("FR-LVL-06") };
+    assert_eq!(analysed.iter().map(|f| f.skipped).collect::<Vec<_>>(), [false, true, false]);
+    let roll = Some(halid_core::Levels { lo: [0.2; 3], hi: [1.1; 3] });
+    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: None, roll })));
+    let edits = frames(&mut core);
+    assert_eq!(edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(), [1, 0, 0], "the steps stay (FR-LVL-06)");
+}
