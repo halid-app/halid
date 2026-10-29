@@ -33,6 +33,22 @@ impl Date {
     pub fn day(self) -> u8 {
         self.day
     }
+
+    /// The day `days` after 1 January 1970, in the proleptic Gregorian
+    /// calendar (Howard Hinnant's `civil_from_days`). `None` outside years
+    /// 1–9999.
+    pub fn from_unix_days(days: i64) -> Option<Self> {
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + i64::from(m <= 2);
+        Date::new(u16::try_from(y).ok()?, m as u8, d as u8)
+    }
 }
 
 fn days_in_month(year: u16, month: u8) -> u8 {
@@ -218,6 +234,16 @@ mod tests {
         }
         assert!(serde_json::from_str::<Date>("\"1900-02-29\"").is_err(), "1900 is not a leap year");
         assert!("2000-02-29".parse::<Date>().is_ok(), "2000 is");
+    }
+
+    #[test]
+    fn days_count_from_1970() {
+        assert_eq!(Date::from_unix_days(0), Date::new(1970, 1, 1));
+        assert_eq!(Date::from_unix_days(20_601), Date::new(2026, 5, 28));
+        assert_eq!(Date::from_unix_days(20_601 - 28), Date::new(2026, 4, 30));
+        assert_eq!(Date::from_unix_days(11_016), Date::new(2000, 2, 29), "a leap day");
+        assert_eq!((Date::from_unix_days(-719_162), Date::from_unix_days(2_932_896)), (Date::new(1, 1, 1), Date::new(9999, 12, 31)));
+        assert_eq!((Date::from_unix_days(-719_163), Date::from_unix_days(2_932_897)), (None, None), "years 1–9999 only");
     }
 
     #[test]

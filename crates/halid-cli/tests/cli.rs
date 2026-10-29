@@ -317,7 +317,7 @@ fn renders_the_picked_or_named_variant() {
         scans: vec![ScanEntry { id: scan.scan.id.clone(), path: roll.roll_dir.clone(), summary: None }],
         pick: Some(Pick { scan: scan.scan.id.clone(), variant: warm.meta.id.clone() }),
     }]);
-    halid_io::library_store::save_library(&data, &library).unwrap();
+    halid_io::library_store::save(&data, &library).unwrap();
 
     let (ok, log) = convert("pick", &[]);
     assert!(ok && log.contains("variant 'v-0000beef'") && log.contains("f001 DSC_0001.dng: skipped"), "the pick: {log}");
@@ -327,7 +327,7 @@ fn renders_the_picked_or_named_variant() {
     assert!(!ok && log.contains("no variant 'v-nope'") && log.contains("default, v-0000beef"), "{log}");
     // A pick naming a variant the folder no longer holds: one it has is rendered (#189).
     let gone = LibraryFile::new(vec![RollEntry { pick: Some(Pick { scan: scan.scan.id.clone(), variant: "v-gone".into() }), ..library.rolls[0].clone() }]);
-    halid_io::library_store::save_library(&data, &gone).unwrap();
+    halid_io::library_store::save(&data, &gone).unwrap();
     let (ok, log) = convert("gone", &[]);
     assert!(ok && (log.contains("variant 'default'") || log.contains("variant 'v-0000beef'")), "{log}");
 }

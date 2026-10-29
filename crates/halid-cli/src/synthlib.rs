@@ -99,7 +99,7 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
         if draw.below(100) > 15 {
             days -= 2 + draw.below(5) as i64;
         }
-        let day = civil(days);
+        let day = Date::from_unix_days(days).expect("a day after 1970");
         let (stock_id, stock_name, process) = STOCKS[draw.below(STOCKS.len())];
         let (camera, lens, format, n) = KITS[draw.below(KITS.len())];
         let short = stock_name.trim_start_matches("Kodak ").trim_start_matches("Fujifilm ").trim_start_matches("Ilford ");
@@ -116,7 +116,7 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
         let id = ScanId::from(format!("s-{i:08x}").as_str());
         let files: Vec<String> = (1..=n).map(|k| format!("DSC_{k:04}.dng")).collect();
         let mut scan = Scan::new(id.clone(), &files);
-        scan.scan_date = Some(civil(days + 10));
+        scan.scan_date = Date::from_unix_days(days + 10);
         let film_type = process.film_type();
         let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type, bw_source: BwSource::default() }, &scan);
         let accepted = draw.below(n + 1);
@@ -151,22 +151,8 @@ pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
         let pick = Pick { scan: id.clone(), variant: VariantId::first() };
         entries.push(RollEntry { meta, scans: vec![ScanEntry { id, path: folder, summary: Some(summary) }], pick: Some(pick) });
     }
-    library_store::save_library(&dirs.data, &LibraryFile::new(entries))?;
+    library_store::save(&dirs.data, &LibraryFile::new(entries))?;
     Ok(SynthLibrary { app_dir, rolls, offline, frames })
-}
-
-/// The date `days` after 1 January 1970 (Howard Hinnant's `civil_from_days`).
-fn civil(days: i64) -> Date {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    Date::new(y as u16, m as u8, d as u8).expect("a real date")
 }
 
 /// A hard link where the file system has them, else a copy.
@@ -202,19 +188,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn days_count_from_1970() {
-        assert_eq!(civil(0), Date::new(1970, 1, 1).unwrap());
-        assert_eq!(civil(20_601), Date::new(2026, 5, 28).unwrap());
-        assert_eq!(civil(20_601 - 28), Date::new(2026, 4, 30).unwrap());
-    }
-
-    #[test]
     fn a_library_opens_on_its_summaries_and_thumbnails() {
         let out = tempfile::tempdir().unwrap();
         let lib = write_library(out.path(), 9).unwrap();
         assert_eq!((lib.rolls, lib.offline), (9, 1));
         let dirs = Dirs::under(&lib.app_dir);
-        let file = library_store::load_library(&dirs.data).unwrap().value;
+        let file = library_store::load::<LibraryFile>(&dirs.data).unwrap().value;
         assert_eq!(file.rolls.len(), 9);
         let cache = Cache::new(dirs.cache);
         for roll in &file.rolls {

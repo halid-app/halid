@@ -10,7 +10,7 @@ use std::time::Instant;
 use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, Init, Input,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, Input,
     Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand, StateProblem,
 };
 
@@ -45,17 +45,7 @@ impl Shell {
     /// folders are gone offline (FR-LIB-11). A scan's files are read when a
     /// command needs them.
     pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
-        let saved = files::load(&dirs)?;
-        let init = Init {
-            library: saved.library,
-            custom_stocks: saved.custom_stocks,
-            setups: saved.setups,
-            recipes: saved.recipes.recipes,
-            recipe_by_stock: saved.recipes.by_stock,
-            export_presets: saved.export_presets,
-            preferences: saved.preferences,
-            keymap: saved.keymap,
-        };
+        let (init, restored) = files::load(&dirs)?;
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
@@ -66,7 +56,7 @@ impl Shell {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
             }
         }
-        shell.restored(saved.restored);
+        shell.restored(restored);
         Ok(shell)
     }
 

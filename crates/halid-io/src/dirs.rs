@@ -58,17 +58,17 @@ fn cache_base() -> Option<PathBuf> {
 
 /// `library.json` and the state of read-only scan folders.
 pub fn data_dir() -> Option<PathBuf> {
-    data_base().map(|b| named(&b))
+    data_base().map(|b| renamed(&b).current())
 }
 
 /// Custom stocks, scan setups, key maps and preferences (FR-DATA-06).
 pub fn config_dir() -> Option<PathBuf> {
-    config_base().map(|b| named(&b))
+    config_base().map(|b| renamed(&b).current())
 }
 
 /// Proxies and thumbnails (§9.4): safe to delete.
 pub fn cache_dir() -> Option<PathBuf> {
-    cache_base().map(|b| named(&b))
+    cache_base().map(|b| renamed(&b).current())
 }
 
 /// The log file (FR-HELP-04), where each system keeps apps' logs.
@@ -80,15 +80,9 @@ pub fn log_dir() -> Option<PathBuf> {
     )
 }
 
-/// `base`'s directory for the app: the new name's, or the old name's while
-/// only that one is there.
-fn named(base: &Path) -> PathBuf {
-    let (new, old) = (base.join(APP), base.join(OLD_APP));
-    if !new.exists() && old.is_dir() {
-        old
-    } else {
-        new
-    }
+/// `base`'s directory for the app.
+fn renamed(base: &Path) -> Renamed {
+    Renamed::new(base, APP, OLD_APP)
 }
 
 /// Move the app's directories that only have their old name to the new one
@@ -96,14 +90,50 @@ fn named(base: &Path) -> PathBuf {
 /// can't be moved stays where it is, and is used there.
 pub fn move_from_old_name() {
     for base in [data_base(), config_base(), cache_base()].into_iter().flatten() {
-        move_in(&base);
+        renamed(&base).settle();
     }
 }
 
-fn move_in(base: &Path) {
-    let (new, old) = (base.join(APP), base.join(OLD_APP));
-    if !new.exists() && old.is_dir() {
-        let _ = std::fs::rename(&old, &new);
+/// A directory renamed in M4 (#155): the app's own, and a scan's state
+/// folder. Finding it never moves it: [`Renamed::current`] is the old one
+/// while only that is there. Only the app's start and a scan's save move
+/// it ([`Renamed::settle`]).
+pub(crate) struct Renamed {
+    pub new: PathBuf,
+    pub old: PathBuf,
+}
+
+impl Renamed {
+    /// `parent`'s directory `name`, which was `old_name`.
+    pub fn new(parent: &Path, name: &str, old_name: &str) -> Self {
+        Self { new: parent.join(name), old: parent.join(old_name) }
+    }
+
+    /// Whether only the old name is there: what's to be moved.
+    fn only_old(&self) -> bool {
+        !self.new.exists() && self.old.is_dir()
+    }
+
+    /// The directory as it is: the old one while only that is there, the new
+    /// one otherwise. Nothing moves.
+    pub fn current(self) -> PathBuf {
+        if self.only_old() {
+            self.old
+        } else {
+            self.new
+        }
+    }
+
+    /// The directory, moved to the new name when only the old one is there,
+    /// and whether this moved it. One that can't be moved stays where it is.
+    pub fn settle(self) -> (PathBuf, bool) {
+        if !self.only_old() {
+            return (self.new, false);
+        }
+        match std::fs::rename(&self.old, &self.new) {
+            Ok(()) => (self.new, true),
+            Err(_) => (self.old, false),
+        }
     }
 }
 
@@ -114,20 +144,20 @@ mod tests {
     #[test]
     fn the_old_names_directory_is_used_until_it_is_moved() {
         let base = tempfile::tempdir().unwrap();
-        assert_eq!(named(base.path()), base.path().join("halid"), "neither there: the new name");
+        assert_eq!(renamed(base.path()).current(), base.path().join("halid"), "neither there: the new name");
         let old = base.path().join("film-converter");
         std::fs::create_dir(&old).unwrap();
         std::fs::write(old.join("library.json"), b"{}").unwrap();
-        assert_eq!(named(base.path()), old, "only the old one: used where it is, not moved");
+        assert_eq!(renamed(base.path()).current(), old, "only the old one: used where it is, not moved");
         assert!(old.exists());
-        move_in(base.path());
-        assert_eq!(named(base.path()), base.path().join("halid"));
+        assert_eq!(renamed(base.path()).settle(), (base.path().join("halid"), true));
+        assert_eq!(renamed(base.path()).current(), base.path().join("halid"));
         assert_eq!(std::fs::read(base.path().join("halid/library.json")).unwrap(), b"{}");
         assert!(!old.exists());
         // Both there (an old build run since): the new one is kept, and nothing moves.
         std::fs::create_dir(&old).unwrap();
-        move_in(base.path());
-        assert_eq!(named(base.path()), base.path().join("halid"));
+        assert_eq!(renamed(base.path()).settle(), (base.path().join("halid"), false));
+        assert_eq!(renamed(base.path()).current(), base.path().join("halid"));
         assert!(old.exists());
     }
 }

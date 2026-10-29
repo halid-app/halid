@@ -49,14 +49,6 @@ use crate::steps::StepSpec;
 const PATIENCE: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
-pub enum OutputFormat {
-    /// 16-bit TIFF.
-    Tiff,
-    /// 8-bit JPEG (dithered).
-    Jpeg,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum OutputSize {
     /// Full resolution, high-quality demosaic.
     Full,
@@ -101,7 +93,7 @@ pub struct ConvertOptions {
     pub levels: Option<LevelsMode>,
     pub clip: Option<ClipFractions>,
     pub space: OutputSpace,
-    pub format: OutputFormat,
+    pub format: ExportFormat,
     pub jpeg_quality: u8,
     pub compression: TiffCompression,
     pub size: OutputSize,
@@ -165,7 +157,7 @@ impl ConvertOptions {
             levels: None,
             clip: None,
             space: OutputSpace::Srgb,
-            format: OutputFormat::Tiff,
+            format: ExportFormat::Tiff16,
             jpeg_quality: 92,
             compression: TiffCompression::Deflate,
             size: OutputSize::Full,
@@ -392,17 +384,13 @@ impl Run<'_> {
     /// preferences in the app.
     fn preferences(&self) -> Result<()> {
         let o = self.opts;
-        let format = match o.format {
-            OutputFormat::Tiff => ExportFormat::Tiff16,
-            OutputFormat::Jpeg => ExportFormat::Jpeg,
-        };
         let out = std::path::absolute(&o.out_dir).with_context(|| format!("--out {}", o.out_dir.display()))?;
         let set = [
             (Control::StepDensity, ControlValue::Number(o.lab_config.step_density)),
             (Control::StepColor, ControlValue::Number(o.lab_config.step_color)),
             (Control::InvertDensity, ControlValue::Toggle(o.convention.invert_density)),
             (Control::InvertColor, ControlValue::Toggle(o.convention.invert_color)),
-            (Control::ExportFormat, named(format)),
+            (Control::ExportFormat, named(o.format)),
             (Control::ExportCompression, named(o.compression)),
             (Control::ExportQuality, ControlValue::Number(o.jpeg_quality as f32)),
             (Control::ExportSpace, named(o.space)),

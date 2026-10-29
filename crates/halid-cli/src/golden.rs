@@ -15,17 +15,19 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, Context, Result};
+use clap::ValueEnum;
 use halid_core::color::{delta_e_2000, encoded_to_lab};
-use halid_core::model::LevelsMode;
-use halid_core::{FilmType, LabConfig, OutputSpace};
+use halid_core::model::ExportFormat;
+use halid_core::{LabConfig, OutputSpace};
 use halid_io::read_tiff16;
 use rayon::prelude::*;
 use serde::Deserialize;
 
-use crate::convert::{self, ConvertOptions, OutputFormat};
+use crate::choices::{Levels, Space};
+use crate::convert::{self, ConvertOptions};
 use crate::steps;
-use crate::synthroll::{self, Cfa, SynthSpec};
+use crate::synthroll::{self, SynthSpec};
 
 pub const MEAN_LIMIT: f64 = 1.0;
 pub const MAX_LIMIT: f64 = 3.0;
@@ -72,6 +74,18 @@ pub struct CaseResult {
     pub note: Option<String>,
 }
 
+impl CaseResult {
+    /// A frame that couldn't be compared, and why.
+    fn failed(case: &str, frame: impl Into<String>, note: impl Into<String>) -> Self {
+        CaseResult { case: case.to_owned(), frame: frame.into(), delta_e: None, passed: false, note: Some(note.into()) }
+    }
+
+    /// A frame compared: it passes within `limits`, the mean's and the max's.
+    fn compared(case: &str, frame: impl Into<String>, de: DeltaE, (mean, max): (f64, f64)) -> Self {
+        CaseResult { case: case.to_owned(), frame: frame.into(), passed: de.passes(mean, max), delta_e: Some(de), note: None }
+    }
+}
+
 impl std::fmt::Display for CaseResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let status = if self.passed { "PASS" } else { "FAIL" };
@@ -95,16 +109,11 @@ pub const SYNTHETIC_STEPS: &str = "f002:c=3,y=-2;f003:k=4,d=-3;f012:d=2,m=-1";
 /// case is compared: one that can't be is a failed result with what went
 /// wrong, and the others go on.
 pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSpace, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<CaseResult>> {
-    let specs = [
-        ("c41-bayer", SynthSpec::c41(12, width, height)),
-        ("c41-xtrans", SynthSpec { cfa: Cfa::XTrans, frames: 4, ..SynthSpec::c41(4, width, height) }),
-        ("bw-bayer", SynthSpec { film: FilmType::Bw, frames: 4, ..SynthSpec::c41(4, width, height) }),
-    ];
     let mut results = Vec::new();
-    for (name, spec) in specs {
+    for (name, spec) in synthroll::fixture_specs(width, height, 12) {
         match check_case(work, name, &spec, space, log) {
             Ok(r) => results.extend(r),
-            Err(e) => results.push(CaseResult { case: name.to_string(), frame: String::new(), delta_e: None, passed: false, note: Some(format!("{e:#}")) }),
+            Err(e) => results.push(CaseResult::failed(name, "", format!("{e:#}"))),
         }
     }
     Ok(results)
@@ -133,7 +142,7 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
         opts.flat = Some(roll.flat.clone());
         opts.steps = step_specs;
         opts.space = space;
-        opts.format = OutputFormat::Tiff;
+        opts.format = ExportFormat::Tiff16;
         opts.if_exists = halid_core::model::IfExists::Replace;
         let report = convert::convert(&opts, log)?;
         for (i, fr) in report.frames.iter().enumerate() {
@@ -143,7 +152,7 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
             let (width, height) = (tiff.layout.width as usize, tiff.layout.height as usize);
             if (width, height) != (chart.width, chart.height) {
                 let note = format!("output is {width}x{height}, expected {}x{}", chart.width, chart.height);
-                results.push(CaseResult { case: name.to_string(), frame: format!("{} {}", fr.id, fr.readout), delta_e: None, passed: false, note: Some(note) });
+                results.push(CaseResult::failed(name, format!("{} {}", fr.id, fr.readout), note));
                 continue;
             }
             let img = tiff.rgb();
@@ -164,13 +173,7 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
             }
             let w = chart.width;
             let de = compare_u16(&img, &expected, w, space, Some(&|x, y| inside[y * w + x]));
-            results.push(CaseResult {
-                case: name.to_string(),
-                frame: format!("{} {}", fr.id, fr.readout),
-                passed: de.passes(MEAN_LIMIT, MAX_LIMIT),
-                delta_e: Some(de),
-                note: None,
-            });
+            results.push(CaseResult::compared(name, format!("{} {}", fr.id, fr.readout), de, (MEAN_LIMIT, MAX_LIMIT)));
         }
     }
     Ok(results)
@@ -189,19 +192,10 @@ pub struct Manifest {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(default, deny_unknown_fields)]
 pub struct Defaults {
-    #[serde(default = "mean_limit")]
     pub mean_de_max: f64,
-    #[serde(default = "max_limit")]
     pub max_de_max: f64,
-}
-
-fn mean_limit() -> f64 {
-    MEAN_LIMIT
-}
-fn max_limit() -> f64 {
-    MAX_LIMIT
 }
 
 impl Default for Defaults {
@@ -246,15 +240,6 @@ pub fn is_lfs_pointer(path: &Path) -> bool {
     head[..n].starts_with(b"version https://git-lfs.github.com/spec/")
 }
 
-fn parse_space(s: Option<&str>) -> Result<OutputSpace> {
-    Ok(match s.unwrap_or("srgb").to_ascii_lowercase().as_str() {
-        "srgb" => OutputSpace::Srgb,
-        "adobergb" => OutputSpace::AdobeRgb,
-        "prophoto" => OutputSpace::ProPhoto,
-        other => bail!("unknown space '{other}'"),
-    })
-}
-
 fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> {
     let mut opts = ConvertOptions::new(base.join(&case.roll), out);
     opts.film = Some(case.film.parse().map_err(anyhow::Error::msg)?);
@@ -262,13 +247,12 @@ fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> 
     for s in &case.steps {
         opts.steps.extend(steps::parse(s).map_err(anyhow::Error::msg)?);
     }
-    opts.levels = match case.levels.as_deref() {
-        None | Some("roll") => Some(LevelsMode::Roll),
-        Some("frame") => Some(LevelsMode::Frame),
-        Some(other) => bail!("{}: unknown levels mode '{other}'", case.name),
-    };
-    opts.space = parse_space(case.space.as_deref())?;
-    opts.format = OutputFormat::Tiff;
+    // Spelt as the flags spell them, the space in upper or lower case.
+    let levels = case.levels.as_deref().unwrap_or("roll");
+    opts.levels = Some(Levels::from_str(levels, false).map_err(|_| anyhow!("{}: unknown levels mode '{levels}'", case.name))?.into());
+    let space = case.space.as_deref().unwrap_or("srgb");
+    opts.space = Space::from_str(space, true).map_err(|_| anyhow!("unknown space '{}'", space.to_ascii_lowercase()))?.into();
+    opts.format = ExportFormat::Tiff16;
     opts.if_exists = halid_core::model::IfExists::Replace;
     Ok(opts)
 }
@@ -281,7 +265,7 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
     let mut results = Vec::new();
     for case in &manifest.cases {
         let roll_dir = base.join(&case.roll);
-        let fail = |note: String| CaseResult { case: case.name.clone(), frame: "-".into(), delta_e: None, passed: false, note: Some(note) };
+        let fail = |note: String| CaseResult::failed(&case.name, "-", note);
         if !roll_dir.is_dir() {
             results.push(fail(format!("fixture folder {} is missing", roll_dir.display())));
             continue;
@@ -300,18 +284,18 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
             let Some(output) = &fr.output else { continue };
             let reference = base.join(&case.reference).join(output.file_name().unwrap());
             let r = if !reference.exists() {
-                CaseResult { case: case.name.clone(), frame: fr.id.clone(), delta_e: None, passed: false, note: Some(format!("no reference {}; review the output and run `halid golden bless`", reference.display())) }
+                CaseResult::failed(&case.name, &fr.id, format!("no reference {}; review the output and run `halid golden bless`", reference.display()))
             } else if is_lfs_pointer(&reference) {
-                CaseResult { case: case.name.clone(), frame: fr.id.clone(), delta_e: None, passed: false, note: Some("reference is a Git LFS pointer; run `git lfs pull`".into()) }
+                CaseResult::failed(&case.name, &fr.id, "reference is a Git LFS pointer; run `git lfs pull`")
             } else {
                 let got = read_tiff16(output)?;
                 let want = read_tiff16(&reference)?;
                 let (g, w) = (got.layout, want.layout);
                 if (g.width, g.height) != (w.width, w.height) {
-                    CaseResult { case: case.name.clone(), frame: fr.id.clone(), delta_e: None, passed: false, note: Some(format!("size {}x{} vs reference {}x{}", g.width, g.height, w.width, w.height)) }
+                    CaseResult::failed(&case.name, &fr.id, format!("size {}x{} vs reference {}x{}", g.width, g.height, w.width, w.height))
                 } else {
                     let de = compare_u16(&got.rgb(), &want.rgb(), g.width as usize, opts.space, None);
-                    CaseResult { case: case.name.clone(), frame: fr.id.clone(), passed: de.passes(mean_max, max_max), delta_e: Some(de), note: None }
+                    CaseResult::compared(&case.name, &fr.id, de, (mean_max, max_max))
                 }
             };
             results.push(r);
@@ -369,6 +353,14 @@ mod tests {
         assert!(is_lfs_pointer(&p));
         std::fs::write(&p, [0x49, 0x49, 0x2a, 0x00]).unwrap();
         assert!(!is_lfs_pointer(&p));
+    }
+
+    #[test]
+    fn limits_left_out_of_a_manifest_are_the_specs() {
+        let limits = |toml: &str| toml::from_str::<Manifest>(toml).map(|m| (m.defaults.mean_de_max, m.defaults.max_de_max)).unwrap();
+        assert_eq!(limits(""), (MEAN_LIMIT, MAX_LIMIT));
+        assert_eq!(limits("[defaults]\nmax_de_max = 2.0\n"), (MEAN_LIMIT, 2.0));
+        assert!(toml::from_str::<Manifest>("[defaults]\nbogus = 1\n").is_err());
     }
 
     #[test]

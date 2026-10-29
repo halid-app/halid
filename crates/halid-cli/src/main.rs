@@ -15,15 +15,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Result;
-use clap::{Args, Parser, Subcommand, ValueEnum};
-use halid_cli::convert::{self, BaseRegion, ConvertOptions, OutputFormat, OutputSize};
+use clap::{Args, Parser, Subcommand};
+use halid_cli::choices::{BwChannel, Compression, Film, Format, IfExistsArg, Levels, PerspectiveArg, Space};
+use halid_cli::convert::{self, BaseRegion, ConvertOptions, OutputSize};
 use halid_cli::steps::{self, StepSpec};
 use halid_cli::{golden, synthlib, synthroll};
-use halid_core::geometry::Perspective;
-use halid_core::model::{IfExists, LevelsMode};
-use halid_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, PrintCurve, StepConvention};
+use halid_core::{ClipFractions, LabConfig, PrintCurve, StepConvention};
 use halid_engine::Dirs;
-use halid_io::TiffCompression;
 use halid_state::template::Token;
 
 #[derive(Parser)]
@@ -173,7 +171,7 @@ struct ExportArgs {
     #[arg(long)]
     out: PathBuf,
     #[arg(long, value_enum, default_value = "tiff")]
-    format: OutputFormat,
+    format: Format,
     #[arg(long, value_enum, default_value = "srgb")]
     space: Space,
     /// JPEG quality (1–100).
@@ -259,7 +257,7 @@ impl From<ConvertArgs> for ConvertOptions {
         opts.lab_config = LabConfig { step_density: steps.step_density, step_color: steps.step_color, ..LabConfig::default() };
         opts.convention = StepConvention { invert_density: steps.invert_density, invert_color: steps.invert_color, ..StepConvention::default() };
 
-        opts.format = export.format;
+        opts.format = export.format.into();
         opts.space = export.space.into();
         opts.jpeg_quality = export.quality;
         opts.compression = export.compression.into();
@@ -300,35 +298,6 @@ fn parse_straighten(s: &str) -> Result<(String, f32), String> {
         return Err("at most 10° either way".into());
     }
     Ok((frame.to_string(), degrees))
-}
-
-/// The choices of the model's enums, as the command line spells them.
-macro_rules! choices {
-    ($($cli:ident => $model:ty { $($(#[$doc:meta])* $name:ident => $value:expr),+ $(,)? })+) => {$(
-        #[derive(Clone, Copy, ValueEnum)]
-        enum $cli { $($(#[$doc])* $name),+ }
-
-        impl From<$cli> for $model {
-            fn from(c: $cli) -> Self {
-                match c { $($cli::$name => $value),+ }
-            }
-        }
-    )+};
-}
-
-choices! {
-    Film => FilmType { C41 => FilmType::C41, Bw => FilmType::Bw }
-    Levels => LevelsMode {
-        /// Roll-wide auto levels (FR-LVL-01).
-        Roll => LevelsMode::Roll,
-        /// Per-frame auto levels (FR-LVL-02).
-        Frame => LevelsMode::Frame,
-    }
-    Space => OutputSpace { Srgb => OutputSpace::Srgb, Adobergb => OutputSpace::AdobeRgb, Prophoto => OutputSpace::ProPhoto }
-    PerspectiveArg => Perspective { Auto => Perspective::Auto, Off => Perspective::Off }
-    BwChannel => BwSource { Luminance => BwSource::Luminance, R => BwSource::R, G => BwSource::G, B => BwSource::B }
-    Compression => TiffCompression { Deflate => TiffCompression::Deflate, None => TiffCompression::None }
-    IfExistsArg => IfExists { KeepBoth => IfExists::KeepBoth, Skip => IfExists::Skip, Replace => IfExists::Replace }
 }
 
 #[derive(Subcommand)]

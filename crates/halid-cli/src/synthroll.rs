@@ -348,16 +348,21 @@ fn mid_grey_n(print: &PrintCurve) -> f64 {
     0.5 * (lo + hi)
 }
 
-/// Write the whole synthetic fixture set used by `golden synth` and the
-/// exit-criterion demo: a 12-frame C-41 Bayer roll, a 4-frame C-41 X-Trans
-/// roll and a 4-frame B&W roll, each with its flat.
-pub fn write_fixture_set(dir: &Path, width: usize, height: usize, frames: usize) -> Result<Vec<(String, SynthRoll)>> {
-    let specs = [
-        ("c41-bayer", SynthSpec::c41(frames, width, height)),
+/// The synthetic fixture set, by name: a C-41 Bayer roll of `c41_frames`
+/// frames, a 4-frame C-41 X-Trans roll and a 4-frame B&W roll.
+pub fn fixture_specs(width: usize, height: usize, c41_frames: usize) -> [(&'static str, SynthSpec); 3] {
+    [
+        ("c41-bayer", SynthSpec::c41(c41_frames, width, height)),
         ("c41-xtrans", SynthSpec { cfa: Cfa::XTrans, frames: 4, ..SynthSpec::c41(4, width, height) }),
         ("bw-bayer", SynthSpec { film: FilmType::Bw, frames: 4, ..SynthSpec::c41(4, width, height) }),
-    ];
-    specs
+    ]
+}
+
+/// Write the whole synthetic fixture set used by `golden synth` and the
+/// exit-criterion demo ([`fixture_specs`], the C-41 Bayer roll of `frames`
+/// frames), each roll with its flat.
+pub fn write_fixture_set(dir: &Path, width: usize, height: usize, frames: usize) -> Result<Vec<(String, SynthRoll)>> {
+    fixture_specs(width, height, frames)
         .into_iter()
         .map(|(name, spec)| {
             let sub = dir.join(name);

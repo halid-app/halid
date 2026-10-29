@@ -31,12 +31,6 @@ use serde_json::{json, Map, Value};
 const M1_STEP_DENSITY: f64 = 0.05;
 const M1_STEP_COLOR: f64 = 0.025;
 
-/// `scan.json`, v2 → v3.
-pub(crate) fn scan_v2_to_v3(mut file: Value) -> Result<Value, String> {
-    set_version(&mut file, 3)?;
-    Ok(file)
-}
-
 /// `variants/<id>.json`, v2 → v3.
 pub(crate) fn variant_v2_to_v3(mut file: Value) -> Result<Value, String> {
     let bw = file.pointer("/variant/filmType").and_then(Value::as_str) == Some("bw");
@@ -55,7 +49,6 @@ pub(crate) fn variant_v2_to_v3(mut file: Value) -> Result<Value, String> {
             }
         }
     }
-    set_version(&mut file, 3)?;
     Ok(file)
 }
 
@@ -99,12 +92,6 @@ fn migrate_geometry(g: &mut Map<String, Value>) {
     if let Some(angle) = g.remove("fineRotate") {
         g.insert("straighten".into(), angle);
     }
-}
-
-pub(crate) fn set_version(file: &mut Value, version: u64) -> Result<(), String> {
-    let Some(obj) = file.as_object_mut() else { return Err("not a JSON object".into()) };
-    obj.insert("schemaVersion".into(), version.into());
-    Ok(())
 }
 
 #[cfg(test)]

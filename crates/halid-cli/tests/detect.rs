@@ -3,11 +3,11 @@
 //! size, and a roll with its holder in view converting as the same roll
 //! cropped by hand.
 
-use halid_cli::convert::{convert, ConvertOptions, OutputFormat, OutputSize};
+use halid_cli::convert::{convert, ConvertOptions, OutputSize};
 use halid_cli::synthroll::{self, CaptureTruth};
 use halid_core::detect::{self, Prior};
 use halid_core::geometry::CornerOrigin;
-use halid_core::model::Format;
+use halid_core::model::{ExportFormat, Format};
 use halid_core::synth::CaptureSpec;
 use halid_engine::analysis;
 
@@ -55,7 +55,7 @@ fn a_roll_in_its_holder_converts_as_one_cropped_by_hand() {
     let run = |crop: Option<[f32; 4]>, out: &str| {
         let mut opts = ConvertOptions::new(&roll.roll_dir, d.path().join(out));
         opts.size = OutputSize::Proxy;
-        opts.format = OutputFormat::Jpeg;
+        opts.format = ExportFormat::Jpeg;
         opts.crop = crop;
         convert(&opts, &|_| {}).unwrap()
     };

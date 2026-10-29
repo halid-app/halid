@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{ExportPreset, IdSource, KeyOverride, Preferences, RawFile, RawIdentity, RecipesFile, ScanFrame, ScanSetup, Stock};
-use halid_io::{library_store, Loaded, ScanStore, StoreError};
-use halid_state::{Doc, ExistingScan, FileProblem, FolderSettings, FolderState, ScanBrief, StateProblem};
+use halid_core::model::{ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile, ScanFrame, SetupsFile, StocksFile};
+use halid_io::library_store::{self, AppFile};
+use halid_io::{ScanStore, StoreError};
+use halid_state::{Doc, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief, StateProblem};
 use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
@@ -61,37 +62,26 @@ impl Dirs {
     }
 }
 
-/// What the app starts from.
-pub struct Saved {
-    pub library: halid_core::model::LibraryFile,
-    pub custom_stocks: Vec<Stock>,
-    pub setups: Vec<ScanSetup>,
-    pub recipes: RecipesFile,
-    pub export_presets: Vec<ExportPreset>,
-    pub preferences: Preferences,
-    pub keymap: Vec<KeyOverride>,
-    /// The files that were damaged, and came back from their `.bak`.
-    pub restored: Vec<PathBuf>,
-}
-
-pub fn load(dirs: &Dirs) -> Result<Saved, StoreError> {
+/// What the app starts from, and the files that were damaged and came
+/// back from their `.bak`.
+pub fn load(dirs: &Dirs) -> Result<(Init, Vec<PathBuf>), StoreError> {
     let mut restored = Vec::new();
-    Ok(Saved {
-        library: kept(library_store::load_library(&dirs.data)?, &mut restored),
-        custom_stocks: kept(library_store::load_custom_stocks(&dirs.config)?, &mut restored),
-        setups: kept(library_store::load_setups(&dirs.config)?, &mut restored),
-        recipes: kept(library_store::load_recipes(&dirs.config)?, &mut restored),
-        export_presets: kept(library_store::load_export_presets(&dirs.config)?, &mut restored),
-        preferences: kept(library_store::load_preferences(&dirs.config)?, &mut restored),
-        keymap: kept(library_store::load_keymap(&dirs.config)?, &mut restored),
-        restored,
-    })
+    let library = kept(&dirs.data, &mut restored)?;
+    let StocksFile { stocks, .. } = kept(&dirs.config, &mut restored)?;
+    let SetupsFile { setups, .. } = kept(&dirs.config, &mut restored)?;
+    let RecipesFile { recipes, by_stock, .. } = kept(&dirs.config, &mut restored)?;
+    let ExportPresetsFile { presets, .. } = kept(&dirs.config, &mut restored)?;
+    let PreferencesFile { preferences, .. } = kept(&dirs.config, &mut restored)?;
+    let KeyMapFile { overrides, .. } = kept(&dirs.config, &mut restored)?;
+    let init = Init { library, custom_stocks: stocks, setups, recipes, recipe_by_stock: by_stock, export_presets: presets, preferences, keymap: overrides };
+    Ok((init, restored))
 }
 
-/// A file's value, noting it in `restored` if it came from its `.bak`.
-fn kept<T>(file: Loaded<T>, restored: &mut Vec<PathBuf>) -> T {
+/// A file in `dir`, noted in `restored` if it came from its `.bak`.
+fn kept<F: AppFile>(dir: &Path, restored: &mut Vec<PathBuf>) -> Result<F, StoreError> {
+    let file = library_store::load(dir)?;
     restored.extend(file.restored);
-    file.value
+    Ok(file.value)
 }
 
 /// Where a document was written.
@@ -108,13 +98,13 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
     let app = |()| Written { file: None, kept_at: None };
     let scan = |folder: &Path, at: PathBuf| Written { kept_at: kept_at(dirs, folder, &at), file: Some(at) };
     match doc {
-        Doc::Library { file } => library_store::save_library(&dirs.data, file).map(app),
-        Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks).map(app),
-        Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups).map(app),
-        Doc::Recipes { file } => library_store::save_recipes(&dirs.config, file).map(app),
-        Doc::ExportPresets { file } => library_store::save_export_presets(&dirs.config, &file.presets).map(app),
-        Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences).map(app),
-        Doc::KeyMap { file } => library_store::save_keymap(&dirs.config, &file.overrides).map(app),
+        Doc::Library { file } => library_store::save(&dirs.data, file).map(app),
+        Doc::CustomStocks { file } => library_store::save(&dirs.config, file).map(app),
+        Doc::Setups { file } => library_store::save(&dirs.config, file).map(app),
+        Doc::Recipes { file } => library_store::save(&dirs.config, file).map(app),
+        Doc::ExportPresets { file } => library_store::save(&dirs.config, file).map(app),
+        Doc::Preferences { file } => library_store::save(&dirs.config, file).map(app),
+        Doc::KeyMap { file } => library_store::save(&dirs.config, file).map(app),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),
         Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(|at| scan(folder, at)),
     }
