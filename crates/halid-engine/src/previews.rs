@@ -183,6 +183,10 @@ struct Shared {
     bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
     /// Where each frame's RAW file is, for its embedded preview.
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
+    /// Each variant's latest analysis asked for, as the core keeps its
+    /// revision: one under way that a newer has superseded stops, since the
+    /// core drops what it would find (#246).
+    analyses: Mutex<HashMap<(ScanId, VariantId), u64>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
     /// The active frame decoded for zoomed views (FR-VIEW-03) and fit's
@@ -282,6 +286,13 @@ impl Shared {
         self.jobs.lock().unwrap().get(key).cloned()
     }
 
+    /// Whether a newer analysis of `job`'s variant has been asked for since
+    /// it was: a change made while it ran. The core drops what it finds
+    /// (#246), so it reads and reports no more; the newer one does it all.
+    fn superseded(&self, job: &AnalyseJob) -> bool {
+        self.analyses.lock().unwrap().get(&(job.scan.clone(), job.variant.clone())).is_some_and(|&latest| latest > job.rev)
+    }
+
     /// Let what a view is waiting to have worked out go first, for up to
     /// `at_most`: a worker's next task waits.
     fn yield_to_views(&self, at_most: Duration) {
@@ -316,6 +327,7 @@ impl Previews {
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
             bases: Mutex::default(),
             files: Mutex::default(),
+            analyses: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
             decoded: Mutex::default(),
@@ -452,6 +464,8 @@ impl Previews {
                 files.insert((scan.clone(), f.frame.clone()), source.folder.join(&f.file));
             }
         }
+        // One under way stops: see [`Shared::superseded`].
+        s.analyses.lock().unwrap().insert((scan.clone(), variant.clone()), rev);
         let mut queue = s.queue.lock().unwrap();
         // A newer analysis of the same variant replaces one still waiting.
         queue.tasks.retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
@@ -467,10 +481,16 @@ impl Previews {
     }
 
     /// Check flat-field files (FR-LENS-03), off this thread: are they there,
-    /// and how are they exposed? Reports [`Fact::FlatsChecked`].
+    /// and how are they exposed? Reports [`Fact::FlatsChecked`]. Under way
+    /// as a task is until it has, so [`Previews::wait_idle`] waits for it.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {
         let s = self.shared.clone();
+        let mut queue = s.queue.lock().unwrap();
+        queue.working += 1;
+        queue.settle(&s.activity);
+        drop(queue);
         std::thread::spawn(move || {
+            let _working = Working(&s);
             let flats = flats.into_iter().map(|flat| FlatCheck { state: flat_state(&s, &flat), flat }).collect();
             (s.report)(Fact::FlatsChecked { flats });
         });

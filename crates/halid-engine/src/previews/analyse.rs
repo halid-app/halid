@@ -73,6 +73,9 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     // images are in the disk cache, and a roll's worth of them in memory is
     // what #133 measured (NFR-MEM-01).
     let made: Vec<Option<(Read, Detection)>> = on_threads(&job.frames, |f| {
+        if s.superseded(job) {
+            return None;
+        }
         let raw = job.source.folder.join(&f.file);
         let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) { 0 } else { decode_bytes(&raw) });
         let made = proxies(&s.frames, &raw, flat_path);
@@ -98,6 +101,10 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         for (i, d) in found {
             detections[i] = Some(d);
         }
+    }
+    // Superseded while it read: it says nothing, and leaves the statistics.
+    if s.superseded(job) {
+        return None;
     }
     // Each frame's detection goes to the core once, as the second look left
     // it: a first look reported too would move its crop and back again at
@@ -173,4 +180,41 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     }
     let roll = detailed.map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, base: auto.then_some(base), roll, blanks })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Previews;
+    use halid_core::model::{FrameId, VariantLook};
+    use halid_io::dng::{Cfa, Synthetic};
+    use halid_state::{AnalyseFrame, Source};
+
+    #[test]
+    fn an_analysis_a_newer_one_superseded_reads_and_reports_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("roll");
+        std::fs::create_dir_all(&folder).unwrap();
+        let grey = halid_core::RgbImage::from_vec(48, 32, vec![[0.2198; 3]; 48 * 32]);
+        for name in ["A.dng", "B.dng"] {
+            halid_io::dng::write_linear(&folder.join(name), &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+        }
+        let (tx, facts) = std::sync::mpsc::channel();
+        let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
+            let _ = tx.send(f);
+        });
+        let frames: Vec<AnalyseFrame> = ["A.dng", "B.dng"]
+            .iter()
+            .enumerate()
+            .map(|(i, file)| AnalyseFrame { frame: FrameId::for_index(i as u32 + 1), file: (*file).into(), geometry: Default::default(), skipped: false, find_blank: false })
+            .collect();
+        let job = |rev| AnalyseJob { scan: "s-1".into(), variant: "default".into(), rev, source: Source { folder: folder.clone(), flat: None, optics: Default::default() }, look: VariantLook::default(), frames: frames.clone() };
+        // Revision 2 asked for: a change made while revision 1 ran.
+        previews.shared.analyses.lock().unwrap().insert(("s-1".into(), "default".into()), 2);
+        assert_eq!(analyse(&previews.shared, &job(1)), None, "superseded: nothing found");
+        assert_eq!(facts.try_iter().count(), 0, "no frame read or detected");
+        let latest = analyse(&previews.shared, &job(2));
+        assert!(matches!(latest, Some(Fact::Analysed { rev: 2, .. } | Fact::AnalysisFailed { rev: 2, .. })), "the latest goes on: {latest:?}");
+        assert!(facts.try_iter().any(|f| matches!(f, Fact::FrameRead { .. })));
+    }
 }

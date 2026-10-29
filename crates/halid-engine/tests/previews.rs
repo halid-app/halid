@@ -405,6 +405,14 @@ fn the_base_eyedropper_reads_the_rebate_on_the_capture() {
 }
 
 #[test]
+fn a_flat_field_check_is_work_the_previews_wait_for() {
+    let lab = lab(1);
+    lab.previews.check_flats(vec![lab.folder.join("DSC_0001.dng")]);
+    assert!(lab.previews.wait_idle(Duration::from_secs(30)));
+    assert!(lab.facts.try_iter().any(|f| matches!(f, Fact::FlatsChecked { .. })), "reported before the previews are idle");
+}
+
+#[test]
 fn a_frame_without_a_base_waits_for_the_analysis() {
     let lab = lab(1);
     lab.previews.render("s-1".into(), "default".into(), source(&lab), look(None, None), LabConfig::default(), vec![job(1, 1, 0)]);
