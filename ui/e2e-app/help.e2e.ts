@@ -14,7 +14,11 @@ describe('Help', () => {
     await browser.waitUntil(async () => /\d+\.\d+\.\d+ · \w+/.test(await text('[data-part="version"]')), {
       timeoutMsg: 'no version',
     });
-    for (let i = 0; i < 5; i++) await press('ArrowDown');
+    // Down to the licences, wherever Help lists them, and only then Enter:
+    // on another entry it could open the browser (Report a problem…).
+    const licences = browser.$('[data-component="HelpSheet"] [data-command="help.licences"]');
+    for (let i = 0; i < 20 && (await licences.getAttribute('aria-selected')) !== 'true'; i++) await press('ArrowDown');
+    await expect(licences).toHaveAttribute('aria-selected', 'true');
     await press('Enter');
     await expect(browser.$('[data-component="LicencesDialog"]')).toBeExisting();
     await browser.waitUntil(async () => !(await text('[data-component="LicencesDialog"]')).includes('Reading'));
