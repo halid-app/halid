@@ -2,7 +2,7 @@
 // the log and the user hears of it; the engine stopping takes the window.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EngineStopped } from '../backend';
-import { logged } from '../backend/mock';
+import { recorded } from '../backend/mock';
 import { s } from '../test/edit';
 import { catchFailures } from './failure';
 
@@ -19,7 +19,7 @@ describe('failures', () => {
   it('logs what nothing caught and says so; the engine stopping takes the window', () => {
     const stop = catchFailures(s().fail, s().toast);
     rejected(new Error('a bug'));
-    expect(logged.at(-1)).toMatch(/a bug/);
+    expect(recorded.logged.at(-1)).toMatch(/a bug/);
     expect(s().toastMsg).toMatch(/^Something went wrong — it’s in the log/);
     expect(s().failure).toBeNull();
     rejected(new EngineStopped());

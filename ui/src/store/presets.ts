@@ -1,9 +1,8 @@
 // Export presets (FR-EXP-08), a slice of the app store: choosing one, and
 // saving the settings in use into the chosen one or a new one. The list is
 // a named library (store/named.ts); the rules are the backend's.
-import type { Reply, Request } from '../backend/contract.gen';
-import type { Messages } from './messages';
 import { editName, type NamedKind } from './named';
+import type { SliceHost } from './slice';
 
 export interface PresetActions {
   /** Every export setting becomes the preset's; none leaves them as they are. */
@@ -14,9 +13,7 @@ export interface PresetActions {
   savePresetAs(): Promise<void>;
 }
 
-export interface PresetHost {
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface PresetHost extends Pick<SliceHost<unknown>, 'send' | 'toast'> {
   openNamed(kind: NamedKind, select?: number | string): void;
   /** The preset the preferences name as chosen. */
   chosen(): string | null;

@@ -2,10 +2,10 @@
 // steps as a recipe, and giving one a frame's steps. The library itself is
 // a named list (store/named.ts); the rules are the backend's, and each
 // variant keeps its own copy of its recipe.
-import type { FrameView, Reply, Request } from '../backend/contract.gen';
+import type { FrameView } from '../backend/contract.gen';
 import { useData } from './data';
-import type { Messages } from './messages';
 import { editName, type NamedKind, type NamedState } from './named';
+import type { SliceHost } from './slice';
 
 export interface RecipeActions {
   /**
@@ -17,10 +17,7 @@ export interface RecipeActions {
   takeFrameSteps(): Promise<void>;
 }
 
-export interface RecipeHost {
-  state(): NamedState;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface RecipeHost extends SliceHost<NamedState> {
   openNamed(kind: NamedKind, select?: number | string): void;
   /** The open scan's active frame, if a scan is open. */
   frame(): FrameView | null;

@@ -15,7 +15,7 @@ import { isOffline, variantOf, type FrameSummary } from '../domain/rolls';
 import { STATE_LABELS } from '../domain/states';
 import { keyLabel } from '../keys/describe';
 import { act, resolveHints, show, type HintSpec } from '../keys/hints';
-import { screenScopes, type Scope } from '../keys/scopes';
+import { SCREEN_SCOPES, type Scope } from '../keys/scopes';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { useCurRoll, usePick, useScans } from '../store/hooks';
@@ -75,7 +75,7 @@ export function RollPage() {
     ? resolveHints(CUSTOM_STOCK, CUSTOM_STOCK_SCOPES)
     : formFocus
       ? resolveHints(FORM, FORM_SCOPES)
-      : resolveHints(SCANS, screenScopes('roll'));
+      : resolveHints(SCANS, SCREEN_SCOPES.roll);
   const offline = isOffline(roll, offlineScans);
   const missing = roll.scans.find((s) => offlineScans[s.id]);
   const unread = roll.scans.find((s) => unreadable[s.id]);

@@ -7,7 +7,7 @@ import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
 import { clipboardLabel } from '../../keys/clipboardKeys';
 import { cn } from '../../lib/cn';
-import { variantOf } from '../../domain/rolls';
+import { findScan, variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
@@ -17,27 +17,24 @@ import { useAppInfo } from '../../hooks/useAppInfo';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { Badge, Button, KeyCap } from '../atoms';
 import { ChangelogMarkdown, ChangelogText } from '../molecules';
-import { DialogActions, DialogShell } from './Dialog';
+import { closeDialog, DialogActions, DialogShell } from './Dialog';
 
 const confirmPanel = 'flex flex-col gap-3 rounded-dialog border border-line bg-panel px-6 py-[22px]';
 
 /** Delete variant (⌫ on the roll page). A scan's last variant can't be deleted. */
 export function DeleteVariantDialog() {
-  const open = useApp((s) => s.overlay === 'delVar');
   const roll = useCurRoll();
   const scans = useScans(roll);
   const sel = useApp((s) => s.rowSel);
   const { scan, variant } = variantOf(scans, sel);
-  const close = () => runCommand('dialog.close');
   const isPick = !!scan && !!variant && roll?.pick?.scan === scan.id && roll.pick.variant === variant.id;
   const at = variant ? (scan?.variants.indexOf(variant) ?? 0) : 0;
   const next = scan?.variants[at === 0 ? 1 : at - 1];
   return (
     <DialogShell
-      open={open && !!variant}
-      onClose={close}
+      overlay="delVar"
+      when={!!variant}
       title={`Delete variant ${variant?.name}`}
-      focusId={IDS.dialogPrimary.delVar}
       className={`w-[460px] ${confirmPanel}`}
     >
       <span className="text-[16px] font-semibold">Delete variant “{variant?.name}”?</span>
@@ -49,7 +46,7 @@ export function DeleteVariantDialog() {
         <span className="text-[12.5px] text-fg">It's the roll's pick — “{next.name}” becomes the pick.</span>
       )}
       <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={close}>
+        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={closeDialog}>
           Cancel {keyLabel('dialog.close')}
         </Button>
         <Button
@@ -68,12 +65,10 @@ export function DeleteVariantDialog() {
 
 /** Remove a scan (⇧⌫ on the roll page): nothing on disk is deleted; a roll's only scan goes with the roll. */
 export function RemoveScanDialog() {
-  const open = useApp((s) => s.overlay === 'removeScan');
   const roll = useCurRoll();
   const scans = useScans(roll);
   const sel = useApp((s) => s.rowSel);
   const scan = scans.find((sc) => sc.id === sel?.scan);
-  const close = () => runCommand('dialog.close');
   // The pick moves as the core moves it: to the first variant of the
   // library's first other scan that has one.
   const holdsPick = !!scan && roll?.pick?.scan === scan.id;
@@ -81,10 +76,9 @@ export function RemoveScanDialog() {
   const other = scans.find((sc) => sc.id === next?.id);
   return (
     <DialogShell
-      open={open && !!scan}
-      onClose={close}
+      overlay="removeScan"
+      when={!!scan}
       title={`Remove ${scan?.name} from the library`}
-      focusId={IDS.dialogPrimary.removeScan}
       className={`w-[480px] ${confirmPanel}`}
     >
       <span className="text-[16px] font-semibold">Remove {scan?.name} from the library?</span>
@@ -98,7 +92,7 @@ export function RemoveScanDialog() {
         </span>
       )}
       <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
           Cancel {keyLabel('dialog.close')}
         </Button>
         <Button
@@ -117,18 +111,15 @@ export function RemoveScanDialog() {
 
 /** "Start over" (#224): a scan whose settings are damaged with no good copy is made anew; nothing is deleted. */
 export function StartOverDialog() {
-  const open = useApp((s) => s.overlay === 'startOver');
   const roll = useCurRoll();
   const scans = useScans(roll);
   const id = useApp((s) => s.startingOver);
   const scan = scans.find((sc) => sc.id === id);
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open && !!scan}
-      onClose={close}
+      overlay="startOver"
+      when={!!scan}
       title={`Start ${scan?.name} over`}
-      focusId={IDS.dialogPrimary.startOver}
       className={`w-[480px] ${confirmPanel}`}
     >
       <span className="text-[16px] font-semibold">Start {scan?.name} over?</span>
@@ -138,7 +129,7 @@ export function StartOverDialog() {
         and the roll’s details stay. Nothing is deleted.
       </span>
       <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
           Cancel {keyLabel('dialog.close')}
         </Button>
         <Button
@@ -157,22 +148,19 @@ export function StartOverDialog() {
 
 /** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02). */
 export function ConfirmSetupDialog() {
-  const open = useApp((s) => s.overlay === 'confirmSetup');
   const pending = useApp((s) => s.pendingSetup);
   const setup = useData((d) => d.setups.find((s) => s.id === pending?.setup));
   const flats = useData((d) => d.flats);
-  const roll = useData((d) => Object.values(d.rolls).find((r) => r.scans.some((e) => e.id === pending?.scan)));
-  const entry = roll?.scans.find((e) => e.id === pending?.scan);
+  const roll = useData((d) => findScan(d.rolls, pending?.scan)?.roll);
+  const entry = useData((d) => findScan(d.rolls, pending?.scan)?.entry);
   const variants = entry?.summary?.variants ?? [];
   const status = flatStatus(setup?.flatField, flats);
-  const close = () => runCommand('dialog.close');
   const back = () => pending && useApp.getState().openSetups({ scan: pending.scan, name: pending.name });
   return (
     <DialogShell
-      open={open && !!pending && !!setup}
-      onClose={close}
+      overlay="confirmSetup"
+      when={!!pending && !!setup}
       title={`Change ${pending?.name} to ${setup?.name}`}
-      focusId={IDS.dialogPrimary.confirmSetup}
       className={`w-[500px] ${confirmPanel}`}
     >
       <span className="text-[16px] font-semibold">
@@ -197,7 +185,7 @@ export function ConfirmSetupDialog() {
         <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={back}>
           Back to setups
         </Button>
-        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
           Cancel {keyLabel('dialog.close')}
         </Button>
         <Button
@@ -216,19 +204,11 @@ export function ConfirmSetupDialog() {
 
 /** Remove from library: nothing on disk is deleted. */
 export function RemoveDialog() {
-  const open = useApp((s) => s.overlay === 'remove');
   const roll = useCurRoll();
   const scans = useScans(roll);
-  const close = () => runCommand('dialog.close');
   const path = variantOf(scans, roll?.pick).scan?.entry.path;
   return (
-    <DialogShell
-      open={open && !!roll}
-      onClose={close}
-      title={`Remove ${roll?.name}`}
-      focusId={IDS.dialogPrimary.remove}
-      className={`w-[480px] ${confirmPanel}`}
-    >
+    <DialogShell overlay="remove" when={!!roll} title={`Remove ${roll?.name}`} className={`w-[480px] ${confirmPanel}`}>
       <span className="text-[16px] font-semibold">Remove {roll?.name} from the library?</span>
       <span className="leading-[1.55] text-pretty text-fg-secondary">
         Nothing is deleted. The RAW files, the roll's settings and any exports stay on disk. Import the folder again to
@@ -236,7 +216,7 @@ export function RemoveDialog() {
       </span>
       <span className="font-mono text-small text-fg-muted">{path}</span>
       <DialogActions className="pt-1.5">
-        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={close}>
+        <Button variant="ghost" size="lg" className="px-3 text-[13.33px]" onClick={closeDialog}>
           Cancel
         </Button>
         <Button
@@ -263,23 +243,12 @@ function useScanNames() {
 
 /** "Locate…" found the scan, and other offline scans where they moved with it (FR-LIB-11). */
 export function RelinkNoticeDialog() {
-  const open = useApp((s) => s.overlay === 'relinkNotice');
   const relink = useApp((s) => s.relink);
   const rolls = useData((d) => d.rolls);
   const named = useScanNames();
-  const close = () => runCommand('dialog.close');
-  const pathOf = (scan: ScanId) =>
-    Object.values(rolls)
-      .flatMap((r) => r.scans)
-      .find((s) => s.id === scan)?.path;
+  const pathOf = (scan: ScanId) => findScan(rolls, scan)?.entry.path;
   return (
-    <DialogShell
-      open={open && !!relink}
-      onClose={close}
-      title="Relinked"
-      focusId={IDS.dialogPrimary.relinkNotice}
-      className={`w-[520px] ${confirmPanel}`}
-    >
+    <DialogShell overlay="relinkNotice" when={!!relink} title="Relinked" className={`w-[520px] ${confirmPanel}`}>
       <div data-component="RelinkNotice" className="flex flex-col gap-3">
         <span className="flex items-center gap-2.5">
           <Badge tone="bright" size="md">
@@ -302,7 +271,7 @@ export function RelinkNoticeDialog() {
             variant="primary"
             size="lg"
             className="text-[12.5px] focus:focus-ring"
-            onClick={close}
+            onClick={closeDialog}
           >
             OK {keyLabel('relink.ok')}
           </Button>
@@ -314,19 +283,11 @@ export function RelinkNoticeDialog() {
 
 /** "Locate…" chose a folder that isn't this scan's: what was expected, and what it holds. */
 export function RelinkErrorDialog() {
-  const open = useApp((s) => s.overlay === 'relinkError');
   const relink = useApp((s) => s.relink);
   const named = useScanNames();
-  const close = () => runCommand('dialog.close');
   const refused = relink?.refused;
   return (
-    <DialogShell
-      open={open && !!refused}
-      onClose={close}
-      title="Not this scan"
-      focusId={IDS.dialogPrimary.relinkError}
-      className={`w-[560px] ${confirmPanel}`}
-    >
+    <DialogShell overlay="relinkError" when={!!refused} title="Not this scan" className={`w-[560px] ${confirmPanel}`}>
       <div data-component="RelinkError" className="flex flex-col gap-3">
         <span className="flex items-center gap-2.5">
           <Badge tone="fallback" size="md">
@@ -345,7 +306,7 @@ export function RelinkErrorDialog() {
           </div>
         )}
         <DialogActions className="pt-1">
-          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
             Cancel {keyLabel('dialog.close')}
           </Button>
           <Button size="lg" className="text-[12.5px]" onClick={() => runCommand('relink.importInstead')}>
@@ -368,21 +329,13 @@ export function RelinkErrorDialog() {
 
 /** Paste, choosing what (FR-ROLL-02): the groups, with what was copied in each. */
 export function PasteDialog() {
-  const open = useApp((s) => s.overlay === 'paste');
   const choice = useApp((s) => s.pasteChoice) ?? [];
   const active = useApp((s) => s.active);
   const copied = useData((d) => d.clipboard);
   const film = useData((d) => d.open?.variant.meta.filmType ?? 'c41');
   const from = useData((d) => d.open?.variant.levels.mode ?? 'roll');
-  const close = () => runCommand('dialog.close');
   return (
-    <DialogShell
-      open={open}
-      onClose={close}
-      title="Paste settings"
-      focusId={IDS.dialogPrimary.paste}
-      className={`w-[600px] ${confirmPanel}`}
-    >
+    <DialogShell overlay="paste" title="Paste settings" className={`w-[600px] ${confirmPanel}`}>
       <div data-component="PasteDialog" className="flex flex-col gap-3">
         <span className="flex flex-col gap-1">
           <span className="text-[16px] font-semibold">Paste settings to frame {active + 1}</span>
@@ -429,7 +382,7 @@ export function PasteDialog() {
             1–{PASTE_GROUPS.length} toggle · {clipboardLabel('paste')} reuses this selection
           </span>
           <div className="flex-1" />
-          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+          <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={closeDialog}>
             Cancel {keyLabel('dialog.close')}
           </Button>
           <Button
@@ -449,16 +402,12 @@ export function PasteDialog() {
 
 /** Quitting while an export runs (§10.6, v7's QuitWhileExporting): what stops, and what stays. */
 export function QuitDialog() {
-  const open = useApp((s) => s.overlay === 'quit');
   const jobs = useData((d) => d.exports);
-  const close = () => runCommand('dialog.close');
   const q = quitText(jobs);
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="quit"
       title="Quit while exporting"
-      focusId={IDS.dialogPrimary.quit}
       screenLabel="Quit while exporting"
       className={`w-[500px] max-w-full ${confirmPanel}`}
     >
@@ -472,7 +421,7 @@ export function QuitDialog() {
         )}
         {q.dropped && <span className="text-[12.5px] text-fg">{q.dropped}</span>}
         <DialogActions className="pt-1.5">
-          <Button variant="ghost" size="lg" className="px-3" onClick={close}>
+          <Button variant="ghost" size="lg" className="px-3" onClick={closeDialog}>
             Keep exporting {keyLabel('dialog.close')}
           </Button>
           <Button
@@ -513,13 +462,11 @@ export function UpdateDialog() {
   const update = useApp((s) => s.update);
   const exporting = useData((d) => d.exports.some(isActive));
   const running = useAppInfo(open)?.version;
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open && !!update}
-      onClose={close}
+      overlay="update"
+      when={!!update}
       title={update ? `Halid ${update.version} is out` : 'An update'}
-      focusId={IDS.dialogPrimary.update}
       screenLabel="An update"
       className={`w-[520px] max-w-full ${confirmPanel}`}
     >
@@ -536,7 +483,7 @@ export function UpdateDialog() {
             : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}
         </span>
         <DialogActions className="pt-1.5">
-          <Button variant="ghost" size="lg" className="px-3" onClick={close}>
+          <Button variant="ghost" size="lg" className="px-3" onClick={closeDialog}>
             Later {keyLabel('dialog.close')}
           </Button>
           <Button

@@ -14,7 +14,7 @@ import { IDS } from '../../store/dom';
 import { selectedFrames } from '../../store/selection';
 import { Badge, Button, ButtonKey } from '../atoms';
 import { DetailControls } from './DetailControls';
-import { DialogActions, DialogShell } from './Dialog';
+import { closeDialog, DialogActions, DialogShell } from './Dialog';
 
 /** "Export" and Whole roll / This frame · 16, on Review and Edit (`F` switches). */
 function ExportScope({ plan }: { plan: ExportPlan }) {
@@ -225,20 +225,18 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
  * names, or what stops it. A job joins the queue when Export is pressed.
  */
 export function ExportDialog() {
-  const open = useApp((s) => s.overlay === 'export');
   const plan = useApp((s) => s.exportPlan);
   const roll = useData((d) => (plan ? d.rolls[plan.roll] : undefined));
   // The library exports a roll's pick: it says so (v7).
   const fromLibrary = useApp((s) => s.screen === 'library');
-  const close = () => runCommand('dialog.close');
   if (!plan) return null;
   const [main, other] = plan.offers;
   const blocked = !!plan.blocked || !main;
   const frame = plan.scope.type === 'frame' ? frameNumber(plan.scope.frame) : null;
   return (
     <DialogShell
-      open={open && !!roll}
-      onClose={close}
+      overlay="export"
+      when={!!roll}
       title={`Export ${roll?.name}`}
       focusId={plan.blocked && blockButton(plan.blocked) ? IDS.exportFix : IDS.dialogPrimary.export}
       screenLabel="Export dialog"
@@ -266,7 +264,7 @@ export function ExportDialog() {
       </div>
       <DialogActions className="border-t border-well-line px-6 pt-3.5 pb-5">
         {plan.note && <span className="mr-auto self-center text-[12.5px] text-fg">{NOTES[plan.note]}</span>}
-        <Button variant="ghost" size="lg" className="px-3" onClick={close}>
+        <Button variant="ghost" size="lg" className="px-3" onClick={closeDialog}>
           Cancel
         </Button>
         {other && !plan.blocked && (

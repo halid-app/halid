@@ -608,7 +608,7 @@ describe('Import', () => {
     await press('KeyK');
     await press('Enter'); // → Metadata
     await press('Backspace');
-    expect(s().imp.step).toBe(1);
+    expect(s().imp.step).toBe('roll');
     await press('Enter');
     await press('Enter'); // → Scan setup
     await press('KeyK');
@@ -646,7 +646,7 @@ describe('Import', () => {
     await press('Ctrl+KeyI');
     await press('Enter'); // choose folder
     for (let i = 0; i < 3; i++) await press('Enter');
-    expect(s().imp.step).toBe(3);
+    expect(s().imp.step).toBe('setup');
   }
 
   const FOLDER = '/Users/eva/Scans/2026-09-22 ektar';
@@ -675,7 +675,7 @@ describe('Import', () => {
     await press('KeyJ');
     expect(s().imp.flat).toBe('file');
     await press('Enter'); // no file yet: the picker
-    expect(s().imp).toMatchObject({ step: 3, flatFile: '/Users/eva/Scans/flats/flat_2026-10-02.NEF' });
+    expect(s().imp).toMatchObject({ step: 'setup', flatFile: '/Users/eva/Scans/flats/flat_2026-10-02.NEF' });
     await press('Enter'); // start import
     await vi.advanceTimersByTimeAsync(READ_MS * 40);
     await press('Enter');
@@ -801,14 +801,14 @@ describe('dispatcher', () => {
 
   it('an inner scope shadows an outer one: Esc closes the dialog before going back', async () => {
     s().openRoll('pt');
-    s().setOverlay('keys');
+    s().openOverlay('keys');
     await press('Escape');
     expect([s().overlay, s().screen]).toEqual([null, 'roll']);
   });
 
   it('a disabled command lets the key through untouched', () => {
     s().goImport();
-    expect(s().imp.step).toBe(0);
+    expect(s().imp.step).toBe('folder');
     const e = new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', cancelable: true });
     onKeyDown(e);
     expect(e.defaultPrevented).toBe(false);

@@ -19,10 +19,8 @@ import {
 import { CLIPBOARD } from './clipboardKeys';
 import { actionKey, actionOf, COARSE, keymapFor, type Action, type Binding } from './keymap';
 import { MENU_COMMANDS, MENU_ITEMS } from './menuKeys';
-import { SCOPES, screenScopes, type Scope } from './scopes';
+import { DIALOG_SCOPES, STATE_CHAINS, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
-
-const DIALOGS = SCOPES.filter((s) => s.startsWith('dialog.'));
 
 /**
  * The scopes whose keys can be rebound: the pages', a mode's, the sleeve
@@ -40,15 +38,7 @@ const REBINDABLE: readonly Scope[] = [
   'review',
   'edit',
   'mode',
-  ...DIALOGS.filter((d) => d !== 'dialog.keymap'),
-];
-
-/** Every chain of scopes a key is looked up in, a focused element's aside (scopes.ts). */
-const CHAINS: readonly (readonly Scope[])[] = [
-  ...(['library', 'roll', 'import', 'scan', 'detail'] as const).map(screenScopes),
-  ['mode', 'global'],
-  ['sleeve', 'global'],
-  ...DIALOGS.map((d) => [d, 'dialog', 'global'] as const),
+  ...DIALOG_SCOPES.filter((d) => d !== 'dialog.keymap'),
 ];
 
 /** Bindings the correction block makes that give way to a real one: Review's reminder, a focused control's silence. */
@@ -60,8 +50,8 @@ const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionK
 /** The same keys, or one starting the other ("g" and "g g"). */
 const collide = (a: KeySequence, b: KeySequence) => a.slice(0, b.length).every((c, i) => !b[i] || sameChord(c, b[i]));
 
-/** Whether keys in these scopes are looked up together: in one chain. */
-const meet = (a: Scope, b: Scope) => a === b || CHAINS.some((c) => c.includes(a) && c.includes(b));
+/** Whether keys in these scopes are looked up together: in one chain (a focused element's aside). */
+const meet = (a: Scope, b: Scope) => a === b || STATE_CHAINS.some((c) => c.includes(a) && c.includes(b));
 
 /** The actions a key map's keys can be rebound for, in its order, each with its keys. */
 export function rebindable(keymap: readonly Binding[]): { action: Action; keys: KeySequence[] }[] {

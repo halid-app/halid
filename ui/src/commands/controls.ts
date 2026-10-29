@@ -8,7 +8,7 @@ import { liveControl } from '../controls/live';
 import type { ControlModel } from '../controls/model';
 import { parseNumber } from '../domain/controls';
 import { useApp } from '../store/app';
-import { blurActive } from '../store/dom';
+import { blurActive, cssEscape, focusControl } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -38,11 +38,6 @@ const nudge = (direction: Direction, coarse = false): Op => ({ type: 'nudge', di
 
 type Coarse = { coarse?: boolean } | undefined;
 
-const css = (id: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id);
-
-/** Focus a control of the panel on show. */
-const focusControl = (id: string) => document.querySelector<HTMLElement>(`[data-ctl="${css(id)}"]`)?.focus();
-
 /** The value field being typed in, if any. */
 const field = () => {
   const el = document.activeElement;
@@ -61,7 +56,7 @@ export function commitField(el: HTMLInputElement) {
 /** A slider's value field, to type in. */
 function typeValue() {
   const id = focusedId();
-  const input = id ? document.querySelector<HTMLInputElement>(`[data-ctl-input="${css(id)}"]`) : null;
+  const input = id ? document.querySelector<HTMLInputElement>(`[data-ctl-input="${cssEscape(id)}"]`) : null;
   input?.focus();
   input?.select();
 }

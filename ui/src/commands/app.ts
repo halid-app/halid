@@ -3,7 +3,6 @@ import type { RollId } from '../backend/contract.gen';
 import { activeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
 import { blurActive, focusById, IDS } from '../store/dom';
-import { isHelpPage } from '../store/help';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -44,21 +43,12 @@ export const appCommands = defineCommands({
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
     // For where it's opened: the scopes a key pressed there would look in (FR-KEY-03).
-    run: () => (s().overlay === 'keys' ? s().closeSheet() : s().openSheet(activeScopes(document.activeElement, s()))),
+    run: () => (s().overlay === 'keys' ? s().closeOverlay() : s().openSheet(activeScopes(document.activeElement, s()))),
   },
   'shortcuts.search': { title: 'Search the shortcuts', run: () => void focusById(IDS.sheetSearch) },
 
   // The sheet, Keys and Help's pages go back to what they were opened over.
-  'dialog.close': {
-    title: 'Close',
-    run: () => {
-      const overlay = s().overlay;
-      if (overlay === 'keys') s().closeSheet();
-      else if (overlay === 'keymap') s().closeRemap();
-      else if (isHelpPage(overlay)) s().closeHelpPage();
-      else s().setOverlay(null);
-    },
-  },
+  'dialog.close': { title: 'Close', run: () => s().closeOverlay() },
   'export.accepted': { title: 'Export accepted frames', run: () => s().doExport(false) },
   'export.all': { title: 'Export all frames', run: () => s().doExport(true) },
   'export.toggleSettings': { title: 'Show or hide the settings', run: () => s().toggleExportSettings() },

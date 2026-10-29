@@ -2,6 +2,8 @@
 // list a focused camera or lens field offers, and the one chosen, so the key
 // map's ↑ ↓ ↵ and Esc reach it. The field gives the list its items and the
 // way to take one (domain/suggest.ts says what it offers).
+import { clampIndex } from '../lib/lists';
+import type { SliceHost } from './slice';
 
 export interface SuggestState {
   /** The list open under a field: the field's id, what it offers, the one chosen (−1: none yet). */
@@ -20,10 +22,7 @@ export interface SuggestActions {
 }
 
 /** What the suggestions need from the app store they live in. */
-export interface SuggestHost {
-  state(): SuggestState;
-  set(p: Partial<SuggestState>): void;
-}
+export type SuggestHost = SliceHost<SuggestState>;
 
 export function suggestActions(host: SuggestHost): SuggestActions {
   let take: ((text: string) => void) | null = null;
@@ -46,7 +45,7 @@ export function suggestActions(host: SuggestHost): SuggestActions {
     moveSuggestion(by) {
       const s = host.state().suggest;
       if (!s) return;
-      const hi = s.hi < 0 ? (by > 0 ? 0 : s.items.length - 1) : Math.max(0, Math.min(s.items.length - 1, s.hi + by));
+      const hi = s.hi < 0 ? (by > 0 ? 0 : s.items.length - 1) : clampIndex(s.hi + by, s.items.length);
       host.set({ suggest: { ...s, hi } });
     },
     takeSuggestion(item) {

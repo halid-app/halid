@@ -4,7 +4,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
-import { createMockBackend, installs, updateChecks } from '../../backend/mock';
+import { createMockBackend, recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { startSession } from '../../store/session';
 import { d, press, s, settle } from '../../test/edit';
@@ -12,8 +12,8 @@ import { d, press, s, settle } from '../../test/edit';
 const dialog = () => document.querySelector('[data-component="UpdateDialog"]');
 
 async function start(update?: string) {
-  updateChecks.length = 0;
-  installs.length = 0;
+  recorded.updateChecks.length = 0;
+  recorded.installs.length = 0;
   await startSession(() => createMockBackend({ update }));
   render(<App />);
   await settle();
@@ -23,12 +23,12 @@ describe('updates', () => {
   it('make no request while Check for updates is off', async () => {
     await start('0.2.0');
     expect(d().preferences?.checkUpdates).toBe(false);
-    expect(updateChecks).toEqual([]);
+    expect(recorded.updateChecks).toEqual([]);
     // On, a start checks: at most once a day, the app's to say.
     await act(() => s().setPreference('checkUpdates', { type: 'set', value: true }));
     await act(() => s().checkUpdatesAtStart());
     await settle();
-    expect(updateChecks).toEqual([false]);
+    expect(recorded.updateChecks).toEqual([false]);
     expect(dialog()?.textContent).toContain('Halid 0.2.0 is out');
     expect(dialog()?.textContent).toContain("What's new in 0.2.0.");
   });
@@ -37,14 +37,14 @@ describe('updates', () => {
     await start('0.2.0');
     await act(async () => runCommand('updates.check'));
     await settle();
-    expect(updateChecks).toEqual([true]);
+    expect(recorded.updateChecks).toEqual([true]);
     await press('Escape');
     expect(dialog()).toBeNull();
-    expect(installs).toEqual([]);
+    expect(recorded.installs).toEqual([]);
     await act(async () => runCommand('updates.check'));
     await settle();
     await press('Enter');
-    expect(installs).toHaveLength(1);
+    expect(recorded.installs).toHaveLength(1);
   });
 
   it('shows the notes of the releases after the running one', async () => {
@@ -93,7 +93,7 @@ describe('updates', () => {
     expect(dialog()?.textContent).toContain('It can be installed once the export is written.');
     expect(screen.getByRole('button', { name: /Install and restart/ }).hasAttribute('disabled')).toBe(true);
     await act(() => s().installUpdate());
-    expect(installs).toEqual([]);
+    expect(recorded.installs).toEqual([]);
     expect(s().toastMsg).toBe('After the export: Halid installs an update only when nothing is being written');
   });
 });
@@ -105,7 +105,7 @@ describe('the first start’s welcome asks about new versions', () => {
       (r) => `${r.textContent} ${r.getAttribute('aria-checked')}`,
     );
   async function firstStart() {
-    updateChecks.length = 0;
+    recorded.updateChecks.length = 0;
     await startSession(() => createMockBackend({ fresh: true, update: '0.2.0' }));
     render(<App />);
     await settle();
@@ -121,7 +121,7 @@ describe('the first start’s welcome asks about new versions', () => {
     expect(answers()).toEqual(['Yes, tell me false', 'No, thanks false']);
     await press('Escape');
     expect(d().preferences?.checkUpdates).toBe(false);
-    expect(updateChecks).toEqual([]);
+    expect(recorded.updateChecks).toEqual([]);
   });
 
   it('yes turns it on, and Halid looks once the welcome closes', async () => {
@@ -129,9 +129,9 @@ describe('the first start’s welcome asks about new versions', () => {
     await answer('Yes, tell me');
     expect(answers()).toEqual(['Yes, tell me true', 'No, thanks false']);
     expect(d().preferences?.checkUpdates).toBe(true);
-    expect(updateChecks).toEqual([]);
+    expect(recorded.updateChecks).toEqual([]);
     await press('Escape');
-    expect(updateChecks).toEqual([false]);
+    expect(recorded.updateChecks).toEqual([false]);
     expect(dialog()?.textContent).toContain('Halid 0.2.0 is out');
   });
 
@@ -140,7 +140,7 @@ describe('the first start’s welcome asks about new versions', () => {
     await answer('No, thanks');
     await press('Escape');
     expect(d().preferences?.checkUpdates).toBe(false);
-    expect(updateChecks).toEqual([]);
+    expect(recorded.updateChecks).toEqual([]);
   });
 
   it('opened again from Help, it shows the setting', async () => {

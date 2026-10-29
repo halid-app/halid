@@ -6,7 +6,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
-import { createMockBackend, opened } from '../../backend/mock';
+import { createMockBackend, recorded } from '../../backend/mock';
 import { ISSUES_NEW } from '../../domain/help';
 import { startSession } from '../../store/session';
 import { d, press, s, settle } from '../../test/edit';
@@ -57,13 +57,13 @@ describe('Help', () => {
 
   it('reports a problem: the issue tracker’s new-issue page, with the diagnostics, and nothing else', async () => {
     await library();
-    opened.length = 0;
+    recorded.opened.length = 0;
     await press('F1');
     await choose('Report a problem');
     await press('Enter');
     await settle();
-    expect(opened).toHaveLength(1);
-    const url = new URL(opened[0]);
+    expect(recorded.opened).toHaveLength(1);
+    const url = new URL(recorded.opened[0]);
     expect(`${url.origin}${url.pathname}`).toBe(ISSUES_NEW);
     expect(url.searchParams.get('body')).toContain('Halid mock on browser');
   });
@@ -87,7 +87,7 @@ describe('Help', () => {
     await library();
     await act(async () => {
       s().goImport();
-      s().impSet({ step: 3, flat: 'none' });
+      s().impSet({ step: 'setup', flat: 'none' });
     });
     await settle();
     const link = screen.getByRole('button', { name: 'How to shoot one' });

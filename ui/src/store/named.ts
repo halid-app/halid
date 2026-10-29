@@ -2,10 +2,12 @@
 // export presets, FR-EXP-08), a slice of the app store: which one is open,
 // its selected item, and a delete waiting for its confirmation. Each kind
 // says how its items are renamed and deleted; the rules are the backend's.
-import type { Reply, Request } from '../backend/contract.gen';
+import type { Request } from '../backend/contract.gen';
+import { clampIndex } from '../lib/lists';
 import { IDS, resetField, selectField } from './dom';
 import { useData } from './data';
-import type { Messages } from './messages';
+import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export type NamedKind = 'recipes' | 'presets';
 
@@ -63,19 +65,14 @@ export interface NamedActions {
   deleteNamed(): Promise<void>;
 }
 
-export interface NamedHost {
-  state(): NamedState;
-  set(p: Partial<NamedState> & { overlay?: NamedKind }): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
-}
+export interface NamedHost extends SliceHost<NamedState>, OverlayHost<NamedKind, Partial<NamedState>> {}
 
 /** The selected item's name field, ready to be typed over. */
 export const editName = () => selectField(IDS.namedName);
 
 export function namedActions(host: NamedHost): NamedActions {
   const lib = () => host.state().named;
-  const clamp = (kind: NamedKind, at: number) => Math.max(0, Math.min(namesOf(kind).length - 1, at));
+  const clamp = (kind: NamedKind, at: number) => clampIndex(at, namesOf(kind).length);
   const patch = (p: Partial<NamedLibrary>) => {
     const l = lib();
     if (l) host.set({ named: { ...l, ...p } });
@@ -88,7 +85,7 @@ export function namedActions(host: NamedHost): NamedActions {
   return {
     openNamed(kind, select = 0) {
       const at = typeof select === 'number' ? select : namesOf(kind).indexOf(select);
-      host.set({ overlay: kind, named: { kind, selected: clamp(kind, at), armed: null } });
+      host.open(kind, { named: { kind, selected: clamp(kind, at), armed: null } });
     },
     selectNamed(at) {
       const l = lib();

@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { libList } from '../store/library';
-import { useData } from '../store/data';
+import { libraryRolls, useData } from '../store/data';
 import { shotText } from './dates';
 import { fmt } from './formats';
-import { driveOf, isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from './rolls';
+import { driveOf, findScan, isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf } from './rolls';
 
 const d = () => useData.getState();
 
 describe('libraryRowInfo', () => {
   const info = (id: string) => {
-    const list = libList();
+    const list = libraryRolls();
     const i = list.findIndex((r) => r.id === id);
     return libraryRowInfo(list, list[i], i, 'shot', fmt(list[i].format).label, shotText(list[i].shot));
   };
@@ -46,6 +45,14 @@ describe('scans and variants', () => {
   it('each variant keeps its own frames (FR-VER-02)', () => {
     const warm = variantOf(scans(), { scan: 'pt-2', variant: 'v-warm' });
     expect(summaryFrames(warm.scan, warm.variant).filter((f) => f.state === 'accepted')).toHaveLength(12);
+  });
+
+  it('finds the roll that holds a scan, in the library as a map or a list', () => {
+    const found = findScan(d().rolls, 'pt-1');
+    expect([found?.roll.id, found?.entry.id]).toEqual(['pt', 'pt-1']);
+    expect(findScan(Object.values(d().rolls), 'pt-2')?.roll.id).toBe('pt');
+    expect(findScan(d().rolls, 'no-such-scan')).toBeUndefined();
+    expect(findScan(d().rolls, null)).toBeUndefined();
   });
 });
 

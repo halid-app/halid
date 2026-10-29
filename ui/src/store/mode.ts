@@ -5,7 +5,6 @@
 // the backend's, which the samplers' dry runs and `fit_crop` ask.
 import type {
   Action,
-  Request,
   Crop,
   CropHold,
   FrameView,
@@ -20,9 +19,12 @@ import { around, FAR, KEY_STEP, moved, onRebate, resized, zoomed, type Edge, typ
 import { edgeHold, MOVED, pushEdge, REFITTED } from '../domain/crop';
 import { colourText } from '../domain/steps';
 import type { DetailTab } from '../domain/types';
-import { useData } from './data';
+import type { useApp } from './app';
+import { frameAt, useData } from './data';
 import { blurActive } from './dom';
 import type { Messages } from './messages';
+import type { SliceHost } from './slice';
+import { initialZoom, type ZoomState } from './zoom';
 
 /** What a sampler's rectangle lies on, or would set: the backend's dry run of it. */
 export type Probe =
@@ -75,8 +77,15 @@ export interface CornersMode {
 export type EditMode = SamplingMode | CropMode | CornersMode;
 export type ModeKind = EditMode['kind'];
 
+export interface ModeState {
+  /** A mode open in Edit: a sampler, crop mode or the frame's corners. */
+  mode: EditMode | null;
+}
+
+export const initialMode = (): ModeState => ({ mode: null });
+
 /** The tab each mode belongs to: another tab closes it. */
-export const MODE_TAB = {
+const MODE_TAB = {
   base: 'Base',
   neutral: 'Lab',
   crop: 'Frame',
@@ -114,18 +123,36 @@ export interface ModeActions {
   cancelMode(): void;
 }
 
-/** What the modes need from the app store they live in. */
-export interface ModeHost {
-  mode(): EditMode | null;
-  setMode(mode: EditMode | null, also?: { screen?: 'detail'; detailTab?: DetailTab }): void;
+/** What the modes need from the app store they live in: a mode opens on Edit, on its tab, its view fitted. */
+export interface ModeHost extends SliceHost<
+  ModeState,
+  Partial<ModeState & ZoomState> & { screen?: 'detail'; detailTab?: DetailTab }
+> {
   /** The active frame's ID. */
   frame(): string | undefined;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
   act(action: Action): Promise<Reply | null>;
-  toast(msg: string): void;
 }
 
 const view = (id: string | undefined): FrameView | undefined => (id ? useData.getState().frames[id] : undefined);
+
+/** A mode's reactions to the stores. */
+export function watchMode(app: typeof useApp) {
+  // The crop box sits on its frame's geometry: when that changes under it,
+  // whatever changed it (a straighten, a turn, new corners, an undo), the box
+  // is fitted to the picture again.
+  useData.subscribe((d, prev) => {
+    const id = frameAt(d, app.getState().active);
+    const [before, after] = id ? [prev.frames[id]?.edit.geometry, d.frames[id]?.edit.geometry] : [];
+    if (before && after && before !== after) app.getState().geometryChanged(before, after);
+  });
+  // A mode belongs to its frame and its tab: moving to another frame, tab or
+  // page closes it, as Esc does.
+  app.subscribe((s, prev) => {
+    if (!s.mode) return;
+    if (s.screen !== 'detail' || s.active !== prev.active || s.detailTab !== MODE_TAB[s.mode.kind])
+      app.setState({ mode: null });
+  });
+}
 
 /** A dry run that can't answer yet (the frame hasn't rendered) says nothing. */
 const QUIET: Messages = { noCapture: null, notRendered: null, inactive: null };
@@ -140,7 +167,10 @@ const sameCrop = (a: Crop, b: Crop) =>
   Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.w - b.w) < 1e-6 && Math.abs(a.h - b.h) < 1e-6;
 
 export function modeActions(host: ModeHost): ModeActions {
-  const mode = host.mode;
+  const mode = () => host.state().mode;
+  const setMode = (m: EditMode | null, also?: { screen: 'detail'; detailTab: DetailTab }) =>
+    // A mode opens on the whole frame: the view fits.
+    host.set({ mode: m, ...(m && !mode() ? initialZoom() : {}), ...also });
 
   /** A sampler's command on its rectangle: a dry run, or applied. */
   const sample = (m: SamplingMode, frame: string, apply: boolean, messages?: Messages) =>
@@ -162,14 +192,14 @@ export function modeActions(host: ModeHost): ModeActions {
     const now = mode();
     if (now?.kind !== m.kind) return;
     if (now.region !== m.region) return void probe();
-    if (reply?.type === 'baseProbed') host.setMode({ ...now, probe: { kind: 'base', on: reply.on, base: reply.base } });
-    else if (reply?.type === 'neutralPicked') host.setMode({ ...now, probe: { kind: 'neutral', steps: reply.steps } });
+    if (reply?.type === 'baseProbed') setMode({ ...now, probe: { kind: 'base', on: reply.on, base: reply.base } });
+    else if (reply?.type === 'neutralPicked') setMode({ ...now, probe: { kind: 'neutral', steps: reply.steps } });
   };
 
   const withRegion = (region: Crop) => {
     const m = mode();
     if ((m?.kind !== 'base' && m?.kind !== 'neutral') || region === m.region) return;
-    host.setMode({ ...m, region });
+    setMode({ ...m, region });
     void probe();
   };
 
@@ -204,7 +234,7 @@ export function modeActions(host: ModeHost): ModeActions {
         if (now?.kind !== 'crop' || reply?.type !== 'crop') continue;
         const turned = reply.turn.rotate90 !== drawnIn.rotate90 || reply.turn.flip !== drawnIn.flip;
         const chosen = byHand || crop === null || turned;
-        host.setMode({
+        setMode({
           ...now,
           draft: reply.crop,
           turn: reply.turn,
@@ -226,7 +256,7 @@ export function modeActions(host: ModeHost): ModeActions {
     const draft = m.draft.map((q, j) =>
       j === i ? [Math.max(0, Math.min(1, p[0])), Math.max(0, Math.min(1, p[1]))] : q,
     ) as Quad;
-    host.setMode({ ...m, draft, selected: i, detected: false });
+    setMode({ ...m, draft, selected: i, detected: false });
   };
 
   return {
@@ -242,16 +272,16 @@ export function modeActions(host: ModeHost): ModeActions {
         if (!layout) return host.toast('Wait for the frame to render');
         if (kind === 'crop') {
           const { turn } = layout;
-          return host.setMode(
+          return setMode(
             { kind, draft: layout.crop, turn, reset: false, chosen: { box: layout.crop, turn }, byHand: false },
             also,
           );
         }
-        return host.setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false }, also);
+        return setMode({ kind, draft: layout.corners, selected: 0, negative: true, detected: false }, also);
       }
       // The base eyedropper starts on the rebate above the frame; Pick neutral mid-frame.
       const region = kind === 'base' ? onRebate(layout?.corners ?? null) : around([0.5, 0.5], 0.1, 0.12);
-      host.setMode({ kind, region, negative: true, zoom: 1, probe: null }, also);
+      setMode({ kind, region, negative: true, zoom: 1, probe: null }, also);
       void probe();
     },
     setRegion: withRegion,
@@ -290,21 +320,21 @@ export function modeActions(host: ModeHost): ModeActions {
       if (m?.kind === 'crop') void fit(null, REFITTED, true);
       else if (m?.kind === 'corners') {
         const detected = view(host.frame())?.layout?.detected;
-        if (detected) host.setMode({ ...m, draft: detected, detected: true });
+        if (detected) setMode({ ...m, draft: detected, detected: true });
         else host.toast('Detection found no frame here: place the corners by hand');
       }
     },
     modeNextCorner(by) {
       const m = mode();
-      if (m?.kind === 'corners') host.setMode({ ...m, selected: (m.selected + by + 4) % 4 });
+      if (m?.kind === 'corners') setMode({ ...m, selected: (m.selected + by + 4) % 4 });
     },
     toggleNegative() {
       const m = mode();
-      if (m?.kind === 'base' || m?.kind === 'corners') host.setMode({ ...m, negative: !m.negative });
+      if (m?.kind === 'base' || m?.kind === 'corners') setMode({ ...m, negative: !m.negative });
     },
     zoomMode(inwards) {
       const m = mode();
-      if (m?.kind === 'base') host.setMode({ ...m, zoom: zoomed(m.zoom, inwards) });
+      if (m?.kind === 'base') setMode({ ...m, zoom: zoomed(m.zoom, inwards) });
     },
     async straightenInMode(clockwise, coarse) {
       if (mode()?.kind !== 'crop') return;
@@ -324,7 +354,7 @@ export function modeActions(host: ModeHost): ModeActions {
         case 'base':
         case 'neutral': {
           if (!(await sample(m, id, true))) return;
-          host.setMode(null);
+          setMode(null);
           const p = m.probe;
           if (m.kind === 'base') host.toast(`Film base from frame ${frame.index}’s rebate, for every frame`);
           else host.toast(p?.kind === 'neutral' ? `Neutral picked: ${colourText(p.steps)}` : 'Neutral picked');
@@ -342,7 +372,7 @@ export function modeActions(host: ModeHost): ModeActions {
             : !now.byHand || (kept && sameCrop(now.chosen.box, kept))
               ? true
               : await host.act({ type: 'setCrop', crop: now.chosen.box });
-          if (ok) host.setMode(null);
+          if (ok) setMode(null);
           return;
         }
         case 'corners': {
@@ -352,7 +382,7 @@ export function modeActions(host: ModeHost): ModeActions {
             ? await host.send({ type: 'detectAgain', frames: [id] })
             : await host.act({ type: 'placeCorners', corners: m.draft });
           if (!ok) return;
-          host.setMode(null);
+          setMode(null);
           host.toast(
             again ? `Frame ${frame.index} back on its detected corners` : `Corners placed on frame ${frame.index}`,
           );
@@ -361,7 +391,7 @@ export function modeActions(host: ModeHost): ModeActions {
       }
     },
     cancelMode() {
-      if (mode()) host.setMode(null);
+      if (mode()) setMode(null);
     },
   };
 }

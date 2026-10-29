@@ -1,6 +1,8 @@
 // The few imperative DOM effects the app needs (focus moves after a pick,
 // dropping focus when a popover closes). Kept in one place so the store and
 // key handler stay testable: in tests these are no-ops on a bare document.
+import { PRIMARY } from './overlays';
+import type { DateField, PickerTarget } from './pickers';
 
 export const focusById = (id: string, delay = 0) =>
   setTimeout(() => {
@@ -12,6 +14,13 @@ export const blurActive = () => {
   const el = document.activeElement;
   if (el instanceof HTMLElement) el.blur();
 };
+
+/** An id, written to go in a CSS selector. */
+export const cssEscape = (id: string) => (typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id);
+
+/** Focus a setting's control (Edit's sidebar, Preferences, the export dialog's settings), by its control. */
+export const focusControl = (control: string) =>
+  document.querySelector<HTMLElement>(`[data-ctl="${cssEscape(control)}"]`)?.focus();
 
 /** A text field, focused with its text selected: ready to be typed over. */
 export const selectField = (id: string) =>
@@ -46,29 +55,10 @@ export const IDS = {
   namedName: 'named-name',
   /** The roll page's inline rename. */
   renameInput: 'rename-input',
-  dateInput: (t: 'roll' | 'imp', field: 'from' | 'to') => `${t}-${field}`,
-  dialogPrimary: {
-    delVar: 'dlg-delvar',
-    remove: 'dlg-remove',
-    export: 'dlg-export',
-    keys: 'dlg-keys',
-    prefs: 'dlg-prefs',
-    keymap: 'dlg-keymap',
-    help: 'dlg-help',
-    guide: 'dlg-guide',
-    welcome: 'dlg-welcome',
-    licences: 'dlg-licences',
-    whatsNew: 'dlg-whats-new',
-    confirmSetup: 'dlg-setup-ok',
-    removeScan: 'dlg-rmscan',
-    startOver: 'dlg-start-over',
-    relinkNotice: 'dlg-relink-ok',
-    relinkError: 'dlg-relink-another',
-    paste: 'dlg-paste',
-    queue: 'dlg-queue',
-    quit: 'dlg-quit',
-    update: 'dlg-update',
-  },
+  /** A date picker's field: its target's start or end. */
+  dateInput: (target: PickerTarget, field: DateField) => `${target}-${field}`,
+  /** Each overlay's main element, focused as it opens (store/overlays.ts). */
+  dialogPrimary: PRIMARY,
   /** The export dialog's blocked button, and its Settings toggle. */
   exportFix: 'dlg-xfix',
   exportSettings: 'dlg-xs-toggle',

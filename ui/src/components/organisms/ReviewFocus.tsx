@@ -1,4 +1,5 @@
 import { fmt } from '../../domain/formats';
+import { SURROUNDS } from '../../domain/types';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { reviewCount, useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
@@ -6,7 +7,6 @@ import { selectedRange } from '../../store/selection';
 import { useShallow } from 'zustand/react/shallow';
 import { BeforeBadge } from '../atoms';
 import { ReviewStrip } from './ReviewStrip';
-import { SURROUND_BG } from './surround';
 
 const { go, setScreen } = useApp.getState();
 const edit = (i: number) => {
@@ -38,7 +38,7 @@ export function ReviewFocus() {
     <div
       data-component="ReviewFocus"
       className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden"
-      style={{ background: SURROUND_BG[surround] }}
+      style={{ background: SURROUNDS[surround].bg }}
     >
       {before && <BeforeBadge shows={before} className="absolute top-3 left-4" />}
       <ReviewStrip

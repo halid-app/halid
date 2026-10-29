@@ -6,9 +6,9 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey } from '../atoms';
-import { RadioCard } from '../molecules';
+import { RadioCards } from '../molecules';
 import { DetailControls } from './DetailControls';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 /** Preferences' rows the welcome offers: the key preset, and the keys it gives. */
 const PRESET_ROWS = new Set(['keyPreset', 'tone', 'colour']);
@@ -21,6 +21,11 @@ function Point({ title, children }: { title: string; children: React.ReactNode }
     </div>
   );
 }
+
+const ANSWERS = [
+  { value: true, title: 'Yes, tell me' },
+  { value: false, title: 'No, thanks' },
+];
 
 /**
  * Whether Halid tells you about new versions (NFR-DIST-02): asked, never
@@ -49,8 +54,7 @@ function NewVersions({ open }: { open: boolean }) {
         new. Nothing else is sent, and you can change this in Preferences.
       </Point>
       <div className="grid grid-cols-2 gap-2">
-        <RadioCard layout="inline" selected={said === true} onSelect={() => say(true)} title="Yes, tell me" />
-        <RadioCard layout="inline" selected={said === false} onSelect={() => say(false)} title="No, thanks" />
+        <RadioCards layout="inline" options={ANSWERS} value={said} onChange={say} />
       </div>
     </div>
   );
@@ -65,13 +69,10 @@ function NewVersions({ open }: { open: boolean }) {
 export function WelcomeDialog() {
   const open = useApp((s) => s.overlay === 'welcome');
   const rows = usePreferenceRows().filter((r) => PRESET_ROWS.has(r.key));
-  const close = () => runCommand('dialog.close');
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="welcome"
       title="Welcome to Halid"
-      focusId={IDS.dialogPrimary.welcome}
       component="WelcomeDialog"
       screenLabel="Welcome"
       className="flex max-h-[calc(100vh-64px)] w-[600px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
@@ -79,7 +80,7 @@ export function WelcomeDialog() {
       <div className="flex flex-none items-baseline gap-3 border-b border-line-subtle px-[22px] pt-5 pb-3.5">
         <span className="text-[17px] font-semibold">Welcome to Halid</span>
         <div className="flex-1" />
-        <button type="button" onClick={close} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
+        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
           Close {keyLabel('dialog.close')}
         </button>
       </div>
@@ -119,7 +120,7 @@ export function WelcomeDialog() {
           variant="primary"
           size="lg"
           onClick={() => {
-            runCommand('dialog.close');
+            closeDialog();
             runCommand('import.open');
           }}
         >

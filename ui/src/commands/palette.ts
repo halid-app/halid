@@ -6,10 +6,11 @@
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { isOffline } from '../domain/rolls';
-import type { Screen, Surround } from '../domain/types';
+import { SURROUND_KEYS, type Screen } from '../domain/types';
 import { resolve } from '../keys/dispatcher';
 import { activeKeymap } from '../keys/keymap';
 import { stateScopes, type Scope } from '../keys/scopes';
+import { clampIndex } from '../lib/lists';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
 import { preferences, useData, type DataState } from '../store/data';
@@ -69,7 +70,7 @@ const NOT_OFFERED: ReadonlySet<CommandId> = new Set([
   'view.halfPageUp',
 ]);
 
-const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
+const SURROUNDS = SURROUND_KEYS;
 
 export interface PaletteContext {
   /** Every roll, as the library lists them. */
@@ -257,7 +258,7 @@ export const visiblePalette = (st: AppState) =>
 const s = () => useApp.getState();
 const move = (d: number) => {
   const n = visiblePalette(s()).length;
-  s().setPaletteHi(Math.max(0, Math.min(n - 1, Math.min(s().palette.hi, n - 1) + d)));
+  s().setPaletteHi(clampIndex(Math.min(s().palette.hi, n - 1) + d, n));
 };
 
 export const paletteCommands = defineCommands({

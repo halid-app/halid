@@ -3,7 +3,6 @@
 // flat-field. Opened to look, or to pick a setup for an import or a scan.
 import { useState } from 'react';
 import type { SetupView } from '../../backend/contract.gen';
-import { runCommand } from '../../commands';
 import {
   candidateLines,
   deleteText,
@@ -27,7 +26,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, Segmented, SelectionMarker, TextField } from '../atoms';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 const app = () => useApp.getState();
 
@@ -237,7 +236,6 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
 }
 
 export function SetupLibrary() {
-  const open = useApp((st) => st.overlay === 'setups');
   const lib = useApp((st) => st.setupLib);
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
@@ -246,7 +244,6 @@ export function SetupLibrary() {
   const title =
     pickFor === 'import' ? 'Choose a scan setup' : pickFor ? `Change setup · ${pickFor.name}` : 'Scan setups';
   const pickLabel = pickFor === 'import' ? 'Use for this import' : pickFor ? `Use for ${pickFor.name}` : '';
-  const close = () => runCommand('dialog.close');
   const hint = [
     `${keysText(['setups.up', 'setups.down'], { scopes: ['dialog.setups'] })} choose`,
     `${keyLabel('setups.enter', ['dialog.setups'])} ${pickFor ? 'use' : 'edit name'}`,
@@ -255,8 +252,8 @@ export function SetupLibrary() {
   ].join(' · ');
   return (
     <DialogShell
-      open={open && !!lib}
-      onClose={close}
+      overlay="setups"
+      when={!!lib}
       title={title}
       focusId={IDS.setupList}
       component="SetupLibrary"
@@ -289,7 +286,7 @@ export function SetupLibrary() {
       <div className="flex h-[52px] flex-none items-center gap-2 border-t border-line-subtle px-[22px]">
         <span className="font-mono text-[10.5px] text-fg-faint">{hint}</span>
         <div className="flex-1" />
-        <Button variant="ghost" size="lg" onClick={close}>
+        <Button variant="ghost" size="lg" onClick={closeDialog}>
           Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
         </Button>
         {pickFor && selected && (

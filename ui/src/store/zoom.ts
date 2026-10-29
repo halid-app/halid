@@ -5,7 +5,9 @@
 import type { Size } from '../domain/shape';
 import { centreKeeping, doubleClicked, pinched, stepZoom, zoomView, type Zoom, type ZoomView } from '../domain/zoom';
 import tokens from '../styles/design-tokens.json';
+import { clampIndex } from '../lib/lists';
 import { useData } from './data';
+import type { SliceHost } from './slice';
 
 const { header, hintLine, modeBar } = tokens.size;
 
@@ -19,10 +21,14 @@ export function tableSize(
 }
 
 export interface ZoomState {
+  /** Edit's zoom (FR-VIEW-03): fit or a scale. */
   zoom: Zoom;
   /** The view's centre on the frame, normalised to its output. */
   centre: [number, number];
 }
+
+/** The whole frame in view. */
+export const initialZoom = (): ZoomState => ({ zoom: 'fit', centre: [0.5, 0.5] });
 
 export interface ZoomActions {
   setZoom(zoom: Zoom): void;
@@ -39,15 +45,15 @@ export interface ZoomActions {
 }
 
 /** What the zoom needs from the app store it lives in. */
-export interface ZoomHost {
-  state(): ZoomState & { sidebar: { width: number; hidden: boolean }; mode: unknown; active: number };
-  set(p: Partial<ZoomState>): void;
-}
+export type ZoomHost = SliceHost<
+  ZoomState & { sidebar: { width: number; hidden: boolean }; mode: unknown; active: number },
+  Partial<ZoomState>
+>;
 
 /** The active frame's output size in pixels, once a render has said. */
 function output(active: number): Size | null {
   const d = useData.getState();
-  const id = d.open?.frameIds[Math.max(0, Math.min(d.open.frameIds.length - 1, active))];
+  const id = d.open?.frameIds[clampIndex(active, d.open.frameIds.length)];
   const size = id ? d.frames[id]?.layout?.outputSize : undefined;
   return size ? { w: size[0], h: size[1] } : null;
 }

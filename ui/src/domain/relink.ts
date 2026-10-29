@@ -2,7 +2,7 @@
 // folder holds, and the outcome. The decisions are the core's.
 import type { RollEntry, ScanBrief, ScanId, SetupView } from '../backend/contract.gen';
 import { showDay } from './dates';
-import { scansOf, type ScanInfo } from './rolls';
+import { findScan, scansOf, type ScanInfo } from './rolls';
 import type { Flats } from './setups';
 
 /** A scan of the library, with its roll: "Tri-X · Jun 2026 · Scan 1". */
@@ -12,7 +12,7 @@ export function scanName(
   setups: readonly SetupView[],
   flats: Flats,
 ): string {
-  const roll = rolls.find((r) => r.scans.some((s) => s.id === scan));
+  const roll = findScan(rolls, scan)?.roll;
   const info: ScanInfo | undefined = roll && scansOf(roll, setups, flats).find((s) => s.id === scan);
   return roll && info ? `${roll.name} · ${info.name}` : '';
 }

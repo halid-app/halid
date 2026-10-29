@@ -21,7 +21,7 @@ describe('camera and lens suggestions', () => {
     await settle();
     await act(async () => {
       s().goImport();
-      s().impSet({ step: 2 });
+      s().impSet({ step: 'metadata' });
     });
     await settle();
     const camera = screen.getByRole('textbox', { name: 'Camera' }) as HTMLInputElement;

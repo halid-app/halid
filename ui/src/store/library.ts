@@ -2,20 +2,10 @@
 // sleeves), the selection and the sleeve open, and the query as typed —
 // sort, search and filters — whose result is the backend's
 // (`useData().view`). The roll page's undo of a deleted variant is here too.
-import type {
-  Filters,
-  LibraryQuery,
-  Pick as VariantRef,
-  Reply,
-  Request,
-  RollEntry,
-  RollId,
-  Sort,
-} from '../backend/contract.gen';
+import type { Filters, LibraryQuery, Pick as VariantRef, RollId, Sort } from '../backend/contract.gen';
 import { DEFAULT_QUERY, NO_FILTERS } from '../domain/library';
 import type { LibView, Screen } from '../domain/types';
-import { useData } from './data';
-import type { Messages } from './messages';
+import type { SliceHost } from './slice';
 
 export interface LibraryState {
   libView: LibView;
@@ -36,10 +26,6 @@ export const initialLibrary = (): LibraryState => ({
 });
 
 /** The rolls the library shows, in order: the backend's answer to the query. */
-export const libList = (): RollEntry[] => {
-  const d = useData.getState();
-  return (d.view?.rolls ?? []).flatMap((id) => (d.rolls[id] ? [d.rolls[id]] : []));
-};
 
 export interface LibraryActions {
   setLibView(v: LibView): void;
@@ -56,12 +42,7 @@ export interface LibraryActions {
 }
 
 /** What the library needs from the app store it lives in. */
-export interface LibraryHost {
-  state(): LibraryState & { screen: Screen };
-  set(p: Partial<LibraryState> & { rowSel?: VariantRef }): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
-}
+export type LibraryHost = SliceHost<LibraryState & { screen: Screen }, Partial<LibraryState> & { rowSel?: VariantRef }>;
 
 export function libraryActions(host: LibraryHost): LibraryActions {
   const query = (q: Partial<LibraryQuery>) => {

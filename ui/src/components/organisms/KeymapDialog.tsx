@@ -7,7 +7,7 @@ import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, KeyCap } from '../atoms';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
 
@@ -25,7 +25,6 @@ export function KeymapDialog() {
   const overrides = useData((s) => s.keymap);
   const preset = useData((s) => preferences(s).keys);
   const setQuery = useApp((s) => s.setRemapQuery);
-  const close = () => runCommand('dialog.close');
   const groups = remap ? keyGroups(preset, overrides, remap.q) : [];
   const hi = remap ? Math.min(remap.hi, Math.max(0, groups.flatMap((g) => g.rows).length - 1)) : 0;
 
@@ -43,10 +42,9 @@ export function KeymapDialog() {
   let at = 0;
   return (
     <DialogShell
-      open={!!remap}
-      onClose={close}
+      overlay="keymap"
+      when={!!remap}
       title="Keys"
-      focusId={IDS.dialogPrimary.keymap}
       component="KeymapDialog"
       screenLabel="Keys"
       className="flex h-[calc(100vh-64px)] max-h-[720px] w-[760px] max-w-[calc(100vw-64px)] flex-col rounded-dialog border border-line bg-panel"
@@ -67,7 +65,7 @@ export function KeymapDialog() {
             className="h-full min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-fg outline-none placeholder:text-fg-faint"
           />
         </label>
-        <button type="button" onClick={close} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
+        <button type="button" onClick={closeDialog} className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg">
           Close {keyLabel('dialog.close')}
         </button>
       </div>

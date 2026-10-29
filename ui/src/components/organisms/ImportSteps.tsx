@@ -10,18 +10,21 @@ import { useApp } from '../../store/app';
 import {
   chosenFlat,
   foundSettings,
+  IMPORT_CHOICES,
   importFrames,
   importProgress,
   importRecipe,
   suggestedFlat,
+  type FlatChoice,
   type ImportState,
 } from '../../store/import';
 import { preferences, useData } from '../../store/data';
 import { errorText, stateProblemText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
-import { DateRangeField, Notice, RadioCard, StockPicker, SuggestField } from '../molecules';
+import { DateRangeField, Notice, RadioCards, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
 import { recipeSteps } from '../../domain/recipes';
+import { findScan } from '../../domain/rolls';
 import { FormGrid, FormLabel } from './RollMetadataForm';
 
 const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
@@ -79,6 +82,18 @@ export function FolderStep({ imp }: { imp: ImportState }) {
   );
 }
 
+/** A folder with a scan's settings (#228): what each way of importing it does. */
+const EXISTING = {
+  keep: {
+    title: 'Import with its settings',
+    sub: 'The roll and its work come back as they were: every frame’s corrections and states, and its variants.',
+  },
+  startOver: {
+    title: 'Start over',
+    sub: 'Its settings are set aside in the folder as .halid.previous, nothing deleted, and the folder is imported as new.',
+  },
+} satisfies Record<ImportState['existing'], { title: string; sub: string }>;
+
 /**
  * The settings the folder already has (FR-LIB-12, #228): a scan's, to
  * import with them or start over; one the library has; or ones it can't
@@ -118,22 +133,24 @@ function FolderSettingsChoice({ imp }: { imp: ImportState }) {
             HALID SETTINGS · {found.brief.roll?.toUpperCase()} · {found.brief.files} FRAMES
             {found.brief.scanned ? ` · SCANNED ${showDay(found.brief.scanned).toUpperCase()}` : ''}
           </SectionLabel>
-          <RadioCard
-            selected={imp.existing === 'keep'}
-            onSelect={() => impSet({ existing: 'keep' })}
-            title="Import with its settings"
-            sub="The roll and its work come back as they were: every frame’s corrections and states, and its variants."
-          />
-          <RadioCard
-            selected={imp.existing === 'startOver'}
-            onSelect={() => impSet({ existing: 'startOver' })}
-            title="Start over"
-            sub="Its settings are set aside in the folder as .halid.previous, nothing deleted, and the folder is imported as new."
+          <RadioCards
+            options={IMPORT_CHOICES.existing.map((value) => ({ value, ...EXISTING[value] }))}
+            value={imp.existing}
+            onChange={(existing) => impSet({ existing })}
           />
         </div>
       );
   }
 }
+
+/** What the folder is to the library. */
+const MODES = {
+  new: { title: 'New roll', sub: 'Start a new roll in the library from this folder.' },
+  existing: {
+    title: 'Add as a new scan of an existing roll',
+    sub: 'For a re-scan with a better setup. The old scan and its variants stay.',
+  },
+} satisfies Record<ImportState['mode'], { title: string; sub: string }>;
 
 export function RollStep({ imp }: { imp: ImportState }) {
   const order = useData((d) => d.order);
@@ -142,17 +159,10 @@ export function RollStep({ imp }: { imp: ImportState }) {
   return (
     <div className="flex flex-col gap-3.5" role="radiogroup" aria-label="What is this folder?">
       <Title>What is this folder?</Title>
-      <RadioCard
-        selected={imp.mode === 'new'}
-        onSelect={() => impSet({ mode: 'new' })}
-        title="New roll"
-        sub="Start a new roll in the library from this folder."
-      />
-      <RadioCard
-        selected={imp.mode === 'existing'}
-        onSelect={() => impSet({ mode: 'existing' })}
-        title="Add as a new scan of an existing roll"
-        sub="For a re-scan with a better setup. The old scan and its variants stay."
+      <RadioCards
+        options={IMPORT_CHOICES.mode.map((value) => ({ value, ...MODES[value] }))}
+        value={imp.mode}
+        onChange={(mode) => impSet({ mode })}
       />
       {imp.mode === 'existing' && (
         <div className="flex items-center gap-3 pl-11">
@@ -259,7 +269,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             />
             <FormLabel>Shot</FormLabel>
             <DateRangeField
-              target="imp"
+              target="import"
               from={imp.from}
               to={imp.to}
               onFrom={(from) => impSet({ from })}
@@ -339,6 +349,26 @@ export function SetupStep({ imp }: { imp: ImportState }) {
   const suggested = suggestedFlat(imp, setups);
   const check = useFlatCheck(chosenFlat(imp, setups), imp.listing?.path);
   const problems = check ? ('error' in check ? [check.error] : check.warnings.map(flatWarningText)) : [];
+  const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
+    suggested: {
+      title: suggested ? baseName(suggested.path) : 'No flat-field found',
+      titleClassName: 'font-mono',
+      sub: !suggested
+        ? 'None of the files looks like one'
+        : suggested.from === 'folder'
+          ? 'Detected as a flat-field · recommended'
+          : `The flat-field of ${imp.setup.trim()}`,
+    },
+    file: {
+      title: imp.flatFile ? baseName(imp.flatFile) : 'Choose another file…',
+      titleClassName: imp.flatFile ? 'font-mono' : undefined,
+      sub: imp.flatFile ? 'Chosen file · click again for another' : undefined,
+    },
+    none: { title: 'No flat-field', sub: 'Import without one' },
+  };
+  // The file: picks one, or picks the one already picked.
+  const pick = (flat: FlatChoice) =>
+    flat === 'file' && !(imp.flatFile && imp.flat !== 'file') ? void chooseFlatFile() : impSet({ flat });
   return (
     <div className="flex flex-col gap-4">
       <Title>Scan setup</Title>
@@ -375,35 +405,11 @@ export function SetupStep({ imp }: { imp: ImportState }) {
         </span>
       </div>
       <div className="flex flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
-        <RadioCard
+        <RadioCards
           layout="inline"
-          selected={imp.flat === 'suggested'}
-          onSelect={() => impSet({ flat: 'suggested' })}
-          title={suggested ? baseName(suggested.path) : 'No flat-field found'}
-          titleClassName="font-mono"
-          sub={
-            !suggested
-              ? 'None of the files looks like one'
-              : suggested.from === 'folder'
-                ? 'Detected as a flat-field · recommended'
-                : `The flat-field of ${imp.setup.trim()}`
-          }
-        />
-        <RadioCard
-          layout="inline"
-          selected={imp.flat === 'file'}
-          // Picks a file, or picks the one already picked.
-          onSelect={() => (imp.flatFile && imp.flat !== 'file' ? impSet({ flat: 'file' }) : void chooseFlatFile())}
-          title={imp.flatFile ? baseName(imp.flatFile) : 'Choose another file…'}
-          titleClassName={imp.flatFile ? 'font-mono' : undefined}
-          sub={imp.flatFile ? 'Chosen file · click again for another' : undefined}
-        />
-        <RadioCard
-          layout="inline"
-          selected={imp.flat === 'none'}
-          onSelect={() => impSet({ flat: 'none' })}
-          title="No flat-field"
-          sub="Import without one"
+          options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
+          value={imp.flat}
+          onChange={pick}
         />
       </div>
       {problems.length > 0 && (
@@ -487,9 +493,7 @@ export function ProgressStep({ imp }: { imp: ImportState }) {
   const imports = useData((d) => d.imports);
   const { done, total, detected, rendered, check, failed, finished } = importProgress(imp, imports);
   const imported = imp.imported;
-  const summary = useData((d) =>
-    imported ? d.rolls[imported.roll]?.scans.find((s) => s.id === imported.scan)?.summary : undefined,
-  );
+  const summary = useData((d) => findScan(d.rolls, imported?.scan)?.entry.summary);
   const variant = summary?.variants[0];
   const previews = backend().previews;
   return (

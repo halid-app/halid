@@ -10,7 +10,7 @@ import { defineCommands } from './define';
 const s = () => useApp.getState();
 
 export const prefsCommands = defineCommands({
-  'prefs.open': { title: 'Preferences…', run: () => s().setOverlay('prefs') },
+  'prefs.open': { title: 'Preferences…', run: () => s().openOverlay('prefs') },
   'prefs.setKeys': {
     title: 'Use a key preset',
     run: (a: { keys: KeyPreset }) => void s().setPreference('keyPreset', { type: 'set', value: a.keys }),

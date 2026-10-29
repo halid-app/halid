@@ -1,7 +1,7 @@
 // The shortcut sheet by context (FR-KEY-03): where `?` is pressed, its keys
 // come first, then every other key; and it can be searched by action or key.
 import { describe, expect, it } from 'vitest';
-import { screenScopes, type Scope } from './scopes';
+import { SCREEN_SCOPES, type Scope } from './scopes';
 import { sheetFor, shortcutSheet } from './sheet';
 
 const titles = (gs: { title: string }[]) => gs.map((g) => g.title);
@@ -11,7 +11,7 @@ const group = (gs: { title: string; rows: { label: string }[] }[], title: string
 
 describe('the shortcut sheet by context (FR-KEY-03)', () => {
   it('in Review: moving and accepting first; the corrections, which are Edit’s, after', () => {
-    const { here, others } = sheetFor(screenScopes('scan'));
+    const { here, others } = sheetFor(SCREEN_SCOPES.scan);
     expect(titles(here).slice(0, 3)).toEqual(['CORRECTIONS · EDIT', 'ACCEPT & MOVE', 'VIEW']);
     // Only ⌫ and = work in Review: the steps are Edit's.
     expect(group(here, 'CORRECTIONS · EDIT')).toEqual(['Reset frame to auto', "Copy previous frame's steps"]);
@@ -21,14 +21,14 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
   });
 
   it('in Edit: the corrections whole, with the coarse modifier, and the geometry', () => {
-    const { here } = sheetFor(screenScopes('detail'));
+    const { here } = sheetFor(SCREEN_SCOPES.detail);
     expect(group(here, 'CORRECTIONS · EDIT')).toEqual(group(shortcutSheet(), 'CORRECTIONS · EDIT'));
     expect(titles(here)).toContain('EDIT · VIEW & GEOMETRY');
     expect(titles(here)).not.toContain('ROLL PAGE');
   });
 
   it('in the library: its keys, not the roll page’s or the import’s', () => {
-    const { here } = sheetFor(screenScopes('library'));
+    const { here } = sheetFor(SCREEN_SCOPES.library);
     const keys = group(here, 'LIBRARY · ROLL · IMPORT · REVIEW')!;
     expect(keys).toContain('Open scanning');
     expect(keys).not.toContain('Edit roll fields (roll page)');
@@ -36,7 +36,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
   });
 
   it('on the roll page: the roll page’s keys', () => {
-    const { here } = sheetFor(screenScopes('roll'));
+    const { here } = sheetFor(SCREEN_SCOPES.roll);
     expect(group(here, 'ROLL PAGE')).toEqual(group(shortcutSheet(), 'ROLL PAGE'));
     expect(labels(here)).toContain('Edit roll fields (roll page)');
   });
@@ -57,7 +57,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
   });
 
   it('keeps every row: here, or with the others', () => {
-    for (const context of [screenScopes('scan'), screenScopes('detail'), ['mode', 'global'] satisfies Scope[], []]) {
+    for (const context of [SCREEN_SCOPES.scan, SCREEN_SCOPES.detail, ['mode', 'global'] satisfies Scope[], []]) {
       const { here, others } = sheetFor(context);
       expect(labels(here).length + labels(others).length).toBe(labels(shortcutSheet()).length);
     }
@@ -65,7 +65,7 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
 
   it('is searched by action or by key, every word', () => {
     const find = (q: string) =>
-      labels([...sheetFor(screenScopes('detail'), q).here, ...sheetFor(screenScopes('detail'), q).others]);
+      labels([...sheetFor(SCREEN_SCOPES.detail, q).here, ...sheetFor(SCREEN_SCOPES.detail, q).others]);
     expect(find('zoom')).toEqual([
       'Zoom in / out',
       'Zoom to fit',

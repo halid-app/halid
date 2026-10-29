@@ -5,7 +5,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
-import { createMockBackend, revealed } from '../../backend/mock';
+import { createMockBackend, recorded } from '../../backend/mock';
 import { startSession } from '../../store/session';
 import { d, press, s, settle } from '../../test/edit';
 
@@ -13,7 +13,7 @@ const FOLDER = '/Users/eva/Scans/2026-09 cinestill';
 const dialog = () => document.querySelector('[data-component="Dialog"]')?.textContent ?? '';
 
 async function start() {
-  revealed.length = 0;
+  recorded.revealed.length = 0;
   await startSession(() => createMockBackend({ damaged: true }));
   render(<App />);
   await settle();
@@ -37,7 +37,7 @@ describe('a scan whose settings are damaged with no good copy', () => {
     ).toBeTruthy();
     screen.getByRole('button', { name: 'Show in folder' }).click();
     await settle();
-    expect(revealed).toEqual([`${FOLDER}/.halid/scan.json`]);
+    expect(recorded.revealed).toEqual([`${FOLDER}/.halid/scan.json`]);
   });
 
   it('starts over when asked: the same scan of the roll, every frame from auto', async () => {

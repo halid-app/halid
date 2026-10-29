@@ -3,7 +3,7 @@ import { analysisProblem } from '../../domain/problems';
 import { recipeSteps } from '../../domain/recipes';
 import { countAccepted } from '../../domain/states';
 import { PROCESS_LABELS } from '../../domain/stocks';
-import type { ReviewMode, Surround } from '../../domain/types';
+import { REVIEW_MODE_KEYS, REVIEW_MODES, SURROUND_KEYS, SURROUNDS } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { surroundOf, useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
@@ -14,16 +14,8 @@ const VIEW = [
   { value: 'scan', label: 'Review' },
   { value: 'detail', label: 'Edit' },
 ] as const;
-const LAYOUT: { value: ReviewMode; label: string }[] = [
-  { value: 'grid', label: 'Overview' },
-  { value: 'strip', label: 'Strip' },
-  { value: 'single', label: 'Single' },
-];
-const SURROUND: { value: Surround; label: string }[] = [
-  { value: 'black', label: 'Black' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'mid', label: 'Mid' },
-];
+const LAYOUT = REVIEW_MODE_KEYS.map((value) => ({ value, label: REVIEW_MODES[value] }));
+const SURROUND = SURROUND_KEYS.map((value) => ({ value, label: SURROUNDS[value].label }));
 
 /** Review/Edit header (44px). The detail text is the first to shorten. */
 const LEVELS = { roll: 'Roll', frame: 'Frame' } as const;

@@ -37,7 +37,7 @@ describe('a folder that has Halid settings', () => {
     expect(s().imp.existing).toBe('keep');
     expect(screen.getByRole('button', { name: /Import with its settings/ })).toBeTruthy();
     await press('Enter');
-    expect(s().imp.step).toBe(4);
+    expect(s().imp.step).toBe('progress');
     expect(s().imp.imported).toEqual({ roll: 'cs', scan: 'cs-1', adopted: true });
     expect(d().rolls.cs.scans.map((e) => e.id)).toEqual(['cs-1']);
     expect(d().imports['cs-1']).toMatchObject({ total: 36, read: 36 });
@@ -53,9 +53,9 @@ describe('a folder that has Halid settings', () => {
     expect(s().imp.existing).toBe('startOver');
     expect(screen.getByRole('button', { name: /^Continue/ })).toBeTruthy();
     await press('Enter');
-    expect(s().imp.step).toBe(1);
+    expect(s().imp.step).toBe('roll');
     await act(async () => {
-      s().impSet({ step: 3, flat: 'none' });
+      s().impSet({ step: 'setup', flat: 'none' });
       await s().impNext();
     });
     await settle();
@@ -69,7 +69,7 @@ describe('a folder that has Halid settings', () => {
     await folderStep({ removed: false });
     expect(page()).toContain('This folder is already in your library, as CineStill 400D · Sep 2026.');
     await press('Enter');
-    expect(s().imp.step).toBe(0);
+    expect(s().imp.step).toBe('folder');
     screen.getByRole('button', { name: 'Go to its roll page' }).click();
     await settle();
     expect(s().screen).toBe('roll');
@@ -81,9 +81,9 @@ describe('a folder that has Halid settings', () => {
     expect(page()).toContain('scan.json is damaged, and has no good copy to come back from. Nothing was changed.');
     expect(page()).toContain('.halid.damaged');
     await press('Enter');
-    expect(s().imp.step).toBe(1);
+    expect(s().imp.step).toBe('roll');
     await act(async () => {
-      s().impSet({ step: 3, flat: 'none' });
+      s().impSet({ step: 'setup', flat: 'none' });
       await s().impNext();
     });
     await settle();

@@ -31,7 +31,7 @@ import { createBackend, type Backend, type Transport } from '../client';
 import { baseName } from '../../lib/paths';
 import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
 import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
-import { filesOf, MockDisk, rawFiles } from './disk';
+import { filesOf, MockDisk, rawFiles, type ScanFolder } from './disk';
 import { captureOf, mockRenderer } from './previews';
 import { loadCore, type WasmCore } from './wasm';
 
@@ -41,6 +41,29 @@ const GOOD_FLAT: MockFlat = { peak: 0.72, warnings: [] };
 /** A warning about a flat's exposure, not about how it matches the scans. */
 const exposure = (w: FlatWarning) => w.type === 'clipped' || w.type === 'underexposed';
 
+/**
+ * A flat-field file on the sample disk, as the shell checks it: missing, or
+ * how it's exposed, with every warning when it's checked against a
+ * folder's scans and its exposure's alone when it isn't.
+ */
+function flatOn(path: string, againstScans: boolean): MockFlat | 'missing' {
+  const flat = FLAT_FILES[path] ?? GOOD_FLAT;
+  if (flat === 'missing' || againstScans) return flat;
+  return { ...flat, warnings: flat.warnings.filter(exposure) };
+}
+
+/** A scan's folder, read: what the core is told. */
+const scanLoaded = (scan: ScanId, folder: ScanFolder): Input => ({
+  kind: 'fact',
+  input: {
+    type: 'scanLoaded',
+    scan,
+    file: folder.file,
+    variants: [...folder.variants.values()],
+    files: filesOf(folder.file),
+  },
+});
+
 /** How long the mock takes to read a frame at import: the prototype's pace. */
 export const READ_MS = 110;
 /** How long the mock takes to write one exported frame. */
@@ -49,6 +72,12 @@ export const EXPORT_MS = 120;
 export const KEYMAP_PATH = '/Users/eva/Desktop/halid keys.json';
 /** The film base the mock's analysis finds in a new import. */
 const SAMPLE_BASE: [number, number, number] = [0.8, 0.45, 0.25];
+
+/** How the mock carries out one kind of effect, and in which phase of a batch's. */
+interface Carry<T extends Effect['type']> {
+  phase: number;
+  run(e: Extract<Effect, { type: T }>): void;
+}
 
 class MockShell implements Transport {
   private listeners = new Set<(batch: Batch) => void>();
@@ -79,20 +108,7 @@ class MockShell implements Transport {
       library: { schemaVersion: LIBRARY_SCHEMA_VERSION, rolls: this.disk.library },
       setups: this.disk.setups,
     });
-    for (const r of this.disk.library)
-      for (const s of r.scans) {
-        const folder = this.disk.folder(s.path)!;
-        this.run({
-          kind: 'fact',
-          input: {
-            type: 'scanLoaded',
-            scan: s.id,
-            file: folder.file,
-            variants: [...folder.variants.values()],
-            files: filesOf(folder.file),
-          },
-        });
-      }
+    for (const r of this.disk.library) for (const s of r.scans) this.run(scanLoaded(s.id, this.disk.folder(s.path)!));
     this.deferWrites = false;
     this.writeDue();
     this.core.init({
@@ -166,13 +182,11 @@ class MockShell implements Transport {
         });
       }
       case 'checkFlat': {
-        const flat = FLAT_FILES[command.flat] ?? GOOD_FLAT;
+        const flat = flatOn(command.flat, !!command.folder);
         if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, problem: 'notFound' });
-        // Without a folder, its exposure alone.
-        const warnings = command.folder ? flat.warnings : flat.warnings.filter(exposure);
         return this.reply({
           type: 'flatChecked',
-          warnings,
+          warnings: flat.warnings,
           peak: flat.peak,
           camera: command.folder ? SCAN_CAMERA : null,
         });
@@ -266,18 +280,7 @@ class MockShell implements Transport {
         input: { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } },
       });
     const folder = this.disk.read(path);
-    return this.run({
-      kind: 'fact',
-      input: folder
-        ? {
-            type: 'scanLoaded',
-            scan,
-            file: folder.file,
-            variants: [...folder.variants.values()],
-            files: filesOf(folder.file),
-          }
-        : { type: 'scanUnavailable', scan },
-    });
+    return this.run(folder ? scanLoaded(scan, folder) : { kind: 'fact', input: { type: 'scanUnavailable', scan } });
   }
 
   private run(input: Input): Response {
@@ -296,37 +299,55 @@ class MockShell implements Transport {
     return out.response;
   }
 
-  /** Saves first, so renders see the settings they were asked for. */
+  /**
+   * What the mock does with each of the core's effects, as halid-engine's
+   * `carry_out` does (a new kind doesn't compile until it's here), and
+   * when: phase by phase, each phase's in the batch's order. The documents
+   * come first, and are written before the rest, so renders see the
+   * settings they were asked for.
+   */
+  private readonly effects: { [T in Effect['type']]: Carry<T> } = {
+    write: { phase: 0, run: (e) => this.due.set(JSON.stringify(e.doc), e.doc) },
+    deleteVariant: { phase: 0, run: (e) => this.disk.deleteVariant(e.folder, e.variant) },
+    // The mock's previews are made as they're asked for: it has none to forget.
+    dropPreviews: { phase: 0, run: () => {} },
+    readScan: { phase: 1, run: (e) => this.load(e.scan, e.folder) },
+    analyse: { phase: 2, run: (e) => this.analyse(e) },
+    checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
+    export: { phase: 4, run: (e) => this.exportJob(e.job) },
+    cancelExport: { phase: 5, run: (e) => this.cancelExport(e.job) },
+    render: { phase: 6, run: (e) => this.render(e) },
+  };
+
   private carryOut(effects: Effect[]) {
-    for (const e of effects) {
-      if (e.type === 'write') this.due.set(JSON.stringify(e.doc), e.doc);
-      else if (e.type === 'deleteVariant') this.disk.deleteVariant(e.folder, e.variant);
-    }
-    if (!this.deferWrites) this.writeDue();
-    for (const e of effects) if (e.type === 'readScan') this.load(e.scan, e.folder);
-    for (const e of effects) if (e.type === 'analyse') this.analyse(e);
-    for (const e of effects) if (e.type === 'checkFlats') this.checkFlats(e.flats);
-    for (const e of effects) if (e.type === 'export') this.exportJob(e.job);
-    for (const e of effects) if (e.type === 'cancelExport') this.cancelExport(e.job);
-    for (const e of effects) {
-      if (e.type !== 'render') continue;
-      const bw = e.look.filmType === 'bw';
-      for (const f of e.frames) {
-        const stats = this.renderer.render(e.source.folder, f.index, f.edit, bw);
-        if (stats)
-          this.run({
-            kind: 'fact',
-            input: {
-              type: 'rendered',
-              scan: e.scan,
-              variant: e.variant,
-              frame: f.frame,
-              rev: f.rev,
-              stats,
-              capture: CAPTURE,
-            },
-          });
+    const last = Math.max(...Object.values(this.effects).map((c) => c.phase));
+    for (let phase = 0; phase <= last; phase++) {
+      for (const e of effects) {
+        const carry = this.effects[e.type] as Carry<Effect['type']>;
+        if (carry.phase === phase) carry.run(e);
       }
+      if (phase === 0 && !this.deferWrites) this.writeDue();
+    }
+  }
+
+  /** A variant's frames rendered, with the fake pixels of src/mock. */
+  private render(e: Extract<Effect, { type: 'render' }>) {
+    const bw = e.look.filmType === 'bw';
+    for (const f of e.frames) {
+      const stats = this.renderer.render(e.source.folder, f.index, f.edit, bw);
+      if (stats)
+        this.run({
+          kind: 'fact',
+          input: {
+            type: 'rendered',
+            scan: e.scan,
+            variant: e.variant,
+            frame: f.frame,
+            rev: f.rev,
+            stats,
+            capture: CAPTURE,
+          },
+        });
     }
   }
 
@@ -373,10 +394,9 @@ class MockShell implements Transport {
   /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */
   private checkFlats(paths: string[]) {
     const flats: FlatCheck[] = paths.map((flat) => {
-      const f = FLAT_FILES[flat] ?? GOOD_FLAT;
+      const f = flatOn(flat, false);
       if (f === 'missing') return { flat, state: { type: 'missing' } };
-      const warnings = f.warnings.filter(exposure);
-      return { flat, state: warnings.length ? { type: 'warned', warnings } : { type: 'ok' } };
+      return { flat, state: f.warnings.length ? { type: 'warned', warnings: f.warnings } : { type: 'ok' } };
     });
     this.run({ kind: 'fact', input: { type: 'flatsChecked', flats } });
   }
@@ -452,7 +472,6 @@ class MockShell implements Transport {
   }
 }
 
-/** A mock backend on a fresh copy of the sample disk. */
 /**
  * Where "Locate…" finds a scan last seen at `lastSeen`, in the mock (v6's
  * four): a folder that holds another scan; its drive, renamed; a copy of
@@ -470,48 +489,49 @@ function locations(disk: MockDisk, lastSeen: string): { path: string; go?: () =>
 }
 const RENAMED_DRIVE = '/Volumes/ARCHIVE-2026';
 
-/** `?rolls=500` in the browser build: the sample library, then older rolls up to that many (NFR-PERF-08). */
-const rollsAsked = () =>
-  typeof location === 'undefined' ? undefined : Number(new URLSearchParams(location.search).get('rolls')) || undefined;
+/** How the mock starts. */
+interface MockOptions {
+  /** The sample library, then older rolls up to this many (NFR-PERF-08). */
+  rolls?: number;
+  /** A first start (FR-HELP-01), no rolls; the folders to import stay. */
+  fresh?: boolean;
+  /** The first roll's scan has damaged settings with no good copy (#224). */
+  damaged?: boolean;
+  /**
+   * The version an update check finds (NFR-DIST-02), with `notes`;
+   * without one, the mock is a build with no update key.
+   */
+  update?: string;
+  notes?: string;
+  /** The app's version: 'mock' unless given. */
+  version?: string;
+  /** The changelog the app is bundled with: a sample unless given; null for a build without one. */
+  changelog?: string | null;
+  /**
+   * The version that ran before, so this start is an update's first (the
+   * sample's newest release, unless `version` says).
+   */
+  updatedFrom?: string;
+}
 
-/** `?fresh` in the browser build: a first start (FR-HELP-01), no rolls; the folders to import stay. */
-const freshAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresh');
+/** What the browser build's URL asks for: `?rolls=500`, `?fresh`, `?damaged`, `?update=0.2.0`, `?updatedFrom=0.1.0`. */
+function urlOptions(): MockOptions {
+  if (typeof location === 'undefined') return {};
+  const q = new URLSearchParams(location.search);
+  return {
+    rolls: Number(q.get('rolls')) || undefined,
+    fresh: q.has('fresh'),
+    damaged: q.has('damaged'),
+    update: q.get('update') || undefined,
+    updatedFrom: q.get('updatedFrom') || undefined,
+  };
+}
 
-/** `?damaged` in the browser build: the first roll's scan has damaged settings with no good copy (#224). */
-const damagedAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('damaged');
-
-/** `?update=0.2.0` in the browser build: an update check finds that release (NFR-DIST-02). */
-const updateAsked = () =>
-  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('update')) || undefined;
-
-/** `?updatedFrom=0.1.0` in the browser build: the sample changelog's newest release, updated from that one (NFR-DIST-02). */
-const updatedFromAsked = () =>
-  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('updatedFrom')) || undefined;
-
-/**
- * `fresh`: a first start, no rolls. `update`: the version an update check
- * finds, with `notes`; without one, the mock is a build with no update key.
- * `damaged`: the first roll's scan has damaged settings with no good copy.
- * `version`: the app's ('mock' unless given), and `changelog` the one it's
- * bundled with (a sample unless given; null for a build without one).
- * `updatedFrom`: the version that ran before, so this start is an update's
- * first (the sample's newest release, unless `version` says).
- */
-export async function createMockBackend(
-  options: {
-    fresh?: boolean;
-    update?: string;
-    notes?: string;
-    damaged?: boolean;
-    version?: string;
-    changelog?: string | null;
-    updatedFrom?: string;
-  } = {},
-): Promise<Backend> {
-  const library = seed(rollsAsked());
-  const fresh = options.fresh ?? freshAsked();
-  const update = options.update ?? updateAsked();
-  const updatedFrom = options.updatedFrom ?? updatedFromAsked();
+/** A mock backend on a fresh copy of the sample disk: as the URL asks, unless `given` says. */
+export async function createMockBackend(given: MockOptions = {}): Promise<Backend> {
+  const options = { ...urlOptions(), ...given };
+  const { fresh, update, updatedFrom } = options;
+  const library = seed(options.rolls);
   const version = options.version ?? (updatedFrom ? SAMPLE_NEWEST : 'mock');
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
   // The rest are the core's defaults.
@@ -520,7 +540,7 @@ export async function createMockBackend(
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
   const first = disk.library[0]?.scans[0];
-  if ((options.damaged ?? damagedAsked()) && first) disk.damage(first.path);
+  if (options.damaged && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
   let picks = 0;
   let located = 0;
@@ -559,50 +579,62 @@ export async function createMockBackend(
     chooseKeyMapToSave: async () => KEYMAP_PATH,
     chooseKeyMap: async () => KEYMAP_PATH,
     async openUrl(url) {
-      opened.push(url);
+      recorded.opened.push(url);
     },
     thirdPartyNotices: async () => NOTICES,
     changelog: async () => (options.changelog === undefined ? CHANGELOG : options.changelog),
     onMenu: () => () => {},
     // A browser's zoom is the user's: the tests set the page's size instead.
     async setScale(factor) {
-      scales.push(factor);
+      recorded.scales.push(factor);
     },
     async reveal(path) {
-      revealed.push(path);
+      recorded.revealed.push(path);
     },
     async quit() {
-      quits.push(Date.now());
+      recorded.quits.push(Date.now());
     },
     onQuitRequested(listener) {
       quitListeners.add(listener);
       return () => quitListeners.delete(listener);
     },
     log(message) {
-      logged.push(message);
+      recorded.logged.push(message);
     },
     appInfo: async () => ({ version, os: 'browser', logPath: null }),
     async checkUpdate(force) {
-      updateChecks.push(force);
+      recorded.updateChecks.push(force);
       return update
         ? { type: 'available', version: update, notes: options.notes ?? updateNotes(update), date: null }
         : { type: 'notSetUp' };
     },
     async installUpdate() {
-      installs.push(Date.now());
+      recorded.installs.push(Date.now());
     },
   });
 }
 
-/** What the mock showed in the file manager, when it quit, and what it logged: for the tests. */
-export const revealed: string[] = [];
-/** The pages the app opened in the browser, in order. */
-export const opened: string[] = [];
-/** The mock's changelog: what a release build carries, as Knope writes it. */
+/** What the app asked of the mock's platform, in order: for the tests. */
+export const recorded = {
+  /** What it showed in the file manager. */
+  revealed: [] as string[],
+  /** The pages it opened in the browser. */
+  opened: [] as string[],
+  /** The UI scales it asked for. */
+  scales: [] as number[],
+  /** When it quit. */
+  quits: [] as number[],
+  /** What it logged. */
+  logged: [] as string[],
+  /** The update checks (`force` each), and the installs. */
+  updateChecks: [] as boolean[],
+  installs: [] as number[],
+};
 /** An update's notes as the manifest carries them: a changelog's latest releases. */
 const updateNotes = (version: string) => `## ${version}\n\n### Features\n\n- What's new in ${version}.\n`;
 /** The sample changelog's newest release. */
 const SAMPLE_NEWEST = '0.2.0';
+/** The mock's changelog: what a release build carries, as Knope writes it. */
 const CHANGELOG = `# Changelog
 
 What changes in each release of Halid, newest first.
@@ -641,13 +673,6 @@ Everything below is new: this is Halid's first release.
 /** The mock's notices: what a release build carries, shortened. */
 const NOTICES =
   '# Third-party notices\n\n## serde 1.0 · MIT OR Apache-2.0\n\nCopyright (c) David Tolnay and the serde developers.\n';
-/** The UI scales the app asked for, in order. */
-export const scales: number[] = [];
-export const quits: number[] = [];
-export const logged: string[] = [];
-/** The update checks asked for (`force` each), and the installs. */
-export const updateChecks: boolean[] = [];
-export const installs: number[] = [];
 const quitListeners = new Set<() => void>();
 /** The disk of the mock backend last made: the one the tests' session uses. */
 let inUse: MockDisk | undefined;

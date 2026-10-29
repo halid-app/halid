@@ -5,6 +5,7 @@
 import { backend, EngineStopped } from '../backend';
 import { diagnosticsText } from '../domain/diagnostics';
 import { useData } from './data';
+import type { SliceHost } from './slice';
 
 /** What took the window: the engine stopped, or the UI hit an error it can't draw past. */
 export type Failure = { kind: 'stopped' } | { kind: 'crashed'; message: string };
@@ -22,10 +23,7 @@ export interface FailureActions {
 }
 
 /** What the failures need from the app store they live in. */
-export interface FailureHost {
-  set(p: Partial<FailureState>): void;
-  toast(msg: string): void;
-}
+export type FailureHost = Pick<SliceHost<FailureState>, 'set' | 'toast'>;
 
 /** The diagnostics, read from the app and the engine now: the open scan's camera is the engine's to say. */
 export async function gatherDiagnostics(): Promise<string> {

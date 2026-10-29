@@ -57,6 +57,18 @@ export function scansOf(roll: RollEntry, setups: readonly SetupView[], flats: Fl
     .reverse();
 }
 
+/** The roll that holds a scan, and the scan's entry in it. */
+export function findScan(
+  rolls: Readonly<Record<string, RollEntry>> | readonly RollEntry[],
+  scan: ScanId | null | undefined,
+): { roll: RollEntry; entry: ScanEntry } | undefined {
+  for (const roll of Object.values(rolls)) {
+    const entry = roll.scans.find((e) => e.id === scan);
+    if (entry) return { roll, entry };
+  }
+  return undefined;
+}
+
 /** The scan and variant a pick names, among a roll's scans. */
 export function variantOf(scans: readonly ScanInfo[], ref: Pick | null | undefined) {
   const scan = scans.find((s) => s.id === ref?.scan) ?? scans[0];

@@ -4,7 +4,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
-import { EXPORT_MS, quits, requestQuit, revealed } from '../../backend/mock';
+import { EXPORT_MS, recorded, requestQuit } from '../../backend/mock';
 import { REVEAL } from '../../domain/exportJobs';
 import { d, press, s, settle } from '../../test/edit';
 
@@ -121,7 +121,7 @@ describe('the export queue (v7)', () => {
     expect(text('ExportToast')).toContain('14 frames exported → …/2026-09 cinestill/export');
     expect(text('ExportToast')).toContain('2 kept both (_2)');
     await click(REVEAL);
-    expect(revealed.at(-1)).toBe(CINESTILL);
+    expect(recorded.revealed.at(-1)).toBe(CINESTILL);
     expect(text('ExportToast')).toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe('the export queue (v7)', () => {
     expect(text('ExportJob')).toContain('35 of 36 written · 2 kept both (_2)');
     expect(text('FailedFrames')).toBe('FRAME 22dsc_0022.tif — the disk is full');
     await press('Enter');
-    expect(revealed.at(-1)).toBe(CINESTILL);
+    expect(recorded.revealed.at(-1)).toBe(CINESTILL);
   });
 
   it('quitting while it exports asks first: Esc keeps exporting, ↵ cancels and quits', async () => {
@@ -201,7 +201,7 @@ describe('the export queue (v7)', () => {
     await review();
     await press('Ctrl+KeyE');
     await press('KeyA');
-    const before = quits.length;
+    const before = recorded.quits.length;
     act(() => requestQuit());
     await settle();
     expect(s().overlay).toBe('quit');
@@ -209,19 +209,19 @@ describe('the export queue (v7)', () => {
     expect(text('QuitWhileExporting')).toContain(`${CINESTILL}/`);
     await press('Escape');
     expect(s().overlay).toBe(null);
-    expect(quits.length).toBe(before);
+    expect(recorded.quits.length).toBe(before);
     await press('Ctrl+KeyQ');
     expect(s().overlay).toBe('quit');
     await press('Enter');
     expect(d().exports.map((j) => j.state.type)).toEqual(['cancelled']);
-    expect(quits.length).toBe(before + 1);
+    expect(recorded.quits.length).toBe(before + 1);
   });
 
   it('quits at once when nothing exports', async () => {
     await review();
-    const before = quits.length;
+    const before = recorded.quits.length;
     await press('Ctrl+KeyQ');
     expect(s().overlay).toBe(null);
-    expect(quits.length).toBe(before + 1);
+    expect(recorded.quits.length).toBe(before + 1);
   });
 });

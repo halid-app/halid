@@ -1,31 +1,22 @@
 import { Dialog as RD } from 'radix-ui';
 import type { ReactNode } from 'react';
+import { runCommand } from '../../commands';
 import type { Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
+import { useApp } from '../../store/app';
+import { IDS } from '../../store/dom';
+import type { OverlayId } from '../../store/overlays';
 
-interface DialogShellProps {
-  open: boolean;
-  onClose: () => void;
+/** Close the overlay on show, as Esc does: back to what it was opened over. */
+export const closeDialog = () => runCommand('dialog.close');
+
+interface ShellProps {
   /** Accessible title; also rendered unless `children` render their own. */
   title: string;
-  /** Element to focus on open: the main button (handoff: dialogs), by id or by a selector inside it. */
-  focusId: string;
+  /** Element to focus on open, by a selector inside it, before `focusId`. */
   focusSelector?: string;
-  component?:
-    | 'Dialog'
-    | 'ShortcutSheet'
-    | 'CommandPalette'
-    | 'PreferencesSheet'
-    | 'KeymapDialog'
-    | 'HelpSheet'
-    | 'FlatFieldGuide'
-    | 'WelcomeDialog'
-    | 'LicencesDialog'
-    | 'WhatsNewDialog'
-    | 'SetupLibrary'
-    | 'RecipeLibrary'
-    | 'PresetLibrary'
-    | 'ExportQueue';
+  /** Its data-component: the component's name, or Dialog for a confirmation. */
+  component?: string;
   /** Key bindings that apply while focus is inside (the palette's own keys). */
   keyScope?: Scope;
   screenLabel?: string;
@@ -36,25 +27,47 @@ interface DialogShellProps {
   children: ReactNode;
 }
 
+type Primary = keyof typeof IDS.dialogPrimary;
+
+/**
+ * An overlay's (store/overlays.ts): open while it's on show and `when` its
+ * data is there; it closes as Esc does. Its focus starts on the overlay's
+ * main element (handoff: dialogs) unless `focusId` says another.
+ */
+type OverlayProps = ShellProps & { when?: boolean } & (
+    { overlay: Primary; focusId?: string } | { overlay: Exclude<OverlayId, Primary>; focusId: string }
+  );
+
+/** A modal that isn't an overlay (the command palette): its owner opens and closes it. */
+type OwnProps = ShellProps & { overlay?: never; open: boolean; onClose: () => void; focusId: string };
+
+const primary: Partial<Record<OverlayId, string>> = IDS.dialogPrimary;
+
 /**
  * Modal shell on Radix Dialog: focus trap, portal and aria. Esc belongs to
  * the key map (src/keys), where the dialog scope closes it, so Radix's own
  * Esc handling is switched off.
  */
-export function DialogShell({
-  open,
-  onClose,
-  title,
-  focusId,
-  focusSelector,
-  component = 'Dialog',
-  keyScope,
-  screenLabel,
-  backdrop = 'bg-black/78',
-  placement = 'center',
-  className,
-  children,
-}: DialogShellProps) {
+export function DialogShell(props: OverlayProps | OwnProps) {
+  const {
+    title,
+    focusSelector,
+    component = 'Dialog',
+    keyScope,
+    screenLabel,
+    backdrop = 'bg-black/78',
+    placement = 'center',
+    className,
+    children,
+  } = props;
+  const onShow = useApp((s) => !!props.overlay && s.overlay === props.overlay);
+  const { open, onClose, focusId } = props.overlay
+    ? {
+        open: onShow && (props.when ?? true),
+        onClose: closeDialog,
+        focusId: props.focusId ?? primary[props.overlay] ?? '',
+      }
+    : props;
   return (
     <RD.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <RD.Portal>

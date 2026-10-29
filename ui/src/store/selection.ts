@@ -3,8 +3,10 @@
 // it with Shift extends the selection; a move without Shift, or Esc, leaves
 // one frame selected again. A paste, Sync selection, export's "these frames"
 // and the Frame tab's crop and rotation go to every frame of it.
-import type { FrameId, Reply, Request } from '../backend/contract.gen';
+import type { FrameId } from '../backend/contract.gen';
+import { clampIndex } from '../lib/lists';
 import { useData } from './data';
+import type { SliceHost } from './slice';
 
 export interface SelectionState {
   /** Several frames selected: where the selection began. */
@@ -39,13 +41,9 @@ export interface SelectionActions {
 }
 
 /** What the selection needs from the app store it lives in. */
-export interface SelectionHost {
-  state(): SelectionState & { active: number };
-  set(p: Partial<SelectionState>): void;
+export interface SelectionHost extends SliceHost<SelectionState & { active: number }, Partial<SelectionState>> {
   /** Make frame `i` the active one, as a move does, the selection kept. */
   cursor(i: number): void;
-  send(command: Request): Promise<Reply | null>;
-  toast(msg: string): void;
 }
 
 export function selectionActions(host: SelectionHost): SelectionActions {
@@ -55,7 +53,7 @@ export function selectionActions(host: SelectionHost): SelectionActions {
     if (!n) return;
     const { active, selection } = host.state();
     const anchor = selection?.anchor ?? active;
-    const next = Math.max(0, Math.min(n - 1, to));
+    const next = clampIndex(to, n);
     host.set({ selection: next === anchor ? null : { anchor } });
     host.cursor(next);
   };

@@ -21,7 +21,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, ButtonKey, ProgressBar } from '../atoms';
-import { DialogShell } from './Dialog';
+import { closeDialog, DialogShell } from './Dialog';
 
 const app = () => useApp.getState();
 
@@ -155,18 +155,14 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
  * j k / ↑ ↓ choose, ⌫ cancels, ↵ shows the folder, C clears the finished.
  */
 export function ExportQueue() {
-  const open = useApp((s) => s.overlay === 'queue');
   const sel = useApp((s) => s.queueSel);
   const jobs = useData((d) => d.exports);
-  const close = () => runCommand('dialog.close');
   const chosen = Math.min(sel, Math.max(0, jobs.length - 1));
   const anyFinished = jobs.some(isFinished);
   return (
     <DialogShell
-      open={open}
-      onClose={close}
+      overlay="queue"
       title="Exports"
-      focusId={IDS.dialogPrimary.queue}
       component="ExportQueue"
       screenLabel="Export queue"
       backdrop="bg-black/40"
@@ -191,7 +187,7 @@ export function ExportQueue() {
           </Button>
           <button
             type="button"
-            onClick={close}
+            onClick={closeDialog}
             className="h-6 flex-none px-1 text-small text-fg-tertiary hover:text-fg"
           >
             Close {keyLabel('dialog.close')}

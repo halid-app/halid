@@ -64,14 +64,12 @@ export function jobTag(j: JobView): { text: string; look: TagLook } {
   }
 }
 
-const IF_EXISTS = { keepBoth: 'keep both', skip: 'skip', replace: 'replace' } as const;
-
 /** Its settings, as taken when it started: "TIFF 16-bit · Adobe RGB · full size · 36 frames · if it exists: keep both". */
 export const jobSettings = (j: JobView) =>
   [
     settingsLine(j.title.settings, j.title.greyscale),
     plural(j.total, 'frame'),
-    `if it exists: ${IF_EXISTS[j.title.settings.ifExists]}`,
+    `if it exists: ${(choiceLabel('exportIfExists', j.title.settings.ifExists) ?? j.title.settings.ifExists).toLowerCase()}`,
   ].join(' · ');
 
 /** What happened to the files that were there: "2 kept both (_2)", "3 skipped (already there)", "1 replaced". */

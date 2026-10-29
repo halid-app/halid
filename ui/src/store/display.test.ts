@@ -3,7 +3,7 @@
 // UI's scale through the platform, once per change.
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { scales } from '../backend/mock';
+import { recorded } from '../backend/mock';
 import { useApp } from './app';
 import { startSession } from './session';
 
@@ -51,10 +51,10 @@ describe('the display', () => {
   });
 
   it('scales the UI through the platform, once per change', async () => {
-    scales.length = 0;
+    recorded.scales.length = 0;
     await set('uiScale', '150');
     await set('theme', 'highContrast');
     await set('uiScale', '200');
-    expect(scales).toEqual([1.5, 2]);
+    expect(recorded.scales).toEqual([1.5, 2]);
   });
 });

@@ -3,11 +3,15 @@
 // "Change setup…"), a new flat-field checked before it's used, and a delete
 // waiting for its confirmation. The rules are the backend's.
 import { backend } from '../backend';
-import type { FlatWarning, Reply, Request, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import type { FlatWarning, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import { findScan } from '../domain/rolls';
 import { fileName, flatWarningText } from '../domain/setups';
-import { focusById, IDS } from './dom';
+import { clampIndex } from '../lib/lists';
+import { focusById, IDS, selectField } from './dom';
 import { useData } from './data';
 import type { Messages } from './messages';
+import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 /** What the library was opened to pick a setup for. */
 export type SetupPick = 'import' | { scan: ScanId; name: string } | null;
@@ -37,6 +41,8 @@ export interface SetupState {
   pendingSetup: PendingSetup | null;
 }
 
+export const initialSetups = (): SetupState => ({ setupLib: null, pendingSetup: null });
+
 export interface SetupActions {
   /** Open the library: to look, or to pick a setup for an import or a scan. */
   openSetups(pickFor?: SetupPick): void;
@@ -59,11 +65,10 @@ export interface SetupActions {
   locateFlat(scan: ScanId, name: string): Promise<void>;
 }
 
-export interface SetupHost {
-  state(): SetupState & { imp: { setup: string } };
-  set(p: Partial<SetupState> & { overlay?: 'setups' | 'confirmSetup' | null }): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface SetupHost
+  extends
+    SliceHost<SetupState & { imp: { setup: string } }, Partial<SetupState>>,
+    OverlayHost<'setups' | 'confirmSetup', Partial<SetupState>> {
   impSet(p: { setup: string }): void;
   /** The folder of a scan, and what it holds: frames and variants. */
   scan(scan: ScanId): { folder: string; frames: number; variants: number } | null;
@@ -86,12 +91,12 @@ export function setupActions(host: SetupHost): SetupActions {
     if (!l?.pickFor || !setup) return;
     if (l.pickFor === 'import') {
       host.impSet({ setup: setup.name });
-      host.set({ overlay: null, setupLib: null });
+      host.close();
       return host.toast(`Setup for this import: ${setup.name}`);
     }
     const { scan, name } = l.pickFor;
     if (setupOfScan(scan) === id) return host.toast(`${name} already uses this setup`);
-    host.set({ overlay: 'confirmSetup', pendingSetup: { scan, name, setup: id } });
+    host.open('confirmSetup', { pendingSetup: { scan, name, setup: id } });
   };
 
   return {
@@ -104,7 +109,7 @@ export function setupActions(host: SetupHost): SetupActions {
             ? setupOfScan(pickFor.scan)
             : undefined;
       const selected = list.some((s) => s.id === wanted) ? wanted! : (list[0]?.id ?? null);
-      host.set({ overlay: 'setups', setupLib: { selected, pickFor, candidate: null, armed: null } });
+      host.open('setups', { setupLib: { selected, pickFor, candidate: null, armed: null } });
     },
     selectSetup(id) {
       patchLib({ selected: id, armed: null });
@@ -115,7 +120,7 @@ export function setupActions(host: SetupHost): SetupActions {
         0,
         list.findIndex((s) => s.id === lib()?.selected),
       );
-      const next = list[Math.max(0, Math.min(list.length - 1, i + by))];
+      const next = list[clampIndex(i + by, list.length)];
       if (next) patchLib({ selected: next.id, armed: null });
     },
     enterSetup() {
@@ -127,14 +132,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const r = await host.send({ type: 'createSetup', name: 'New setup' });
       if (r?.type !== 'setup') return;
       patchLib({ selected: r.setup.id, armed: null });
-      // The name, ready to be typed over.
-      setTimeout(() => {
-        const el = document.getElementById(IDS.setupName);
-        if (el instanceof HTMLInputElement) {
-          el.focus();
-          el.select();
-        }
-      }, 0);
+      selectField(IDS.setupName);
     },
     async updateSetup(patch, messages) {
       const id = lib()?.selected;
@@ -175,7 +173,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const p = host.state().pendingSetup;
       const setup = byId(p?.setup ?? null);
       if (!p || !setup) return;
-      host.set({ overlay: null, pendingSetup: null, setupLib: null });
+      host.close();
       if (!(await host.send({ type: 'setScanSetup', scan: p.scan, setup: setup.id }))) return;
       const held = host.scan(p.scan);
       const n = held?.variants ?? 1;
@@ -202,7 +200,6 @@ export function setupActions(host: SetupHost): SetupActions {
 
 /** The setup a scan was made with, as the library knows it. */
 function setupOfScan(scan: ScanId): string | undefined {
-  for (const roll of Object.values(useData.getState().rolls))
-    for (const e of roll.scans) if (e.id === scan) return e.summary?.setup?.id ?? e.summary?.scanSetupId ?? undefined;
-  return undefined;
+  const summary = findScan(useData.getState().rolls, scan)?.entry.summary;
+  return summary?.setup?.id ?? summary?.scanSetupId ?? undefined;
 }

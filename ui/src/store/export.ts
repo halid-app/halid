@@ -10,14 +10,17 @@ import type {
   NamePreview,
   Op,
   Pick as VariantRef,
-  Reply,
-  Request,
 } from '../backend/contract.gen';
-import { canReveal, isActive, startedToast } from '../domain/exportJobs';
+import { cancelledToast, canReveal, isActive, startedToast } from '../domain/exportJobs';
 import { completion, insertToken } from '../domain/template';
 import { keyLabel } from '../keys/describe';
+import { clampIndex } from '../lib/lists';
+import type { useApp } from './app';
 import { useData } from './data';
-import { OFFLINE, type Messages } from './messages';
+import { focusControl } from './dom';
+import { OFFLINE } from './messages';
+import type { Overlay, OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 export interface ExportState {
   /** What the export dialog shows: the core's plan (FR-LAB-12). */
@@ -37,13 +40,21 @@ export interface ExportState {
   templateEdit: { text: string; caret: number; hi: number; closed: boolean };
 }
 
+/** The file name field as typed, its token list on its first token and not closed. */
+const freshTemplateEdit = (text: string, caret: number): ExportState['templateEdit'] => ({
+  text,
+  caret,
+  hi: 0,
+  closed: false,
+});
+
 export const initialExport = (): ExportState => ({
   exportPlan: null,
   exportSettingsOpen: false,
   queueSel: 0,
   exportToast: null,
   namePreview: null,
-  templateEdit: { text: '', caret: 0, hi: 0, closed: false },
+  templateEdit: freshTemplateEdit('', 0),
 });
 
 export interface ExportActions {
@@ -90,14 +101,11 @@ export interface ExportActions {
   confirmQuit(): Promise<void>;
 }
 
-type ExportOverlay = 'export' | 'queue' | 'quit' | null;
-
 /** What export needs from the app store it lives in. */
-export interface ExportHost {
-  state(): ExportState & { overlay: string | null };
-  set(p: Partial<ExportState> & { overlay?: ExportOverlay }): void;
-  send(command: Request, messages?: Messages): Promise<Reply | null>;
-  toast(msg: string): void;
+export interface ExportHost
+  extends
+    SliceHost<ExportState & { overlay: Overlay }, Partial<ExportState>>,
+    OverlayHost<'export' | 'queue' | 'quit', Partial<ExportState>> {
   /**
    * What the dialog exports: the open variant in Review and Edit, else the
    * roll on show's pick. On the library, its selected roll is on show then.
@@ -123,6 +131,27 @@ const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
 const data = () => useData.getState();
 
+/** Export's reactions to the stores. */
+export function watchExport(app: typeof useApp) {
+  // A job that has just finished says so (v7's ExportToast); a cancelled one,
+  // in a plain toast.
+  useData.subscribe((d, prev) => {
+    if (d.exports === prev.exports) return;
+    const before = new Map(prev.exports.map((j) => [j.job, j.state.type]));
+    for (const job of d.exports) {
+      const was = before.get(job.job);
+      if (was !== 'running' && was !== 'waiting') continue;
+      if (job.state.type === 'done') app.getState().showExportToast(job);
+      else if (job.state.type === 'cancelled') app.getState().toast(cancelledToast(job));
+    }
+  });
+  // The export dialog follows the settings: changed in it, or anywhere else.
+  useData.subscribe((d, prev) => {
+    if (d.preferenceValues !== prev.preferenceValues && app.getState().overlay === 'export')
+      void app.getState().replanExport();
+  });
+}
+
 export function exportActions(host: ExportHost): ExportActions {
   const setPreference = (control: Control, op: Op) => host.send({ type: 'setPreference', control, op });
   const job = (id: number | undefined) =>
@@ -147,9 +176,8 @@ export function exportActions(host: ExportHost): ExportActions {
       host.toast(OFFLINE.export);
       return;
     }
-    host.set({
+    host.open('export', {
       exportPlan: reply.plan,
-      overlay: 'export',
       exportSettingsOpen: settings || host.state().exportSettingsOpen,
     });
   };
@@ -162,7 +190,7 @@ export function exportActions(host: ExportHost): ExportActions {
   };
 
   const editTemplate = (text: string, caret: number) => {
-    host.set({ templateEdit: { text, caret, hi: 0, closed: false } });
+    host.set({ templateEdit: freshTemplateEdit(text, caret) });
     void setPreference('exportTemplate', { type: 'set', value: text });
   };
 
@@ -180,7 +208,7 @@ export function exportActions(host: ExportHost): ExportActions {
     if (block.type === 'template') {
       host.set({ exportSettingsOpen: true });
       // Once it's drawn.
-      setTimeout(() => document.querySelector<HTMLElement>('[data-ctl="exportTemplate"]')?.focus(), 0);
+      setTimeout(() => focusControl('exportTemplate'), 0);
     } else if (block.type === 'noFolder' || block.type === 'notWritable') {
       // The plan follows the preference (store/app.ts).
       await chooseExportFolder();
@@ -209,13 +237,12 @@ export function exportActions(host: ExportHost): ExportActions {
     exportBlockAction,
     toggleQueue() {
       // Open, it says what the finished export's toast said.
-      host.set(
-        host.state().overlay === 'queue' ? { overlay: null } : { overlay: 'queue', queueSel: 0, exportToast: null },
-      );
+      if (host.state().overlay === 'queue') host.close();
+      else host.open('queue', { queueSel: 0, exportToast: null });
     },
     queueMove(delta) {
       const n = data().exports.length;
-      if (n) host.set({ queueSel: Math.max(0, Math.min(n - 1, host.state().queueSel + delta)) });
+      if (n) host.set({ queueSel: clampIndex(host.state().queueSel + delta, n) });
     },
     async cancelJob(id) {
       const j = job(id);
@@ -235,7 +262,7 @@ export function exportActions(host: ExportHost): ExportActions {
       toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
     },
     askQuit() {
-      if (exporting(data().exports)) host.set({ overlay: 'quit' });
+      if (exporting(data().exports)) host.open('quit');
       else void backend().platform.quit();
     },
     async confirmQuit() {
@@ -250,7 +277,7 @@ export function exportActions(host: ExportHost): ExportActions {
       const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
       // A scan without frames offers nothing.
       if (!offer) return;
-      host.set({ overlay: null });
+      host.close();
       const busy = exporting(data().exports);
       // The core queues it (FR-EXP-05); the queue's progress comes as `exports` events.
       const reply = await host.send({ type: 'export', scan: plan.scan, variant: plan.variant, offer: offer.offer });
@@ -259,7 +286,7 @@ export function exportActions(host: ExportHost): ExportActions {
     },
     refreshNamePreview,
     beginTemplateEdit(text, caret) {
-      host.set({ templateEdit: { text, caret, hi: 0, closed: false } });
+      host.set({ templateEdit: freshTemplateEdit(text, caret) });
     },
     editTemplate,
     moveTemplateCaret(caret) {

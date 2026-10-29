@@ -4,6 +4,8 @@
 // app installs an update only when told to, never during an export.
 import { backend } from '../backend';
 import type { UpdateCheck } from '../backend/client';
+import type { OverlayHost } from './overlays';
+import type { SliceHost } from './slice';
 
 /** A newer release, as the dialog offers it. */
 export interface UpdateOffer {
@@ -26,9 +28,8 @@ export interface UpdatesActions {
   installUpdate(): Promise<void>;
 }
 
-export interface UpdatesHost {
-  set(p: Partial<UpdatesState> & { overlay?: 'update' | null }): void;
-  toast(msg: string): void;
+export interface UpdatesHost
+  extends Pick<SliceHost<UpdatesState>, 'toast'>, OverlayHost<'update', Partial<UpdatesState>> {
   /** Whether Preferences' Check for updates is on. */
   wanted(): boolean;
   /** Whether an export is being written. */
@@ -52,7 +53,7 @@ function checkedText(c: UpdateCheck): string | null {
 
 export function updatesActions(host: UpdatesHost): UpdatesActions {
   const offer = (c: UpdateCheck) => {
-    if (c.type === 'available') host.set({ update: { version: c.version, notes: c.notes }, overlay: 'update' });
+    if (c.type === 'available') host.open('update', { update: { version: c.version, notes: c.notes } });
   };
   return {
     async checkUpdatesAtStart() {

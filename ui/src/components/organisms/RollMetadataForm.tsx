@@ -30,7 +30,7 @@ export const FormGrid = ({ children }: { children: ReactNode }) => (
   <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-4 gap-y-3.5">{children}</div>
 );
 
-const { setRoll, setFormat, setFormFocus, setOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
+const { setRoll, setFormat, setFormFocus, openOverlay, setShotMode, setDates, loadRollVariant } = useApp.getState();
 
 /**
  * The selected variant's conversion settings (FR-LIB-13): its process, the
@@ -149,7 +149,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
       </FormGrid>
       <RollConversion />
       <div className="flex items-center gap-3 pt-1.5">
-        <Button variant="quiet" size="md" className="text-small" onClick={() => setOverlay('remove')}>
+        <Button variant="quiet" size="md" className="text-small" onClick={() => openOverlay('remove')}>
           Remove from library…
         </Button>
         <span className="text-small text-fg-muted">Files on disk are never deleted.</span>
