@@ -58,7 +58,8 @@ src/
 ├── ui/          the design system: Button, Badge, fields, Segmented, Slider, KeyCap, Frame, the film strip, hint
 │                lines, ScreenLayout … Plain: what it shows comes in as props, never from the store, the commands
 │                or the backend (a lint rule says so). What more than one area uses, and only that
-├── features/    everything else, by area, each component beside the one that uses it
+├── features/    everything else, by area, each component beside the one that uses it. Components keep the
+│                names of the prototype's data-component attributes, in both ui/ and features/
 │   ├── app/          what every screen shares: the dialog shells (sheets, libraries, confirmations), the
 │   │                 command palette, toasts, tips, the error boundary, the page header
 │   ├── library/      the library: top bar, filters, roll rows, sleeves, thumbnails
