@@ -2,7 +2,7 @@
 // stopped, the UI hit an error it can't draw past, or the start failed. It
 // says what happened, that saved work is safe, and what to do; and offers
 // what a bug report needs.
-import { Button } from '../components/atoms';
+import { Button } from '../ui';
 import type { Failure } from '../store/failure';
 
 export type Fatal = Failure | { kind: 'start'; message: string };

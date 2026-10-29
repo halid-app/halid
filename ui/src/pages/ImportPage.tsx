@@ -1,16 +1,9 @@
 import type { ReactNode } from 'react';
 import { runCommand } from '../commands';
-import { Button } from '../components/atoms';
-import {
-  FolderStep,
-  MetadataStep,
-  PageHeader,
-  ProgressStep,
-  RollStep,
-  SetupStep,
-  Stepper,
-} from '../components/organisms';
-import { ScreenLayout } from '../components/templates/ScreenLayout';
+import { Button, ScreenLayout } from '../ui';
+import { FolderStep, MetadataStep, ProgressStep, RollStep, SetupStep } from '../features/import/ImportSteps';
+import { PageHeader } from '../features/app/PageHeader';
+import { Stepper } from '../features/import/Stepper';
 import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
 import { useApp } from '../store/app';

@@ -1,20 +1,12 @@
 import { Fragment, useEffect } from 'react';
-import { ExportIndicator, ExportToast, InfoTipPopover, Toast } from './components/molecules';
+import { ExportIndicator } from './features/export/ExportIndicator';
+import { ExportToast } from './features/export/ExportToast';
+import { InfoTipPopover } from './features/app/LabelTip';
+import { Toast } from './features/app/Toast';
+import { CommandPalette } from './features/app/CommandPalette';
 import {
-  CommandPalette,
   ConfirmSetupDialog,
   DeleteVariantDialog,
-  ExportDialog,
-  ExportQueue,
-  FlatFieldGuide,
-  HelpSheet,
-  KeymapDialog,
-  LicencesDialog,
-  WhatsNewDialog,
-  PreferencesSheet,
-  SetupLibrary,
-  RecipeLibrary,
-  PresetLibrary,
   RemoveDialog,
   PasteDialog,
   QuitDialog,
@@ -23,10 +15,21 @@ import {
   RelinkNoticeDialog,
   RemoveScanDialog,
   StartOverDialog,
-  ShortcutSheet,
-  WelcomeDialog,
-  SleeveOverlay,
-} from './components/organisms';
+} from './features/app/Dialogs';
+import { ExportDialog } from './features/export/ExportDialog';
+import { ExportQueue } from './features/export/ExportQueue';
+import { FlatFieldGuide } from './features/help/FlatFieldGuide';
+import { HelpSheet } from './features/help/HelpSheet';
+import { KeymapDialog } from './features/preferences/KeymapDialog';
+import { LicencesDialog } from './features/help/LicencesDialog';
+import { WhatsNewDialog } from './features/help/WhatsNewDialog';
+import { PreferencesSheet } from './features/preferences/PreferencesSheet';
+import { SetupLibrary } from './features/import/SetupLibrary';
+import { RecipeLibrary } from './features/scan/RecipeLibrary';
+import { PresetLibrary } from './features/export/PresetLibrary';
+import { ShortcutSheet } from './features/help/ShortcutSheet';
+import { WelcomeDialog } from './features/help/WelcomeDialog';
+import { SleeveOverlay } from './features/library/SleeveOverlay';
 import { listenForClipboard } from './keys/clipboard';
 import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';

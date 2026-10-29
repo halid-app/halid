@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '../components/atoms';
-import { KeyHintLine } from '../components/molecules';
-import { EmptyLibrary, FilterBar, LibraryRollRow, SleevePage, TopBar } from '../components/organisms';
-import { ScreenLayout } from '../components/templates/ScreenLayout';
-import { VirtualScroller } from '../components/templates/VirtualScroller';
+import { Button, KeyHintLine, ScreenLayout } from '../ui';
+import { EmptyLibrary } from '../features/library/EmptyLibrary';
+import { FilterBar } from '../features/library/FilterBar';
+import { LibraryRollRow } from '../features/library/LibraryRollRow';
+import { SleevePage } from '../features/library/SleevePage';
+import { TopBar } from '../features/library/TopBar';
+import { VirtualScroller } from '../features/library/VirtualScroller';
 import { shotText } from '../domain/dates';
 import { fmt } from '../domain/formats';
 import { bandOf, scrollToShow, SLEEVES, sleevesLayout, stripsLayout } from '../domain/libraryLayout';
