@@ -78,12 +78,8 @@ pub(super) fn work(s: &Shared) {
 }
 
 pub(super) fn store(s: &Shared, key: &FrameKey, size: Size, rev: u64, jpeg: Arc<Vec<u8>>) {
-    let mut done = s.done.lock().unwrap();
-    let slot = done.entry((key.clone(), size)).or_insert(Done { rev, jpeg: jpeg.clone() });
-    if rev >= slot.rev {
-        *slot = Done { rev, jpeg };
-    }
-    drop(done);
+    let budget = s.done_budget.load(Ordering::Relaxed);
+    s.done.lock().unwrap().store((key.clone(), size), Done { rev, jpeg }, budget);
     s.finished.notify_all();
 }
 

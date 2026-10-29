@@ -296,6 +296,24 @@ fn rendered(lab: &Lab, rev: u64) -> halid_state::RenderStats {
 }
 
 #[test]
+fn a_render_let_go_over_the_budget_is_made_again_when_asked_for_not_waited_on() {
+    let lab = lab(3);
+    let (base, roll) = analyse(&lab, &[false; 3]);
+    // Room for one tile: each render lets the one before go (#198).
+    lab.previews.set_render_budget(1);
+    let jobs: Vec<RenderFrame> = (1..=3).map(|i| job(i, i as u64, 0)).collect();
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look(base, roll), LabConfig::default(), jobs);
+    for rev in 1..=3 {
+        rendered(&lab, rev);
+    }
+    let key = |i: u32| ("s-1".into(), "default".into(), FrameId::for_index(i));
+    let asked = Instant::now();
+    let tile = lab.previews.frame(&key(1), Size::Tile, 1, None, View::Final, Duration::from_secs(5)).expect("made again");
+    assert!(asked.elapsed() < Duration::from_secs(2), "not the timeout: {:?}", asked.elapsed());
+    assert_eq!(jpeg_size(&tile).0, jpeg_size(&lab.previews.frame(&key(3), Size::Tile, 3, None, View::Final, Duration::from_secs(5)).unwrap()).0);
+}
+
+#[test]
 fn locked_levels_survive_another_analysis_and_the_fine_tune_goes_on_top() {
     let lab = lab(3);
     let (base, roll) = analyse(&lab, &[false, false, false]);

@@ -35,22 +35,27 @@ impl Previews {
         }
         if size == Size::Detail {
             if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), size)).filter(|d| d.rev >= rev) {
-                return Some(d.jpeg.clone());
+                return Some(d.jpeg);
             }
-            let _computing = Computing::new(s);
-            let job = s.jobs.lock().unwrap().get(key).cloned()?;
-            let jpeg = Arc::new(render(s, &job, Size::Detail, View::Final, None).ok()?.jpeg);
-            store(s, key, Size::Detail, job.frame.rev, jpeg.clone());
-            return Some(jpeg);
+            return render_now(s, key, size);
         }
         let deadline = Instant::now() + timeout;
         let mut done = s.done.lock().unwrap();
         loop {
-            let latest = done.get(&(key.clone(), size)).cloned();
+            let latest = done.get(&(key.clone(), size));
             if let Some(d) = &latest {
                 if d.rev >= rev {
                     return Some(d.jpeg.clone());
                 }
+            }
+            // Let go over the budget (#198), and not on its way again: made
+            // now, as a detail is, rather than waited for.
+            if latest.is_none() && done.gone(&(key.clone(), size)) {
+                drop(done);
+                if !s.queue.lock().unwrap().waiting.contains(key) {
+                    return render_now(s, key, size);
+                }
+                done = s.done.lock().unwrap();
             }
             let now = Instant::now();
             if now >= deadline || s.failed.lock().unwrap().get(key).is_some_and(|&r| r >= rev) {
@@ -242,6 +247,15 @@ fn pyramid(decoded: LinearFrame) -> Vec<LinearFrame> {
 /// full-resolution pixel, else the largest.
 fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
     levels.iter().rev().find(|l| l.scale >= scale * 0.999).unwrap_or(&levels[0])
+}
+
+/// A frame's render at `size`, made now for a view waiting on it, and kept.
+fn render_now(s: &Shared, key: &FrameKey, size: Size) -> Option<Arc<Vec<u8>>> {
+    let _computing = Computing::new(s);
+    let job = s.jobs.lock().unwrap().get(key).cloned()?;
+    let jpeg = Arc::new(render(s, &job, size, View::Final, None).ok()?.jpeg);
+    store(s, key, size, job.frame.rev, jpeg.clone());
+    Some(jpeg)
 }
 
 #[cfg(test)]
