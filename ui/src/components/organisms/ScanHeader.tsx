@@ -59,7 +59,20 @@ export function ScanHeader() {
         <span className="font-mono text-[11.5px]">{PROCESS_LABELS[open.variant.meta.filmType]}</span> <Pipe /> Levels:{' '}
         {LEVELS[open.variant.levels.mode]}
       </span>
-      {scan.flat === 'none' && <Badge size="md">NO FLAT-FIELD</Badge>}
+      {scan.flat === 'none' && (
+        // What it means, and how to shoot one: the guide (FR-IMP-06).
+        <button
+          type="button"
+          data-part="no-flat"
+          title="This scan has no flat-field: the guide says why it helps, and how to shoot one"
+          onClick={() => runCommand('guide.open')}
+          className="flex-none rounded-badge focus-visible:focus-ring"
+        >
+          <Badge size="md" className="cursor-pointer hover:border-fg">
+            NO FLAT-FIELD
+          </Badge>
+        </button>
+      )}
       {scan.flat === 'missing' && (
         <Badge
           tone="bright"

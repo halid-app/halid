@@ -5,8 +5,10 @@
 //! read the same file and check that none of the menu's shortcuts is bound
 //! in the key map outside text fields, so a key never means one thing to the
 //! menu and another to the app. The items are native ones (Cut, Copy, Paste
-//! and Select All are what make those keys work in text fields), except
-//! Quit: the app's own, so quitting while an export runs asks first (§10.6).
+//! and Select All are what make those keys work in text fields; the Window
+//! menu's are macOS's own), except Quit: the app's own, so quitting while an
+//! export runs asks first (§10.6). Help's items are the UI's (FR-HELP-03):
+//! the app sends it their names, as [`UI`].
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -28,10 +30,25 @@ enum Item {
     Copy,
     Paste,
     SelectAll,
+    Minimize,
+    /// macOS's Zoom: the window to its best size.
+    Zoom,
+    Fullscreen,
+    CloseWindow,
+    /// The UI's Help, the flat-field guide, the shortcut sheet, the welcome
+    /// and Report a problem.
+    Help,
+    Guide,
+    Shortcuts,
+    Welcome,
+    Report,
 }
 
 /// The app's own Quit, by its menu event's id.
 pub const QUIT: &str = "quit";
+
+/// The event that tells the UI a menu item of its own was chosen, with its name.
+pub const UI: &str = "menu";
 
 impl Item {
     fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
@@ -50,8 +67,32 @@ impl Item {
             Item::Copy => native(PredefinedMenuItem::copy(app, None)),
             Item::Paste => native(PredefinedMenuItem::paste(app, None)),
             Item::SelectAll => native(PredefinedMenuItem::select_all(app, None)),
+            Item::Minimize => native(PredefinedMenuItem::minimize(app, None)),
+            Item::Zoom => native(PredefinedMenuItem::maximize(app, Some("Zoom"))),
+            Item::Fullscreen => native(PredefinedMenuItem::fullscreen(app, None)),
+            Item::CloseWindow => native(PredefinedMenuItem::close_window(app, None)),
+            Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => {
+                let label = match self {
+                    Item::Help => format!("{} Help", app.package_info().name),
+                    Item::Guide => "Flat-Field Guide".into(),
+                    Item::Shortcuts => "Keyboard Shortcuts".into(),
+                    Item::Welcome => "Welcome".into(),
+                    _ => "Report a Problem…".into(),
+                };
+                MenuItem::with_id(app, self.name(), label, true, None::<&str>).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
+            }
         }
     }
+
+    /// Its name in `app/menu.json`, and its menu event's id.
+    fn name(self) -> String {
+        serde_json::to_value(self).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+    }
+}
+
+/// Whether a menu event's id is one of the UI's items, to send it on.
+pub fn is_ui(id: &str) -> bool {
+    spec().help.iter().any(|&item| item != Item::Separator && item.name() == id)
 }
 
 /// `app/menu.json`. Its `$comment` and `keys` are for people and for the
@@ -61,13 +102,15 @@ struct MenuSpec {
     /// The application menu (the one named after the app).
     app: Vec<Item>,
     edit: Vec<Item>,
+    window: Vec<Item>,
+    help: Vec<Item>,
 }
 
 fn spec() -> MenuSpec {
     serde_json::from_str(MENU_JSON).expect("app/menu.json is valid (checked by the tests below)")
 }
 
-/// The macOS menu bar: the application menu and Edit.
+/// The macOS menu bar: the application menu, Edit, Window and Help.
 #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only macOS has a menu bar"))]
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let spec = spec();
@@ -78,7 +121,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     };
     let app_menu = submenu(&app.package_info().name, &spec.app)?;
     let edit_menu = submenu("Edit", &spec.edit)?;
-    Menu::with_items(app, &[&app_menu, &edit_menu])
+    let window_menu = submenu("Window", &spec.window)?;
+    let help_menu = submenu("Help", &spec.help)?;
+    // macOS adds its window list to the one, and its search field to the other.
+    #[cfg(target_os = "macos")]
+    {
+        window_menu.set_as_windows_menu_for_nsapp()?;
+        help_menu.set_as_help_menu_for_nsapp()?;
+    }
+    Menu::with_items(app, &[&app_menu, &edit_menu, &window_menu, &help_menu])
 }
 
 #[cfg(test)]
@@ -99,12 +150,12 @@ mod tests {
             Item::Copy => Some("Ctrl+C"),
             Item::Paste => Some("Ctrl+V"),
             Item::SelectAll => Some("Ctrl+A"),
-            Item::About | Item::Separator | Item::ShowAll => None,
+            Item::Minimize => Some("Ctrl+M"),
+            Item::CloseWindow => Some("Ctrl+W"),
+            // Full screen is ⌃⌘F, which the notation can't write: its Ctrl is ⌘.
+            Item::About | Item::Separator | Item::ShowAll | Item::Zoom | Item::Fullscreen => None,
+            Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::Report => None,
         }
-    }
-
-    fn name(item: Item) -> String {
-        serde_json::to_value(item).unwrap().as_str().unwrap().to_owned()
     }
 
     #[test]
@@ -112,6 +163,8 @@ mod tests {
         let spec = spec();
         assert!(spec.app.contains(&Item::Quit));
         assert_eq!(spec.edit, [Item::Cut, Item::Copy, Item::Paste, Item::SelectAll]);
+        assert!(spec.window.contains(&Item::CloseWindow) && spec.window.contains(&Item::Minimize));
+        assert!(is_ui("help") && is_ui("report") && !is_ui("quit") && !is_ui("separator"));
     }
 
     /// `keys` lists exactly the shortcuts of the items in the menu, so the
@@ -125,7 +178,9 @@ mod tests {
             .app
             .iter()
             .chain(&spec.edit)
-            .filter_map(|&item| macos_shortcut(item).map(|keys| (name(item), keys.to_owned())))
+            .chain(&spec.window)
+            .chain(&spec.help)
+            .filter_map(|&item| macos_shortcut(item).map(|keys| (item.name(), keys.to_owned())))
             .collect();
         assert_eq!(listed, expected);
     }

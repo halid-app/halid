@@ -195,6 +195,12 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.keymap', 'Backspace', 'keymap.reset'),
   bind('dialog.keymap', '/', 'keymap.search'),
   quiet(bind('dialog.keymap', 'Ctrl+F', 'keymap.search')),
+  // Help: j k and ↑ ↓ choose, ↵ opens.
+  bind('dialog.help', 'Up', 'help.previous'),
+  bind('dialog.help', 'Down', 'help.next'),
+  bind('dialog.help', 'J', 'help.next'),
+  bind('dialog.help', 'K', 'help.previous'),
+  bind('dialog.help', 'Enter', 'help.run'),
   // Its search field: ↑ ↓ move the list under the typing, ↵ waits for the key.
   bind('keymapSearch', 'Up', 'keymap.previous'),
   bind('keymapSearch', 'Down', 'keymap.next'),
@@ -368,6 +374,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('global', 'Ctrl+Q', 'app.quit'),
   bind('global', 'Ctrl+I', 'import.open'),
   bind('global', 'Ctrl+,', 'prefs.open'),
+  bind('global', 'F1', 'help.open'),
   bind('global', 'Ctrl+Z', 'library.undo'),
   bind('global', 'Ctrl+Shift+Z', 'library.redo'),
   bind('global', 'Tab', 'focus.next'),

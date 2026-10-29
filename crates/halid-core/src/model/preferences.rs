@@ -82,6 +82,8 @@ pub struct Preferences {
     pub ui_scale: UiScale,
     /// The export settings (§6.9).
     pub export: ExportSettings,
+    /// The first-run welcome has shown (FR-HELP-01): Help reopens it.
+    pub welcome_seen: bool,
 }
 
 /// `preferences.json`.

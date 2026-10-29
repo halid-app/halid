@@ -263,6 +263,19 @@ export function shortcutSheet(): SheetGroup[] {
         row(['keymap.search'], 'Search the actions', { first: true, ...KEYS }),
       ],
     },
+    {
+      // Help (FR-HELP-03): its key, then its list's.
+      title: 'HELP',
+      rows: [
+        row(['help.open'], 'Help, About, the flat-field guide'),
+        row(
+          ['help.next', 'help.previous'],
+          `Choose (also ${keysText(['help.previous', 'help.next'], { family: 'named' })})`,
+          { family: 'letter' },
+        ),
+        row(['help.run'], 'Open it'),
+      ],
+    },
   ];
 }
 

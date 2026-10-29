@@ -414,11 +414,11 @@ Nothing here sends anything anywhere by itself (NFR-PRIV-01): what leaves the ma
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-HELP-01 | **A first-run welcome,** shown once and reopened from Help. It says what the app does, and that it never moves or changes the RAW files; that it's keyboard-first, with `?` for the keys; offers the key preset (Letters or Numpad); says why a flat-field helps, with the guide; and that it works offline. | P1 |
+| FR-HELP-01 | **A first-run welcome,** shown once, on a first start (a library with no rolls), and reopened from Help. It says what the app does, and that it never moves or changes the RAW files; that it's keyboard-first, with `?` for the keys; offers the key preset (Letters or Numpad); says why a flat-field helps, with the guide; and that it works offline. | P1 |
 | FR-HELP-02 | **The flat-field guide** (§4) is a page in the app, opened from Help, from the import's no-flat notice and from the *No flat-field* badge (FR-IMP-06). | P0 |
-| FR-HELP-03 | **Help and About on every platform:** the version, the licences (the third-party notices), the flat-field guide, the shortcuts and the welcome, reached by key (`F1`), from the command palette and, on macOS, from a Help menu. macOS also gets a Window menu (minimise, zoom, full screen). | P0 |
+| FR-HELP-03 | **Help and About on every platform:** the version, the licences (the third-party notices), the flat-field guide, the shortcuts and the welcome, reached by key (`F1`), from the command palette and, on macOS, from a Help menu. macOS also gets a Window menu (minimise, zoom, full screen, close). | P0 |
 | FR-HELP-04 | **A log file** in the app's log directory, kept to a few rotated files: start-up, errors and their reasons, panics, and the time of each accept. It stays on the machine. | P0 |
-| FR-HELP-05 | **Report a problem:** *Copy diagnostics* (the version, the OS, the GPU self-test's result and renderer, the open scan's camera, and the log's path), and a link that opens the issue tracker's new-issue page in the browser, only when asked. | P1 |
+| FR-HELP-05 | **Report a problem:** *Copy diagnostics* (the version, the OS, the GPU self-test's result and renderer, the open scan's camera, and the log's path), and a link that opens the issue tracker's new-issue page in the browser, with the diagnostics in it, only when asked. The app can open no other page. | P1 |
 
 ## 7. Keyboard shortcuts
 

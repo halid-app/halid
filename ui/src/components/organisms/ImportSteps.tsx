@@ -299,7 +299,15 @@ export function SetupStep({ imp }: { imp: ImportState }) {
       {(imp.flat === 'none' || (imp.flat === 'suggested' && !suggested)) && (
         <Notice label="NOTICE">
           Without a flat-field, edge falloff from the lens and light stays in the files, and auto levels ignore the
-          frame edges. You can import now and add a flat later from the roll page.
+          frame edges. You can import now and add a flat later from the roll page.{' '}
+          <button
+            type="button"
+            data-part="guide"
+            onClick={() => runCommand('guide.open')}
+            className="text-fg underline underline-offset-2 hover:text-accent focus-visible:focus-ring"
+          >
+            How to shoot one
+          </button>
         </Notice>
       )}
     </div>

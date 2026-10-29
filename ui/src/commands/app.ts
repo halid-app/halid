@@ -47,12 +47,14 @@ export const appCommands = defineCommands({
   },
   'shortcuts.search': { title: 'Search the shortcuts', run: () => void focusById(IDS.sheetSearch) },
 
-  // The sheet and Keys go back to the dialog they were opened over.
+  // The sheet, Keys and Help's pages go back to what they were opened over.
   'dialog.close': {
     title: 'Close',
     run: () => {
-      if (s().overlay === 'keys') s().closeSheet();
-      else if (s().overlay === 'keymap') s().closeRemap();
+      const overlay = s().overlay;
+      if (overlay === 'keys') s().closeSheet();
+      else if (overlay === 'keymap') s().closeRemap();
+      else if (overlay === 'guide' || overlay === 'welcome' || overlay === 'licences') s().closeHelpPage();
       else s().setOverlay(null);
     },
   },

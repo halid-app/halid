@@ -190,6 +190,7 @@ fn preferences_come_back_after_quitting() {
         before: halid_core::model::BeforeShows::Uncorrected,
         theme: halid_core::model::Theme::HighContrast,
         ui_scale: halid_core::model::UiScale(150),
+        welcome_seen: true,
         // The export settings too (§6.9).
         export: halid_core::model::ExportSettings {
             format: halid_core::model::ExportFormat::Jpeg,

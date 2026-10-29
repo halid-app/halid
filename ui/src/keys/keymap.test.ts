@@ -159,7 +159,7 @@ const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.m
 
 describe('shortcut sheet', () => {
   it('matches the handoff, row for row', () => {
-    expect(sheetRows()).toEqual([...V6_SHEET, KEYS_GROUP]);
+    expect(sheetRows()).toEqual([...V6_SHEET, KEYS_GROUP, HELP_GROUP]);
   });
 
   it('has a row for every key of the library, the roll page, Review, Edit and its modes', () => {
@@ -190,7 +190,7 @@ describe('shortcut sheet', () => {
     ]);
     expect(accept.rows[0]).toEqual([['Num Enter', '↵'], 'Accept frame  ·  in Edit, then the next']);
     expect(accept.rows.slice(1)).toEqual(V6_SHEET[1].rows.slice(1));
-    expect(rest).toEqual([...V6_SHEET.slice(2), KEYS_GROUP]);
+    expect(rest).toEqual([...V6_SHEET.slice(2), KEYS_GROUP, HELP_GROUP]);
   });
 
   it('says what the step convention and multiplier make the keys do', () => {
@@ -407,7 +407,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   },
 ];
 
-/** After the handoff's groups: Preferences' Keys (FR-KEY-06). */
+/** After the handoff's groups: Preferences' Keys (FR-KEY-06), and Help (FR-HELP-03). */
 const KEYS_GROUP = {
   t: 'KEYS',
   rows: [
@@ -415,5 +415,13 @@ const KEYS_GROUP = {
     [['↵'], 'Change its key: press the new one'],
     [['⌫'], 'Back to the preset’s key'],
     [['/'], 'Search the actions'],
+  ],
+};
+const HELP_GROUP = {
+  t: 'HELP',
+  rows: [
+    [['F1'], 'Help, About, the flat-field guide'],
+    [['J', 'K'], 'Choose (also ↑ ↓)'],
+    [['↵'], 'Open it'],
   ],
 };

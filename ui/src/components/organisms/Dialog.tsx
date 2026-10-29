@@ -17,6 +17,10 @@ interface DialogShellProps {
     | 'CommandPalette'
     | 'PreferencesSheet'
     | 'KeymapDialog'
+    | 'HelpSheet'
+    | 'FlatFieldGuide'
+    | 'WelcomeDialog'
+    | 'LicencesDialog'
     | 'SetupLibrary'
     | 'ExportQueue';
   /** Key bindings that apply while focus is inside (the palette's own keys). */

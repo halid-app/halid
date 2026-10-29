@@ -919,7 +919,11 @@ steps: StepConvention, keys: KeyPreset, preview: PreviewRendering, before: Befor
 /**
  * The export settings (§6.9).
  */
-export: ExportSettings, };
+export: ExportSettings, 
+/**
+ * The first-run welcome has shown (FR-HELP-01): Help reopens it.
+ */
+welcomeSeen: boolean, };
 
 /**
  * `preferences.json`.

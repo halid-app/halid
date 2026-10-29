@@ -126,6 +126,11 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
     item('Go', 'Clear finished exports', 'queue.clear'),
     item('Go', 'Quit', 'app.quit'),
     item('Go', 'Copy diagnostics', 'app.copyDiagnostics'),
+    item('Help', 'Help', 'help.open'),
+    item('Help', 'Flat-field guide', 'guide.open'),
+    item('Help', 'Welcome', 'welcome.open'),
+    item('Help', 'Report a problem…', 'help.report'),
+    item('Help', 'Third-party licences', 'help.licences'),
     item('Go', 'Back one level', 'nav.up'),
     item('Go', 'Scan-setup library', 'setups.open'),
     ...rolls.flatMap((x) => [

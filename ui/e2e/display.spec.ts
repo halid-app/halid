@@ -1,7 +1,7 @@
 // NFR-ACC-01 in the browser build: every control Tab reaches shows where
 // the focus is, in both themes; and every page fits the smallest window the
 // layout is made for, a 1920×1080 screen at 200% (960×500), and 1366×768 at
-// 100%, with nothing cut part-way.
+// 100%, with nothing cut part-way: Help's pages and the welcome included.
 import { expect, test, type Page } from '@playwright/test';
 
 let errors: string[] = [];
@@ -41,7 +41,9 @@ const focusShown = (page: Page, width: number) =>
       s.borderTopColor === accent ||
       (field && getComputedStyle(field).borderTopColor === accent) ||
       s.color === accent;
-    return shown ? null : `${el.tagName.toLowerCase()} ${el.getAttribute('data-ctl') ?? el.textContent?.trim().slice(0, 30)}`;
+    return shown
+      ? null
+      : `${el.tagName.toLowerCase()} ${el.getAttribute('data-ctl') ?? el.textContent?.trim().slice(0, 30)}`;
   }, width);
 
 /** Tab `times` from where the focus is, and say which stops showed no focus. */
@@ -135,6 +137,16 @@ for (const [name, size] of [
       ['Preferences', () => page.keyboard.press('Escape').then(() => page.keyboard.press('Control+Comma'))],
       ['the shortcut sheet', () => page.keyboard.press('Escape').then(() => page.keyboard.press('Shift+Slash'))],
       ['the import', () => page.keyboard.press('Escape').then(() => page.keyboard.press('Control+KeyI'))],
+      ['Help', () => page.keyboard.press('F1')],
+      ['the flat-field guide', () => page.keyboard.press('Enter')],
+      [
+        'the licences',
+        async () => {
+          await page.keyboard.press('Escape');
+          for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('Enter');
+        },
+      ],
     ];
     for (const [where, go] of pages) {
       await go();
@@ -143,3 +155,17 @@ for (const [name, size] of [
     }
   });
 }
+
+test('the welcome of a first start fits, at both sizes, and shows the focus', async ({ page }) => {
+  await page.goto('/?fresh');
+  await expect(page.locator('[data-component="WelcomeDialog"]')).toBeVisible();
+  for (const size of [
+    { width: 960, height: 500 },
+    { width: 1366, height: 689 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(150);
+    expect(await cut(page)).toEqual([]);
+  }
+  expect(await tabThrough(page, 8, 1)).toEqual([]);
+});

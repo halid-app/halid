@@ -7,16 +7,18 @@ import menuJson from '../../../app/menu.json';
 import { parseKeys, sameChord } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
 import { KEYMAPS, LETTERS, type Binding } from './keymap';
-import { MENU_COMMANDS, MENU_KEYS } from './menuKeys';
+import { commandTitle } from '../commands';
+import { MENU_COMMANDS, MENU_KEYS, MENU_RUNS } from './menuKeys';
 
 interface MenuSpec {
+  help: string[];
   keys: Record<string, string>;
 }
 
 const MENU: MenuSpec = menuJson;
 
 /** Bindings outside text fields that use any of `menu`'s shortcuts for something else, as readable lines. */
-function clashes(menu: MenuSpec, keymap: readonly Binding[]): string[] {
+function clashes(menu: Pick<MenuSpec, 'keys'>, keymap: readonly Binding[]): string[] {
   return Object.entries(menu.keys).flatMap(([item, keys]) => {
     const [chord] = parseKeys(keys);
     return keymap
@@ -31,6 +33,12 @@ describe('native menu', () => {
   it('lists the shortcuts of its items, which remapping can’t take (FR-KEY-06)', () => {
     expect(MENU.keys).toMatchObject({ quit: 'Ctrl+Q', copy: 'Ctrl+C', paste: 'Ctrl+V' });
     expect(MENU_KEYS).toEqual(MENU.keys);
+  });
+
+  it('runs a command for each of Help’s items, which are the UI’s (FR-HELP-03)', () => {
+    const items = MENU.help.filter((i) => i !== 'separator');
+    expect(Object.keys(MENU_RUNS).sort()).toEqual([...items].sort());
+    for (const command of Object.values(MENU_RUNS)) expect(commandTitle(command)).toBeTruthy();
   });
 
   it('has the Copy and Paste the app reads in Review and Edit (FR-ROLL-01)', () => {

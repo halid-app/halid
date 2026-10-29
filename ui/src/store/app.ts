@@ -39,6 +39,7 @@ import { errorText, OFFLINE, type Messages } from './messages';
 import { copiedText, PASTE_ALL, pastedText } from '../domain/paste';
 import { exportActions, initialExport, stopExportToast, type ExportActions, type ExportState } from './export';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
+import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
 import { importActions, initialImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libList, libraryActions, type LibraryActions, type LibraryState } from './library';
 import { MODE_TAB, modeActions, type EditMode, type ModeActions } from './mode';
@@ -60,6 +61,10 @@ export type Overlay =
   | 'delVar'
   | 'prefs'
   | 'keymap'
+  | 'help'
+  | 'guide'
+  | 'welcome'
+  | 'licences'
   | 'setups'
   | 'confirmSetup'
   | 'relinkNotice'
@@ -79,6 +84,7 @@ export interface AppState
     PaletteState,
     SheetState,
     RemapState,
+    HelpState,
     FailureState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
@@ -131,6 +137,7 @@ export interface Actions
     PaletteActions,
     SheetActions,
     RemapActions,
+    HelpActions,
     FailureActions {
   toast(msg: string): void;
 
@@ -291,6 +298,7 @@ const initialState = (): AppState => ({
   ...initialPalette(),
   ...initialSheet(),
   ...initialRemap(),
+  ...initialHelp(),
   ...initialFailure(),
   toastMsg: null,
 });
@@ -745,6 +753,12 @@ export const useApp = create<Store>()((set, get) => {
     ...paletteActions({ state: () => get(), set: (p) => set(p) }),
     ...sheetActions({ state: () => get(), set: (p) => set(p) }),
     ...remapActions({ state: () => get(), set: (p) => set(p), send, toast: (msg) => get().toast(msg) }),
+    ...helpActions({
+      state: () => get(),
+      set: (p) => set(p),
+      send: (c) => send(c),
+      data: () => ({ rolls: Object.keys(data().rolls).length, preferences: data().preferences }),
+    }),
 
     ...failureActions({ set: (p) => set(p), toast: (msg) => get().toast(msg) }),
 

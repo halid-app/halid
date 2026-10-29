@@ -1,14 +1,18 @@
+import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import { Button, SprocketBand } from '../atoms';
 
-/** "No rolls yet": a hint strip with dashed frames and the import action. */
+/** "No rolls yet": a hint strip with dashed frames, the import action, and the welcome and the guide. */
 export function EmptyLibrary() {
   const goImport = useApp.getState().goImport;
   const perf = (
     <SprocketBand pitch={17.5} height={14} holeHeight={7} colour="var(--color-perforation-empty)" offset={0} />
   );
   return (
-    <div data-screen-label="Empty library" className="flex flex-1 flex-col items-center justify-center gap-[22px] p-10">
+    <div
+      data-screen-label="Empty library"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-[22px] overflow-auto p-10"
+    >
       <div className="w-[420px] max-w-[80vw] bg-film-base px-2.5">
         {perf}
         <div className="flex gap-2.5">
@@ -33,6 +37,16 @@ export function EmptyLibrary() {
           Import a roll…
         </Button>
         <span className="text-small text-fg-muted">or drop a folder anywhere</span>
+      </div>
+      <div className="flex items-center gap-1 text-small text-fg-tertiary">
+        New to Halid?
+        <Button variant="ghost" size="sm" onClick={() => runCommand('welcome.open')}>
+          Welcome
+        </Button>
+        ·
+        <Button variant="ghost" size="sm" onClick={() => runCommand('guide.open')}>
+          Flat-field guide
+        </Button>
       </div>
     </div>
   );

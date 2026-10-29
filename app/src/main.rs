@@ -58,6 +58,13 @@ fn app_info(log: tauri::State<'_, LogFile>) -> AppInfo {
     AppInfo { version: env!("CARGO_PKG_VERSION"), os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), log_path: log.0.clone() }
 }
 
+/// The third-party notices the bundle carries, for Help's licences
+/// (FR-HELP-03); none in a build without them (development, e2e).
+#[tauri::command]
+fn third_party_notices<R: Runtime>(app: AppHandle<R>) -> Option<String> {
+    std::fs::read_to_string(app.path().resource_dir().ok()?.join("THIRD-PARTY-NOTICES.md")).ok()
+}
+
 /// What the UI hears when quitting would stop an export: it asks first
 /// (§10.6, v7's QuitWhileExporting), and quits with `quit`.
 const QUIT_REQUESTED: &str = "quit-requested";
@@ -106,12 +113,12 @@ fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>
 
 #[cfg(not(feature = "e2e"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info]
+    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices]
 }
 
 #[cfg(feature = "e2e")]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, e2e_crash, e2e_parity]
+    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices, e2e_crash, e2e_parity]
 }
 
 fn main() {
@@ -137,6 +144,8 @@ fn main() {
         .on_menu_event(|app, event| {
             if event.id() == menu::QUIT {
                 quit_or_ask(app);
+            } else if menu::is_ui(event.id().as_ref()) {
+                let _ = app.emit(menu::UI, event.id().as_ref());
             }
         })
         .on_window_event(|window, event| {

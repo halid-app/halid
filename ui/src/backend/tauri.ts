@@ -134,7 +134,20 @@ export async function createTauriBackend(): Promise<Backend> {
           new LogicalSize(fit(MIN_PAGE.width * factor, screen?.width), fit(MIN_PAGE.height * factor, screen?.height)),
         );
       },
-      // The opener plugin's command, as its JavaScript package calls it.
+      // The opener plugin's commands, as its JavaScript package calls them.
+      openUrl: (url) => invoke('plugin:opener|open_url', { url }),
+      thirdPartyNotices: () => invoke<string | null>('third_party_notices'),
+      onMenu(listener) {
+        let stop: (() => void) | undefined;
+        let stopped = false;
+        void listen<string>('menu', (e) => listener(e.payload)).then((unlisten) =>
+          stopped ? unlisten() : (stop = unlisten),
+        );
+        return () => {
+          stopped = true;
+          stop?.();
+        };
+      },
       reveal: (path) => invoke('plugin:opener|reveal_item_in_dir', { paths: [path] }),
       quit: () => invoke('quit'),
       onQuitRequested(listener) {
