@@ -16,7 +16,7 @@ use std::path::PathBuf;
 
 use halid_core::levels::Levels;
 use halid_core::model::{
-    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences, Recipe,
+    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences, Recipe,
     PreferencesFile, Process, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
     VariantLook, VariantMeta,
 };
@@ -170,6 +170,17 @@ pub enum Command {
     /// again and keeps its state. It becomes the recipe last used with the
     /// roll's stock. The reply is [`Reply::Variant`].
     SetVariantRecipe { scan: ScanId, variant: VariantId, recipe: Option<String> },
+    /// The export presets (FR-EXP-08), each by its name: a new one from the
+    /// settings in use (its name made unique), which it becomes the chosen
+    /// one of; a new name; the settings in use saved into one; and deleting
+    /// one. None of these changes the settings in use.
+    CreateExportPreset { name: String },
+    RenameExportPreset { preset: String, name: String },
+    SaveExportPreset { preset: String },
+    DeleteExportPreset { preset: String },
+    /// Choose a preset: every export setting becomes its. `None` chooses
+    /// none, and leaves the settings as they are.
+    ChooseExportPreset { preset: Option<String> },
     /// "Locate…": where a scan's missing flat-field file is now. The scan's
     /// copy of its setup points to it, and the scan renders with it again.
     RelinkFlat { scan: ScanId, flat: PathBuf },
@@ -927,6 +938,8 @@ pub enum Reply {
     Setup { setup: ScanSetup },
     /// A new recipe, as the library keeps it.
     Recipe { recipe: Recipe },
+    /// A new export preset.
+    ExportPreset { preset: ExportPreset },
     /// A variant's own settings.
     Variant { variant: VariantView },
     /// A frame's name by the template.
@@ -1079,6 +1092,7 @@ pub enum Thing {
     Frame,
     Setup,
     Recipe,
+    ExportPreset,
     /// An export job.
     Job,
 }
@@ -1113,6 +1127,10 @@ pub enum Event {
     /// each stock, by its ID (FR-ADJ-06): at start-up, and whenever they
     /// change.
     Recipes { recipes: Vec<Recipe>, by_stock: BTreeMap<String, String> },
+    /// The export presets (FR-EXP-08), and whether the settings in use have
+    /// changed since the chosen one (the preferences name it): at start-up,
+    /// and whenever either changes.
+    ExportPresets { presets: Vec<ExportPreset>, changed: bool },
     /// Flat-field files checked again (FR-LENS-03).
     Flats { flats: Vec<FlatCheck> },
     /// The user's preferences: at start-up, and whenever they change.
@@ -1296,6 +1314,7 @@ pub enum DocRef {
     CustomStocks,
     Setups,
     Recipes,
+    ExportPresets,
     Preferences,
     KeyMap,
     Scan { scan: ScanId },
@@ -1315,6 +1334,8 @@ pub enum Doc {
     Setups { file: SetupsFile },
     /// The config directory's `recipes.json` (FR-ADJ-06).
     Recipes { file: RecipesFile },
+    /// The config directory's `export-presets.json` (FR-EXP-08).
+    ExportPresets { file: ExportPresetsFile },
     /// The config directory's `preferences.json` (FR-DATA-06).
     Preferences { file: PreferencesFile },
     /// The config directory's `keymap.json` (FR-KEY-06).
@@ -1332,6 +1353,7 @@ impl Doc {
             Doc::CustomStocks { .. } => DocRef::CustomStocks,
             Doc::Setups { .. } => DocRef::Setups,
             Doc::Recipes { .. } => DocRef::Recipes,
+            Doc::ExportPresets { .. } => DocRef::ExportPresets,
             Doc::Preferences { .. } => DocRef::Preferences,
             Doc::KeyMap { .. } => DocRef::KeyMap,
             Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },

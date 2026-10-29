@@ -29,8 +29,8 @@ mod variant;
 use serde::{Deserialize, Serialize};
 
 pub use date::{Date, DateError, DateTime};
-pub use export::{Destination, ExportFormat, ExportSettings, ExportSize, IfExists, OutputSpec, TiffCompression, DEFAULT_TEMPLATE};
-pub use files::{LibraryFile, RecipesFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION, SCHEMA_VERSION};
+pub use export::{Destination, ExportFormat, ExportPreset, ExportSettings, ExportSize, IfExists, OutputSpec, TiffCompression, DEFAULT_TEMPLATE};
+pub use files::{ExportPresetsFile, LibraryFile, RecipesFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION, SCHEMA_VERSION};
 pub use format::{FilmSize, Format};
 pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};
 pub use keymap::{KeyMapFile, KeyOverride};

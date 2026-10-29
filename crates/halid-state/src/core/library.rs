@@ -23,6 +23,7 @@ impl Core {
         tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::preference_values(&self.prefs) });
         tx.events.push(Event::KeyMap { overrides: self.keymap.clone() });
         tx.events.push(self.recipes_event());
+        tx.events.push(self.presets_event());
         tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
         self.last_view = None;
         tx.view = true;
@@ -81,10 +82,15 @@ impl Core {
     /// changes no render.
     pub(super) fn set_preferences(&mut self, preferences: Preferences, tx: &mut Tx) {
         // As the registry allows them.
-        let preferences = controls::clamp_preferences(preferences);
+        let mut preferences = controls::clamp_preferences(preferences);
+        // A preset chosen is one there is (FR-EXP-08).
+        if preferences.export_preset.as_ref().is_some_and(|n| !self.export_presets.iter().any(|p| &p.name == n)) {
+            preferences.export_preset = None;
+        }
         if preferences == self.prefs {
             return;
         }
+        tx.presets |= preferences.export != self.prefs.export || preferences.export_preset != self.prefs.export_preset;
         let renders = preferences.lab != self.prefs.lab;
         let reads = preferences.steps != self.prefs.steps;
         let previews = preferences.preview != self.prefs.preview;

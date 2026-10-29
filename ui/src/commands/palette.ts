@@ -134,6 +134,8 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
     item('Go', 'Back one level', 'nav.up'),
     item('Go', 'Scan-setup library', 'setups.open'),
     item('Go', 'Recipes', 'recipes.open'),
+    item('Go', 'Export presets', 'presets.open'),
+    item('Go', 'Save the export settings as a preset…', 'presets.saveAs'),
     ...(onScan ? [item('Frame', 'Save steps as a recipe…', 'recipes.save')] : []),
     ...rolls.flatMap((x) => [
       item('Roll', `Scan ${x.name}`, 'scan.open', { id: x.id }),

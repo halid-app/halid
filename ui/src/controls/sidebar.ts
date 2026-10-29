@@ -15,7 +15,7 @@ import type { DetailTab } from '../domain/types';
 import { keyLabel, keysText } from '../keys/describe';
 import type { Values } from '../store/data';
 import type { EditMode, ModeKind } from '../store/mode';
-import { exportRows } from './export';
+import { exportRows, type ExportInput } from './export';
 import { settingControl, viewToggle, type Overrides, type Specs } from './model';
 import { controlRow, diffText, changedIn, group, note, type Row } from './rows';
 
@@ -36,6 +36,8 @@ export interface SidebarInput {
   namePreview: NamePreview | null;
   /** How many frames are selected in Review: 1 without a selection (FR-ROLL-03). */
   selected: number;
+  /** The export presets (FR-EXP-08). */
+  presets: ExportInput['presets'];
 }
 
 /** What the rows do. */
@@ -53,6 +55,10 @@ export interface SidebarActions {
   chooseExportFolder(): void;
   /** The frame's crop and rotation to the selection, or to every frame (FR-GEO-08). */
   geometryTo(to: 'selection' | 'roll'): void;
+  choosePreset(preset: string | null): void;
+  savePreset(): void;
+  savePresetAs(): void;
+  openPresets(): void;
 }
 
 const allFrames = (n: number) => `APPLIES TO ALL ${n} FRAMES`;
@@ -238,12 +244,16 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
 
     case 'Export':
       return exportRows(
-        { specs, values: input.preferences, tokens: input.tokens, preview: input.namePreview },
+        { specs, values: input.preferences, tokens: input.tokens, preview: input.namePreview, presets: input.presets },
         {
           set: act.setPreference,
           chooseFolder: act.chooseExportFolder,
           exportFrame: act.exportFrame,
           exportRoll: act.openExport,
+          choosePreset: act.choosePreset,
+          savePreset: act.savePreset,
+          savePresetAs: act.savePresetAs,
+          openPresets: act.openPresets,
         },
       );
   }

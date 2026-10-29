@@ -16,11 +16,7 @@ use halid_core::model::{ScanId, ScanSetup};
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
-
-/// A setup's name, tidied: single spaces, no ends.
-fn tidy(name: &str) -> String {
-    name.split_whitespace().collect::<Vec<_>>().join(" ")
-}
+use crate::names::{self, tidy};
 
 impl Core {
     /// The library's setups, in order, with how each has been used.
@@ -128,11 +124,8 @@ impl Core {
 
     /// A new setup, last (it hasn't been used), its name made unique.
     pub(super) fn create_setup(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
-        let base = tidy(name);
-        if base.is_empty() {
-            return Err(CommandError::EmptyName);
-        }
-        let name = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") }).find(|n| !self.setups.iter().any(|s| &s.name == n)).expect("unbounded");
+        let base = names::given(name)?;
+        let name = names::numbered(&base, |n| self.setups.iter().any(|s| s.name == n));
         let setup = ScanSetup::new(&name, None, &self.setups);
         self.setups.push(setup.clone());
         self.setups_changed(tx);
@@ -144,10 +137,7 @@ impl Core {
         let i = self.setup_index(id)?;
         let mut s = self.setups[i].clone();
         if let Some(name) = patch.name {
-            let name = tidy(&name);
-            if name.is_empty() {
-                return Err(CommandError::EmptyName);
-            }
+            let name = names::given(&name)?;
             if self.setups.iter().any(|o| o.id != id && o.name == name) {
                 return Err(CommandError::NameTaken { name });
             }
@@ -238,7 +228,7 @@ impl Core {
     /// none. A draft with no name and no flat is no setup.
     pub(super) fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
-        let name = match draft.name.split_whitespace().collect::<Vec<_>>().join(" ") {
+        let name = match tidy(&draft.name) {
             n if !n.is_empty() => n,
             _ if flat.is_some() => "Scan setup".to_owned(),
             _ => return None,

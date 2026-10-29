@@ -130,6 +130,11 @@ function RollScope({ plan }: { plan: ExportPlan }) {
 function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
   const open = useApp((s) => s.exportSettingsOpen);
   const rows = useExportDialogRows();
+  // The preset chosen, first (FR-EXP-08): "Web, changed · JPEG 92 · …".
+  const preset = useData((d) => {
+    const chosen = d.preferences?.exportPreset;
+    return chosen ? `${chosen}${d.presetChanged ? ', changed' : ''} · ` : '';
+  });
   return (
     <>
       <div
@@ -151,6 +156,7 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
           title="Your export settings — the same for every export, from any roll"
           className="min-w-0 truncate font-mono text-small text-fg-soft"
         >
+          {preset}
           {settingsLine(plan.settings, plan.greyscale)}
         </span>
       </div>

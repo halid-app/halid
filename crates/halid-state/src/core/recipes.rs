@@ -11,15 +11,7 @@ use halid_core::LabCorrection;
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
-
-/// A recipe's name, tidied: single spaces, no ends.
-fn tidy(name: &str) -> Result<String> {
-    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.is_empty() {
-        return Err(CommandError::EmptyName);
-    }
-    Ok(name)
-}
+use crate::names;
 
 /// Steps within their ranges.
 fn in_range(steps: LabCorrection) -> LabCorrection {
@@ -54,8 +46,8 @@ impl Core {
 
     /// A new recipe, last, its name made unique.
     pub(super) fn create_recipe(&mut self, name: &str, steps: LabCorrection, tx: &mut Tx) -> Result<Reply> {
-        let base = tidy(name)?;
-        let name = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base} {n}") }).find(|n| self.name_free(n, None).is_ok()).expect("unbounded");
+        let base = names::given(name)?;
+        let name = names::numbered(&base, |n| self.name_free(n, None).is_err());
         let recipe = Recipe { name, steps: in_range(steps) };
         self.recipes.push(recipe.clone());
         self.recipes_changed(tx);
@@ -68,7 +60,7 @@ impl Core {
         let i = self.recipe_index(name)?;
         let mut r = self.recipes[i].clone();
         if let Some(new) = patch.name {
-            let new = tidy(&new)?;
+            let new = names::given(&new)?;
             self.name_free(&new, Some(i))?;
             r.name = new;
         }

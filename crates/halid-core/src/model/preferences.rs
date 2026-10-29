@@ -82,6 +82,9 @@ pub struct Preferences {
     pub ui_scale: UiScale,
     /// The export settings (§6.9).
     pub export: ExportSettings,
+    /// The export preset chosen last, by name (FR-EXP-08): the settings
+    /// may have changed since.
+    pub export_preset: Option<String>,
     /// The first-run welcome has shown (FR-HELP-01): Help reopens it.
     pub welcome_seen: bool,
     /// The analysis starts blank frames and fogged leader as skipped
@@ -100,6 +103,7 @@ impl Default for Preferences {
             theme: Theme::default(),
             ui_scale: UiScale::default(),
             export: ExportSettings::default(),
+            export_preset: None,
             welcome_seen: false,
             skip_blanks: true,
         }

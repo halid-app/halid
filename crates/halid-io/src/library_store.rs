@@ -1,6 +1,7 @@
 //! `library.json` in the app data directory (FR-LIB-02, §9.6), and the
-//! config directory's custom stocks, scan setups, recipes, preferences and
-//! key map changes (FR-LIB-03, FR-LENS-02, FR-ADJ-06, FR-DATA-06, FR-KEY-06). Each file is
+//! config directory's custom stocks, scan setups, recipes, export presets,
+//! preferences and key map changes (FR-LIB-03, FR-LENS-02, FR-ADJ-06,
+//! FR-EXP-08, FR-DATA-06, FR-KEY-06). Each file is
 //! versioned and written atomically; a missing file reads as empty, or as
 //! the defaults, and a damaged one comes back from its `.bak`, which
 //! [`Loaded::restored`] tells.
@@ -8,7 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use halid_core::model::{
-    KeyMapFile, KeyOverride, LibraryFile, Preferences, PreferencesFile, RecipesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION,
+    ExportPreset, ExportPresetsFile, KeyMapFile, KeyOverride, LibraryFile, Preferences, PreferencesFile, RecipesFile, ScanSetup, SetupsFile, Stock, StocksFile, CONFIG_SCHEMA_VERSION,
     KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
 use serde_json::Value;
@@ -20,6 +21,7 @@ pub const LIBRARY_FILE: &str = "library.json";
 pub const STOCKS_FILE: &str = "stocks.json";
 pub const SETUPS_FILE: &str = "setups.json";
 pub const RECIPES_FILE: &str = "recipes.json";
+pub const EXPORT_PRESETS_FILE: &str = "export-presets.json";
 pub const PREFERENCES_FILE: &str = "preferences.json";
 pub const KEYMAP_FILE: &str = "keymap.json";
 
@@ -27,7 +29,8 @@ pub const KEYMAP_FILE: &str = "keymap.json";
 /// the first; add `(1, migrate_v1_to_v2)` when the schema changes.
 pub const LIBRARY_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
-/// Migrations of `stocks.json`, `setups.json` and `recipes.json`. Version 1 is the first.
+/// Migrations of `stocks.json`, `setups.json`, `recipes.json` and
+/// `export-presets.json`. Version 1 is the first.
 pub const CONFIG_MIGRATIONS: &[(u64, Migration<'static>)] = &[];
 
 /// Migrations of `keymap.json`, and of a key map exported. Version 1 is the first.
@@ -97,6 +100,16 @@ pub fn load_recipes(config_dir: &Path) -> Result<Loaded<RecipesFile>, StoreError
 
 pub fn save_recipes(config_dir: &Path, recipes: &RecipesFile) -> Result<(), StoreError> {
     versioned::write(&config_dir.join(RECIPES_FILE), &RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, ..recipes.clone() })
+}
+
+/// The export presets; none when there's no `export-presets.json`.
+pub fn load_export_presets(config_dir: &Path) -> Result<Loaded<Vec<ExportPreset>>, StoreError> {
+    let file: Option<Loaded<ExportPresetsFile>> = versioned::read(&config_dir.join(EXPORT_PRESETS_FILE), CONFIG_MIGRATIONS, CONFIG_SCHEMA_VERSION)?;
+    Ok(or_default(file.map(|f| f.map(|f| f.presets)), Vec::new))
+}
+
+pub fn save_export_presets(config_dir: &Path, presets: &[ExportPreset]) -> Result<(), StoreError> {
+    versioned::write(&config_dir.join(EXPORT_PRESETS_FILE), &ExportPresetsFile { schema_version: CONFIG_SCHEMA_VERSION, presets: presets.to_vec() })
 }
 
 /// The user's preferences; the defaults when there are none yet. A field
@@ -204,6 +217,12 @@ mod tests {
         };
         save_recipes(dir.path(), &recipes).unwrap();
         assert_eq!(load_recipes(dir.path()).unwrap().value, RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, ..recipes });
+        assert!(load_export_presets(dir.path()).unwrap().value.is_empty());
+        let web = halid_core::model::ExportSettings { format: halid_core::model::ExportFormat::Jpeg, quality: 85, ..Default::default() };
+        let presets = vec![ExportPreset { name: "Web".into(), settings: web }];
+        save_export_presets(dir.path(), &presets).unwrap();
+        assert!(dir.path().join("export-presets.json").is_file());
+        assert_eq!(load_export_presets(dir.path()).unwrap().value, presets);
         assert_eq!(load_preferences(dir.path()).unwrap().value, Preferences::default());
         let prefs = Preferences {
             keys: halid_core::model::KeyPreset::Numpad,

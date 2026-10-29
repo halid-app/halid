@@ -34,11 +34,11 @@ describe('recipes', () => {
     await settle();
     expect(d().recipes).toEqual([{ name: 'New recipe', steps: { ...frame().edit.lab } }]);
     const name = document.activeElement as HTMLInputElement;
-    expect(name.id).toBe('recipe-name');
+    expect(name.id).toBe('named-name');
     fireEvent.change(name, { target: { value: '  CineStill ·  LED ' } });
     await press('Enter'); // keeps it: leaving the field renames
     expect(d().recipes.map((r) => r.name)).toEqual(['CineStill · LED']);
-    expect(document.getElementById('recipe-0')?.textContent).toBe('▸CineStill · LEDD+2 M−1');
+    expect(document.getElementById('named-0')?.textContent).toBe('▸CineStill · LEDD+2 M−1');
     // A second one is named apart; Esc in the field puts its name back.
     await act(async () => runCommand('recipes.new'));
     await settle();
@@ -118,11 +118,11 @@ describe('recipes', () => {
     await openEdit();
     await act(async () => runCommand('recipes.open'));
     await settle();
-    expect(s().recipeLib?.selected).toBe(0);
+    expect(s().named?.selected).toBe(0);
     await press('ArrowDown');
     await press('KeyK');
     await press('KeyJ');
-    expect(s().recipeLib?.selected).toBe(1);
+    expect(s().named?.selected).toBe(1);
     await press('KeyK');
     await press('KeyT');
     expect(d().recipes[0].steps).toEqual(frame().edit.lab);

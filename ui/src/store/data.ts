@@ -12,6 +12,7 @@ import type {
   Copied,
   ControlValue,
   Event,
+  ExportPreset,
   FlatCheck,
   FormatInfo,
   FrameId,
@@ -78,6 +79,9 @@ export interface DataState {
   recipes: Recipe[];
   /** The recipe last used with each stock, by the stock's ID: what an import of it starts with. */
   recipeByStock: Partial<Record<string, string>>;
+  /** The export presets (FR-EXP-08), and whether the settings in use have changed since the chosen one. */
+  exportPresets: ExportPreset[];
+  presetChanged: boolean;
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
   /** The user's preferences: step sizes, the step convention, the key preset. Null until the backend sends them. */
@@ -112,6 +116,8 @@ export const emptyData = (): DataState => ({
   flats: {},
   recipes: [],
   recipeByStock: {},
+  exportPresets: [],
+  presetChanged: false,
   imports: {},
   preferences: null,
   preferenceValues: {},
@@ -172,6 +178,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, flats: flatsOf(e.flats) };
     case 'recipes':
       return { ...s, recipes: e.recipes, recipeByStock: e.byStock };
+    case 'exportPresets':
+      return { ...s, exportPresets: e.presets, presetChanged: e.changed };
     case 'preferences':
       return { ...s, preferences: e.preferences, preferenceValues: e.controls };
     case 'keyMap':

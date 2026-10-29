@@ -192,6 +192,8 @@ fn preferences_come_back_after_quitting() {
         ui_scale: halid_core::model::UiScale(150),
         welcome_seen: true,
         skip_blanks: false,
+        // A preset is chosen only when there is one (FR-EXP-08).
+        export_preset: None,
         // The export settings too (§6.9).
         export: halid_core::model::ExportSettings {
             format: halid_core::model::ExportFormat::Jpeg,
@@ -278,6 +280,26 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
     // Deleted from the library, it stays with the roll that used it.
     app.ok(Command::DeleteRecipe { recipe: "LED panel".into() });
     assert_eq!(app.open(&scan, "default").variant.recipe.map(|r| r.steps), Some(steps));
+}
+
+#[test]
+fn export_presets_and_the_chosen_one_come_back_after_quitting() {
+    let lab = Lab::new();
+    {
+        let app = lab.start();
+        let mut prefs = Preferences::default();
+        prefs.export.format = halid_core::model::ExportFormat::Jpeg;
+        app.ok(Command::SetPreferences { preferences: prefs });
+        app.ok(Command::CreateExportPreset { name: "Web".into() });
+        app.engine.shutdown();
+    }
+    assert!(lab.dirs().config.join("export-presets.json").is_file());
+    let app = lab.start();
+    app.ok(Command::Snapshot);
+    let presets = app.last(|e| if let Event::ExportPresets { presets, changed } = e { Some((presets.clone(), *changed)) } else { None }).unwrap();
+    assert_eq!((presets.0.len(), presets.0[0].name.as_str(), presets.0[0].settings.format, presets.1), (1, "Web", halid_core::model::ExportFormat::Jpeg, false));
+    let chosen = app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.export_preset.clone()) } else { None }).unwrap();
+    assert_eq!(chosen.as_deref(), Some("Web"));
 }
 
 #[test]

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::export::ExportPreset;
 use super::ids::{ScanId, VariantId};
 use super::library::{RollEntry, ScanEntry};
 use super::recipe::Recipe;
@@ -112,6 +113,16 @@ pub struct SetupsFile {
     pub schema_version: u32,
     #[serde(default)]
     pub setups: Vec<ScanSetup>,
+}
+
+/// `export-presets.json` in the app config directory (FR-EXP-08).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportPresetsFile {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub presets: Vec<ExportPreset>,
 }
 
 /// `recipes.json` in the app config directory (FR-ADJ-06).
