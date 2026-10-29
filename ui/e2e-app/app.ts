@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {
   BaseSettings,
-  Command,
+  Request,
   FrameEdit,
   ImportTarget,
   LevelsSettings,
@@ -19,7 +19,7 @@ import { slow } from './slow';
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
 /** Send one command to the engine, as the UI does (SPEC §9.3). */
-export async function dispatch(command: Command): Promise<Reply> {
+export async function dispatch(command: Request): Promise<Reply> {
   const response = await browser.execute(
     (c) =>
       (

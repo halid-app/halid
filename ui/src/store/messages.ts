@@ -38,7 +38,6 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   unreadable: (e) => `Can’t read ${baseName(e.file)} as a RAW file`,
   alreadyInLibrary: () => 'This scan is already in the library',
   notLoaded: () => OFFLINE.edit,
-  shellCommand: (e) => `${e.command} isn’t available here`,
   badValue: (e) => `${CONTROLS[e.control].label} doesn’t take that value`,
   wrongScope: (e) => `${CONTROLS[e.control].label} is set ${SCOPES[e.scope]}`,
   inactiveControl: (e) => `${CONTROLS[e.control].label} only applies to B&W rolls`,

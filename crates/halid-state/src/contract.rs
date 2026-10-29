@@ -33,7 +33,74 @@ use crate::template::{NamePreview, TokenSpec};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-/// What the UI asks for (SPEC §9.3).
+/// What the UI asks for (SPEC §9.3): one of the core's commands, or one of
+/// the shell's. On the wire they're one tagged union; here the compiler
+/// routes them, so no shell command reaches the core.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(untagged)]
+pub enum Request {
+    Core(Command),
+    Shell(ShellCommand),
+}
+
+impl From<Command> for Request {
+    fn from(c: Command) -> Self {
+        Request::Core(c)
+    }
+}
+
+impl From<ShellCommand> for Request {
+    fn from(c: ShellCommand) -> Self {
+        Request::Shell(c)
+    }
+}
+
+/// The commands the shell answers, because they need file I/O or a frame's
+/// pixels. It does the I/O, and turns what it finds into facts for the
+/// core, which decides.
+// One per user action, and boxed on its way to the engine thread; the size
+// of ImportScan doesn't matter.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ShellCommand {
+    /// List a folder before importing it (FR-IMP-01, -02).
+    ScanFolder { path: PathBuf },
+    /// Look for every scan's folder again (FR-LIB-11): when the window gets
+    /// focus. The shell says which are there ([`Fact::FoldersChecked`]);
+    /// the core decides which go offline, which come back, and which it
+    /// reads again ([`Effect::ReadScan`]).
+    CheckScans,
+    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
+    /// that folder, and those the other offline scans would be at if they
+    /// moved with it ([`crate::Core::relink_candidates`]), and reports
+    /// [`Fact::Relink`]: the core decides.
+    RelinkScan { scan: ScanId, path: PathBuf },
+    /// Import a folder as a new roll or a new scan of an existing roll
+    /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). The shell
+    /// lists the folder and reads any state it carries, and passes the
+    /// import on as [`Fact::Import`]; the core leaves the setup's
+    /// flat-field out of the frames.
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, scan_date: Option<Date> },
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's frames when there is one. The reply is
+    /// [`Reply::FlatChecked`].
+    CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
+    /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
+    /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
+    /// the reply is the core's to that. Without `apply`, nothing changes:
+    /// the reply says what the steps would be.
+    PickNeutral { frame: FrameId, region: Crop, apply: bool },
+    /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
+    /// normalised. The shell samples it and reports [`Fact::BaseSampled`];
+    /// the reply is the core's to that. Without `apply`, nothing changes:
+    /// the reply says what the region lies on.
+    SampleBase { frame: FrameId, region: Crop, apply: bool },
+}
+
+/// The core's commands (SPEC §9.3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -67,27 +134,6 @@ pub enum Command {
     /// One preference changed with its control (the Preferences sheet): set,
     /// nudged or reset, as its declaration allows.
     SetPreference { control: Control, op: Op },
-    /// List a folder before importing it. Handled by the shell (file I/O).
-    ScanFolder { path: PathBuf },
-    /// Look for every scan's folder again (FR-LIB-11): when the window gets
-    /// focus. Handled by the shell, which reports the scans whose folders
-    /// went ([`Fact::ScanUnavailable`]) or came back ([`Fact::ScanLoaded`],
-    /// or [`Fact::ScanAvailable`] when the core has its files already).
-    CheckScans,
-    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. Handled by the
-    /// shell, which reads that folder, and where the other offline scans
-    /// would be if they moved with it ([`crate::Core::relink_candidates`]),
-    /// and reports [`Fact::Relink`]: the core decides.
-    RelinkScan { scan: ScanId, path: PathBuf },
-    /// Import a folder as a new roll or a new scan of an existing roll
-    /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). Handled by
-    /// the shell, which lists the folder, leaves the setup's flat-field out
-    /// of the frames, and passes the import on as [`Fact::Import`].
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, scan_date: Option<Date> },
-    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
-    /// folder's frames when there is one. Handled by the shell; the reply is
-    /// [`Reply::FlatChecked`].
-    CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
     /// The scan-setup library (FR-LENS-02): a new setup, its fields, its
     /// flat-field (checked first), and deleting it. Scans keep their own
     /// copies, so none of these changes a scan.
@@ -136,16 +182,6 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         groups: Option<Vec<PasteGroup>>,
     },
-    /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
-    /// final view. Handled by the shell, which samples it and reports
-    /// [`Fact::NeutralSampled`]; the reply is the core's to that. Without
-    /// `apply`, nothing changes: the reply says what the steps would be.
-    PickNeutral { frame: FrameId, region: Crop, apply: bool },
-    /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
-    /// normalised. Handled by the shell, which samples it and reports
-    /// [`Fact::BaseSampled`]; the reply is the core's to that. Without
-    /// `apply`, nothing changes: the reply says what the region lies on.
-    SampleBase { frame: FrameId, region: Crop, apply: bool },
     /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view,
     /// at the format's aspect inside the picture, holding what the hand did:
     /// a moved box keeps its size, a dragged edge or corner the opposite one.
@@ -326,12 +362,12 @@ pub enum Fact {
     ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant>, files: Vec<RawFile> },
     /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
+    /// Which scans' folders are there, looked for again
+    /// ([`ShellCommand::CheckScans`]): the core decides what follows.
+    FoldersChecked { folders: Vec<FolderCheck> },
     /// A scan's folder is there, but its saved state can't be read: the
     /// scan doesn't open, and nothing is written there (NFR-REL-02).
     ScanUnreadable { scan: ScanId, problem: StateProblem },
-    /// An offline scan's folder is there again, and the core has its files
-    /// already: they're newer than the folder's, and are written back.
-    ScanAvailable { scan: ScanId },
     /// "Locate…": the folder chosen for `scan`, and the folders the other
     /// offline scans would be at if they moved with it.
     Relink { scan: ScanId, chosen: Box<FoundFolder>, others: Vec<FoundScan> },
@@ -553,13 +589,23 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
     Option::<T>::deserialize(d).map(Some)
 }
 
+/// Whether a scan's folder is there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderCheck {
+    pub scan: ScanId,
+    pub there: bool,
+}
+
 /// A folder to import (FR-IMP-01), as the shell found it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FolderImport {
     pub path: PathBuf,
-    /// Its RAW files, in frame order, the flat-field left out.
+    /// Its RAW files, in frame order: the setup's flat-field among them if
+    /// it is in the folder, which the core leaves out of the frames.
     pub files: Vec<RawFile>,
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,
@@ -808,9 +854,6 @@ pub enum CommandError {
     /// first.
     #[error("scan {scan} isn't loaded")]
     NotLoaded { scan: ScanId },
-    /// A command the shell handles, sent to the core.
-    #[error("the shell handles {command}")]
-    ShellCommand { command: String },
     /// A value a control doesn't take: out of its choices, or of the wrong
     /// kind.
     #[error("{control:?} doesn't take that value")]
@@ -1126,6 +1169,10 @@ pub enum Effect {
     /// Delete a variant's file (FR-VER-02). Removing a roll or a scan from
     /// the library never deletes files (FR-LIB-02).
     DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },
+    /// Read a scan's folder: it is back, and the core hasn't loaded the
+    /// scan (FR-LIB-11). The shell reports [`Fact::ScanLoaded`], or why it
+    /// couldn't, after the batch that asked.
+    ReadScan { scan: ScanId, folder: PathBuf },
     /// Work out a variant's film base and roll levels from its frames: after
     /// import, a new variant, a new film type, or a change of which frames
     /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`].

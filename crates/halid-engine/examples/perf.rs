@@ -48,6 +48,10 @@ fn main() {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
+    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
+        Outcome::Ok(r) => r,
+        Outcome::Error(e) => panic!("{e:?}"),
+    };
     let wait = |what: &str, done: &dyn Fn(&Seen) -> bool| {
         let until = Instant::now() + Duration::from_secs(120);
         while !done(&events.lock().unwrap()) {
@@ -59,12 +63,12 @@ fn main() {
     println!("{} frames of {} ({} MB each)", n, raw.display(), std::fs::metadata(&raw).unwrap().len() / 1_000_000);
 
     let t = Instant::now();
-    let Reply::Folder { listing } = send(Command::ScanFolder { path: folder.clone() }) else { panic!() };
+    let Reply::Folder { listing } = shell(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
     println!("folder summary              {:>8.0} ms  ({} files, camera {:?})", ms(t.elapsed()), listing.files.len(), listing.camera);
 
     let t0 = Instant::now();
     let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: folder.clone(), target, setup: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { path: folder.clone(), target, setup: None, scan_date: None }) else { panic!() };
     let frames: Vec<FrameId> = (1..=n).map(FrameId::for_index).collect();
     // The import's grid asks for every embedded preview at once, a thread each.
     let previews = engine.previews();

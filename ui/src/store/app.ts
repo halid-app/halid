@@ -8,7 +8,7 @@ import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
 import type {
   Action,
-  Command,
+  Request,
   PasteGroup,
   Control,
   VariantView,
@@ -475,8 +475,13 @@ const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
 const same = (a: VariantRef | null | undefined, b: VariantRef | null | undefined) =>
   !!a && !!b && a.scan === b.scan && a.variant === b.variant;
 
-/** The frames an import makes: every RAW file but the flat-field. */
-export const importFrames = (l: FolderListing | null) => (l ? l.files.length - (l.flatField ? 1 : 0) : 0);
+/**
+ * The frames an import will make, for the form: every RAW file but the
+ * flat-field chosen for it, when that's in the folder. The core decides
+ * at import; this only counts what it will.
+ */
+export const importFrames = (l: FolderListing | null, flat: string | null) =>
+  l ? l.files.filter((f) => fileIn(l.path, f) !== flat).length : 0;
 
 /**
  * The flat-field the setup step suggests: the folder's own, when one of
@@ -497,7 +502,7 @@ export function importProgress(imp: ImportState, imports: DataState['imports']) 
   const p = imp.imported ? imports[imp.imported.scan] : undefined;
   return {
     done: p?.read ?? 0,
-    total: p?.total ?? importFrames(imp.listing),
+    total: p?.total ?? importFrames(imp.listing, chosenFlat(imp, data().setups)),
     /** Its stages (FR-IMP-04): frames read, found on their captures, rendered. */
     detected: p?.detected ?? 0,
     rendered: p?.rendered ?? 0,
@@ -583,7 +588,7 @@ export const useApp = create<Store>()((set, get) => {
    * Send a command. Resolves with its reply once the data has caught up, or
    * with null after telling the user why the backend refused it.
    */
-  const send = async (command: Command, messages?: Messages): Promise<Reply | null> => {
+  const send = async (command: Request, messages?: Messages): Promise<Reply | null> => {
     // Anything but a Lab step ends a run of them.
     if (command.type !== 'applyAction' || command.action.type !== 'step') lastStep = null;
     try {

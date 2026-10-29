@@ -10,8 +10,8 @@ use std::time::Instant;
 use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input, Outcome, Reply,
-    Response, ScanToLoad,
+    Batch, Command, CommandError, Core, DocRef, Effect, ExistingScan, Fact, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
+    Outcome, Reply, Request, Response, ScanToLoad, ShellCommand,
 };
 
 use crate::autosave::Autosave;
@@ -33,6 +33,9 @@ pub struct Shell {
     ids: RandomIds,
     /// The folder last summed up: its import, unchanged, uses that summary.
     listed: Option<FolderListing>,
+    /// Scans to read again ([`Effect::ReadScan`]): after the batch that
+    /// asked, so the UI hears of them in order.
+    reads: Vec<(ScanId, PathBuf)>,
 }
 
 impl Shell {
@@ -43,7 +46,7 @@ impl Shell {
         let saved = files::load(&dirs)?;
         let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences };
         let core = Core::new(init, Box::new(RandomIds));
-        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None };
+        let mut shell = Self { core, dirs, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None, reads: Vec::new() };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -53,26 +56,34 @@ impl Shell {
         Ok(shell)
     }
 
-    pub fn dispatch(&mut self, command: Command) -> Response {
+    pub fn dispatch(&mut self, request: Request) -> Response {
+        match request {
+            Request::Shell(command) => self.shell_command(command),
+            Request::Core(command) => self.core_command(command),
+        }
+    }
+
+    /// The shell's commands: file I/O and pixels, whose findings it hands
+    /// the core as facts.
+    fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            Command::ScanFolder { path } => match folder::scan(&path, None) {
+            ShellCommand::ScanFolder { path } => match folder::scan(&path, None) {
                 Ok(listing) => {
                     self.listed = Some(listing.clone());
                     self.reply(Reply::Folder { listing })
                 }
                 Err(e) => self.refuse(e),
             },
-            Command::CheckFlat { flat, folder } => match folder::check_flat(&flat, folder.as_deref()) {
+            ShellCommand::CheckFlat { flat, folder } => match folder::check_flat(&flat, folder.as_deref()) {
                 Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
-            Command::ImportScan { path, target, setup, scan_date } => {
-                // The setup's flat-field is not a frame, if it is in the folder.
-                let flat = setup.as_ref().and_then(|s| s.flat.as_deref());
-                let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, flat));
+            ShellCommand::ImportScan { path, target, setup, scan_date } => {
+                // Every RAW file, the setup's flat-field too: the core leaves it out.
+                let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, None));
                 let names = match summed {
                     Some(files) => files,
-                    None => match folder::scan(&path, flat) {
+                    None => match folder::scan(&path, None) {
                         Ok(l) => l.files,
                         Err(e) => return self.refuse(e),
                     },
@@ -90,7 +101,7 @@ impl Shell {
                 response
             }
             // The samplers read the frame's pixels, then the core decides (§9.3).
-            Command::PickNeutral { frame, region, apply } => {
+            ShellCommand::PickNeutral { frame, region, apply } => {
                 let job = match self.core.sample_job(&frame) {
                     Ok(job) => job,
                     Err(e) => return self.refuse(e),
@@ -101,7 +112,7 @@ impl Shell {
                     Err(SampleError::Unreadable(error)) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }
-            Command::SampleBase { frame, region, apply } => {
+            ShellCommand::SampleBase { frame, region, apply } => {
                 let job = match self.core.sample_job(&frame) {
                     Ok(job) => job,
                     Err(e) => return self.refuse(e),
@@ -111,24 +122,12 @@ impl Shell {
                     Err(error) => self.refuse(CommandError::Unreadable { file: job.frame.file, error }),
                 }
             }
-            // Folders gone and come back (FR-LIB-11): a scan whose files the
-            // core has keeps them, newer than the folder's.
-            Command::CheckScans => {
-                for (scan, folder) in self.core.scans() {
-                    match (folder.is_dir(), self.core.is_offline(&scan)) {
-                        (true, true) if self.core.is_loaded(&scan) => {
-                            self.run(Input::Fact(Fact::ScanAvailable { scan }));
-                            self.save_back_online();
-                        }
-                        (true, true) => {
-                            self.load(scan, folder);
-                        }
-                        (false, false) => {
-                            self.run(Input::Fact(Fact::ScanUnavailable { scan }));
-                        }
-                        _ => {}
-                    }
-                }
+            // Folders gone and come back (FR-LIB-11): the core decides what
+            // follows from which are there.
+            ShellCommand::CheckScans => {
+                let folders = self.core.scans().into_iter().map(|(scan, folder)| FolderCheck { scan, there: folder.is_dir() }).collect();
+                self.run(Input::Fact(Fact::FoldersChecked { folders }));
+                self.save_back_online();
                 // And their flat-field files: one beside a scan's RAWs is
                 // found there; one gone is left out of the renders, and
                 // says so, rather than failing them.
@@ -138,7 +137,7 @@ impl Shell {
             }
             // "Locate…": the chosen folder, and those the other offline scans
             // would be at if they moved with it; the core decides.
-            Command::RelinkScan { scan, path } => {
+            ShellCommand::RelinkScan { scan, path } => {
                 let mut restored = Vec::new();
                 let others = self
                     .core
@@ -154,42 +153,44 @@ impl Shell {
                 self.restored(restored);
                 response
             }
-            command => {
-                // A folder gone since it was last looked at is offline before
-                // the command: the scan it opens, or the one open, which it
-                // may edit. An edit never waits for the window's focus to
-                // find out (FR-LIB-11).
-                let opening = if let Command::OpenScan { scan, .. } = &command { Some(scan.clone()) } else { None };
-                for scan in opening.into_iter().chain(self.core.open_scan().cloned()) {
-                    self.offline_if_gone(&scan);
-                }
-                // Removed from the library, a scan is forgotten: what it has still to save goes first.
-                if matches!(command, Command::RemoveFromLibrary { .. }) {
-                    self.save_all();
-                }
-                let needs = self.core.needs(&command);
-                let loading = !needs.scans.is_empty();
-                for ScanToLoad { scan, folder } in needs.scans {
-                    self.load(scan, folder);
-                }
-                // A scan just read: its flat-field may be beside its RAWs, not where it says.
-                if loading {
-                    self.find_flats_beside_scans();
-                }
-                // An export's destination: can it be written to (FR-EXP-10)?
-                if let Some(folder) = needs.writable {
-                    let writable = files::writable(&folder);
-                    self.run(Input::Fact(Fact::DestinationChecked { folder, writable }));
-                }
-                let closing = matches!(command, Command::CloseScan);
-                let response = self.run(Input::Command(command));
-                // Everything is saved when a scan closes (FR-DATA-03).
-                if closing {
-                    self.save_all();
-                }
-                response
-            }
         }
+    }
+
+    /// The core's commands, once the shell has read what they need.
+    fn core_command(&mut self, command: Command) -> Response {
+        // A folder gone since it was last looked at is offline before
+        // the command: the scan it opens, or the one open, which it
+        // may edit. An edit never waits for the window's focus to
+        // find out (FR-LIB-11).
+        let opening = if let Command::OpenScan { scan, .. } = &command { Some(scan.clone()) } else { None };
+        for scan in opening.into_iter().chain(self.core.open_scan().cloned()) {
+            self.offline_if_gone(&scan);
+        }
+        // Removed from the library, a scan is forgotten: what it has still to save goes first.
+        if matches!(command, Command::RemoveFromLibrary { .. }) {
+            self.save_all();
+        }
+        let needs = self.core.needs(&command);
+        let loading = !needs.scans.is_empty();
+        for ScanToLoad { scan, folder } in needs.scans {
+            self.load(scan, folder);
+        }
+        // A scan just read: its flat-field may be beside its RAWs, not where it says.
+        if loading {
+            self.find_flats_beside_scans();
+        }
+        // An export's destination: can it be written to (FR-EXP-10)?
+        if let Some(folder) = needs.writable {
+            let writable = files::writable(&folder);
+            self.run(Input::Fact(Fact::DestinationChecked { folder, writable }));
+        }
+        let closing = matches!(command, Command::CloseScan);
+        let response = self.run(Input::Command(command));
+        // Everything is saved when a scan closes (FR-DATA-03).
+        if closing {
+            self.save_all();
+        }
+        response
     }
 
     /// A folder for a relink: its RAW files by name, and its saved state.
@@ -249,6 +250,9 @@ impl Shell {
         // it asks for is already on its way.
         self.carry_out(out.effects);
         (self.on_batch)(out.batch);
+        for (scan, folder) in std::mem::take(&mut self.reads) {
+            self.load(scan, folder);
+        }
         out.response
     }
 
@@ -257,6 +261,7 @@ impl Shell {
         for effect in effects {
             match effect {
                 Effect::Write { doc } => self.autosave.schedule(doc, now),
+                Effect::ReadScan { scan, folder } => self.reads.push((scan, folder)),
                 Effect::DeleteVariant { folder, scan, variant } => {
                     self.autosave.cancel(&DocRef::Variant { scan, variant: variant.clone() });
                     if let Err(e) = files::delete_variant(&self.dirs, &folder, &variant) {

@@ -5,7 +5,7 @@
 // the backend's, which the samplers' dry runs and `fit_crop` ask.
 import type {
   Action,
-  Command,
+  Request,
   Crop,
   CropHold,
   FrameView,
@@ -120,7 +120,7 @@ export interface ModeHost {
   setMode(mode: EditMode | null, also?: { screen?: 'detail'; detailTab?: DetailTab }): void;
   /** The active frame's ID. */
   frame(): string | undefined;
-  send(command: Command, messages?: Messages): Promise<Reply | null>;
+  send(command: Request, messages?: Messages): Promise<Reply | null>;
   act(action: Action): Promise<Reply | null>;
   toast(msg: string): void;
 }

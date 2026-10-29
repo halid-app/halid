@@ -3,7 +3,7 @@
 // "Change setup…"), a new flat-field checked before it's used, and a delete
 // waiting for its confirmation. The rules are the backend's.
 import { backend } from '../backend';
-import type { Command, FlatWarning, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import type { FlatWarning, Reply, Request, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
 import { fileName, flatWarningText } from '../domain/setups';
 import { focusById, IDS } from './dom';
 import { useData } from './data';
@@ -62,7 +62,7 @@ export interface SetupActions {
 export interface SetupHost {
   state(): SetupState & { imp: { setup: string } };
   set(p: Partial<SetupState> & { overlay?: 'setups' | 'confirmSetup' | null }): void;
-  send(command: Command, messages?: Messages): Promise<Reply | null>;
+  send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
   impSet(p: { setup: string }): void;
   /** The folder of a scan, and what it holds: frames and variants. */

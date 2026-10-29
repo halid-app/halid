@@ -7,7 +7,7 @@
 // only an import's reading of its frames takes time, as it does in the app.
 import type {
   Batch,
-  Command,
+  Request,
   CommandError,
   Corners,
   DocRef,
@@ -26,7 +26,7 @@ import type {
 } from '../contract.gen';
 import { LIBRARY_SCHEMA_VERSION } from '../contract.gen';
 import { createBackend, type Backend, type Transport } from '../client';
-import { baseName, fileIn } from '../../lib/paths';
+import { baseName } from '../../lib/paths';
 import { CAPTURE, mockCorners, surfaceAt } from '../../mock/capture';
 import { FLAT_FILES, PICKED_FLATS, SCAN_CAMERA, seed, UNSURE, type MockFlat } from '../../mock/seed';
 import { filesOf, MockDisk, rawFiles } from './disk';
@@ -122,7 +122,7 @@ class MockShell implements Transport {
     return () => this.listeners.delete(listener);
   }
 
-  async send(command: Command): Promise<Response> {
+  async send(command: Request): Promise<Response> {
     switch (command.type) {
       case 'scanFolder': {
         const sample = this.disk.sample(command.path);
@@ -133,12 +133,19 @@ class MockShell implements Transport {
         const sample = this.disk.sample(command.path);
         if (!sample) return this.refuse({ type: 'emptyFolder' });
         const { path, target, setup, scanDate } = command;
-        // The setup's flat-field is not a frame, if it is in the folder.
-        const files = sample.listing.files.filter((f) => fileIn(path, f) !== setup?.flat);
+        // Every file, the setup's flat-field too: the core leaves it out.
         // The sample folder carries no state of its own yet.
         return this.run({
           kind: 'fact',
-          input: { type: 'import', path, files: rawFiles(files), target, setup, scanDate, state: { type: 'fresh' } },
+          input: {
+            type: 'import',
+            path,
+            files: rawFiles(sample.listing.files),
+            target,
+            setup,
+            scanDate,
+            state: { type: 'fresh' },
+          },
         });
       }
       case 'checkFlat': {
@@ -175,15 +182,11 @@ class MockShell implements Transport {
         });
       }
       case 'checkScans': {
-        // Folders gone and come back: the mock's core has every scan's files.
-        for (const r of this.disk.library)
-          for (const s of r.scans) {
-            const there = this.disk.exists(s.path);
-            if (there && this.offline.has(s.id))
-              this.run({ kind: 'fact', input: { type: 'scanAvailable', scan: s.id } });
-            else if (!there && !this.offline.has(s.id))
-              this.run({ kind: 'fact', input: { type: 'scanUnavailable', scan: s.id } });
-          }
+        // Which folders are there: the core decides what follows (FR-LIB-11).
+        const folders = this.disk.library.flatMap((r) =>
+          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path) })),
+        );
+        this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
         return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
       }
       case 'relinkScan': {
@@ -247,6 +250,7 @@ class MockShell implements Transport {
       else if (e.type === 'deleteVariant') this.disk.deleteVariant(e.folder, e.variant);
     }
     if (!this.deferWrites) this.writeDue();
+    for (const e of effects) if (e.type === 'readScan') this.load(e.scan, e.folder);
     for (const e of effects) if (e.type === 'analyse') this.analyse(e);
     for (const e of effects) if (e.type === 'checkFlats') this.checkFlats(e.flats);
     for (const e of effects) if (e.type === 'export') this.exportJob(e.job);
@@ -417,6 +421,7 @@ const rollsAsked = () =>
 
 export async function createMockBackend(): Promise<Backend> {
   const disk = new MockDisk(seed(rollsAsked()));
+  inUse = disk;
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
@@ -471,6 +476,12 @@ export async function createMockBackend(): Promise<Backend> {
 export const revealed: string[] = [];
 export const quits: number[] = [];
 const quitListeners = new Set<() => void>();
+/** The disk of the mock backend last made: the one the tests' session uses. */
+let inUse: MockDisk | undefined;
+/** As if the user plugged the drive holding `path` back in. */
+export function plugIn(path: string) {
+  inUse?.connect(path);
+}
 /** As if the user quit the app (Cmd Q, or the window closed) while it exports. */
 export function requestQuit() {
   for (const l of quitListeners) l();

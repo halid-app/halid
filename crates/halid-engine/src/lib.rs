@@ -38,7 +38,7 @@ pub use autosave::DELAY as AUTOSAVE_DELAY;
 /// Where previews and thumbnails are kept: a large library's are made ahead (`halid golden library`).
 pub use cache::Cache;
 pub use halid_io::StoreError;
-use halid_state::{Batch, Command, Fact, Response};
+use halid_state::{Batch, Fact, Request, Response};
 pub use files::{Dirs, DIR_VAR};
 pub use previews::{FrameKey, Previews, SampleError, Size, View};
 /// What the previews' requests name: a before, a region, a clipping mask's end.
@@ -46,7 +46,7 @@ pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::Cl
 use shell::Shell;
 
 enum Msg {
-    Dispatch(Box<Command>, mpsc::Sender<Response>),
+    Dispatch(Box<Request>, mpsc::Sender<Response>),
     /// A result of background work: an analysis or a render.
     Fact(Box<Fact>),
     Shutdown(mpsc::Sender<()>),
@@ -123,9 +123,9 @@ impl Engine {
 
     /// Handle one command; returns once the core has, its batch already
     /// sent. Commands are handled one at a time, in the order they arrive.
-    pub fn dispatch(&self, command: Command) -> Result<Response, Stopped> {
+    pub fn dispatch(&self, request: impl Into<Request>) -> Result<Response, Stopped> {
         let (reply, response) = mpsc::channel();
-        self.tx.lock().expect("not poisoned").send(Msg::Dispatch(Box::new(command), reply)).map_err(|_| Stopped)?;
+        self.tx.lock().expect("not poisoned").send(Msg::Dispatch(Box::new(request.into()), reply)).map_err(|_| Stopped)?;
         response.recv().map_err(|_| Stopped)
     }
 

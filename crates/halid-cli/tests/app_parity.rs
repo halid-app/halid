@@ -14,7 +14,7 @@ use halid_core::{LabConfig, PrepareParams};
 use halid_engine::analysis;
 use halid_engine::previews::{render_frame, Size, View};
 use halid_engine::{Dirs, Engine};
-use halid_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot};
+use halid_state::{Batch, Command, Event, ImportTarget, Outcome, Reply, ScanSnapshot, ShellCommand};
 
 #[test]
 fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
@@ -49,8 +49,12 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
+    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
+        Outcome::Ok(r) => r,
+        Outcome::Error(e) => panic!("{e:?}"),
+    };
     let target = ImportTarget::NewRoll { meta: halid_core::model::RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.roll_dir.clone(), target, setup: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { path: roll.roll_dir.clone(), target, setup: None, scan_date: None }) else { panic!() };
     let analysed = || -> Option<ScanSnapshot> {
         send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
         let b = batches.lock().unwrap();
@@ -150,12 +154,12 @@ fn a_real_roll_exports_from_the_app_as_from_the_cli() {
     let batches = Arc::new(Mutex::new(Vec::<Batch>::new()));
     let sink = batches.clone();
     let engine = Engine::start_with(Dirs::under(&d.path().join("app")), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
-    let send = |c: Command| match engine.dispatch(c).unwrap().outcome {
+    let shell = |c: ShellCommand| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
         Outcome::Error(e) => panic!("{e:?}"),
     };
     let target = ImportTarget::NewRoll { meta: halid_core::model::RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = send(Command::ImportScan { path: roll.clone(), target, setup: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { path: roll.clone(), target, setup: None, scan_date: None }) else { panic!() };
     let deadline = Instant::now() + Duration::from_secs(300);
     let job = loop {
         let export = Command::Export { scan: scan.clone(), variant: VariantId::first(), offer: halid_state::export::ExportOffer::All };

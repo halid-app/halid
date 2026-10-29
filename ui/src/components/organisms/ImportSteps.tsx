@@ -30,13 +30,14 @@ const capturedText = ({ first, last }: NonNullable<FolderListing['captured']>) =
 
 export function FolderStep({ imp }: { imp: ImportState }) {
   const chooseFolder = useApp.getState().chooseFolder;
+  const setups = useData((d) => d.setups);
   const l = imp.listing;
   const summary: [string, string][] = l
     ? [
         ['Files', filesText(l)],
         ...(l.captured ? [['Captured', capturedText(l.captured)] as [string, string]] : []),
         ...(l.flatField ? [['Looks like a flat-field', `${l.flatField} (even, no detail)`] as [string, string]] : []),
-        ['Frames', String(importFrames(l))],
+        ['Frames', String(importFrames(l, chosenFlat(imp, setups)))],
       ]
     : [];
   return (

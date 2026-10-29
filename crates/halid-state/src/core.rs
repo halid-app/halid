@@ -448,11 +448,6 @@ impl Core {
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }
-            Command::ScanFolder { .. } => Err(CommandError::ShellCommand { command: "scanFolder".into() }),
-            Command::CheckScans => Err(CommandError::ShellCommand { command: "checkScans".into() }),
-            Command::RelinkScan { .. } => Err(CommandError::ShellCommand { command: "relinkScan".into() }),
-            Command::ImportScan { .. } => Err(CommandError::ShellCommand { command: "importScan".into() }),
-            Command::CheckFlat { .. } => Err(CommandError::ShellCommand { command: "checkFlat".into() }),
             Command::CreateVariant { scan, from, name } => self.create_variant(&scan, from, name, tx),
             Command::RenameVariant { scan, variant, name } => self.rename_variant(&scan, &variant, &name, tx),
             Command::DeleteVariant { scan, variant } => self.delete_variant(&scan, &variant, tx),
@@ -523,8 +518,6 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
-            Command::PickNeutral { .. } => Err(CommandError::ShellCommand { command: "pickNeutral".into() }),
-            Command::SampleBase { .. } => Err(CommandError::ShellCommand { command: "sampleBase".into() }),
             Command::Undo { frame } => self.undo(&frame, true, tx),
             Command::Redo { frame } => self.undo(&frame, false, tx),
             Command::SetActiveFrame { frame } => {
@@ -1361,17 +1354,15 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
-            Fact::ScanAvailable { scan } => {
-                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                self.scan_available(&scan, tx);
-                Ok(Reply::Done)
-            }
             Fact::Relink { scan, chosen, others } => self.relink(&scan, *chosen, others, tx),
             Fact::ScanUnavailable { scan } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                if self.offline.insert(scan.clone()) {
-                    tx.events.push(Event::ScanStatus { scan, offline: true });
-                    tx.view = true;
+                self.gone_offline(&scan, tx);
+                Ok(Reply::Done)
+            }
+            Fact::FoldersChecked { folders } => {
+                for FolderCheck { scan, there } in folders {
+                    self.folder_checked(&scan, there, tx);
                 }
                 Ok(Reply::Done)
             }
@@ -1529,7 +1520,11 @@ impl Core {
     }
 
     fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
-        let FolderImport { path, files, target, setup, scan_date, state } = f;
+        let FolderImport { path, mut files, target, setup, scan_date, state } = f;
+        // The setup's flat-field is not a frame, when it is in the folder (FR-IMP-06).
+        if let Some(flat) = setup.as_ref().and_then(|s| s.flat.as_deref()) {
+            files.retain(|f| path.join(&f.name) != flat);
+        }
         match state {
             FolderState::Saved { scan } => return self.adopt(path, *scan, &files, tx),
             // Nothing is written over what can't be read (NFR-REL-02).
@@ -1659,6 +1654,26 @@ impl Core {
         }
         self.sync_roll_copy(scan, tx);
         self.refresh_summary(scan, tx);
+    }
+
+    /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
+    /// scan offline; one back brings it online, its files written back when
+    /// the core has them (they're newer than the folder's), or read again.
+    fn folder_checked(&mut self, scan: &ScanId, there: bool, tx: &mut Tx) {
+        let Some(folder) = self.folder(scan) else { return };
+        match (there, self.offline.contains(scan), self.docs.contains_key(scan)) {
+            (true, true, true) => self.scan_available(scan, tx),
+            (true, true, false) => tx.effects.push(Effect::ReadScan { scan: scan.clone(), folder }),
+            (false, false, _) => self.gone_offline(scan, tx),
+            _ => {}
+        }
+    }
+
+    fn gone_offline(&mut self, scan: &ScanId, tx: &mut Tx) {
+        if self.offline.insert(scan.clone()) {
+            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: true });
+            tx.view = true;
+        }
     }
 
     /// Match a loaded scan's frames to the RAW files its folder holds now

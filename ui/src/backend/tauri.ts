@@ -7,7 +7,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
 import { createBackend, type Backend } from './client';
-import type { Batch, Command, Response } from './contract.gen';
+import type { Batch, Request, Response } from './contract.gen';
 import type { FrameRef, Previews } from './previews';
 
 /** The engine's previews protocol (SPEC §9.4); Windows serves it as http://fc.localhost. */
@@ -55,7 +55,7 @@ export async function createTauriBackend(): Promise<Backend> {
   await invoke('subscribe', { onBatch: channel });
   return createBackend(
     {
-      send: (command: Command) => invoke<Response>('dispatch', { command }),
+      send: (command: Request) => invoke<Response>('dispatch', { command }),
       onBatch(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
