@@ -83,6 +83,7 @@ impl Budget {
     }
 
     /// What is held now.
+    #[cfg(test)]
     pub(crate) fn held(&self) -> usize {
         *self.held.lock().unwrap()
     }
