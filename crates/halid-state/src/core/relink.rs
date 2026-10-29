@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::ScanId;
+use halid_core::model::{RawFile, ScanFrame, ScanId};
 
 use super::{not_found, Core, Result, ScanDocs, Tx};
 use crate::contract::*;
@@ -76,6 +76,12 @@ impl Core {
         self.docs.contains_key(scan)
     }
 
+    /// A loaded scan's frames, with what each one's RAW file is: none for
+    /// one that isn't loaded.
+    pub fn frames_of(&self, scan: &ScanId) -> &[ScanFrame] {
+        self.docs.get(scan).map_or(&[], |d| &d.file.scan.frames)
+    }
+
     /// Where a loaded scan's state is kept when its folder can't take it
     /// (FR-DATA-02).
     pub fn kept_at(&self, scan: &ScanId) -> Option<&Path> {
@@ -121,7 +127,7 @@ impl Core {
                 self.take_files(scan, &folder.files, tx);
                 Ok(false)
             }
-            FolderState::Saved { scan: e } => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(brief_of(&e.file)) }),
+            FolderState::Saved { scan: e } => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(ScanBrief::of(&e.file)) }),
             // Whose it is can't be told, and nothing is written over it (NFR-REL-02).
             FolderState::Unreadable { problem } => Err(CommandError::UnreadableState { problem }),
             FolderState::Fresh => {
@@ -240,13 +246,18 @@ impl Core {
     /// A scan's folder, looked for again (FR-LIB-11): one gone puts its
     /// scan offline; one back brings it online, its files written back when
     /// the core has them (they're newer than the folder's), or read again.
-    pub(super) fn folder_checked(&mut self, scan: &ScanId, there: bool, tx: &mut Tx) {
+    /// The RAW files in a loaded scan's folder are matched again (FR-DATA-07):
+    /// one renamed outside the app since is found, one gone shows as missing.
+    pub(super) fn folder_checked(&mut self, scan: &ScanId, there: bool, files: Option<&[RawFile]>, tx: &mut Tx) {
         let Some(folder) = self.folder(scan) else { return };
         match (there, self.offline.contains(scan), self.docs.contains_key(scan)) {
             (true, true, true) => self.scan_available(scan, tx),
             (true, true, false) => tx.effects.push(Effect::ReadScan { scan: scan.clone(), folder }),
             (false, false, _) => self.gone_offline(scan, tx),
             _ => {}
+        }
+        if let (true, Some(files)) = (there, files) {
+            self.take_files(scan, files, tx);
         }
     }
 
@@ -267,15 +278,22 @@ impl Core {
             tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
             tx.view = true;
         }
+        if self.unreadable.get(&scan) != Some(&problem) {
+            tx.events.push(Event::ScanUnreadable { scan: scan.clone(), problem: Some(problem.clone()) });
+        }
         self.unreadable.insert(scan, problem);
         Ok(Reply::Done)
     }
+
+    /// A scan's saved state reads again, or the scan is gone: the UI is told
+    /// when it couldn't be read before.
+    pub(super) fn readable(&mut self, scan: &ScanId, tx: &mut Tx) {
+        if self.unreadable.remove(scan).is_some() {
+            tx.events.push(Event::ScanUnreadable { scan: scan.clone(), problem: None });
+        }
+    }
 }
 
-/// The scan a folder's saved state describes.
-fn brief_of(file: &halid_core::model::ScanFile) -> ScanBrief {
-    ScanBrief { roll: Some(file.roll.name.clone()), scan: Some(file.scan.id.clone()), files: file.scan.frames.len() as u32, scanned: file.scan.scan_date }
-}
 
 #[cfg(test)]
 mod tests {

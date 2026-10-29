@@ -1,7 +1,9 @@
 // Roll page and import commands.
-import type { RollId } from '../backend/contract.gen';
+import type { RollId, ScanId } from '../backend/contract.gen';
 import { useApp } from '../store/app';
+import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
+import { foundSettings } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -15,9 +17,33 @@ const onRollPage = (fn: () => void) => {
   fn();
 };
 
+/** The roll on show's first scan whose settings are damaged with no good copy (#224). */
+const damagedScan = (): ScanId | undefined => {
+  const { rolls, unreadable } = useData.getState();
+  const id = s().rollId;
+  const roll = id ? rolls[id] : undefined;
+  return roll?.scans.find((e) => unreadable[e.id]?.type === 'damaged')?.id;
+};
+
+/** Import: the steps with options to choose between. */
+const choosable = () => {
+  const im = s().imp;
+  return (
+    im.step === 1 ||
+    im.step === 3 ||
+    (im.step === 0 && foundSettings(im.listing, useData.getState().rolls).kind === 'saved')
+  );
+};
+
 /** Import: j/k choose between the options of the current step. */
 const choose = (direction: 1 | -1) => {
   const im = s().imp;
+  // A folder with a scan's settings: import with them, or start over (#228).
+  if (im.step === 0) {
+    if (foundSettings(im.listing, useData.getState().rolls).kind === 'saved')
+      s().impSet({ existing: im.existing === 'keep' ? 'startOver' : 'keep' });
+    return;
+  }
   if (im.step === 1) s().impSet({ mode: im.mode === 'new' ? 'existing' : 'new' });
   else s().impSet({ flat: FLAT_CHOICES[(FLAT_CHOICES.indexOf(im.flat) + direction + 3) % 3] });
 };
@@ -39,6 +65,25 @@ export const rollCommands = defineCommands({
   'rename.cancel': { title: 'Keep the old name', run: () => s().cancelRename() },
   'roll.removeScan': { title: 'Remove the scan from the library…', run: () => onRollPage(() => s().askRemoveScan()) },
   'removeScan.confirm': { title: 'Remove from library', run: () => void s().removeScan() },
+  // #224: a scan of the roll whose settings are damaged with no good copy.
+  'roll.startOver': {
+    title: 'Start the damaged scan over…',
+    enabled: () => !!damagedScan(),
+    run: () =>
+      onRollPage(() => {
+        const scan = damagedScan();
+        if (scan) s().askStartOver(scan);
+      }),
+  },
+  'startOver.confirm': { title: 'Start over', run: () => void s().startOver() },
+  'roll.revealSettings': {
+    title: 'Show the damaged settings in the folder',
+    enabled: () => !!damagedScan(),
+    run: () => {
+      const scan = damagedScan();
+      if (scan) void s().revealSettings(scan);
+    },
+  },
   // Review and Edit: a copy of the variant on show, to work on.
   'variant.duplicateOpen': { title: 'Duplicate variant', run: () => void s().duplicateOpen() },
   'roll.editFields': { title: 'Edit roll fields', run: () => void focusById(IDS.rollName) },
@@ -69,14 +114,6 @@ export const rollCommands = defineCommands({
     enabled: () => s().imp.step > 0 && s().imp.step < 4,
     run: () => s().impPrev(),
   },
-  'import.choosePrevious': {
-    title: 'Previous option',
-    enabled: () => s().imp.step === 1 || s().imp.step === 3,
-    run: () => choose(-1),
-  },
-  'import.chooseNext': {
-    title: 'Next option',
-    enabled: () => s().imp.step === 1 || s().imp.step === 3,
-    run: () => choose(1),
-  },
+  'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => choose(-1) },
+  'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => choose(1) },
 });

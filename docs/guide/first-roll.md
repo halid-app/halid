@@ -15,7 +15,10 @@ Press `Ctrl+I`, or drop the folder on the window. The import has four steps; `En
 next and `Backspace` back.
 
 1. **Folder.** Halid sums the folder up: how many RAW files, the camera, when they were captured, and whether one of
-   them looks like a flat-field.
+   them looks like a flat-field. A folder Halid has worked on before already has its settings in `.halid`, and the
+   step says whose: **Import with its settings** brings its roll back as it was, and skips the other steps; **Start
+   over** sets them aside as `.halid.previous`, deleting nothing, and imports the folder as new. A folder that's
+   already in your library isn't imported again: the step offers its roll page instead.
 2. **Roll.** A **new roll**, or **a new scan of a roll** you already have: a re-scan with a better setup keeps the
    old scan and its edits beside it.
 3. **About this roll.** The **film stock**, from the catalog or typed as a custom one; it sets the film type, C-41

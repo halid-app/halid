@@ -1,7 +1,8 @@
 // The roll page (§6.11, §6.12), a slice of the app store: its metadata, its
 // scans and variants as rows, the selected variant's own settings
-// (FR-LIB-13), renaming in place, the pick, and removing a scan or the
-// roll, which never deletes files.
+// (FR-LIB-13), renaming in place, the pick, removing a scan or the roll,
+// which never deletes files, and starting a damaged scan over (#224).
+import { backend } from '../backend';
 import type {
   Control,
   Format,
@@ -12,6 +13,7 @@ import type {
   RollEntry,
   RollId,
   RollPatch,
+  ScanId,
   VariantView,
 } from '../backend/contract.gen';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
@@ -30,6 +32,8 @@ export interface RollState {
   /** The roll page's Single day / Range switch, until the dates say. */
   shotMode: 'single' | 'range' | null;
   formFocus: boolean;
+  /** The damaged scan "Start over" asks about (#224). */
+  startingOver: ScanId | null;
 }
 
 export const initialRoll = (): RollState => ({
@@ -38,6 +42,7 @@ export const initialRoll = (): RollState => ({
   renaming: null,
   shotMode: null,
   formFocus: false,
+  startingOver: null,
 });
 
 /** Shot on a single day: no end date, unless the roll page switched to Range. */
@@ -68,6 +73,11 @@ export interface RollActions {
   /** Remove the selected scan from the library (⇧⌫): asks first. */
   askRemoveScan(): void;
   removeScan(): Promise<void>;
+  /** Start over a scan whose settings are damaged with no good copy (#224): asks first. */
+  askStartOver(scan: ScanId): void;
+  startOver(): Promise<void>;
+  /** Show a scan's settings that can't be read in the file manager. */
+  revealSettings(scan: ScanId): Promise<void>;
   openSelVariant(): void;
   removeCur(): Promise<void>;
   setFormFocus(on: boolean): void;
@@ -76,7 +86,9 @@ export interface RollActions {
 /** What the roll page needs from the app store it lives in. */
 export interface RollHost {
   state(): RollState & { rollId: RollId | null };
-  set(p: Partial<RollState> & { overlay?: 'delVar' | 'removeScan' | 'remove' | null; screen?: 'library' }): void;
+  set(
+    p: Partial<RollState> & { overlay?: 'delVar' | 'removeScan' | 'remove' | 'startOver' | null; screen?: 'library' },
+  ): void;
   send(command: Request, messages?: Messages): Promise<Reply | null>;
   toast(msg: string): void;
   /** The roll on show. */
@@ -240,6 +252,23 @@ export function rollActions(host: RollHost): RollActions {
       const next = left[Math.min(at, left.length - 1)];
       host.set({ overlay: null, rowSel: next?.variants[0] ? { scan: next.id, variant: next.variants[0].id } : null });
       host.toast(`Removed ${scan.name} from the library — its files are untouched`);
+    },
+    askStartOver(scan) {
+      if (data().unreadable[scan]?.type !== 'damaged') return;
+      host.set({ overlay: 'startOver', startingOver: scan });
+    },
+    async startOver() {
+      const scan = host.state().startingOver;
+      const name = rollScans().find((x) => x.id === scan)?.name;
+      if (!scan || !(await host.send({ type: 'startOver', scan }))) return;
+      host.set({ overlay: null, startingOver: null });
+      host.toast(
+        `Started ${name ?? 'the scan'} over — its old settings are kept beside the RAW files, in .halid.damaged`,
+      );
+    },
+    async revealSettings(scan) {
+      const problem = data().unreadable[scan];
+      if (problem) await backend().platform.reveal(problem.file);
     },
     async removeCur() {
       const r = host.roll();

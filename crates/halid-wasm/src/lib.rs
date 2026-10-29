@@ -15,6 +15,12 @@
 //!   a `write` effect, as the core has it now, or null once it's gone.
 //! * `relink_candidates(ptr, len)`: `{ "scan", "path" }`; the result is where
 //!   the other offline scans would be if they moved with it.
+//! * `starting_over(ptr, len)`: `{ "scan", "files" }`; the result is whether
+//!   the scan can start over from those RAW files ("Start over", #224), as an
+//!   `Outcome`: its folder, or why not.
+//! * `importing_over(ptr, len)`: a `FolderSettings`; the result is whether an
+//!   import may set them aside and import the folder as new (#228), as an
+//!   `Outcome`.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -105,6 +111,36 @@ pub fn relink_candidates_json(input: &[u8]) -> Vec<u8> {
     }))
 }
 
+#[derive(Deserialize)]
+struct StartingOver {
+    scan: halid_core::model::ScanId,
+    files: Vec<halid_core::model::RawFile>,
+}
+
+/// Whether a scan can start over from its folder's RAW files, and its folder.
+pub fn starting_over_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<StartingOver>(input).map_err(|e| e.to_string()).and_then(|s| {
+        with_core(|core| {
+            Ok(match core.starting_over(&s.scan, &s.files) {
+                Ok(folder) => json!({ "status": "ok", "value": folder }),
+                Err(e) => json!({ "status": "error", "value": e }),
+            })
+        })
+    }))
+}
+
+/// Whether an import may set a folder's settings aside (#228).
+pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
+    reply(serde_json::from_slice::<halid_state::FolderSettings>(input).map_err(|e| e.to_string()).and_then(|s| {
+        with_core(|core| {
+            Ok(match core.importing_over(&s) {
+                Ok(()) => json!({ "status": "ok", "value": null }),
+                Err(e) => json!({ "status": "error", "value": e }),
+            })
+        })
+    }))
+}
+
 fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|o| *o.borrow_mut() = bytes);
 }
@@ -167,6 +203,20 @@ pub unsafe extern "C" fn document(ptr: *const u8, len: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn relink_candidates(ptr: *const u8, len: usize) {
     set_output(relink_candidates_json(unsafe { input(ptr, len) }));
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn starting_over(ptr: *const u8, len: usize) {
+    set_output(starting_over_json(unsafe { input(ptr, len) }));
+}
+
+/// # Safety
+/// `ptr` must point to `len` initialised bytes from [`alloc`].
+#[no_mangle]
+pub unsafe extern "C" fn importing_over(ptr: *const u8, len: usize) {
+    set_output(importing_over_json(unsafe { input(ptr, len) }));
 }
 
 #[no_mangle]

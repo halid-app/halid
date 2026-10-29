@@ -3,7 +3,11 @@
 **Halid will not transfer any information to other networked systems unless specifically requested by the user or
 the person installing or operating it.**
 
-- **Offline.** Halid has no account, no telemetry, no analytics and no ads. It doesn't check for updates.
+- **Offline.** Halid has no account, no telemetry, no analytics and no ads.
+- **Updates, only if you turn them on.** *Preferences → Check for updates* is off unless you turn it on. On, Halid
+  asks GitHub for the latest release's manifest (`latest.json`) when it starts, at most once a day. *Help → Check for
+  updates…* asks once, when you choose it. An update is installed only when you say so, and its signature is checked
+  first.
 - **Your files stay on your machine.** It reads your RAW files where they are, and writes its settings, previews and
   log on the same machine ([where your files are](guide/files.md)).
 - **Report a problem** (in Help) opens a new issue on GitHub in your browser, with the app's diagnostics in it: the

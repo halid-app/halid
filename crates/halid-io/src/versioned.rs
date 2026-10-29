@@ -142,27 +142,45 @@ pub fn read<T: DeserializeOwned>(path: &Path, migrations: &[(u64, Migration<'_>)
 /// Anything else is refused as it is: a file that can't be read, or one of
 /// a newer schema version, whose `.bak` is never used in its place.
 pub fn load<T>(path: &Path, parse: impl Fn(&[u8], &Path) -> Result<T, StoreError>) -> Result<Option<Loaded<T>>, StoreError> {
+    let Some(read) = read_or_bak(path, &parse)? else { return Ok(None) };
+    let Some((damaged, good)) = read.from_bak else { return Ok(Some(Loaded { value: read.value, restored: None })) };
+    // Best effort: a read-only folder reads from the `.bak` again next time.
+    if write_atomic(&damaged_path(path), Overwrite::Replace, |w| w.write_all(&damaged)).is_ok() {
+        let _ = write_atomic(path, Overwrite::Replace, |w| w.write_all(&good));
+    }
+    Ok(Some(Loaded { value: read.value, restored: Some(path.to_path_buf()) }))
+}
+
+/// What [`load`] would read, without writing anything: a damaged file with
+/// a good `.bak` reads as its `.bak`, and stays as it is.
+pub fn peek<T>(path: &Path, parse: impl Fn(&[u8], &Path) -> Result<T, StoreError>) -> Result<Option<T>, StoreError> {
+    Ok(read_or_bak(path, &parse)?.map(|read| read.value))
+}
+
+/// A file as read, and when it was damaged, its bytes and its `.bak`'s,
+/// which it came from.
+struct ReadOrBak<T> {
+    value: T,
+    from_bak: Option<(Vec<u8>, Vec<u8>)>,
+}
+
+fn read_or_bak<T>(path: &Path, parse: &impl Fn(&[u8], &Path) -> Result<T, StoreError>) -> Result<Option<ReadOrBak<T>>, StoreError> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(StoreError::io(path, e)),
     };
     let damage = match parse(&bytes, path) {
-        Ok(value) => return Ok(Some(Loaded { value, restored: None })),
+        Ok(value) => return Ok(Some(ReadOrBak { value, from_bak: None })),
         Err(e @ StoreError::Invalid { .. }) => e,
         Err(e) => return Err(e),
     };
     let Ok(good) = std::fs::read(backup_path(path)) else { return Err(damage) };
-    let value = match parse(&good, path) {
-        Ok(value) => value,
-        Err(StoreError::Invalid { .. }) => return Err(damage),
-        Err(e) => return Err(e),
-    };
-    // Best effort: a read-only folder reads from the `.bak` again next time.
-    if write_atomic(&damaged_path(path), Overwrite::Replace, |w| w.write_all(&bytes)).is_ok() {
-        let _ = write_atomic(path, Overwrite::Replace, |w| w.write_all(&good));
+    match parse(&good, path) {
+        Ok(value) => Ok(Some(ReadOrBak { value, from_bak: Some((bytes, good)) })),
+        Err(StoreError::Invalid { .. }) => Err(damage),
+        Err(e) => Err(e),
     }
-    Ok(Some(Loaded { value, restored: Some(path.to_path_buf()) }))
 }
 
 /// Pretty-printed JSON with a trailing newline.
@@ -261,6 +279,23 @@ mod tests {
 
     fn file(n: u64) -> Value {
         serde_json::json!({"schemaVersion": 1, "n": n})
+    }
+
+    /// A peek reads what a load would, and writes nothing (#228).
+    #[test]
+    fn a_peek_reads_a_damaged_file_from_its_bak_and_leaves_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.json");
+        write(&p, &file(1)).unwrap();
+        write(&p, &file(2)).unwrap();
+        std::fs::write(&p, b"{\"schemaVersion\": 1, \"n").unwrap();
+        let parse = |bytes: &[u8], path: &Path| parse::<Value>(bytes, path, &[], 1);
+        assert_eq!(peek(&p, parse).unwrap().unwrap()["n"], 1, "the .bak");
+        assert_eq!(std::fs::read(&p).unwrap(), b"{\"schemaVersion\": 1, \"n", "left as it is");
+        assert!(!damaged_path(&p).exists());
+        std::fs::write(backup_path(&p), b"").unwrap();
+        assert!(matches!(peek(&p, parse), Err(StoreError::Invalid { .. })));
+        assert!(peek(&dir.path().join("none.json"), parse).unwrap().is_none());
     }
 
     #[test]

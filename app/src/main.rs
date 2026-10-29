@@ -10,6 +10,7 @@ mod menu;
 #[cfg(target_os = "macos")]
 mod nap;
 mod protocol;
+mod updates;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -115,12 +116,23 @@ fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>
 
 #[cfg(not(feature = "e2e"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices]
+    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices, updates::check_update, updates::install_update]
 }
 
 #[cfg(feature = "e2e")]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices, e2e_crash, e2e_parity]
+    tauri::generate_handler![
+        subscribe,
+        dispatch,
+        quit,
+        log_ui,
+        app_info,
+        third_party_notices,
+        updates::check_update,
+        updates::install_update,
+        e2e_crash,
+        e2e_parity
+    ]
 }
 
 fn main() {
@@ -143,6 +155,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         // "Show in Finder" for an export's folder.
         .plugin(tauri_plugin_opener::init())
+        // Opt-in updates (NFR-DIST-02): only through `updates`' commands.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_menu_event(|app, event| {
             if event.id() == menu::QUIT {
                 quit_or_ask(app);
@@ -168,6 +182,7 @@ fn main() {
         .manage(LogFile(log))
         .setup(move |app| {
             let dirs = dirs.ok_or("no home directory for the library")?;
+            app.manage(updates::Updates::new(&dirs.data));
             let engine = Engine::start(dirs, move |batch| {
                 if let Some(channel) = sink.0.lock().expect("not poisoned").as_ref() {
                     // A closed window can't receive it; the next snapshot will.

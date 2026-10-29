@@ -1,6 +1,6 @@
 import type { ScanId } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
-import { quitText } from '../../domain/exportJobs';
+import { isActive, quitText } from '../../domain/exportJobs';
 import { middleCut } from '../../domain/template';
 import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
@@ -106,6 +106,46 @@ export function RemoveScanDialog() {
           onClick={() => runCommand('removeScan.confirm')}
         >
           Remove from library {keyLabel('removeScan.confirm')}
+        </Button>
+      </DialogActions>
+    </DialogShell>
+  );
+}
+
+/** "Start over" (#224): a scan whose settings are damaged with no good copy is made anew; nothing is deleted. */
+export function StartOverDialog() {
+  const open = useApp((s) => s.overlay === 'startOver');
+  const roll = useCurRoll();
+  const scans = useScans(roll);
+  const id = useApp((s) => s.startingOver);
+  const scan = scans.find((sc) => sc.id === id);
+  const close = () => runCommand('dialog.close');
+  return (
+    <DialogShell
+      open={open && !!scan}
+      onClose={close}
+      title={`Start ${scan?.name} over`}
+      focusId={IDS.dialogPrimary.startOver}
+      className={`w-[480px] ${confirmPanel}`}
+    >
+      <span className="text-[16px] font-semibold">Start {scan?.name} over?</span>
+      <span className="leading-[1.55] text-pretty text-fg-secondary">
+        Its settings are damaged and have no good copy, so it can’t open. Halid moves them aside, into .halid.damaged
+        beside the RAW files, and reads the RAW files again as a new scan of this roll: every frame starts from auto,
+        and the roll’s details stay. Nothing is deleted.
+      </span>
+      <DialogActions className="pt-1.5">
+        <Button variant="ghost" size="lg" className="px-3 text-[12.5px]" onClick={close}>
+          Cancel {keyLabel('dialog.close')}
+        </Button>
+        <Button
+          id={IDS.dialogPrimary.startOver}
+          variant="confirm"
+          size="lg"
+          className="text-[13.33px] focus:focus-ring"
+          onClick={() => runCommand('startOver.confirm')}
+        >
+          Start over {keyLabel('startOver.confirm')}
         </Button>
       </DialogActions>
     </DialogShell>
@@ -440,6 +480,53 @@ export function QuitDialog() {
             onClick={() => runCommand('quit.confirm')}
           >
             Quit and cancel the export {keyLabel('quit.confirm')}
+          </Button>
+        </DialogActions>
+      </div>
+    </DialogShell>
+  );
+}
+
+/** A newer release (NFR-DIST-02): its version and notes, installed only when asked, never during an export. */
+export function UpdateDialog() {
+  const open = useApp((s) => s.overlay === 'update');
+  const update = useApp((s) => s.update);
+  const exporting = useData((d) => d.exports.some(isActive));
+  const close = () => runCommand('dialog.close');
+  return (
+    <DialogShell
+      open={open && !!update}
+      onClose={close}
+      title={update ? `Halid ${update.version} is out` : 'An update'}
+      focusId={IDS.dialogPrimary.update}
+      screenLabel="An update"
+      className={`w-[520px] max-w-full ${confirmPanel}`}
+    >
+      <div data-component="UpdateDialog" className="flex flex-col gap-3">
+        <span className="text-[16px] font-semibold">Halid {update?.version} is out</span>
+        {update?.notes && (
+          <p className="max-h-[260px] overflow-auto leading-[1.55] whitespace-pre-wrap text-fg-secondary">
+            {update.notes}
+          </p>
+        )}
+        <span className="text-[12.5px] leading-[1.55] text-fg-tertiary">
+          {exporting
+            ? 'It can be installed once the export is written.'
+            : 'Halid saves everything, installs it and starts again. Your rolls and settings stay as they are.'}
+        </span>
+        <DialogActions className="pt-1.5">
+          <Button variant="ghost" size="lg" className="px-3" onClick={close}>
+            Later {keyLabel('dialog.close')}
+          </Button>
+          <Button
+            id={IDS.dialogPrimary.update}
+            variant="primary"
+            size="lg"
+            className="focus:focus-ring"
+            disabled={exporting}
+            onClick={() => runCommand('update.install')}
+          >
+            Install and restart {keyLabel('update.install')}
           </Button>
         </DialogActions>
       </div>

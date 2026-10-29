@@ -28,6 +28,7 @@ import type {
   Scan,
   ScanId,
   SetupView,
+  StateProblem,
   Stock,
   VariantView,
   TokenSpec,
@@ -70,6 +71,8 @@ export interface DataState {
   /** Every roll, as the library lists them; new rolls first. */
   order: RollId[];
   offline: Record<ScanId, true>;
+  /** The scans whose saved settings can't be read, and why (NFR-REL-02): they don't open. */
+  unreadable: Record<ScanId, StateProblem>;
   customStocks: Stock[];
   /** The last used first, with how each has been used. */
   setups: SetupView[];
@@ -111,6 +114,7 @@ export const emptyData = (): DataState => ({
   rolls: {},
   order: [],
   offline: {},
+  unreadable: {},
   customStocks: [],
   setups: [],
   flats: {},
@@ -146,6 +150,7 @@ function apply(s: DataState, e: Event): DataState {
         rolls: byId(e.rolls, (r) => r.id),
         order: e.rolls.map((r) => r.id),
         offline: Object.fromEntries(e.offline.map((id) => [id, true])),
+        unreadable: Object.fromEntries(e.unreadable.map((u) => [u.scan, u.problem])),
         customStocks: e.customStocks,
         setups: e.setups,
         flats: flatsOf(e.flats),
@@ -167,6 +172,12 @@ function apply(s: DataState, e: Event): DataState {
       else delete offline[e.scan];
       const open = s.open?.scan.id === e.scan ? { ...s.open, offline: e.offline } : s.open;
       return { ...s, offline, open };
+    }
+    case 'scanUnreadable': {
+      const unreadable = { ...s.unreadable };
+      if (e.problem) unreadable[e.scan] = e.problem;
+      else delete unreadable[e.scan];
+      return { ...s, unreadable };
     }
     case 'scanKeptAt':
       return s.open?.scan.id === e.scan ? { ...s, open: { ...s.open, keptAt: e.at } } : s;

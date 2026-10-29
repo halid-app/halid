@@ -9,6 +9,7 @@ import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
   chosenFlat,
+  foundSettings,
   importFrames,
   importProgress,
   importRecipe,
@@ -16,7 +17,7 @@ import {
   type ImportState,
 } from '../../store/import';
 import { preferences, useData } from '../../store/data';
-import { errorText } from '../../store/messages';
+import { errorText, stateProblemText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
 import { DateRangeField, Notice, RadioCard, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
@@ -73,8 +74,65 @@ export function FolderStep({ imp }: { imp: ImportState }) {
           ))}
         </div>
       )}
+      {l && <FolderSettingsChoice imp={imp} />}
     </div>
   );
+}
+
+/**
+ * The settings the folder already has (FR-LIB-12, #228): a scan's, to
+ * import with them or start over; one the library has; or ones it can't
+ * import as they are.
+ */
+function FolderSettingsChoice({ imp }: { imp: ImportState }) {
+  const rolls = useData((d) => d.rolls);
+  const found = foundSettings(imp.listing, rolls);
+  const { impSet, openRoll } = useApp.getState();
+  switch (found.kind) {
+    case 'none':
+      return null;
+    case 'inLibrary':
+      return (
+        <div className="flex items-center gap-3">
+          <Notice label="IN YOUR LIBRARY">
+            This folder is already in your library, as {rolls[found.roll]?.name ?? found.brief.roll}.
+          </Notice>
+          <Button className="h-[34px] flex-none px-3.5" onClick={() => openRoll(found.roll)}>
+            Go to its roll page
+          </Button>
+        </div>
+      );
+    case 'blocked':
+      return <Notice label="CAN’T IMPORT">{stateProblemText(found.problem)}.</Notice>;
+    case 'damaged':
+      return (
+        <Notice label="SETTINGS DAMAGED">
+          {stateProblemText(found.problem)}. Importing starts it over: its settings are set aside in the folder as
+          .halid.damaged, nothing deleted, and the folder is imported as new.
+        </Notice>
+      );
+    case 'saved':
+      return (
+        <div className="flex flex-col gap-3.5" role="radiogroup" aria-label="This folder has Halid settings">
+          <SectionLabel>
+            HALID SETTINGS · {found.brief.roll?.toUpperCase()} · {found.brief.files} FRAMES
+            {found.brief.scanned ? ` · SCANNED ${showDay(found.brief.scanned).toUpperCase()}` : ''}
+          </SectionLabel>
+          <RadioCard
+            selected={imp.existing === 'keep'}
+            onSelect={() => impSet({ existing: 'keep' })}
+            title="Import with its settings"
+            sub="The roll and its work come back as they were: every frame’s corrections and states, and its variants."
+          />
+          <RadioCard
+            selected={imp.existing === 'startOver'}
+            onSelect={() => impSet({ existing: 'startOver' })}
+            title="Start over"
+            sub="Its settings are set aside in the folder as .halid.previous, nothing deleted, and the folder is imported as new."
+          />
+        </div>
+      );
+  }
 }
 
 export function RollStep({ imp }: { imp: ImportState }) {

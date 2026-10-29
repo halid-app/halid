@@ -30,6 +30,9 @@ Download the latest release from [Releases](https://github.com/halid-app/halid/r
 | Windows 10 and 11 | `Halid_<version>_x64-setup.exe` | Until the installer is code-signed, SmartScreen warns about it: choose **More info**, then **Run anyway**. |
 | Linux, x86-64 | `Halid_<version>_amd64.AppImage` or `Halid_<version>_amd64.deb` | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb`. Either needs WebKitGTK 4.1. |
 
+Halid can tell you when a new release is out: turn on *Preferences → Check for updates*, which is off unless you
+do. *Help → Check for updates…* looks once, when you ask.
+
 On macOS, Homebrew works too:
 
 ```sh

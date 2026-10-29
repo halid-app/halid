@@ -2,6 +2,8 @@
 //! carry their state, saved state that can't be read, and RAW files
 //! renamed or gone (FR-DATA-07).
 
+use halid_core::model::Recipe;
+
 use super::*;
 
 /// The scan files `out` saves.
@@ -256,9 +258,111 @@ fn a_scan_whose_state_cant_be_read_doesnt_open() {
     assert_eq!(err(&open), &CommandError::UnreadableState { problem: newer() });
     let get = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: VariantId::first() });
     assert_eq!(err(&get), &CommandError::UnreadableState { problem: newer() });
+    // The UI hears of it once, the library's snapshot lists it, and it
+    // hears again once it reads.
+    assert!(out.batch.events.contains(&Event::ScanUnreadable { scan: SCAN.into(), problem: Some(newer()) }));
+    let again = ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
+    assert!(!again.batch.events.iter().any(|e| matches!(e, Event::ScanUnreadable { .. })), "nothing new");
+    let snapshot = command(&mut core, Command::Snapshot);
+    let listed = snapshot.batch.events.iter().find_map(|e| if let Event::Library { unreadable, .. } = e { Some(unreadable.clone()) } else { None });
+    assert_eq!(listed, Some(vec![UnreadableScan { scan: SCAN.into(), problem: newer() }]));
     let file = scan_file(2);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    let read = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    assert!(read.batch.events.contains(&Event::ScanUnreadable { scan: SCAN.into(), problem: None }));
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+}
+
+fn damage() -> StateProblem {
+    StateProblem::Damaged { file: "/scans/portra/.halid/scan.json".into() }
+}
+
+/// A library as the app starts from it: its scan was read before, scanned
+/// on a date with its own copy of setup `rig`, whose flat-field is among
+/// its RAW files, and its variant `warm` is the roll's pick. Its saved
+/// state is now damaged, with no good copy (#224). The recipe `cool` was
+/// last used with the roll's stock.
+fn damaged() -> Core {
+    let mut core = unloaded();
+    let mut file = scan_file(2);
+    file.scan.scan_date = Some("2026-09-01".parse().unwrap());
+    let setup = ScanSetup { id: "rig".into(), name: "Rig".into(), flat_field: Some("/scans/portra/FLAT.NEF".into()), ..Default::default() };
+    file.scan.scan_setup_id = Some(setup.id.clone());
+    file.scan.setup = Some(setup);
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("warm", &file)], file: Box::new(file) })));
+    let init = Init {
+        library: LibraryFile::new(library(&mut core)),
+        recipes: vec![Recipe { name: "cool".into(), steps: LabCorrection { y: 2, ..Default::default() } }],
+        recipe_by_stock: [("kodak-portra-400".to_owned(), "cool".to_owned())].into(),
+        ..Default::default()
+    };
+    let mut core = Core::new(init, Box::new(CountingIds::default()));
+    ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: damage() })));
+    core
+}
+
+/// "Start over" (#224): a damaged scan is made anew from its folder's RAW
+/// files, as the same scan of the same roll, keeping what the library knows
+/// of it; its frames start from auto, as an import of its stock would.
+#[test]
+fn a_damaged_scan_starts_over_in_its_roll() {
+    let mut core = damaged();
+    let files = raws(["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "FLAT.NEF"]);
+    assert_eq!(core.starting_over(&SCAN.into(), &files), Ok("/scans/portra".into()));
+    let out = ok(core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files })));
+    assert!(out.batch.events.contains(&Event::ScanUnreadable { scan: SCAN.into(), problem: None }));
+    let [file] = &scan_files(&core, &out)[..] else { panic!("one scan.json written") };
+    assert_eq!(file.scan.id, ScanId::from(SCAN));
+    assert_eq!(file.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF"], "the flat-field isn't a frame");
+    assert_eq!(file.scan.scan_date, Some("2026-09-01".parse().unwrap()));
+    assert_eq!((file.scan.scan_setup_id.as_deref(), file.scan.setup.as_ref().map(|s| s.name.as_str())), (Some("rig"), Some("Rig")));
+    assert_eq!(file.roll, meta());
+    let variants: Vec<Variant> = written(&core, &out).into_iter().filter_map(|d| if let Doc::Variant { variant, .. } = d { Some(variant) } else { None }).collect();
+    let [v] = &variants[..] else { panic!("one variant written") };
+    assert_eq!((&v.meta.id, v.meta.name.as_str()), (&VariantId::first(), "default"));
+    assert_eq!(v.recipe.as_ref().map(|r| r.name.as_str()), Some("cool"), "the stock's recipe");
+    assert!(v.frames.values().all(|f| f.lab == LabCorrection::default() && f.state == FrameState::Auto), "every frame from auto");
+    let rolls = library(&mut core);
+    assert_eq!((rolls.len(), rolls[0].scans.len()), (1, 1), "the same scan of the same roll");
+    assert_eq!(rolls[0].pick, Some(Pick { scan: SCAN.into(), variant: VariantId::first() }), "the pick moves to its variant now");
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+}
+
+/// An import may set aside the settings a folder has and import it as new
+/// (#228), unless they are a library scan's, or not the app's to move.
+#[test]
+fn an_import_sets_aside_only_settings_it_may() {
+    let core = opened(1);
+    let saved = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None }) };
+    assert_eq!(core.importing_over(&saved(SCAN)), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
+    assert_eq!(core.importing_over(&saved("s-00000000beef")), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }), Err(CommandError::UnreadableState { problem: newer() }));
+}
+
+/// Only a damaged scan starts over: one that reads, one saved by a newer
+/// version, an offline one, or a folder with no frames left is refused, and
+/// nothing changes.
+#[test]
+fn only_a_damaged_scan_starts_over() {
+    let scan = ScanId::from(SCAN);
+    let files = raws(["DSC_0001.NEF"]);
+    let refused = |core: &mut Core, files: Vec<RawFile>| {
+        let out = core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files }));
+        assert!(out.effects.is_empty() && writes(&out).is_empty(), "{:?}", out.effects);
+        err(&out).clone()
+    };
+    let mut core = opened(1);
+    assert_eq!(core.starting_over(&scan, &files), Err(CommandError::NotDamaged { scan: scan.clone() }));
+    assert_eq!(refused(&mut core, files.clone()), CommandError::NotDamaged { scan: scan.clone() });
+    let mut core = unloaded();
+    ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
+    assert_eq!(refused(&mut core, files.clone()), CommandError::NotDamaged { scan: scan.clone() });
+    let mut core = unloaded();
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert_eq!(refused(&mut core, files.clone()), CommandError::Offline { scan: scan.clone() });
+    let mut core = damaged();
+    assert_eq!(refused(&mut core, raws(["FLAT.NEF"])), CommandError::EmptyFolder, "only its flat-field");
+    assert!(matches!(core.starting_over(&"s-00000000dead".into(), &files), Err(CommandError::NotFound { .. })));
 }
 
 #[test]
@@ -293,6 +397,31 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
     let Some(Event::ScanOpened { snapshot }) = open.batch.events.iter().find(|e| matches!(e, Event::ScanOpened { .. })) else { panic!() };
     assert_eq!(snapshot.frames.iter().map(|f| f.missing).collect::<Vec<_>>(), [false, false, true]);
     assert_eq!(snapshot.frames[1].file, "renamed in Finder.NEF");
+}
+
+/// When the window gets focus, a scan the core has read is matched to its
+/// RAW files again (FR-DATA-07, #226): one renamed outside the app since is
+/// found, and its frame renders from it; one gone shows as missing, its
+/// settings kept.
+#[test]
+fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
+    let mut core = unloaded();
+    let file = identified(3);
+    let mut now: Vec<RawFile> = file.scan.frames.iter().map(|f| RawFile { name: f.file.clone(), identity: f.identity.unwrap() }).collect();
+    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: now.clone(), variants: vec![variant("default", &file)], file: Box::new(file) })));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    now[1].name = "renamed in Finder.NEF".into();
+    now.remove(2);
+    let check = |files: &[RawFile]| Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: Some(files.to_vec()) }] });
+    let out = ok(core.handle(check(&now)));
+    let saved = scan_files(&core, &out).into_iter().next().expect("scan.json is saved with the new name");
+    assert_eq!(saved.scan.frames[1].file, "renamed in Finder.NEF");
+    let changed = changed_frames(&out);
+    assert_eq!(changed.iter().map(|f| (f.file.as_str(), f.missing)).collect::<Vec<_>>(), [("DSC_0001.NEF", false), ("renamed in Finder.NEF", false), ("DSC_0003.NEF", true)]);
+    assert!(!renders(&out).is_empty(), "rendered again");
+    // Nothing has changed since: nothing to do.
+    let again = ok(core.handle(check(&now)));
+    assert!(writes(&again).is_empty() && renders(&again).is_empty(), "{:?}", again.effects);
 }
 
 #[test]

@@ -6,6 +6,7 @@ import type {
   ExportFailure,
   ExportPreset,
   FolderListing,
+  FolderSettings,
   FoundFolder,
   FrameOutcome,
   IfExists,
@@ -61,6 +62,8 @@ export class MockDisk {
   /** Copies of scans' RAW files without their saved state. */
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
+  /** Scan folders whose saved state is damaged, with no good copy (#224). */
+  private damaged = new Set<string>();
   private readOnly: string[];
   /** Files exported, by path. */
   private exported: Set<string>;
@@ -160,6 +163,43 @@ export class MockDisk {
   /** A scan folder's documents, whether or not its drive is connected (as cached). */
   folder(path: string): ScanFolder | undefined {
     return this.folders.get(path);
+  }
+
+  /** Damage the saved state of the scan folder at `path`, and its `.bak` (#224). */
+  damage(path: string) {
+    this.damaged.add(path);
+  }
+
+  /** The file that's damaged in the folder at `path`, if its saved state is. */
+  damagedFile(path: string) {
+    return this.damaged.has(path) ? `${path}/.halid/scan.json` : undefined;
+  }
+
+  /** "Start over": the folder's saved state moved aside, so it reads as having none. */
+  setAside(path: string) {
+    this.damaged.delete(path);
+    this.folders.get(path)?.variants.clear();
+  }
+
+  /** The settings a scan's folder has, as an import's listing tells them (#228). */
+  settings(path: string): FolderSettings | null {
+    const damaged = this.damagedFile(path);
+    if (damaged) return { type: 'unreadable', problem: { type: 'damaged', file: damaged } };
+    const f = this.read(path)?.file;
+    return f
+      ? {
+          type: 'saved',
+          scan: { roll: f.roll.name, scan: f.scan.id, files: f.scan.frames.length, scanned: f.scan.scanDate ?? null },
+        }
+      : null;
+  }
+
+  /** A scan's folder listed for an import, as the shell lists it: its RAW files and its settings. */
+  listing(path: string): FolderListing | undefined {
+    const f = this.read(path);
+    if (!f) return undefined;
+    const files = f.file.scan.frames.map((x) => x.file);
+    return { path, files, camera: null, captured: null, flatField: null, settings: this.settings(path) };
   }
 
   /** A scan folder's documents, if it can be read now. */

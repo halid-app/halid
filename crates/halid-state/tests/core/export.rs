@@ -145,7 +145,7 @@ fn an_unloaded_scan_is_read_before_its_plan() {
     // Its folder gone: offline, not "not loaded".
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
     assert!(matches!(err(&command(&mut core, cmd.clone())), CommandError::Offline { .. }));
-    ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
+    ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: None }] })));
     let file = scan_file(4);
     let v = variant("default", &file);
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));

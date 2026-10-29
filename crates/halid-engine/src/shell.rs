@@ -10,7 +10,7 @@ use std::time::Instant;
 use halid_core::model::ScanId;
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderState, FoundFolder, FoundScan, Init, Input,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, Init, Input,
     Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, ShellCommand, StateProblem,
 };
 
@@ -82,7 +82,8 @@ impl Shell {
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
             ShellCommand::ScanFolder { path } => match folder::scan(&path, None) {
-                Ok(listing) => {
+                Ok(mut listing) => {
+                    listing.settings = files::peek_settings(&self.dirs, &path);
                     self.listed = Some(listing.clone());
                     self.reply(Reply::Folder { listing })
                 }
@@ -92,7 +93,18 @@ impl Shell {
                 Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::ImportScan { path, target, setup, recipe, scan_date } => {
+            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, start_over } => {
+                // "Start over" (#228): what the folder has is set aside
+                // first, nothing deleted, once the core says it may be.
+                if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
+                    if let Err(e) = self.core.importing_over(&settings) {
+                        return self.refuse(e);
+                    }
+                    let suffix = if matches!(settings, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
+                    if let Err(e) = self.set_aside(&path, suffix) {
+                        return self.refuse(e);
+                    }
+                }
                 // Every RAW file, the setup's flat-field too: the core leaves it out.
                 let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, None));
                 let names = match summed {
@@ -105,6 +117,7 @@ impl Shell {
                 // A folder that carries its state keeps it (FR-LIB-12), an M0
                 // one migrated; one whose state can't be read is refused.
                 let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+                unreadable_logged(&read);
                 let files = files::identify(&path, &names, read.frames());
                 let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
                 let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
@@ -137,7 +150,10 @@ impl Shell {
             ShellCommand::ReadKeyMap { path } => match halid_io::library_store::read_keymap(&path) {
                 Ok(Some(read)) => self.reply(Reply::KeyMap { overrides: read.value }),
                 Ok(None) => self.refuse(CommandError::UnreadableState { problem: StateProblem::Unreadable { file: path, problem: FileProblem::NotFound } }),
-                Err(e) => self.refuse(CommandError::UnreadableState { problem: files::problem(e) }),
+                Err(e) => {
+                    log::warn!("couldn't read the key map: {e}");
+                    self.refuse(CommandError::UnreadableState { problem: files::problem(e) })
+                }
             },
             ShellCommand::ScanCamera => {
                 let scan = self.core.open_scan().cloned();
@@ -157,7 +173,17 @@ impl Shell {
             // Folders gone and come back (FR-LIB-11): the core decides what
             // follows from which are there.
             ShellCommand::CheckScans => {
-                let folders = self.core.scans().into_iter().map(|(scan, folder)| FolderCheck { scan, there: folder.is_dir() }).collect();
+                let folders = self
+                    .core
+                    .scans()
+                    .into_iter()
+                    .map(|(scan, folder)| {
+                        let there = folder.is_dir();
+                        // A scan the core has read: its RAW files now, renamed or gone since (FR-DATA-07).
+                        let files = (there && self.core.is_loaded(&scan)).then(|| files::raw_files(&folder, self.core.frames_of(&scan)));
+                        FolderCheck { scan, there, files }
+                    })
+                    .collect();
                 self.run(Input::Fact(Fact::FoldersChecked { folders }));
                 self.save_back_online();
                 // And their flat-field files: one beside a scan's RAWs is
@@ -183,6 +209,22 @@ impl Shell {
                 self.save_back_online();
                 self.find_flats_beside_scans();
                 self.restored(restored);
+                response
+            }
+            // "Start over" (#224): a damaged scan's state set aside, nothing
+            // deleted, and the scan made anew from its folder's RAW files.
+            // The core says first whether it can be.
+            ShellCommand::StartOver { scan } => {
+                let files = self.core.folder_of(&scan).map(|folder| files::raw_files(&folder, &[])).unwrap_or_default();
+                let folder = match self.core.starting_over(&scan, &files) {
+                    Ok(folder) => folder,
+                    Err(e) => return self.refuse(e),
+                };
+                if let Err(e) = self.set_aside(&folder, "damaged") {
+                    return self.refuse(e);
+                }
+                let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
+                self.kept(scan, None);
                 response
             }
         }
@@ -233,10 +275,26 @@ impl Shell {
         response
     }
 
+    /// Set a scan folder's state aside as `<name>.<suffix>`, to start it
+    /// over (#224, #228): what the user is told when it can't be.
+    fn set_aside(&self, folder: &std::path::Path, suffix: &str) -> Result<(), CommandError> {
+        match files::set_aside(&self.dirs, folder, suffix) {
+            Ok(moved) => {
+                log::info!("started {} over: its settings are kept as {moved:?}", folder.display());
+                Ok(())
+            }
+            Err(e) => {
+                log::warn!("couldn't set {}'s settings aside: {e}", folder.display());
+                Err(CommandError::NotWritten { problem: file_problem(&e), file: folder.to_path_buf() })
+            }
+        }
+    }
+
     /// A folder for a relink: its RAW files by name, and its saved state.
     /// The files of it that came back from their `.bak` go in `restored`.
     fn found(&mut self, path: PathBuf, restored: &mut Vec<PathBuf>) -> FoundFolder {
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+        unreadable_logged(&read);
         let files = files::raw_files(&path, read.frames());
         restored.extend(read.restored);
         FoundFolder { path, files, state: read.state }
@@ -247,6 +305,10 @@ impl Shell {
     /// read (NFR-REL-02).
     fn load(&mut self, scan: ScanId, folder: PathBuf) -> Response {
         let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
+        // Once, not at every command that reads it again.
+        if matches!(&read.state, FolderState::Unreadable { problem } if self.core.unreadable(&scan) != Some(problem)) {
+            unreadable_logged(&read);
+        }
         let files = files::raw_files(&folder, read.frames());
         let fact = match read.state {
             FolderState::Saved { scan: saved } => {
@@ -428,6 +490,13 @@ impl Shell {
 
     fn refuse(&self, error: CommandError) -> Response {
         Response { seq: self.core.seq(), outcome: Outcome::Error(error) }
+    }
+}
+
+/// What went wrong reading a folder's saved state, logged.
+fn unreadable_logged(read: &files::ReadScan) {
+    if let Some(why) = &read.failed {
+        log::warn!("couldn't read saved state: {why}");
     }
 }
 

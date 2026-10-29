@@ -11,6 +11,7 @@ import { namedCommands } from './named';
 import { prefsCommands } from './prefs';
 import { presetCommands } from './presets';
 import { recipeCommands } from './recipes';
+import { updateCommands } from './updates';
 import { rollCommands } from './roll';
 import { setupCommands } from './setups';
 import { modeCommands } from './mode';
@@ -31,6 +32,7 @@ const table = () => ({
   ...namedCommands,
   ...recipeCommands,
   ...presetCommands,
+  ...updateCommands,
   ...pickerCommands,
   ...paletteCommands,
   ...prefsCommands,

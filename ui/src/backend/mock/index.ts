@@ -15,6 +15,7 @@ import type {
   ExportJob,
   FlatCheck,
   FlatWarning,
+  FolderState,
   FormatInfo,
   FrameId,
   Input,
@@ -131,28 +132,36 @@ class MockShell implements Transport {
   async send(command: Request): Promise<Response> {
     switch (command.type) {
       case 'scanFolder': {
-        const sample = this.disk.sample(command.path);
-        if (!sample) return this.refuse({ type: 'emptyFolder' });
-        return this.reply({ type: 'folder', listing: sample.listing });
+        // A folder to import, or a scan's, with the settings it has (#228).
+        const listing = this.disk.sample(command.path)?.listing ?? this.disk.listing(command.path);
+        if (!listing) return this.refuse({ type: 'emptyFolder' });
+        return this.reply({ type: 'folder', listing });
       }
       case 'importScan': {
-        const sample = this.disk.sample(command.path);
-        if (!sample) return this.refuse({ type: 'emptyFolder' });
-        const { path, target, setup, recipe, scanDate } = command;
+        const { path, target, setup, recipe, scanDate, startOver } = command;
+        const sample = this.disk.sample(path);
+        const folder = sample ? undefined : this.disk.read(path);
+        if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
+        // A scan's folder carries its state; with Start over it's set aside
+        // first, once the core says it may be.
+        const settings = this.disk.settings(path);
+        if (startOver && settings) {
+          const check = this.core.importingOver(settings);
+          if (check.status === 'error') return this.refuse(check.value);
+          this.disk.setAside(path);
+        }
+        const kept = startOver ? null : settings;
+        const state: FolderState =
+          kept?.type === 'unreadable'
+            ? kept
+            : kept && folder
+              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
+              : { type: 'fresh' };
         // Every file, the setup's flat-field too: the core leaves it out.
-        // The sample folder carries no state of its own yet.
+        const files = sample ? rawFiles(sample.listing.files) : filesOf(folder!.file);
         return this.run({
           kind: 'fact',
-          input: {
-            type: 'import',
-            path,
-            files: rawFiles(sample.listing.files),
-            target,
-            setup,
-            recipe,
-            scanDate,
-            state: { type: 'fresh' },
-          },
+          input: { type: 'import', path, files, target, setup, recipe, scanDate, state },
         });
       }
       case 'checkFlat': {
@@ -190,8 +199,9 @@ class MockShell implements Transport {
       }
       case 'checkScans': {
         // Which folders are there: the core decides what follows (FR-LIB-11).
+        // The mock's RAW files are never renamed, so they aren't listed again.
         const folders = this.disk.library.flatMap((r) =>
-          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path) })),
+          r.scans.map((s) => ({ scan: s.id, there: this.disk.exists(s.path), files: null })),
         );
         this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
         return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
@@ -221,6 +231,18 @@ class MockShell implements Transport {
         const chosen = this.disk.found(command.path);
         return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
       }
+      // "Start over" (#224), as the shell does it: the core says whether it
+      // can, the saved state goes aside, and the scan is made anew from its
+      // folder's RAW files.
+      case 'startOver': {
+        const path = this.disk.pathOf(command.scan);
+        const folder = path ? this.disk.read(path) : undefined;
+        const files = folder ? filesOf(folder.file) : [];
+        const check = this.core.startingOver(command.scan, files);
+        if (check.status === 'error') return this.refuse(check.value);
+        this.disk.setAside(check.value);
+        return this.run({ kind: 'fact', input: { type: 'startedOver', scan: command.scan, files } });
+      }
       default: {
         const needs = this.core.needs(command);
         for (const { scan, folder } of needs.scans) this.load(scan, folder);
@@ -236,6 +258,12 @@ class MockShell implements Transport {
   }
 
   private load(scan: ScanId, path: string): Response {
+    const damaged = this.disk.damagedFile(path);
+    if (damaged)
+      return this.run({
+        kind: 'fact',
+        input: { type: 'scanUnreadable', scan, problem: { type: 'damaged', file: damaged } },
+      });
     const folder = this.disk.read(path);
     return this.run({
       kind: 'fact',
@@ -370,10 +398,12 @@ class MockShell implements Transport {
    * A variant's analysis. A new import's frames are read one by one, then
    * found on their captures at once, as the engine reports them after the
    * roll's second look, then its film base is found. The seed's frames are
-   * found at once, as the engine finds them in its cache; their own base
-   * and levels stay.
+   * read and found at once, as the engine finds them in its cache; their
+   * own base and levels stay.
    */
   private analyse(e: Extract<Effect, { type: 'analyse' }>) {
+    const read = (f: (typeof e.frames)[number]) =>
+      this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, problem: null } });
     const detected = (f: (typeof e.frames)[number]) =>
       this.run({
         kind: 'fact',
@@ -384,13 +414,12 @@ class MockShell implements Transport {
           corners: this.detection(e.source.folder, Number(f.frame.slice(1))),
         },
       });
-    if (e.look.base.rgb) return e.frames.forEach(detected);
-    e.frames.forEach((f, i) =>
-      setTimeout(
-        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, problem: null } }),
-        READ_MS * (i + 1),
-      ),
-    );
+    if (e.look.base.rgb)
+      return e.frames.forEach((f) => {
+        read(f);
+        detected(f);
+      });
+    e.frames.forEach((f, i) => setTimeout(() => read(f), READ_MS * (i + 1)));
     setTimeout(
       () => {
         e.frames.forEach(detected);
@@ -447,13 +476,30 @@ const rollsAsked = () =>
 /** `?fresh` in the browser build: a first start (FR-HELP-01), no rolls; the folders to import stay. */
 const freshAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresh');
 
-export async function createMockBackend(options: { fresh?: boolean } = {}): Promise<Backend> {
+/** `?damaged` in the browser build: the first roll's scan has damaged settings with no good copy (#224). */
+const damagedAsked = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('damaged');
+
+/** `?update=0.2.0` in the browser build: an update check finds that release (NFR-DIST-02). */
+const updateAsked = () =>
+  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('update')) || undefined;
+
+/**
+ * `fresh`: a first start, no rolls. `update`: the version an update check
+ * finds; without one, the mock is a build with no update key. `damaged`:
+ * the first roll's scan has damaged settings with no good copy.
+ */
+export async function createMockBackend(
+  options: { fresh?: boolean; update?: string; damaged?: boolean } = {},
+): Promise<Backend> {
   const library = seed(rollsAsked());
   const fresh = options.fresh ?? freshAsked();
+  const update = options.update ?? updateAsked();
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
   inUse = disk;
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
+  const first = disk.library[0]?.scans[0];
+  if ((options.damaged ?? damagedAsked()) && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
   let picks = 0;
   let located = 0;
@@ -514,6 +560,15 @@ export async function createMockBackend(options: { fresh?: boolean } = {}): Prom
       logged.push(message);
     },
     appInfo: async () => ({ version: 'mock', os: 'browser', logPath: null }),
+    async checkUpdate(force) {
+      updateChecks.push(force);
+      return update
+        ? { type: 'available', version: update, notes: `What's new in ${update}.`, date: null }
+        : { type: 'notSetUp' };
+    },
+    async installUpdate() {
+      installs.push(Date.now());
+    },
   });
 }
 
@@ -528,6 +583,9 @@ const NOTICES =
 export const scales: number[] = [];
 export const quits: number[] = [];
 export const logged: string[] = [];
+/** The update checks asked for (`force` each), and the installs. */
+export const updateChecks: boolean[] = [];
+export const installs: number[] = [];
 const quitListeners = new Set<() => void>();
 /** The disk of the mock backend last made: the one the tests' session uses. */
 let inUse: MockDisk | undefined;

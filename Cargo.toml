@@ -39,6 +39,10 @@ tauri = "2.12"
 tauri-build = "2.7"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+# Without the `zip` feature: it's for v1's zipped updates, which this app
+# doesn't make (the Windows installer and the macOS .app.tar.gz are used as
+# they are), and the `zip` crate it pulls in has open advisories.
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 
 # Line tables, for profiling release builds. The release workflow strips
 # them from the bundles it ships.

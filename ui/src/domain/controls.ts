@@ -145,6 +145,11 @@ export const CONTROLS = {
     place: 'preferences',
     tip: 'The analysis starts blank frames and fogged leader as Skipped. Once you change a frame’s skip, it’s yours.',
   },
+  checkUpdates: {
+    label: 'Check for updates',
+    place: 'preferences',
+    tip: 'At start, at most once a day, Halid asks GitHub for its latest release. Off, it makes no requests at all.',
+  },
   theme: {
     label: 'Theme',
     place: 'preferences',

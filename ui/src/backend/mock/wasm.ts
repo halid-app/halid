@@ -2,7 +2,19 @@
 // the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
 // new instance with its own memory, so every mock backend has its own core.
 import wasmUrl from './halid_wasm.wasm?url';
-import type { Command, Doc, DocRef, Init, Input, Needs, Output, ScanId } from '../contract.gen';
+import type {
+  Command,
+  CommandError,
+  Doc,
+  DocRef,
+  FolderSettings,
+  Init,
+  Input,
+  Needs,
+  Output,
+  RawFile,
+  ScanId,
+} from '../contract.gen';
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -13,6 +25,8 @@ interface Exports {
   needs(ptr: number, len: number): void;
   document(ptr: number, len: number): void;
   relink_candidates(ptr: number, len: number): void;
+  starting_over(ptr: number, len: number): void;
+  importing_over(ptr: number, len: number): void;
   output_ptr(): number;
   output_len(): number;
 }
@@ -28,6 +42,13 @@ export interface WasmCore {
   document(doc: DocRef): Doc | null;
   /** Where the other offline scans would be if they moved with `scan` to `path` ("Locate…"). */
   relinkCandidates(scan: ScanId, path: string): { scan: ScanId; path: string }[];
+  /** Whether `scan` can start over from `files`, its folder's RAW files (#224): its folder, or why not. */
+  startingOver(
+    scan: ScanId,
+    files: RawFile[],
+  ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
+  /** Whether an import may set a folder's `settings` aside and import it as new (#228). */
+  importingOver(settings: FolderSettings): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
 }
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -66,5 +87,7 @@ export async function loadCore(): Promise<WasmCore> {
     needs: (command) => call(x.needs, command),
     document: (doc) => call(x.document, doc),
     relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
+    startingOver: (scan, files) => call(x.starting_over, { scan, files }),
+    importingOver: (settings) => call(x.importing_over, settings),
   };
 }

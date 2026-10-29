@@ -17,9 +17,11 @@ import {
   RemoveDialog,
   PasteDialog,
   QuitDialog,
+  UpdateDialog,
   RelinkErrorDialog,
   RelinkNoticeDialog,
   RemoveScanDialog,
+  StartOverDialog,
   ShortcutSheet,
   WelcomeDialog,
   SleeveOverlay,
@@ -81,6 +83,7 @@ export function App() {
           <DeleteVariantDialog />
           <RemoveDialog />
           <RemoveScanDialog />
+          <StartOverDialog />
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
           <PasteDialog />
@@ -89,6 +92,7 @@ export function App() {
       )}
       <ExportQueue />
       <QuitDialog />
+      <UpdateDialog />
       <Toast />
       <ExportToast />
       <InfoTipPopover />

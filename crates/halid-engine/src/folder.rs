@@ -53,7 +53,7 @@ pub fn scan(path: &Path, exclude: Option<&Path>) -> Result<FolderListing, Comman
         .filter_map(|s| s.unevenness.filter(|&u| u < FLAT_CANDIDATE_MAX_UNEVENNESS).map(|u| (u, &s.name)))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, name)| name.clone());
-    Ok(FolderListing { path: path.to_owned(), files: order.into_iter().map(|i| seen[i].name.clone()).collect(), camera, captured, flat_field })
+    Ok(FolderListing { path: path.to_owned(), files: order.into_iter().map(|i| seen[i].name.clone()).collect(), camera, captured, flat_field, settings: None })
 }
 
 /// The frames of an import from a summary of the same folder, in its

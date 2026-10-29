@@ -1,15 +1,18 @@
 //! Importing a folder (FR-IMP-01…06), and taking a scan's files as the
 //! shell read them. A folder that carries its own state is adopted: the
-//! scan keeps its ID, frames and variants (FR-LIB-12). An import's progress
-//! is counted by stage, as its frames are read, found and rendered
-//! (FR-IMP-04).
+//! scan keeps its ID, frames and variants (FR-LIB-12). A scan whose state
+//! is damaged with no good copy can start over: made anew like an import,
+//! keeping its ID and roll (#224). An import's progress is counted by
+//! stage, as its frames are read, found and rendered (FR-IMP-04).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use halid_core::model::{FilmType, FrameId, Pick, RollEntry, RollId, Scan, ScanEntry, ScanFile, ScanId, ScanSummary, Variant, VariantId, VariantMeta};
+use halid_core::model::{
+    Date, FilmType, FrameId, Pick, RawFile, Recipe, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
+};
 
-use super::{Core, Importing, Result, ScanDocs, Tx};
+use super::{not_found, Core, Importing, Result, ScanDocs, Tx};
 use crate::contract::*;
 use crate::names;
 
@@ -35,16 +38,8 @@ impl Core {
         };
         let copy = self.recipe(recipe.as_deref())?;
         let scan_id = ScanId::generate(self.ids.as_mut());
-        let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
-        let mut scan = Scan::new(scan_id.clone(), &names);
-        // What each file is, to find it again if it's renamed (FR-DATA-07).
-        scan.reconcile(&files);
-        scan.scan_date = scan_date;
-        // The scan keeps its own copy of its setup (FR-LENS-02).
-        if let Some(setup) = setup.and_then(|d| self.use_setup(d, tx)) {
-            scan.scan_setup_id = Some(setup.id.clone());
-            scan.setup = Some(setup);
-        }
+        let setup = setup.and_then(|d| self.use_setup(d, tx));
+        let scan = new_scan(scan_id.clone(), &files, scan_date, setup);
         let entry = ScanEntry { id: scan_id.clone(), path, summary: None };
         let meta = match (target, existing) {
             (ImportTarget::NewRoll { mut meta }, _) => {
@@ -67,20 +62,88 @@ impl Core {
             }
             (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked above"),
         };
-        let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
-        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
-        // Its recipe, under every frame's steps from the start (FR-ADJ-06).
-        variant.recipe = copy;
         self.recipe_used(meta.stock.as_ref(), recipe.as_deref(), tx);
         let roll = meta.id.clone();
-        self.docs.insert(scan_id.clone(), ScanDocs::new(ScanFile::new(scan, meta), vec![variant]));
-        tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });
-        tx.dirty.insert(DocRef::Variant { scan: scan_id.clone(), variant: VariantId::first() });
-        tx.analyse(&scan_id, &VariantId::first());
-        tx.roll(&roll);
-        self.refresh_summary(&scan_id, tx);
-        self.track_import(&scan_id, tx);
+        self.begin(scan, meta, copy, tx);
         Ok(Reply::Imported { roll, scan: scan_id })
+    }
+
+    /// A new scan's files, the core's from now on: its first variant,
+    /// `default`, with its roll's film type and `recipe` under every frame's
+    /// steps from the start (FR-ADJ-06). It is saved, and analysed as an
+    /// import's progress counts (FR-IMP-04).
+    fn begin(&mut self, scan: Scan, meta: RollMeta, recipe: Option<Recipe>, tx: &mut Tx) {
+        let id = scan.id.clone();
+        let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
+        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
+        variant.recipe = recipe;
+        let roll = meta.id.clone();
+        self.docs.insert(id.clone(), ScanDocs::new(ScanFile::new(scan, meta), vec![variant]));
+        tx.dirty.insert(DocRef::Scan { scan: id.clone() });
+        tx.dirty.insert(DocRef::Variant { scan: id.clone(), variant: VariantId::first() });
+        tx.analyse(&id, &VariantId::first());
+        tx.roll(&roll);
+        self.refresh_summary(&id, tx);
+        self.track_import(&id, tx);
+    }
+
+    /// Whether `scan` can start over from `files`, its folder's RAW files
+    /// now (#224): its folder, or why not. Only a scan whose saved state is
+    /// damaged with no good copy can; one saved by a newer version needs
+    /// that version, and one that can't be read needs its permissions.
+    pub fn starting_over(&self, scan: &ScanId, files: &[RawFile]) -> Result<PathBuf> {
+        let (_, entry) = self.scan_entry(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        if !matches!(self.unreadable.get(scan), Some(StateProblem::Damaged { .. })) {
+            return Err(CommandError::NotDamaged { scan: scan.clone() });
+        }
+        if frames_of(&entry.path, files, self.kept_setup(entry.summary.as_ref()).as_ref()).is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
+        Ok(entry.path.clone())
+    }
+
+    /// Whether an import may set aside the settings a folder has and import
+    /// it as new (#228): not those of a scan the library has, which is the
+    /// one to work on, nor ones saved by a newer version or that can't be
+    /// read, which aren't the app's to move.
+    pub fn importing_over(&self, settings: &FolderSettings) -> Result<()> {
+        match settings {
+            FolderSettings::Saved { scan } => match &scan.scan {
+                Some(id) if self.scan_entry(id).is_some() => Err(CommandError::AlreadyInLibrary { scan: id.clone() }),
+                _ => Ok(()),
+            },
+            FolderSettings::Unreadable { problem: StateProblem::Damaged { .. } } => Ok(()),
+            FolderSettings::Unreadable { problem } => Err(CommandError::UnreadableState { problem: problem.clone() }),
+        }
+    }
+
+    /// A damaged scan made anew (#224), its saved state set aside: the same
+    /// scan of the same roll, from its folder's RAW files, with the scan
+    /// date and setup the library's summary of it keeps. Its frames start
+    /// from auto, with the recipe last used with the roll's stock, as an
+    /// import of it would.
+    pub(super) fn started_over(&mut self, scan: ScanId, files: Vec<RawFile>, tx: &mut Tx) -> Result<Reply> {
+        let folder = self.starting_over(&scan, &files)?;
+        let (roll, entry) = self.scan_entry(&scan).expect("checked above");
+        let (meta, summary) = (roll.meta.clone(), entry.summary.clone());
+        let setup = self.kept_setup(summary.as_ref());
+        let files = frames_of(&folder, &files, setup.as_ref());
+        let new = new_scan(scan.clone(), &files, summary.and_then(|s| s.scan_date), setup);
+        let recipe = meta.stock.as_ref().and_then(|s| self.recipe_by_stock.get(&s.id)).and_then(|name| self.recipe(Some(name)).ok().flatten());
+        self.readable(&scan, tx);
+        self.begin(new, meta, recipe, tx);
+        self.pick_one_there(&scan, tx);
+        Ok(Reply::Done)
+    }
+
+    /// The setup a scan's summary keeps a copy of, or the library's of its
+    /// ID for a summary from before the copy.
+    fn kept_setup(&self, summary: Option<&ScanSummary>) -> Option<ScanSetup> {
+        let summary = summary?;
+        summary.setup.clone().or_else(|| summary.scan_setup_id.as_ref().and_then(|id| self.setups.iter().find(|s| &s.id == id)).cloned())
     }
 
     /// Import a folder that carries its own state (FR-LIB-12): the scan
@@ -146,7 +209,7 @@ impl Core {
             }
         }
         self.docs.insert(scan.clone(), ScanDocs::new(file, variants));
-        self.unreadable.remove(scan);
+        self.readable(scan, tx);
         if self.offline.remove(scan) {
             tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
             tx.view = true;
@@ -258,6 +321,28 @@ impl Importing {
         };
         (event, rendered == total)
     }
+}
+
+/// A new scan's frames, one per file in order, each with what its file is,
+/// to find it again if it's renamed (FR-DATA-07), and its date. It keeps
+/// its own copy of its setup (FR-LENS-02).
+fn new_scan(id: ScanId, files: &[RawFile], scan_date: Option<Date>, setup: Option<ScanSetup>) -> Scan {
+    let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
+    let mut scan = Scan::new(id, &names);
+    scan.reconcile(files);
+    scan.scan_date = scan_date;
+    if let Some(setup) = setup {
+        scan.scan_setup_id = Some(setup.id.clone());
+        scan.setup = Some(setup);
+    }
+    scan
+}
+
+/// `files` without the setup's flat-field, when it is in the folder: it
+/// is not a frame (FR-IMP-06).
+fn frames_of(folder: &std::path::Path, files: &[RawFile], setup: Option<&ScanSetup>) -> Vec<RawFile> {
+    let flat = setup.and_then(|s| s.flat_field.as_deref());
+    files.iter().filter(|f| flat.is_none_or(|flat| folder.join(&f.name) != std::path::Path::new(flat))).cloned().collect()
 }
 
 /// A scan's variants in display order: the library's order when it knows

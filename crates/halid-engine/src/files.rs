@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{ExportPreset, IdSource, KeyOverride, Preferences, RawFile, RawIdentity, RecipesFile, ScanFrame, ScanSetup, Stock};
 use halid_io::{library_store, Loaded, ScanStore, StoreError};
-use halid_state::{Doc, ExistingScan, FileProblem, FolderState, StateProblem};
+use halid_state::{Doc, ExistingScan, FileProblem, FolderSettings, FolderState, ScanBrief, StateProblem};
 use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
@@ -139,6 +139,8 @@ pub struct ReadScan {
     pub restored: Vec<PathBuf>,
     /// The data directory's fallback, when its state was read from there.
     pub kept_at: Option<PathBuf>,
+    /// What went wrong, when its state can't be read: for the log.
+    pub failed: Option<String>,
 }
 
 impl ReadScan {
@@ -155,12 +157,31 @@ impl ReadScan {
 /// scan get IDs from `ids`.
 pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan {
     match dirs.scan(folder).load(ids) {
-        Ok(None) => ReadScan { state: FolderState::Fresh, restored: Vec::new(), kept_at: None },
+        Ok(None) => ReadScan { state: FolderState::Fresh, restored: Vec::new(), kept_at: None, failed: None },
         Ok(Some(saved)) => {
             let state = FolderState::Saved { scan: Box::new(ExistingScan { file: saved.file, variants: saved.variants }) };
-            ReadScan { state, restored: saved.restored, kept_at: saved.kept_at }
+            ReadScan { state, restored: saved.restored, kept_at: saved.kept_at, failed: None }
         }
-        Err(e) => ReadScan { state: FolderState::Unreadable { problem: problem(e) }, restored: Vec::new(), kept_at: None },
+        Err(e) => {
+            let failed = Some(e.to_string());
+            ReadScan { state: FolderState::Unreadable { problem: problem(e) }, restored: Vec::new(), kept_at: None, failed }
+        }
+    }
+}
+
+/// Start a scan over (#224, #228): its state moved aside as
+/// `<name>.<suffix>`, nothing deleted. Returns where it went.
+pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
+    dirs.scan(folder).set_aside(suffix)
+}
+
+/// The settings a folder to import already has, read without changing
+/// anything (FR-LIB-12, #228).
+pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
+    match dirs.scan(folder).peek_scan() {
+        Ok(None) => None,
+        Ok(Some(file)) => Some(FolderSettings::Saved { scan: Box::new(ScanBrief::of(&file)) }),
+        Err(e) => Some(FolderSettings::Unreadable { problem: problem(e) }),
     }
 }
 
@@ -191,9 +212,8 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
         .collect()
 }
 
-/// What the core is told of a file it can't have; what went wrong is logged.
+/// What the core is told of a file it can't have.
 pub fn problem(e: StoreError) -> StateProblem {
-    log::warn!("couldn't read saved state: {e}");
     match e {
         StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },
         StoreError::Invalid { path, .. } => StateProblem::Damaged { file: path },

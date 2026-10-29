@@ -72,9 +72,11 @@ pub enum ShellCommand {
     /// List a folder before importing it (FR-IMP-01, -02).
     ScanFolder { path: PathBuf },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
-    /// focus. The shell says which are there ([`Fact::FoldersChecked`]);
-    /// the core decides which go offline, which come back, and which it
-    /// reads again ([`Effect::ReadScan`]).
+    /// focus. The shell says which are there, and the RAW files in those
+    /// of the scans the core has read ([`Fact::FoldersChecked`]); the core
+    /// decides which go offline, which come back, which it reads again
+    /// ([`Effect::ReadScan`]), and which RAW files were renamed or have gone
+    /// since (FR-DATA-07).
     CheckScans,
     /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. The shell reads
     /// that folder, and those the other offline scans would be at if they
@@ -86,8 +88,11 @@ pub enum ShellCommand {
     /// lists the folder and reads any state it carries, and passes the
     /// import on as [`Fact::Import`]; the core leaves the setup's
     /// flat-field out of the frames. `recipe` is the name of the one its
-    /// first variant starts with (FR-ADJ-06).
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date> },
+    /// first variant starts with (FR-ADJ-06). With `start_over`, what the
+    /// folder holds of its own state is set aside first, nothing deleted,
+    /// once the core says it may be ([`crate::Core::importing_over`], #228):
+    /// the folder is imported as new.
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
     /// [`Reply::FlatChecked`].
@@ -110,6 +115,11 @@ pub enum ShellCommand {
     /// The open scan's camera, as its first frame's metadata names it: for
     /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
     ScanCamera,
+    /// Start over a scan whose saved state is damaged with no good copy
+    /// (#224, NFR-REL-02). The shell moves the state aside, nothing deleted,
+    /// and lists the folder's RAW files again ([`Fact::StartedOver`]): the
+    /// core makes the scan anew, in its roll.
+    StartOver { scan: ScanId },
 }
 
 /// The core's commands (SPEC §9.3).
@@ -459,6 +469,9 @@ pub enum Fact {
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
+    /// A damaged scan's state was moved aside ([`ShellCommand::StartOver`]):
+    /// its folder's RAW files now, to make it anew from.
+    StartedOver { scan: ScanId, files: Vec<RawFile> },
     /// A variant's analysis: the film base sampled from its frames (when
     /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01),
     /// and what it found of the frames it was to decide the skip of: blank
@@ -675,6 +688,19 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 pub struct FolderCheck {
     pub scan: ScanId,
     pub there: bool,
+    /// The RAW files in it now, for a scan the core has read
+    /// ([`crate::Core::is_loaded`]) whose folder is there: what its frames
+    /// are matched to again (FR-DATA-07). `None` when they weren't listed.
+    pub files: Option<Vec<RawFile>>,
+}
+
+/// A library scan whose saved state can't be read, and why (NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadableScan {
+    pub scan: ScanId,
+    pub problem: StateProblem,
 }
 
 /// A folder to import (FR-IMP-01), as the shell found it.
@@ -967,6 +993,21 @@ pub struct FolderListing {
     /// A file that looks like a flat-field (even and featureless): offered
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
+    /// The settings the folder already has, read without changing anything
+    /// (FR-LIB-12, #228); none when it has none.
+    pub settings: Option<FolderSettings>,
+}
+
+/// The settings a folder to import already has (FR-LIB-12, #228).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FolderSettings {
+    /// A scan's: its roll, its frames and when it was scanned. Imported with
+    /// them, the scan and its roll come back as they were.
+    Saved { scan: Box<ScanBrief> },
+    /// Saved state that can't be read (NFR-REL-02).
+    Unreadable { problem: StateProblem },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1061,6 +1102,11 @@ pub enum CommandError {
     /// lost.
     #[error("the folder has scan {scan}'s RAW files but not its saved state")]
     NoSavedState { scan: ScanId },
+    /// "Start over" on a scan whose saved state isn't damaged: it reads, or
+    /// it can't be read for another reason (saved by a newer version, or its
+    /// permissions), which starting over wouldn't mend.
+    #[error("scan {scan}'s saved state isn't damaged")]
+    NotDamaged { scan: ScanId },
     /// An export can't start, for this reason (its plan's).
     #[error("the export can't start: {block:?}")]
     ExportBlocked { block: ExportBlock },
@@ -1080,6 +1126,13 @@ pub struct ScanBrief {
     pub scan: Option<ScanId>,
     pub files: u32,
     pub scanned: Option<Date>,
+}
+
+impl ScanBrief {
+    /// The scan a folder's saved state describes.
+    pub fn of(file: &ScanFile) -> Self {
+        Self { roll: Some(file.roll.name.clone()), scan: Some(file.scan.id.clone()), files: file.scan.frames.len() as u32, scanned: file.scan.scan_date }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1114,12 +1167,15 @@ pub enum Event {
     /// The whole library: every roll, which scans are offline, the custom
     /// stocks and the scan setups.
     /// The flat-field files the setups and scans use, as checked.
-    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
+    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, unreadable: Vec<UnreadableScan>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
     /// These rolls changed (`library_updated`).
     RollsChanged { rolls: Vec<RollEntry> },
     RollsRemoved { rolls: Vec<RollId> },
     /// A scan went offline or came back (`scan_offline` / `scan_online`).
     ScanStatus { scan: ScanId, offline: bool },
+    /// A scan's saved state can't be read (NFR-REL-02), or reads again
+    /// (`problem` none): the scan doesn't open until it does.
+    ScanUnreadable { scan: ScanId, problem: Option<StateProblem> },
     CustomStocks { stocks: Vec<Stock> },
     /// The scan setups, the last used first (FR-IMP-06).
     Setups { setups: Vec<SetupView> },

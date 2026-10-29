@@ -359,6 +359,12 @@ impl Core {
         self.folder(scan)
     }
 
+    /// Why a scan's saved state couldn't be read when it was last read, if
+    /// it couldn't (NFR-REL-02).
+    pub fn unreadable(&self, scan: &ScanId) -> Option<&StateProblem> {
+        self.unreadable.get(scan)
+    }
+
     /// The RAW file of a loaded scan's first frame.
     pub fn first_file(&self, scan: &ScanId) -> Option<&str> {
         Some(self.docs.get(scan)?.file.scan.frames.first()?.file.as_str())
@@ -582,12 +588,13 @@ impl Core {
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {
-                for FolderCheck { scan, there } in folders {
-                    self.folder_checked(&scan, there, tx);
+                for FolderCheck { scan, there, files } in folders {
+                    self.folder_checked(&scan, there, files.as_deref(), tx);
                 }
                 Ok(Reply::Done)
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
+            Fact::StartedOver { scan, files } => self.started_over(scan, files, tx),
             Fact::Restored { files } => {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)

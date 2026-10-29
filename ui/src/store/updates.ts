@@ -1,0 +1,78 @@
+// Opt-in updates (NFR-DIST-02), a slice of the app store: the release a
+// check found, offered in a dialog. A check at start happens only when
+// Preferences' Check for updates is on (NFR-PRIV-01); Help checks now. The
+// app installs an update only when told to, never during an export.
+import { backend } from '../backend';
+import type { UpdateCheck } from '../backend/client';
+
+/** A newer release, as the dialog offers it. */
+export interface UpdateOffer {
+  version: string;
+  notes: string | null;
+}
+
+export interface UpdatesState {
+  update: UpdateOffer | null;
+}
+
+export const initialUpdates = (): UpdatesState => ({ update: null });
+
+export interface UpdatesActions {
+  /** At start, when Check for updates is on: at most once a day, quietly. */
+  checkUpdatesAtStart(): Promise<void>;
+  /** Help's Check for updates…: now, and say what it found. */
+  checkUpdatesNow(): Promise<void>;
+  /** The dialog's Install and restart. */
+  installUpdate(): Promise<void>;
+}
+
+export interface UpdatesHost {
+  set(p: Partial<UpdatesState> & { overlay?: 'update' | null }): void;
+  toast(msg: string): void;
+  /** Whether Preferences' Check for updates is on. */
+  wanted(): boolean;
+  /** Whether an export is being written. */
+  exporting(): boolean;
+}
+
+/** What Help says when a check it asked for finds no update. */
+function checkedText(c: UpdateCheck): string | null {
+  switch (c.type) {
+    case 'available':
+      return null;
+    case 'upToDate':
+    case 'notDue':
+      return 'Halid is up to date';
+    case 'notSetUp':
+      return 'This build of Halid has no updates: it was built without the update key';
+    case 'failed':
+      return `Couldn’t look for updates: ${c.reason}`;
+  }
+}
+
+export function updatesActions(host: UpdatesHost): UpdatesActions {
+  const offer = (c: UpdateCheck) => {
+    if (c.type === 'available') host.set({ update: { version: c.version, notes: c.notes }, overlay: 'update' });
+  };
+  return {
+    async checkUpdatesAtStart() {
+      if (!host.wanted()) return;
+      offer(await backend().platform.checkUpdate(false));
+    },
+    async checkUpdatesNow() {
+      const found = await backend().platform.checkUpdate(true);
+      offer(found);
+      const text = checkedText(found);
+      if (text) host.toast(text);
+    },
+    async installUpdate() {
+      if (host.exporting())
+        return host.toast('After the export: Halid installs an update only when nothing is being written');
+      try {
+        await backend().platform.installUpdate();
+      } catch (e) {
+        host.toast(`Couldn’t install the update: ${String(e)}`);
+      }
+    },
+  };
+}

@@ -58,3 +58,25 @@ cargo build --release -p halid-cli && cd ui && npm run app:build:e2e && npm run 
 
 [performance.md](performance.md) has M1's measurements against
 SPEC §11.
+
+## Releases and updates
+
+The release workflow (`.github/workflows/release.yml`) builds the bundles for the three systems on a `v*` tag.
+
+The app can update itself (NFR-DIST-02) once the project has the updater's key pair. Tauri signs each update with a
+private key, and the app checks the signature against the public key in `app/tauri.conf.json`
+(`plugins.updater.pubkey`). To set it up, once:
+
+```sh
+npx tauri signer generate -w ~/.tauri/halid.key   # asks for a password; prints the public key
+```
+
+1. Put the public key in `app/tauri.conf.json` as `plugins.updater.pubkey`, in a pull request.
+2. Add the private key's contents and its password as the repository's Actions secrets `TAURI_SIGNING_PRIVATE_KEY`
+   and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep the key file somewhere safe: an update the app can install can only
+   be signed with it.
+
+With the secret set, `npm run app:build` adds `app/tauri.updater.conf.json`, so each bundle's update is signed, and the
+release gets `latest.json` (`ui/scripts/update-manifest.mjs`). The app reads it from the latest published release.
+Without the secret nothing changes, and a build without the public key, as one from source, never looks for updates.
+

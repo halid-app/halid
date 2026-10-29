@@ -45,6 +45,16 @@ export interface Locate {
 }
 
 /** What the platform offers besides the core: its dialogs, and folders dropped on the window. */
+/** What an update check found (NFR-DIST-02): the app's `updates` module. */
+export type UpdateCheck =
+  /** This build has no update key, as one from source: it never looks. */
+  | { type: 'notSetUp' }
+  /** It looked less than a day ago. */
+  | { type: 'notDue' }
+  | { type: 'upToDate' }
+  | { type: 'available'; version: string; notes: string | null; date: string | null }
+  | { type: 'failed'; reason: string };
+
 export interface Platform {
   /** The folder picker, for an import or to locate a scan's folder (FR-LIB-11); `null` when cancelled. */
   chooseFolder(locate?: Locate): Promise<string | null>;
@@ -84,6 +94,14 @@ export interface Platform {
   log(message: string): void;
   /** The app's version, the OS and the log's path. */
   appInfo(): Promise<AppInfo>;
+  /**
+   * Look for a newer release (NFR-DIST-02): at start, at most once a day,
+   * or now (`force`). Only when Preferences or Help asks: it's the one
+   * request the app makes (NFR-PRIV-01).
+   */
+  checkUpdate(force: boolean): Promise<UpdateCheck>;
+  /** Install the update the last check found, and start again. Refused while an export runs. */
+  installUpdate(): Promise<void>;
 }
 
 export interface Backend {

@@ -6,9 +6,9 @@ use super::*;
 #[test]
 fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     let mut core = unloaded();
-    let gone = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: false }] })));
+    let gone = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: false, files: None }] })));
     assert!(gone.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: true }));
-    let back = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
+    let back = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: None }] })));
     assert!(
         back.effects.contains(&Effect::ReadScan { scan: SCAN.into(), folder: "/scans/portra".into() }),
         "its files aren't the core's: read again"
@@ -16,7 +16,7 @@ fn folders_looked_for_again_go_offline_come_back_or_are_read_again() {
     // Read, it is online: another look changes nothing.
     let file = scan_file(2);
     ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));
-    let again = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
+    let again = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: None }] })));
     assert!(again.effects.is_empty() && again.batch.events.is_empty());
 }
 
@@ -60,7 +60,7 @@ fn a_scan_back_online_keeps_the_files_the_core_has_and_writes_them_back() {
     let mut core = opened(2);
     act(&mut core, 1, step(LabControl::D, true));
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true }] })));
+    let out = ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: None }] })));
     assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: false }));
     assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }), "written back");
     assert_eq!(frames(&mut core)[0].lab.d, 1, "not the folder's older files");
