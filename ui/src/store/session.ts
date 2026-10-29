@@ -85,8 +85,13 @@ export async function startSession(make?: () => Promise<Backend>) {
       },
     });
   resetUi();
-  // A first start: the welcome, once (FR-HELP-01).
-  useApp.getState().welcomeIfFirst();
+  // A first start: the welcome, once (FR-HELP-01). After an update: what's
+  // new in it, once (NFR-DIST-02).
+  const version = await b.platform.appInfo().then(
+    (info) => info.version,
+    () => '',
+  );
+  if (!useApp.getState().welcomeIfFirst(version) && version) useApp.getState().whatsNewIfUpdated(version);
   // A newer release, when Check for updates is on (NFR-DIST-02).
   void useApp
     .getState()

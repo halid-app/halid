@@ -1,18 +1,19 @@
 // Report a problem (FR-HELP-05) opens one page, and the app can open no
-// other (NFR-PRIV-01): the capabilities allow the opener's open_url for the
-// issue tracker's new-issue page only.
+// other site (NFR-PRIV-01): the capabilities allow the opener's open_url for
+// the issue tracker's new-issue page, and Halid's GitHub pages the changelog
+// links to.
 import { describe, expect, it } from 'vitest';
 import capabilities from '../../../app/capabilities/default.json';
-import { ISSUES_NEW, reportUrl } from './help';
+import { ISSUES_NEW, REPO, reportUrl } from './help';
 
 describe('Report a problem', () => {
-  it('the app may open the issue tracker’s new-issue page and nothing else', () => {
+  it('the app may open Halid’s GitHub and nothing else', () => {
     const opener = capabilities.permissions.filter((p) =>
       (typeof p === 'string' ? p : p.identifier).startsWith('opener:'),
     );
     expect(opener).toEqual([
       'opener:allow-reveal-item-in-dir',
-      { identifier: 'opener:allow-open-url', allow: [{ url: `${ISSUES_NEW}*` }] },
+      { identifier: 'opener:allow-open-url', allow: [{ url: `${ISSUES_NEW}*` }, { url: `${REPO}/*` }] },
     ]);
   });
 

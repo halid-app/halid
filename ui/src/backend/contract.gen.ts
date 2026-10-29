@@ -1000,7 +1000,12 @@ skipBlanks: boolean,
  * Look for a newer release at start, at most once a day (NFR-DIST-02).
  * Off unless turned on: off, the app makes no requests (NFR-PRIV-01).
  */
-checkUpdates: boolean, };
+checkUpdates: boolean, 
+/**
+ * The version that ran last: a newer one shows what's new in it, once
+ * (NFR-DIST-02). None until a version records itself.
+ */
+lastVersion: string | null, };
 
 /**
  * `preferences.json`.

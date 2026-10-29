@@ -4,7 +4,8 @@
     "resources": {
       "../LICENSE-MIT": "LICENSE-MIT",
       "../LICENSE-APACHE": "LICENSE-APACHE",
-      "../target/notices/THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+      "../target/notices/THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../CHANGELOG.md": "CHANGELOG.md"
     }
   }
 }

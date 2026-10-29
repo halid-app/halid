@@ -1,3 +1,4 @@
+export { ChangelogMarkdown, ChangelogText } from './ChangelogText';
 export { DateRangeField } from './DateRangeField';
 export { DayHeading } from './DayHeading';
 export { EdgeLabel, EdgePrint } from './EdgePrint';

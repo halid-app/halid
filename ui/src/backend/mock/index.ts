@@ -19,6 +19,7 @@ import type {
   FormatInfo,
   FrameId,
   Input,
+  Preferences,
   Reply,
   Response,
   ScanId,
@@ -483,18 +484,38 @@ const damagedAsked = () => typeof location !== 'undefined' && new URLSearchParam
 const updateAsked = () =>
   (typeof location !== 'undefined' && new URLSearchParams(location.search).get('update')) || undefined;
 
+/** `?updatedFrom=0.1.0` in the browser build: the sample changelog's newest release, updated from that one (NFR-DIST-02). */
+const updatedFromAsked = () =>
+  (typeof location !== 'undefined' && new URLSearchParams(location.search).get('updatedFrom')) || undefined;
+
 /**
  * `fresh`: a first start, no rolls. `update`: the version an update check
- * finds; without one, the mock is a build with no update key. `damaged`:
- * the first roll's scan has damaged settings with no good copy.
+ * finds, with `notes`; without one, the mock is a build with no update key.
+ * `damaged`: the first roll's scan has damaged settings with no good copy.
+ * `version`: the app's ('mock' unless given), and `changelog` the one it's
+ * bundled with (a sample unless given; null for a build without one).
+ * `updatedFrom`: the version that ran before, so this start is an update's
+ * first (the sample's newest release, unless `version` says).
  */
 export async function createMockBackend(
-  options: { fresh?: boolean; update?: string; damaged?: boolean } = {},
+  options: {
+    fresh?: boolean;
+    update?: string;
+    notes?: string;
+    damaged?: boolean;
+    version?: string;
+    changelog?: string | null;
+    updatedFrom?: string;
+  } = {},
 ): Promise<Backend> {
   const library = seed(rollsAsked());
   const fresh = options.fresh ?? freshAsked();
   const update = options.update ?? updateAsked();
+  const updatedFrom = options.updatedFrom ?? updatedFromAsked();
+  const version = options.version ?? (updatedFrom ? SAMPLE_NEWEST : 'mock');
   const disk = new MockDisk(fresh ? { ...library, rolls: [], folders: [], offline: [] } : library);
+  // The rest are the core's defaults.
+  if (updatedFrom) disk.preferences = { lastVersion: updatedFrom } as Preferences;
   inUse = disk;
   const shell = new MockShell(await loadCore(), disk);
   shell.start();
@@ -541,6 +562,7 @@ export async function createMockBackend(
       opened.push(url);
     },
     thirdPartyNotices: async () => NOTICES,
+    changelog: async () => (options.changelog === undefined ? CHANGELOG : options.changelog),
     onMenu: () => () => {},
     // A browser's zoom is the user's: the tests set the page's size instead.
     async setScale(factor) {
@@ -559,11 +581,11 @@ export async function createMockBackend(
     log(message) {
       logged.push(message);
     },
-    appInfo: async () => ({ version: 'mock', os: 'browser', logPath: null }),
+    appInfo: async () => ({ version, os: 'browser', logPath: null }),
     async checkUpdate(force) {
       updateChecks.push(force);
       return update
-        ? { type: 'available', version: update, notes: `What's new in ${update}.`, date: null }
+        ? { type: 'available', version: update, notes: options.notes ?? updateNotes(update), date: null }
         : { type: 'notSetUp' };
     },
     async installUpdate() {
@@ -576,6 +598,46 @@ export async function createMockBackend(
 export const revealed: string[] = [];
 /** The pages the app opened in the browser, in order. */
 export const opened: string[] = [];
+/** The mock's changelog: what a release build carries, as Knope writes it. */
+/** An update's notes as the manifest carries them: a changelog's latest releases. */
+const updateNotes = (version: string) => `## ${version}\n\n### Features\n\n- What's new in ${version}.\n`;
+/** The sample changelog's newest release. */
+const SAMPLE_NEWEST = '0.2.0';
+const CHANGELOG = `# Changelog
+
+What changes in each release of Halid, newest first.
+
+## 0.2.0 (2026-11-02)
+
+### Features
+
+- Help's *What's new* lists every release's changes, and an update shows what's new in it, once.
+- Recipes carry over to the next roll of the same stock.
+
+### Fixes
+
+- The command palette opens on an empty library too.
+- \`F1\` leads every page's key hints, so Help is found.
+
+## 0.1.0 (2026-10-28)
+
+### Features
+
+#### Halid's first public beta
+
+Everything below is new: this is Halid's first release.
+
+**Converting**
+
+- Camera scans of C-41 and B&W negatives, from CR2, CR3, NEF, ARW, RAF, ORF, RW2, PEF and DNG files
+  ([supported cameras](docs/cameras.md)).
+- The film base sampled from the rebate, and roll-wide auto levels, so a roll converts consistently.
+
+**Lab mode**
+
+- Density, cyan, magenta, yellow, contrast and saturation in fixed steps, with the lab sign convention.
+- Accept, skip, or give a frame's steps to the rest of the roll; per-frame undo.
+`;
 /** The mock's notices: what a release build carries, shortened. */
 const NOTICES =
   '# Third-party notices\n\n## serde 1.0 · MIT OR Apache-2.0\n\nCopyright (c) David Tolnay and the serde developers.\n';

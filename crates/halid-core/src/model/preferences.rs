@@ -93,6 +93,9 @@ pub struct Preferences {
     /// Look for a newer release at start, at most once a day (NFR-DIST-02).
     /// Off unless turned on: off, the app makes no requests (NFR-PRIV-01).
     pub check_updates: bool,
+    /// The version that ran last: a newer one shows what's new in it, once
+    /// (NFR-DIST-02). None until a version records itself.
+    pub last_version: Option<String>,
 }
 
 impl Default for Preferences {
@@ -110,6 +113,7 @@ impl Default for Preferences {
             welcome_seen: false,
             skip_blanks: true,
             check_updates: false,
+            last_version: None,
         }
     }
 }

@@ -137,6 +137,7 @@ export async function createTauriBackend(): Promise<Backend> {
       // The opener plugin's commands, as its JavaScript package calls them.
       openUrl: (url) => invoke('plugin:opener|open_url', { url }),
       thirdPartyNotices: () => invoke<string | null>('third_party_notices'),
+      changelog: () => invoke<string | null>('changelog'),
       onMenu(listener) {
         let stop: (() => void) | undefined;
         let stopped = false;

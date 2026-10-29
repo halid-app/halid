@@ -58,6 +58,7 @@ export const IDS = {
     guide: 'dlg-guide',
     welcome: 'dlg-welcome',
     licences: 'dlg-licences',
+    whatsNew: 'dlg-whats-new',
     confirmSetup: 'dlg-setup-ok',
     removeScan: 'dlg-rmscan',
     startOver: 'dlg-start-over',

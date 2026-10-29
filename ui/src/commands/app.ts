@@ -3,6 +3,7 @@ import type { RollId } from '../backend/contract.gen';
 import { activeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
 import { blurActive, focusById, IDS } from '../store/dom';
+import { isHelpPage } from '../store/help';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -54,7 +55,7 @@ export const appCommands = defineCommands({
       const overlay = s().overlay;
       if (overlay === 'keys') s().closeSheet();
       else if (overlay === 'keymap') s().closeRemap();
-      else if (overlay === 'guide' || overlay === 'welcome' || overlay === 'licences') s().closeHelpPage();
+      else if (isHelpPage(overlay)) s().closeHelpPage();
       else s().setOverlay(null);
     },
   },

@@ -112,7 +112,7 @@ describe('the welcome', () => {
     await press('Escape');
     expect(s().overlay).toBeNull();
     // Seen, it doesn't come back; Help opens it.
-    s().welcomeIfFirst();
+    s().welcomeIfFirst('mock');
     expect(s().overlay).toBeNull();
     await press('F1');
     await choose('Welcome');

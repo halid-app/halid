@@ -1,0 +1,74 @@
+# Releases with Knope (https://knope.tech; #182, docs/building.md "Releases").
+#
+# Every pull request that changes something for users adds a change file:
+#   knope document-change          # asks what changed, writes .changeset/<summary>.md
+# On every merge to main, .github/workflows/prepare-release.yml runs
+# `knope prepare-release`: it turns the change files into the next version's
+# section of CHANGELOG.md, raises the version everywhere below, deletes the
+# change files, and opens (or updates) the release pull request from the
+# `release` branch. Merging that PR releases it (.github/workflows/release.yml).
+
+[changes]
+# Only change files, written for users: commit and merge messages stay out.
+ignore_conventional_commits = true
+ignore_conventional_merge_commits = true
+
+[package]
+versioned_files = [
+  "Cargo.toml",
+  { path = "Cargo.lock", dependency = "halid-app" },
+  { path = "Cargo.lock", dependency = "halid-cli" },
+  { path = "Cargo.lock", dependency = "halid-core" },
+  { path = "Cargo.lock", dependency = "halid-engine" },
+  { path = "Cargo.lock", dependency = "halid-io" },
+  { path = "Cargo.lock", dependency = "halid-raw" },
+  { path = "Cargo.lock", dependency = "halid-state" },
+  { path = "Cargo.lock", dependency = "halid-wasm" },
+  "ui/package.json",
+  "ui/package-lock.json",
+]
+changelog = "CHANGELOG.md"
+
+[[workflows]]
+name = "document-change"
+
+[[workflows.steps]]
+type = "CreateChangeFile"
+
+[[workflows]]
+name = "prepare-release"
+
+[[workflows.steps]]
+type = "Command"
+command = "git switch -C release"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+
+# Knope leaves the JSON files without their last newline: put it back.
+[[workflows.steps]]
+type = "Command"
+command = '''perl -pi -e 's/\}\z/}\n/' ui/package.json ui/package-lock.json && git add ui/package.json ui/package-lock.json'''
+shell = true
+
+[[workflows.steps]]
+type = "Command"
+command = "git commit -m \"chore(release): prepare $version\""
+
+[[workflows.steps]]
+type = "Command"
+command = "git push --force --set-upstream origin release"
+
+[[workflows.steps]]
+type = "CreatePullRequest"
+base = "main"
+
+[workflows.steps.title]
+template = "chore(release): prepare $version"
+
+[workflows.steps.body]
+template = "Merging this pull request releases Halid $version: the release workflow builds, signs and publishes it with these notes.\n\nKnope updates this pull request on every merge to main.\n\n$changelog"
+
+[github]
+owner = "halid-app"
+repo = "halid"
