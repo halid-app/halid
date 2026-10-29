@@ -36,6 +36,8 @@ const neutralise = (c: LabCorrection): LabCorrection => ({
 
 const edit = (state: FrameState, lab: LabCorrection = ZERO): FrameEdit => ({
   state,
+  // The sample's skipped frames are the operator's.
+  skipBy: state === 'skipped' ? 'operator' : 'nobody',
   lab,
   levels: null,
   fineTune: { black: [0, 0, 0], white: [0, 0, 0], linked: true },

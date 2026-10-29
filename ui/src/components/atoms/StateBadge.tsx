@@ -1,6 +1,7 @@
 import { cva } from 'class-variance-authority';
-import type { FrameState } from '../../backend/contract.gen';
-import { STATE_LABELS } from '../../domain/states';
+import type { FrameEdit } from '../../backend/contract.gen';
+import { stateLabel } from '../../domain/states';
+import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 
 const stateBadge = cva(
@@ -17,11 +18,21 @@ const stateBadge = cva(
   },
 );
 
-/** A frame state, always written out as text (hard rule 4). */
-export function StateBadge({ state, className }: { state: FrameState; className?: string }) {
+/**
+ * A frame state, always written out as text (hard rule 4). A frame the
+ * analysis skipped says what it found, BLANK or LEADER (FR-LAB-19).
+ */
+export function StateBadge({ edit, className }: { edit: Pick<FrameEdit, 'state' | 'skipBy'>; className?: string }) {
+  const found = edit.state === 'skipped' && typeof edit.skipBy === 'object';
   return (
-    <span data-component="StateBadge" className={cn(stateBadge({ state }), className)}>
-      {STATE_LABELS[state]}
+    <span
+      data-component="StateBadge"
+      title={
+        found ? `Skipped: nothing on it, the analysis found. ${keyLabel('frame.skip')} brings it back.` : undefined
+      }
+      className={cn(stateBadge({ state: edit.state }), className)}
+    >
+      {stateLabel(edit)}
     </span>
   );
 }

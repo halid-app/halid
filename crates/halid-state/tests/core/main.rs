@@ -6,7 +6,7 @@
 
 use halid_core::model::{
     stock::catalog, CountingIds, FilmType, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
-    ScanFile, ScanId, ScanSetup, ShotDates, Stock, Variant, VariantId, VariantMeta,
+    ScanFile, ScanId, ScanSetup, ShotDates, SkipBy, Stock, Variant, VariantId, VariantMeta,
 };
 use halid_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use halid_core::model::BaseMode;

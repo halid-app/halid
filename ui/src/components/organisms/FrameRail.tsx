@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { FilmType, FrameId } from '../../backend/contract.gen';
 import { assess, histogramData } from '../../domain/exposure';
-import { checkCrop, STATE_LABELS } from '../../domain/states';
+import { checkCrop, stateLabel } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
 import { useFrame } from '../../store/hooks';
@@ -38,7 +38,7 @@ const FrameCaption = memo(function FrameCaption({
   if (!frame) return null;
   const corrections = correctionsText(film, frame.steps);
   const check = checkCrop(frame.edit);
-  const title = [`Frame ${frame.index}`, STATE_LABELS[frame.edit.state], check && 'CHECK CROP', verdict?.text]
+  const title = [`Frame ${frame.index}`, stateLabel(frame.edit), check && 'CHECK CROP', verdict?.text]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -52,7 +52,7 @@ const FrameCaption = memo(function FrameCaption({
       )}
       style={{ width }}
     >
-      <StateBadge state={frame.edit.state} />
+      <StateBadge edit={frame.edit} />
       {frame.missing && <RawMissingNote />}
       {frame.problem && <FrameProblemNote problem={frame.problem} />}
       {check && <CheckCropNote />}

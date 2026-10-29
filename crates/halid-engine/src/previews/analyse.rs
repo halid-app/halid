@@ -1,14 +1,14 @@
 //! A variant's analysis (§9.4): its frames read and found on their
-//! captures, the roll's second look, the base sampled, and the roll's base
-//! and levels.
+//! captures, the roll's second look, the base sampled, the blank frames
+//! found (FR-LAB-19), and the roll's base and levels.
 
 use halid_core::detect::{Detection, Prior};
 use halid_core::model::BaseMode;
 use halid_core::geometry::{CornerOrigin, Stage3};
 use halid_core::{FrameStats, Geometry, LinearFrame};
-use halid_state::{AnalysisProblem, Fact};
+use halid_state::{AnalysisProblem, Fact, FoundBlank};
 
-use crate::analysis::{self, FrameMeta};
+use crate::analysis::{self, FrameMeta, StatsParams};
 use crate::budget::{decode_bytes, on_threads, DECODES};
 use crate::frames::{frame_stats, linear, proxies, stats_params, RenderError};
 use super::{AnalyseJob, Shared, Size};
@@ -109,7 +109,8 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     }
     // The statistics are taken inside the crops the core now has.
     let geometries: Vec<Geometry> = job.frames.iter().zip(&detections).map(|(f, d)| analysis::detected_geometry(&f.geometry, d.as_ref())).collect();
-    let skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| f.skipped || p.is_none()).collect();
+    // A frame the analysis decides the skip of counts until it's found blank.
+    let mut skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| (f.skipped && !f.find_blank) || p.is_none()).collect();
     let samples: Vec<Option<[f32; 3]>> = made
         .iter()
         .zip(&detections)
@@ -120,20 +121,47 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         })
         .collect();
     let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
-    let base = if auto { analysis::roll_base(&samples, &skipped) } else { job.look.base.rgb };
-    let Some(base) = base else {
+    let base_of = |skipped: &[bool]| if auto { analysis::roll_base(&samples, skipped) } else { job.look.base.rgb };
+    let Some(mut base) = base_of(&skipped) else {
         log::warn!("no film base could be sampled in {}", job.source.folder.display());
         return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), problem: AnalysisProblem::NoBase });
     };
-    let mut params = stats_params(&job.look, base, flat_path.is_some());
-    if !s.tuning.outlier_rejection {
-        params.rejection = None;
-    }
-    let stats: Vec<Option<FrameStats>> = made
-        .par_iter()
-        .zip(&geometries)
-        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta, Stage3::cropped(g, job.source.optics), &params).ok()))
+    let flat = flat_path.is_some();
+    let params_for = |base| {
+        let mut params = stats_params(&job.look, base, flat);
+        if !s.tuning.outlier_rejection {
+            params.rejection = None;
+        }
+        params
+    };
+    let stats_for = |params: &StatsParams| -> Vec<Option<FrameStats>> {
+        made.par_iter()
+            .zip(&geometries)
+            .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta, Stage3::cropped(g, job.source.optics), params).ok()))
+            .collect()
+    };
+    let mut params = params_for(base);
+    let mut stats = stats_for(&params);
+    // Blank frames and fogged leader start skipped (FR-LAB-19), and leave
+    // the base and the levels as if skipped by hand: the base again without
+    // them, and the statistics again from it.
+    let blanks: Vec<FoundBlank> = job
+        .frames
+        .iter()
+        .zip(&stats)
+        .filter(|(f, _)| f.find_blank)
+        .map(|(f, st)| FoundBlank { frame: f.frame.clone(), blank: st.as_ref().and_then(halid_core::blank::blank) })
         .collect();
+    for (i, f) in job.frames.iter().enumerate() {
+        if blanks.iter().any(|b| b.frame == f.frame && b.blank.is_some()) {
+            skipped[i] = true;
+        }
+    }
+    if let Some(again) = base_of(&skipped).filter(|b| *b != base) {
+        base = again;
+        params = params_for(base);
+        stats = stats_for(&params);
+    }
     let detailed = analysis::roll_levels(&stats, &skipped, &params);
     if let Some(d) = &detailed {
         let frames = |of: &[usize]| of.iter().map(|&i| job.frames[i].frame.as_str()).collect::<Vec<_>>().join(", ");
@@ -144,5 +172,5 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         }
     }
     let roll = detailed.map(|r| r.levels);
-    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
+    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll, blanks })
 }

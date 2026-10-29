@@ -392,7 +392,8 @@ class MockShell implements Transport {
         e.frames.forEach(detected);
         this.run({
           kind: 'fact',
-          input: { type: 'analysed', scan: e.scan, variant: e.variant, base: SAMPLE_BASE, roll: null },
+          // The sample has no blank frames to skip (FR-LAB-19).
+          input: { type: 'analysed', scan: e.scan, variant: e.variant, base: SAMPLE_BASE, roll: null, blanks: [] },
         });
       },
       READ_MS * (e.frames.length + 1),

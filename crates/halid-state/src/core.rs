@@ -572,7 +572,7 @@ impl Core {
                 tx.events.push(Event::SaveFailed { doc, problem });
                 Ok(Reply::Done)
             }
-            Fact::Analysed { scan, variant, base, roll } => Ok(self.analysed(&scan, &variant, base, roll, tx)),
+            Fact::Analysed { scan, variant, base, roll, blanks } => Ok(self.analysed(&scan, &variant, base, roll, blanks, tx)),
             Fact::FrameRead { scan, frame, problem } => {
                 self.frame_read(&scan, frame, problem, tx);
                 Ok(Reply::Done)

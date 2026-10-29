@@ -136,7 +136,7 @@ fn a_render_carries_each_frames_settings_and_look() {
 fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
     let mut core = opened(3);
     let levels = halid_core::Levels { lo: [0.1; 3], hi: [1.2; 3] };
-    let analysed = |base| Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base, roll: Some(levels) });
+    let analysed = |base| Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base, roll: Some(levels), blanks: Vec::new() });
     let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
     assert_eq!(renders(&out).len(), 3, "a new look for every frame");
     assert_eq!(changed_frames(&out).len(), 3, "the open variant's frames, with new revisions");
@@ -155,7 +155,7 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
     let Some(Effect::Analyse { frames: analysed, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Analyse { .. })) else { panic!("FR-LVL-06") };
     assert_eq!(analysed.iter().map(|f| f.skipped).collect::<Vec<_>>(), [false, true, false]);
     let roll = Some(halid_core::Levels { lo: [0.2; 3], hi: [1.1; 3] });
-    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: None, roll })));
+    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: None, roll, blanks: Vec::new() })));
     let edits = frames(&mut core);
     assert_eq!(edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(), [1, 0, 0], "the steps stay (FR-LVL-06)");
 }
@@ -186,6 +186,70 @@ fn an_analysis_that_finds_no_base_says_so_until_one_does() {
     let out = ok(core.handle(Input::Fact(Fact::AnalysisFailed { scan: SCAN.into(), variant: VariantId::first(), problem: AnalysisProblem::NoBase })));
     assert_eq!(variant(&out), Some(Some(AnalysisProblem::NoBase)));
     assert_eq!(variant_view(&mut core).problem, Some(AnalysisProblem::NoBase));
-    let out = ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: Some([0.8, 0.45, 0.25]), roll: None })));
+    let out = ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: Some([0.8, 0.45, 0.25]), roll: None, blanks: Vec::new() })));
     assert_eq!(variant(&out), Some(None));
+}
+
+/// What an analysis found of frames it was to decide the skip of.
+fn found(core: &mut Core, blanks: &[(u32, Option<Blank>)]) -> Output {
+    let blanks = blanks.iter().map(|&(i, blank)| FoundBlank { frame: FrameId::for_index(i), blank }).collect();
+    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), base: None, roll: None, blanks })))
+}
+
+/// Which frames the next analysis is to decide the skip of.
+fn finds(out: &Output) -> Vec<bool> {
+    let Some(Effect::Analyse { frames, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Analyse { .. })) else { panic!("an analysis") };
+    frames.iter().map(|f| f.find_blank).collect()
+}
+
+#[test]
+fn blank_frames_start_skipped_by_the_app_and_the_operator_wins() {
+    let mut core = opened(4);
+    // Frames 2 and 3 corrected: the operator's, never the analysis's.
+    ok(act(&mut core, 2, step(LabControl::D, true)));
+    ok(act(&mut core, 3, step(LabControl::D, true)));
+    ok(act(&mut core, 3, step(LabControl::D, false)));
+    // The analysis found frame 1 blank and frame 4 fogged leader.
+    let out = found(&mut core, &[(1, Some(Blank::Unexposed)), (4, Some(Blank::Leader))]);
+    let edits = frames(&mut core);
+    assert_eq!((edits[0].state, edits[0].skip_by), (FrameState::Skipped, SkipBy::App(Blank::Unexposed)));
+    assert_eq!((edits[3].state, edits[3].skip_by), (FrameState::Skipped, SkipBy::App(Blank::Leader)));
+    assert_eq!(changed_frames(&out).len(), 2, "the UI hears of them");
+    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    // Not a change to undo: undo takes back the operator's last step (frame 3 at D+1 again).
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(3) }));
+    assert_eq!(frames(&mut core)[0].state, FrameState::Skipped);
+    // X brings frame 1 back, and it's the operator's from then on.
+    let out = ok(act(&mut core, 1, Action::ToggleSkip));
+    assert_eq!((frames(&mut core)[0].state, frames(&mut core)[0].skip_by), (FrameState::Auto, SkipBy::Operator));
+    assert_eq!(finds(&out), [false, false, false, true], "the operator's, the corrected ones, then the analysis's");
+    found(&mut core, &[(1, Some(Blank::Unexposed))]);
+    assert_eq!(frames(&mut core)[0].state, FrameState::Auto, "an analysis that still finds it blank leaves it be");
+    // Frame 4, found not blank after all, opens again.
+    found(&mut core, &[(4, None)]);
+    assert_eq!((frames(&mut core)[3].state, frames(&mut core)[3].skip_by), (FrameState::Auto, SkipBy::Nobody));
+}
+
+#[test]
+fn the_operators_skip_is_theirs_and_an_undo_puts_back_who_decided() {
+    let mut core = opened(2);
+    found(&mut core, &[(1, Some(Blank::Unexposed))]);
+    ok(act(&mut core, 1, Action::ToggleSkip));
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].skip_by, SkipBy::App(Blank::Unexposed), "skipped by the app again");
+    // A frame the operator skips is theirs too.
+    ok(act(&mut core, 2, Action::ToggleSkip));
+    assert_eq!((frames(&mut core)[1].state, frames(&mut core)[1].skip_by), (FrameState::Skipped, SkipBy::Operator));
+}
+
+#[test]
+fn turned_off_the_frames_the_app_skipped_open_again() {
+    let mut core = opened(2);
+    found(&mut core, &[(1, Some(Blank::Unexposed))]);
+    let mut p = Preferences::default();
+    assert!(p.skip_blanks, "on unless turned off");
+    p.skip_blanks = false;
+    let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
+    assert_eq!((frames(&mut core)[0].state, frames(&mut core)[0].skip_by), (FrameState::Auto, SkipBy::Nobody));
+    assert_eq!(finds(&out), [false, false], "and analysed again, finding none");
 }

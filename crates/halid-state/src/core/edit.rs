@@ -6,7 +6,7 @@
 //! and asks for their renders.
 
 use halid_core::geometry::{CornerOrigin, Crop, CropHold, ViewTurn};
-use halid_core::model::{BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, VariantId, VariantLook};
+use halid_core::model::{BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, SkipBy, VariantId, VariantLook};
 use halid_core::LabControl;
 
 use super::{not_found, Core, Record, Result, Tx};
@@ -323,9 +323,16 @@ impl Core {
         let mut recorded = Vec::with_capacity(changes.len());
         // Skipping, and the geometry, change the base and the roll levels.
         let mut reanalyse = false;
-        for (id, edit) in changes {
+        for (id, mut edit) in changes {
             let slot = v.frame_mut(&id).expect("conformed");
-            reanalyse |= slot.is_skipped() != edit.is_skipped() || slot.geometry != edit.geometry;
+            let skip = slot.is_skipped() != edit.is_skipped();
+            // The operator's skip, or unskip, is theirs from then on: the
+            // analysis never changes it again (FR-LAB-19). An undo puts back
+            // whoever decided before.
+            if skip && !matches!(record, Record::Not) {
+                edit.skip_by = SkipBy::Operator;
+            }
+            reanalyse |= skip || slot.geometry != edit.geometry;
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
         let session = docs.session(variant).expect("open");

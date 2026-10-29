@@ -189,7 +189,7 @@ function SidebarFrame() {
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
         <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
-        <StateBadge state={frame.edit.state} />
+        <StateBadge edit={frame.edit} />
         {frame.missing && <RawMissingNote />}
         {frame.problem && <FrameProblemNote problem={frame.problem} />}
         {checkCrop(frame.edit) && <CheckCropNote />}

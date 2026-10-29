@@ -126,7 +126,7 @@ fn import(c: &mut Criterion) {
         .map(|i| {
             let file = format!("DSC_{i:04}.{ext}");
             std::fs::copy(&source, folder.join(&file)).unwrap();
-            AnalyseFrame { frame: FrameId::for_index(i), file, geometry: Geometry::default(), skipped: false }
+            AnalyseFrame { frame: FrameId::for_index(i), file, geometry: Geometry::default(), skipped: false, find_blank: false }
         })
         .collect();
     let mut g = c.benchmark_group("import");
@@ -195,7 +195,7 @@ fn crop_commit(c: &mut Criterion) {
         let _ = tx.lock().unwrap().send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
-    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false };
+    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
     previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), vec![frame]);
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
@@ -233,7 +233,7 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
         let _ = tx.lock().unwrap().send(f);
     });
     let source = Source { folder, flat: None, optics: Default::default() };
-    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false };
+    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
     previews.analyse("s-1".into(), "default".into(), source.clone(), look(None), vec![frame]);
     let (base, roll) = loop {
         if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {

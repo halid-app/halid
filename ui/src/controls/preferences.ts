@@ -65,6 +65,15 @@ export function preferenceRows(
     ...setting('stepContrast'),
     ...setting('stepSaturation'),
     ...setting('coarseMultiplier'),
+    // FR-LAB-19.
+    group('ANALYSIS'),
+    ...setting('skipBlanks'),
+    note(
+      'skipBlanks',
+      '',
+      `Blank frames and fogged leader start Skipped · ${keyLabel('frame.skip')} brings one back`,
+      'soft',
+    ),
     group('PREVIEW RENDERING'),
     ...setting('previewRendering', { label: 'Rendering' }),
     note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'soft'),
