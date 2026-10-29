@@ -867,7 +867,10 @@ halid/
 - **The app stays usable** (FR-EXP-05). Between stages, a frame waits while a render a view is waiting on is in flight, as full-resolution regions do (§9.4).
 - **Cancel** is checked between frames and between strips. A cancelled frame's temporary file goes.
 - **Failures:** a full disk, a folder that can't be written to or a RAW file gone fails that frame, with its reason, and the others go on.
-- **The CLI:** `halid convert` writes its files with the same code, and names them with the same templates (`--template`, `--if-exists`).
+- **The CLI:** `halid convert` runs the app's engine headless (#174), so it has no rules of its own. It imports the folder, or finds it in the library, and its flags are the app's commands: the export settings and step sizes as preferences, the variant's settings, each frame's corners, turns, straightening and steps, the base eyedropper. Then the export runner writes every frame that isn't skipped (it can't accept frames), named by the same templates (`--template`, `--if-exists`).
+  - The engine writes nothing then but what `--save` asks for: the scan's documents that changed. The library is read, for the roll's pick, and never written; the config and the preview cache are its own.
+  - `--flat`, `--k1` and `--mirrored` are the scan's setup, as "Change setup…" makes it: a later run, and the app, use them.
+  - Tuning knobs the app doesn't have (`--print-*`, `--no-outlier-rejection`, `--size proxy`) are the engine's, never saved.
 
 ### 9.6 Data model
 

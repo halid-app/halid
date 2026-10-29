@@ -20,6 +20,7 @@ halid-engine.workspace = true
 halid-state.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+log.workspace = true
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true

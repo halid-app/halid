@@ -125,12 +125,24 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         log::warn!("no film base could be sampled in {}", job.source.folder.display());
         return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), problem: AnalysisProblem::NoBase });
     };
-    let params = stats_params(&job.look, base, flat_path.is_some());
+    let mut params = stats_params(&job.look, base, flat_path.is_some());
+    if !s.tuning.outlier_rejection {
+        params.rejection = None;
+    }
     let stats: Vec<Option<FrameStats>> = made
         .par_iter()
         .zip(&geometries)
         .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta, Stage3::cropped(g, job.source.optics), &params).ok()))
         .collect();
-    let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
+    let detailed = analysis::roll_levels(&stats, &skipped, &params);
+    if let Some(d) = &detailed {
+        let frames = |of: &[usize]| of.iter().map(|&i| job.frames[i].frame.as_str()).collect::<Vec<_>>().join(", ");
+        for (point, left_out) in [("black", &d.excluded_low), ("white", &d.excluded_high)] {
+            if !left_out.is_empty() {
+                log::info!("roll levels: {point} point ignores outlier frame(s) {} (still rendered with the roll levels)", frames(left_out));
+            }
+        }
+    }
+    let roll = detailed.map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
 }

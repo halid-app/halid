@@ -1087,6 +1087,9 @@ pub enum Event {
     Clipboard { copied: Box<Copied> },
     /// Every export job: running, waiting, then finished (FR-EXP-05).
     Exports { jobs: Vec<JobView> },
+    /// A frame of an export job ended: where its file went, or why it
+    /// didn't. `halid convert` reports each file by it.
+    FrameExported { job: JobId, frame: FrameId, outcome: FrameOutcome },
 }
 
 /// A frame's settings kept to paste (FR-ROLL-01), as the paste dialog shows

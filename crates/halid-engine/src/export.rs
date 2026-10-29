@@ -101,6 +101,14 @@ pub fn prepare(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, m
     Ok(if scale >= 1.0 && frame.scale >= 1.0 { frame.into_prepared(&params) } else { frame.prepare_at(&params, scale) })
 }
 
+/// Stages 1–5 of a draft ([`crate::Tuning::draft`]): from the superpixel
+/// decode, at its own size.
+fn draft(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, meta: &FrameMeta) -> Result<PreparedFrame, analysis::AnalysisError> {
+    let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
+    let params = PrepareParams { stage3, base: settings.base, film: settings.film, bw_source: settings.bw_source, luma: meta.luma };
+    Ok(analysis::decode(raw, flat)?.0.into_prepared(&params))
+}
+
 fn cancelled() -> io::Error {
     io::Error::new(io::ErrorKind::Interrupted, "cancelled")
 }
@@ -395,11 +403,16 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, k
     if !src.raw.exists() {
         return Err(Stop::Failed(ExportFailure::RawGone { file: file.clone() }));
     }
-    let (settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
+    let (mut settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
+    let tuning = s.previews.tuning();
+    if let Some(print) = tuning.print {
+        settings.print = print;
+    }
     let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| not_read(&src.flat.as_deref().map(file_name).unwrap_or_default(), &e.into()))?;
     yield_to_views(s);
     check()?;
-    let prepared = prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge).map_err(|e| not_read(file, &e.into()))?;
+    let prepared = if tuning.draft { draft(&src.raw, flat.as_deref(), &settings, meta) } else { prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge) };
+    let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
     yield_to_views(s);
     check()?;
     write_frame(&prepared, &settings, &meta.cam_to_2020, &job.output, frame.render.index, &path, job.if_exists, &running.cancel).map_err(|e| not_written(&path, &e))

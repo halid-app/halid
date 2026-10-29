@@ -14,14 +14,16 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::{Context, Result};
-use clap::{Parser, Subcommand, ValueEnum};
-use halid_cli::convert::{self, ConvertOptions, OutputFormat, OutputSize};
-use halid_cli::{golden, steps, synthlib, synthroll};
+use anyhow::Result;
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use halid_cli::convert::{self, BaseRegion, ConvertOptions, OutputFormat, OutputSize};
+use halid_cli::steps::{self, StepSpec};
+use halid_cli::{golden, synthlib, synthroll};
 use halid_core::geometry::Perspective;
-use halid_core::model::LevelsMode;
-use halid_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, StepConvention};
+use halid_core::model::{IfExists, LevelsMode};
+use halid_core::{BwSource, ClipFractions, FilmType, LabConfig, OutputSpace, PrintCurve, StepConvention};
 use halid_io::TiffCompression;
+use halid_state::template::Token;
 
 #[derive(Parser)]
 #[command(name = "halid", version, about = "Convert camera-scanned film negatives into positives")]
@@ -30,192 +32,12 @@ struct Cli {
     command: Command,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Film {
-    C41,
-    Bw,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Levels {
-    /// Roll-wide auto levels (default, FR-LVL-01).
-    Roll,
-    /// Per-frame auto levels (FR-LVL-02).
-    Frame,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Space {
-    Srgb,
-    /// Adobe RGB (1998)-compatible.
-    Adobergb,
-    Prophoto,
-}
-
-impl From<Space> for OutputSpace {
-    fn from(s: Space) -> Self {
-        match s {
-            Space::Srgb => OutputSpace::Srgb,
-            Space::Adobergb => OutputSpace::AdobeRgb,
-            Space::Prophoto => OutputSpace::ProPhoto,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, ValueEnum)]
-enum PerspectiveArg {
-    Auto,
-    Off,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum BwChannel {
-    Luminance,
-    R,
-    G,
-    B,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Compression {
-    Deflate,
-    None,
-}
-
-// Parsed once per run; the size of the Convert variant doesn't matter.
-#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
-    /// Convert a scan folder of RAW negatives.
-    Convert {
-        /// Scan folder: RAW files, one frame per file.
-        scan_dir: PathBuf,
-        /// The variant to render and save. Default: the roll's pick if the
-        /// scan is in the library, else `default`.
-        #[arg(long, value_name = "ID")]
-        variant: Option<String>,
-        /// Film type. Default: the variant's (a new variant takes it from
-        /// the stock, else c41).
-        #[arg(long, value_enum)]
-        film: Option<Film>,
-        /// Flat-field RAW (recommended, not required).
-        #[arg(long)]
-        flat: Option<PathBuf>,
-        /// Lab steps, e.g. `f012:d=2,m=-1`. Repeat the flag or separate
-        /// frames with `;`. `*:k=1` applies to every frame.
-        #[arg(long = "steps", value_name = "FRAME:K=V,...")]
-        steps: Vec<String>,
-        /// Output folder.
-        #[arg(long)]
-        out: PathBuf,
-        #[arg(long, value_enum)]
-        levels: Option<Levels>,
-        #[arg(long, value_enum, default_value = "srgb")]
-        space: Space,
-        #[arg(long, value_enum, default_value = "tiff")]
-        format: Format,
-        /// JPEG quality (1–100).
-        #[arg(long, default_value_t = 92)]
-        quality: u8,
-        /// TIFF compression.
-        #[arg(long, value_enum, default_value = "deflate")]
-        compression: Compression,
-        /// Output size.
-        #[arg(long, value_enum, default_value = "full")]
-        size: Size,
-        /// Manual film base as linear camera RGB `r,g,b` (after flat-field).
-        #[arg(long, value_name = "R,G,B")]
-        base: Option<String>,
-        /// Base eyedropper: sample the film base from a region of one frame,
-        /// `FRAME:x,y,w,h` in full-resolution pixels (e.g. the rebate).
-        #[arg(long, value_name = "FRAME:X,Y,W,H")]
-        base_region: Option<convert::BaseRegion>,
-        /// B&W source channel. Default: the variant's (luminance for a new
-        /// one).
-        #[arg(long, value_enum)]
-        bw_source: Option<BwChannel>,
-        /// Low clip fraction for auto levels (default 0.001 = 0.1%).
-        #[arg(long)]
-        clip_low: Option<f32>,
-        /// High clip fraction for auto levels (default 0.001 = 0.1%).
-        #[arg(long)]
-        clip_high: Option<f32>,
-        /// Density per D step (default 0.05).
-        #[arg(long)]
-        step_density: Option<f32>,
-        /// Density per C/M/Y step (default 0.025).
-        #[arg(long)]
-        step_color: Option<f32>,
-        /// Read D steps the other way round: `+D` lightens (FR-LAB-05).
-        /// Applies to `--steps` and the readouts; steps are saved in the
-        /// print-density convention either way.
-        #[arg(long)]
-        invert_density: bool,
-        /// Read C/M/Y steps the other way round (FR-LAB-05), as for
-        /// `--invert-density`.
-        #[arg(long)]
-        invert_color: bool,
-        /// Pool every frame into the roll levels, including outlier frames
-        /// (plain FR-LVL-01; by default outliers are left out).
-        #[arg(long)]
-        no_outlier_rejection: bool,
-        /// Place every frame's corners at `x0,y0,x1,y1` (full-resolution
-        /// pixels), for frames that have no corners in the variant yet.
-        #[arg(long, value_name = "X0,Y0,X1,Y1")]
-        crop: Option<String>,
-        /// Rotate a frame by quarter turns clockwise as it shows, flipped or
-        /// not, e.g. `f006:-1`.
-        #[arg(long, value_name = "FRAME:TURNS")]
-        rotate: Vec<String>,
-        /// Straighten a frame by degrees, clockwise positive as it shows,
-        /// e.g. `f003:-0.8` (FR-GEO-04, ±10).
-        #[arg(long, value_name = "FRAME:DEGREES")]
-        straighten: Vec<String>,
-        /// Rectify every frame from its corners (`auto`, the default) or only
-        /// turn it (`off`) (FR-LENS-04).
-        #[arg(long, value_enum)]
-        perspective: Option<PerspectiveArg>,
-        /// The lens's radial distortion k1, instead of the scan's setup's
-        /// (FR-LENS-05).
-        #[arg(long, allow_hyphen_values = true)]
-        k1: Option<f32>,
-        /// The captures are mirror images of the film (loaded emulsion side
-        /// to the camera): flip every frame back, as a scan setup that says
-        /// so does (FR-GEO-03).
-        #[arg(long)]
-        mirrored: bool,
-        /// Print-curve slope γ (default 4), for tuning.
-        #[arg(long)]
-        print_gamma: Option<f32>,
-        /// Print-curve midpoint N₀ (default 0.5), for tuning.
-        #[arg(long)]
-        print_n0: Option<f32>,
-        /// Print density range Dp_range (default 2.1), for tuning.
-        #[arg(long)]
-        print_range: Option<f32>,
-        /// Save the variant and the scan to <scan>/.halid/ (scan.json and
-        /// variants/<id>.json).
-        #[arg(long, alias = "save-roll")]
-        save: bool,
-        /// The app data directory: the library (for the pick) and the state
-        /// of read-only scan folders. Default: the app's own.
-        #[arg(long, value_name = "DIR")]
-        data_dir: Option<PathBuf>,
-        /// What to do with a file that's there (FR-EXP-04): keep both (the
-        /// new one gets `_2`), skip it, or replace it.
-        #[arg(long, value_enum, default_value = "keep-both")]
-        if_exists: IfExistsArg,
-        /// File name template (FR-EXP-04), e.g. `{roll}_{frame:02}`: tokens
-        /// {original} {roll} {stock} {scan} {variant} {frame} {n}
-        /// {shotDate} {scanDate}; a width on a number, `{frame:02}`; `/`
-        /// makes a folder. Names are lowercase with underscores.
-        #[arg(long, default_value = halid_core::model::DEFAULT_TEMPLATE)]
-        template: String,
-    },
+    /// Convert a scan folder of RAW negatives, as the app would.
+    Convert(Box<ConvertArgs>),
     /// Decode RAW files and print what the decoder sees (format coverage).
-    Probe {
-        files: Vec<PathBuf>,
-    },
+    Probe { files: Vec<PathBuf> },
     /// Golden-image regression harness.
     Golden {
         #[command(subcommand)]
@@ -223,23 +45,285 @@ enum Command {
     },
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Format {
-    Tiff,
-    Jpeg,
+/// `halid convert`: the folder, then what to change, then what to write.
+#[derive(Args)]
+struct ConvertArgs {
+    /// Scan folder: RAW files, one frame per file.
+    scan_dir: PathBuf,
+    /// The variant to render and save. Default: the roll's pick if the
+    /// scan is in the library, else `default`.
+    #[arg(long, value_name = "ID")]
+    variant: Option<String>,
+    /// Save the scan's state to <scan>/.halid/ (scan.json and the variants
+    /// that changed).
+    #[arg(long, alias = "save-roll")]
+    save: bool,
+    /// The app data directory: the library (for the pick) and the state of
+    /// read-only scan folders. Default: the app's own.
+    #[arg(long, value_name = "DIR")]
+    data_dir: Option<PathBuf>,
+    #[command(flatten)]
+    look: LookArgs,
+    #[command(flatten)]
+    frames: FrameArgs,
+    #[command(flatten)]
+    steps: StepArgs,
+    #[command(flatten)]
+    export: ExportArgs,
+    #[command(flatten)]
+    tuning: TuningArgs,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum IfExistsArg {
-    KeepBoth,
-    Skip,
-    Replace,
+/// The scan's setup and the variant's settings.
+#[derive(Args)]
+#[command(next_help_heading = "The scan and the variant")]
+struct LookArgs {
+    /// Film type. Default: the variant's (a new variant takes it from the
+    /// stock, else c41).
+    #[arg(long, value_enum)]
+    film: Option<Film>,
+    /// B&W source channel. Default: the variant's (luminance for a new
+    /// one).
+    #[arg(long, value_enum)]
+    bw_source: Option<BwChannel>,
+    /// Flat-field RAW (recommended, not required): the scan's setup's from
+    /// now on.
+    #[arg(long)]
+    flat: Option<PathBuf>,
+    /// The lens's radial distortion k1, in the scan's setup (FR-LENS-05).
+    #[arg(long, allow_hyphen_values = true)]
+    k1: Option<f32>,
+    /// The captures are mirror images of the film (loaded emulsion side to
+    /// the camera): the scan's setup says so, and every frame is flipped
+    /// back (FR-GEO-03).
+    #[arg(long)]
+    mirrored: bool,
+    /// Auto levels from the whole roll or from each frame. Default: the
+    /// variant's.
+    #[arg(long, value_enum)]
+    levels: Option<Levels>,
+    #[arg(long, help = clip_help("Low"))]
+    clip_low: Option<f32>,
+    #[arg(long, help = clip_help("High"))]
+    clip_high: Option<f32>,
+    /// Base eyedropper: the film base sampled from a region of one frame's
+    /// rebate, `FRAME:x,y,w,h` in full-resolution pixels (FR-CONV-03).
+    #[arg(long, value_name = "FRAME:X,Y,W,H")]
+    base_region: Option<BaseRegion>,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
-enum Size {
-    Full,
-    Proxy,
+/// What each frame shows.
+#[derive(Args)]
+#[command(next_help_heading = "Frames")]
+struct FrameArgs {
+    /// Lab steps, e.g. `f012:d=2,m=-1`. Repeat the flag or separate frames
+    /// with `;`. `*:k=1` applies to every frame.
+    #[arg(long = "steps", value_name = "FRAME:K=V,...", value_parser = |s: &str| steps::parse(s).map(Steps))]
+    steps: Vec<Steps>,
+    /// Place every frame's corners at `x0,y0,x1,y1` (full-resolution pixels),
+    /// for frames that have none placed by hand.
+    #[arg(long, value_name = "X0,Y0,X1,Y1", value_parser = parse_crop)]
+    crop: Option<[f32; 4]>,
+    /// Rotate a frame by quarter turns clockwise as it shows, flipped or not,
+    /// e.g. `f006:-1`.
+    #[arg(long, value_name = "FRAME:TURNS", value_parser = parse_turns)]
+    rotate: Vec<(String, i32)>,
+    /// Straighten a frame by degrees, clockwise positive as it shows, e.g.
+    /// `f003:-0.8` (FR-GEO-04, ±10).
+    #[arg(long, value_name = "FRAME:DEGREES", value_parser = parse_straighten)]
+    straighten: Vec<(String, f32)>,
+    /// Rectify every frame from its corners (`auto`) or only turn it
+    /// (`off`) (FR-LENS-04). Default: each frame's.
+    #[arg(long, value_enum)]
+    perspective: Option<PerspectiveArg>,
+}
+
+/// One `--steps`: its frames' steps.
+#[derive(Clone)]
+struct Steps(Vec<StepSpec>);
+
+/// How steps read and what they're worth: preferences in the app.
+#[derive(Args)]
+#[command(next_help_heading = "Steps")]
+struct StepArgs {
+    /// Density per D step.
+    #[arg(long, default_value_t = LabConfig::default().step_density)]
+    step_density: f32,
+    /// Density per C/M/Y step.
+    #[arg(long, default_value_t = LabConfig::default().step_color)]
+    step_color: f32,
+    /// Read D steps the other way round: `+D` lightens (FR-LAB-05). Applies
+    /// to `--steps` and the readouts; steps are saved in the print-density
+    /// convention either way.
+    #[arg(long)]
+    invert_density: bool,
+    /// Read C/M/Y steps the other way round (FR-LAB-05), as for
+    /// `--invert-density`.
+    #[arg(long)]
+    invert_color: bool,
+}
+
+/// The files written: the app's export settings (§6.9).
+#[derive(Args)]
+#[command(next_help_heading = "Export")]
+struct ExportArgs {
+    /// Output folder.
+    #[arg(long)]
+    out: PathBuf,
+    #[arg(long, value_enum, default_value = "tiff")]
+    format: OutputFormat,
+    #[arg(long, value_enum, default_value = "srgb")]
+    space: Space,
+    /// JPEG quality (1–100).
+    #[arg(long, default_value_t = 92)]
+    quality: u8,
+    /// TIFF compression.
+    #[arg(long, value_enum, default_value = "deflate")]
+    compression: Compression,
+    /// Output size: full resolution, or a quick draft from the superpixel
+    /// decode (½ or ⅓).
+    #[arg(long, value_enum, default_value = "full")]
+    size: OutputSize,
+    /// What to do with a file that's there (FR-EXP-04): keep both (the new
+    /// one gets `_2`), skip it, or replace it.
+    #[arg(long, value_enum, default_value = "keep-both")]
+    if_exists: IfExistsArg,
+    #[arg(long, default_value = halid_core::model::DEFAULT_TEMPLATE, help = template_help())]
+    template: String,
+}
+
+/// Knobs for tuning experiments: never saved, and not in the app.
+#[derive(Args)]
+#[command(next_help_heading = "Tuning")]
+struct TuningArgs {
+    #[arg(long, help = format!("Print-curve slope γ (default {})", PrintCurve::default().gamma))]
+    print_gamma: Option<f32>,
+    #[arg(long, help = format!("Print-curve midpoint N₀ (default {})", PrintCurve::default().n0))]
+    print_n0: Option<f32>,
+    #[arg(long, help = format!("Print density range Dp_range (default {})", PrintCurve::default().dp_range))]
+    print_range: Option<f32>,
+    /// Pool every frame into the roll levels, outlier frames included
+    /// (plain FR-LVL-01; by default outliers are left out).
+    #[arg(long)]
+    no_outlier_rejection: bool,
+}
+
+/// The file name template's help, its tokens the core's.
+fn template_help() -> String {
+    // clap reads `{n}` as a line break: a word joiner keeps it a token.
+    let tokens: Vec<String> = Token::ALL.iter().map(|t| format!("{{{}}}", t.name()).replace("{n}", "{n\u{2060}}")).collect();
+    format!(
+        "File name template (FR-EXP-04), e.g. `{{roll}}_{{frame:02}}`: tokens {}; a width on a number, `{{frame:02}}`; `/` makes a folder. Names are lowercase with underscores",
+        tokens.join(" ")
+    )
+}
+
+fn clip_help(end: &str) -> String {
+    let d = ClipFractions::default();
+    let fraction = if end == "Low" { d.clip_low } else { d.clip_high };
+    format!("{end} clip fraction for auto levels (FR-LVL-04). Default: the variant's ({fraction} = {}% for a new one)", fraction * 100.0)
+}
+
+impl From<ConvertArgs> for ConvertOptions {
+    fn from(a: ConvertArgs) -> Self {
+        let ConvertArgs { scan_dir, variant, save, data_dir, look, frames, steps, export, tuning } = a;
+        let mut opts = ConvertOptions::new(scan_dir, export.out);
+        opts.variant = variant.as_deref().map(halid_core::model::VariantId::from);
+        opts.save = save;
+        if data_dir.is_some() {
+            opts.data_dir = data_dir;
+        }
+
+        opts.film = look.film.map(Into::into);
+        opts.bw_source = look.bw_source.map(Into::into);
+        opts.flat = look.flat;
+        opts.k1 = look.k1;
+        opts.mirrored = look.mirrored;
+        opts.levels = look.levels.map(Into::into);
+        if look.clip_low.is_some() || look.clip_high.is_some() {
+            let d = ClipFractions::default();
+            opts.clip = Some(ClipFractions { clip_low: look.clip_low.unwrap_or(d.clip_low), clip_high: look.clip_high.unwrap_or(d.clip_high) });
+        }
+        opts.base_region = look.base_region;
+
+        opts.steps = frames.steps.into_iter().flat_map(|s| s.0).collect();
+        opts.crop = frames.crop;
+        opts.rotate = frames.rotate;
+        opts.straighten = frames.straighten;
+        opts.perspective = frames.perspective.map(Into::into);
+
+        opts.lab_config = LabConfig { step_density: steps.step_density, step_color: steps.step_color, ..LabConfig::default() };
+        opts.convention = StepConvention { invert_density: steps.invert_density, invert_color: steps.invert_color, ..StepConvention::default() };
+
+        opts.format = export.format;
+        opts.space = export.space.into();
+        opts.jpeg_quality = export.quality;
+        opts.compression = export.compression.into();
+        opts.size = export.size;
+        opts.if_exists = export.if_exists.into();
+        opts.template = export.template;
+
+        if tuning.print_gamma.is_some() || tuning.print_n0.is_some() || tuning.print_range.is_some() {
+            let d = PrintCurve::default();
+            opts.print = Some(PrintCurve { gamma: tuning.print_gamma.unwrap_or(d.gamma), n0: tuning.print_n0.unwrap_or(d.n0), dp_range: tuning.print_range.unwrap_or(d.dp_range) });
+        }
+        opts.outlier_rejection = !tuning.no_outlier_rejection;
+        opts
+    }
+}
+
+/// `x0,y0,x1,y1`, with `x1 > x0` and `y1 > y0`.
+fn parse_crop(s: &str) -> Result<[f32; 4], String> {
+    let v: Vec<f32> = s.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().map_err(|_| "expected x0,y0,x1,y1".to_string())?;
+    match v[..] {
+        [x0, y0, x1, y1] if x1 > x0 && y1 > y0 => Ok([x0, y0, x1, y1]),
+        _ => Err("expected x0,y0,x1,y1 with x1 > x0 and y1 > y0".into()),
+    }
+}
+
+/// `FRAME:TURNS`.
+fn parse_turns(s: &str) -> Result<(String, i32), String> {
+    let (frame, turns) = s.split_once(':').ok_or("expected FRAME:TURNS")?;
+    Ok((frame.to_string(), turns.trim().parse().map_err(|_| "TURNS must be an integer")?))
+}
+
+/// `FRAME:DEGREES`, at most 10 either way.
+fn parse_straighten(s: &str) -> Result<(String, f32), String> {
+    let (frame, degrees) = s.split_once(':').ok_or("expected FRAME:DEGREES")?;
+    let degrees: f32 = degrees.trim().parse().map_err(|_| "DEGREES must be a number")?;
+    if degrees.abs() > 10.0 {
+        return Err("at most 10° either way".into());
+    }
+    Ok((frame.to_string(), degrees))
+}
+
+/// The choices of the model's enums, as the command line spells them.
+macro_rules! choices {
+    ($($cli:ident => $model:ty { $($(#[$doc:meta])* $name:ident => $value:expr),+ $(,)? })+) => {$(
+        #[derive(Clone, Copy, ValueEnum)]
+        enum $cli { $($(#[$doc])* $name),+ }
+
+        impl From<$cli> for $model {
+            fn from(c: $cli) -> Self {
+                match c { $($cli::$name => $value),+ }
+            }
+        }
+    )+};
+}
+
+choices! {
+    Film => FilmType { C41 => FilmType::C41, Bw => FilmType::Bw }
+    Levels => LevelsMode {
+        /// Roll-wide auto levels (FR-LVL-01).
+        Roll => LevelsMode::Roll,
+        /// Per-frame auto levels (FR-LVL-02).
+        Frame => LevelsMode::Frame,
+    }
+    Space => OutputSpace { Srgb => OutputSpace::Srgb, Adobergb => OutputSpace::AdobeRgb, Prophoto => OutputSpace::ProPhoto }
+    PerspectiveArg => Perspective { Auto => Perspective::Auto, Off => Perspective::Off }
+    BwChannel => BwSource { Luminance => BwSource::Luminance, R => BwSource::R, G => BwSource::G, B => BwSource::B }
+    Compression => TiffCompression { Deflate => TiffCompression::Deflate, None => TiffCompression::None }
+    IfExistsArg => IfExists { KeepBoth => IfExists::KeepBoth, Skip => IfExists::Skip, Replace => IfExists::Replace }
 }
 
 #[derive(Subcommand)]
@@ -300,140 +384,36 @@ enum GoldenCommand {
     },
 }
 
-fn parse_base(s: &str) -> Result<[f32; 3]> {
-    let v: Vec<f32> = s.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--base: expected r,g,b")?;
-    anyhow::ensure!(v.len() == 3 && v.iter().all(|x| *x > 0.0), "--base: expected three positive numbers");
-    Ok([v[0], v[1], v[2]])
-}
-
 fn log(line: &str) {
     eprintln!("{line}");
+}
+
+/// The engine's log lines, on stderr with the CLI's own: what it migrated,
+/// which frames the roll's levels left out, what went wrong.
+struct Stderr;
+
+impl log::Log for Stderr {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Info && m.target().starts_with("halid")
+    }
+
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            match r.level() {
+                log::Level::Error | log::Level::Warn => eprintln!("warning: {}", r.args()),
+                _ => eprintln!("{}", r.args()),
+            }
+        }
+    }
+
+    fn flush(&self) {}
 }
 
 fn run() -> Result<bool> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Convert {
-            scan_dir,
-            variant,
-            film,
-            flat,
-            steps: step_args,
-            out,
-            levels,
-            space,
-            format,
-            quality,
-            compression,
-            size,
-            base,
-            base_region,
-            bw_source,
-            clip_low,
-            clip_high,
-            step_density,
-            step_color,
-            invert_density,
-            invert_color,
-            no_outlier_rejection,
-            crop,
-            rotate,
-            straighten,
-            perspective,
-            k1,
-            mirrored,
-            print_gamma,
-            print_n0,
-            print_range,
-            save,
-            data_dir,
-            if_exists,
-            template,
-        } => {
-            let mut opts = ConvertOptions::new(scan_dir, out);
-            opts.variant = variant.as_deref().map(halid_core::model::VariantId::from);
-            if data_dir.is_some() {
-                opts.data_dir = data_dir;
-            }
-            opts.film = film.map(|f| match f {
-                Film::C41 => FilmType::C41,
-                Film::Bw => FilmType::Bw,
-            });
-            opts.flat = flat;
-            for s in &step_args {
-                opts.steps.extend(steps::parse(s).map_err(anyhow::Error::msg).context("--steps")?);
-            }
-            opts.levels = levels.map(|l| match l {
-                Levels::Roll => LevelsMode::Roll,
-                Levels::Frame => LevelsMode::Frame,
-            });
-            if clip_low.is_some() || clip_high.is_some() {
-                let d = ClipFractions::default();
-                opts.clip = Some(ClipFractions { clip_low: clip_low.unwrap_or(d.clip_low), clip_high: clip_high.unwrap_or(d.clip_high) });
-            }
-            opts.space = space.into();
-            opts.format = match format {
-                Format::Tiff => OutputFormat::Tiff,
-                Format::Jpeg => OutputFormat::Jpeg,
-            };
-            opts.jpeg_quality = quality;
-            opts.compression = match compression {
-                Compression::Deflate => TiffCompression::Deflate,
-                Compression::None => TiffCompression::None,
-            };
-            opts.size = match size {
-                Size::Full => OutputSize::Full,
-                Size::Proxy => OutputSize::Proxy,
-            };
-            opts.base = base.as_deref().map(parse_base).transpose()?;
-            opts.base_region = base_region;
-            opts.bw_source = bw_source.map(|c| match c {
-                BwChannel::Luminance => BwSource::Luminance,
-                BwChannel::R => BwSource::R,
-                BwChannel::G => BwSource::G,
-                BwChannel::B => BwSource::B,
-            });
-            let d = LabConfig::default();
-            opts.lab_config = LabConfig { step_density: step_density.unwrap_or(d.step_density), step_color: step_color.unwrap_or(d.step_color), ..d };
-            opts.convention = StepConvention { invert_density, invert_color, ..StepConvention::default() };
-            opts.save = save;
-            opts.outlier_rejection = !no_outlier_rejection;
-            if let Some(c) = crop {
-                let v: Vec<f32> = c.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().context("--crop: expected x0,y0,x1,y1")?;
-                anyhow::ensure!(v.len() == 4 && v[2] > v[0] && v[3] > v[1], "--crop: expected x0,y0,x1,y1 with x1 > x0 and y1 > y0");
-                opts.crop = Some([v[0], v[1], v[2], v[3]]);
-            }
-            for r in &rotate {
-                let (frame, turns) = r.split_once(':').context("--rotate: expected FRAME:TURNS")?;
-                opts.rotate.push((frame.to_string(), turns.trim().parse().context("--rotate: TURNS must be an integer")?));
-            }
-            for s in &straighten {
-                let (frame, degrees) = s.split_once(':').context("--straighten: expected FRAME:DEGREES")?;
-                let degrees: f32 = degrees.trim().parse().context("--straighten: DEGREES must be a number")?;
-                anyhow::ensure!(degrees.abs() <= 10.0, "--straighten: at most 10° either way");
-                opts.straighten.push((frame.to_string(), degrees));
-            }
-            opts.perspective = perspective.map(|p| match p {
-                PerspectiveArg::Auto => Perspective::Auto,
-                PerspectiveArg::Off => Perspective::Off,
-            });
-            opts.k1 = k1;
-            opts.mirrored = mirrored;
-            if print_gamma.is_some() || print_n0.is_some() || print_range.is_some() {
-                let d = halid_core::PrintCurve::default();
-                opts.print = Some(halid_core::PrintCurve {
-                    gamma: print_gamma.unwrap_or(d.gamma),
-                    n0: print_n0.unwrap_or(d.n0),
-                    dp_range: print_range.unwrap_or(d.dp_range),
-                });
-            }
-            opts.if_exists = match if_exists {
-                IfExistsArg::KeepBoth => halid_core::model::IfExists::KeepBoth,
-                IfExistsArg::Skip => halid_core::model::IfExists::Skip,
-                IfExistsArg::Replace => halid_core::model::IfExists::Replace,
-            };
-            opts.template = template;
-            let report = convert::convert(&opts, &log)?;
+        Command::Convert(args) => {
+            let report = convert::convert(&ConvertOptions::from(*args), &log)?;
             let exported = report.frames.iter().filter(|f| f.output.is_some()).count();
             eprintln!("done: {exported} of {} frames exported in {:.1}s", report.frames.len(), report.seconds);
             if !report.warnings.is_empty() {
@@ -529,6 +509,9 @@ fn run() -> Result<bool> {
 }
 
 fn main() -> ExitCode {
+    if log::set_logger(&Stderr).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,

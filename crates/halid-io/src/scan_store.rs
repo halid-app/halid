@@ -159,6 +159,7 @@ impl ScanStore {
         self.save_variant(&variant)?;
         let path = self.save_scan(&file)?;
         self.retire_v1();
+        log::info!("migrated {} to schema v{SCHEMA_VERSION} (kept as {V1_KEPT})", v1_path.display());
         Ok(Some(LoadedScan { file, path, migrated_from: Some(v1_path), restored: false }))
     }
 

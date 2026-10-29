@@ -88,18 +88,26 @@ fn kept<T>(file: Loaded<T>, restored: &mut Vec<PathBuf>) -> T {
     file.value
 }
 
-/// Write a document, atomically. A scan's state that went to the data
-/// directory's fallback, because its folder couldn't take it, says where
-/// (FR-DATA-02).
-pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
-    let kept = |folder: &Path, at: PathBuf| kept_at(dirs, folder, &at);
+/// Where a document was written.
+pub struct Written {
+    /// The file, for a scan's documents.
+    pub file: Option<PathBuf>,
+    /// The data directory's fallback, when a scan's state went there
+    /// because its folder couldn't take it (FR-DATA-02).
+    pub kept_at: Option<PathBuf>,
+}
+
+/// Write a document, atomically.
+pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
+    let app = |()| Written { file: None, kept_at: None };
+    let scan = |folder: &Path, at: PathBuf| Written { kept_at: kept_at(dirs, folder, &at), file: Some(at) };
     match doc {
-        Doc::Library { file } => library_store::save_library(&dirs.data, file).map(|()| None),
-        Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks).map(|()| None),
-        Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups).map(|()| None),
-        Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences).map(|()| None),
-        Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| kept(folder, at)),
-        Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(|at| kept(folder, at)),
+        Doc::Library { file } => library_store::save_library(&dirs.data, file).map(app),
+        Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks).map(app),
+        Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups).map(app),
+        Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences).map(app),
+        Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),
+        Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(|at| scan(folder, at)),
     }
 }
 

@@ -1,65 +1,54 @@
-//! Headless roll conversion: the M0 exit criterion.
+//! Headless roll conversion: the M0 exit criterion, through the app's own
+//! engine and core (§9.3), so the CLI and the app share one set of rules.
 //!
 //! ```text
-//! 1. list RAW files; load the scan folder's state (.halid/scan.json and
-//!    the variant), migrating an M0 roll.json, or start fresh
-//! 2. flat-field: decode, low-pass, validate (FR-LENS-01/03); optional
-//! 3. analysis on proxies: decode → flat → find the frame and its base
-//!    (FR-GEO-01), then the roll's second look at the frames detection
-//!    wasn't sure of; the frames without placed corners take the detected
-//! 4. base = per-channel median of the frame samples (FR-CONV-02)
-//! 5. stages 3–5 on ~1024 px analysis images → masked stats → roll levels
-//!    (steps 3–5 are `halid_engine::analysis`, which the app uses too)
-//! 6. export each non-skipped frame: decode (full or proxy) → stages 2–10
-//! 7. optionally save the variant and scan.json (atomic)
+//! 1. the engine starts headless: the library read from the data
+//!    directory (for the roll's pick), a config and a preview cache of its
+//!    own, and nothing written but what --save asks for
+//! 2. the folder: the library's scan, or imported, its state adopted (an
+//!    M0 roll.json migrated); --flat, --k1 and --mirrored are its setup
+//! 3. the variant opened: --variant, else the roll's pick, else `default`
+//! 4. the flags as the app's commands: the export settings and step sizes
+//!    as preferences, the variant's settings, each frame's corners, turns,
+//!    straightening, perspective and steps, and the base eyedropper
+//! 5. once the analysis is done, every frame that isn't skipped written by
+//!    the app's export runner, named by the template (FR-EXP-04)
+//! 6. --save: the scan's documents written (§9.6)
 //! ```
-//!
-//! The variant is `--variant`, else the roll's pick when the scan is in a
-//! library, else `default` (§9.6).
 //!
 //! SPEC: FR-EXP-03 makes *accepted* frames the default export scope. Frames
 //! can't be accepted headlessly, so `halid convert` exports every frame that
-//! isn't skipped. Files are named by the template (`--template`, FR-EXP-04)
-//! with the app's own rules (`halid_state::template`): `{original}` by default,
-//! lowercase with underscores, clashes numbered `_2`, `_3`.
+//! isn't skipped.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
-use halid_core::levels::OutlierRejection;
+use anyhow::{anyhow, bail, Context, Result};
+use halid_core::detect::Surface;
+use halid_core::geometry::{CornerOrigin, Crop, Perspective};
 use halid_core::model::{
-    ExportFormat, IfExists, OutputSpec,
-    BaseMode, BaseSettings, FrameEdit, FrameId, LevelsMode, RollId, RollMeta, Scan, ScanFile, ScanId, Variant, VariantId, VariantMeta,
+    ExportFormat, FrameState, IfExists, LevelsMode, LibraryFile, RollEntry, RollId, RollMeta, ScanFile, ScanId, Variant, VariantId,
 };
-use halid_core::detect::Prior;
-use halid_core::geometry::{CornerOrigin, Geometry, Perspective, ScanOptics, Stage3};
-use halid_core::pipeline::frame_levels;
-use halid_core::{BwSource, ClipFractions, FilmType, FrameStats, LabConfig, Levels, OutputSpace, PrepareParams, StepConvention};
-use halid_engine::analysis::{self, FrameAnalysis, StatsParams};
-use halid_io::{Placed, RandomIds, ScanStore, TiffCompression};
-use halid_raw::{DecodeOptions, Resolution};
-use rayon::prelude::*;
+use halid_core::{BwSource, ClipFractions, FilmType, LabConfig, Levels, OutputSpace, StepConvention};
+use halid_engine::{Dirs, Engine, Options, Saving, Tuning};
+use halid_io::{folder, TiffCompression};
+use halid_state::controls::{Control, ControlValue, Op};
+use halid_state::export::{ExportBlock, ExportOffer, ExportScope};
+use halid_state::jobs::{ExportFailure, FrameOutcome};
+use halid_state::{
+    Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SetupDraft, SetupPatch,
+    ShellCommand,
+};
+use serde::Serialize;
 
-use halid_io::folder;
 use crate::steps::StepSpec;
 
-/// Long edge of the analysis proxy used for statistics (the tile proxy,
-/// §9.4).
-pub const ANALYSIS_LONG_EDGE: usize = analysis::TILE_LONG_EDGE;
+/// How long the engine may take over its work, or between two of an
+/// export's frames, before the run gives up.
+const PATIENCE: Duration = Duration::from_secs(600);
 
-/// Memory budget for concurrent proxy decodes in the analysis pass. A proxy
-/// decode peaks at roughly 9 bytes per sensor pixel (RAW buffer, proxy,
-/// masks); each decode still uses every core. Keeps a 60 MP roll well
-/// inside NFR-MEM-01 (< 3 GB).
-pub const ANALYSIS_BUDGET_BYTES: usize = 1 << 30;
-
-fn analysis_concurrency(sensor_pixels: usize) -> usize {
-    (ANALYSIS_BUDGET_BYTES / (sensor_pixels.max(1) * 9)).clamp(1, 4)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum OutputFormat {
     /// 16-bit TIFF.
     Tiff,
@@ -67,7 +56,7 @@ pub enum OutputFormat {
     Jpeg,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum OutputSize {
     /// Full resolution, high-quality demosaic.
     Full,
@@ -105,6 +94,7 @@ pub struct ConvertOptions {
     /// `None`: keep the variant's film type (a new variant takes it from the
     /// stock, else C-41).
     pub film: Option<FilmType>,
+    /// The flat-field frame: the scan's setup's, from now on.
     pub flat: Option<PathBuf>,
     pub steps: Vec<StepSpec>,
     pub out_dir: PathBuf,
@@ -115,24 +105,24 @@ pub struct ConvertOptions {
     pub jpeg_quality: u8,
     pub compression: TiffCompression,
     pub size: OutputSize,
-    /// Manual roll base (linear camera RGB, after flat-field).
-    pub base: Option<[f32; 3]>,
-    /// Eyedropper (FR-CONV-03): sample the base from a region of one frame,
-    /// in full-resolution source pixels (uncropped, before rotation).
+    /// The base eyedropper (FR-CONV-03): the base sampled from a region of
+    /// one frame's rebate, in full-resolution source pixels (uncropped,
+    /// before rotation).
     pub base_region: Option<BaseRegion>,
     /// B&W source channel (FR-CONV-05); `None` keeps the variant's.
     pub bw_source: Option<BwSource>,
     pub lab_config: LabConfig,
     /// How `--steps` and the readouts express steps (FR-LAB-05).
     pub convention: StepConvention,
-    /// Save the variant and `scan.json`.
+    /// Save the scan's documents: `scan.json` and the variants that changed.
     pub save: bool,
-    /// Leave outlier frames out of the roll-level statistics (prototype;
-    /// see [`OutlierRejection`]). `false` gives plain FR-LVL-01 pooling.
+    /// Leave outlier frames out of the roll-level statistics (see
+    /// [`halid_core::levels::OutlierRejection`]). `false` gives plain
+    /// FR-LVL-01 pooling. A tuning knob, never saved.
     pub outlier_rejection: bool,
     /// Crop rectangle `[x0, y0, x1, y1]` in full-resolution source pixels,
-    /// set as the quad of every frame that has none (manual crop,
-    /// FR-GEO-02, until frame detection lands).
+    /// placed as the corners of every frame that has none placed by hand
+    /// (FR-GEO-01).
     pub crop: Option<[f32; 4]>,
     /// Quarter turns clockwise per frame key (FR-GEO-03).
     pub rotate: Vec<(String, i32)>,
@@ -140,12 +130,13 @@ pub struct ConvertOptions {
     pub straighten: Vec<(String, f32)>,
     /// Every frame's perspective (FR-LENS-04); `None` keeps each frame's.
     pub perspective: Option<Perspective>,
-    /// The lens's k1 (FR-LENS-05); `None`: the scan's setup's.
+    /// The lens's k1 (FR-LENS-05) in the scan's setup; `None` keeps its.
     pub k1: Option<f32>,
-    /// The captures are mirror images of the film, whatever the scan's
-    /// setup says (FR-GEO-03).
+    /// The captures are mirror images of the film: the scan's setup says so
+    /// (FR-GEO-03).
     pub mirrored: bool,
     /// Print-curve override for tuning experiments; `None` = the look's.
+    /// Never saved.
     pub print: Option<halid_core::PrintCurve>,
     /// What to do with a file that's there (FR-EXP-04): never overwritten
     /// silently.
@@ -173,7 +164,6 @@ impl ConvertOptions {
             jpeg_quality: 92,
             compression: TiffCompression::Deflate,
             size: OutputSize::Full,
-            base: None,
             base_region: None,
             bw_source: None,
             lab_config: LabConfig::default(),
@@ -200,6 +190,7 @@ pub struct FrameReport {
     pub file: String,
     pub readout: String,
     pub skipped: bool,
+    /// The levels its preview rendered with.
     pub levels: Option<Levels>,
     pub output: Option<PathBuf>,
     pub seconds: f64,
@@ -212,475 +203,597 @@ pub struct ConvertReport {
     pub variant: Variant,
     pub roll_levels: Option<Levels>,
     pub warnings: Vec<String>,
+    /// Every frame, in order.
     pub frames: Vec<FrameReport>,
     /// The files written with `save`.
     pub saved: Vec<PathBuf>,
     pub seconds: f64,
 }
 
-/// Per-frame analysis state (proxy based).
-struct Analysis {
-    frame: FrameAnalysis,
-    /// Eyedropper sample, for the `--base-region` frame only.
-    region_sample: Option<[f32; 3]>,
-}
-
-fn decode(path: &Path, size: Resolution) -> Result<halid_raw::Decoded> {
-    let opts = match size {
-        Resolution::Proxy => DecodeOptions::proxy(),
-        Resolution::Full => DecodeOptions::full(),
-    };
-    halid_raw::decode_file(path, &opts).with_context(|| format!("decoding {}", path.display()))
-}
-
-/// What `convert` works on.
-struct State {
-    store: ScanStore,
-    scan: ScanFile,
-    /// The variant it renders, with the command-line overrides applied.
-    variant: Variant,
-    /// The scan's other variants, when the frame list had to be renumbered:
-    /// they follow it, and are saved with it.
-    others: Vec<Variant>,
-}
-
-/// Load the folder's state, migrating an M0 folder (§9.6), or start a fresh
-/// one; reconcile it with the files on disk; choose the variant; and apply
-/// the command-line overrides to it.
-/// Stage 3's optics: the scan's, with --k1 and --mirrored instead of its
-/// setup's.
-fn scan_optics(opts: &ConvertOptions, file: &ScanFile) -> ScanOptics {
-    let own = file.scan.optics(file.roll.format);
-    ScanOptics { k1: opts.k1.unwrap_or(own.k1), mirrored: own.mirrored || opts.mirrored, ..own }
-}
-
-fn load_state(opts: &ConvertOptions, files: &[PathBuf], warnings: &mut Vec<String>, log: &(dyn Fn(&str) + Sync)) -> Result<State> {
-    let names: Vec<String> = files.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
-    let store = ScanStore::new(&opts.scan_dir, opts.data_dir.as_deref());
-    let mut ids = RandomIds;
-    let loaded = store.load_scan(&mut ids)?;
-    if let Some(from) = loaded.as_ref().and_then(|l| l.migrated_from.as_ref()) {
-        log(&format!("migrated {} to schema v{} (kept as {})", from.display(), halid_core::model::SCHEMA_VERSION, halid_io::scan_store::V1_KEPT));
-    }
-    if let Some(l) = loaded.as_ref().filter(|l| l.restored) {
-        warnings.push(restored(&l.path));
-    }
-    let mut scan = match loaded {
-        Some(l) => l.file,
-        None => {
-            let name = opts.scan_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "roll".into());
-            ScanFile::new(Scan::new(ScanId::generate(&mut ids), &names), RollMeta::new(RollId::generate(&mut ids), name))
-        }
-    };
-
-    // The variant: --variant, else the roll's pick, else `default`.
-    let variant_id = match &opts.variant {
-        Some(id) => id.clone(),
-        None => picked_variant(opts, &scan.scan.id, warnings).unwrap_or_else(VariantId::first),
-    };
-    let mut variant = match store.read_variant(&variant_id)? {
-        Some(v) => {
-            warnings.extend(v.restored.map(|f| restored(&f)));
-            v.value
-        }
-        None if variant_id == VariantId::first() => {
-            let film = scan.roll.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
-            Variant::new(VariantMeta { id: variant_id, name: "default".into(), film_type: film, bw_source: Default::default() }, &scan.scan)
-        }
-        None => {
-            let known: Vec<String> = store.variant_ids()?.iter().map(|id| id.to_string()).collect();
-            bail!("--variant: no variant '{variant_id}' in this scan (it has: {})", if known.is_empty() { "none".into() } else { known.join(", ") });
-        }
-    };
-
-    let mut others = Vec::new();
-    if !scan.scan.has_files(&names) {
-        warnings.push(format!("{}: frame list differs from the folder; re-indexing (steps kept by file name)", store.state_dir().display()));
-        let remap = scan.scan.reindex(&names);
-        variant.remap(&remap);
-        for id in store.variant_ids()?.into_iter().filter(|id| id != &variant.meta.id) {
-            if let Some(other) = store.read_variant(&id)? {
-                warnings.extend(other.restored.map(|f| restored(&f)));
-                let mut other = other.value;
-                other.remap(&remap);
-                others.push(other);
-            }
-        }
-    }
-    variant.conform(&scan.scan);
-
-    // Command-line overrides.
-    if let Some(film) = opts.film {
-        variant.meta.film_type = film;
-    }
-    if let Some(source) = opts.bw_source {
-        variant.meta.bw_source = source;
-    }
-    if let Some(mode) = opts.levels {
-        variant.levels.mode = mode;
-    }
-    if let Some(clip) = opts.clip {
-        variant.levels.clip_low = clip.clip_low;
-        variant.levels.clip_high = clip.clip_high;
-    }
-    if let Some(b) = opts.base {
-        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(b), frame: None };
-    }
-    if let Some([x0, y0, x1, y1]) = opts.crop {
-        for f in variant.frames.values_mut().filter(|f| f.geometry.corners.is_none_or(|c| c.origin != CornerOrigin::Placed)) {
-            f.geometry.corners = Some(Geometry::placed_rect(x0, y0, x1, y1));
-        }
-    }
-    let frame_id = |key: &str, flag: &str| -> Result<FrameId> {
-        let i = scan.scan.find_frame(key).with_context(|| format!("{flag}: no frame '{key}' in this roll"))?;
-        Ok(scan.scan.frames[i].id.clone())
-    };
-    // Clockwise as the output shows it, flipped or not.
-    let mirrored = scan_optics(opts, &scan).mirrored;
-    for (key, turns) in &opts.rotate {
-        let id = frame_id(key, "--rotate")?;
-        edit_mut(&mut variant, &id).geometry.set_shown_turns(*turns, mirrored);
-    }
-    for (key, degrees) in &opts.straighten {
-        let id = frame_id(key, "--straighten")?;
-        edit_mut(&mut variant, &id).geometry.set_shown_straighten(*degrees, mirrored);
-    }
-    for f in variant.frames.values_mut() {
-        if let Some(p) = opts.perspective {
-            f.geometry.perspective = p;
-        }
-    }
-    let film = variant.meta.film_type;
-    for spec in &opts.steps {
-        let targets: Vec<FrameId> = if spec.frame == "*" { scan.scan.frame_ids().cloned().collect() } else { vec![frame_id(&spec.frame, "--steps")?] };
-        for id in targets {
-            let frame = edit_mut(&mut variant, &id);
-            if film == FilmType::Bw && spec.values.iter().any(|(c, v)| c.is_color() && *v != 0) {
-                warnings.push(format!("{id}: C/M/Y steps do nothing on B&W rolls (FR-LAB-13); ignored"));
-            }
-            let mut lab = spec.apply(frame.lab, &opts.convention);
-            if film == FilmType::Bw {
-                lab.c = 0;
-                lab.m = 0;
-                lab.y = 0;
-            }
-            frame.set_lab(lab);
-        }
-    }
-    Ok(State { store, scan, variant, others })
-}
-
-/// A damaged file that came back from its `.bak` (NFR-REL-02).
-fn restored(file: &Path) -> String {
-    format!("{}: damaged; read from its .bak, the save before the last", file.display())
-}
-
-/// The scan's number in its roll, when the scan is in the library (the
-/// template's `{scan}`); 1 otherwise.
-fn scan_number(opts: &ConvertOptions, scan: &ScanId) -> u32 {
-    let library = opts.data_dir.as_deref().and_then(|dir| halid_io::library_store::load_library(dir).ok()).map(|l| l.value);
-    library.and_then(|l| l.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan))).map_or(1, |i| i as u32 + 1)
-}
-
-/// The variant of this scan that its roll's pick names, when the scan is in
-/// the library (FR-VER-03).
-fn picked_variant(opts: &ConvertOptions, scan: &ScanId, warnings: &mut Vec<String>) -> Option<VariantId> {
-    let dir = opts.data_dir.as_deref()?;
-    match halid_io::library_store::load_library(dir) {
-        Ok(library) => {
-            warnings.extend(library.restored.map(|f| restored(&f)));
-            library.value.picked_variant(scan).cloned()
-        }
-        Err(e) => {
-            warnings.push(format!("library not read, using the default variant: {e}"));
-            None
-        }
-    }
-}
-
-/// A frame's settings. [`Variant::conform`] gave every scan frame one.
-fn edit<'a>(variant: &'a Variant, id: &FrameId) -> &'a FrameEdit {
-    variant.frame(id).expect("the variant was conformed to the scan")
-}
-
-fn edit_mut<'a>(variant: &'a mut Variant, id: &FrameId) -> &'a mut FrameEdit {
-    variant.frame_mut(id).expect("the variant was conformed to the scan")
-}
-
-/// Each frame's file name without its extension, by the template: `None`
-/// for a skipped frame. `{n}` counts the frames exported.
-fn file_names(opts: &ConvertOptions, scan_file: &ScanFile, variant: &Variant) -> Result<Vec<Option<String>>> {
-    use halid_state::template::{without_clashes, Naming, Template};
-    let template = Template::parse(&opts.template).map_err(|e| anyhow::anyhow!("--template: {e}"))?;
-    let scan = &scan_file.scan;
-    let number = scan_number(opts, &scan.id);
-    let mut n = 0;
-    let mut named = Vec::new();
-    for f in &scan.frames {
-        if edit(variant, &f.id).is_skipped() {
-            continue;
-        }
-        n += 1;
-        let naming = Naming {
-            roll: scan_file.roll.name.clone(),
-            stock: scan_file.roll.stock.as_ref().map(|s| s.name.clone()),
-            scan: number,
-            variant: variant.meta.name.clone(),
-            frame: f.index,
-            n,
-            shot_date: scan_file.roll.shot.start,
-            scan_date: scan.scan_date,
-            file: f.file.clone(),
-        };
-        named.push((f.id.clone(), template.render(&naming).map_err(|e| anyhow::anyhow!("--template: frame {}: {e}", f.id))?));
-    }
-    let (ids, names): (Vec<_>, Vec<_>) = named.into_iter().unzip();
-    let names: std::collections::HashMap<_, _> = ids.into_iter().zip(without_clashes(names)).collect();
-    Ok(scan.frames.iter().map(|f| names.get(&f.id).cloned()).collect())
-}
-
-/// Convert a scan. Progress lines go to `log`.
+/// Convert a scan. Progress lines go to `log`; the engine's own go to the
+/// `log` crate's logger.
 pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<ConvertReport> {
     let t0 = Instant::now();
-    let mut warnings = Vec::new();
-    let files = folder::list_raw_files(&opts.scan_dir, opts.flat.as_deref())
-        .with_context(|| format!("reading roll folder {}", opts.scan_dir.display()))?;
+    let files = folder::list_raw_files(&opts.scan_dir, opts.flat.as_deref()).with_context(|| format!("reading roll folder {}", opts.scan_dir.display()))?;
     if files.is_empty() {
         bail!("no RAW files ({}) in {}", folder::RAW_EXTENSIONS.join(", "), opts.scan_dir.display());
     }
-    let State { store, scan: scan_file, mut variant, others } = load_state(opts, &files, &mut warnings, log)?;
-    let scan = &scan_file.scan;
-    let optics = scan_optics(opts, &scan_file);
-    let film = variant.meta.film_type;
-    log(&format!(
-        "roll '{}', variant '{}': {} frames, film {:?}, levels {:?}",
-        scan_file.roll.name,
-        variant.meta.id,
-        files.len(),
-        film,
-        variant.levels.mode
-    ));
+    let session = Session::start(opts)?;
+    let mut run = Run { s: &session, opts, log, warnings: Vec::new() };
+    run.preferences()?;
+    let scan = run.scan()?;
+    let variant = run.open(&scan)?;
+    run.setup(&scan)?;
+    run.variant_settings(&scan, &variant)?;
+    run.frame_edits()?;
+    run.base_region()?;
+    session.wait()?;
+    let open = session.open()?;
+    run.describe(&open)?;
+    let outputs = run.export(&open)?;
 
-    // Flat-field (optional, FR-IMP-06).
-    let flat = match &opts.flat {
-        Some(path) => {
-            let flat = analysis::load_flat(path)?;
-            let peak = flat.field.stats.peak.iter().copied().fold(0.0, f32::max);
-            log(&format!("flat-field: {} ({} {}, peak {:.0}% of full scale)", path.display(), flat.meta.make, flat.meta.model, 100.0 * peak));
-            Some(flat)
-        }
-        None => {
-            let msg = "no flat-field frame: continuing without flat-field correction. Vignetting and uneven light \
-                       will read as thinner film at the edges; levels statistics mask the edge falloff (FR-LVL-05). \
-                       See \"How to shoot a flat-field frame\" (SPEC §4).";
-            log(&format!("notice: {msg}"));
-            warnings.push(msg.to_string());
-            None
-        }
-    };
-
-    // Analysis pass on proxies.
-    let skipped = variant.skipped(scan);
-    let geometries: Vec<_> = scan.frames.iter().map(|f| edit(&variant, &f.id).geometry.clone()).collect();
-    let prior = Prior::of(optics);
-    let region_frame = match &opts.base_region {
-        Some(r) => Some(scan.find_frame(&r.frame).with_context(|| format!("--base-region: no frame '{}' in this roll", r.frame))?),
-        None => None,
-    };
-    let analyse = |(i, path): (usize, &PathBuf)| -> Result<Analysis> {
-        let (proxy, meta) = analysis::decode(path, flat.as_ref()).with_context(|| format!("decoding {}", path.display()))?;
-        let region_sample = match (&opts.base_region, region_frame) {
-            (Some(r), Some(f)) if f == i => {
-                let s = proxy.scale;
-                let scaled = |v: usize| (v as f32 * s).round() as usize;
-                let rect = halid_core::PixelRect::new(scaled(r.rect.x), scaled(r.rect.y), scaled(r.rect.w).max(1), scaled(r.rect.h).max(1));
-                Some(halid_core::base::sample_region(&proxy.image, Some(&proxy.clipped), rect).context("--base-region: no unclipped pixels in the region")?)
-            }
-            _ => None,
-        };
-        Ok(Analysis { frame: FrameAnalysis::of(&proxy, meta, &geometries[i], prior), region_sample })
-    };
-    let indexed: Vec<(usize, &PathBuf)> = files.iter().enumerate().collect();
-    // The first frame alone tells us the sensor size.
-    let mut analyses: Vec<Analysis> = vec![analyse(indexed[0])?];
-    let concurrency = analysis_concurrency(analyses[0].frame.meta.width * analyses[0].frame.meta.height);
-    for chunk in indexed[1..].chunks(concurrency) {
-        let done: Vec<Result<Analysis>> = chunk.par_iter().map(|&x| analyse(x)).collect();
-        for a in done {
-            analyses.push(a?);
-        }
-    }
-
-    if let Some(flat) = &flat {
-        for w in halid_core::flatfield::validate_flat(&flat.field, &flat.meta.source_info(), &analyses[0].frame.meta.source_info()) {
-            log(&format!("warning: {w}"));
-            warnings.push(w.to_string());
-        }
-    }
-    for a in &analyses {
-        let m = &a.frame.meta;
-        for n in &m.notes {
-            warnings.push(format!("{} {}: {n}", m.make, m.model));
-        }
-    }
-
-    // The roll's second look (FR-GEO-01): the frames detection wasn't sure
-    // of, found again with the frame size the others agree on.
-    let detections: Vec<_> = analyses.iter().map(|a| Some(&a.frame.detection)).collect();
-    if let Some((again, frames)) = analysis::second_look(&detections, prior) {
-        let found: Vec<(usize, Result<FrameAnalysis>)> = frames
-            .par_iter()
-            .map(|&i| {
-                let mut frame = analyses[i].frame.clone();
-                let detail = match frame.detail.take() {
-                    Some(d) => Ok(d),
-                    None => analysis::decode(&files[i], flat.as_ref()).map(|(p, _)| analysis::detail(&p)).with_context(|| format!("decoding {}", files[i].display())),
-                };
-                (i, detail.map(|d| {
-                    frame.find_again(&d, &geometries[i], again);
-                    frame
-                }))
-            })
-            .collect();
-        for (i, frame) in found {
-            analyses[i].frame = frame?;
-        }
-    }
-    // Frames without placed corners take the detected ones, as in the app.
-    for (f, a) in scan.frames.iter().zip(&analyses) {
-        let corners = a.frame.detection.corners;
-        edit_mut(&mut variant, &f.id).geometry.take_detected(corners);
-        let placed = edit(&variant, &f.id).geometry.corners.is_some_and(|c| c.origin == CornerOrigin::Placed);
-        match corners {
-            _ if placed => {}
-            None => log(&format!("{} {}: no film found; the whole capture is used", f.id, f.file)),
-            Some(c) if c.origin == CornerOrigin::Unsure => log(&format!("{} {}: frame found, but check its crop (detection wasn't sure)", f.id, f.file)),
-            Some(_) => {}
-        }
-    }
-    let geometries: Vec<_> = scan.frames.iter().map(|f| edit(&variant, &f.id).geometry.clone()).collect();
-
-    // Film base: eyedropper (FR-CONV-03), else manual, else auto (FR-CONV-02).
-    if let Some(sample) = analyses.iter().find_map(|a| a.region_sample) {
-        variant.base = BaseSettings { mode: BaseMode::Manual, rgb: Some(sample), frame: None };
-    } else if variant.base.mode == BaseMode::Auto || variant.base.rgb.is_none() {
-        let samples: Vec<Option<[f32; 3]>> = analyses.iter().map(|a| a.frame.base_sample).collect();
-        let base = analysis::roll_base(&samples, &skipped).context("could not sample a film base from any frame")?;
-        variant.base = BaseSettings { mode: BaseMode::Auto, rgb: Some(base), frame: None };
-    }
-    let base = variant.base.rgb.expect("set above");
-    log(&format!("film base ({:?}): [{:.4}, {:.4}, {:.4}]", variant.base.mode, base[0], base[1], base[2]));
-
-    // Stages 3–5 on the analysis images, statistics, levels.
-    let params = StatsParams {
-        base,
-        film,
-        bw_source: variant.meta.bw_source,
-        has_flat: flat.is_some(),
-        clip: variant.levels.clip(),
-        rejection: opts.outlier_rejection.then(OutlierRejection::default),
-    };
-    let stats: Vec<Option<FrameStats>> = analyses
-        .par_iter()
-        .zip(geometries.par_iter())
-        .map(|(a, geometry)| Some(analysis::frame_stats(&a.frame.small, &a.frame.meta, Stage3::cropped(geometry, optics), &params)))
-        .collect();
-    let detailed = analysis::roll_levels(&stats, &skipped, &params);
-    let levels_roll = detailed.as_ref().map(|d| d.levels);
-    variant.levels.roll = levels_roll;
-    if let Some(d) = &detailed {
-        let lv = d.levels;
-        log(&format!("roll levels: lo [{:.3}, {:.3}, {:.3}] hi [{:.3}, {:.3}, {:.3}]", lv.lo[0], lv.lo[1], lv.lo[2], lv.hi[0], lv.hi[1], lv.hi[2]));
-        let ids = |idx: &[usize]| idx.iter().map(|&i| scan.frames[i].id.as_str()).collect::<Vec<_>>().join(", ");
-        if !d.excluded_low.is_empty() {
-            log(&format!("roll levels: black point ignores outlier frame(s) {} (still rendered with the roll levels)", ids(&d.excluded_low)));
-        }
-        if !d.excluded_high.is_empty() {
-            log(&format!("roll levels: white point ignores outlier frame(s) {} (still rendered with the roll levels)", ids(&d.excluded_high)));
-        }
-    }
-
-    // Export.
-    std::fs::create_dir_all(&opts.out_dir).with_context(|| format!("creating {}", opts.out_dir.display()))?;
-    let output = OutputSpec {
-        format: match opts.format {
-            OutputFormat::Tiff => ExportFormat::Tiff16,
-            OutputFormat::Jpeg => ExportFormat::Jpeg,
-        },
-        compression: opts.compression,
-        quality: opts.jpeg_quality,
-        space: opts.space,
-        long_edge: None,
-    };
-    let mut reports = Vec::with_capacity(files.len());
-    let names = file_names(opts, &scan_file, &variant)?;
-    for (i, path) in files.iter().enumerate() {
-        let tf = Instant::now();
-        let frame = &scan.frames[i];
-        let fe = edit(&variant, &frame.id);
-        let mut report = FrameReport {
-            id: frame.id.to_string(),
-            file: frame.file.clone(),
-            readout: opts.convention.read(fe.lab).readout(film),
-            skipped: fe.is_skipped(),
-            levels: None,
-            output: None,
-            seconds: 0.0,
-        };
-        if fe.is_skipped() {
-            log(&format!("{} {}: skipped", frame.id, frame.file));
-            reports.push(report);
-            continue;
-        }
-        let auto_frame = stats[i].as_ref().and_then(|s| frame_levels(s, variant.levels.clip()));
-        let mut settings = variant
-            .conversion_settings(&frame.id, auto_frame, opts.lab_config, optics)
-            .with_context(|| format!("{}: no levels could be computed", frame.id))?;
-        if let Some(print) = opts.print {
-            settings.print = print;
-        }
-        report.levels = Some(settings.levels);
-
-        let res = match opts.size {
-            OutputSize::Full => Resolution::Full,
-            OutputSize::Proxy => Resolution::Proxy,
-        };
-        let mut d = decode(path, res)?;
-        if let Some(flat) = &flat {
-            d.frame.apply_flat(&flat.field);
-        }
-        let luma = d.info.luma_weights();
-        let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = d.frame.into_prepared(&PrepareParams { stage3, base: settings.base, film, bw_source: settings.bw_source, luma });
-        let (w, h) = prepared.density.dims();
-        let name = names[i].as_deref().expect("every frame that isn't skipped is named");
-        let out = opts.out_dir.join(format!("{name}.{}", output.format.extension()));
-        // The app's writer (§9.5): stages 6–10 strip by strip into the
-        // encoder, greyscale for B&W, placed as --if-exists says.
-        let placed = halid_engine::export::write_frame(&prepared, &settings, &d.info.cam_to_rec2020(), &output, frame.index, &out, opts.if_exists, &AtomicBool::new(false))
-            .with_context(|| format!("writing {}", out.display()))?;
-        let (out, note) = match placed {
-            Placed::Written(p) => (p, ""),
-            Placed::KeptBoth(p) => (p, " (a file was there: both kept)"),
-            Placed::Replaced(p) => (p, " (replaced the file there)"),
-            Placed::Skipped(p) => (p, " (skipped: a file is there)"),
-        };
-        report.seconds = tf.elapsed().as_secs_f64();
-        log(&format!("{} {} [{}] → {}{note} ({}x{}, {:.2}s)", frame.id, frame.file, report.readout, out.display(), w, h, report.seconds));
-        report.output = Some(out);
-        reports.push(report);
-    }
-
-    // The variants first, then scan.json, whose frame list they match.
     let mut saved = Vec::new();
     if opts.save {
-        for v in std::iter::once(&variant).chain(&others) {
-            saved.push(store.save_variant(v)?);
-        }
-        saved.push(store.save_scan(&scan_file)?);
+        saved = session.engine.save_scan(&scan).context("saving the scan")?;
         for p in &saved {
             log(&format!("saved {}", p.display()));
         }
     }
-    Ok(ConvertReport { scan: scan_file, variant, roll_levels: levels_roll, warnings, frames: reports, saved, seconds: t0.elapsed().as_secs_f64() })
+    let Some(Doc::Scan { file: scan_file, .. }) = session.engine.document(DocRef::Scan { scan: scan.clone() })? else { bail!("the scan is gone") };
+    let Some(Doc::Variant { variant: saved_variant, .. }) = session.engine.document(DocRef::Variant { scan: scan.clone(), variant: variant.clone() })? else {
+        bail!("the variant is gone")
+    };
+    let film = saved_variant.meta.film_type;
+    let frames = open
+        .frames
+        .iter()
+        .map(|f| {
+            let (output, seconds) = outputs.iter().find(|o| o.frame == f.id).map_or((None, 0.0), |o| (Some(o.path.clone()), o.seconds));
+            FrameReport {
+                id: f.id.to_string(),
+                file: f.file.clone(),
+                readout: f.steps.readout(film),
+                skipped: f.edit.is_skipped(),
+                levels: f.stats.as_ref().and_then(|s| s.levels),
+                output,
+                seconds,
+            }
+        })
+        .collect();
+    let roll_levels = saved_variant.levels.roll;
+    Ok(ConvertReport { scan: *scan_file, variant: saved_variant, roll_levels, warnings: run.warnings, frames, saved, seconds: t0.elapsed().as_secs_f64() })
+}
+
+/// A file an export wrote.
+struct Output {
+    frame: halid_core::model::FrameId,
+    path: PathBuf,
+    seconds: f64,
+}
+
+/// The engine, headless, and the events it has sent.
+struct Session {
+    engine: Engine,
+    events: Arc<Events>,
+    /// Its config and preview cache, its data directory too without one.
+    _scratch: tempfile::TempDir,
+}
+
+#[derive(Default)]
+struct Events {
+    seen: Mutex<Vec<Event>>,
+    came: Condvar,
+}
+
+impl Session {
+    fn start(opts: &ConvertOptions) -> Result<Self> {
+        let scratch = tempfile::tempdir().context("making a scratch folder")?;
+        let mut dirs = Dirs::under(scratch.path());
+        if let Some(data) = &opts.data_dir {
+            dirs.data = data.clone();
+        }
+        let tuning = Tuning { print: opts.print, outlier_rejection: opts.outlier_rejection, draft: opts.size == OutputSize::Proxy };
+        let options = Options { saving: Saving::WhenAsked, tuning, ..Options::default() };
+        let events = Arc::new(Events::default());
+        let sink = events.clone();
+        let engine = Engine::start_with_options(dirs, options, move |batch| {
+            sink.seen.lock().unwrap().extend(batch.events);
+            sink.came.notify_all();
+        })
+        .context("starting the engine")?;
+        Ok(Self { engine, events, _scratch: scratch })
+    }
+
+    /// A command, and the core's answer to it.
+    fn ask(&self, request: impl Into<Request>) -> Result<std::result::Result<Reply, CommandError>> {
+        Ok(match self.engine.dispatch(request)?.outcome {
+            Outcome::Ok(reply) => Ok(reply),
+            Outcome::Error(e) => Err(e),
+        })
+    }
+
+    /// A command the core must take.
+    fn send(&self, request: impl Into<Request>) -> Result<Reply> {
+        Ok(self.ask(request)??)
+    }
+
+    /// How many events have come.
+    fn mark(&self) -> usize {
+        self.events.seen.lock().unwrap().len()
+    }
+
+    /// The events that came after `mark`.
+    fn since(&self, mark: usize) -> Vec<Event> {
+        self.events.seen.lock().unwrap()[mark..].to_vec()
+    }
+
+    /// The library and the open scan, as the core has them now.
+    fn snapshot(&self) -> Result<(Vec<RollEntry>, Option<ScanSnapshot>)> {
+        let from = self.mark();
+        self.send(Command::Snapshot)?;
+        let events = self.since(from);
+        let rolls = events.iter().rev().find_map(|e| if let Event::Library { rolls, .. } = e { Some(rolls.clone()) } else { None });
+        let open = events.iter().rev().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(*snapshot.clone()) } else { None });
+        Ok((rolls.context("the core sent no library")?, open))
+    }
+
+    fn open(&self) -> Result<ScanSnapshot> {
+        self.snapshot()?.1.context("no scan is open")
+    }
+
+    /// Wait for the engine's work: the analysis, the renders.
+    fn wait(&self) -> Result<()> {
+        if !self.engine.wait_idle(PATIENCE)? {
+            bail!("the engine was still at work after {} minutes", PATIENCE.as_secs() / 60);
+        }
+        Ok(())
+    }
+
+    /// Wait for an event `pick` takes, at most [`PATIENCE`] after `from`'s
+    /// events, giving up without one.
+    fn next_event<T>(&self, from: &mut usize, mut pick: impl FnMut(&Event) -> Option<T>) -> Result<T> {
+        let mut seen = self.events.seen.lock().unwrap();
+        let until = Instant::now() + PATIENCE;
+        loop {
+            while *from < seen.len() {
+                let e = &seen[*from];
+                *from += 1;
+                if let Some(t) = pick(e) {
+                    return Ok(t);
+                }
+            }
+            let left = until.checked_duration_since(Instant::now()).context("the export stopped moving")?;
+            seen = self.events.came.wait_timeout(seen, left).unwrap().0;
+        }
+    }
+}
+
+/// One conversion's commands.
+struct Run<'a> {
+    s: &'a Session,
+    opts: &'a ConvertOptions,
+    log: &'a (dyn Fn(&str) + Sync),
+    warnings: Vec<String>,
+}
+
+impl Run<'_> {
+    fn warn(&mut self, warning: String) {
+        (self.log)(&format!("warning: {warning}"));
+        self.warnings.push(warning);
+    }
+
+    /// The step sizes, the convention and the export settings: the user's
+    /// preferences in the app.
+    fn preferences(&self) -> Result<()> {
+        let o = self.opts;
+        let format = match o.format {
+            OutputFormat::Tiff => ExportFormat::Tiff16,
+            OutputFormat::Jpeg => ExportFormat::Jpeg,
+        };
+        let out = std::path::absolute(&o.out_dir).with_context(|| format!("--out {}", o.out_dir.display()))?;
+        let set = [
+            (Control::StepDensity, ControlValue::Number(o.lab_config.step_density)),
+            (Control::StepColor, ControlValue::Number(o.lab_config.step_color)),
+            (Control::InvertDensity, ControlValue::Toggle(o.convention.invert_density)),
+            (Control::InvertColor, ControlValue::Toggle(o.convention.invert_color)),
+            (Control::ExportFormat, named(format)),
+            (Control::ExportCompression, named(o.compression)),
+            (Control::ExportQuality, ControlValue::Number(o.jpeg_quality as f32)),
+            (Control::ExportSpace, named(o.space)),
+            (Control::ExportSize, ControlValue::Text("full".into())),
+            (Control::ExportDestination, ControlValue::Text("folder".into())),
+            (Control::ExportFolder, ControlValue::Text(out.to_string_lossy().into_owned())),
+            (Control::ExportTemplate, ControlValue::Text(o.template.clone())),
+            (Control::ExportIfExists, named(o.if_exists)),
+        ];
+        for (control, value) in set {
+            self.s.send(Command::SetPreference { control, op: Op::Set { value } }).with_context(|| format!("{control:?}"))?;
+        }
+        Ok(())
+    }
+
+    /// The scan in the folder: the library's, or imported. A folder that
+    /// carries its state keeps it (FR-LIB-12); a fresh one takes `--flat` as
+    /// its setup's.
+    fn scan(&mut self) -> Result<ScanId> {
+        let o = self.opts;
+        let (rolls, _) = self.s.snapshot()?;
+        let here = same_folder(&o.scan_dir);
+        if let Some(scan) = rolls.iter().flat_map(|r| &r.scans).find(|s| here(&s.path)).map(|s| s.id.clone()) {
+            return Ok(scan);
+        }
+        let name = o.scan_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "roll".into());
+        let target = ImportTarget::NewRoll { meta: RollMeta::new(RollId::from(""), name) };
+        let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat) });
+        let from = self.s.mark();
+        let imported = self.s.ask(ShellCommand::ImportScan { path: o.scan_dir.clone(), target, setup, scan_date: None })?;
+        self.restored(from);
+        match imported {
+            Ok(Reply::Imported { scan, .. }) => Ok(scan),
+            Ok(other) => bail!("importing {}: {other:?}", o.scan_dir.display()),
+            Err(CommandError::AlreadyInLibrary { scan }) => {
+                bail!("{}: its scan {scan} is in the library at another folder; locate it in the app first", o.scan_dir.display())
+            }
+            Err(e) => Err(anyhow!(e)).with_context(|| format!("importing {}", o.scan_dir.display())),
+        }
+    }
+
+    /// Note the files that came back from their `.bak` since `mark`.
+    fn restored(&mut self, mark: usize) {
+        for e in self.s.since(mark) {
+            if let Event::Restored { files } = e {
+                for f in files {
+                    self.warn(format!("{}: damaged; read from its .bak, the save before the last", f.display()));
+                }
+            }
+        }
+    }
+
+    /// Open the variant: `--variant`, else the roll's pick (FR-VER-03).
+    fn open(&mut self, scan: &ScanId) -> Result<VariantId> {
+        let (rolls, _) = self.s.snapshot()?;
+        let library = LibraryFile::new(rolls);
+        let variant = match &self.opts.variant {
+            Some(v) => v.clone(),
+            None => library.picked_variant(scan).cloned().unwrap_or_else(VariantId::first),
+        };
+        let from = self.s.mark();
+        let opened = self.s.ask(Command::OpenScan { scan: scan.clone(), variant: variant.clone() })?;
+        self.restored(from);
+        match opened {
+            Ok(_) => {}
+            Err(CommandError::NotFound { .. }) => {
+                // The scan's variants, now that it has been read.
+                let library = LibraryFile::new(self.s.snapshot()?.0);
+                let known: Vec<String> = library
+                    .find_scan(scan)
+                    .and_then(|(_, entry)| entry.summary.as_ref())
+                    .map(|s| s.variants.iter().map(|v| v.id.to_string()).collect())
+                    .unwrap_or_default();
+                bail!("--variant: no variant '{variant}' in this scan (it has: {})", if known.is_empty() { "none".into() } else { known.join(", ") });
+            }
+            Err(e) => return Err(anyhow!(e)).context("opening the scan"),
+        }
+        self.s.wait()?;
+        Ok(variant)
+    }
+
+    /// `--flat`, `--k1` and `--mirrored` as the scan's setup, when it isn't
+    /// that already: a setup made from the scan's copy, then copied into it
+    /// ("Change setup…", FR-LENS-02).
+    fn setup(&mut self, scan: &ScanId) -> Result<()> {
+        let o = self.opts;
+        let open = self.s.open()?;
+        let now = open.scan.setup.clone().unwrap_or_default();
+        let had = now.flat_field.as_deref().map(PathBuf::from);
+        let flat = o.flat.clone().or(had.clone());
+        let k1 = o.k1.unwrap_or(now.k1);
+        let mirrored = now.mirrored || o.mirrored;
+        let same_flat = match (&flat, &had) {
+            (Some(a), Some(b)) => same_folder(a)(b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        if same_flat && k1 == now.k1 && mirrored == now.mirrored {
+            return Ok(());
+        }
+        let name = if now.name.is_empty() { "halid convert".to_owned() } else { now.name.clone() };
+        let Reply::Setup { setup } = self.s.send(Command::CreateSetup { name })? else { bail!("the core made no setup") };
+        let patch = SetupPatch { name: None, lens: now.lens.clone(), magnification: now.magnification, k1: Some(k1), mirrored: Some(mirrored) };
+        self.s.send(Command::UpdateSetup { setup: setup.id.clone(), patch })?;
+        self.s.send(Command::SetSetupFlat { setup: setup.id.clone(), flat }).context("--flat")?;
+        self.s.send(Command::SetScanSetup { scan: scan.clone(), setup: setup.id })?;
+        self.s.wait()
+    }
+
+    /// The variant's own settings (FR-LIB-13).
+    fn variant_settings(&mut self, scan: &ScanId, variant: &VariantId) -> Result<()> {
+        let o = self.opts;
+        let mut set = Vec::new();
+        if let Some(film) = o.film {
+            set.push((Control::Process, named(film), "--film"));
+        }
+        if let Some(source) = o.bw_source {
+            set.push((Control::BwSource, named(source), "--bw-source"));
+        }
+        if let Some(mode) = o.levels {
+            set.push((Control::LevelsFrom, named(mode), "--levels"));
+        }
+        if let Some(clip) = o.clip {
+            set.push((Control::ClipLow, ControlValue::Number(clip.clip_low * 100.0), "--clip-low"));
+            set.push((Control::ClipHigh, ControlValue::Number(clip.clip_high * 100.0), "--clip-high"));
+        }
+        for (control, value, flag) in set {
+            match self.s.ask(Command::VariantControl { scan: scan.clone(), variant: variant.clone(), control, op: Op::Set { value } })? {
+                Ok(_) => {}
+                Err(CommandError::InactiveControl { .. }) => self.warn(format!("{flag}: only for B&W rolls; ignored")),
+                Err(e) => return Err(anyhow!(e)).context(flag),
+            }
+        }
+        self.s.wait()
+    }
+
+    /// Each frame's corners, turns, straightening, perspective and steps.
+    fn frame_edits(&mut self) -> Result<()> {
+        let o = self.opts;
+        let open = self.s.open()?;
+        let act = |frame: &halid_core::model::FrameId, action: Action| self.s.ask(Command::ApplyAction { frame: frame.clone(), action });
+        let control = |control: Control, value: ControlValue| Action::Control { control, op: Op::Set { value }, drag: false };
+        if let Some([x0, y0, x1, y1]) = o.crop {
+            for f in open.frames.iter().filter(|f| f.edit.geometry.corners.is_none_or(|c| c.origin != CornerOrigin::Placed)) {
+                let [w, h] = f.layout.as_ref().with_context(|| format!("--crop: {} hasn't rendered", f.id))?.capture_size;
+                let corners = [[x0 / w, y0 / h], [x1 / w, y0 / h], [x1 / w, y1 / h], [x0 / w, y1 / h]];
+                act(&f.id, Action::PlaceCorners { corners })?.context("--crop")?;
+            }
+        }
+        for (key, turns) in &o.rotate {
+            let id = frame_id(&open, key, "--rotate")?;
+            act(&id, control(Control::Rotate, ControlValue::Text((turns.rem_euclid(4) * 90).to_string())))?.context("--rotate")?;
+        }
+        for (key, degrees) in &o.straighten {
+            let id = frame_id(&open, key, "--straighten")?;
+            act(&id, control(Control::Straighten, ControlValue::Number(*degrees)))?.context("--straighten")?;
+        }
+        if let Some(p) = o.perspective {
+            for f in &open.frames {
+                act(&f.id, control(Control::Perspective, named(p)))?.context("--perspective")?;
+            }
+        }
+        // Steps as the user reads them (FR-LAB-05): from each frame's readout
+        // to the value asked for, a step at a time.
+        let mut inactive = Vec::new();
+        for spec in &o.steps {
+            let targets: Vec<&FrameView> = if spec.frame == "*" { open.frames.iter().collect() } else { vec![frame_view(&open, &spec.frame, "--steps")?] };
+            for f in targets {
+                let mut now = self.steps_of(&f.id)?;
+                for &(c, value) in &spec.values {
+                    while now.get(c) != value {
+                        let direction = if value > now.get(c) { Direction::Increase } else { Direction::Decrease };
+                        match act(&f.id, Action::Step { control: c, direction, coarse: false, run: false })? {
+                            Ok(_) => {}
+                            // The rule is the core's: C, M and Y do nothing on B&W (FR-LAB-13).
+                            Err(CommandError::Inactive { .. }) => {
+                                inactive.push(f.id.clone());
+                                break;
+                            }
+                            Err(e) => return Err(anyhow!(e)).with_context(|| format!("--steps {}", f.id)),
+                        }
+                        let next = self.steps_of(&f.id)?;
+                        if next == now {
+                            // At its limit.
+                            break;
+                        }
+                        now = next;
+                    }
+                }
+            }
+        }
+        inactive.dedup();
+        for id in inactive {
+            self.warn(format!("{id}: C/M/Y steps do nothing on B&W rolls (FR-LAB-13); ignored"));
+        }
+        Ok(())
+    }
+
+    /// A frame's steps as the user reads them, now.
+    fn steps_of(&self, frame: &halid_core::model::FrameId) -> Result<halid_core::LabCorrection> {
+        Ok(self.s.open()?.frames.into_iter().find(|f| &f.id == frame).context("the frame is gone")?.steps)
+    }
+
+    /// The base eyedropper (FR-CONV-03): on the frame's rebate, the base for
+    /// every frame.
+    fn base_region(&mut self) -> Result<()> {
+        let Some(r) = &self.opts.base_region else { return Ok(()) };
+        self.s.wait()?;
+        let open = self.s.open()?;
+        let f = frame_view(&open, &r.frame, "--base-region")?;
+        let [w, h] = f.layout.as_ref().context("--base-region: the frame hasn't rendered")?.capture_size;
+        let region = Crop { x: r.rect.x as f32 / w, y: r.rect.y as f32 / h, w: r.rect.w as f32 / w, h: r.rect.h as f32 / h };
+        match self.s.ask(ShellCommand::SampleBase { frame: f.id.clone(), region, apply: true })? {
+            Ok(_) => Ok(()),
+            Err(CommandError::NotOnRebate { on }) => bail!("--base-region: the region lies on {}, not the film's rebate, where the base is sampled", surface(on)),
+            Err(e) => Err(anyhow!(e)).context("--base-region"),
+        }
+    }
+
+    /// What's being converted, its flat-field, base and levels, and the
+    /// frames detection wasn't sure of.
+    fn describe(&mut self, open: &ScanSnapshot) -> Result<()> {
+        let log = self.log;
+        let (rolls, _) = self.s.snapshot()?;
+        let roll = rolls.iter().find(|r| r.scans.iter().any(|s| s.id == open.scan.id)).map(|r| r.meta.name.clone()).unwrap_or_default();
+        let v = &open.variant;
+        log(&format!("roll '{roll}', variant '{}': {} frames, film {:?}, levels {:?}", v.meta.id, open.frames.len(), v.meta.film_type, v.levels.mode));
+        let flat = open.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from);
+        match flat {
+            Some(flat) => {
+                let Reply::FlatChecked { warnings, peak, camera } = self.s.send(ShellCommand::CheckFlat { flat: flat.clone(), folder: Some(self.opts.scan_dir.clone()) })? else {
+                    bail!("the flat-field wasn't checked")
+                };
+                log(&format!("flat-field: {} ({}, peak {:.0}% of full scale)", flat.display(), camera.unwrap_or_else(|| "camera unknown".into()), 100.0 * peak));
+                for w in warnings {
+                    self.warn(w.to_string());
+                }
+            }
+            None => {
+                let notice = "no flat-field frame: continuing without flat-field correction. Vignetting and uneven light \
+                              will read as thinner film at the edges; levels statistics mask the edge falloff (FR-LVL-05). \
+                              See \"How to shoot a flat-field frame\" (SPEC §4).";
+                log(&format!("notice: {notice}"));
+                self.warnings.push(notice.to_owned());
+            }
+        }
+        if let Some(first) = open.frames.first() {
+            if let Ok(info) = halid_raw::probe_file(&self.opts.scan_dir.join(&first.file)) {
+                for note in &info.notes {
+                    self.warn(format!("{} {}: {note}", info.make, info.model));
+                }
+            }
+        }
+        for f in &open.frames {
+            match f.edit.geometry.corners {
+                None => log(&format!("{} {}: no film found; the whole capture is used", f.id, f.file)),
+                Some(c) if c.origin == CornerOrigin::Unsure => log(&format!("{} {}: frame found, but check its crop (detection wasn't sure)", f.id, f.file)),
+                Some(_) => {}
+            }
+        }
+        let base = v.base.rgb.context(match v.problem {
+            Some(_) => "could not sample a film base from any frame",
+            None => "the roll wasn't analysed",
+        })?;
+        log(&format!("film base ({:?}): [{:.4}, {:.4}, {:.4}]", v.base.mode, base[0], base[1], base[2]));
+        if let Some(lv) = v.levels.roll {
+            log(&format!("roll levels: lo [{:.3}, {:.3}, {:.3}] hi [{:.3}, {:.3}, {:.3}]", lv.lo[0], lv.lo[1], lv.lo[2], lv.hi[0], lv.hi[1], lv.hi[2]));
+        }
+        Ok(())
+    }
+
+    /// Every frame that isn't skipped, through the app's export runner:
+    /// the files written, as each frame ends.
+    fn export(&mut self, open: &ScanSnapshot) -> Result<Vec<Output>> {
+        let log = self.log;
+        let (scan, variant) = (open.scan.id.clone(), open.variant.meta.id.clone());
+        let film = open.variant.meta.film_type;
+        let frames: Vec<_> = open.frames.iter().filter(|f| f.edit.state != FrameState::Skipped).map(|f| f.id.clone()).collect();
+        for f in open.frames.iter().filter(|f| f.edit.state == FrameState::Skipped) {
+            log(&format!("{} {}: skipped", f.id, f.file));
+        }
+        if frames.is_empty() {
+            return Ok(Vec::new());
+        }
+        let scope = ExportScope::Frames { frames: frames.clone() };
+        let Reply::ExportPlan { plan } = self.s.send(Command::PlanExport { scan: scan.clone(), variant: variant.clone(), scope })? else { bail!("no export plan") };
+        if let Some(block) = plan.blocked {
+            bail!(blocked(block));
+        }
+        let mut from = self.s.mark();
+        let Reply::ExportStarted { job } = self.s.send(Command::Export { scan, variant, offer: ExportOffer::Frames { frames: frames.clone() } })? else {
+            bail!("the export didn't start")
+        };
+        let mut started = std::collections::HashMap::new();
+        let mut outputs = Vec::new();
+        let mut failed = Vec::new();
+        for _ in 0..frames.len() {
+            let (frame, outcome) = self.s.next_event(&mut from, |e| match e {
+                Event::Exports { jobs } => {
+                    for w in jobs.iter().filter(|j| j.job == job).flat_map(|j| &j.writing) {
+                        started.entry(w.number).or_insert_with(Instant::now);
+                    }
+                    None
+                }
+                Event::FrameExported { job: j, frame, outcome } if *j == job => Some((frame.clone(), outcome.clone())),
+                _ => None,
+            })?;
+            let f = open.frames.iter().find(|f| f.id == frame).context("an export of a frame the scan hasn't")?;
+            let seconds = started.get(&f.index).map_or(0.0, |t: &Instant| t.elapsed().as_secs_f64());
+            let (path, note) = match outcome {
+                FrameOutcome::Written { path, renamed: false } => (path, ""),
+                FrameOutcome::Written { path, renamed: true } => (path, " (a file was there: both kept)"),
+                FrameOutcome::Replaced { path } => (path, " (replaced the file there)"),
+                FrameOutcome::Skipped { path } => (path, " (skipped: a file is there)"),
+                FrameOutcome::Failed { reason } => {
+                    failed.push(format!("{} {}: {}", f.id, f.file, failure(&reason)));
+                    continue;
+                }
+                FrameOutcome::Cancelled => {
+                    failed.push(format!("{} {}: cancelled", f.id, f.file));
+                    continue;
+                }
+            };
+            log(&format!("{} {} [{}] → {}{note} ({seconds:.2}s)", f.id, f.file, f.steps.readout(film), path.display()));
+            outputs.push(Output { frame, path, seconds });
+        }
+        if !failed.is_empty() {
+            bail!("{} frame(s) not exported:\n  {}", failed.len(), failed.join("\n  "));
+        }
+        outputs.sort_by_key(|o| open.frames.iter().position(|f| f.id == o.frame));
+        Ok(outputs)
+    }
+}
+
+/// Whether a path is `folder` (or the same file), however it's written.
+fn same_folder(folder: &Path) -> impl Fn(&Path) -> bool {
+    let canonical = std::fs::canonicalize(folder).ok();
+    let folder = folder.to_owned();
+    move |p| p == folder || (canonical.is_some() && std::fs::canonicalize(p).ok() == canonical)
+}
+
+/// A frame by its key (an ID, a number or a file name), for `flag`.
+fn frame_view<'a>(open: &'a ScanSnapshot, key: &str, flag: &str) -> Result<&'a FrameView> {
+    let i = open.scan.find_frame(key).with_context(|| format!("{flag}: no frame '{key}' in this roll"))?;
+    let id = &open.scan.frames[i].id;
+    open.frames.iter().find(|f| &f.id == id).with_context(|| format!("{flag}: no frame '{key}' in this roll"))
+}
+
+fn frame_id(open: &ScanSnapshot, key: &str, flag: &str) -> Result<halid_core::model::FrameId> {
+    Ok(frame_view(open, key, flag)?.id.clone())
+}
+
+/// A choice's value, named as the contract names it.
+fn named(value: impl Serialize) -> ControlValue {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(s)) => ControlValue::Text(s),
+        other => unreachable!("a choice is named by a string: {other:?}"),
+    }
+}
+
+/// What a region lies on, in words.
+fn surface(on: Surface) -> &'static str {
+    match on {
+        Surface::Rebate => "the rebate",
+        Surface::Image => "the picture",
+        Surface::Hole => "a sprocket hole or other light",
+        Surface::Holder => "the film holder",
+    }
+}
+
+/// Why the export can't start, in words.
+fn blocked(block: ExportBlock) -> String {
+    match block {
+        ExportBlock::Offline => "the scan's folder is missing".into(),
+        ExportBlock::NotAnalysed => "the roll wasn't analysed: no film base or levels".into(),
+        ExportBlock::Template { error } => format!("--template: {error}"),
+        ExportBlock::NoFolder => "--out: no folder".into(),
+        ExportBlock::NotWritable { folder } => format!("--out: {} can't be written to", folder.display()),
+    }
+}
+
+/// Why a frame wasn't written, in words.
+fn failure(reason: &ExportFailure) -> String {
+    match reason {
+        ExportFailure::RawGone { file } => format!("{file} is gone"),
+        ExportFailure::Unreadable { file, problem } => format!("couldn't read {file}: {}", problem_text(*problem)),
+        ExportFailure::NotWritten { problem } => format!("couldn't be written: {}", problem_text(*problem)),
+        ExportFailure::Internal => "something went wrong, the log says what".into(),
+    }
+}
+
+fn problem_text(p: FileProblem) -> &'static str {
+    match p {
+        FileProblem::NotFound => "it isn't there",
+        FileProblem::NoPermission => "not allowed",
+        FileProblem::DiskFull => "the disk is full",
+        FileProblem::ReadOnly => "its disk or folder can't be written to",
+        FileProblem::NotRaw => "it isn't a RAW file Halid reads, or it's damaged",
+        FileProblem::Other => "the log says what",
+    }
 }

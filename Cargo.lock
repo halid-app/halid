@@ -1885,6 +1885,7 @@ dependencies = [
  "halid-io",
  "halid-raw",
  "halid-state",
+ "log",
  "rayon",
  "serde",
  "serde_json",

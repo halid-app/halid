@@ -155,6 +155,7 @@ impl Core {
     pub(super) fn export(&mut self, scan: &ScanId, variant: &VariantId, offer: ExportOffer, tx: &mut Tx) -> Result<Reply> {
         let scope = match &offer {
             ExportOffer::Frame { frame } => ExportScope::Frame { frame: frame.clone() },
+            ExportOffer::Frames { frames } => ExportScope::Frames { frames: frames.clone() },
             ExportOffer::Accepted | ExportOffer::All => ExportScope::Roll,
         };
         let plan = self.plan_export(scan, variant, &scope)?;
