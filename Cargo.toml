@@ -6,15 +6,15 @@ members = ["crates/*", "app"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/DraxNoid/film-converter"
+repository = "https://github.com/halid-app/halid"
 rust-version = "1.89"
 
 [workspace.dependencies]
-fc-core = { path = "crates/fc-core" }
-fc-raw = { path = "crates/fc-raw" }
-fc-io = { path = "crates/fc-io" }
-fc-state = { path = "crates/fc-state" }
-fc-engine = { path = "crates/fc-engine" }
+halid-core = { path = "crates/halid-core" }
+halid-raw = { path = "crates/halid-raw" }
+halid-io = { path = "crates/halid-io" }
+halid-state = { path = "crates/halid-state" }
+halid-engine = { path = "crates/halid-engine" }
 rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -46,7 +46,7 @@ tauri-plugin-wdio-webdriver = { git = "https://github.com/webdriverio/desktop-mo
 [profile.release]
 debug = 1
 
-# The UI mock backend's WebAssembly build of fc-state (fc-wasm): small, no
+# The UI mock backend's WebAssembly build of halid-state (halid-wasm): small, no
 # debug info.
 [profile.wasm]
 inherits = "release"

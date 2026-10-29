@@ -7,7 +7,7 @@
 #     tests (SPEC §12).
 #   - UI (`ui/`): tokens, typecheck, lint and unit tests (`npm run check`),
 #     the production build, and the Playwright end-to-end tests in Chrome,
-#     all on the mock backend: fc-state compiled to WebAssembly, which each
+#     all on the mock backend: halid-state compiled to WebAssembly, which each
 #     of those scripts builds first (`npm run wasm`).
 #   - The real app (`app/`, an `e2e` build): the keyboard and persistence
 #     tests (SPEC §12) through WebdriverIO, under Xvfb.
@@ -57,7 +57,7 @@ jobs:
         run: cargo test --workspace --locked
       # The UI's TypeScript contract is generated from the Rust types.
       - name: Contract up to date
-        run: cargo test -p fc-state --features ts --test contract --locked
+        run: cargo test -p halid-state --features ts --test contract --locked
 
   ui:
     name: UI (check, build, e2e)
@@ -68,7 +68,7 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      # The mock backend's core: `npm run wasm` builds fc-wasm for this target.
+      # The mock backend's core: `npm run wasm` builds halid-wasm for this target.
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -156,17 +156,17 @@ jobs:
       - name: Release builds have no WebDriver server
         run: |
           set -o pipefail
-          tree=$(cargo tree -p fc-app --locked -e normal --prefix none)
+          tree=$(cargo tree -p halid-app --locked -e normal --prefix none)
           if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
-            echo "fc-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
+            echo "halid-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
             exit 1
           fi
       - run: npm ci
         working-directory: ui
-      # fc-cli makes the fixture (a 36-frame synthetic roll); the app is the e2e build.
+      # halid-cli makes the fixture (a 36-frame synthetic roll); the app is the e2e build.
       - name: Build
         run: |
-          cargo build --release --locked -p fc-cli
+          cargo build --release --locked -p halid-cli
           npm run app:build:e2e
         working-directory: ui
       - name: Real-app tests

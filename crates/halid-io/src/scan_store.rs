@@ -1,0 +1,699 @@
+//! A scan folder's state (FR-DATA-02/03/05, §9.6).
+//!
+//! * The state lives in `<scan>/.halid/`: `scan.json`, and one
+//!   `variants/<id>.json` per variant. The folder is hidden, with the
+//!   hidden attribute on Windows.
+//! * Until M4 it was `<scan>/.filmconv/` (#155). A scan that only has that
+//!   one is read from it, and its next save moves it to `.halid/`, so a
+//!   scan only ever has one.
+//! * If the folder is read-only, the same files go to
+//!   `<data dir>/scans/<hash of the folder's path>/` instead. For each file,
+//!   the more recently written copy wins: a folder that became read-only
+//!   after its first save keeps stale files while newer saves go to the
+//!   fallback, and a save that reaches the folder again retires the
+//!   fallback copy.
+//! * Writes are atomic (temp file + rename), and only into a folder that's
+//!   there: a scan's folder gone offline is never made again by a save.
+//! * Each file keeps the one its last save replaced as `<name>.bak`, and a
+//!   damaged file is read from it; a file of a newer schema version is never
+//!   written over ([`crate::versioned`], NFR-REL-02).
+//! * An M0 folder (schema v1: `.filmconv/roll.json`) is migrated on first
+//!   load, and its `roll.json` is kept as `roll.json.v1`.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use halid_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
+
+use crate::migrate_v1::{self, RollFileV1};
+use crate::{migrate_v2, migrate_v3};
+use crate::versioned::{self, is_read_only, Loaded, Migration, StoreError};
+
+pub const STATE_DIR: &str = ".halid";
+/// The state's folder until M4.
+pub const OLD_STATE_DIR: &str = ".filmconv";
+pub const SCAN_FILE: &str = "scan.json";
+pub const VARIANTS_DIR: &str = "variants";
+/// M0's file, and the name it is kept under after migration.
+pub const V1_FILE: &str = "roll.json";
+pub const V1_KEPT: &str = "roll.json.v1";
+
+/// Per-file migrations of `scan.json`, `(from_version, migration)`.
+/// Version 2 is the first version of these files: v1→v2 splits M0's
+/// `roll.json` (see [`ScanStore::load_scan`]).
+pub const SCAN_MIGRATIONS: &[(u64, Migration<'static>)] = &[(2, &migrate_v2::scan_v2_to_v3), (3, &migrate_v3::scan_v3_to_v4)];
+
+/// Per-file migrations of the variant files, as [`SCAN_MIGRATIONS`], given
+/// to `run`. From v3 a step needs to know whether the scan is mirrored,
+/// which its `scan.json` says: `scan_mirrored` reads it, only when a step
+/// does.
+pub(crate) fn with_variant_migrations<R>(scan_mirrored: &dyn Fn() -> Result<bool, String>, run: impl FnOnce(&[(u64, Migration<'_>)]) -> R) -> R {
+    let v3 = |file| migrate_v3::variant_v3_to_v4(file, scan_mirrored()?);
+    run(&[(2, &migrate_v2::variant_v2_to_v3), (3, &v3)])
+}
+
+/// A variant file's bytes, migrated to this build's version.
+pub fn parse_variant(bytes: &[u8], path: &Path, scan_mirrored: &dyn Fn() -> Result<bool, String>) -> Result<VariantFile, StoreError> {
+    with_variant_migrations(scan_mirrored, |steps| versioned::parse(bytes, path, steps, SCHEMA_VERSION))
+}
+
+/// The state of one scan folder.
+#[derive(Clone, Debug)]
+pub struct ScanStore {
+    folder: PathBuf,
+    fallback: Option<PathBuf>,
+    /// Where M0 kept the state of a read-only folder.
+    v1_fallback: Option<PathBuf>,
+}
+
+/// A loaded `scan.json`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoadedScan {
+    pub file: ScanFile,
+    /// Where it was read from (the folder or the fallback).
+    pub path: PathBuf,
+    /// Set when this load migrated an M0 folder: the `roll.json` it came from.
+    pub migrated_from: Option<PathBuf>,
+    /// Set when it was damaged and came from its `.bak`.
+    pub restored: bool,
+}
+
+/// A scan folder's whole state: `scan.json` and every variant.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedScan {
+    pub file: ScanFile,
+    pub variants: Vec<Variant>,
+    /// The files that were damaged, and came from their `.bak`.
+    pub restored: Vec<PathBuf>,
+}
+
+impl ScanStore {
+    /// The state of `folder`. `data_dir` holds the fallback for read-only
+    /// folders; without one, saving to a read-only folder fails.
+    pub fn new(folder: impl Into<PathBuf>, data_dir: Option<&Path>) -> Self {
+        let folder = folder.into();
+        let key = path_key(&folder);
+        Self {
+            fallback: data_dir.map(|d| d.join("scans").join(&key)),
+            v1_fallback: data_dir.map(|d| d.join("rolls").join(&key)),
+            folder,
+        }
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// `<scan>/.halid`, or the scan's `.filmconv` while it has only that.
+    pub fn state_dir(&self) -> PathBuf {
+        let (new, old) = (self.folder.join(STATE_DIR), self.folder.join(OLD_STATE_DIR));
+        if !new.exists() && old.is_dir() {
+            old
+        } else {
+            new
+        }
+    }
+
+    /// Where a save goes: `<scan>/.halid`, moved there from `.filmconv` if
+    /// the scan has only that. If it can't be moved, the save goes where the
+    /// state is, so a scan never has both.
+    fn state_dir_to_write(&self) -> PathBuf {
+        let (new, old) = (self.folder.join(STATE_DIR), self.folder.join(OLD_STATE_DIR));
+        if new.exists() || !old.is_dir() {
+            return new;
+        }
+        match std::fs::rename(&old, &new) {
+            Ok(()) => {
+                hide(&new);
+                new
+            }
+            Err(_) => old,
+        }
+    }
+
+    /// Where the state goes when the folder is read-only.
+    pub fn fallback_dir(&self) -> Option<&Path> {
+        self.fallback.as_deref()
+    }
+
+    /// Read `scan.json`, migrating an M0 folder first if that is all there
+    /// is (the new roll and scan get IDs from `ids`). `Ok(None)` when the
+    /// folder has no state yet.
+    pub fn load_scan(&self, ids: &mut dyn IdSource) -> Result<Option<LoadedScan>, StoreError> {
+        if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
+            let Some(Loaded { value: file, restored }) = versioned::read(&path, SCAN_MIGRATIONS, SCHEMA_VERSION)? else { return Ok(None) };
+            // A migration interrupted after its commit point leaves roll.json behind.
+            self.retire_v1();
+            return Ok(Some(LoadedScan { file, path, migrated_from: None, restored: restored.is_some() }));
+        }
+        let Some(v1_path) = self.locate_v1()? else { return Ok(None) };
+        let bytes = std::fs::read(&v1_path).map_err(|e| StoreError::io(&v1_path, e))?;
+        let v1: RollFileV1 = versioned::parse(&bytes, &v1_path, &[], 1)?;
+        debug_assert_eq!(v1.schema_version, 1);
+        let (file, variant) = migrate_v1::split(v1, ids);
+        // The variant first: scan.json is the commit point, so a crash in
+        // between leaves the folder to be migrated again.
+        self.save_variant(&variant)?;
+        let path = self.save_scan(&file)?;
+        self.retire_v1();
+        Ok(Some(LoadedScan { file, path, migrated_from: Some(v1_path), restored: false }))
+    }
+
+    /// The folder's whole state: [`ScanStore::load_scan`], then every
+    /// variant. `Ok(None)` when it has none yet.
+    pub fn load(&self, ids: &mut dyn IdSource) -> Result<Option<SavedScan>, StoreError> {
+        let Some(scan) = self.load_scan(ids)? else { return Ok(None) };
+        let mut restored: Vec<PathBuf> = scan.restored.then(|| scan.path.clone()).into_iter().collect();
+        let mut variants = Vec::new();
+        for id in self.variant_ids()? {
+            if let Some(v) = self.read_variant(&id)? {
+                restored.extend(v.restored);
+                variants.push(v.value);
+            }
+        }
+        Ok(Some(SavedScan { file: scan.file, variants, restored }))
+    }
+
+    pub fn save_scan(&self, file: &ScanFile) -> Result<PathBuf, StoreError> {
+        self.write(Path::new(SCAN_FILE), &versioned::to_json(file))
+    }
+
+    /// The scan's variants, by ID, sorted.
+    pub fn variant_ids(&self) -> Result<Vec<VariantId>, StoreError> {
+        let mut ids = Vec::new();
+        for dir in [Some(&self.state_dir()), self.fallback.as_ref()].into_iter().flatten() {
+            let dir = dir.join(VARIANTS_DIR);
+            let entries = match std::fs::read_dir(&dir) {
+                Ok(e) => e,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(StoreError::io(&dir, e)),
+            };
+            for entry in entries {
+                let name = entry.map_err(|e| StoreError::io(&dir, e))?.file_name();
+                let name = name.to_string_lossy();
+                if let Some(stem) = name.strip_suffix(".json").filter(|s| !s.starts_with('.') && is_safe_id(s)) {
+                    ids.push(VariantId::from(stem));
+                }
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
+    pub fn load_variant(&self, id: &VariantId) -> Result<Option<Variant>, StoreError> {
+        Ok(self.read_variant(id)?.map(|v| v.value))
+    }
+
+    /// [`ScanStore::load_variant`], saying whether it was damaged and came
+    /// from its `.bak`.
+    pub fn read_variant(&self, id: &VariantId) -> Result<Option<Loaded<Variant>>, StoreError> {
+        let rel = variant_path(id)?;
+        let Some(path) = self.locate(&rel)? else { return Ok(None) };
+        let read = versioned::load(&path, |bytes, path| {
+            let file = parse_variant(bytes, path, &|| self.scan_mirrored())?;
+            if &file.variant.meta.id != id {
+                return Err(StoreError::Invalid { path: path.to_path_buf(), message: format!("holds variant '{}', not '{id}'", file.variant.meta.id) });
+            }
+            Ok(file.variant)
+        })?;
+        Ok(read)
+    }
+
+    /// Whether the scan's copy of its setup is mirrored, as its `scan.json`
+    /// says at any version: what a variant's migration from v3 needs.
+    fn scan_mirrored(&self) -> Result<bool, String> {
+        let Some(path) = self.locate(Path::new(SCAN_FILE)).map_err(|e| e.to_string())? else { return Ok(false) };
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let file: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        Ok(file.pointer("/scan/setup/mirrored").and_then(serde_json::Value::as_bool).unwrap_or(false))
+    }
+
+    /// Every variant of the scan, sorted by ID.
+    pub fn load_variants(&self) -> Result<Vec<Variant>, StoreError> {
+        let mut out = Vec::new();
+        for id in self.variant_ids()? {
+            out.extend(self.load_variant(&id)?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_variant(&self, variant: &Variant) -> Result<PathBuf, StoreError> {
+        let rel = variant_path(&variant.meta.id)?;
+        self.write(&rel, &versioned::to_json(&VariantFile::new(variant.clone())))
+    }
+
+    /// Delete a variant's file, and its `.bak`. Fails with
+    /// [`StoreError::ReadOnly`] when the folder is read-only, rather than
+    /// leaving a copy that comes back.
+    pub fn delete_variant(&self, id: &VariantId) -> Result<(), StoreError> {
+        let rel = variant_path(id)?;
+        let primary = self.state_dir().join(&rel);
+        match std::fs::remove_file(&primary) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) if is_read_only(&e) => return Err(StoreError::ReadOnly { path: self.folder.clone() }),
+            Err(e) => return Err(StoreError::io(&primary, e)),
+        }
+        let _ = std::fs::remove_file(versioned::backup_path(&primary));
+        if let Some(fb) = &self.fallback {
+            let path = fb.join(&rel);
+            match std::fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(StoreError::io(&path, e)),
+            }
+            let _ = std::fs::remove_file(versioned::backup_path(&path));
+        }
+        Ok(())
+    }
+
+    /// The newer of the folder's and the fallback's copy of `rel`.
+    fn locate(&self, rel: &Path) -> Result<Option<PathBuf>, StoreError> {
+        newest([Some(self.state_dir().join(rel)), self.fallback.as_ref().map(|f| f.join(rel))].into_iter().flatten())
+    }
+
+    fn locate_v1(&self) -> Result<Option<PathBuf>, StoreError> {
+        newest([Some(self.state_dir().join(V1_FILE)), self.v1_fallback.as_ref().map(|f| f.join(V1_FILE))].into_iter().flatten())
+    }
+
+    /// Write `rel` into the folder, or into the fallback when the folder is
+    /// read-only. Returns where it went.
+    fn write(&self, rel: &Path, bytes: &[u8]) -> Result<PathBuf, StoreError> {
+        if !self.folder.is_dir() {
+            return Err(StoreError::Missing { path: self.folder.clone() });
+        }
+        let state = self.state_dir_to_write();
+        let new = !state.exists();
+        let primary = state.join(rel);
+        match versioned::write_bytes(&primary, bytes) {
+            Ok(()) => {
+                if new {
+                    hide(&state);
+                }
+                // A copy from a time the folder was read-only is now stale.
+                if let Some(fb) = &self.fallback {
+                    let _ = std::fs::remove_file(fb.join(rel));
+                }
+                Ok(primary)
+            }
+            Err(StoreError::Io { source, .. }) if is_read_only(&source) => match &self.fallback {
+                Some(fb) => {
+                    let path = fb.join(rel);
+                    versioned::write_bytes(&path, bytes)?;
+                    Ok(path)
+                }
+                None => Err(StoreError::ReadOnly { path: self.folder.clone() }),
+            },
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Keep migrated M0 files as `roll.json.v1`. Best effort: a read-only
+    /// folder keeps its `roll.json`, and the newer `scan.json` wins over it.
+    fn retire_v1(&self) {
+        for dir in [Some(&self.state_dir()), self.v1_fallback.as_ref()].into_iter().flatten() {
+            let v1 = dir.join(V1_FILE);
+            if v1.exists() {
+                let _ = std::fs::rename(&v1, dir.join(V1_KEPT));
+            }
+        }
+    }
+}
+
+/// The state's folder hidden on Windows too, where a leading dot doesn't
+/// hide it. Best effort: it only changes how the folder shows.
+#[cfg(windows)]
+fn hide(dir: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, INVALID_FILE_ATTRIBUTES};
+    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives both calls.
+    unsafe {
+        let attributes = GetFileAttributesW(wide.as_ptr());
+        if attributes != INVALID_FILE_ATTRIBUTES {
+            SetFileAttributesW(wide.as_ptr(), attributes | FILE_ATTRIBUTE_HIDDEN);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn hide(_dir: &Path) {}
+
+/// The most recently written of `candidates`. On a tie, the later candidate
+/// (the fallback) wins: it is only written when the folder was read-only.
+fn newest(candidates: impl Iterator<Item = PathBuf>) -> Result<Option<PathBuf>, StoreError> {
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for path in candidates {
+        match std::fs::metadata(&path) {
+            Ok(meta) => {
+                let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+                if best.as_ref().is_none_or(|(t, _)| modified >= *t) {
+                    best = Some((modified, path));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(StoreError::io(&path, e)),
+        }
+    }
+    Ok(best.map(|(_, p)| p))
+}
+
+/// Variant IDs become file names, so only plain ones are accepted.
+fn is_safe_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn variant_path(id: &VariantId) -> Result<PathBuf, StoreError> {
+    if !is_safe_id(id.as_str()) {
+        return Err(StoreError::Invalid { path: PathBuf::from(id.as_str()), message: "a variant ID may only use letters, digits, '-' and '_'".into() });
+    }
+    Ok(Path::new(VARIANTS_DIR).join(format!("{id}.json")))
+}
+
+/// The fallback key: a stable 64-bit FNV-1a hash of the folder's canonical
+/// path, so it survives upgrades (and matches M0's).
+fn path_key(folder: &Path) -> String {
+    let canonical = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
+    format!("{:016x}", fnv1a64(canonical.to_string_lossy().as_bytes()))
+}
+
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+#[cfg(test)]
+mod tests {
+    use halid_core::model::{CountingIds, FilmType, FrameState, RollId, RollMeta, Scan, VariantMeta};
+    use halid_core::LabCorrection;
+
+    use super::*;
+    use crate::migrate_v1::tests::V1_EXAMPLE;
+
+    fn sample(folder: &Path) -> (ScanFile, Variant) {
+        let files: Vec<String> = (1..=3).map(|i| format!("DSC_{i:04}.NEF")).collect();
+        let scan = Scan::new("s-000000000001".into(), &files);
+        let mut v = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: Default::default() }, &scan);
+        v.base.rgb = Some([0.842, 0.463, 0.271]);
+        v.frame_mut(&"f002".into()).unwrap().set_lab(LabCorrection { d: 2, m: -1, ..Default::default() });
+        let roll = RollMeta::new(RollId::from("r-000000000002"), folder.file_name().unwrap().to_string_lossy());
+        (ScanFile::new(scan, roll), v)
+    }
+
+    #[test]
+    fn save_then_load_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, v) = sample(dir.path());
+        assert_eq!(store.save_scan(&file).unwrap(), dir.path().join(".halid/scan.json"));
+        assert_eq!(store.save_variant(&v).unwrap(), dir.path().join(".halid/variants/default.json"));
+        let text = std::fs::read_to_string(dir.path().join(".halid/scan.json")).unwrap();
+        assert!(text.contains("\"schemaVersion\": 4"), "{text}");
+        let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
+        assert_eq!((loaded.file.clone(), loaded.migrated_from, loaded.restored), (file.clone(), None, false));
+        assert_eq!(store.variant_ids().unwrap(), [VariantId::first()]);
+        assert_eq!(store.load_variants().unwrap(), std::slice::from_ref(&v));
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap().unwrap(), SavedScan { file, variants: vec![v], restored: vec![] });
+    }
+
+    /// Each save keeps the file it replaced; a damaged file comes back from
+    /// it, and says so (NFR-REL-02).
+    #[test]
+    fn damaged_files_come_back_from_their_bak() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, mut v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        let saved = v.clone();
+        v.frame_mut(&"f001".into()).unwrap().lab.d = 7;
+        store.save_variant(&v).unwrap();
+        let state = dir.path().join(".halid");
+        assert!(state.join("scan.json.bak").exists() && state.join("variants/default.json.bak").exists());
+        std::fs::write(state.join("scan.json"), b"{\"schemaVersion\": 4, \"sc").unwrap();
+        std::fs::write(state.join("variants/default.json"), b"").unwrap();
+        let back = store.load(&mut CountingIds::default()).unwrap().unwrap();
+        assert_eq!((&back.file, &back.variants), (&file, &vec![saved]), "the save before the last");
+        assert_eq!(back.restored, [state.join("scan.json"), state.join("variants/default.json")]);
+        assert_eq!(store.variant_ids().unwrap(), [VariantId::first()], "a .bak isn't a variant");
+        // Repaired: read again, nothing is restored.
+        assert!(store.load(&mut CountingIds::default()).unwrap().unwrap().restored.is_empty());
+        // Deleting a variant deletes its .bak too.
+        store.delete_variant(&VariantId::first()).unwrap();
+        assert!(!state.join("variants/default.json.bak").exists());
+    }
+
+    #[test]
+    fn a_damaged_file_without_a_bak_is_refused_and_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        let path = dir.path().join(".halid/variants/default.json");
+        std::fs::write(&path, b"{").unwrap();
+        assert!(matches!(store.load(&mut CountingIds::default()), Err(StoreError::Invalid { .. })));
+        assert_eq!(std::fs::read(&path).unwrap(), b"{");
+    }
+
+    #[test]
+    fn a_newer_file_is_never_saved_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, _) = sample(dir.path());
+        std::fs::create_dir_all(dir.path().join(".halid")).unwrap();
+        let newer = br#"{"schemaVersion": 5, "scan": {}}"#;
+        std::fs::write(dir.path().join(".halid/scan.json"), newer).unwrap();
+        assert!(matches!(store.save_scan(&file), Err(StoreError::TooNew { found: 5, supported: 4, .. })));
+        assert_eq!(std::fs::read(dir.path().join(".halid/scan.json")).unwrap(), newer);
+    }
+
+    #[test]
+    fn a_folder_gone_is_never_made_again_by_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("unplugged");
+        let store = ScanStore::new(&folder, Some(data.path()));
+        let (file, v) = sample(&folder);
+        assert!(matches!(store.save_scan(&file), Err(StoreError::Missing { .. })));
+        assert!(matches!(store.save_variant(&v), Err(StoreError::Missing { .. })));
+        // Not made, and nothing in the read-only fallback either.
+        assert!(!folder.exists());
+        assert!(!data.path().join("scans").exists());
+    }
+
+    /// The state's folder before M4 is read while it is the only one, and
+    /// its next save moves it, everything in it, to the new name (#155).
+    #[test]
+    fn the_old_state_folder_is_read_then_moved_by_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, mut v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        std::fs::rename(dir.path().join(".halid"), dir.path().join(".filmconv")).unwrap();
+        assert_eq!(store.state_dir(), dir.path().join(".filmconv"));
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap().unwrap().variants, [v.clone()]);
+        v.frame_mut(&"f003".into()).unwrap().lab.y = 2;
+        assert_eq!(store.save_variant(&v).unwrap(), dir.path().join(".halid/variants/default.json"));
+        assert!(!dir.path().join(".filmconv").exists());
+        assert!(dir.path().join(".halid/scan.json").exists(), "everything moved");
+        assert_eq!(store.load_variants().unwrap(), [v]);
+        // Both there (an older build ran since): the new one is the scan's.
+        std::fs::create_dir(dir.path().join(".filmconv")).unwrap();
+        assert_eq!(store.state_dir(), dir.path().join(".halid"));
+    }
+
+    #[test]
+    fn empty_folder_has_no_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        assert!(store.load_scan(&mut CountingIds::default()).unwrap().is_none());
+        assert!(store.variant_ids().unwrap().is_empty());
+        assert!(store.load_variant(&VariantId::first()).unwrap().is_none());
+    }
+
+    #[test]
+    fn variants_are_listed_loaded_and_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, mut v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        v.meta = VariantMeta { id: "v-0000abcd".into(), name: "warm".into(), film_type: FilmType::C41, bw_source: Default::default() };
+        store.save_variant(&v).unwrap();
+        // Temporary files from an interrupted write are not variants.
+        std::fs::write(dir.path().join(".halid/variants/.default.json.x1.tmp"), b"{").unwrap();
+        assert_eq!(store.variant_ids().unwrap(), [VariantId::first(), "v-0000abcd".into()]);
+        store.delete_variant(&VariantId::first()).unwrap();
+        assert_eq!(store.variant_ids().unwrap(), ["v-0000abcd".into()]);
+        store.delete_variant(&VariantId::first()).unwrap(); // already gone: fine
+        assert!(matches!(store.load_variant(&"../scan".into()), Err(StoreError::Invalid { .. })));
+    }
+
+    #[test]
+    fn a_variant_file_must_hold_its_own_variant() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (_, v) = sample(dir.path());
+        store.save_variant(&v).unwrap();
+        std::fs::rename(dir.path().join(".halid/variants/default.json"), dir.path().join(".halid/variants/v-1.json")).unwrap();
+        assert!(matches!(store.load_variant(&"v-1".into()), Err(StoreError::Invalid { .. })));
+    }
+
+    #[test]
+    fn newer_files_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        std::fs::create_dir_all(dir.path().join(".halid")).unwrap();
+        std::fs::write(dir.path().join(".halid/scan.json"), br#"{"schemaVersion": 5}"#).unwrap();
+        assert!(matches!(store.load_scan(&mut CountingIds::default()), Err(StoreError::TooNew { found: 5, supported: 4, .. })));
+    }
+
+    #[test]
+    fn migrates_an_m0_folder_once() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".filmconv")).unwrap();
+        std::fs::write(dir.path().join(".filmconv/roll.json"), V1_EXAMPLE).unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
+        assert_eq!(loaded.migrated_from, Some(dir.path().join(".filmconv/roll.json")));
+        assert!(!dir.path().join(".filmconv").exists(), "moved to the new name by its first save");
+        assert_eq!(loaded.path, dir.path().join(".halid/scan.json"));
+        assert_eq!(loaded.file.scan.frames.len(), 2);
+        assert!(!dir.path().join(".halid/roll.json").exists());
+        assert_eq!(std::fs::read_to_string(dir.path().join(".halid/roll.json.v1")).unwrap(), V1_EXAMPLE, "kept as it was");
+        let v = store.load_variant(&VariantId::first()).unwrap().unwrap();
+        assert_eq!(v.frame(&"f012".into()).unwrap().lab.d, 5, "D+2 in M0's steps");
+        assert_eq!(v.frame(&"f013".into()).unwrap().state, FrameState::Skipped);
+        // The second load reads the v2 files: same IDs, no new migration.
+        let again = store.load_scan(&mut CountingIds(100)).unwrap().unwrap();
+        assert_eq!((again.file, again.migrated_from), (loaded.file, None));
+    }
+
+    /// A crash after the variant but before scan.json migrates again; a
+    /// crash after scan.json (the commit point) only has the rename left.
+    #[test]
+    fn interrupted_migrations_complete() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join(".halid");
+        std::fs::create_dir_all(state.join("variants")).unwrap();
+        std::fs::write(state.join("roll.json"), V1_EXAMPLE).unwrap();
+        std::fs::write(state.join("variants/default.json"), "half-written").unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
+        assert!(loaded.migrated_from.is_some());
+        assert!(store.load_variant(&VariantId::first()).unwrap().is_some());
+
+        std::fs::rename(state.join("roll.json.v1"), state.join("roll.json")).unwrap();
+        let after_commit = store.load_scan(&mut CountingIds(50)).unwrap().unwrap();
+        assert_eq!((after_commit.file, after_commit.migrated_from), (loaded.file, None), "scan.json wins");
+        assert!(state.join("roll.json.v1").exists() && !state.join("roll.json").exists());
+    }
+
+    #[cfg(unix)]
+    fn read_only(path: &Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // Root ignores permissions; nothing to test then.
+        std::fs::create_dir(path.join("probe")).is_err()
+    }
+
+    #[cfg(unix)]
+    fn writable(path: &Path) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_only_folder_falls_back_to_the_data_dir() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        if !read_only(folder.path()) {
+            return;
+        }
+        let store = ScanStore::new(folder.path(), Some(data.path()));
+        let (file, v) = sample(folder.path());
+        let path = store.save_scan(&file).unwrap();
+        assert!(path.starts_with(data.path().join("scans")), "{}", path.display());
+        store.save_variant(&v).unwrap();
+        let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
+        assert_eq!((&loaded.file, &loaded.path), (&file, &path));
+        assert_eq!(store.load_variants().unwrap(), [v]);
+        // Without a data dir there is nowhere to save.
+        assert!(matches!(ScanStore::new(folder.path(), None).save_scan(&file), Err(StoreError::ReadOnly { .. })));
+        // The variant only exists in the fallback, so deleting it works.
+        store.delete_variant(&VariantId::first()).unwrap();
+        assert!(store.variant_ids().unwrap().is_empty());
+        writable(folder.path());
+    }
+
+    /// The folder was writable for the first save and read-only later: the
+    /// newer fallback save must win over the stale in-folder file, and a
+    /// save that reaches the folder again retires the fallback copy.
+    #[cfg(unix)]
+    #[test]
+    fn newer_fallback_wins_over_stale_folder_state() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(folder.path(), Some(data.path()));
+        let (file, mut v) = sample(folder.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        let variants = folder.path().join(".halid/variants");
+        if !read_only(&variants) {
+            return;
+        }
+        v.frame_mut(&"f001".into()).unwrap().lab.d = 5;
+        let path = store.save_variant(&v).unwrap();
+        assert!(path.starts_with(data.path()));
+        assert_eq!(store.load_variant(&VariantId::first()).unwrap().unwrap().frame(&"f001".into()).unwrap().lab.d, 5);
+        // The folder's copy can't be deleted, so deleting fails and leaves both.
+        assert!(matches!(store.delete_variant(&VariantId::first()), Err(StoreError::ReadOnly { .. })));
+        assert!(path.exists() && variants.join("default.json").exists());
+
+        writable(&variants);
+        v.frame_mut(&"f001".into()).unwrap().lab.d = 6;
+        assert_eq!(store.save_variant(&v).unwrap(), variants.join("default.json"));
+        assert!(!path.exists(), "the stale fallback copy is gone");
+        assert_eq!(store.load_variant(&VariantId::first()).unwrap().unwrap().frame(&"f001".into()).unwrap().lab.d, 6);
+    }
+
+    /// An M0 folder that was read-only kept its state in M0's fallback,
+    /// `<data>/rolls/<key>/roll.json`; it migrates from there.
+    #[cfg(unix)]
+    #[test]
+    fn migrates_from_the_m0_fallback() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let v1_dir = data.path().join("rolls").join(path_key(folder.path()));
+        std::fs::create_dir_all(&v1_dir).unwrap();
+        std::fs::write(v1_dir.join("roll.json"), V1_EXAMPLE).unwrap();
+        if !read_only(folder.path()) {
+            return;
+        }
+        let store = ScanStore::new(folder.path(), Some(data.path()));
+        let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
+        assert_eq!(loaded.migrated_from, Some(v1_dir.join("roll.json")));
+        assert!(loaded.path.starts_with(data.path().join("scans")));
+        assert!(v1_dir.join("roll.json.v1").exists());
+        assert_eq!(store.load_variant(&VariantId::first()).unwrap().unwrap().strip.active_frame, 14);
+        writable(folder.path());
+    }
+
+    #[test]
+    fn fallback_key_is_stable() {
+        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(path_key(Path::new("/no/such/scan")), path_key(Path::new("/no/such/scan")));
+        let store = ScanStore::new("/no/such/scan", Some(Path::new("/data")));
+        assert_eq!(store.fallback_dir().unwrap(), Path::new("/data/scans").join(path_key(Path::new("/no/such/scan"))));
+    }
+}

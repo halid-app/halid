@@ -1,6 +1,6 @@
 [package]
-name = "fc-app"
-description = "The film-converter desktop app: a Tauri shell around the React UI in ui/"
+name = "halid-app"
+description = "The Halid desktop app: a Tauri shell around the React UI in ui/"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,8 +12,8 @@ publish = false
 tauri-build.workspace = true
 
 [dependencies]
-fc-engine.workspace = true
-fc-state.workspace = true
+halid-engine.workspace = true
+halid-state.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true

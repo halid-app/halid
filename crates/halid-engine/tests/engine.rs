@@ -1,0 +1,895 @@
+//! The engine against real files (#7): what's saved comes back, a killed
+//! engine keeps its last autosave, M0 folders migrate, read-only folders
+//! save to the data directory, and scan folders carry their roll.
+
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use halid_core::model::{FrameId, FrameState, Pick, Process, RollEntry, RollId, RollMeta, ScanId, ShotDates, Stock, VariantId};
+use halid_core::LabControl;
+use halid_engine::{Dirs, Engine, AUTOSAVE_DELAY};
+use halid_state::*;
+
+/// A user's machine: the app's directories and a folder of scans.
+struct Lab {
+    _root: Option<tempfile::TempDir>,
+    root: PathBuf,
+}
+
+impl Lab {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_owned();
+        Self { _root: Some(tmp), root }
+    }
+
+    /// The same machine, from another process.
+    fn at(root: PathBuf) -> Self {
+        Self { _root: None, root }
+    }
+
+    fn dirs(&self) -> Dirs {
+        Dirs::under(&self.root)
+    }
+
+    /// A scan folder of `frames` RAW files.
+    fn folder(&self, name: &str, frames: u32) -> PathBuf {
+        let dir = self.root.join("scans").join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 1..=frames {
+            std::fs::write(dir.join(format!("DSC_{i:04}.NEF")), b"raw").unwrap();
+        }
+        std::fs::write(dir.join("notes.txt"), b"not a frame").unwrap();
+        dir
+    }
+
+    fn start(&self) -> App {
+        let batches = Arc::new(Mutex::new(Vec::new()));
+        let sink = batches.clone();
+        let engine = Engine::start(self.dirs(), move |b| sink.lock().unwrap().push(b)).unwrap();
+        App { engine, batches }
+    }
+}
+
+/// The engine, and every batch it sent.
+struct App {
+    engine: Engine,
+    batches: Arc<Mutex<Vec<Batch>>>,
+}
+
+impl App {
+    fn send(&self, command: Command) -> Result<Reply, CommandError> {
+        match self.engine.dispatch(command).unwrap().outcome {
+            Outcome::Ok(reply) => Ok(reply),
+            Outcome::Error(e) => Err(e),
+        }
+    }
+
+    fn ok(&self, command: Command) -> Reply {
+        self.send(command).unwrap()
+    }
+
+    fn act(&self, frame: u32, action: Action) {
+        self.ok(Command::ApplyAction { frame: FrameId::for_index(frame), action });
+    }
+
+    /// The latest event of a kind.
+    fn last<T>(&self, pick: impl Fn(&Event) -> Option<T>) -> Option<T> {
+        self.batches.lock().unwrap().iter().rev().flat_map(|b| b.events.iter().rev()).find_map(pick)
+    }
+
+    fn library(&self) -> (Vec<RollEntry>, Vec<Stock>) {
+        self.ok(Command::Snapshot);
+        self.last(|e| match e {
+            Event::Library { rolls, custom_stocks, .. } => Some((rolls.clone(), custom_stocks.clone())),
+            _ => None,
+        })
+        .unwrap()
+    }
+
+    fn open(&self, scan: &ScanId, variant: &str) -> ScanSnapshot {
+        self.ok(Command::OpenScan { scan: scan.clone(), variant: variant.into() });
+        self.last(|e| match e {
+            Event::ScanOpened { snapshot } => Some((**snapshot).clone()),
+            _ => None,
+        })
+        .unwrap()
+    }
+}
+
+fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
+    let mut meta = RollMeta::new("".into(), "");
+    meta.stock = stock;
+    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+    let target = ImportTarget::NewRoll { meta };
+    match app.ok(Command::ImportScan { path: folder.to_owned(), target, setup: None, scan_date: None }) {
+        Reply::Imported { roll, scan } => (roll, scan),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Move a folder, as a user would: a drive renamed, or a folder moved.
+/// Windows won't while a file in it is open, and the previews' workers read
+/// a scan's RAW files for a moment after it's imported or opened, so try
+/// again until it can.
+fn move_folder(from: impl AsRef<Path>, to: impl AsRef<Path>) {
+    let (from, to) = (from.as_ref(), to.as_ref());
+    let start = Instant::now();
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && start.elapsed() < Duration::from_secs(10) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => panic!("{} → {}: {e}", from.display(), to.display()),
+        }
+    }
+}
+
+const STEP_D: Action = Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: false, run: false };
+
+fn states(s: &ScanSnapshot) -> Vec<FrameState> {
+    s.frames.iter().map(|f| f.edit.state).collect()
+}
+
+#[test]
+fn everything_comes_back_after_quitting() {
+    let lab = Lab::new();
+    let folder = lab.folder("ektar", 6);
+    let (roll, scan, warm) = {
+        let app = lab.start();
+        let listing = match app.ok(Command::ScanFolder { path: folder.clone() }) {
+            Reply::Folder { listing } => listing,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(listing.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "DSC_0004.NEF", "DSC_0005.NEF", "DSC_0006.NEF"]);
+        let stock = match app.ok(Command::AddCustomStock { name: "Rollei Retro 80S".into(), process: Process::Bw, iso: Some(80) }) {
+            Reply::Stock { stock } => stock,
+            other => panic!("{other:?}"),
+        };
+        let (roll, scan) = import(&app, &folder, Some(stock));
+        app.open(&scan, "default");
+        app.act(1, STEP_D);
+        app.act(2, Action::Accept);
+        app.act(3, Action::ToggleSkip);
+        app.ok(Command::SetActiveFrame { frame: FrameId::for_index(3) });
+        let warm = match app.ok(Command::CreateVariant { scan: scan.clone(), from: VariantSource::Duplicate { variant: VariantId::first() }, name: Some("warm".into()) }) {
+            Reply::VariantCreated { variant } => variant,
+            other => panic!("{other:?}"),
+        };
+        app.ok(Command::SetPick { roll: roll.clone(), pick: Pick { scan: scan.clone(), variant: warm.clone() } });
+        app.engine.shutdown();
+        (roll, scan, warm)
+    };
+
+    let app = lab.start();
+    let (rolls, stocks) = app.library();
+    assert_eq!(rolls.len(), 1);
+    assert_eq!(rolls[0].meta.id, roll);
+    assert_eq!(rolls[0].meta.name, "Rollei Retro 80S · Sep 2026");
+    assert_eq!(rolls[0].pick, Some(Pick { scan: scan.clone(), variant: warm.clone() }));
+    assert_eq!(stocks.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Rollei Retro 80S"]);
+    let opened = app.open(&scan, "default");
+    use FrameState::*;
+    assert_eq!(states(&opened), [Corrected, Accepted, Skipped, Auto, Auto, Auto]);
+    assert_eq!(opened.frames[0].edit.lab.d, 1);
+    assert_eq!(opened.variant.strip.active_frame, 3, "the strip position (FR-DATA-04)");
+    assert_eq!(states(&app.open(&scan, warm.as_str())), [Corrected, Accepted, Skipped, Auto, Auto, Auto]);
+}
+
+#[test]
+fn preferences_come_back_after_quitting() {
+    let lab = Lab::new();
+    let prefs = Preferences {
+        keys: KeyPreset::Numpad,
+        steps: halid_core::StepConvention { invert_density: true, ..Default::default() },
+        lab: halid_core::LabConfig { step_density: 0.04, ..Default::default() },
+        preview: halid_core::model::PreviewRendering::Cpu,
+        before: halid_core::model::BeforeShows::Uncorrected,
+        // The export settings too (§6.9).
+        export: halid_core::model::ExportSettings {
+            format: halid_core::model::ExportFormat::Jpeg,
+            destination: halid_core::model::Destination::Folder,
+            folder: Some("/Volumes/Prints/film".into()),
+            template: "{roll}_{frame:02}".into(),
+            ..Default::default()
+        },
+    };
+    {
+        let app = lab.start();
+        app.ok(Command::SetPreferences { preferences: prefs.clone() });
+        app.engine.shutdown();
+    }
+    assert!(lab.dirs().config.join("preferences.json").is_file());
+    let app = lab.start();
+    app.ok(Command::Snapshot);
+    assert_eq!(app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }), Some(prefs));
+}
+
+#[test]
+fn a_save_waits_for_the_last_change() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    let variant = folder.join(".halid/variants/default.json");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    let saved = std::fs::metadata(&variant).unwrap().modified().unwrap();
+    for _ in 0..5 {
+        app.act(1, STEP_D);
+        std::thread::sleep(AUTOSAVE_DELAY / 5);
+    }
+    assert_eq!(std::fs::metadata(&variant).unwrap().modified().unwrap(), saved, "not while keys are still coming");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    let text = std::fs::read_to_string(&variant).unwrap();
+    assert!(text.contains("\"d\": 5"), "{text}");
+}
+
+#[test]
+fn a_scan_removed_from_the_library_keeps_its_last_change() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    // A second scan, so the roll stays.
+    let other = lab.folder("portra again", 2);
+    app.ok(Command::ImportScan { path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, scan_date: None });
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    // At once, before its autosave: the core forgets the scan, and the change is written first.
+    app.ok(Command::RemoveFromLibrary { target: RemoveTarget::Scan { scan } });
+    let text = std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap();
+    assert!(text.contains("\"d\": 1"), "{text}");
+}
+
+/// The crash test's other process: edit, wait for the autosave, edit again, and wait to be killed.
+fn crash_child(root: PathBuf) {
+    let lab = Lab::at(root);
+    let app = lab.start();
+    let (_, scan) = import(&app, &lab.root.join("scans/crash"), None);
+    app.open(&scan, "default");
+    app.act(1, Action::Accept);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    println!("saved");
+    app.act(2, Action::ToggleSkip);
+    println!("unsaved");
+    loop {
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+#[test]
+fn a_killed_engine_comes_back_with_its_last_autosave() {
+    if let Some(root) = std::env::var_os("FC_ENGINE_CRASH") {
+        return crash_child(PathBuf::from(root));
+    }
+    let lab = Lab::new();
+    lab.folder("crash", 3);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "a_killed_engine_comes_back_with_its_last_autosave", "--nocapture", "--test-threads=1"])
+        .env("FC_ENGINE_CRASH", &lab.root)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    for line in lines {
+        if line.unwrap().trim() == "unsaved" {
+            break;
+        }
+    }
+    // SIGKILL on Unix: no chance to save (NFR-REL-01).
+    child.kill().unwrap();
+    child.wait().unwrap();
+
+    let app = lab.start();
+    let (rolls, _) = app.library();
+    let scan = rolls[0].scans[0].id.clone();
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Accepted, FrameState::Auto, FrameState::Auto], "the skip came after the last save");
+}
+
+/// M0's `roll.json` (SPEC §9.6's v1 example, cut down).
+const M0_ROLL: &str = r#"{
+  "schemaVersion": 1,
+  "roll": { "name": "2026-09 Portra 400", "filmType": "c41", "stock": "Kodak Portra 400" },
+  "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
+  "levels": { "mode": "roll", "clipLow": 0.002, "clipHigh": 0.001, "roll": null },
+  "grid": { "pageSize": 6, "activeFrame": 2 },
+  "frames": [
+    { "id": "f001", "file": "DSC_0001.NEF", "index": 1, "state": "accepted", "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0 } },
+    { "id": "f002", "file": "DSC_0002.NEF", "index": 2, "state": "skipped" }
+  ]
+}"#;
+
+#[test]
+fn an_m0_folder_migrates_without_losing_state() {
+    let lab = Lab::new();
+    let folder = lab.folder("m0", 2);
+    std::fs::create_dir_all(folder.join(".filmconv")).unwrap();
+    std::fs::write(folder.join(".filmconv/roll.json"), M0_ROLL).unwrap();
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    let (rolls, _) = app.library();
+    let entry = rolls.iter().find(|r| r.meta.id == roll).unwrap();
+    assert_eq!(entry.meta.name, "2026-09 Portra 400");
+    assert_eq!(entry.meta.stock.as_ref().map(|s| s.id.as_str()), Some("kodak-portra-400"));
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Accepted, FrameState::Skipped]);
+    assert_eq!((opened.frames[0].edit.lab.d, opened.frames[0].edit.lab.m), (2, -1));
+    assert_eq!(opened.variant.strip.active_frame, 2);
+    assert!(folder.join(".halid/roll.json.v1").exists(), "M0's file is kept");
+    assert!(folder.join(".halid/scan.json").exists());
+    assert!(!folder.join(".filmconv").exists(), "moved to the new name");
+}
+
+/// A scan saved before the rename (#155): its `.filmconv` is read, and its
+/// next save moves it to `.halid`, with everything in it.
+#[test]
+fn a_scan_saved_under_the_old_name_keeps_its_state() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.open(&scan, "default");
+        app.act(1, STEP_D);
+        app.engine.shutdown();
+        scan
+    };
+    move_folder(folder.join(".halid"), folder.join(".filmconv"));
+    let app = lab.start();
+    assert_eq!(app.open(&scan, "default").frames[0].edit.lab.d, 1, "read from .filmconv");
+    app.act(2, Action::Accept);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.join(".filmconv").exists());
+    let saved = std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap();
+    assert!(saved.contains("\"d\": 1") && saved.contains("accepted"), "{saved}");
+    assert!(folder.join(".halid/variants/default.json.bak").exists(), "its .bak moved with it");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_folder_saves_to_the_data_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let lab = Lab::new();
+    let folder = lab.folder("archive", 2);
+    let mode = |m| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    if std::fs::write(folder.join("probe"), b"").is_ok() {
+        eprintln!("skipped: permissions aren't enforced here (running as root?)");
+        return;
+    }
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.open(&scan, "default");
+        app.act(2, Action::Accept);
+        app.engine.shutdown();
+        scan
+    };
+    assert!(!folder.join(".halid").exists(), "nothing was written into the folder");
+    let app = lab.start();
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Auto, FrameState::Accepted]);
+    mode(0o755);
+}
+
+#[test]
+fn a_scan_folder_carries_its_roll_to_another_library() {
+    let lab = Lab::new();
+    let folder = lab.folder("travels", 2);
+    let (roll, scan) = {
+        let app = lab.start();
+        let (roll, scan) = import(&app, &folder, None);
+        app.ok(Command::UpdateRollMeta { roll: roll.clone(), patch: RollPatch { notes: Some("Lisbon".into()), ..Default::default() } });
+        app.open(&scan, "default");
+        app.act(1, Action::Accept);
+        app.engine.shutdown();
+        (roll, scan)
+    };
+    let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
+    assert!(scan_json.contains(roll.as_str()) && scan_json.contains("Lisbon"), "{scan_json}");
+
+    // A new library on another machine: the folder brings its roll back (FR-LIB-12).
+    let other = Lab::new();
+    let app = other.start();
+    let (again, same_scan) = import(&app, &folder, None);
+    assert_eq!((again, same_scan.clone()), (roll, scan));
+    let (rolls, _) = app.library();
+    assert_eq!(rolls[0].meta.notes, "Lisbon");
+    assert_eq!(states(&app.open(&same_scan, "default")), [FrameState::Accepted, FrameState::Auto]);
+    assert_eq!(app.send(Command::ImportScan { path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
+}
+
+#[test]
+fn a_missing_folder_is_offline_and_comes_back() {
+    let lab = Lab::new();
+    let folder = lab.folder("drive", 1);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.engine.shutdown();
+        scan
+    };
+    let moved = lab.root.join("unplugged");
+    move_folder(&folder, &moved);
+    let app = lab.start();
+    app.ok(Command::Snapshot);
+    assert_eq!(app.last(|e| if let Event::Library { offline, .. } = e { Some(offline.clone()) } else { None }), Some(vec![scan.clone()]));
+    assert_eq!(app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }), Err(CommandError::Offline { scan: scan.clone() }));
+    // The drive is back.
+    move_folder(&moved, &folder);
+    app.ok(Command::CheckScans);
+    assert!(app.send(Command::OpenScan { scan, variant: VariantId::first() }).is_ok());
+}
+
+// ---- offline scans and "Locate…" (FR-LIB-11, #47) -------------------------------
+
+impl App {
+    fn offline(&self) -> Vec<ScanId> {
+        self.ok(Command::Snapshot);
+        let mut offline = self.last(|e| if let Event::Library { offline, .. } = e { Some(offline.clone()) } else { None }).unwrap();
+        offline.sort();
+        offline
+    }
+
+    fn relink(&self, scan: &ScanId, path: &Path) -> Result<Reply, CommandError> {
+        self.send(Command::RelinkScan { scan: scan.clone(), path: path.to_owned() })
+    }
+
+    fn path_of(&self, scan: &ScanId) -> PathBuf {
+        self.library().0.into_iter().flat_map(|r| r.scans).find(|s| &s.id == scan).unwrap().path
+    }
+}
+
+/// A scan's saved variant, as text, once its autosave is done.
+fn saved_variant(folder: &Path) -> String {
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap_or_default()
+}
+
+#[test]
+fn a_moved_scan_is_relinked_with_all_its_settings() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.act(2, Action::Accept);
+    app.ok(Command::CloseScan);
+    // Moved while the app runs: offline once it looks again (the window got focus).
+    let moved = lab.root.join("elsewhere/portra");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    move_folder(&folder, &moved);
+    app.ok(Command::CheckScans);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert_eq!(app.relink(&scan, &moved), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: false }));
+    assert!(app.offline().is_empty());
+    assert_eq!(app.path_of(&scan), moved);
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Corrected, FrameState::Accepted]);
+    assert_eq!(opened.frames[0].edit.lab.d, 1);
+}
+
+#[test]
+fn after_a_relink_the_other_scans_on_a_renamed_drive_follow() {
+    let lab = Lab::new();
+    let a = lab.folder("ARCHIVE-02/2026/trix", 2);
+    let b = lab.folder("ARCHIVE-02/2026/gold", 2);
+    let (scan_a, scan_b) = {
+        let app = lab.start();
+        let (_, a) = import(&app, &a, None);
+        let (_, b) = import(&app, &b, None);
+        app.engine.shutdown();
+        (a, b)
+    };
+    let drive = lab.root.join("scans/ARCHIVE-2026");
+    move_folder(lab.root.join("scans/ARCHIVE-02"), &drive);
+    let app = lab.start();
+    let mut both = vec![scan_a.clone(), scan_b.clone()];
+    both.sort();
+    assert_eq!(app.offline(), both);
+    let reply = app.relink(&scan_a, &drive.join("2026/trix"));
+    assert_eq!(reply, Ok(Reply::Relinked { scan: scan_a.clone(), others: vec![scan_b.clone()], wrote_state: false }));
+    assert!(app.offline().is_empty());
+    assert_eq!(app.path_of(&scan_b), drive.join("2026/gold"));
+    // And they stay found after a restart.
+    app.engine.shutdown();
+    assert!(lab.start().offline().is_empty());
+}
+
+#[test]
+fn a_folder_that_holds_another_scan_is_refused() {
+    let lab = Lab::new();
+    let a = lab.folder("trix", 3);
+    let b = lab.folder("hp5", 2);
+    let app = lab.start();
+    let (_, scan_a) = import(&app, &a, None);
+    let (_, scan_b) = import(&app, &b, None);
+    app.ok(Command::CloseScan); // everything saved
+    move_folder(&a, lab.root.join("unplugged"));
+    app.ok(Command::CheckScans);
+    match app.relink(&scan_a, &b) {
+        Err(CommandError::NotThisScan { expected, found }) => {
+            assert_eq!((expected.scan, expected.files), (Some(scan_a.clone()), 3));
+            assert_eq!((found.scan, found.files), (Some(scan_b), 2));
+            assert!(found.roll.is_some());
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(app.offline(), std::slice::from_ref(&scan_a), "still offline");
+    assert_eq!(app.path_of(&scan_a), a);
+}
+
+#[test]
+fn a_folder_of_its_raw_files_only_is_relinked_and_gets_the_scans_state() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.ok(Command::CloseScan);
+    // Copied without its `.halid`, and the original gone.
+    let copy = lab.root.join("usb/portra");
+    std::fs::create_dir_all(&copy).unwrap();
+    for i in 1..=2 {
+        std::fs::copy(folder.join(format!("DSC_{i:04}.NEF")), copy.join(format!("DSC_{i:04}.NEF"))).unwrap();
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+    app.ok(Command::CheckScans);
+    assert_eq!(app.relink(&scan, &copy), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: true }));
+    assert!(saved_variant(&copy).contains("\"d\": 1"), "the scan's state, written there");
+    assert!(copy.join(".halid/scan.json").is_file());
+}
+
+#[test]
+fn raw_files_without_the_saved_state_the_library_has_not_got_are_refused() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.engine.shutdown();
+        scan
+    };
+    let copy = lab.root.join("usb/portra");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::copy(folder.join("DSC_0001.NEF"), copy.join("DSC_0001.NEF")).unwrap();
+    std::fs::copy(folder.join("DSC_0002.NEF"), copy.join("DSC_0002.NEF")).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    // A new session: the scan's files were never loaded.
+    let app = lab.start();
+    assert_eq!(app.relink(&scan, &copy), Err(CommandError::NoSavedState { scan: scan.clone() }));
+    assert!(!copy.join(".halid").exists(), "nothing written");
+}
+
+#[test]
+fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_meanwhile() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (roll, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
+    app.ok(Command::CheckScans);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    // Edits are refused, the roll's metadata isn't.
+    let frame = FrameId::for_index(1);
+    assert_eq!(app.send(Command::ApplyAction { frame: frame.clone(), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
+    app.ok(Command::UpdateRollMeta { roll, patch: RollPatch { notes: Some("Back from the lab".into()), ..Default::default() } });
+    // Plugged in again: its files are the core's, and the folder gets the notes (§9.6).
+    move_folder(&away, &folder);
+    app.ok(Command::CheckScans);
+    assert!(app.offline().is_empty());
+    app.act(1, STEP_D);
+    assert!(saved_variant(&folder).contains("\"d\": 1"));
+    let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
+    assert!(scan_json.contains("Back from the lab"), "{scan_json}");
+}
+
+#[test]
+fn an_edit_after_the_folder_went_is_refused_at_once_and_makes_no_folder() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    move_folder(&folder, lab.root.join("unplugged"));
+    // No CheckScans: the window hasn't had focus since.
+    assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.exists(), "no folder made in its place");
+}
+
+#[test]
+fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_folder() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 2);
+    // The step's save is still to come when the folder goes.
+    app.act(1, STEP_D);
+    let away = lab.root.join("unplugged");
+    move_folder(&folder, &away);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert!(!folder.exists(), "no folder made in its place");
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert!(!saved_variant(&away).contains("\"d\": 1"), "not saved anywhere yet");
+    // Back: the step is saved where the folder is.
+    move_folder(&away, &folder);
+    app.ok(Command::CheckScans);
+    assert!(app.offline().is_empty());
+    assert!(saved_variant(&folder).contains("\"d\": 1"));
+}
+
+/// A path as a saved JSON file holds it: quoted, with Windows' backslashes
+/// escaped.
+fn json_path(p: &Path) -> String {
+    serde_json::to_string(&p.display().to_string()).unwrap()
+}
+
+#[test]
+fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_focus() {
+    let lab = Lab::new();
+    let folder = lab.folder("fotos 1", 2);
+    let flat = folder.join("flat.dng");
+    write_flat(&flat);
+    let app = lab.start();
+    let mut meta = RollMeta::new("".into(), "");
+    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+    let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()) };
+    let Reply::Imported { scan, .. } = app.ok(Command::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), scan_date: None }) else {
+        panic!()
+    };
+    let moved = lab.root.join("scans").join("fotos");
+    move_folder(&folder, &moved);
+    app.ok(Command::CheckScans);
+    app.relink(&scan, &moved).unwrap();
+    // The scan's copy of its setup, and the library's setup, point where the flat-field is now.
+    let now = moved.join("flat.dng").display().to_string();
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let scan_json = std::fs::read_to_string(moved.join(".halid/scan.json")).unwrap();
+    assert!(scan_json.contains(&json_path(&moved.join("flat.dng"))), "{scan_json}");
+    let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
+    assert!(setups.contains(&json_path(&moved.join("flat.dng"))) && !setups.contains(&json_path(&flat)), "{setups}");
+    // Found there, and read.
+    let state = |app: &App| app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat.display().to_string() == now).map(|f| f.state.clone()) } else { None });
+    let until = |app: &App, missing: bool| {
+        let end = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < end && state(app).is_none_or(|s| (s == FlatState::Missing) != missing) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        state(app)
+    };
+    assert!(until(&app, false).is_some_and(|s| s != FlatState::Missing), "{:?}", state(&app));
+    // The flat-field moved away on its own: noticed when the window gets focus.
+    std::fs::rename(moved.join("flat.dng"), lab.root.join("flat.dng")).unwrap();
+    app.ok(Command::CheckScans);
+    assert_eq!(until(&app, true), Some(FlatState::Missing));
+}
+
+#[test]
+fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_otherwise() {
+    let lab = Lab::new();
+    let folder = lab.folder("fotos 1", 2);
+    write_flat(&folder.join("flat.dng"));
+    let scan = {
+        let app = lab.start();
+        let mut meta = RollMeta::new("".into(), "");
+        meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+        let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")) };
+        let Reply::Imported { scan, .. } = app.ok(Command::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), scan_date: None }) else {
+            panic!()
+        };
+        app.engine.shutdown();
+        scan
+    };
+    // Renamed while the app was closed, and the library told where it is now,
+    // as a relink before the flat-field moved with one left it: the scan's
+    // folder is right, its setup's flat-field the old one.
+    let renamed = lab.root.join("scans").join("fotos");
+    move_folder(&folder, &renamed);
+    let library = lab.dirs().data.join("library.json");
+    let path = |p: &Path| format!("\"path\": {}", json_path(p));
+    let text = std::fs::read_to_string(&library).unwrap();
+    assert!(text.contains(&path(&folder)));
+    std::fs::write(&library, text.replace(&path(&folder), &path(&renamed))).unwrap();
+    // Opened: the flat-field is found beside its RAWs, and every setup that used it follows.
+    let app = lab.start();
+    app.open(&scan, "default");
+    let now = json_path(&renamed.join("flat.dng"));
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let scan_json = std::fs::read_to_string(renamed.join(".halid/scan.json")).unwrap();
+    assert!(scan_json.contains(&now), "{scan_json}");
+    let setups = std::fs::read_to_string(lab.dirs().config.join("setups.json")).unwrap();
+    assert!(setups.contains(&now), "{setups}");
+}
+
+/// An even grey flat-field frame, as a small 14-bit RGGB DNG.
+fn write_flat(path: &Path) {
+    let (w, h, level) = (64u32, 48u32, 8000u16);
+    let data = vec![level; (w * h) as usize];
+    let dng = halid_io::dng::CfaDng {
+        width: w,
+        height: h,
+        pattern: &halid_io::dng::BAYER_RGGB,
+        pattern_dim: (2, 2),
+        data: &data,
+        black_levels: &[512],
+        black_repeat: (1, 1),
+        white_level: 16383,
+        active_area: None,
+        make: "Halid",
+        model: "synthetic",
+        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
+        captured: None,
+    };
+    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+}
+
+#[test]
+fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.ok(Command::CloseScan);
+    move_folder(&folder, lab.root.join("unplugged"));
+    // Its files are loaded, so it opens, offline: to look at, not to edit.
+    let opened = app.open(&scan, "default");
+    assert!(opened.offline);
+    assert_eq!(app.offline(), std::slice::from_ref(&scan));
+    assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan }));
+}
+
+// ---- saved state that can't be read (NFR-REL-02, #169) ----------------------------
+
+/// Every file under `dir`, with its bytes: what nothing may change.
+fn contents(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = std::collections::BTreeMap::new();
+    let mut todo = vec![dir.to_owned()];
+    while let Some(d) = todo.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                todo.push(path);
+            } else {
+                out.insert(path.clone(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    out
+}
+
+/// A scan folder another library imported and corrected, everything saved.
+fn corrected_elsewhere(lab: &Lab, name: &str) -> (PathBuf, ScanId) {
+    let folder = lab.folder(name, 2);
+    let elsewhere = Lab::new();
+    let app = elsewhere.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    app.act(1, STEP_D);
+    app.engine.shutdown();
+    (folder, scan)
+}
+
+/// What a newer version of the app would write: a schema this one doesn't know.
+const NEWER: &[u8] = br#"{ "schemaVersion": 99, "scan": { "id": "s-000000000099" } }"#;
+
+#[test]
+fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
+    let lab = Lab::new();
+    let app = lab.start();
+    let damage: [(&str, &str, &[u8]); 3] = [("newer", "scan.json", NEWER), ("scan", "scan.json", b"{ \"schemaVersion\": 4, \"sc"), ("variant", "variants/default.json", b"")];
+    for (name, file, bytes) in damage {
+        let (folder, _) = corrected_elsewhere(&lab, name);
+        let state = folder.join(".halid");
+        std::fs::write(state.join(file), bytes).unwrap();
+        let _ = std::fs::remove_file(state.join(format!("{file}.bak")));
+        let before = contents(&folder);
+        let refused = app.send(Command::ImportScan { path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, scan_date: None });
+        match (name, refused) {
+            ("newer", Err(CommandError::UnreadableState { problem: StateProblem::Newer { file, found: 99, supported } })) => {
+                assert_eq!((file, supported), (state.join("scan.json"), halid_core::model::SCHEMA_VERSION));
+            }
+            (_, Err(CommandError::UnreadableState { problem: StateProblem::Damaged { file: damaged, .. } })) => assert_eq!(damaged, state.join(file)),
+            (_, other) => panic!("{name}: {other:?}"),
+        }
+        std::thread::sleep(AUTOSAVE_DELAY * 3);
+        assert_eq!(contents(&folder), before, "{name}: nothing in the folder changed");
+    }
+    assert!(app.library().0.is_empty(), "nothing imported");
+}
+
+#[test]
+fn a_damaged_file_comes_back_from_its_bak_and_says_so() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.open(&scan, "default");
+        app.act(1, STEP_D);
+        app.ok(Command::CloseScan);
+        app.open(&scan, "default");
+        app.act(2, Action::Accept);
+        app.engine.shutdown();
+        scan
+    };
+    let variant = folder.join(".halid/variants/default.json");
+    let damaged = b"{ \"schemaVersion\": 4, \"variant\": ".to_vec();
+    std::fs::write(&variant, &damaged).unwrap();
+    let app = lab.start();
+    let opened = app.open(&scan, "default");
+    assert_eq!(states(&opened), [FrameState::Corrected, FrameState::Auto], "the save before the last");
+    assert_eq!(app.last(|e| if let Event::Restored { files } = e { Some(files.clone()) } else { None }), Some(vec![variant.clone()]));
+    assert_eq!(std::fs::read(folder.join(".halid/variants/default.json.damaged")).unwrap(), damaged, "kept");
+    assert!(std::fs::read_to_string(&variant).unwrap().contains("\"d\": 1"), "repaired");
+}
+
+#[test]
+fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let scan = {
+        let app = lab.start();
+        let (_, scan) = import(&app, &folder, None);
+        app.engine.shutdown();
+        scan
+    };
+    std::fs::write(folder.join(".halid/scan.json"), NEWER).unwrap();
+    let before = contents(&folder);
+    let app = lab.start();
+    match app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }) {
+        Err(CommandError::UnreadableState { problem: StateProblem::Newer { found: 99, .. } }) => {}
+        other => panic!("{other:?}"),
+    }
+    assert!(app.offline().is_empty(), "its folder is there");
+    app.ok(Command::CheckScans);
+    app.engine.shutdown();
+    assert_eq!(contents(&folder), before);
+}
+
+#[test]
+fn locate_refuses_a_folder_whose_state_cant_be_read() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.ok(Command::CloseScan);
+    let (other, _) = corrected_elsewhere(&lab, "copy");
+    std::fs::write(other.join(".halid/scan.json"), NEWER).unwrap();
+    let before = contents(&other);
+    move_folder(&folder, lab.root.join("unplugged"));
+    app.ok(Command::CheckScans);
+    assert!(matches!(app.relink(&scan, &other), Err(CommandError::UnreadableState { problem: StateProblem::Newer { .. } })));
+    assert_eq!(app.offline(), std::slice::from_ref(&scan), "still offline");
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(contents(&other), before);
+}
+
+#[test]
+fn a_save_never_writes_over_a_file_a_newer_version_wrote() {
+    let lab = Lab::new();
+    let folder = lab.folder("portra", 2);
+    let app = lab.start();
+    let (_, scan) = import(&app, &folder, None);
+    app.open(&scan, "default");
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    // Meanwhile, a newer version of the app opened the folder too.
+    let variant = folder.join(".halid/variants/default.json");
+    std::fs::write(&variant, NEWER).unwrap();
+    app.act(1, STEP_D);
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(std::fs::read(&variant).unwrap(), NEWER);
+    assert!(app.last(|e| if let Event::SaveFailed { doc, .. } = e { Some(doc.clone()) } else { None }).is_some(), "the save says it failed");
+}

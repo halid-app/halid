@@ -1,7 +1,7 @@
-// fc-state compiled to WebAssembly (crates/fc-wasm): the app's rules, run in
+// halid-state compiled to WebAssembly (crates/halid-wasm): the app's rules, run in
 // the browser. Its interface is JSON in, JSON out. Each `loadCore()` makes a
 // new instance with its own memory, so every mock backend has its own core.
-import wasmUrl from './fc_wasm.wasm?url';
+import wasmUrl from './halid_wasm.wasm?url';
 import type { Command, Doc, DocRef, Init, Input, Needs, Output, ScanId } from '../contract.gen';
 
 interface Exports {
@@ -56,7 +56,7 @@ export async function loadCore(): Promise<WasmCore> {
     x.dealloc(ptr, input.length);
     const out = JSON.parse(decoder.decode(new Uint8Array(x.memory.buffer, x.output_ptr(), x.output_len()))) as
       { ok: T } | { error: string };
-    if ('error' in out) throw new Error(`fc-state: ${out.error}`);
+    if ('error' in out) throw new Error(`halid-state: ${out.error}`);
     return out.ok;
   };
 

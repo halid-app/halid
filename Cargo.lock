@@ -1323,124 +1323,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
 
 [[package]]
-name = "fc-app"
-version = "0.1.0"
-dependencies = [
- "fc-engine",
- "fc-state",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-wdio",
- "tauri-plugin-wdio-webdriver",
-]
-
-[[package]]
-name = "fc-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "criterion",
- "fc-core",
- "fc-engine",
- "fc-io",
- "fc-raw",
- "fc-state",
- "rayon",
- "serde",
- "serde_json",
- "tempfile",
- "toml 1.1.6+spec-1.1.0",
-]
-
-[[package]]
-name = "fc-core"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "rayon",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
-]
-
-[[package]]
-name = "fc-engine"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "fc-core",
- "fc-io",
- "fc-raw",
- "fc-state",
- "flate2",
- "rayon",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "fc-io"
-version = "0.1.0"
-dependencies = [
- "fc-core",
- "flate2",
- "getrandom 0.4.3",
- "image",
- "jpeg-encoder",
- "lcms2",
- "rayon",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tiff",
-]
-
-[[package]]
-name = "fc-raw"
-version = "0.1.0"
-dependencies = [
- "fc-core",
- "fc-io",
- "image",
- "rawler",
- "rayon",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "fc-state"
-version = "0.1.0"
-dependencies = [
- "fc-core",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "ts-rs",
- "unicode-normalization",
-]
-
-[[package]]
-name = "fc-wasm"
-version = "0.1.0"
-dependencies = [
- "fc-core",
- "fc-state",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1971,6 +1853,125 @@ dependencies = [
  "cfg-if",
  "crunchy",
  "zerocopy",
+]
+
+[[package]]
+name = "halid-app"
+version = "0.1.0"
+dependencies = [
+ "halid-engine",
+ "halid-state",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-wdio",
+ "tauri-plugin-wdio-webdriver",
+]
+
+[[package]]
+name = "halid-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "criterion",
+ "halid-core",
+ "halid-engine",
+ "halid-io",
+ "halid-raw",
+ "halid-state",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 1.1.6+spec-1.1.0",
+]
+
+[[package]]
+name = "halid-core"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "rayon",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
+
+[[package]]
+name = "halid-engine"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "flate2",
+ "halid-core",
+ "halid-io",
+ "halid-raw",
+ "halid-state",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "halid-io"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "getrandom 0.4.3",
+ "halid-core",
+ "image",
+ "jpeg-encoder",
+ "lcms2",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tiff",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "halid-raw"
+version = "0.1.0"
+dependencies = [
+ "halid-core",
+ "halid-io",
+ "image",
+ "rawler",
+ "rayon",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "halid-state"
+version = "0.1.0"
+dependencies = [
+ "halid-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ts-rs",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "halid-wasm"
+version = "0.1.0"
+dependencies = [
+ "halid-core",
+ "halid-state",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

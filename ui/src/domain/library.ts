@@ -1,5 +1,5 @@
 // How the library's filters and sort orders are labelled (FR-LIB-09, -10).
-// What they match is the backend's (crates/fc-state/src/query.rs); these
+// What they match is the backend's (crates/halid-state/src/query.rs); these
 // tables are checked against its types, so a filter or sort order added
 // there without a label here fails the type check. The filter bar, the sort
 // menu and the command palette are all drawn from them.

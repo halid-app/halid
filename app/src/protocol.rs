@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use fc_engine::{BeforeShows, ClipEnd, Crop, Previews, Size, View};
+use halid_engine::{BeforeShows, ClipEnd, Crop, Previews, Size, View};
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
@@ -60,7 +60,7 @@ pub fn serve(previews: &Previews, request: &Request<Vec<u8>>) -> Response<Vec<u8
             };
             (jpeg, "no-store")
         }
-        // GPU previews (§9.4): `fc_core::gpu`'s formats. The key and the
+        // GPU previews (§9.4): `halid_core::gpu`'s formats. The key and the
         // revision only name what the UI has; the engine has the latest. A
         // density at a `scale` is fit's sharp one, out of date at a key the
         // frame has moved on from; `ahead`, the next frame's.

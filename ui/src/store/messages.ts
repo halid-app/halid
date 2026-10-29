@@ -50,7 +50,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notThisScan: () => 'That folder holds a different scan',
   unreadableState: (e) => stateProblemText(e.problem),
   noSavedState: () =>
-    'That folder has the scan’s RAW files but not its saved settings — copy its .filmconv folder there too, or import it as a new scan',
+    'That folder has the scan’s RAW files but not its saved settings — copy its .halid folder there too, or import it as a new scan',
   exportBlocked: (e) => blockText(e.block),
   nothingToExport: () => 'Nothing to export',
 };

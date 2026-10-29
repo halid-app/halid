@@ -1,0 +1,20 @@
+[package]
+name = "halid-raw"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+rawler.workspace = true
+# The embedded previews (rawler's own version, so nothing new).
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+halid-core.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+halid-io.workspace = true
+tempfile.workspace = true

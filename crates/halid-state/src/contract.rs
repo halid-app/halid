@@ -1,0 +1,1209 @@
+//! The contract between the UI and the backend (SPEC §9.3): the commands the
+//! UI sends, the replies and errors it gets back, and the events that carry
+//! every change of state to it. The TypeScript types in
+//! `ui/src/backend/contract.gen.ts` are generated from these.
+//!
+//! * A command returns a [`Response`]: the sequence number of the change it
+//!   made, and a [`Reply`] or a [`CommandError`].
+//! * State reaches the UI only as [`Batch`]es of [`Event`]s, one batch per
+//!   input, in order. A command's `await` resolves once the UI has applied
+//!   the batch with its sequence number.
+//! * [`Effect`]s are the side effects the shell carries out: saving
+//!   documents, analysing and rendering frames.
+
+use std::path::PathBuf;
+
+use halid_core::levels::Levels;
+use halid_core::model::{
+    BaseSettings, CatalogStock, Date, DateTime, FilmSize, Format, FrameEdit, FrameId, LevelsSettings, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan,
+    Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
+};
+pub use halid_core::detect::Surface;
+use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
+use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
+use serde::{Deserialize, Serialize};
+
+use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
+use crate::query::{LibraryQuery, LibraryView};
+use crate::export::{ExportBlock, ExportOffer, ExportPlan, ExportScope};
+use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
+use crate::template::{NamePreview, TokenSpec};
+
+#[cfg(feature = "ts")]
+use ts_rs::TS;
+
+/// What the UI asks for (SPEC §9.3).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Command {
+    /// The whole state again, as one batch: at start-up, or to resync after
+    /// a missed batch.
+    Snapshot,
+    /// The film formats, the stock catalog, the controls and the file name
+    /// template's tokens (FR-LIB-03, FR-LIB-04, FR-EXP-04).
+    GetCatalog,
+    /// Filter, sort and search the library (FR-LIB-09, -10). The result
+    /// arrives as [`Event::LibraryView`], and again whenever the library
+    /// changes.
+    SetLibraryQuery { query: LibraryQuery },
+    /// The default name for a new roll (FR-LIB-06), with the same-day suffix
+    /// and order.
+    SuggestRollName { stock: Option<Stock>, shot: ShotDates },
+    UpdateRollMeta { roll: RollId, patch: RollPatch },
+    /// Save a custom stock for reuse (FR-LIB-03). The core gives it its ID,
+    /// from the name; the reply is the stock, to set on a roll.
+    AddCustomStock {
+        name: String,
+        process: Process,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        iso: Option<u32>,
+    },
+    /// The user's preferences, all of them (FR-DATA-06): step sizes, the
+    /// step convention and the key preset.
+    SetPreferences { preferences: Preferences },
+    /// One preference changed with its control (the Preferences sheet): set,
+    /// nudged or reset, as its declaration allows.
+    SetPreference { control: Control, op: Op },
+    /// List a folder before importing it. Handled by the shell (file I/O).
+    ScanFolder { path: PathBuf },
+    /// Look for every scan's folder again (FR-LIB-11): when the window gets
+    /// focus. Handled by the shell, which reports the scans whose folders
+    /// went ([`Fact::ScanUnavailable`]) or came back ([`Fact::ScanLoaded`],
+    /// or [`Fact::ScanAvailable`] when the core has its files already).
+    CheckScans,
+    /// "Locate…" (FR-LIB-11): `scan`'s folder is now `path`. Handled by the
+    /// shell, which reads that folder, and where the other offline scans
+    /// would be if they moved with it ([`crate::Core::relink_candidates`]),
+    /// and reports [`Fact::Relink`]: the core decides.
+    RelinkScan { scan: ScanId, path: PathBuf },
+    /// Import a folder as a new roll or a new scan of an existing roll
+    /// (FR-IMP-01, FR-VER-01), with its scan setup (FR-IMP-06). Handled by
+    /// the shell, which lists the folder, leaves the setup's flat-field out
+    /// of the frames, and passes the import on as [`Fact::Import`].
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, scan_date: Option<Date> },
+    /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
+    /// folder's frames when there is one. Handled by the shell; the reply is
+    /// [`Reply::FlatChecked`].
+    CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
+    /// The scan-setup library (FR-LENS-02): a new setup, its fields, its
+    /// flat-field (checked first), and deleting it. Scans keep their own
+    /// copies, so none of these changes a scan.
+    CreateSetup { name: String },
+    UpdateSetup { setup: String, patch: SetupPatch },
+    SetSetupFlat { setup: String, flat: Option<PathBuf> },
+    DeleteSetup { setup: String },
+    /// "Change setup…": copy a setup into a scan, and render every variant
+    /// of it again.
+    SetScanSetup { scan: ScanId, setup: String },
+    /// "Locate…": where a scan's missing flat-field file is now. The scan's
+    /// copy of its setup points to it, and the scan renders with it again.
+    RelinkFlat { scan: ScanId, flat: PathBuf },
+    /// A new variant: a duplicate of another, or from auto (FR-VER-02).
+    CreateVariant { scan: ScanId, from: VariantSource, name: Option<String> },
+    /// A variant's own settings, open or not: what the roll page's
+    /// Conversion section shows (FR-LIB-13). The reply is [`Reply::Variant`].
+    GetVariant { scan: ScanId, variant: VariantId },
+    /// Change a variant's own setting from the roll page; the reply is the
+    /// variant as it is then.
+    VariantControl { scan: ScanId, variant: VariantId, control: Control, op: Op },
+    RenameVariant { scan: ScanId, variant: VariantId, name: String },
+    /// Delete a variant (not a scan's last one). Undone by [`Command::LibraryUndo`].
+    DeleteVariant { scan: ScanId, variant: VariantId },
+    SetPick { roll: RollId, pick: Pick },
+    /// Remove a roll or a scan from the library. Files are never deleted
+    /// (FR-LIB-02).
+    RemoveFromLibrary { target: RemoveTarget },
+    /// Undo or redo the last deleted variant (the roll page's Ctrl Z).
+    LibraryUndo,
+    LibraryRedo,
+    /// Open a scan's variant in Review and Edit. A full snapshot arrives as
+    /// [`Event::ScanOpened`].
+    OpenScan { scan: ScanId, variant: VariantId },
+    CloseScan,
+    /// A Lab-mode action on a frame of the open scan (§5.3).
+    ApplyAction { frame: FrameId, action: Action },
+    /// Keep a frame's settings to paste (FR-ROLL-01), for the session.
+    CopySettings { frame: FrameId },
+    /// Paste the kept settings onto frames of the open variant (FR-ROLL-02):
+    /// the groups given, or the last ones (every group at first). The crop
+    /// and the corners are never pasted. One change, undone on all of them.
+    Paste {
+        frames: Vec<FrameId>,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        groups: Option<Vec<PasteGroup>>,
+    },
+    /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
+    /// final view. Handled by the shell, which samples it and reports
+    /// [`Fact::NeutralSampled`]; the reply is the core's to that. Without
+    /// `apply`, nothing changes: the reply says what the steps would be.
+    PickNeutral { frame: FrameId, region: Crop, apply: bool },
+    /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
+    /// normalised. Handled by the shell, which samples it and reports
+    /// [`Fact::BaseSampled`]; the reply is the core's to that. Without
+    /// `apply`, nothing changes: the reply says what the region lies on.
+    SampleBase { frame: FrameId, region: Crop, apply: bool },
+    /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view,
+    /// at the format's aspect inside the picture, holding what the hand did:
+    /// a moved box keeps its size, a dragged edge or corner the opposite one.
+    /// Without a crop, the largest, which resetting gives. `drawn_in` is the
+    /// view's turn when the box was drawn, if it has turned since (the
+    /// reply is in the view as it is). Nothing changes.
+    FitCrop {
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        crop: Option<Crop>,
+        #[serde(default)]
+        hold: CropHold,
+        #[cfg_attr(feature = "ts", ts(optional))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        drawn_in: Option<ViewTurn>,
+    },
+    /// Put frames of the open variant back on the corners detection found
+    /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
+    /// change, undone on all of them.
+    DetectAgain { frames: Vec<FrameId> },
+    /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
+    /// several frames at once is undone on all of them.
+    Undo { frame: FrameId },
+    Redo { frame: FrameId },
+    /// The frame the UI shows as active, saved so reopening returns to it
+    /// (FR-DATA-04). The UI owns the cursor; this only writes it through.
+    SetActiveFrame { frame: FrameId },
+    /// A frame of the open scan, named by the export settings' template:
+    /// each token's value and the name, or what's wrong with the template
+    /// (FR-EXP-04; the Export tab's token list and result).
+    NamePreview { frame: FrameId },
+    /// What exporting a variant's whole roll, or one of its frames, would
+    /// do (§6.9): the export guard's offers (FR-LAB-12), the destination
+    /// and the file names, or what stops it. It changes nothing; the scan
+    /// is read first when it isn't loaded (the library's `Ctrl+E` on a
+    /// roll's pick).
+    PlanExport { scan: ScanId, variant: VariantId, scope: ExportScope },
+    /// Export a variant's frames as an offer of its plan says (FR-EXP-05):
+    /// the plan is made again, and the job takes everything it needs now,
+    /// so a later change never alters it. It waits its turn in the queue.
+    Export { scan: ScanId, variant: VariantId, offer: ExportOffer },
+    /// Cancel an export: a waiting one is dropped, the running one stops
+    /// after the frames being written. The frames written stay.
+    CancelJob { job: JobId },
+    /// Cancel every export, before quitting.
+    CancelAll,
+    /// Finished exports leave the queue.
+    ClearJobs,
+    /// The GPU self-test's patches (FR-VIEW-05, §9.4), C-41 and B&W, as the
+    /// renderer takes them.
+    GpuFixtures,
+    /// What the UI found out about the GPU; the preview mode follows.
+    ReportGpu { report: GpuReport },
+}
+
+/// A scan setup's fields to change; those left out stay. An empty lens, or
+/// a magnification of 0, is none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetupPatch {
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<String>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magnification: Option<f32>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub k1: Option<f32>,
+    #[cfg_attr(feature = "ts", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<bool>,
+}
+
+/// A setup in the library, with how it has been used.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetupView {
+    #[serde(flatten)]
+    #[cfg_attr(feature = "ts", ts(flatten))]
+    pub setup: ScanSetup,
+    /// The library's scans made with it.
+    pub scans: u32,
+    /// The newest of their scan dates.
+    pub last_used: Option<Date>,
+    /// The newest scan's folder: what a new flat-field is checked against.
+    pub folder: Option<PathBuf>,
+}
+
+/// A flat-field file as the shell found it (FR-LENS-03).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FlatState {
+    /// Well exposed.
+    Ok,
+    /// Clipped or underexposed: its warnings.
+    Warned { warnings: Vec<FlatWarning> },
+    /// Not there, or not readable: scans render without it.
+    Missing,
+}
+
+/// A flat-field file and its state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FlatCheck {
+    pub flat: PathBuf,
+    pub state: FlatState,
+}
+
+/// What the UI found out about the GPU (FR-VIEW-05, §9.4).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum GpuReport {
+    /// No WebGL2, or no renderer could be made on it.
+    Unavailable { reason: String },
+    /// The self-test: the renderer's read-back pixels of the
+    /// [`Command::GpuFixtures`] patches, 8-bit RGBA with the rows top first;
+    /// the GPU's name, and how long it takes to draw a detail-size frame.
+    SelfTest { renderer: String, ms: f32, c41: Vec<u8>, bw: Vec<u8> },
+    /// The renderer's context was lost.
+    Lost,
+}
+
+/// The GPU as the core knows it (FR-VIEW-05).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum GpuStatus {
+    /// Not reported yet.
+    Untested,
+    Unavailable { reason: String },
+    /// The self-test ran: how close the renderer came to the CPU, in
+    /// ΔE2000, and whether that is within §12's limits.
+    Tested { renderer: String, ms: f32, mean: f32, max: f32, passed: bool },
+    /// The context was lost since.
+    Lost,
+}
+
+/// Where previews render (FR-VIEW-05): Edit's frame on the GPU, or JPEGs
+/// from the CPU.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewMode {
+    pub gpu: bool,
+    /// On the CPU though the setting asks for the GPU (Auto or GPU): the
+    /// header says CPU PREVIEW.
+    pub fallback: bool,
+    pub status: GpuStatus,
+}
+
+/// A GPU self-test patch: its density and its look, in the renderer's
+/// formats (`halid_core::gpu`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct GpuPatch {
+    pub density: Vec<u8>,
+    pub look: Vec<u8>,
+}
+
+/// The facts the shell reports: results of file I/O and background work.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Fact {
+    /// A scan's files, read from its folder.
+    ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant> },
+    /// A scan's folder is missing (FR-LIB-11).
+    ScanUnavailable { scan: ScanId },
+    /// A scan's folder is there, but its saved state can't be read: the
+    /// scan doesn't open, and nothing is written there (NFR-REL-02).
+    ScanUnreadable { scan: ScanId, problem: StateProblem },
+    /// An offline scan's folder is there again, and the core has its files
+    /// already: they're newer than the folder's, and are written back.
+    ScanAvailable { scan: ScanId },
+    /// "Locate…": the folder chosen for `scan`, and the folders the other
+    /// offline scans would be at if they moved with it.
+    Relink { scan: ScanId, chosen: Box<FoundFolder>, others: Vec<FoundScan> },
+    /// A folder to import, listed by the shell.
+    Import(Box<FolderImport>),
+    /// A frame was rendered at this revision (§9.4), from a capture of this
+    /// full-resolution size.
+    Rendered {
+        scan: ScanId,
+        variant: VariantId,
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        stats: RenderStats,
+        capture: [u32; 2],
+    },
+    /// Saving a document failed (a full disk, a folder that went away).
+    SaveFailed { doc: DocRef, error: String },
+    /// Files the shell read were damaged, and came back from their `.bak`
+    /// (NFR-REL-02), which now stands in their place.
+    Restored { files: Vec<PathBuf> },
+    /// A variant's analysis: the film base sampled from its frames (when
+    /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01).
+    Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels> },
+    /// An analysis read a frame's RAW file: its proxies were made or found
+    /// in the cache, or the file couldn't be read (`error`). What an
+    /// import's progress counts (FR-IMP-04).
+    FrameRead { scan: ScanId, frame: FrameId, error: Option<String> },
+    /// An analysis found a frame on its capture (FR-GEO-01): its corners,
+    /// `Unsure` when it needs a check, or `None` when there was no film.
+    /// The core writes them into the frame in every variant, except over
+    /// corners placed by hand.
+    FrameDetected { scan: ScanId, frame: FrameId, corners: Option<Corners> },
+    /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
+    /// channel with the frame's levels and no Lab steps.
+    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], apply: bool },
+    /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
+    /// on, and its base when there is film.
+    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
+    /// Flat-field files the core asked about ([`Effect::CheckFlats`]).
+    FlatsChecked { flats: Vec<FlatCheck> },
+    /// Whether an export's destination can be written to: the folder, or
+    /// its nearest existing parent when it isn't there yet. The shell
+    /// checks the one [`Needs::writable`] names, and creates nothing.
+    DestinationChecked { folder: PathBuf, writable: bool },
+    /// The shell started writing a frame of an export.
+    ExportFrameStarted { job: JobId, frame: FrameId },
+    /// A frame of an export ended.
+    ExportFrameEnded { job: JobId, frame: FrameId, outcome: FrameOutcome },
+}
+
+/// What a command needs from the shell before the core sees it
+/// ([`crate::Core::needs`]).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Needs {
+    /// Scans to read: [`Fact::ScanLoaded`], or [`Fact::ScanUnavailable`].
+    pub scans: Vec<ScanToLoad>,
+    /// An export's destination to check: [`Fact::DestinationChecked`].
+    pub writable: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScanToLoad {
+    pub scan: ScanId,
+    pub folder: PathBuf,
+}
+
+/// What a render found in a frame, computed in Rust on a subsample (§9.4):
+/// the histogram, the exposure verdict's inputs and the clipping.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RenderStats {
+    /// One histogram per output channel (R, G and B, or one for B&W), over
+    /// the encoded output range in equal bins, the end bins excluding
+    /// clipped pixels.
+    pub histogram: Vec<Vec<f32>>,
+    /// Share of pixels clipped at black and at white, 0–1.
+    pub clip_low: f32,
+    pub clip_high: f32,
+    /// Mean tone relative to middle grey, in EV.
+    pub ev: f32,
+    /// The levels the render used (stage 7), which locking a frame's
+    /// levels takes (FR-LVL-03). None for the negative view.
+    pub levels: Option<Levels>,
+    /// Where the render put black and white: the levels in use with the
+    /// fine-tune on top, which Edit's levels view marks. None for the
+    /// negative view.
+    pub points: Option<Levels>,
+    /// A histogram per channel of the frame's uncorrected density, 0 to
+    /// 2.2 D in equal bins: what Edit's levels view draws its points on.
+    /// Empty for the negative view.
+    pub density: Vec<Vec<f32>>,
+}
+
+/// One input to the core: a command, or a fact from the shell.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "kind", content = "input", rename_all = "camelCase")]
+pub enum Input {
+    Command(Command),
+    Fact(Fact),
+}
+
+/// An action on a frame of the open scan (§5.3, §9.3). The step sizes and
+/// the ×4 multiplier come from the preferences; the UI never computes a
+/// correction itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Action {
+    /// D, C, M, Y or K up or down a step; `coarse` (Shift) gives ×4.
+    Step {
+        control: LabControl,
+        direction: Direction,
+        coarse: bool,
+        /// A step of a run after its first (the key held, or pressed again
+        /// quickly, on the same frame): it amends the change the run began
+        /// with, so a whole run is one step to undo.
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        run: bool,
+    },
+    /// Accept, from any state; a skipped frame is unskipped (FR-LAB-06).
+    Accept,
+    /// Accepted ↔ open; a skipped frame unskips.
+    ToggleAccept,
+    /// Skip, or unskip back to its open state (FR-LAB-08).
+    ToggleSkip,
+    /// The previous frame's steps (FR-LAB-09).
+    CopyPrevious,
+    /// Steps back to auto (FR-LAB-10).
+    Reset,
+    /// Accept every frame of the frame's strip that isn't skipped (FR-LAB-14).
+    AcceptStrip,
+    /// The frame's steps on every other frame that isn't accepted or skipped
+    /// (FR-LAB-09).
+    ApplyToRemaining,
+    /// A setting changed with its control (the registry, [`crate::controls`]):
+    /// set, nudged or reset. A variant's setting changes the variant, every
+    /// frame's; a preference is `set_preferences`'.
+    Control {
+        control: Control,
+        op: Op,
+        /// A step of a drag after its first: it amends the change the drag
+        /// began with, so a whole drag is one step to undo.
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        drag: bool,
+    },
+    /// `Ctrl+⌫`: every correction off but the geometry: the Lab steps, the
+    /// levels back to auto, the fine-tune gone.
+    ResetCorrections,
+    /// C, M and Y back to 0 ("Reset colour").
+    ResetColour,
+    /// The black and white points by hand back to 0 (fine-tune off).
+    ResetFineTune,
+    /// The crop, normalised in the frame view (`view=frame`, §9.4), kept at
+    /// the format's aspect inside the picture (FR-GEO-02).
+    SetCrop { crop: Crop },
+    /// The largest crop again.
+    ResetCrop,
+    /// The frame's corners placed by hand, TL, TR, BR, BL, normalised in
+    /// the capture view (FR-GEO-01, FR-LENS-04).
+    PlaceCorners { corners: [[f32; 2]; 4] },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Direction {
+    Increase,
+    Decrease,
+}
+
+/// The fields of a roll's metadata to change. A field left out stays as it
+/// is; for `stock` and `seq`, `null` clears it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase", default)]
+pub struct RollPatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub stock: Option<Option<Stock>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub format: Option<Format>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub shot: Option<ShotDates>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub seq: Option<Option<u32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub camera: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub lens: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub notes: Option<String>,
+}
+
+/// A field that is present, `null` included: `Some(None)`. Serde would
+/// otherwise read a present `null` as a missing field.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
+}
+
+/// A folder to import (FR-IMP-01), as the shell found it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderImport {
+    pub path: PathBuf,
+    /// Its RAW files, in frame order, the flat-field left out.
+    pub files: Vec<String>,
+    pub target: ImportTarget,
+    pub setup: Option<SetupDraft>,
+    pub scan_date: Option<Date>,
+    /// The state the folder already carries.
+    pub state: FolderState,
+}
+
+/// What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FolderState {
+    /// None yet: a scan made from its RAW files.
+    Fresh,
+    /// Its scan and variants, migrated first if they were older.
+    Saved { scan: Box<ExistingScan> },
+    /// Saved state that can't be read. It is never written over.
+    Unreadable { problem: StateProblem },
+}
+
+/// Why a folder's saved state can't be read (NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum StateProblem {
+    /// Written by a newer version of the app: its schema version is
+    /// `found`, and this one reads up to `supported`.
+    Newer {
+        file: PathBuf,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        found: u64,
+        supported: u32,
+    },
+    /// Damaged, and its `.bak` too, or it has none.
+    Damaged { file: PathBuf, error: String },
+    /// There, but it can't be read: its permissions, a failing drive.
+    Unreadable { file: PathBuf, error: String },
+}
+
+/// The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
+/// reuses the setup with this name and flat-field, or saves a new one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SetupDraft {
+    pub name: String,
+    pub flat: Option<PathBuf>,
+}
+
+/// A scan folder's own state, found when it is imported: it keeps its scan
+/// ID, frames and variants, and joins its own roll, which comes back if the
+/// library doesn't have it (FR-LIB-12).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingScan {
+    pub file: ScanFile,
+    pub variants: Vec<Variant>,
+}
+
+/// A folder as the shell found it for a relink: its RAW files in frame
+/// order, and the state it carries, if any.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundFolder {
+    pub path: PathBuf,
+    pub files: Vec<String>,
+    pub state: FolderState,
+}
+
+/// Where another offline scan would be, and what's there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundScan {
+    pub scan: ScanId,
+    pub folder: FoundFolder,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ImportTarget {
+    /// A new roll with this metadata. Its ID is assigned on import, so the
+    /// `id` given here is ignored.
+    NewRoll { meta: RollMeta },
+    /// Another scan of an existing roll (FR-VER-01).
+    ExistingRoll { roll: RollId },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum VariantSource {
+    /// A copy of another variant of the same scan.
+    Duplicate { variant: VariantId },
+    /// Every frame at auto.
+    Auto,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum RemoveTarget {
+    Roll { roll: RollId },
+    Scan { scan: ScanId },
+}
+
+/// The answer to one input.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Response {
+    /// The batch this input produced; the UI has caught up once it applied it.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: u64,
+    pub outcome: Outcome,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "status", content = "value", rename_all = "camelCase")]
+pub enum Outcome {
+    Ok(Reply),
+    Error(CommandError),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Reply {
+    Done,
+    /// What the app knows about film and files: the formats, the stock
+    /// catalog, and the RAW file types it imports (FR-IMP-02).
+    /// The formats, the stocks, the RAW extensions, every control the UI
+    /// builds (the settings registry), and the template's tokens.
+    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String>, controls: Vec<ControlSpec>, tokens: Vec<TokenSpec> },
+    RollName {
+        name: String,
+        /// Its order among the rolls shot that day, when there are others.
+        seq: Option<u32>,
+    },
+    Folder { listing: FolderListing },
+    /// A custom stock, saved.
+    Stock { stock: Stock },
+    /// What is wrong with a flat-field frame, if anything (FR-LENS-03); its
+    /// brightest channel's peak, as a share of full scale; and, checked
+    /// against a folder, the camera of its frames.
+    FlatChecked { warnings: Vec<FlatWarning>, peak: f32, camera: Option<String> },
+    Imported { roll: RollId, scan: ScanId },
+    /// "Locate…" found the scan, and these other offline scans where they
+    /// moved with it. `wrote_state`: the folder had its RAW files but not
+    /// its saved state, which was written there.
+    Relinked { scan: ScanId, others: Vec<ScanId>, wrote_state: bool },
+    /// Pick neutral, not applied: the steps it would set, as the user reads
+    /// them (FR-LAB-05).
+    NeutralPicked { steps: LabCorrection },
+    /// The base eyedropper, not applied: what the region lies on, and its
+    /// base when there is film. Only the rebate can be used.
+    BaseProbed { on: Surface, base: Option<[f32; 3]> },
+    /// A crop in the frame view, as the frame would keep it, and how that
+    /// view is turned.
+    Crop { crop: Crop, turn: ViewTurn },
+    VariantCreated { variant: VariantId },
+    /// A library undo or redo restored or deleted this variant again.
+    VariantRestored { scan: ScanId, variant: VariantId },
+    VariantDeleted { scan: ScanId, variant: VariantId },
+    /// An undo or redo with nothing to undo or redo.
+    Nothing,
+    /// How many frames an action, undo or redo changed.
+    Changed { frames: u32 },
+    /// The GPU self-test's patches.
+    GpuFixtures { c41: GpuPatch, bw: GpuPatch },
+    /// A new scan setup.
+    Setup { setup: ScanSetup },
+    /// A variant's own settings.
+    Variant { variant: VariantView },
+    /// A frame's name by the template.
+    NamePreview { preview: NamePreview },
+    /// What an export would do.
+    ExportPlan { plan: Box<ExportPlan> },
+    /// An export is queued.
+    ExportStarted { job: JobId },
+}
+
+/// A folder about to be imported, as the shell found it (FR-IMP-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderListing {
+    pub path: PathBuf,
+    /// The RAW files, in frame order (FR-IMP-01), the flat-field included.
+    pub files: Vec<String>,
+    /// The camera that made them, when their metadata names one.
+    pub camera: Option<String>,
+    /// The first and last capture time, when the files record them.
+    pub captured: Option<CaptureWindow>,
+    /// A file that looks like a flat-field (even and featureless): offered
+    /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
+    pub flat_field: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct CaptureWindow {
+    pub first: DateTime,
+    pub last: DateTime,
+}
+
+/// Why a command was refused. The UI words the message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CommandError {
+    #[error("no such {what:?}: {id}")]
+    NotFound { what: Thing, id: String },
+    /// The scan's folder is offline: frames can't be edited (FR-LIB-11).
+    #[error("scan {scan} is offline")]
+    Offline { scan: ScanId },
+    /// No scan is open.
+    #[error("no scan is open")]
+    NoOpenScan,
+    /// C, M, Y and S do nothing on B&W (FR-LAB-13).
+    #[error("{control:?} is inactive on B&W")]
+    Inactive { control: LabControl },
+    /// A scan keeps at least one variant.
+    #[error("a scan keeps at least one variant")]
+    LastVariant,
+    #[error("a name can't be empty")]
+    EmptyName,
+    /// Another scan setup has that name.
+    #[error("a setup is already called {name}")]
+    NameTaken { name: String },
+    /// A folder to import holds no RAW files.
+    #[error("the folder holds no RAW files")]
+    EmptyFolder,
+    /// A file couldn't be read as a RAW (a flat-field to check, say).
+    #[error("{file}: {error}")]
+    Unreadable { file: String, error: String },
+    /// A folder to import is a scan the library already has.
+    #[error("scan {scan} is already in the library")]
+    AlreadyInLibrary { scan: ScanId },
+    /// The scan's files aren't loaded: the shell loads [`crate::Core::needs`]
+    /// first.
+    #[error("scan {scan} isn't loaded")]
+    NotLoaded { scan: ScanId },
+    /// A command the shell handles, sent to the core.
+    #[error("the shell handles {command}")]
+    ShellCommand { command: String },
+    /// A value a control doesn't take: out of its choices, or of the wrong
+    /// kind.
+    #[error("{control:?} doesn't take that value")]
+    BadValue { control: Control },
+    /// A control another scope's command changes (preferences go through
+    /// `set_preferences`).
+    #[error("{control:?} is a {scope:?} setting")]
+    WrongScope { control: Control, scope: Scope },
+    /// A control that does nothing here: the B&W source on C-41.
+    #[error("{control:?} does nothing here")]
+    InactiveControl { control: Control },
+    /// Locking levels takes those of the frame's last render, and it hasn't
+    /// rendered yet.
+    #[error("the frame hasn't rendered yet")]
+    NotRendered,
+    /// The base eyedropper's region isn't on the rebate (FR-CONV-03).
+    #[error("the region is on the {on:?}, not the rebate")]
+    NotOnRebate { on: Surface },
+    /// No settings were copied to paste.
+    #[error("nothing is copied")]
+    NothingCopied,
+    /// Pick neutral before the roll's analysis has found its film base and
+    /// levels, which the sample is taken through (FR-LAB-18, FR-IMP-04).
+    #[error("scan {scan} isn't analysed yet")]
+    NotAnalysed { scan: ScanId },
+    /// A frame whose capture's size isn't known yet: it hasn't rendered.
+    #[error("the frame's capture hasn't rendered yet")]
+    NoCapture,
+    /// "Locate…" chose a folder that holds another scan, or RAW files that
+    /// aren't this scan's.
+    #[error("the folder holds a different scan")]
+    NotThisScan { expected: Box<ScanBrief>, found: Box<ScanBrief> },
+    /// A folder's saved state can't be read (NFR-REL-02): a scan to open,
+    /// a folder to import or "Locate…"'s choice. Nothing is written there.
+    #[error("the saved state can't be read: {problem:?}")]
+    UnreadableState { problem: StateProblem },
+    /// "Locate…" chose a folder with this scan's RAW files but not its saved
+    /// state, which the core hasn't loaded either: its corrections would be
+    /// lost.
+    #[error("the folder has scan {scan}'s RAW files but not its saved state")]
+    NoSavedState { scan: ScanId },
+    /// An export can't start, for this reason (its plan's).
+    #[error("the export can't start: {block:?}")]
+    ExportBlocked { block: ExportBlock },
+    /// The offer isn't one the plan makes: nothing to export.
+    #[error("nothing to export")]
+    NothingToExport,
+}
+
+/// A scan as "Locate…" tells it apart: its roll, its frames and when it
+/// was scanned. A folder of RAW files without saved state has only its
+/// files' count.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScanBrief {
+    pub roll: Option<String>,
+    pub scan: Option<ScanId>,
+    pub files: u32,
+    pub scanned: Option<Date>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Thing {
+    Roll,
+    Scan,
+    Variant,
+    Frame,
+    Setup,
+    /// An export job.
+    Job,
+}
+
+/// Every event an input produced, applied by the UI as one change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Batch {
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub seq: u64,
+    pub events: Vec<Event>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Event {
+    /// The whole library: every roll, which scans are offline, the custom
+    /// stocks and the scan setups.
+    /// The flat-field files the setups and scans use, as checked.
+    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
+    /// These rolls changed (`library_updated`).
+    RollsChanged { rolls: Vec<RollEntry> },
+    RollsRemoved { rolls: Vec<RollId> },
+    /// A scan went offline or came back (`scan_offline` / `scan_online`).
+    ScanStatus { scan: ScanId, offline: bool },
+    CustomStocks { stocks: Vec<Stock> },
+    /// The scan setups, the last used first (FR-IMP-06).
+    Setups { setups: Vec<SetupView> },
+    /// Flat-field files checked again (FR-LENS-03).
+    Flats { flats: Vec<FlatCheck> },
+    /// The user's preferences: at start-up, and whenever they change.
+    Preferences { preferences: Preferences, controls: Values },
+    /// An import's progress (FR-IMP-04), by stage: of its `total` frames,
+    /// how many were read, found on their captures (`check` has those
+    /// detection was unsure of, FR-GEO-01) and rendered. The files that
+    /// couldn't be read (`failed`) count in every stage. It is done when
+    /// every frame is rendered.
+    ImportProgress { scan: ScanId, total: u32, read: u32, detected: u32, rendered: u32, failed: Vec<String>, check: Vec<FrameId> },
+    /// The library query's result.
+    LibraryView { view: LibraryView },
+    /// A scan was opened: its full state.
+    ScanOpened { snapshot: Box<ScanSnapshot> },
+    ScanClosed,
+    /// These frames of the open scan changed (`frame_updated`).
+    FramesChanged { frames: Vec<FrameView> },
+    /// The open variant's own settings changed.
+    VariantChanged { variant: VariantView },
+    /// A frame of the open scan was rendered (`frame_rendered`).
+    FrameRendered {
+        frame: FrameId,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        stats: RenderStats,
+    },
+    /// A document couldn't be saved (FR-DATA-03): the change stays in
+    /// memory, and the shell tries again with the next change.
+    SaveFailed { doc: DocRef, error: String },
+    /// Files that were damaged came back from their `.bak` (NFR-REL-02):
+    /// the last change before the damage may be missing.
+    Restored { files: Vec<PathBuf> },
+    /// Where previews render: at start-up, and whenever that changes.
+    PreviewMode { mode: PreviewMode },
+    /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,
+    /// -02): when a frame is copied, and when a paste chooses other groups.
+    Clipboard { copied: Box<Copied> },
+    /// Every export job: running, waiting, then finished (FR-EXP-05).
+    Exports { jobs: Vec<JobView> },
+}
+
+/// A frame's settings kept to paste (FR-ROLL-01), as the paste dialog shows
+/// them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Copied {
+    pub frame: FrameId,
+    /// Its frame number, from 1.
+    pub index: u32,
+    pub edit: FrameEdit,
+    /// Its settings as its controls read them: straighten and rotate as its
+    /// scan showed them (FR-GEO-03, -04).
+    pub controls: Values,
+    /// Its Lab steps as the user reads them (FR-LAB-05).
+    pub steps: LabCorrection,
+    /// What a plain paste takes: the last groups chosen, every group at first.
+    pub groups: Vec<PasteGroup>,
+}
+
+/// The open scan, whole.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ScanSnapshot {
+    pub roll: RollId,
+    pub scan: Scan,
+    pub variant: VariantView,
+    /// In frame order.
+    pub frames: Vec<FrameView>,
+    /// Frames per strip, from the roll's format (§5.1).
+    pub frames_per_strip: u32,
+    pub offline: bool,
+}
+
+/// A variant's own settings, without its frames.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct VariantView {
+    pub scan: ScanId,
+    pub meta: VariantMeta,
+    pub base: BaseSettings,
+    pub levels: LevelsSettings,
+    pub strip: StripState,
+    /// Its own settings as the registry reads them, by control.
+    pub controls: Values,
+}
+
+impl VariantView {
+    pub fn of(scan: &ScanId, v: &Variant) -> Self {
+        Self { scan: scan.clone(), meta: v.meta.clone(), base: v.base, levels: v.levels, strip: v.strip, controls: crate::controls::variant_values(&v.look()) }
+    }
+}
+
+/// One frame of the open scan, as the UI shows it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FrameView {
+    pub id: FrameId,
+    /// Frame number in file order, from 1.
+    pub index: u32,
+    pub file: String,
+    pub edit: FrameEdit,
+    /// Its Lab steps as the user reads them: `edit.lab` in their step
+    /// convention (FR-LAB-05), for readouts. The edit itself is in print
+    /// density.
+    pub steps: LabCorrection,
+    /// Bumped on every change, so previews and memoised tiles know when to
+    /// update (§9.4).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub rev: u64,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    /// From the latest render, when there has been one.
+    pub stats: Option<RenderStats>,
+    /// Where its overlays sit in the views the UI shows (crop mode, the
+    /// corners), once a render has said how big its capture is.
+    pub layout: Option<FrameLayout>,
+    /// Its stage 5 density, as a digest: GPU previews fetch the density
+    /// again when it changes (§9.4).
+    pub density: String,
+    /// Its settings as the registry reads them, by control.
+    pub controls: Values,
+}
+
+/// A film format and what follows from it (FR-LIB-04, §5.1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormatInfo {
+    pub format: Format,
+    pub frames_per_strip: u32,
+    pub film_size: Option<FilmSize>,
+    /// Width over height of a frame as it lies in a horizontal strip.
+    pub aspect: Option<f32>,
+    pub sprockets: bool,
+}
+
+impl FormatInfo {
+    pub fn of(format: Format) -> Self {
+        Self { format, frames_per_strip: format.frames_per_strip(), film_size: format.film_size(), aspect: format.aspect(), sprockets: format.has_sprockets() }
+    }
+}
+
+/// Which document a [`Doc`] is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum DocRef {
+    Library,
+    CustomStocks,
+    Setups,
+    Preferences,
+    Scan { scan: ScanId },
+    Variant { scan: ScanId, variant: VariantId },
+}
+
+/// A document to save, with its content: the core's, when the shell writes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Doc {
+    /// `library.json` (FR-LIB-02).
+    Library { file: LibraryFile },
+    /// The config directory's `stocks.json` (FR-LIB-03).
+    CustomStocks { file: StocksFile },
+    /// The config directory's `setups.json` (FR-LENS-02).
+    Setups { file: SetupsFile },
+    /// The config directory's `preferences.json` (FR-DATA-06).
+    Preferences { file: PreferencesFile },
+    /// `<folder>/.halid/scan.json`.
+    Scan { folder: PathBuf, file: Box<ScanFile> },
+    /// `<folder>/.halid/variants/<id>.json`.
+    Variant { folder: PathBuf, scan: ScanId, variant: Variant },
+}
+
+impl Doc {
+    pub fn key(&self) -> DocRef {
+        match self {
+            Doc::Library { .. } => DocRef::Library,
+            Doc::CustomStocks { .. } => DocRef::CustomStocks,
+            Doc::Setups { .. } => DocRef::Setups,
+            Doc::Preferences { .. } => DocRef::Preferences,
+            Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },
+            Doc::Variant { scan, variant, .. } => DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() },
+        }
+    }
+}
+
+/// A side effect for the shell to carry out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Effect {
+    /// Save a document. The shell debounces (FR-DATA-03), and takes its
+    /// content from the core ([`Core::document`]) when it writes: a change
+    /// costs the same however large the library is (NFR-PERF-08). A later
+    /// write or delete of the same document replaces a pending one.
+    ///
+    /// [`Core::document`]: crate::Core::document
+    Write { doc: DocRef },
+    /// Delete a variant's file (FR-VER-02). Removing a roll or a scan from
+    /// the library never deletes files (FR-LIB-02).
+    DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },
+    /// Work out a variant's film base and roll levels from its frames: after
+    /// import, a new variant, a new film type, or a change of which frames
+    /// are skipped (FR-LVL-06). The shell reports [`Fact::Analysed`].
+    Analyse { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Vec<AnalyseFrame> },
+    /// Render these frames of a variant, each at its revision, with these
+    /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
+    Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
+    /// Check these flat-field files: are they there, and how are they
+    /// exposed? The shell reports [`Fact::FlatsChecked`].
+    CheckFlats { flats: Vec<PathBuf> },
+    /// Write an export job's frames (§9.5), when its turn comes. The shell
+    /// reports each frame as it starts ([`Fact::ExportFrameStarted`]) and
+    /// ends ([`Fact::ExportFrameEnded`]).
+    Export { job: Box<ExportJob> },
+    /// Stop an export after the frames being written, which the shell
+    /// still reports; the rest it reports cancelled.
+    CancelExport { job: JobId },
+}
+
+/// What a scan's frames are rendered from: its files, and its lens and
+/// format.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub folder: PathBuf,
+    /// The scan setup's flat-field frame, if it has one.
+    pub flat: Option<PathBuf>,
+    /// The scan setup's k1 and mirror, and the roll's format, for stage 3.
+    pub optics: ScanOptics,
+}
+
+/// A frame to analyse: its file, and what decides its part in the roll's
+/// statistics.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyseFrame {
+    pub frame: FrameId,
+    pub file: String,
+    pub geometry: Geometry,
+    /// Skipped frames are left out of the base and the roll levels (FR-LAB-08).
+    pub skipped: bool,
+}
+
+/// A frame to render, at its revision, with its settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RenderFrame {
+    pub frame: FrameId,
+    /// Frame number in file order, from 1.
+    pub index: u32,
+    pub file: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub rev: u64,
+    pub edit: FrameEdit,
+    /// Its rendered look ([`VariantLook::digest`]): what names its cached
+    /// thumbnail.
+    pub look: String,
+}
+
+/// What one input produced.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Output {
+    pub response: Response,
+    pub batch: Batch,
+    pub effects: Vec<Effect>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_patch_tells_left_out_from_cleared() {
+        let p: RollPatch = serde_json::from_str(r#"{"notes": "x"}"#).unwrap();
+        assert_eq!((p.stock, p.seq, p.notes.as_deref()), (None, None, Some("x")));
+        let p: RollPatch = serde_json::from_str(r#"{"stock": null, "seq": null}"#).unwrap();
+        assert_eq!((p.stock, p.seq), (Some(None), Some(None)), "null clears");
+        let p: RollPatch = serde_json::from_str(r#"{"seq": 2}"#).unwrap();
+        assert_eq!(p.seq, Some(Some(2)));
+        assert_eq!(serde_json::to_string(&RollPatch { seq: Some(None), ..Default::default() }).unwrap(), r#"{"seq":null}"#);
+    }
+
+    #[test]
+    fn commands_have_a_stable_shape() {
+        let c = Command::ApplyAction { frame: FrameId::for_index(12), action: Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: true, run: false } };
+        let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();
+        assert_eq!(json, r#"{"kind":"command","input":{"type":"applyAction","frame":"f012","action":{"type":"step","control":"d","direction":"increase","coarse":true}}}"#);
+        assert_eq!(serde_json::from_str::<Input>(&json).unwrap(), Input::Command(c));
+    }
+}

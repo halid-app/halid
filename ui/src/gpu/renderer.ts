@@ -1,5 +1,5 @@
 // Stages 6–10 in WebGL2 (FR-VIEW-05, §9.4), from a frame's stage 5 density
-// and its look, as the CPU runs them (fc_core::render), so its pixels can
+// and its look, as the CPU runs them (halid_core::render), so its pixels can
 // be judged against the CPU's. Two passes:
 //   1. the frame at the density's size into an 8-bit framebuffer: what the
 //      self-test and the parity tests read back;

@@ -1,5 +1,5 @@
 // The library's labels: what each filter and sort matches is the backend's
-// (crates/fc-state/src/query.rs, tested there); the tables here only name
+// (crates/halid-state/src/query.rs, tested there); the tables here only name
 // them, and the palette and filter bar are built from those tables and the
 // values the backend sends.
 import { describe, expect, it } from 'vitest';

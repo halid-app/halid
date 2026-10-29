@@ -1,4 +1,4 @@
-# film-converter
+# Halid
 
 Cross-platform film negative converter.
 
@@ -10,14 +10,14 @@ conversion pipeline, headless) lives in this Cargo workspace. The desktop app
 
 | Crate | What it does |
 |---|---|
-| `crates/fc-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
-| `crates/fc-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, the RAW's embedded preview, and its camera and capture time read without decoding. |
-| `crates/fc-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations; the half-float proxy files. |
-| `crates/fc-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
-| `crates/fc-engine` | The app's backend: `fc-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `fc-cli` converts with the same analysis. |
-| `crates/fc-wasm` | `fc-state` compiled to WebAssembly, for the UI's mock backend. |
-| `crates/fc-cli` | Headless batch conversion and the golden-image harness. |
-| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). It runs the UI on `fc-engine`, and serves its previews to the webview through the `fc://` scheme (§9.4). |
+| `crates/halid-core` | The pipeline (§8 stages 2–10), film base sampling, auto levels, Lab steps, LUT baking, and the §9.6 data model. Pure computation: no I/O, no UI. |
+| `crates/halid-raw` | RAW decoding with [rawler](https://crates.io/crates/rawler) to linear camera RGB (stage 1): superpixel proxies (2×2 Bayer, 3×3 X-Trans), PPG / Markesteijn demosaic at full resolution, the RAW's embedded preview, and its camera and capture time read without decoding. |
+| `crates/halid-io` | 16-bit TIFF and 8-bit JPEG writers with embedded ICC profiles (Little CMS); the scan, variant and library files (§9.6) with schema migrations; the half-float proxy files. |
+| `crates/halid-state` | The app's rules as a pure state machine: library operations, Lab-mode actions, per-frame undo, the library query. Commands in; events and side effects out (§9.3). |
+| `crates/halid-engine` | The app's backend: `halid-state` on its own thread against real files, with autosave (500 ms after the last change, and on close and quit), and import: a folder summed up (frame order, camera, capture window, a flat-field candidate), flat-fields checked, and its frames read with progress. Previews (§9.4): the proxy and thumbnail cache, analysis, and render workers that coalesce to each frame's latest revision. `halid-cli` converts with the same analysis. |
+| `crates/halid-wasm` | `halid-state` compiled to WebAssembly, for the UI's mock backend. |
+| `crates/halid-cli` | Headless batch conversion and the golden-image harness. |
+| `app` | The desktop app: a Tauri 2 shell around the React UI in `ui/` (see [ui/README.md](ui/README.md)). It runs the UI on `halid-engine`, and serves its previews to the webview through the `fc://` scheme (§9.4). |
 
 ## Building
 
@@ -43,7 +43,7 @@ npm run app:build   # a release build and installers in target/release/bundle/
 ```
 
 The app keeps its library in the user's data directory. To try it without
-touching that, set `FILM_CONVERTER_DIR` to another directory: the library and
+touching that, set `HALID_DIR` to another directory: the library and
 config files go there instead.
 
 ## Converting a roll
@@ -52,7 +52,7 @@ A scan of a roll is a folder of RAW files, one frame per file (CR2, CR3, NEF, AR
 ORF, RW2, PEF, DNG; see [docs/raw-coverage.md](docs/raw-coverage.md)).
 
 ```sh
-fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
+halid convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out <dir>
 ```
 
 - `--film c41|bw`: film type.
@@ -90,7 +90,7 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
   Default: the variant's.
 - `--print-gamma`, `--print-n0`, `--print-range`: print-curve overrides for
   tuning.
-- `--save`: write the scan's state to `<scan>/.filmconv/` (`scan.json` and
+- `--save`: write the scan's state to `<scan>/.halid/` (`scan.json` and
   `variants/<id>.json`). Later runs read it back, and an M0 `roll.json` is
   migrated (and kept as `roll.json.v1`).
 - `--variant ID`: the variant to render and save. Default: the roll's pick
@@ -98,16 +98,16 @@ fc-cli convert <scan-dir> --film c41 --flat flat.NEF --steps f012:d=2,m=-1 --out
 - `--data-dir DIR`: where the library and the state of read-only scan
   folders live (default: the app's data directory).
 
-`fc-cli probe <files>` shows what the decoder sees in RAW files.
+`halid probe <files>` shows what the decoder sees in RAW files.
 
 To try it without negatives:
 
 ```sh
-fc-cli golden synth --out /tmp/synth       # 12-frame C-41 roll, X-Trans and B&W rolls, flats
-fc-cli convert /tmp/synth/c41-bayer/roll --film c41 --flat /tmp/synth/c41-bayer/flat.dng \
+halid golden synth --out /tmp/synth       # 12-frame C-41 roll, X-Trans and B&W rolls, flats
+halid convert /tmp/synth/c41-bayer/roll --film c41 --flat /tmp/synth/c41-bayer/flat.dng \
   --steps f012:d=2,m=-1 --out /tmp/synth/out
-fc-cli golden synth --capture --out /tmp/captures   # whole captures in their holders, with truth.json
-fc-cli convert /tmp/captures/35mm/roll --out /tmp/captures/out
+halid golden synth --capture --out /tmp/captures   # whole captures in their holders, with truth.json
+halid convert /tmp/captures/35mm/roll --out /tmp/captures/out
 ```
 
 The synthetic charts fill their captures, with nothing around them, so
@@ -117,14 +117,14 @@ their frames come out whole and marked to check.
 
 ```sh
 cargo test --workspace                           # unit, synthetic, CLI and golden tests
-cargo run --release -p fc-cli -- golden check    # golden cases (see tests/golden/README.md)
-FC_RAW_SAMPLES=<dir> cargo test --release -p fc-raw --test decode real_samples -- --nocapture
-cargo bench -p fc-core --bench pipeline          # tile/detail/24 MP stages 6-10
-cargo bench -p fc-engine --bench preview         # a keypress's tile and detail, an import
-FC_BENCH_RAW=<24MP raw> cargo bench -p fc-cli --bench export
-cargo run --release -p fc-engine --example perf -- <24MP raw>   # M1's targets on a 36-frame roll
+cargo run --release -p halid-cli -- golden check    # golden cases (see tests/golden/README.md)
+FC_RAW_SAMPLES=<dir> cargo test --release -p halid-raw --test decode real_samples -- --nocapture
+cargo bench -p halid-core --bench pipeline          # tile/detail/24 MP stages 6-10
+cargo bench -p halid-engine --bench preview         # a keypress's tile and detail, an import
+FC_BENCH_RAW=<24MP raw> cargo bench -p halid-cli --bench export
+cargo run --release -p halid-engine --example perf -- <24MP raw>   # M1's targets on a 36-frame roll
 cd ui && npm run e2e         # the UI's keyboard tests in Chrome, on the mock backend
-cargo build --release -p fc-cli && cd ui && npm run app:build:e2e && npm run e2e:app   # the real app (SPEC §12)
+cargo build --release -p halid-cli && cd ui && npm run app:build:e2e && npm run e2e:app   # the real app (SPEC §12)
 ```
 
 [docs/performance.md](docs/performance.md) has M1's measurements against

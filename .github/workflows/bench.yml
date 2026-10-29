@@ -29,7 +29,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   # Short runs: the spread across runs, not criterion's own precision, is what counts here.
-  BENCH: cargo bench --locked -p fc-core --bench pipeline -p fc-engine --bench preview -p fc-cli --bench export --
+  BENCH: cargo bench --locked -p halid-core --bench pipeline -p halid-engine --bench preview -p halid-cli --bench export --
   TIMES: --warm-up-time 1 --measurement-time 3
 
 jobs:

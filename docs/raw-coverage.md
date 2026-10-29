@@ -28,13 +28,13 @@ tested.
 Checked on 2026-09-30 by source audit of `rawler-0.8.0` from crates.io and
 by decoding 36 CC0 sample files from [raw.pixls.us](https://raw.pixls.us)
 (sha256 verified against the site listing), first with a plain rawler probe
-and then through `fc-raw` itself:
+and then through `halid-raw` itself:
 
 ```sh
-FC_RAW_SAMPLES=<folder> cargo test --release -p fc-raw --test decode real_samples -- --nocapture
+FC_RAW_SAMPLES=<folder> cargo test --release -p halid-raw --test decode real_samples -- --nocapture
 ```
 
-`fc-raw` decoded **31 of 36** at proxy (superpixel) and full resolution
+`halid-raw` decoded **31 of 36** at proxy (superpixel) and full resolution
 (PPG / Markesteijn), with consistent proxy and full sizes and a D65 colour
 matrix for every file. The 5 failures returned errors; none panicked.
 
@@ -52,7 +52,7 @@ matrix for every file. The 5 failures returned errors; none panicked.
 
 ## Notes for the pipeline
 
-* **X-Trans.** rawler reads the real 6×6 layout from the file. `fc-raw`
+* **X-Trans.** rawler reads the real 6×6 layout from the file. `halid-raw`
   builds proxies with a 3×3 superpixel (every block has 2 R, 5 G, 2 B) and
   full-resolution images with rawler's Markesteijn demosaic. rawler's own
   default develop path uses only bilinear for X-Trans.
@@ -67,16 +67,16 @@ matrix for every file. The 5 failures returned errors; none panicked.
     the active-area-relative `CFAPattern` with the wrong shift direction.
     Bayer is unaffected (±1 is the same mod 2). X-Trans DNGs whose
     ActiveArea offset isn't a multiple of 6 would decode with red and blue
-    swapped. `fc-raw` re-shifts the pattern (`sensor_cfa`). rawler also
+    swapped. `halid-raw` re-shifts the pattern (`sensor_cfa`). rawler also
     leaves the DNG black-level pattern anchored at the sensor origin
-    instead of the ActiveArea; `fc-raw` anchors it correctly. Both are
+    instead of the ActiveArea; `halid-raw` anchors it correctly. Both are
     covered by synthetic DNG tests.
-* **Orientation** from the RAW is not applied by rawler, and not by `fc-raw`
+* **Orientation** from the RAW is not applied by rawler, and not by `halid-raw`
   either: the geometry (`rotate90`, `flip`) is the operator's.
 * **Panics.** rawler catches decoder panics and returns an error, and
-  `fc-raw` wraps decoding in `catch_unwind` too. Both need `panic = "unwind"`
+  `halid-raw` wraps decoding in `catch_unwind` too. Both need `panic = "unwind"`
   (the default).
-* **License.** rawler is **LGPL-2.1**. `fc-raw` itself stays
+* **License.** rawler is **LGPL-2.1**. `halid-raw` itself stays
   MIT OR Apache-2.0, but a distributed binary statically links rawler, so
   the LGPL relinking terms apply to it. For an open-source app, publishing
   the source satisfies that. SPEC v0.4 now lists rawler in the §14.1

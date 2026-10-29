@@ -207,6 +207,6 @@ describe('the roll page by keys', function () {
     expect(await text('[role="dialog"]')).toContain(`Remove ${NAME} from the library?`);
     await press('Enter');
     await waitForDisk(() => !savedRoll(NAME), 'the roll’s removal');
-    expect(fs.existsSync(path.join(first, '.filmconv', 'variants', 'default.json'))).toBe(true);
+    expect(fs.existsSync(path.join(first, '.halid', 'variants', 'default.json'))).toBe(true);
   });
 });

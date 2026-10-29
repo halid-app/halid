@@ -12,7 +12,7 @@ stated requirement; they fill gaps with the smallest reasonable choice.
    is added. Plain pooling fails for an overexposed snow scene: 5% of its
    pixels are above every other highlight, and that moves Hi by 12% of the
    range, about 2.7 D steps. M0 now leaves outlier frames out of the roll
-   statistics by default (`fc_core::levels::OutlierRejection`). Each frame's
+   statistics by default (`halid_core::levels::OutlierRejection`). Each frame's
    own levels are compared with the roll median. A frame more than
    3 × 1.4826 × MAD **and** at least 0.05 density (one D step) *outward* on
    a tail is dropped from that tail's pool, but it is still rendered with
@@ -44,7 +44,7 @@ stated requirement; they fill gaps with the smallest reasonable choice.
    stop at mid-grey. The §12 test checks the exposure relationship.
    Resolved in M2 (#66): a step is now print density at mid-grey (§5.2), so
    a D step is ⅙ stop on the print, on every roll.
-3. **rawler is LGPL-2.1.** `fc-raw` stays MIT OR Apache-2.0, but
+3. **rawler is LGPL-2.1.** `halid-raw` stays MIT OR Apache-2.0, but
    distributed binaries link rawler statically. Resolved in SPEC v0.4: the
    §14.1 licence row now lists rawler.
 

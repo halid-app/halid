@@ -1,5 +1,5 @@
-//! film-converter, the desktop app (SPEC §9.1, §9.2): the Tauri shell around
-//! the React UI in `ui/`, on the engine (`fc-engine`). The UI sends every
+//! Halid, the desktop app (SPEC §9.1, §9.2): the Tauri shell around
+//! the React UI in `ui/`, on the engine (`halid-engine`). The UI sends every
 //! command to `dispatch`, and gets every batch of events, in order, over the
 //! channel it gives `subscribe` (§9.3); frames come over `fc://` (§9.4).
 
@@ -11,8 +11,8 @@ mod protocol;
 
 use std::sync::{Arc, Mutex};
 
-use fc_engine::{Dirs, Engine};
-use fc_state::{Batch, Command, Response};
+use halid_engine::{Dirs, Engine};
+use halid_state::{Batch, Command, Response};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WindowEvent};
 
@@ -117,7 +117,7 @@ fn main() {
         })
         .manage(events)
         .setup(move |app| {
-            let dirs = Dirs::user().ok_or("no home directory for the library")?;
+            let dirs = Dirs::user_at_start().ok_or("no home directory for the library")?;
             let engine = Engine::start(dirs, move |batch| {
                 if let Some(channel) = sink.0.lock().expect("not poisoned").as_ref() {
                     // A closed window can't receive it; the next snapshot will.
@@ -134,7 +134,7 @@ fn main() {
     let app = app.plugin(tauri_plugin_wdio_webdriver::init());
     #[cfg(target_os = "macos")]
     let app = app.menu(menu::build);
-    let app = app.build(tauri::generate_context!()).expect("film-converter failed to start");
+    let app = app.build(tauri::generate_context!()).expect("Halid failed to start");
     app.run(|handle, event| {
         // Everything is saved on quit (FR-DATA-03).
         if let RunEvent::Exit = event {

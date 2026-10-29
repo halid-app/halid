@@ -39,13 +39,13 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
     type Draw = { ref: { scan: string; variant: string; frame: string }; rev: number };
     const w = window as unknown as {
       __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown, opts?: unknown): Promise<unknown> };
-      filmConverterGpu: { readBack(): { draw: Draw; pixels: Uint8Array } | null };
+      halidGpu: { readBack(): { draw: Draw; pixels: Uint8Array } | null };
     };
     const invoke = w.__TAURI_INTERNALS__.invoke;
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     // None until the frame's detail density has come.
-    let first = w.filmConverterGpu.readBack();
-    for (const until = performance.now() + 10_000; !first && performance.now() < until; first = w.filmConverterGpu.readBack())
+    let first = w.halidGpu.readBack();
+    for (const until = performance.now() + 10_000; !first && performance.now() < until; first = w.halidGpu.readBack())
       await sleep(20);
     if (!first) return 'nothing drawn on the GPU';
     const frame = first.draw.ref.frame;
@@ -55,7 +55,7 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
       for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
     const until = performance.now() + 10_000;
     while (performance.now() < until) {
-      const r = w.filmConverterGpu.readBack();
+      const r = w.halidGpu.readBack();
       if (!r) {
         await sleep(20);
         continue;
@@ -117,7 +117,7 @@ describe('GPU previews', function () {
 
   it('draw Edit’s frame once the self-test has passed', async () => {
     await onGpu();
-    await browser.waitUntil(() => browser.execute(() => !!(window as unknown as { filmConverterGpu: { readBack(): unknown } }).filmConverterGpu.readBack()), {
+    await browser.waitUntil(() => browser.execute(() => !!(window as unknown as { halidGpu: { readBack(): unknown } }).halidGpu.readBack()), {
       timeout: 60_000,
       timeoutMsg: 'the GPU never drew a frame',
     });
@@ -129,7 +129,7 @@ describe('GPU previews', function () {
     // A B&W variant: one channel, no matrix.
     await browser.execute(async () => {
       const w = window as unknown as { __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown): Promise<unknown> } };
-      const frame = (window as unknown as { filmConverterGpu: { readBack(): { draw: { ref: { frame: string } } } } }).filmConverterGpu.readBack().draw.ref.frame;
+      const frame = (window as unknown as { halidGpu: { readBack(): { draw: { ref: { frame: string } } } } }).halidGpu.readBack().draw.ref.frame;
       await w.__TAURI_INTERNALS__.invoke('dispatch', {
         command: { type: 'applyAction', frame, action: { type: 'control', control: 'process', op: { type: 'set', value: 'bw' } } },
       });
@@ -182,7 +182,7 @@ describe('GPU previews', function () {
     type Gpu = { densitySize(): [number, number]; drawnRev(): number; sharpFrames(): string[] };
     const gpu = () =>
       browser.execute(() => {
-        const g = (window as unknown as { filmConverterGpu: Gpu }).filmConverterGpu;
+        const g = (window as unknown as { halidGpu: Gpu }).halidGpu;
         const frame = document.querySelector('[data-component="GpuFrame"]')?.getAttribute('data-frame') ?? '';
         return { size: g.densitySize(), rev: g.drawnRev(), sharp: g.sharpFrames(), frame };
       });
@@ -195,7 +195,7 @@ describe('GPU previews', function () {
     const on = await gpu();
     // Stepping on: the next frame is sharp from its first draw.
     const first = await browser.execute(async () => {
-      const g = (window as unknown as { filmConverterGpu: Gpu }).filmConverterGpu;
+      const g = (window as unknown as { halidGpu: Gpu }).halidGpu;
       const drawn = new Promise<string>((r) =>
         document.addEventListener('fc-drawn', (e) => r((e as CustomEvent<{ ref: { frame: string } }>).detail.ref.frame), { once: true }),
       );

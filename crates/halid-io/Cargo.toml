@@ -1,0 +1,29 @@
+[package]
+name = "halid-io"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lcms2.workspace = true
+tiff.workspace = true
+jpeg-encoder.workspace = true
+flate2 = "1"
+rayon.workspace = true
+halid-core.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+# Hides a scan's `.halid` folder on Windows (already in the app through Tauri).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+# Decodes the JPEGs the round-trip tests write (already built for halid-raw).
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
