@@ -46,6 +46,17 @@ pub struct Init {
 struct ScanDocs {
     file: ScanFile,
     variants: Vec<Variant>,
+    /// Frames whose RAW file is gone, as the folder was last read
+    /// (FR-DATA-07).
+    missing: BTreeSet<FrameId>,
+    /// Where its state is kept when its folder can't take it (FR-DATA-02).
+    kept_at: Option<PathBuf>,
+}
+
+impl ScanDocs {
+    fn new(file: ScanFile, variants: Vec<Variant>) -> Self {
+        Self { file, variants, missing: BTreeSet::new(), kept_at: None }
+    }
 }
 
 /// A deleted variant, kept so the roll page's undo can bring it back.
@@ -1187,6 +1198,7 @@ impl Core {
             layout: self.layout(scan, frame, &edit_geometry),
             density,
             controls,
+            missing: docs.missing.contains(frame),
         })
     }
 
@@ -1228,6 +1240,7 @@ impl Core {
             frames,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
             offline: self.offline.contains(&scan),
+            kept_at: docs.kept_at.clone(),
         })
     }
 
@@ -1319,9 +1332,17 @@ impl Core {
 
     fn fact(&mut self, fact: Fact, tx: &mut Tx) -> Result<Reply> {
         match fact {
-            Fact::ScanLoaded { scan, file, variants } => {
+            Fact::ScanLoaded { scan, file, variants, files } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.load(&scan, *file, variants, tx);
+                self.take_files(&scan, &files, tx);
+                Ok(Reply::Done)
+            }
+            Fact::KeptAt { scan, at } => {
+                if let Some(docs) = self.docs.get_mut(&scan).filter(|d| d.kept_at != at) {
+                    docs.kept_at = at.clone();
+                    tx.events.push(Event::ScanKeptAt { scan, at });
+                }
                 Ok(Reply::Done)
             }
             Fact::DestinationChecked { folder, writable } => {
@@ -1510,7 +1531,7 @@ impl Core {
     fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
         let FolderImport { path, files, target, setup, scan_date, state } = f;
         match state {
-            FolderState::Saved { scan } => return self.adopt(path, *scan, tx),
+            FolderState::Saved { scan } => return self.adopt(path, *scan, &files, tx),
             // Nothing is written over what can't be read (NFR-REL-02).
             FolderState::Unreadable { problem } => return Err(CommandError::UnreadableState { problem }),
             FolderState::Fresh => {}
@@ -1523,7 +1544,10 @@ impl Core {
             ImportTarget::NewRoll { .. } => None,
         };
         let scan_id = ScanId::generate(self.ids.as_mut());
-        let mut scan = Scan::new(scan_id.clone(), &files);
+        let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
+        let mut scan = Scan::new(scan_id.clone(), &names);
+        // What each file is, to find it again if it's renamed (FR-DATA-07).
+        scan.reconcile(&files);
         scan.scan_date = scan_date;
         // The scan keeps its own copy of its setup (FR-LENS-02).
         if let Some(setup) = setup.and_then(|d| self.use_setup(d, tx)) {
@@ -1555,7 +1579,7 @@ impl Core {
         let film = meta.stock.as_ref().map(|s| s.process.film_type()).unwrap_or(FilmType::C41);
         let variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: film, bw_source: Default::default() }, &scan);
         let roll = meta.id.clone();
-        self.docs.insert(scan_id.clone(), ScanDocs { file: ScanFile::new(scan, meta), variants: vec![variant] });
+        self.docs.insert(scan_id.clone(), ScanDocs::new(ScanFile::new(scan, meta), vec![variant]));
         tx.dirty.insert(DocRef::Scan { scan: scan_id.clone() });
         tx.dirty.insert(DocRef::Variant { scan: scan_id.clone(), variant: VariantId::first() });
         tx.analyse(&scan_id, &VariantId::first());
@@ -1569,7 +1593,7 @@ impl Core {
     /// keeps its ID, frames and variants, and joins its roll, which comes
     /// back with the folder's copy of its metadata if the library doesn't
     /// have it. The import's target doesn't apply: the folder knows its roll.
-    fn adopt(&mut self, path: PathBuf, existing: ExistingScan, tx: &mut Tx) -> Result<Reply> {
+    fn adopt(&mut self, path: PathBuf, existing: ExistingScan, files: &[RawFile], tx: &mut Tx) -> Result<Reply> {
         let ExistingScan { file, variants } = existing;
         let scan = file.scan.id.clone();
         if self.scan_entry(&scan).is_some() {
@@ -1587,6 +1611,7 @@ impl Core {
             }
         }
         self.load(&scan, file, variants, tx);
+        self.take_files(&scan, files, tx);
         let i = self.roll_index(&roll).expect("added above");
         if self.rolls[i].pick.is_none() {
             let first = self.docs[&scan].variants[0].meta.id.clone();
@@ -1626,7 +1651,7 @@ impl Core {
                 tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
             }
         }
-        self.docs.insert(scan.clone(), ScanDocs { file, variants });
+        self.docs.insert(scan.clone(), ScanDocs::new(file, variants));
         self.unreadable.remove(scan);
         if self.offline.remove(scan) {
             tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
@@ -1634,6 +1659,28 @@ impl Core {
         }
         self.sync_roll_copy(scan, tx);
         self.refresh_summary(scan, tx);
+    }
+
+    /// Match a loaded scan's frames to the RAW files its folder holds now
+    /// (FR-DATA-07): a renamed file is found again, and its frame renders
+    /// from it; a gone one leaves its frame, shown as missing.
+    fn take_files(&mut self, scan: &ScanId, files: &[RawFile], tx: &mut Tx) {
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let found = docs.file.scan.reconcile(files);
+        let missing: BTreeSet<FrameId> = found.missing.into_iter().collect();
+        let gone_or_back = missing != docs.missing;
+        docs.missing = missing;
+        if found.changed {
+            tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        }
+        if found.renamed.is_empty() && !gone_or_back {
+            return;
+        }
+        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+        for variant in variants {
+            tx.analyse(scan, &variant);
+            self.render_all(scan, &variant, tx);
+        }
     }
 
     // ---- finishing ------------------------------------------------------------

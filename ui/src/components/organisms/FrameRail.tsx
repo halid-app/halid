@@ -5,7 +5,7 @@ import { checkCrop, STATE_LABELS } from '../../domain/states';
 import { correctionsText } from '../../domain/steps';
 import { cn } from '../../lib/cn';
 import { useFrame } from '../../store/hooks';
-import { CheckCropNote, MeterMark, StateBadge } from '../atoms';
+import { CheckCropNote, MeterMark, RawMissingNote, StateBadge } from '../atoms';
 
 interface FrameCaptionProps {
   id: FrameId;
@@ -53,6 +53,7 @@ const FrameCaption = memo(function FrameCaption({
       style={{ width }}
     >
       <StateBadge state={frame.edit.state} />
+      {frame.missing && <RawMissingNote />}
       {check && <CheckCropNote />}
       {layout === 'focus' && (
         // The corrections are the first to be cut off when space is tight.

@@ -750,6 +750,7 @@ halid/
   - `exports`: every export job, with its title, destination and settings, its state (running, waiting, done, done with failures, cancelled), the frame being written, and its counts: written, kept both, skipped, replaced, and failed, with the reasons (FR-EXP-05)
   - `save_failed { doc, error }`: a document couldn't be saved; the change stays in memory, and the shell tries again when everything is saved
   - `restored { files }`: files that were damaged came back from their `.bak` (NFR-REL-02); the UI says so, and that the latest change may be missing
+  - `scan_kept_at { scan_id, at }`: where a scan's state is kept when its folder can't take it (FR-DATA-02), or none once it's in the folder again; the header says READ-ONLY FOLDER
 - **Side effects:** each carries what the shell needs to carry it out, so the shell keeps no copy of the state.
   - Save a document. The shell debounces (FR-DATA-03), and takes the document's content from the core when it writes it, so a change costs the same however large the library is (NFR-PERF-08). Before a scan leaves the library, and the core forgets it, the shell writes what it has still to save.
   - Delete a variant's file.
@@ -993,6 +994,12 @@ halid/
   - `crop` is a rectangle `{x, y, w, h}` normalised to the straightened frame, at the format's aspect (FR-GEO-02); `null` is the largest one. It's in the frame's own orientation: a quarter turn turns it. (M2's `orientation`, a crop's own landscape or portrait, is gone: a file with one reads, and drops it.)
   - `rotate90` counts quarter turns clockwise, and `flip` mirrors the frame after them, as shown (FR-GEO-03). On a scan whose setup is `mirrored`, it undoes the scan's flip.
 - A variant file lists every frame of its scan under `frames`; the example shows one.
+- **Each frame in `scan.json` records what its RAW file is** (`identity`: its size and EXIF capture time), so a file renamed outside the app is found again (FR-DATA-07). Whenever the shell reads a scan, it lists the folder's RAW files with theirs, reading a file's capture time only when its size isn't the one its frame recorded, and the core matches them:
+  - a frame whose file is there by name keeps it, and records what it is now (scans saved before M4 gain their identities this way);
+  - a frame whose file is gone takes the one unnamed file with its identity, when exactly one has it and no other frame could take it;
+  - any other frame is kept as it is, and shows as RAW MISSING.
+
+  Files no frame takes don't become frames.
 - **IDs.** Roll and scan IDs travel with the folders (FR-LIB-12), so they carry 48 random bits: `r-` or `s-` and 12 hex digits. The examples shorten them. Variant IDs only need to be unique within their scan: `default` for a scan's first variant, `v-` and 8 hex digits for the others. A frame's ID is `f` and its 1-based file-order index (`f012`).
 - **Format** is stored as `"35mm"`, `"half-frame"`, `"6x4.5"`, `"6x6"`, `"6x7"`, `"6x9"`, or `{"other": n}` with the frames per strip (§5.1).
 - **Library cache.** Each scan entry in `library.json` also holds a `summary`: the scan date, the scan setup and the frame IDs, and each variant's ID, name, film type and each frame's state. The library opens without reading every scan folder, and an offline scan still shows its progress (FR-LIB-11). The folder's files stay the source of truth: the summary is rebuilt whenever they are read.

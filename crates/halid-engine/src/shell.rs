@@ -70,7 +70,7 @@ impl Shell {
                 // The setup's flat-field is not a frame, if it is in the folder.
                 let flat = setup.as_ref().and_then(|s| s.flat.as_deref());
                 let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, flat));
-                let files = match summed {
+                let names = match summed {
                     Some(files) => files,
                     None => match folder::scan(&path, flat) {
                         Ok(l) => l.files,
@@ -79,10 +79,14 @@ impl Shell {
                 };
                 // A folder that carries its state keeps it (FR-LIB-12), an M0
                 // one migrated; one whose state can't be read is refused.
-                let (state, restored) = files::read_scan(&self.dirs, &path, &mut self.ids);
-                let import = FolderImport { path, files, target, setup, scan_date, state };
+                let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+                let files = files::identify(&path, &names, read.frames());
+                let import = FolderImport { path, files, target, setup, scan_date, state: read.state };
                 let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
-                self.restored(restored);
+                if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
+                    self.kept(scan.clone(), read.kept_at);
+                }
+                self.restored(read.restored);
                 response
             }
             // The samplers read the frame's pixels, then the core decides (§9.3).
@@ -191,30 +195,40 @@ impl Shell {
     /// A folder for a relink: its RAW files by name, and its saved state.
     /// The files of it that came back from their `.bak` go in `restored`.
     fn found(&mut self, path: PathBuf, restored: &mut Vec<PathBuf>) -> FoundFolder {
-        let files = halid_io::folder::list_raw_files(&path, None)
-            .map(|fs| fs.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect())
-            .unwrap_or_default();
-        let (state, back) = files::read_scan(&self.dirs, &path, &mut self.ids);
-        restored.extend(back);
-        FoundFolder { path, files, state }
+        let read = files::read_scan(&self.dirs, &path, &mut self.ids);
+        let files = files::raw_files(&path, read.frames());
+        restored.extend(read.restored);
+        FoundFolder { path, files, state: read.state }
     }
 
     /// Read a scan's folder and tell the core what was found: its files,
     /// none (it isn't this scan's folder any more), or why they can't be
     /// read (NFR-REL-02).
     fn load(&mut self, scan: ScanId, folder: PathBuf) -> Response {
-        let (state, restored) = files::read_scan(&self.dirs, &folder, &mut self.ids);
-        let fact = match state {
+        let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
+        let files = files::raw_files(&folder, read.frames());
+        let fact = match read.state {
             FolderState::Saved { scan: saved } => {
                 let ExistingScan { file, variants } = *saved;
-                Fact::ScanLoaded { scan, file: Box::new(file), variants }
+                Fact::ScanLoaded { scan: scan.clone(), file: Box::new(file), variants, files }
             }
-            FolderState::Fresh => Fact::ScanUnavailable { scan },
-            FolderState::Unreadable { problem } => Fact::ScanUnreadable { scan, problem },
+            FolderState::Fresh => Fact::ScanUnavailable { scan: scan.clone() },
+            FolderState::Unreadable { problem } => Fact::ScanUnreadable { scan: scan.clone(), problem },
         };
         let response = self.run(Input::Fact(fact));
-        self.restored(restored);
+        if self.core.is_loaded(&scan) {
+            self.kept(scan, read.kept_at);
+        }
+        self.restored(read.restored);
         response
+    }
+
+    /// Tell the core where a scan's state is kept, when that changed: in its
+    /// folder, or in the data directory's fallback (FR-DATA-02).
+    fn kept(&mut self, scan: ScanId, at: Option<PathBuf>) {
+        if self.core.kept_at(&scan) != at.as_deref() {
+            self.run(Input::Fact(Fact::KeptAt { scan, at }));
+        }
     }
 
     /// Tell the user which damaged files came back from their `.bak`.
@@ -280,12 +294,19 @@ impl Shell {
     fn save(&mut self, docs: Vec<DocRef>) {
         for key in docs {
             let Some(doc) = self.core.document(&key) else { continue };
-            if let Err(e) = files::save(&self.dirs, &doc) {
-                self.autosave.failed(key.clone());
-                match (&e, scan_of(&key)) {
-                    (StoreError::Missing { .. }, Some(scan)) => self.offline_if_gone(&scan.clone()),
-                    _ => {
-                        self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
+            match files::save(&self.dirs, &doc) {
+                Ok(at) => {
+                    if let DocRef::Scan { scan } = &key {
+                        self.kept(scan.clone(), at);
+                    }
+                }
+                Err(e) => {
+                    self.autosave.failed(key.clone());
+                    match (&e, scan_of(&key)) {
+                        (StoreError::Missing { .. }, Some(scan)) => self.offline_if_gone(&scan.clone()),
+                        _ => {
+                            self.run(Input::Fact(Fact::SaveFailed { doc: key, error: e.to_string() }));
+                        }
                     }
                 }
             }

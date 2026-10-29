@@ -85,6 +85,9 @@ pub struct SavedScan {
     pub variants: Vec<Variant>,
     /// The files that were damaged, and came from their `.bak`.
     pub restored: Vec<PathBuf>,
+    /// The data directory's fallback, when the state was read from there:
+    /// the folder couldn't take it (FR-DATA-02).
+    pub kept_at: Option<PathBuf>,
 }
 
 impl ScanStore {
@@ -171,7 +174,8 @@ impl ScanStore {
                 variants.push(v.value);
             }
         }
-        Ok(Some(SavedScan { file: scan.file, variants, restored }))
+        let kept_at = self.fallback.clone().filter(|fb| scan.path.starts_with(fb));
+        Ok(Some(SavedScan { file: scan.file, variants, restored, kept_at }))
     }
 
     pub fn save_scan(&self, file: &ScanFile) -> Result<PathBuf, StoreError> {
@@ -418,7 +422,7 @@ mod tests {
         assert_eq!((loaded.file.clone(), loaded.migrated_from, loaded.restored), (file.clone(), None, false));
         assert_eq!(store.variant_ids().unwrap(), [VariantId::first()]);
         assert_eq!(store.load_variants().unwrap(), std::slice::from_ref(&v));
-        assert_eq!(store.load(&mut CountingIds::default()).unwrap().unwrap(), SavedScan { file, variants: vec![v], restored: vec![] });
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap().unwrap(), SavedScan { file, variants: vec![v], restored: vec![], kept_at: None });
     }
 
     /// Each save keeps the file it replaced; a damaged file comes back from
@@ -627,6 +631,7 @@ mod tests {
         let loaded = store.load_scan(&mut CountingIds::default()).unwrap().unwrap();
         assert_eq!((&loaded.file, &loaded.path), (&file, &path));
         assert_eq!(store.load_variants().unwrap(), [v]);
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap().unwrap().kept_at.as_deref(), store.fallback_dir(), "says where");
         // Without a data dir there is nowhere to save.
         assert!(matches!(ScanStore::new(folder.path(), None).save_scan(&file), Err(StoreError::ReadOnly { .. })));
         // The variant only exists in the fallback, so deleting it works.

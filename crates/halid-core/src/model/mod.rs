@@ -34,7 +34,7 @@ pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};
 pub use library::{RollEntry, ScanEntry, ScanSummary, VariantSummary};
 pub use preferences::{BeforeShows, KeyPreset, Preferences, PreferencesFile, PreviewRendering};
 pub use roll::{Pick, RollMeta, ShotDates};
-pub use scan::{FrameRemap, Scan, ScanFrame};
+pub use scan::{FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};

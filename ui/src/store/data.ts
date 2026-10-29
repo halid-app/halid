@@ -40,6 +40,8 @@ export interface OpenScan {
   frameIds: FrameId[];
   framesPerStrip: number;
   offline: boolean;
+  /** Where its settings are kept when its folder can't take them (FR-DATA-02). */
+  keptAt: string | null;
 }
 
 export interface Catalog {
@@ -149,6 +151,8 @@ function apply(s: DataState, e: Event): DataState {
       const open = s.open?.scan.id === e.scan ? { ...s.open, offline: e.offline } : s.open;
       return { ...s, offline, open };
     }
+    case 'scanKeptAt':
+      return s.open?.scan.id === e.scan ? { ...s, open: { ...s.open, keptAt: e.at } } : s;
     case 'customStocks':
       return { ...s, customStocks: e.stocks };
     case 'setups':
@@ -176,6 +180,7 @@ function apply(s: DataState, e: Event): DataState {
           frameIds: o.frames.map((f) => f.id),
           framesPerStrip: o.framesPerStrip,
           offline: o.offline,
+          keptAt: o.keptAt,
         },
         frames: byId(o.frames, (f) => f.id),
       };

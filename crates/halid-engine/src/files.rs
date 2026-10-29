@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{IdSource, Preferences, ScanSetup, Stock};
+use halid_core::model::{IdSource, Preferences, RawFile, RawIdentity, ScanFrame, ScanSetup, Stock};
 use halid_io::{library_store, Loaded, ScanStore, StoreError};
 use halid_state::{Doc, ExistingScan, FolderState, StateProblem};
+use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
 #[derive(Clone, Debug)]
@@ -80,32 +81,90 @@ fn kept<T>(file: Loaded<T>, restored: &mut Vec<PathBuf>) -> T {
     file.value
 }
 
-/// Write a document, atomically.
-pub fn save(dirs: &Dirs, doc: &Doc) -> Result<(), StoreError> {
+/// Write a document, atomically. A scan's state that went to the data
+/// directory's fallback, because its folder couldn't take it, says where
+/// (FR-DATA-02).
+pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Option<PathBuf>, StoreError> {
+    let kept = |folder: &Path, at: PathBuf| kept_at(dirs, folder, &at);
     match doc {
-        Doc::Library { file } => library_store::save_library(&dirs.data, file),
-        Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks),
-        Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups),
-        Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences),
-        Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(drop),
-        Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(drop),
+        Doc::Library { file } => library_store::save_library(&dirs.data, file).map(|()| None),
+        Doc::CustomStocks { file } => library_store::save_custom_stocks(&dirs.config, &file.stocks).map(|()| None),
+        Doc::Setups { file } => library_store::save_setups(&dirs.config, &file.setups).map(|()| None),
+        Doc::Preferences { file } => library_store::save_preferences(&dirs.config, &file.preferences).map(|()| None),
+        Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| kept(folder, at)),
+        Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(|at| kept(folder, at)),
     }
+}
+
+/// The fallback a scan's file went to, when it went there and not into
+/// its folder.
+fn kept_at(dirs: &Dirs, folder: &Path, written: &Path) -> Option<PathBuf> {
+    dirs.scan(folder).fallback_dir().filter(|fb| written.starts_with(fb)).map(Path::to_path_buf)
 }
 
 pub fn delete_variant(dirs: &Dirs, folder: &Path, variant: &halid_core::model::VariantId) -> Result<(), StoreError> {
     dirs.scan(folder).delete_variant(variant)
 }
 
-/// A scan folder's state, as the core takes it: `scan.json` and its
-/// variants, none yet, or why it can't be read (NFR-REL-02). An M0 folder
-/// is migrated first; its new roll and scan get IDs from `ids`. With it,
-/// the files that were damaged and came back from their `.bak`.
-pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> (FolderState, Vec<PathBuf>) {
-    match dirs.scan(folder).load(ids) {
-        Ok(None) => (FolderState::Fresh, Vec::new()),
-        Ok(Some(saved)) => (FolderState::Saved { scan: Box::new(ExistingScan { file: saved.file, variants: saved.variants }) }, saved.restored),
-        Err(e) => (FolderState::Unreadable { problem: problem(e) }, Vec::new()),
+/// A scan folder, as the shell read it.
+pub struct ReadScan {
+    /// Its saved state, as the core takes it: `scan.json` and its variants,
+    /// none yet, or why it can't be read (NFR-REL-02).
+    pub state: FolderState,
+    /// The files that were damaged, and came back from their `.bak`.
+    pub restored: Vec<PathBuf>,
+    /// The data directory's fallback, when its state was read from there.
+    pub kept_at: Option<PathBuf>,
+}
+
+impl ReadScan {
+    /// The frames its saved state has: what its RAW files are known as.
+    pub fn frames(&self) -> &[ScanFrame] {
+        match &self.state {
+            FolderState::Saved { scan } => &scan.file.scan.frames,
+            _ => &[],
+        }
     }
+}
+
+/// Read a scan folder. An M0 folder is migrated first; its new roll and
+/// scan get IDs from `ids`.
+pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan {
+    match dirs.scan(folder).load(ids) {
+        Ok(None) => ReadScan { state: FolderState::Fresh, restored: Vec::new(), kept_at: None },
+        Ok(Some(saved)) => {
+            let state = FolderState::Saved { scan: Box::new(ExistingScan { file: saved.file, variants: saved.variants }) };
+            ReadScan { state, restored: saved.restored, kept_at: saved.kept_at }
+        }
+        Err(e) => ReadScan { state: FolderState::Unreadable { problem: problem(e) }, restored: Vec::new(), kept_at: None },
+    }
+}
+
+/// The RAW files in `folder` now, each with what it is ([`identify`]).
+pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
+    let names: Vec<String> = halid_io::folder::list_raw_files(folder, None)
+        .map(|fs| fs.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect())
+        .unwrap_or_default();
+    identify(folder, &names, known)
+}
+
+/// `names` in `folder`, each with its size and capture time (FR-DATA-07).
+/// A file's capture time is read only when the frame that names it doesn't
+/// vouch for it: it recorded the same size. A file that has gone is left
+/// out.
+pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<RawFile> {
+    names
+        .par_iter()
+        .filter_map(|name| {
+            let path = folder.join(name);
+            let size = std::fs::metadata(&path).ok()?.len();
+            let captured = match known.iter().find(|f| &f.file == name).and_then(|f| f.identity) {
+                Some(id) if id.size == size => id.captured,
+                _ => halid_raw::captured(&path).ok().flatten(),
+            };
+            Some(RawFile { name: name.clone(), identity: RawIdentity { size, captured } })
+        })
+        .collect()
 }
 
 /// What the core is told of a file it can't have.

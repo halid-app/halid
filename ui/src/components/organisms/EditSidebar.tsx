@@ -11,7 +11,7 @@ import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
 import { checkCrop } from '../../domain/states';
 import { useActive, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button, CheckCropNote, StateBadge } from '../atoms';
+import { Button, CheckCropNote, RawMissingNote, StateBadge } from '../atoms';
 import { ExposureReadout, Histogram, LevelsHistogram, RollNavigator, StepReadoutLarge } from '../molecules';
 import { ClipLegend } from '../molecules/ClipOverlay';
 import { DetailControls } from './DetailControls';
@@ -186,6 +186,7 @@ function SidebarFrame() {
         <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
         <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
         <StateBadge state={frame.edit.state} />
+        {frame.missing && <RawMissingNote />}
         {checkCrop(frame.edit) && <CheckCropNote />}
         <div className="flex-1" />
         <span className="font-mono text-[10.5px] font-medium text-fg-muted">

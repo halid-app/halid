@@ -19,6 +19,7 @@ use halid_core::model::{
     Preferences, PreferencesFile, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId, VariantLook, VariantMeta,
 };
 pub use halid_core::detect::Surface;
+pub use halid_core::model::{RawFile, RawIdentity};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
@@ -320,8 +321,9 @@ pub struct GpuPatch {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Fact {
-    /// A scan's files, read from its folder.
-    ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant> },
+    /// A scan's files, read from its folder, and the RAW files in it now,
+    /// which its frames are matched to (FR-DATA-07).
+    ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant>, files: Vec<RawFile> },
     /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
     /// A scan's folder is there, but its saved state can't be read: the
@@ -348,6 +350,10 @@ pub enum Fact {
     },
     /// Saving a document failed (a full disk, a folder that went away).
     SaveFailed { doc: DocRef, error: String },
+    /// Where a scan's state is kept when its folder can't take it
+    /// (FR-DATA-02): the data directory's fallback, or `None` once it is in
+    /// the folder again. The shell says so when it reads or saves it there.
+    KeptAt { scan: ScanId, at: Option<PathBuf> },
     /// Files the shell read were damaged, and came back from their `.bak`
     /// (NFR-REL-02), which now stands in their place.
     Restored { files: Vec<PathBuf> },
@@ -554,7 +560,7 @@ fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resul
 pub struct FolderImport {
     pub path: PathBuf,
     /// Its RAW files, in frame order, the flat-field left out.
-    pub files: Vec<String>,
+    pub files: Vec<RawFile>,
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,
     pub scan_date: Option<Date>,
@@ -622,7 +628,7 @@ pub struct ExistingScan {
 #[serde(rename_all = "camelCase")]
 pub struct FoundFolder {
     pub path: PathBuf,
-    pub files: Vec<String>,
+    pub files: Vec<RawFile>,
     pub state: FolderState,
 }
 
@@ -935,6 +941,9 @@ pub enum Event {
     /// A document couldn't be saved (FR-DATA-03): the change stays in
     /// memory, and the shell tries again with the next change.
     SaveFailed { doc: DocRef, error: String },
+    /// Where a scan's state is kept when its folder can't take it, or
+    /// `None` once it's in the folder again (FR-DATA-02).
+    ScanKeptAt { scan: ScanId, at: Option<PathBuf> },
     /// Files that were damaged came back from their `.bak` (NFR-REL-02):
     /// the last change before the damage may be missing.
     Restored { files: Vec<PathBuf> },
@@ -979,6 +988,8 @@ pub struct ScanSnapshot {
     /// Frames per strip, from the roll's format (§5.1).
     pub frames_per_strip: u32,
     pub offline: bool,
+    /// Where its state is kept when its folder can't take it (FR-DATA-02).
+    pub kept_at: Option<PathBuf>,
 }
 
 /// A variant's own settings, without its frames.
@@ -1031,6 +1042,9 @@ pub struct FrameView {
     pub density: String,
     /// Its settings as the registry reads them, by control.
     pub controls: Values,
+    /// Its RAW file isn't in the folder any more, nor found under another
+    /// name: the frame keeps its settings (FR-DATA-07).
+    pub missing: bool,
 }
 
 /// A film format and what follows from it (FR-LIB-04, §5.1).
