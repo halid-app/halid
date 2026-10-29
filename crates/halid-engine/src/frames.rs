@@ -52,7 +52,7 @@ pub(crate) struct Job {
 impl Job {
     /// A frame to sample, as one to render.
     pub(crate) fn of(job: &SampleJob) -> Self {
-        Self { raw: job.source.folder.join(&job.frame.file), flat: job.source.flat.clone(), optics: job.source.optics, look: job.look, lab: job.lab, frame: job.frame.clone() }
+        Self { raw: job.source.folder.join(&job.frame.file), flat: job.source.flat.clone(), optics: job.source.optics, look: job.look.clone(), lab: job.lab, frame: job.frame.clone() }
     }
 }
 

@@ -133,6 +133,8 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
     item('Help', 'Third-party licences', 'help.licences'),
     item('Go', 'Back one level', 'nav.up'),
     item('Go', 'Scan-setup library', 'setups.open'),
+    item('Go', 'Recipes', 'recipes.open'),
+    ...(onScan ? [item('Frame', 'Save steps as a recipe…', 'recipes.save')] : []),
     ...rolls.flatMap((x) => [
       item('Roll', `Scan ${x.name}`, 'scan.open', { id: x.id }),
       item('Roll', `Roll page ${x.name}`, 'rollPage.open', { id: x.id }),

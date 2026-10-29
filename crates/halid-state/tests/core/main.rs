@@ -21,6 +21,7 @@ mod export;
 mod import;
 mod ipc;
 mod library;
+mod recipes;
 mod relink;
 mod setups;
 mod variants;
@@ -177,6 +178,7 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
         files: raws((1..=files).map(|i| format!("IMG_{i:04}.CR3"))),
         target,
         setup: Some(draft("Macro 100 · LED panel", Some("/flats/flat.NEF"))),
+        recipe: None,
         scan_date: Some("2026-09-22".parse().unwrap()),
         state,
     })))

@@ -7,7 +7,7 @@
 //!
 //! The rules are split by area: the library, the variants, the open scan
 //! (`edit`), analysis and rendering, import, offline scans and "Locate…"
-//! (`relink`), the scan setups and export. This module keeps the state, the
+//! (`relink`), the scan setups, the recipes and export. This module keeps the state, the
 //! lookups, the routing of each input, and what its changes become.
 
 mod analysis;
@@ -15,6 +15,7 @@ mod edit;
 mod export;
 mod import;
 mod library;
+mod recipes;
 mod relink;
 mod setups;
 mod variants;
@@ -24,7 +25,7 @@ use std::path::PathBuf;
 
 use halid_core::geometry::Corners;
 use halid_core::model::{
-    FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
+    FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
     ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -45,6 +46,9 @@ pub struct Init {
     pub library: LibraryFile,
     pub custom_stocks: Vec<Stock>,
     pub setups: Vec<ScanSetup>,
+    /// The recipes, and the one last used with each stock (FR-ADJ-06).
+    pub recipes: Vec<Recipe>,
+    pub recipe_by_stock: BTreeMap<String, String>,
     pub preferences: Preferences,
     /// The user's key map changes (FR-KEY-06).
     pub keymap: Vec<KeyOverride>,
@@ -183,6 +187,8 @@ struct Tx {
     renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
     /// The setups changed.
     setups: bool,
+    /// The recipes changed.
+    recipes: bool,
 }
 
 impl Tx {
@@ -219,6 +225,8 @@ pub struct Core {
     unreadable: BTreeMap<ScanId, StateProblem>,
     custom_stocks: Vec<Stock>,
     setups: Vec<ScanSetup>,
+    recipes: Vec<Recipe>,
+    recipe_by_stock: BTreeMap<String, String>,
     prefs: Preferences,
     keymap: Vec<KeyOverride>,
     query: LibraryQuery,
@@ -275,6 +283,8 @@ impl Core {
             unreadable: BTreeMap::new(),
             custom_stocks: init.custom_stocks,
             setups: init.setups,
+            recipes: init.recipes,
+            recipe_by_stock: init.recipe_by_stock,
             prefs: init.preferences,
             keymap: init.keymap,
             query: LibraryQuery::default(),
@@ -312,6 +322,7 @@ impl Core {
             | Command::RenameVariant { scan, .. }
             | Command::DeleteVariant { scan, .. }
             | Command::SetScanSetup { scan, .. }
+            | Command::SetVariantRecipe { scan, .. }
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
             | Command::VariantControl { scan, .. }
@@ -426,6 +437,10 @@ impl Core {
             Command::DeleteSetup { setup } => self.delete_setup(&setup, tx),
             Command::SetScanSetup { scan, setup } => self.set_scan_setup(&scan, &setup, tx),
             Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
+            Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
+            Command::UpdateRecipe { recipe, patch } => self.update_recipe(&recipe, patch, tx),
+            Command::DeleteRecipe { recipe } => self.delete_recipe(&recipe, tx),
+            Command::SetVariantRecipe { scan, variant, recipe } => self.set_variant_recipe(&scan, &variant, recipe.as_deref(), tx),
             Command::GpuFixtures => {
                 let [c41, bw] = preview::fixtures();
                 Ok(Reply::GpuFixtures { c41, bw })
@@ -667,6 +682,9 @@ impl Core {
                 tx.events.push(Event::Setups { setups: views });
             }
         }
+        if tx.recipes {
+            tx.events.push(self.recipes_event());
+        }
         self.check_new_flats(tx);
     }
 
@@ -679,6 +697,9 @@ impl Core {
             DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
             DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
             DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
+            DocRef::Recipes => Doc::Recipes {
+                file: RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, recipes: self.recipes.clone(), by_stock: self.recipe_by_stock.clone() },
+            },
             DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: self.prefs.clone() } },
             DocRef::KeyMap => Doc::KeyMap { file: KeyMapFile { schema_version: KEYMAP_SCHEMA_VERSION, overrides: self.keymap.clone() } },
             DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: Box::new(self.docs.get(scan)?.file.clone()) },
@@ -693,7 +714,7 @@ impl Core {
     /// Whether there's a document to save, without making its content.
     fn has_document(&self, doc: &DocRef) -> bool {
         match doc {
-            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Preferences | DocRef::KeyMap => true,
+            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Recipes | DocRef::Preferences | DocRef::KeyMap => true,
             DocRef::Scan { scan } => self.folder(scan).is_some() && self.docs.contains_key(scan),
             DocRef::Variant { scan, variant } => {
                 self.folder(scan).is_some() && self.docs.get(scan).is_some_and(|d| d.variants.iter().any(|v| &v.meta.id == variant))

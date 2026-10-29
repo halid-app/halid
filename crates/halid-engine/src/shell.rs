@@ -46,7 +46,15 @@ impl Shell {
     /// command needs them.
     pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
         let saved = files::load(&dirs)?;
-        let init = Init { library: saved.library, custom_stocks: saved.custom_stocks, setups: saved.setups, preferences: saved.preferences, keymap: saved.keymap };
+        let init = Init {
+            library: saved.library,
+            custom_stocks: saved.custom_stocks,
+            setups: saved.setups,
+            recipes: saved.recipes.recipes,
+            recipe_by_stock: saved.recipes.by_stock,
+            preferences: saved.preferences,
+            keymap: saved.keymap,
+        };
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
@@ -83,7 +91,7 @@ impl Shell {
                 Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::ImportScan { path, target, setup, scan_date } => {
+            ShellCommand::ImportScan { path, target, setup, recipe, scan_date } => {
                 // Every RAW file, the setup's flat-field too: the core leaves it out.
                 let summed = self.listed.take().filter(|l| l.path == path).and_then(|l| folder::frames_of(&l, None));
                 let names = match summed {
@@ -97,7 +105,7 @@ impl Shell {
                 // one migrated; one whose state can't be read is refused.
                 let read = files::read_scan(&self.dirs, &path, &mut self.ids);
                 let files = files::identify(&path, &names, read.frames());
-                let import = FolderImport { path, files, target, setup, scan_date, state: read.state };
+                let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
                 let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
                 if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
                     self.kept(scan.clone(), read.kept_at);

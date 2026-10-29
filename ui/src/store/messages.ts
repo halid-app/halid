@@ -34,7 +34,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   inactive: (e) => `${e.control.toUpperCase()} is inactive on B&W rolls`,
   lastVariant: () => 'A scan needs at least one variant',
   emptyName: () => 'A name can’t be empty',
-  nameTaken: (e) => `A setup is already called “${e.name}”`,
+  nameTaken: (e) => `“${e.name}” is taken — choose another name`,
   emptyFolder: () => 'No RAW files in this folder',
   unreadable: (e) => `Can’t read ${baseName(e.file)}: ${fileProblemText(e.problem)}`,
   notWritten: (e) => `Couldn’t write ${baseName(e.file)}: ${fileProblemText(e.problem)}`,

@@ -29,6 +29,14 @@ export function searchStocks<S extends Stock>(query: string, stocks: readonly S[
   });
 }
 
+/** A stock's name by its ID: the catalog's, or a custom stock's; the ID when it's neither. */
+export function stockName(
+  id: string,
+  d: { catalog: { stocks: readonly CatalogStock[] }; customStocks: readonly Stock[] },
+): string {
+  return d.catalog.stocks.find((s) => s.id === id)?.name ?? d.customStocks.find((s) => s.id === id)?.name ?? id;
+}
+
 /** The copy of a catalog entry a roll keeps. */
 export const catalogStock = (c: CatalogStock): Stock => ({ id: c.id, name: c.name, process: c.process, iso: c.iso });
 

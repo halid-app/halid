@@ -1,5 +1,5 @@
 // The Lab steps as the UI writes them (SPEC §5.2): "D+2 M−1".
-import type { FilmType, LabControl, LabCorrection } from '../backend/contract.gen';
+import type { FilmType, LabControl, LabCorrection, StepConvention } from '../backend/contract.gen';
 
 export const STEP_KEYS = ['d', 'c', 'm', 'y', 'k', 's'] as const satisfies readonly LabControl[];
 
@@ -17,6 +17,17 @@ export const STEP_NAMES = {
   k: 'Contrast',
   s: 'Saturation',
 } as const satisfies Record<LabControl, string>;
+
+/**
+ * Steps as the user's convention reads them (FR-LAB-05): D, or C M Y,
+ * the other way round when inverted. A frame's come read already
+ * (`FrameView.steps`); a recipe's are as stored.
+ */
+export const readSteps = (convention: Pick<StepConvention, 'invertDensity' | 'invertColor'>, s: LabCorrection) => {
+  const d = convention.invertDensity ? -1 : 1;
+  const c = convention.invertColor ? -1 : 1;
+  return { ...s, d: s.d * d, c: s.c * c, m: s.m * c, y: s.y * c };
+};
 
 /** Signed step text with a real minus sign: "+2", "−1", "0". */
 export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');

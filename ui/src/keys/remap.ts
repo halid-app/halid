@@ -229,6 +229,7 @@ export const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   'dialog.removeScan': 'Remove scan',
   'dialog.setups': 'the setup library',
   'dialog.confirmSetup': 'Use this setup',
+  'dialog.recipes': 'the recipe library',
   'dialog.relinkNotice': 'Relinked',
   'dialog.relinkError': 'Not this scan',
   'dialog.paste': 'Paste settings',

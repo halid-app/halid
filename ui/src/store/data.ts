@@ -21,6 +21,7 @@ import type {
   LibraryView,
   Preferences,
   PreviewMode,
+  Recipe,
   RollEntry,
   RollId,
   Scan,
@@ -73,6 +74,10 @@ export interface DataState {
   setups: SetupView[];
   /** The flat-field files the setups and scans use, as the backend checked them (FR-LENS-03). */
   flats: Flats;
+  /** The recipes, in the order they were made (FR-ADJ-06). */
+  recipes: Recipe[];
+  /** The recipe last used with each stock, by the stock's ID: what an import of it starts with. */
+  recipeByStock: Partial<Record<string, string>>;
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
   /** The user's preferences: step sizes, the step convention, the key preset. Null until the backend sends them. */
@@ -105,6 +110,8 @@ export const emptyData = (): DataState => ({
   customStocks: [],
   setups: [],
   flats: {},
+  recipes: [],
+  recipeByStock: {},
   imports: {},
   preferences: null,
   preferenceValues: {},
@@ -163,6 +170,8 @@ function apply(s: DataState, e: Event): DataState {
       return { ...s, setups: e.setups };
     case 'flats':
       return { ...s, flats: flatsOf(e.flats) };
+    case 'recipes':
+      return { ...s, recipes: e.recipes, recipeByStock: e.byStock };
     case 'preferences':
       return { ...s, preferences: e.preferences, preferenceValues: e.controls };
     case 'keyMap':

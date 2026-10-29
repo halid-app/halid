@@ -82,7 +82,7 @@ fn source(lab: &Lab) -> Source {
 
 fn look(base: Option<[f32; 3]>, roll: Option<Levels>) -> VariantLook {
     let levels = LevelsSettings { roll, ..Default::default() };
-    VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base, frame: None }, levels }
+    VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base, frame: None }, levels, recipe: None }
 }
 
 fn job(index: u32, rev: u64, d: i32) -> RenderFrame {
@@ -140,7 +140,7 @@ fn a_burst_of_revisions_renders_only_the_latest() {
     let look = look(base, roll);
     let lab_config = LabConfig::default();
     for rev in 1..=20 {
-        lab.previews.render("s-1".into(), "default".into(), source(&lab), look, lab_config, vec![job(1, rev, rev as i32 % 5)]);
+        lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), lab_config, vec![job(1, rev, rev as i32 % 5)]);
     }
     let facts = collect(&lab, |f| matches!(f, Fact::Rendered { rev: 20, .. }));
     let revs: Vec<u64> = facts.iter().filter_map(|f| if let Fact::Rendered { rev, .. } = f { Some(*rev) } else { None }).collect();
@@ -181,7 +181,7 @@ fn the_frame_and_capture_views_render_on_request() {
     // shows the whole frame, and the capture views the whole capture.
     let mut job = job(1, 1, 0);
     job.edit.geometry.straighten = 2.0;
-    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job]);
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job]);
     let facts = collect(&lab, |f| matches!(f, Fact::Rendered { rev: 1, .. }));
     let Some(Fact::Rendered { capture, .. }) = facts.last() else { panic!("{facts:?}") };
     assert!(capture[0] > 0 && capture[1] > 0, "the capture's size comes with the render");
@@ -331,7 +331,7 @@ fn each_frames_auto_levels_follow_its_crop() {
     let render = |rev: u64, x: f32| {
         let mut job = job(1, rev, 0);
         job.edit.geometry.crop = Some(halid_core::geometry::Crop { x, y: 0.0, w: 0.4, h: 0.4 });
-        lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job]);
+        lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job]);
         rendered(&lab, rev).levels.expect("levels")
     };
     // The ramp's shadow end and its highlight end.
@@ -380,10 +380,10 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     let job = sample_job(&lab, look(base, roll), edit);
     let cfg = LabConfig::default();
     let n = lab.previews.sample_neutral(&job, region(0.1)).unwrap();
-    let grey = halid_state::controls::neutral(Default::default(), n, &cfg);
+    let grey = halid_state::controls::neutral(Default::default(), Default::default(), n, &cfg);
     assert!(grey.c.abs() <= 1 && grey.m.abs() <= 1 && grey.y.abs() <= 1, "grey, to a step: {grey:?} from {n:?}");
     let n = lab.previews.sample_neutral(&job, region(0.45)).unwrap();
-    let cast = halid_state::controls::neutral(Default::default(), n, &cfg);
+    let cast = halid_state::controls::neutral(Default::default(), Default::default(), n, &cfg);
     assert!(cast.c > grey.c + 1, "the red cast takes cyan: {cast:?} from {n:?}");
     // With those steps, the patch is grey within a step: each moves N by s_col/g (§8, stage 7).
     let shift = cfg.step_color / halid_core::print::PrintCurve::default().mid_grey_gain() as f32;
@@ -447,10 +447,10 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
     let look = look(base, roll);
-    let first = tile_with(&lab, look, 1, FrameEdit::default(), None);
+    let first = tile_with(&lab, look.clone(), 1, FrameEdit::default(), None);
     // Its folder renamed (the scan offline): rendered again, as it was.
     std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
-    assert_eq!(tile_with(&lab, look, 2, FrameEdit::default(), None), first);
+    assert_eq!(tile_with(&lab, look.clone(), 2, FrameEdit::default(), None), first);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
     assert!(lab.previews.frame(&key, Size::Detail, 2, None, View::Final, Duration::from_secs(5)).is_some(), "the detail too");
     assert!(lab.previews.density(&key).is_some(), "and the GPU's density");
@@ -461,7 +461,7 @@ fn a_raw_gone_renders_from_the_proxies_it_last_had_after_a_restart_too() {
     let previews = Previews::start(lab._dir.path().join("cache"), 1, move |f| {
         let _ = tx.lock().unwrap().send(f);
     });
-    previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 3, 0)]);
+    previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job(1, 3, 0)]);
     let until = Instant::now() + Duration::from_secs(10);
     while !matches!(facts.recv_timeout(until.saturating_duration_since(Instant::now())), Ok(Fact::Rendered { rev: 3, .. })) {
         assert!(Instant::now() < until, "rendered after a restart");
@@ -481,14 +481,37 @@ fn a_before_shows_the_auto_result_or_the_plain_inversion() {
     corrected.levels = Some(Levels { lo: [0.2; 3], hi: [1.0; 3] });
     corrected.fine_tune.black = [0.05; 3];
     // Auto: every correction off, the levels on auto.
-    let auto = tile_with(&lab, look, 1, corrected.clone(), Some(BeforeShows::Auto));
-    assert_eq!(auto, tile_with(&lab, look, 2, FrameEdit::default(), None));
-    assert_ne!(auto, tile_with(&lab, look, 3, corrected.clone(), None));
+    let auto = tile_with(&lab, look.clone(), 1, corrected.clone(), Some(BeforeShows::Auto));
+    assert_eq!(auto, tile_with(&lab, look.clone(), 2, FrameEdit::default(), None));
+    assert_ne!(auto, tile_with(&lab, look.clone(), 3, corrected.clone(), None));
     // Uncorrected: the base and the plain inversion's fixed levels.
-    let plain = tile_with(&lab, look, 4, corrected, Some(BeforeShows::Uncorrected));
+    let plain = tile_with(&lab, look.clone(), 4, corrected, Some(BeforeShows::Uncorrected));
     let locked = FrameEdit { levels: Some(Levels::PLAIN), ..FrameEdit::default() };
-    assert_eq!(plain, tile_with(&lab, look, 5, locked, None));
+    assert_eq!(plain, tile_with(&lab, look.clone(), 5, locked, None));
     assert_ne!(plain, auto);
+}
+
+#[test]
+fn a_recipe_renders_as_its_steps_would_and_an_auto_before_keeps_it() {
+    let lab = lab(1);
+    let (base, roll) = analyse(&lab, &[false]);
+    let plain = look(base, roll);
+    let steps = halid_core::LabCorrection { d: 2, m: -6, k: 3, ..Default::default() };
+    let with = VariantLook { recipe: Some(halid_core::model::Recipe { name: "LED panel".into(), steps }), ..plain.clone() };
+    // Step 0 with the recipe is the frame stepped by hand without it (FR-ADJ-06).
+    let recipe = tile_with(&lab, with.clone(), 1, FrameEdit::default(), None);
+    assert_eq!(recipe, tile_with(&lab, plain.clone(), 2, FrameEdit { lab: steps, ..FrameEdit::default() }, None));
+    assert_ne!(recipe, tile_with(&lab, plain.clone(), 3, FrameEdit::default(), None));
+    // The frame's own steps go on top.
+    let own = halid_core::LabCorrection { d: -1, ..Default::default() };
+    assert_eq!(
+        tile_with(&lab, with.clone(), 4, FrameEdit { lab: own, ..FrameEdit::default() }, None),
+        tile_with(&lab, plain.clone(), 5, FrameEdit { lab: halid_core::LabCorrection { d: 1, ..steps }, ..FrameEdit::default() }, None)
+    );
+    // The auto result includes it; the plain inversion doesn't.
+    assert_eq!(tile_with(&lab, with.clone(), 6, FrameEdit { lab: own, ..FrameEdit::default() }, Some(BeforeShows::Auto)), recipe);
+    let locked = FrameEdit { levels: Some(Levels::PLAIN), ..FrameEdit::default() };
+    assert_eq!(tile_with(&lab, with, 7, FrameEdit::default(), Some(BeforeShows::Uncorrected)), tile_with(&lab, plain, 8, locked, None));
 }
 
 #[test]
@@ -513,7 +536,7 @@ fn fit_s_sharp_density_is_the_whole_view_at_its_scale_from_the_superpixel_decode
     let lab = lab(2);
     let (base, roll) = analyse(&lab, &[false, false]);
     let look = look(base, roll);
-    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 1, 0), job(2, 1, 0)]);
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job(1, 1, 0), job(2, 1, 0)]);
     rendered(&lab, 1);
     let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
     let src = source(&lab);
@@ -568,9 +591,9 @@ fn a_frame_pushed_far_lighter_clips_its_highlights() {
     let lab = lab(1);
     let (base, roll) = analyse(&lab, &[false]);
     let look = look(base, roll);
-    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 1, 0)]);
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job(1, 1, 0)]);
     let normal = rendered(&lab, 1);
-    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![job(1, 2, -40)]);
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job(1, 2, -40)]);
     let lighter = rendered(&lab, 2);
     assert!(lighter.clip_high > normal.clip_high + 0.05, "{} vs {}", lighter.clip_high, normal.clip_high);
 }

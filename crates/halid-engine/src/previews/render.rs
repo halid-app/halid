@@ -63,8 +63,9 @@ pub(super) fn render(s: &Shared, job: &Job, size: Size, view: View, before: Opti
 /// and fixed levels (FR-VIEW-01).
 pub(super) fn conversion_before(s: &Shared, job: &Job, key: &str, meta: &FrameMeta, before: Option<BeforeShows>) -> Result<(ConversionSettings, Levels), RenderError> {
     let (mut settings, in_use) = conversion(&s.frames, job, key, meta)?;
+    // The plain inversion has no recipe either (FR-ADJ-06): an auto before has it.
     if before == Some(BeforeShows::Uncorrected) {
-        settings.levels = Levels::PLAIN;
+        (settings.levels, settings.lab) = (Levels::PLAIN, LabCorrection::default());
     }
     Ok((settings, in_use))
 }

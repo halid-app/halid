@@ -1,8 +1,9 @@
 import { useEffect, type MouseEvent } from 'react';
-import { invocation, runCommand } from '../../commands';
+import { commandTitle, invocation, runCommand } from '../../commands';
 import { correctionCommand } from '../../commands/frame';
 import { useSidebarTabs } from '../../controls/live';
 import type { SidebarTabView } from '../../controls/sidebar';
+import { recipeSteps } from '../../domain/recipes';
 import type { DetailTab } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
@@ -105,24 +106,59 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   );
 }
 
-/** The Lab tab: the steps, with their keys. */
+const small =
+  'h-5 flex-none rounded-control border border-line-strong bg-transparent px-[7px] text-[11px] text-fg hover:bg-press focus-visible:focus-ring';
+
+/**
+ * Under the steps: the variant's recipe, which they sit on (FR-ADJ-06),
+ * and keeping these steps as one.
+ */
+function LabRecipe() {
+  const open = useOpen();
+  const steps = useData((d) => preferences(d).steps);
+  const recipe = open?.variant.recipe;
+  return (
+    <div data-component="LabRecipe" className="flex min-w-0 items-center gap-2 px-0.5">
+      <span className="flex-none font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
+      <span
+        className="min-w-0 flex-1 truncate text-small text-fg-secondary"
+        title={recipe ? `Under these steps: ${recipeSteps(recipe, open.variant.meta.filmType, steps)}` : undefined}
+      >
+        {recipe ? `${recipe.name} · under these steps` : 'None'}
+      </span>
+      <button
+        type="button"
+        title={commandTitle('recipes.save')}
+        onClick={() => runCommand('recipes.save')}
+        className={small}
+      >
+        Save as recipe…
+      </button>
+    </div>
+  );
+}
+
+/** The Lab tab: the steps, with their keys, and the recipe under them. */
 function LabTab() {
   const open = useOpen();
   const frame = useFrame(useActive().id);
   const steps = useData((d) => preferences(d).steps);
   if (!open || !frame) return null;
   return (
-    <StepReadoutLarge
-      film={open.variant.meta.filmType}
-      steps={frame.steps}
-      keyOf={(k, direction) => keyLabel(correctionCommand(k, direction), ['edit'])}
-      // On the keypad preset the buttons print "7", not "Num 7": they're narrow.
-      capOf={(key) => key.replace(/^Num /, '')}
-      onStep={(k, direction) => runCommand(correctionCommand(k, direction))}
-      invert={{ density: steps.invertDensity, color: steps.invertColor }}
-      onPickNeutral={() => runCommand('edit.pickNeutral')}
-      onResetColour={() => runCommand('edit.resetColour')}
-    />
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <StepReadoutLarge
+        film={open.variant.meta.filmType}
+        steps={frame.steps}
+        keyOf={(k, direction) => keyLabel(correctionCommand(k, direction), ['edit'])}
+        // On the keypad preset the buttons print "7", not "Num 7": they're narrow.
+        capOf={(key) => key.replace(/^Num /, '')}
+        onStep={(k, direction) => runCommand(correctionCommand(k, direction))}
+        invert={{ density: steps.invertDensity, color: steps.invertColor }}
+        onPickNeutral={() => runCommand('edit.pickNeutral')}
+        onResetColour={() => runCommand('edit.resetColour')}
+      />
+      <LabRecipe />
+    </div>
   );
 }
 

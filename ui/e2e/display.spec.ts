@@ -9,6 +9,8 @@ let errors: string[] = [];
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // React's warnings too: a row key two rows share, say.
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.route('https://picsum.photos/**', (r) =>
     r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
   );
@@ -16,6 +18,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
 });
 
+// No runtime errors or console errors in any test.
 test.afterEach(() => expect(errors).toEqual([]));
 
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

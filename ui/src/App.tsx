@@ -12,6 +12,7 @@ import {
   LicencesDialog,
   PreferencesSheet,
   SetupLibrary,
+  RecipeLibrary,
   RemoveDialog,
   PasteDialog,
   QuitDialog,
@@ -70,6 +71,7 @@ export function App() {
       <WelcomeDialog />
       <LicencesDialog />
       <SetupLibrary />
+      <RecipeLibrary />
       <ConfirmSetupDialog />
       {hasRolls && (
         <>

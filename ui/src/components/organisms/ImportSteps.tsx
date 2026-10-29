@@ -7,12 +7,20 @@ import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
-import { chosenFlat, importFrames, importProgress, suggestedFlat, type ImportState } from '../../store/import';
-import { useData } from '../../store/data';
+import {
+  chosenFlat,
+  importFrames,
+  importProgress,
+  importRecipe,
+  suggestedFlat,
+  type ImportState,
+} from '../../store/import';
+import { preferences, useData } from '../../store/data';
 import { errorText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
 import { DateRangeField, Notice, RadioCard, StockPicker, SuggestField } from '../molecules';
 import { cameras, lenses } from '../../domain/suggest';
+import { recipeSteps } from '../../domain/recipes';
 import { FormGrid, FormLabel } from './RollMetadataForm';
 
 const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
@@ -108,6 +116,45 @@ export function RollStep({ imp }: { imp: ImportState }) {
   );
 }
 
+/**
+ * The recipe the roll starts with (FR-ADJ-06): the one last used with its
+ * stock, until one is chosen. Only when the library has recipes.
+ */
+function RecipeChoice({ imp }: { imp: ImportState }) {
+  const recipes = useData((d) => d.recipes);
+  const name = useData((d) => importRecipe(imp, d));
+  const convention = useData((d) => preferences(d).steps);
+  const impSet = useApp.getState().impSet;
+  if (!recipes.length) return null;
+  const recipe = recipes.find((r) => r.name === name);
+  return (
+    <>
+      <FormLabel>Recipe</FormLabel>
+      <div className="flex min-w-0 items-center gap-3">
+        <Select
+          data-component="RecipeSelect"
+          aria-label="Recipe"
+          value={name ?? ''}
+          onChange={(e) => impSet({ recipe: { name: e.target.value || null } })}
+          className="h-8 min-w-[200px] px-2 text-[13px]"
+        >
+          <option value="">None</option>
+          {recipes.map((r) => (
+            <option key={r.name} value={r.name}>
+              {r.name}
+            </option>
+          ))}
+        </Select>
+        <span className="truncate text-small text-fg-muted">
+          {recipe
+            ? `${recipeSteps(recipe, 'c41', convention)}${imp.recipe === 'stock' ? ' · last used with this stock' : ''}`
+            : 'Optional · standing Lab steps under every frame’s own'}
+        </span>
+      </div>
+    </>
+  );
+}
+
 /** The name the backend will give the new roll (FR-LIB-06). */
 function useSuggestedName(imp: ImportState) {
   const [name, setName] = useState<string | null>(null);
@@ -180,6 +227,7 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
             />
           </>
         )}
+        <RecipeChoice imp={imp} />
         <FormLabel>Scan date</FormLabel>
         <div className="flex items-center gap-3">
           <TextField

@@ -125,7 +125,7 @@ fn a_scan_removed_and_added_back_starts_afresh() {
     ok(command(&mut core, Command::RemoveFromLibrary { target: RemoveTarget::Roll { roll: ROLL.into() } }));
     // Its folder, imported again: the same scan, as it was saved.
     let state = FolderState::Saved { scan: Box::new(ExistingScan { file: (*file).clone(), variants: vec![variant] }) };
-    let import = FolderImport { path: "/scans/portra".into(), files: present(&file), target: ImportTarget::NewRoll { meta: meta() }, setup: None, scan_date: None, state };
+    let import = FolderImport { path: "/scans/portra".into(), files: present(&file), target: ImportTarget::NewRoll { meta: meta() }, setup: None, recipe: None, scan_date: None, state };
     ok(core.handle(Input::Fact(Fact::Import(Box::new(import)))));
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
     let after = frame_views(&mut core).remove(0);

@@ -1,10 +1,13 @@
 //! The on-disk envelopes (FR-DATA-02, §9.6), each with a `schemaVersion`.
 //! Reading, writing and migrating them is `halid-io`'s job.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::ids::{ScanId, VariantId};
 use super::library::{RollEntry, ScanEntry};
+use super::recipe::Recipe;
 use super::roll::RollMeta;
 use super::scan::Scan;
 use super::setup::ScanSetup;
@@ -109,4 +112,18 @@ pub struct SetupsFile {
     pub schema_version: u32,
     #[serde(default)]
     pub setups: Vec<ScanSetup>,
+}
+
+/// `recipes.json` in the app config directory (FR-ADJ-06).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RecipesFile {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub recipes: Vec<Recipe>,
+    /// The recipe last used with each stock, by the stock's ID: what an
+    /// import of that stock starts with.
+    #[serde(default)]
+    pub by_stock: BTreeMap<String, String>,
 }

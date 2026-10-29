@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::ids::{FrameId, VariantId};
 use super::scan::{FrameRemap, Scan};
 use super::settings::ConversionSettings;
-use super::{FilmType, FrameState};
+use super::{FilmType, FrameState, Recipe};
 use crate::blank::Blank;
 use crate::density::BwSource;
 use crate::geometry::{Geometry, ScanOptics};
@@ -257,13 +257,17 @@ pub struct Variant {
     /// Every frame of the scan, by ID.
     #[serde(default)]
     pub frames: BTreeMap<FrameId, FrameEdit>,
+    /// The variant's copy of the recipe it uses (FR-ADJ-06).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub recipe: Option<Recipe>,
 }
 
 impl Variant {
     /// A variant of `scan` with every frame at auto.
     pub fn new(meta: VariantMeta, scan: &Scan) -> Self {
         let frames = scan.frame_ids().map(|id| (id.clone(), FrameEdit::default())).collect();
-        Self { meta, base: BaseSettings::default(), levels: LevelsSettings::default(), strip: StripState::default(), frames }
+        Self { meta, base: BaseSettings::default(), levels: LevelsSettings::default(), strip: StripState::default(), frames, recipe: None }
     }
 
     pub fn frame(&self, id: &FrameId) -> Option<&FrameEdit> {
@@ -318,7 +322,7 @@ impl Variant {
 
     /// What the variant's own settings bring to every frame's render.
     pub fn look(&self) -> VariantLook {
-        VariantLook { film_type: self.meta.film_type, bw_source: self.meta.bw_source, base: self.base, levels: self.levels }
+        VariantLook { film_type: self.meta.film_type, bw_source: self.meta.bw_source, base: self.base, levels: self.levels, recipe: self.recipe.clone() }
     }
 
     /// Set the variant's own settings (what a variant-wide control
@@ -328,6 +332,7 @@ impl Variant {
         self.meta.bw_source = look.bw_source;
         self.base = look.base;
         self.levels = look.levels;
+        self.recipe = look.recipe;
     }
 
     /// Levels a frame renders with; see [`VariantLook::levels_for`].
@@ -346,7 +351,7 @@ impl Variant {
 /// source, base and levels. With a frame's own settings, they are
 /// everything its render depends on (besides the source files and the
 /// preferences).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct VariantLook {
@@ -354,6 +359,10 @@ pub struct VariantLook {
     pub bw_source: BwSource,
     pub base: BaseSettings,
     pub levels: LevelsSettings,
+    /// Under every frame's own steps (FR-ADJ-06).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub recipe: Option<Recipe>,
 }
 
 impl VariantLook {
@@ -375,7 +384,8 @@ impl VariantLook {
             film: self.film_type,
             base: self.base.rgb?,
             levels: edit.fine_tune.apply(self.levels_for(edit, auto_frame_levels)?),
-            lab: edit.lab,
+            // The recipe under the frame's own steps: step 0 includes it (FR-ADJ-06).
+            lab: self.recipe.as_ref().map_or(edit.lab, |r| edit.lab.over(r.steps, self.film_type)),
             lab_config,
             print: PrintCurve::default(),
             geometry: edit.geometry.clone(),
@@ -424,10 +434,25 @@ mod tests {
         assert_eq!(key(&look, &stepped), k);
         let rotated = FrameEdit { geometry: Geometry { rotate90: 1, ..Default::default() }, ..Default::default() };
         assert_ne!(key(&look, &rotated), k);
-        let based = VariantLook { base: BaseSettings { rgb: Some([0.7, 0.4, 0.2]), ..look.base }, ..look };
+        let based = VariantLook { base: BaseSettings { rgb: Some([0.7, 0.4, 0.2]), ..look.base }, ..look.clone() };
         assert_ne!(key(&based, &edit), k);
         assert_ne!(look.density_digest(&edit, Some(std::path::Path::new("flat.dng")), &ScanOptics::default()), k);
         assert_ne!(look.density_digest(&edit, None, &ScanOptics { mirrored: true, ..Default::default() }), k);
+    }
+
+    #[test]
+    fn a_recipe_sits_under_the_frames_own_steps_and_names_the_render() {
+        let recipe = Recipe { name: "LED + Portra".into(), steps: LabCorrection { d: 1, m: -2, k: 3, ..Default::default() } };
+        let plain = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.4, 0.2]), ..Default::default() }, levels: LevelsSettings { roll: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }), ..Default::default() }, ..Default::default() };
+        let with = VariantLook { recipe: Some(recipe.clone()), ..plain.clone() };
+        let edit = FrameEdit { lab: LabCorrection { d: 2, m: 39, ..Default::default() }, ..Default::default() };
+        let lab = |look: &VariantLook| look.conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default()).unwrap().lab;
+        assert_eq!(lab(&plain), edit.lab);
+        assert_eq!(lab(&with), LabCorrection { d: 3, m: 37, k: 3, ..Default::default() }, "added, each in its range");
+        let bw = VariantLook { film_type: FilmType::Bw, ..with.clone() };
+        assert_eq!(lab(&bw), LabCorrection { d: 3, m: 39, k: 3, ..Default::default() }, "on B&W, its D and K only");
+        let digest = |look: &VariantLook| look.digest(&edit, &LabConfig::default(), None, &ScanOptics::default());
+        assert_ne!(digest(&with), digest(&plain), "a render with it is another render");
     }
 
     #[test]

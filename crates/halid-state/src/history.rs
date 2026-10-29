@@ -163,7 +163,7 @@ impl History {
             let s = &mut self.variant;
             let (from, to) = if undo { (&mut s.undo, &mut s.redo) } else { (&mut s.redo, &mut s.undo) };
             let entry = from.pop().expect("the top entry exists");
-            let look = if undo { entry.before } else { entry.after };
+            let look = if undo { entry.before.clone() } else { entry.after.clone() };
             to.push(entry);
             return Some(Step::Variant(look));
         }
