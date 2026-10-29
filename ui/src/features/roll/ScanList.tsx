@@ -58,17 +58,17 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                 {FLAT_BADGE[sc.flat]}
               </Badge>
               {sc.flat === 'missing' && (
-                <Button size="xs" onClick={() => void useApp.getState().locateFlat(sc.id, sc.name)}>
+                <Button size="22" onClick={() => void useApp.getState().locateFlat(sc.id, sc.name)}>
                   Locate…
                 </Button>
               )}
               <span className="font-mono text-small text-fg-muted">{n} frames</span>
               <div className="flex basis-full gap-1.5 pt-0.5">
-                <Button size="xs" onClick={() => useApp.getState().openSetups({ scan: sc.id, name: sc.name })}>
+                <Button size="22" onClick={() => useApp.getState().openSetups({ scan: sc.id, name: sc.name })}>
                   Change setup… {keyLabel('roll.changeSetup')}
                 </Button>
                 <Button
-                  size="xs"
+                  size="22"
                   variant="quiet"
                   onClick={() => {
                     // This scan's, whichever of its variants was selected.

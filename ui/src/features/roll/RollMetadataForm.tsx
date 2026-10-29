@@ -100,13 +100,9 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
             onChange={setShotMode}
             aria-label="Shot on"
           />
-          <button
-            type="button"
-            onClick={() => setDates('roll', '', '')}
-            className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg"
-          >
+          <Button variant="text" size="inline" onClick={() => setDates('roll', '', '')}>
             Clear
-          </button>
+          </Button>
         </DateRangeField>
         <FormLabel>Roll on day</FormLabel>
         <div className="flex items-center gap-2.5">
@@ -140,7 +136,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
       </FormGrid>
       <RollConversion />
       <div className="flex items-center gap-3 pt-1.5">
-        <Button variant="quiet" size="md" className="text-small" onClick={() => openOverlay('remove')}>
+        <Button variant="quiet" size="28" className="text-small" onClick={() => openOverlay('remove')}>
           Remove from library…
         </Button>
         <span className="text-small text-fg-muted">Files on disk are never deleted.</span>

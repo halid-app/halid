@@ -56,7 +56,7 @@ export function SleeveOverlay() {
         </div>
         <div className="flex flex-none gap-2">
           <Button
-            size="md"
+            size="28"
             className="text-small"
             onClick={(e) => {
               e.stopPropagation();
@@ -68,7 +68,7 @@ export function SleeveOverlay() {
           </Button>
           <Button
             variant="primary"
-            size="md"
+            size="28"
             className="text-small"
             onClick={(e) => {
               e.stopPropagation();

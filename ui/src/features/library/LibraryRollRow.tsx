@@ -63,7 +63,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({ row, idx, selected,
               <Badge>OFFLINE</Badge>
               <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
               <Button
-                size="xs"
+                size="22"
                 onClick={(e) => {
                   e.stopPropagation();
                   void locate(roll.id);

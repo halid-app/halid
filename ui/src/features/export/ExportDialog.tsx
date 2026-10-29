@@ -134,10 +134,10 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
       >
         <Button
           id={IDS.exportSettings}
-          size="sm"
+          size="24"
           aria-expanded={open}
           onClick={() => runCommand('export.toggleSettings')}
-          className="h-6 px-2.5 focus:focus-ring"
+          className="focus:focus-ring"
         >
           <span className="font-mono text-[11px] text-fg-tertiary">{open ? '▾' : '▸'}</span>
           Settings
@@ -198,7 +198,7 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
       {button && (
         <Button
           id={IDS.exportFix}
-          size="md"
+          size="28"
           onClick={() => runCommand('export.accepted')}
           className="border-blocked focus:focus-ring"
         >
@@ -255,18 +255,18 @@ export function ExportDialog() {
       </div>
       <DialogActions className="border-t border-well-line px-6 pt-3.5 pb-5">
         {plan.note && <span className="mr-auto self-center text-[12.5px] text-fg">{NOTES[plan.note]}</span>}
-        <Button variant="ghost" size="lg" className="px-3" onClick={closeDialog}>
+        <Button variant="ghost" size="30" className="px-3" onClick={closeDialog}>
           Cancel
         </Button>
         {other && !plan.blocked && (
-          <Button size="lg" className="px-3" onClick={() => runCommand('export.all')}>
+          <Button size="30" className="px-3" onClick={() => runCommand('export.all')}>
             {offerLabel(other, plan)}
           </Button>
         )}
         <Button
           id={IDS.dialogPrimary.export}
           variant={blocked ? 'outline' : 'primary'}
-          size="lg"
+          size="30"
           className="focus:focus-ring disabled:text-fg-faint"
           disabled={blocked}
           onClick={() => runCommand('export.accepted')}

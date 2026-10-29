@@ -4,7 +4,7 @@ import type { HintSpec } from '../../keys/hints';
 import { overlayScopes, type Scope } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import type { IDS } from '../../store/dom';
-import { HintText } from '../../ui';
+import { Button, HintText } from '../../ui';
 import { closeDialog, DialogShell } from './Dialog';
 
 interface SheetDialogProps {
@@ -74,14 +74,9 @@ export function SheetDialog({
         {aside}
         <div className="flex-1" />
         {tools}
-        <button
-          id={closeId}
-          type="button"
-          onClick={closeDialog}
-          className="px-1.5 py-px text-small text-fg-tertiary hover:text-fg"
-        >
+        <Button id={closeId} variant="text" size="inline" onClick={closeDialog}>
           Close {keyLabel('dialog.close')}
-        </button>
+        </Button>
       </div>
       {children}
       {hints && (

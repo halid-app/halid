@@ -23,7 +23,7 @@ export function PresetLibrary() {
       component="PresetLibrary"
       rows={presets.map((p) => ({ name: p.name, lines: [settingsLine(p.settings, false)] }))}
       action={
-        <Button size="md" className="flex-none text-small" onClick={() => runCommand('presets.saveAs')}>
+        <Button size="28" className="flex-none text-small" onClick={() => runCommand('presets.saveAs')}>
           From the settings in use <ButtonKey>{keyLabel('presets.saveAs', ['dialog.presets'])}</ButtonKey>
         </Button>
       }

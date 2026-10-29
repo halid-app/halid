@@ -13,16 +13,23 @@ const button = cva('inline-flex flex-none items-center justify-center gap-2 roun
       /** A confirmed destructive action in a dialog: never orange. */
       confirm: 'border-line-emphasis bg-press text-fg',
       ghost: 'border-0 bg-transparent text-fg-secondary hover:text-fg',
+      /** Words only, quieter than ghost: a sheet's Close, a field's Clear. */
+      text: 'border-0 bg-transparent text-fg-tertiary hover:text-fg',
     },
+    /** The height, in pixels. */
     size: {
-      xs: 'h-[22px] px-2.5 text-[11.5px]',
-      sm: 'h-[26px] px-3 text-small',
-      md: 'h-7 px-3 text-[12.5px]',
-      lg: 'h-[30px] px-3.5 text-[12.5px]',
-      xl: 'h-8 px-4 text-[12.5px]',
+      '20': 'h-5 px-[7px] text-[11px]',
+      '22': 'h-[22px] px-2.5 text-[11.5px]',
+      '24': 'h-6 px-2.5 text-small',
+      '26': 'h-[26px] px-3 text-small',
+      '28': 'h-7 px-3 text-[12.5px]',
+      '30': 'h-[30px] px-3.5 text-[12.5px]',
+      '32': 'h-8 px-4 text-[12.5px]',
+      /** As tall as its words, for a button that sits in a line of text. */
+      inline: 'px-1.5 py-px text-small',
     },
   },
-  defaultVariants: { variant: 'outline', size: 'md' },
+  defaultVariants: { variant: 'outline', size: '28' },
 });
 
 export type ButtonProps = ComponentProps<'button'> & VariantProps<typeof button>;

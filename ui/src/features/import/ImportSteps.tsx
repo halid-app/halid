@@ -381,7 +381,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
                 </option>
               ))}
             </Select>
-            <Button size="xl" onClick={() => runCommand('setups.import')}>
+            <Button size="32" onClick={() => runCommand('setups.import')}>
               Manage setups…
             </Button>
           </div>

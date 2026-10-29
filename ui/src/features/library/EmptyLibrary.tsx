@@ -33,18 +33,18 @@ export function EmptyLibrary() {
         </div>
       </div>
       <div className="flex items-center gap-2.5">
-        <Button variant="primary" size="xl" className="text-[13.33px]" onClick={() => goImport()}>
+        <Button variant="primary" size="32" className="text-[13.33px]" onClick={() => goImport()}>
           Import a roll…
         </Button>
         <span className="text-small text-fg-muted">or drop a folder anywhere</span>
       </div>
       <div className="flex items-center gap-1 text-small text-fg-tertiary">
         New to Halid?
-        <Button variant="ghost" size="sm" onClick={() => runCommand('welcome.open')}>
+        <Button variant="ghost" size="26" onClick={() => runCommand('welcome.open')}>
           Welcome
         </Button>
         ·
-        <Button variant="ghost" size="sm" onClick={() => runCommand('guide.open')}>
+        <Button variant="ghost" size="26" onClick={() => runCommand('guide.open')}>
           Flat-field guide
         </Button>
       </div>

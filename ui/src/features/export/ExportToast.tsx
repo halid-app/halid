@@ -29,13 +29,12 @@ export function ExportToast() {
         </span>
       ))}
       <div className="flex justify-end gap-1.5 pt-1">
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-fg-tertiary" onClick={dismiss}>
+        <Button variant="text" size="24" className="px-2" onClick={dismiss}>
           Dismiss
         </Button>
         {job.failed.length > 0 && (
           <Button
-            size="sm"
-            className="h-6 px-2.5"
+            size="24"
             onClick={() => {
               dismiss();
               runCommand('queue.toggle');
@@ -46,8 +45,7 @@ export function ExportToast() {
           </Button>
         )}
         <Button
-          size="sm"
-          className="h-6 px-2.5"
+          size="24"
           onClick={() => {
             dismiss();
             void app().revealJob(job.job);

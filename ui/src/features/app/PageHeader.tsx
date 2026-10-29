@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { StateProblem } from '../../backend/contract.gen';
 import { REVEAL } from '../../domain/exportJobs';
 import { stateProblemText } from '../../store/messages';
-import { VDivider } from '../../ui';
+import { Button, VDivider } from '../../ui';
 
 interface PageHeaderProps {
   backLabel: string;
@@ -17,14 +17,10 @@ interface PageHeaderProps {
 export function PageHeader({ backLabel, backKey, onBack, title, children }: PageHeaderProps) {
   return (
     <div className="flex h-top-bar flex-none items-center gap-3.5 border-b border-line-subtle pr-6 pl-3">
-      <button
-        type="button"
-        onClick={onBack}
-        className="flex h-7 items-center gap-2 px-2.5 text-[12.5px] text-fg-secondary hover:text-fg"
-      >
+      <Button variant="ghost" onClick={onBack} className="px-2.5">
         ‹ {backLabel}
         {backKey && <span className="font-mono text-[10.5px] text-fg-faint">{backKey}</span>}
-      </button>
+      </Button>
       <VDivider />
       {title}
       <div className="flex-1" />
@@ -52,14 +48,9 @@ function Banner({
       <span className="text-[12.5px] text-fg-muted">{text}</span>
       <div className="flex-1" />
       {actions.map((a) => (
-        <button
-          key={a.label}
-          type="button"
-          onClick={a.run}
-          className="h-[26px] flex-none rounded-control border border-line-strong px-3 text-small text-fg hover:bg-press"
-        >
+        <Button key={a.label} size="26" onClick={a.run}>
           {a.label}
-        </button>
+        </Button>
       ))}
     </div>
   );

@@ -3,6 +3,7 @@ import { middleCut } from '../../domain/template';
 import { cn } from '../../lib/cn';
 import { DeckControl } from './DeckControl';
 import { TemplateField } from './TemplateField';
+import { Button } from '../../ui';
 
 const TONES = {
   accent: 'text-accent',
@@ -69,17 +70,17 @@ function RowView({ row, first, labelWidth }: { row: Row; first: boolean; labelWi
           <span style={{ flex: `0 0 ${labelWidth}px` }} />
           <div className="flex flex-[1_1_200px] flex-wrap gap-1.5">
             {row.buttons.map((b) => (
-              <button
+              <Button
                 key={b.id}
-                type="button"
+                size="24"
                 data-ctl={b.id}
                 data-key-scope="controls"
                 onClick={b.run}
-                className="flex h-6 items-center gap-2 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg hover:bg-press focus:focus-ring"
+                className="focus:focus-ring"
               >
                 {b.label}
                 <span className="font-mono text-[10.5px] font-medium text-fg-tertiary">{b.keys}</span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>

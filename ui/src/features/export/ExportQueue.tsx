@@ -116,8 +116,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
       <div className="flex gap-1.5 pt-0.5">
         {isActive(job) && (
           <Button
-            size="sm"
-            className="h-6 px-2.5"
+            size="24"
             title="Stops this export. Frames already written stay."
             onClick={(e) => {
               e.stopPropagation();
@@ -130,8 +129,7 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
         )}
         {canReveal(job) && (
           <Button
-            size="sm"
-            className="h-6 px-2.5"
+            size="24"
             onClick={(e) => {
               e.stopPropagation();
               void app().revealJob(job.job);
@@ -174,21 +172,17 @@ export function ExportQueue() {
           </span>
           <div className="flex-1" />
           <Button
-            size="sm"
-            className="h-6 px-2.5 disabled:border-line-card disabled:text-fg-disabled"
+            size="24"
+            className="disabled:border-line-card disabled:text-fg-disabled"
             disabled={!anyFinished}
             onClick={() => runCommand('queue.clear')}
           >
             Clear finished
             <ButtonKey>{keyLabel('queue.clear')}</ButtonKey>
           </Button>
-          <button
-            type="button"
-            onClick={closeDialog}
-            className="h-6 flex-none px-1 text-small text-fg-tertiary hover:text-fg"
-          >
+          <Button variant="text" size="24" onClick={closeDialog} className="px-1">
             Close {keyLabel('dialog.close')}
-          </button>
+          </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {jobs.length === 0 ? (

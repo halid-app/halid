@@ -72,7 +72,7 @@ export function ReviewBar() {
         {/* Outlined until every frame is accepted or skipped, then an orange "Export N". */}
         <Button
           variant={done ? 'primary' : 'outline'}
-          size="lg"
+          size="30"
           className={cn('text-small', done && 'border border-transparent')}
           onClick={() => runCommand('export.open')}
         >

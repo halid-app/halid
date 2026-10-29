@@ -116,7 +116,7 @@ function ActionButton({ action: a, id }: { action: DialogAction; id?: string }) 
     <Button
       id={id}
       variant={variant}
-      size="lg"
+      size="30"
       disabled={a.disabled}
       className={cn(variant === 'ghost' && 'px-3', a.primary && 'focus:focus-ring')}
       onClick={() => ('command' in a ? runRef(a.command) : a.run())}

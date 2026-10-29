@@ -102,14 +102,14 @@ export function WelcomeDialog() {
         <Point title="OFFLINE">Everything runs on this computer. Nothing is sent anywhere unless you send it.</Point>
       </div>
       <div className="flex flex-none items-center gap-2 border-t border-line-subtle px-[22px] py-3">
-        <Button size="md" variant="quiet" onClick={() => runCommand('guide.open')}>
+        <Button size="28" variant="quiet" onClick={() => runCommand('guide.open')}>
           Flat-field guide
         </Button>
         <div className="flex-1" />
         <Button
           id={IDS.dialogPrimary.welcome}
           variant="primary"
-          size="lg"
+          size="30"
           onClick={() => {
             closeDialog();
             runCommand('import.open');

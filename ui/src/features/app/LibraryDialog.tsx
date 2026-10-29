@@ -102,7 +102,7 @@ export function LibraryDialog({
       <div className="flex h-[52px] flex-none items-center gap-2 border-t border-line-subtle px-[22px]">
         <HintText hints={hints} scopes={overlayScopes(overlay)} className="truncate text-fg-faint" />
         <div className="flex-1" />
-        <Button variant="ghost" size="lg" onClick={closeDialog}>
+        <Button variant="ghost" size="30" onClick={closeDialog}>
           Close <ButtonKey>{keyLabel('dialog.close')}</ButtonKey>
         </Button>
         {actions}
@@ -127,7 +127,7 @@ export function LibraryDetail({ fields, children, deletion }: LibraryDetailProps
       <div className="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2.5">{fields}</div>
       {children}
       <div className="mt-auto flex gap-2">
-        <Button variant={deletion.armed ? 'confirm' : 'quiet'} size="md" onClick={deletion.run}>
+        <Button variant={deletion.armed ? 'confirm' : 'quiet'} size="28" onClick={deletion.run}>
           {deletion.label}
         </Button>
       </div>

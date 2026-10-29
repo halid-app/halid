@@ -65,14 +65,14 @@ export function ImportPage() {
             <Step imp={imp} />
             <div className="flex gap-2.5 border-t border-line-subtle pt-3">
               {prevStep(imp.step) && (
-                <Button size="xl" className="px-3.5" onClick={() => runCommand('import.back')}>
+                <Button size="32" className="px-3.5" onClick={() => runCommand('import.back')}>
                   Back
                 </Button>
               )}
               <div className="flex-1" />
               <Button
                 variant="primary"
-                size="xl"
+                size="32"
                 disabled={next.blocked}
                 className={cn(!next.action && 'bg-press text-fg-muted')}
                 onClick={() => runCommand('import.next')}

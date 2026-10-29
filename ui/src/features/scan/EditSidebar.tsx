@@ -106,9 +106,6 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
   );
 }
 
-const small =
-  'h-5 flex-none rounded-control border border-line-strong bg-transparent px-[7px] text-[11px] text-fg hover:bg-press focus-visible:focus-ring';
-
 /**
  * Under the steps: the variant's recipe, which they sit on (FR-ADJ-06),
  * and keeping these steps as one.
@@ -126,14 +123,14 @@ function LabRecipe() {
       >
         {recipe ? `${recipe.name} · under these steps` : 'None'}
       </span>
-      <button
-        type="button"
+      <Button
+        size="20"
         title={commandTitle('recipes.save')}
         onClick={() => runCommand('recipes.save')}
-        className={small}
+        className="focus-visible:focus-ring"
       >
         Save as recipe…
-      </button>
+      </Button>
     </div>
   );
 }
@@ -243,16 +240,16 @@ function SidebarFrame() {
       </div>
       <RollNavigator states={states} per={per} active={active} onGo={app().go} height={24} />
       <div className="grid grid-cols-[1.4fr_1fr_1fr_1fr] gap-1.5">
-        <Button variant="primary" size="lg" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
+        <Button variant="primary" size="30" className="px-0 text-small" onClick={() => runCommand('frame.accept')}>
           Accept {keyLabel('frame.accept')}
         </Button>
-        <Button size="lg" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.copyPrevious')}>
+        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.copyPrevious')}>
           Prev {keyLabel('frame.copyPrevious')}
         </Button>
-        <Button size="lg" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.skip')}>
+        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.skip')}>
           Skip {keyLabel('frame.skip')}
         </Button>
-        <Button size="lg" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.reset')}>
+        <Button size="30" className="px-0 text-[11.5px]" onClick={() => runCommand('frame.reset')}>
           Auto {keyLabel('frame.reset')}
         </Button>
       </div>

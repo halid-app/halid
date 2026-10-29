@@ -50,7 +50,7 @@ export function RecipeLibrary() {
       rows={rows}
       action={
         frame && (
-          <Button size="md" className="flex-none text-small" onClick={() => runCommand('recipes.new')}>
+          <Button size="28" className="flex-none text-small" onClick={() => runCommand('recipes.new')}>
             From frame {frame.index}’s steps <ButtonKey>{keyLabel('recipes.new', [...SCOPE])}</ButtonKey>
           </Button>
         )
@@ -62,7 +62,7 @@ export function RecipeLibrary() {
             <StepReadout film="c41" steps={readSteps(d.convention, selected.steps)} className="text-[12.5px]" />
             {frame && (
               <div className="col-start-2">
-                <Button size="sm" onClick={() => runCommand('recipes.take')}>
+                <Button size="26" onClick={() => runCommand('recipes.take')}>
                   Take frame {frame.index}’s steps <ButtonKey>{keyLabel('recipes.take', [...SCOPE])}</ButtonKey>
                 </Button>
               </div>

@@ -58,10 +58,10 @@ function CustomStockForm({ draft }: { draft: CustomStockDraft }) {
       </div>
       {notice && <div className="text-small text-fg-tertiary">{notice}</div>}
       <div className="flex justify-end gap-2">
-        <Button size="sm" onClick={stockCustomCancel}>
+        <Button size="26" onClick={stockCustomCancel}>
           Back <ButtonKey>{keyLabel('stock.cancelCustom', ['customStock'])}</ButtonKey>
         </Button>
-        <Button type="submit" variant="primary" size="sm">
+        <Button type="submit" variant="primary" size="26">
           Add stock <ButtonKey>{keyLabel('stock.addCustom', ['customStock'])}</ButtonKey>
         </Button>
       </div>

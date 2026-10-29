@@ -200,17 +200,17 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
             <div className="flex gap-1.5 pt-0.5">
               {'error' in candidate || candidate.warnings.length ? (
                 <>
-                  <Button size="sm" onClick={() => void app().replaceFlat()}>
+                  <Button size="26" onClick={() => void app().replaceFlat()}>
                     Choose another…
                   </Button>
                   {!('error' in candidate) && (
-                    <Button size="sm" variant="quiet" onClick={() => void app().useCandidate()}>
+                    <Button size="26" variant="quiet" onClick={() => void app().useCandidate()}>
                       Use anyway
                     </Button>
                   )}
                 </>
               ) : (
-                <Button size="sm" className="border-line-emphasis" onClick={() => void app().useCandidate()}>
+                <Button size="26" className="border-line-emphasis" onClick={() => void app().useCandidate()}>
                   Use this flat
                 </Button>
               )}
@@ -218,7 +218,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
           </div>
         )}
         <div>
-          <Button size="sm" onClick={() => void app().replaceFlat()}>
+          <Button size="26" onClick={() => void app().replaceFlat()}>
             Replace flat…
           </Button>
         </div>
@@ -250,7 +250,7 @@ export function SetupLibrary() {
       title={title}
       sub="Light, lens and flat-field you scan with"
       action={
-        <Button size="md" className="text-small" onClick={() => void app().newSetup()}>
+        <Button size="28" className="text-small" onClick={() => void app().newSetup()}>
           New setup <ButtonKey>{keyLabel('setups.new')}</ButtonKey>
         </Button>
       }
@@ -267,7 +267,7 @@ export function SetupLibrary() {
       actions={
         pickFor &&
         selected && (
-          <Button variant="primary" size="lg" onClick={() => app().pickSetup(selected.id)}>
+          <Button variant="primary" size="30" onClick={() => app().pickSetup(selected.id)}>
             {pickLabel} <ButtonKey>{keyLabel('setups.enter', ['dialog.setups'])}</ButtonKey>
           </Button>
         )

@@ -1,6 +1,7 @@
 import type { FilmType, LabControl, LabCorrection } from '../../backend/contract.gen';
 import { isInactive, signed, STEP_GROUPS, STEP_NAMES } from '../../domain/steps';
 import { cn } from '../../lib/cn';
+import { Button } from '../../ui';
 import { ColourHint } from './ColourHint';
 
 /** What + and − do to the picture, in the default sign convention (FR-LAB-05). */
@@ -113,8 +114,6 @@ function StepColumn({
 const panel = 'flex min-w-0 flex-col gap-[5px] rounded-control border border-line-card px-2 pt-1.5 pb-2';
 const heading = 'font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted';
 const columns = 'grid min-w-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-2';
-const small =
-  'h-5 rounded-control border border-line-strong bg-transparent px-[7px] text-[11px] text-fg hover:bg-press disabled:opacity-40';
 
 interface StepReadoutLargeProps extends StepsProps {
   onPickNeutral: () => void;
@@ -140,18 +139,24 @@ export function StepReadoutLarge({ onPickNeutral, onResetColour, ...props }: Ste
           <span className={heading}>COLOUR</span>
           <span className="flex-1" />
           <div className="flex gap-1">
-            <button
-              type="button"
+            <Button
+              size="20"
               disabled={bw}
               title="Sets C M Y from a grey patch"
               onClick={onPickNeutral}
-              className={small}
+              className="disabled:opacity-40"
             >
               Pick neutral…
-            </button>
-            <button type="button" disabled={bw} title="C M Y back to 0" onClick={onResetColour} className={small}>
+            </Button>
+            <Button
+              size="20"
+              disabled={bw}
+              title="C M Y back to 0"
+              onClick={onResetColour}
+              className="disabled:opacity-40"
+            >
               Reset colour
-            </button>
+            </Button>
           </div>
         </div>
         <div className={columns}>{STEP_GROUPS.colour.map(column)}</div>

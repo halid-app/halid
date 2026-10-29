@@ -121,7 +121,7 @@ export function ModeBar() {
         <Button
           key={x.label}
           variant={x.primary ? 'primary' : 'outline'}
-          size="md"
+          size="28"
           disabled={x.disabled}
           className="gap-2 text-small disabled:opacity-40"
           onClick={() => runRef(x.command)}

@@ -69,14 +69,14 @@ export function KeymapDialog() {
       hints={HINTS}
       actions={
         <>
-          <Button size="sm" variant="quiet" onClick={() => runCommand('keymap.import')}>
+          <Button size="26" variant="quiet" onClick={() => runCommand('keymap.import')}>
             Import…
           </Button>
-          <Button size="sm" variant="quiet" onClick={() => runCommand('keymap.export')}>
+          <Button size="26" variant="quiet" onClick={() => runCommand('keymap.export')}>
             Export…
           </Button>
           <Button
-            size="sm"
+            size="26"
             variant="quiet"
             disabled={!overrides.some((o) => o.preset === preset)}
             onClick={() => runCommand('keymap.resetAll')}
