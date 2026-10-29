@@ -25,10 +25,9 @@ serde_json.workspace = true
 tauri-plugin-wdio = { version = "1.4", optional = true }
 
 # Their WebDriver server, in the app: macOS's WKWebView has no driver of its
-# own. Windows uses WebView2's (msedgedriver, through tauri-driver), and
-# this one doesn't build there against tauri 2.12's webview2-com.
+# own. Windows uses WebView2's (msedgedriver, through tauri-driver).
 [target.'cfg(not(windows))'.dependencies]
-tauri-plugin-wdio-webdriver = { version = "1.4", optional = true }
+tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
 
 [features]
 # A build for the real-app tests (ui/e2e-app): an embedded WebDriver server

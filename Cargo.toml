@@ -40,14 +40,6 @@ tauri-build = "2.7"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 
-# tauri-plugin-wdio-webdriver 1.4.0 (the e2e build's WebDriver server) does not
-# compile on Windows against Tauri 2.12: it pins webview2-com 0.38 and
-# windows 0.61, and Tauri 2.12 moved to 0.39 and 0.62. The fix is upstream
-# but unreleased (webdriverio/desktop-mobile#684, PR #687). Drop this patch
-# once a release contains it.
-[patch.crates-io]
-tauri-plugin-wdio-webdriver = { git = "https://github.com/webdriverio/desktop-mobile", rev = "fb4a544bcc49605f6c6fb34f04b292abf428a72a" }
-
 # Line tables, for profiling release builds. The release workflow strips
 # them from the bundles it ships.
 [profile.release]
