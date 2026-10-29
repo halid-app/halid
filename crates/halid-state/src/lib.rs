@@ -35,5 +35,5 @@ pub mod template;
 
 pub use contract::*;
 pub use controls::{Control, ControlKind, ControlSpec, ControlValue, Op, PasteGroup, Scope, Unit};
-pub use core::{Core, Init, SampleJob};
+pub use core::{Core, SampleJob};
 pub use halid_core::model::{KeyPreset, Preferences};

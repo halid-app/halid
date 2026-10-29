@@ -199,6 +199,23 @@ impl FrameEdit {
         self
     }
 
+    /// Settings made by hand from `before`: opened again if they changed
+    /// anything ([`Self::reopen`]), as they are if not.
+    pub fn settle(self, before: &FrameEdit) -> Self {
+        if self == *before {
+            self
+        } else {
+            self.reopen()
+        }
+    }
+
+    /// The frame with `change` made to it by hand ([`Self::settle`]).
+    pub fn edited(&self, change: impl FnOnce(&mut FrameEdit)) -> FrameEdit {
+        let mut next = self.clone();
+        change(&mut next);
+        next.settle(self)
+    }
+
     /// Replace the Lab steps, as a batch edit does (`halid --steps`): a
     /// changed frame is no longer accepted (FR-LAB-07) and takes its open
     /// state; a skipped frame stays skipped.

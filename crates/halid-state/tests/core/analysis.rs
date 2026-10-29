@@ -109,7 +109,7 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
     assert!(out.batch.events.is_empty());
     // The latest stats come with the frame from then on.
     let out = ok(command(&mut core, Command::Snapshot));
-    let snapshot = out.batch.events.iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).unwrap();
+    let snapshot = event_of(&out, |e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).unwrap();
     assert_eq!(snapshot.frames[0].stats, Some(stats(0.5)));
 }
 
@@ -182,7 +182,7 @@ fn a_frame_that_cant_be_read_or_rendered_says_why() {
 #[test]
 fn an_analysis_that_finds_no_base_says_so_until_one_does() {
     let mut core = opened(2);
-    let variant = |out: &Output| out.batch.events.iter().find_map(|e| if let Event::VariantChanged { variant } = e { Some(variant.problem) } else { None });
+    let variant = |out: &Output| event_of(out, |e| if let Event::VariantChanged { variant } = e { Some(variant.problem) } else { None });
     let out = ok(core.handle(Input::Fact(Fact::AnalysisFailed { scan: SCAN.into(), variant: VariantId::first(), problem: AnalysisProblem::NoBase })));
     assert_eq!(variant(&out), Some(Some(AnalysisProblem::NoBase)));
     assert_eq!(variant_view(&mut core).problem, Some(AnalysisProblem::NoBase));

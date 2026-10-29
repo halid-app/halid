@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use halid_core::model::{Destination, FilmType, FrameId, FrameState, ScanId, VariantId};
 
-use super::{not_found, Core, Result, Tx};
+use super::{not_found, Core, Rendering, Result, Tx};
 use crate::contract::*;
 use crate::export::{self, ExportBlock, ExportOffer, ExportPlan, ExportScope};
 use crate::jobs::{ExportFrame, ExportJob, JobTitle, Next};
@@ -23,7 +23,7 @@ impl Core {
         let (roll, number) = self.rolls.iter().find_map(|r| r.scans.iter().position(|s| &s.id == scan).map(|i| (r, i as u32 + 1)))?;
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
-        let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
+        let f = docs.file.scan.frame(frame)?;
         Some(Naming {
             roll: roll.meta.name.clone(),
             stock: roll.meta.stock.as_ref().map(|s| s.name.clone()),
@@ -167,12 +167,11 @@ impl Core {
         }
         let ids = export::frames_of(&offer, &self.states(scan, variant)?);
         let names = self.file_names(scan, variant, &ids).map_err(|error| CommandError::ExportBlocked { block: ExportBlock::Template { error } })?;
-        let Some(Effect::Render { source, look, lab, frames, .. }) = self.render_effect(scan, variant, &ids.iter().cloned().collect()) else {
+        let Some(Rendering { source, look, lab, frames }) = self.rendering(scan, variant, &ids.iter().cloned().collect()) else {
             return Err(not_found(Thing::Variant, variant));
         };
         // Both in frame order.
         let frames: Vec<ExportFrame> = frames.into_iter().zip(names).map(|(render, name)| ExportFrame { render, name }).collect();
-        let listed = frames.iter().map(|f| (f.render.frame.clone(), f.render.index, f.name.clone())).collect();
         let destination = plan.destination.expect("an export that isn't blocked has a destination");
         let entry = &self.rolls[self.roll_index(&plan.roll)?];
         let title = JobTitle {
@@ -195,7 +194,7 @@ impl Core {
             roll: plan.settings.metadata.then(|| entry.meta.clone()),
             frames,
         };
-        let (job, next) = self.exports.add(title, listed, effect);
+        let (job, next) = self.exports.add(title, effect);
         self.queue_changed(next, tx);
         Ok(Reply::ExportStarted { job })
     }
@@ -205,10 +204,5 @@ impl Core {
         tx.effects.extend(next.cancel.into_iter().map(|job| Effect::CancelExport { job }));
         tx.effects.extend(next.start.map(|job| Effect::Export { job: Box::new(job) }));
         tx.events.push(Event::Exports { jobs: self.exports.views() });
-    }
-
-    /// Whether an export is running or waiting: quitting asks first.
-    pub fn exporting(&self) -> bool {
-        self.exports.busy()
     }
 }

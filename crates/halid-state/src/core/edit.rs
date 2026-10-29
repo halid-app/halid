@@ -62,12 +62,12 @@ impl Core {
         let rev = self.rev(scan, variant, frame)?;
         let docs = self.docs.get(scan)?;
         let history = docs.sessions.get(variant).map(|s| &s.history);
-        let f = docs.file.scan.frames.iter().find(|f| &f.id == frame)?;
+        let f = docs.file.scan.frame(frame)?;
         let v = docs.variant(variant)?;
         let edit = v.frame(frame)?.clone();
         let density = self.source(scan).map(|s| v.look().density_digest(&edit, s.flat.as_deref(), &s.optics)).unwrap_or_default();
         let edit_geometry = edit.geometry.clone();
-        let controls = controls::frame_values(&edit, &self.frame_rules(scan, variant, frame)?);
+        let controls = controls::values(&edit, &docs.rules(v, frame));
         Some(FrameView {
             id: f.id.clone(),
             index: f.index,
@@ -86,16 +86,15 @@ impl Core {
         })
     }
 
-    /// What a frame's settings read and change by: its film, the levels of
-    /// its last render, and its scan's mirror.
-    fn frame_rules(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<controls::Context> {
-        let docs = self.docs.get(scan)?;
-        let v = docs.variant(variant)?;
-        Some(controls::Context {
-            film: v.meta.film_type,
-            rendered_levels: docs.stats(variant, frame).and_then(|s| s.levels),
-            mirrored: docs.file.scan.optics(docs.file.roll.format).mirrored,
-        })
+    /// Frames of a variant to the UI again, if it is the one open.
+    pub(super) fn show_frames(&mut self, scan: &ScanId, variant: &VariantId, frames: &[FrameId], tx: &mut Tx) {
+        if !self.is_open(scan, variant) {
+            return;
+        }
+        let views: Vec<FrameView> = frames.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
+        if !views.is_empty() {
+            tx.events.push(Event::FramesChanged { frames: views });
+        }
     }
 
     /// A frame's layout, once its capture's size is known.
@@ -130,10 +129,7 @@ impl Core {
     }
 
     pub(super) fn apply_action(&mut self, frame: &FrameId, action: Action, tx: &mut Tx) -> Result<Reply> {
-        let (scan, docs, v) = self.opened()?;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        let (scan, docs, v) = self.editing()?;
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
         // A variant's setting changes the variant; a preference isn't an action.
         // A drag's later steps, and a run's, amend the change they began with.
@@ -141,8 +137,8 @@ impl Core {
         if let Action::Control { control, op, .. } = &action {
             match control.spec().scope {
                 Scope::Variant => {
-                    docs.file.scan.frame_ids().find(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
-                    let look = controls::apply_variant(*control, op, &v.look())?;
+                    docs.frame(frame)?;
+                    let look = controls::apply(*control, op, &v.look(), &())?;
                     return Ok(self.change_variant(&scan, &variant, look, drag, tx));
                 }
                 Scope::Preferences => return Err(CommandError::WrongScope { control: *control, scope: Scope::Preferences }),
@@ -152,12 +148,10 @@ impl Core {
         let (order, frames): (Vec<&FrameId>, Vec<&FrameEdit>) = docs.edits(v).map(|(f, edit)| (&f.id, edit)).unzip();
         let at = order.iter().position(|id| *id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?;
         let ctx = Context {
-            film: v.meta.film_type,
+            rules: docs.rules(v, frame),
             steps: self.prefs.steps,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
-            rendered_levels: docs.stats(&variant, frame).and_then(|s| s.levels),
             capture: docs.captures.get(frame).copied(),
-            optics: docs.file.scan.optics(docs.file.roll.format),
         };
         let changes: Vec<(FrameId, FrameEdit)> = actions::apply(&frames, at, action, &ctx)?.into_iter().map(|(j, edit)| (order[j].clone(), edit)).collect();
         let source = (frame.clone(), frames[at].clone());
@@ -176,11 +170,10 @@ impl Core {
 
     /// "Copy" (FR-ROLL-01): a frame's settings, kept for the session.
     pub(super) fn copy_settings(&mut self, frame: FrameId, tx: &mut Tx) -> Result<Reply> {
-        let (scan, docs, v) = self.opened()?;
+        let (_, docs, v) = self.opened()?;
         let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
-        let index = docs.file.scan.frames.iter().find(|f| f.id == frame).map_or(0, |f| f.index);
-        let (scan, variant) = (scan.clone(), v.meta.id.clone());
-        let read = self.frame_rules(&scan, &variant, &frame).map(|rules| controls::frame_values(&edit, &rules)).unwrap_or_default();
+        let index = docs.file.scan.frame(&frame).map_or(0, |f| f.index);
+        let read = controls::values(&edit, &docs.rules(v, &frame));
         self.clipboard = Some((frame, index, edit, read));
         tx.events.extend(self.clipboard_event());
         Ok(Reply::Done)
@@ -228,15 +221,7 @@ impl Core {
     pub(super) fn apply_geometry(&mut self, from: &FrameId, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
         let (_, _, v) = self.opened()?;
         let g = v.frame(from).ok_or_else(|| not_found(Thing::Frame, from))?.geometry.clone();
-        let take = |to: &FrameEdit| {
-            let mut next = to.clone();
-            (next.geometry.crop, next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.crop, g.straighten, g.rotate90, g.flip);
-            if next == *to {
-                next
-            } else {
-                next.reopen()
-            }
-        };
+        let take = |to: &FrameEdit| to.edited(|next| (next.geometry.crop, next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.crop, g.straighten, g.rotate90, g.flip));
         Ok(Reply::Changed { frames: self.onto(frames, Some(from), take, tx)? })
     }
 
@@ -245,10 +230,7 @@ impl Core {
     /// it was made from too (the first of them, unless said), so an undo
     /// there takes it back.
     fn onto(&mut self, frames: &[FrameId], from: Option<&FrameId>, next: impl Fn(&FrameEdit) -> FrameEdit, tx: &mut Tx) -> Result<u32> {
-        let (scan, _, v) = self.opened()?;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        let (scan, _, v) = self.editing()?;
         let mut changes = Vec::new();
         for id in frames {
             let to = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
@@ -268,10 +250,7 @@ impl Core {
     /// Frames of the open variant back on their detected corners (FR-GEO-01):
     /// placed corners go, and `change_frames` gives them the detection's.
     pub(super) fn detect_again(&mut self, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
-        let (scan, _, v) = self.opened()?;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        let (scan, _, v) = self.editing()?;
         let mut changes = Vec::new();
         for id in frames {
             let edit = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
@@ -296,7 +275,7 @@ impl Core {
         }
         let edit = v.frame(&frame).ok_or_else(|| not_found(Thing::Frame, &frame))?.clone();
         let under = v.recipe.as_ref().map(|r| r.steps).unwrap_or_default();
-        let lab = controls::neutral(edit.lab, under, n, &self.prefs.lab);
+        let lab = actions::neutral(edit.lab, under, n, &self.prefs.lab);
         if !apply {
             return Ok(Reply::NeutralPicked { steps: self.prefs.steps.read(lab) });
         }
@@ -311,20 +290,15 @@ impl Core {
     pub(super) fn base_sampled(&mut self, scan: &ScanId, variant: &VariantId, frame: &FrameId, on: Surface, base: Option<[f32; 3]>, tx: &mut Tx) -> Result<Reply> {
         let (Surface::Rebate, Some(base)) = (on, base) else { return Err(CommandError::NotOnRebate { on }) };
         let docs = self.docs.get(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
-        let index = docs.file.scan.frames.iter().find(|f| &f.id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?.index;
+        let index = docs.frame(frame)?.index;
         let v = docs.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
         let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: Some(base), frame: Some(index) }, ..v.look() };
         Ok(self.change_variant(scan, variant, look, false, tx))
     }
 
     pub(super) fn undo(&mut self, frame: &FrameId, undo: bool, tx: &mut Tx) -> Result<Reply> {
-        let (scan, docs, v) = self.opened()?;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
-        if docs.file.scan.frames.iter().all(|f| &f.id != frame) {
-            return Err(not_found(Thing::Frame, frame));
-        }
+        let (scan, docs, v) = self.editing()?;
+        docs.frame(frame)?;
         let key = (scan.clone(), v.meta.id.clone());
         let history = &mut self.docs.get_mut(&key.0).and_then(|d| d.session(&key.1)).ok_or(CommandError::NoOpenScan)?.history;
         match if undo { history.undo(frame) } else { history.redo(frame) } {
@@ -398,7 +372,7 @@ impl Core {
     /// (FR-DATA-04).
     pub(super) fn set_active_frame(&mut self, frame: &FrameId, tx: &mut Tx) -> Result<Reply> {
         let (scan, docs, v) = self.opened()?;
-        let index = docs.file.scan.frames.iter().find(|f| &f.id == frame).ok_or_else(|| not_found(Thing::Frame, frame))?.index;
+        let index = docs.frame(frame)?.index;
         let (scan, variant) = (scan.clone(), v.meta.id.clone());
         let v = self.variant_mut(&scan, &variant).ok_or(CommandError::NoOpenScan)?;
         if v.strip.active_frame != index {

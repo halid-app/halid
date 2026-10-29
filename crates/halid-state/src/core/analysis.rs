@@ -11,7 +11,7 @@ use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
 use halid_core::Levels;
 
-use super::{not_found, Core, Result, SampleJob, Tx};
+use super::{not_found, Core, Rendering, Result, SampleJob, Stage, Tx};
 use crate::contract::*;
 use crate::preview;
 
@@ -19,15 +19,10 @@ impl Core {
     /// What the shell samples a frame of the open scan with (pick neutral,
     /// the base eyedropper, §9.3): its render's inputs.
     pub fn sample_job(&self, frame: &FrameId) -> Result<SampleJob> {
-        let (scan, docs, v) = self.opened()?;
+        let (scan, docs, v) = self.editing()?;
         let variant = &v.meta.id;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
-        if !docs.file.scan.frame_ids().any(|id| id == frame) {
-            return Err(not_found(Thing::Frame, frame));
-        }
-        let Some(Effect::Render { source, look, lab, mut frames, .. }) = self.render_effect(scan, variant, &BTreeSet::from([frame.clone()])) else {
+        docs.frame(frame)?;
+        let Some(Rendering { source, look, lab, mut frames }) = self.rendering(scan, variant, &BTreeSet::from([frame.clone()])) else {
             return Err(not_found(Thing::Frame, frame));
         };
         Ok(SampleJob { scan: scan.clone(), variant: variant.clone(), source, look, lab, frame: frames.remove(0) })
@@ -67,10 +62,7 @@ impl Core {
         for id in &ids {
             self.new_rev(scan, variant, id);
         }
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            let views = ids.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
-            tx.events.push(Event::FramesChanged { frames: views });
-        }
+        self.show_frames(scan, variant, &ids, tx);
         tx.render(scan, variant, ids);
     }
 
@@ -91,6 +83,12 @@ impl Core {
     }
 
     pub(super) fn render_effect(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Effect> {
+        let Rendering { source, look, lab, frames } = self.rendering(scan, variant, ids)?;
+        Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })
+    }
+
+    /// What renders these frames of a variant.
+    pub(super) fn rendering(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Rendering> {
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
         let source = self.source(scan)?;
@@ -105,7 +103,7 @@ impl Core {
                 RenderFrame { frame: f.id.clone(), index: f.index, file: f.file.clone(), rev, edit, look: digest }
             })
             .collect();
-        Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })
+        Some(Rendering { source, look, lab, frames })
     }
 
     /// A variant's film base and roll levels, worked out from its frames
@@ -125,15 +123,13 @@ impl Core {
             changed = true;
         }
         if !changed {
-            if cleared && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                self.variant_changed(tx);
+            if cleared {
+                self.show_variant(scan, variant, tx);
             }
             return Reply::Done;
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
-        }
+        self.show_variant(scan, variant, tx);
         self.render_all(scan, variant, tx);
         self.refresh_summary(scan, tx);
         Reply::Done
@@ -163,10 +159,7 @@ impl Core {
             return;
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            let views = changed.iter().filter_map(|id| self.frame_view(scan, variant, id)).collect();
-            tx.events.push(Event::FramesChanged { frames: views });
-        }
+        self.show_frames(scan, variant, &changed, tx);
         self.refresh_summary(scan, tx);
     }
 
@@ -174,8 +167,33 @@ impl Core {
     /// until one does.
     pub(super) fn analysis_failed(&mut self, scan: &ScanId, variant: &VariantId, problem: AnalysisProblem, tx: &mut Tx) {
         let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else { return };
-        if session.analysis.replace(problem) != Some(problem) && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
+        if session.analysis.replace(problem) != Some(problem) {
+            self.show_variant(scan, variant, tx);
+        }
+    }
+
+    /// A frame rendered at `rev`: its stats, and its capture's size, which
+    /// lays it out. An older revision's render is superseded.
+    #[allow(clippy::too_many_arguments)] // `Fact::Rendered`'s six fields, as each fact's handler takes its own
+    pub(super) fn rendered(&mut self, scan: &ScanId, variant: &VariantId, frame: FrameId, rev: u64, stats: RenderStats, capture: [u32; 2], tx: &mut Tx) {
+        if self.importing.get_mut(scan).is_some_and(|imp| imp.reached(Stage::Rendered, &frame)) {
+            self.import_progress(scan, tx);
+        }
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let new_capture = docs.captures.insert(frame.clone(), capture) != Some(capture);
+        let Some(session) = docs.session(variant) else { return };
+        // A render of an older revision is superseded: a newer one is coming.
+        if session.revs.get(&frame).is_some_and(|&current| rev < current) {
+            return;
+        }
+        session.stats.insert(frame.clone(), stats.clone());
+        let recovered = session.failed.remove(&frame).is_some();
+        if self.is_open(scan, variant) {
+            // The first render tells the frame's size: its layout follows.
+            if new_capture || recovered {
+                self.show_frames(scan, variant, std::slice::from_ref(&frame), tx);
+            }
+            tx.events.push(Event::FrameRendered { frame, rev, stats });
         }
     }
 
@@ -186,23 +204,19 @@ impl Core {
         if session.revs.get(&frame).is_some_and(|&current| rev < current) {
             return;
         }
-        if session.failed.insert(frame.clone(), problem) != Some(problem) && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.frame_changed(scan, &frame, tx);
+        if session.failed.insert(frame.clone(), problem) != Some(problem) {
+            self.show_frames(scan, variant, std::slice::from_ref(&frame), tx);
         }
         if self.import_failed(scan, &frame) {
             self.import_progress(scan, tx);
         }
     }
 
-    /// The open variant's frame, to the UI again.
+    /// A frame of a scan to the UI again, in the variant open, if it is
+    /// one of the scan's.
     pub(super) fn frame_changed(&mut self, scan: &ScanId, frame: &FrameId, tx: &mut Tx) {
-        let Some((open, variant)) = self.open.clone() else { return };
-        if &open != scan {
-            return;
-        }
-        if let Some(view) = self.frame_view(scan, &variant, frame) {
-            tx.events.push(Event::FramesChanged { frames: vec![view] });
-        }
+        let Some((_, variant)) = self.open.clone() else { return };
+        self.show_frames(scan, &variant, std::slice::from_ref(frame), tx);
     }
 
     /// A frame found on its capture (FR-GEO-01): remembered, and written
@@ -222,16 +236,13 @@ impl Core {
         }
         for variant in changed {
             self.new_rev(&scan, &variant, &frame);
-            if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                let view = self.frame_view(&scan, &variant, &frame).expect("exists");
-                tx.events.push(Event::FramesChanged { frames: vec![view] });
-            }
+            self.show_frames(&scan, &variant, std::slice::from_ref(&frame), tx);
             tx.render(&scan, &variant, [frame.clone()]);
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant });
             self.refresh_summary(&scan, tx);
         }
         if let Some(imp) = self.importing.get_mut(&scan).filter(|imp| imp.frames.contains(&frame)) {
-            imp.detected.insert(frame.clone());
+            imp.reached(Stage::Detected, &frame);
             if corners.is_some_and(|c| c.origin == CornerOrigin::Unsure) {
                 imp.check.insert(frame);
             } else {

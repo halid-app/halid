@@ -147,7 +147,7 @@ impl Shell {
             },
             ShellCommand::ScanCamera => {
                 let scan = self.core.open_scan().cloned();
-                let raw = scan.and_then(|s| Some(self.core.folder_of(&s)?.join(self.core.first_file(&s)?)));
+                let raw = scan.and_then(|s| Some(self.core.folder(&s)?.join(self.core.first_file(&s)?)));
                 self.reply(Reply::ScanCamera { camera: raw.as_deref().and_then(folder::camera) })
             }
             ShellCommand::SampleBase { frame, region, apply } => {
@@ -205,7 +205,7 @@ impl Shell {
             // deleted, and the scan made anew from its folder's RAW files.
             // The core says first whether it can be.
             ShellCommand::StartOver { scan } => {
-                let files = self.core.folder_of(&scan).map(|folder| files::raw_files(&folder, &[])).unwrap_or_default();
+                let files = self.core.folder(&scan).map(|folder| files::raw_files(&folder, &[])).unwrap_or_default();
                 let folder = match self.core.starting_over(&scan, &files) {
                     Ok(folder) => folder,
                     Err(e) => return self.refuse(e),
@@ -460,7 +460,7 @@ impl Shell {
 
     /// A scan offline once its folder has gone (FR-LIB-11).
     fn offline_if_gone(&mut self, scan: &ScanId) {
-        if self.core.folder_of(scan).is_some_and(|f| !f.is_dir()) && !self.core.is_offline(scan) {
+        if self.core.folder(scan).is_some_and(|f| !f.is_dir()) && !self.core.is_offline(scan) {
             self.run(Input::Fact(Fact::ScanUnavailable { scan: scan.clone() }));
         }
     }

@@ -398,10 +398,10 @@ fn pick_neutral_finds_a_grey_patch_grey_and_a_cast_patch_cast() {
     let job = sample_job(&lab, look(base, roll), edit);
     let cfg = LabConfig::default();
     let n = lab.previews.sample_neutral(&job, region(0.1)).unwrap();
-    let grey = halid_state::controls::neutral(Default::default(), Default::default(), n, &cfg);
+    let grey = halid_state::actions::neutral(Default::default(), Default::default(), n, &cfg);
     assert!(grey.c.abs() <= 1 && grey.m.abs() <= 1 && grey.y.abs() <= 1, "grey, to a step: {grey:?} from {n:?}");
     let n = lab.previews.sample_neutral(&job, region(0.45)).unwrap();
-    let cast = halid_state::controls::neutral(Default::default(), Default::default(), n, &cfg);
+    let cast = halid_state::actions::neutral(Default::default(), Default::default(), n, &cfg);
     assert!(cast.c > grey.c + 1, "the red cast takes cyan: {cast:?} from {n:?}");
     // With those steps, the patch is grey within a step: each moves N by s_col/g (§8, stage 7).
     let shift = cfg.step_color / halid_core::print::PrintCurve::default().mid_grey_gain() as f32;

@@ -115,6 +115,10 @@ impl Scan {
         self.frames.iter().map(|f| &f.id)
     }
 
+    pub fn frame(&self, id: &FrameId) -> Option<&ScanFrame> {
+        self.frames.iter().find(|f| &f.id == id)
+    }
+
     /// Whether the frame list matches these files, in this order.
     pub fn has_files(&self, files: &[String]) -> bool {
         self.frames.len() == files.len() && self.frames.iter().zip(files).all(|(f, name)| &f.file == name)

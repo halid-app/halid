@@ -75,9 +75,7 @@ impl Core {
         }
         v.meta.name = name.to_owned();
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
-        }
+        self.show_variant(scan, variant, tx);
         self.refresh_summary(scan, tx);
         Ok(Reply::Done)
     }
@@ -90,8 +88,8 @@ impl Core {
         }
         let roll = self.roll_of(scan)?;
         let deleted = self.remove_variant(&roll, scan, position, tx);
-        self.deleted.0.push(deleted);
-        self.deleted.1.clear();
+        self.deleted.undo.push(deleted);
+        self.deleted.redo.clear();
         Ok(Reply::Done)
     }
 
@@ -107,12 +105,12 @@ impl Core {
         if pick.as_ref() == Some(&Pick { scan: scan.clone(), variant: variant.meta.id.clone() }) {
             self.rolls[i].pick = Some(Pick { scan: scan.clone(), variant: neighbour });
         }
-        if self.open.as_ref() == Some(&(scan.clone(), variant.meta.id.clone())) {
+        if self.is_open(scan, &variant.meta.id) {
             self.open = None;
             tx.events.push(Event::ScanClosed);
         }
         if let Some(folder) = self.folder(scan) {
-            tx.deleted.push((folder, scan.clone(), variant.meta.id.clone()));
+            tx.effects.push(Effect::DeleteVariant { folder, scan: scan.clone(), variant: variant.meta.id.clone() });
         }
         tx.dirty.remove(&DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() });
         tx.roll(roll);
@@ -121,7 +119,7 @@ impl Core {
     }
 
     pub(super) fn library_undo(&mut self, tx: &mut Tx) -> Result<Reply> {
-        let Some(mut d) = self.deleted.0.pop() else { return Ok(Reply::Nothing) };
+        let Some(mut d) = self.deleted.undo.pop() else { return Ok(Reply::Nothing) };
         let (Ok(roll), true) = (self.roll_of(&d.scan), self.docs.contains_key(&d.scan)) else {
             // The scan has left the library or isn't loaded: nothing to restore into.
             return Ok(Reply::Nothing);
@@ -136,19 +134,19 @@ impl Core {
         tx.roll(&roll);
         self.refresh_summary(&d.scan, tx);
         let reply = Reply::VariantRestored { scan: d.scan.clone(), variant: id };
-        self.deleted.1.push(d);
+        self.deleted.redo.push(d);
         Ok(reply)
     }
 
     pub(super) fn library_redo(&mut self, tx: &mut Tx) -> Result<Reply> {
-        let Some(d) = self.deleted.1.pop() else { return Ok(Reply::Nothing) };
+        let Some(d) = self.deleted.redo.pop() else { return Ok(Reply::Nothing) };
         let Ok(roll) = self.roll_of(&d.scan) else { return Ok(Reply::Nothing) };
         let Some(position) = self.docs.get(&d.scan).and_then(|docs| docs.variants.iter().position(|v| v.meta.id == d.variant.meta.id)) else {
             return Ok(Reply::Nothing);
         };
         let deleted = self.remove_variant(&roll, &d.scan, position, tx);
         let reply = Reply::VariantDeleted { scan: deleted.scan.clone(), variant: deleted.variant.meta.id.clone() };
-        self.deleted.0.push(deleted);
+        self.deleted.undo.push(deleted);
         Ok(reply)
     }
 
@@ -165,11 +163,9 @@ impl Core {
         if control.spec().scope != Scope::Variant {
             return Err(CommandError::WrongScope { control, scope: control.spec().scope });
         }
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
+        self.ensure_online(scan)?;
         let v = self.docs(scan)?.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
-        let look = controls::apply_variant(control, op, &v.look())?;
+        let look = controls::apply(control, op, &v.look(), &())?;
         self.change_variant(scan, variant, look, false, tx);
         self.variant_view(scan, variant).map(|variant| Reply::Variant { variant })
     }
@@ -197,16 +193,17 @@ impl Core {
         let Some(v) = self.variant_mut(scan, variant) else { return };
         v.set_look(look);
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
-        if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-            self.variant_changed(tx);
-        }
+        self.show_variant(scan, variant, tx);
         tx.analyse(scan, variant);
         self.render_all(scan, variant, tx);
         self.refresh_summary(scan, tx);
     }
 
-    pub(super) fn variant_changed(&self, tx: &mut Tx) {
-        let Some((scan, variant)) = &self.open else { return };
+    /// A variant's own settings to the UI again, if it is the one open.
+    pub(super) fn show_variant(&self, scan: &ScanId, variant: &VariantId, tx: &mut Tx) {
+        if !self.is_open(scan, variant) {
+            return;
+        }
         let Some(docs) = self.docs.get(scan) else { return };
         if let Some(v) = docs.variant(variant) {
             tx.events.push(Event::VariantChanged { variant: VariantView::of(scan, v, docs.analysis(variant)) });

@@ -7,8 +7,10 @@
 //!
 //! The rules are split by area: the library, the variants, the open scan
 //! (`edit`), analysis and rendering, import, offline scans and "Locate…"
-//! (`relink`), the scan setups, the recipes, export and its presets. This module keeps the state, the
-//! lookups, the routing of each input, and what its changes become.
+//! (`relink`), the scan setups, the recipes, export and its presets, and
+//! what the shell reads of the state between inputs (`queries`). This
+//! module keeps the state, the lookups, the routing of each input, and
+//! what its changes become.
 
 mod analysis;
 mod edit;
@@ -16,6 +18,7 @@ mod export;
 mod import;
 mod library;
 mod presets;
+mod queries;
 mod recipes;
 mod relink;
 mod setups;
@@ -29,7 +32,6 @@ use halid_core::model::{
     ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
     ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
 };
-use serde::{Deserialize, Serialize};
 
 use crate::contract::*;
 use crate::controls::{self, Control, PasteGroup};
@@ -38,24 +40,6 @@ use crate::preview;
 use crate::names;
 use crate::query::{self, LibraryQuery, LibraryView};
 use crate::template::Token;
-
-/// What the core starts from: the files the shell read at start-up.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(rename_all = "camelCase", default)]
-pub struct Init {
-    pub library: LibraryFile,
-    pub custom_stocks: Vec<Stock>,
-    pub setups: Vec<ScanSetup>,
-    /// The recipes, and the one last used with each stock (FR-ADJ-06).
-    pub recipes: Vec<Recipe>,
-    pub recipe_by_stock: BTreeMap<String, String>,
-    /// The export presets (FR-EXP-08).
-    pub export_presets: Vec<ExportPreset>,
-    pub preferences: Preferences,
-    /// The user's key map changes (FR-KEY-06).
-    pub keymap: Vec<KeyOverride>,
-}
 
 /// A loaded scan folder: `scan.json` and its variants, in display order,
 /// and what the core has learned of its frames this session. All of it is
@@ -139,6 +123,22 @@ impl ScanDocs {
         self.variants.iter().find(|v| &v.meta.id == id)
     }
 
+    /// One of the scan's frames.
+    fn frame(&self, id: &FrameId) -> Result<&ScanFrame> {
+        self.file.scan.frame(id).ok_or_else(|| not_found(Thing::Frame, id))
+    }
+
+    /// What a frame's settings read and change by in one of the scan's
+    /// variants: its film, the levels of the frame's last render, and the
+    /// scan's optics.
+    fn rules(&self, v: &Variant, frame: &FrameId) -> controls::Context {
+        controls::Context {
+            film: v.meta.film_type,
+            rendered_levels: self.stats(&v.meta.id, frame).and_then(|s| s.levels),
+            optics: self.file.scan.optics(self.file.roll.format),
+        }
+    }
+
     /// Each of the scan's frames with a variant's settings of it, in frame
     /// order. A variant is conformed to its scan's frames when it is loaded
     /// or made, so it has settings for every one.
@@ -159,6 +159,13 @@ struct Deleted {
     pick: Option<Pick>,
 }
 
+/// The deletes the roll page can undo, and those it can redo.
+#[derive(Clone, Debug, Default)]
+struct Deletions {
+    undo: Vec<Deleted>,
+    redo: Vec<Deleted>,
+}
+
 /// An import whose frames are still being read (FR-IMP-04).
 #[derive(Clone, Debug, Default)]
 struct Importing {
@@ -174,13 +181,22 @@ struct Importing {
     check: BTreeSet<FrameId>,
 }
 
+/// What an import's progress counts its frames through (FR-IMP-04).
+#[derive(Clone, Copy, Debug)]
+enum Stage {
+    Read,
+    Detected,
+    Rendered,
+}
+
 /// What one input changed, collected until [`Core::finish`].
 #[derive(Default)]
 struct Tx {
     events: Vec<Event>,
     effects: Vec<Effect>,
+    /// The documents to save; the setups and the recipes among them are
+    /// sent to the UI too.
     dirty: BTreeSet<DocRef>,
-    deleted: Vec<(PathBuf, ScanId, VariantId)>,
     rolls: BTreeSet<RollId>,
     removed: Vec<RollId>,
     view: bool,
@@ -188,10 +204,6 @@ struct Tx {
     /// have when the input is done.
     analyses: BTreeSet<(ScanId, VariantId)>,
     renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
-    /// The setups changed.
-    setups: bool,
-    /// The recipes changed.
-    recipes: bool,
     /// The export presets changed, or the settings in use.
     presets: bool,
 }
@@ -238,11 +250,10 @@ pub struct Core {
     query: LibraryQuery,
     last_view: Option<LibraryView>,
     open: Option<(ScanId, VariantId)>,
-    deleted: (Vec<Deleted>, Vec<Deleted>),
-    /// The settings copied to paste (FR-ROLL-01), and the groups the last
-    /// paste chose.
+    deleted: Deletions,
     /// The frame "Copy" kept, its number, and its settings then, with how
-    /// its controls read them (FR-ROLL-01).
+    /// its controls read them (FR-ROLL-01); and the groups the last paste
+    /// chose (FR-ROLL-02).
     clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
@@ -276,6 +287,15 @@ pub struct SampleJob {
     pub frame: RenderFrame,
 }
 
+/// What renders frames of a variant (§9.4): its source and look, what a
+/// Lab step is worth, and each frame at its revision, in frame order.
+struct Rendering {
+    source: Source,
+    look: VariantLook,
+    lab: halid_core::LabConfig,
+    frames: Vec<RenderFrame>,
+}
+
 fn not_found(what: Thing, id: impl ToString) -> CommandError {
     CommandError::NotFound { what, id: id.to_string() }
 }
@@ -297,7 +317,7 @@ impl Core {
             query: LibraryQuery::default(),
             last_view: None,
             open: None,
-            deleted: (Vec::new(), Vec::new()),
+            deleted: Deletions::default(),
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
@@ -348,34 +368,6 @@ impl Core {
         Needs { scans, writable }
     }
 
-    /// The number of the last batch: what a reply from the shell itself,
-    /// which changes nothing, has caught up with.
-    pub fn seq(&self) -> u64 {
-        self.seq
-    }
-
-    /// Where a scan's folder was last seen.
-    pub fn folder_of(&self, scan: &ScanId) -> Option<PathBuf> {
-        self.folder(scan)
-    }
-
-    /// Why a scan's saved state couldn't be read when it was last read, if
-    /// it couldn't (NFR-REL-02).
-    pub fn unreadable(&self, scan: &ScanId) -> Option<&StateProblem> {
-        self.unreadable.get(scan)
-    }
-
-    /// The RAW file of a loaded scan's first frame.
-    pub fn first_file(&self, scan: &ScanId) -> Option<&str> {
-        Some(self.docs.get(scan)?.file.scan.frames.first()?.file.as_str())
-    }
-
-    /// Every scan in the library, with its folder: the shell checks them at
-    /// start-up (FR-LIB-11).
-    pub fn scans(&self) -> Vec<(ScanId, PathBuf)> {
-        self.rolls.iter().flat_map(|r| r.scans.iter().map(|s| (s.id.clone(), s.path.clone()))).collect()
-    }
-
     pub fn handle(&mut self, input: Input) -> Output {
         self.seq += 1;
         let mut tx = Tx::default();
@@ -401,6 +393,14 @@ impl Core {
         self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == scan).map(|s| (r, s)))
     }
 
+    /// A scan's library entry to change, with its roll's ID.
+    fn entry_mut(&mut self, scan: &ScanId) -> Option<(RollId, &mut ScanEntry)> {
+        self.rolls.iter_mut().find_map(|r| {
+            let entry = r.scans.iter_mut().find(|s| &s.id == scan)?;
+            Some((r.meta.id.clone(), entry))
+        })
+    }
+
     fn roll_of(&self, scan: &ScanId) -> Result<RollId> {
         self.scan_entry(scan).map(|(r, _)| r.meta.id.clone()).ok_or_else(|| not_found(Thing::Scan, scan))
     }
@@ -419,8 +419,9 @@ impl Core {
         }
     }
 
-    fn folder(&self, scan: &ScanId) -> Option<PathBuf> {
-        self.scan_entry(scan).map(|(_, e)| e.path.clone())
+    /// Whether this variant is the one open.
+    fn is_open(&self, scan: &ScanId, variant: &VariantId) -> bool {
+        self.open.as_ref().is_some_and(|(s, v)| s == scan && v == variant)
     }
 
     /// The open scan, and its open variant.
@@ -428,6 +429,22 @@ impl Core {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
         let docs = self.docs.get(scan).ok_or(CommandError::NoOpenScan)?;
         Ok((scan, docs, docs.variant(variant).ok_or(CommandError::NoOpenScan)?))
+    }
+
+    /// The open scan and variant, to change its frames: not while it's
+    /// offline (FR-LIB-11).
+    fn editing(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
+        let (scan, docs, v) = self.opened()?;
+        self.ensure_online(scan)?;
+        Ok((scan, docs, v))
+    }
+
+    /// A scan's frames are out of reach while it's offline (FR-LIB-11).
+    fn ensure_online(&self, scan: &ScanId) -> Result<()> {
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        Ok(())
     }
 
     fn variant_mut(&mut self, scan: &ScanId, variant: &VariantId) -> Option<&mut Variant> {
@@ -516,7 +533,7 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::SetPreference { control, op } => {
-                let preferences = controls::apply_preferences(control, &op, &self.prefs)?;
+                let preferences = controls::apply(control, &op, &self.prefs, &())?;
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }
@@ -584,7 +601,7 @@ impl Core {
             Fact::Relink { scan, chosen, others } => self.relink(&scan, *chosen, others, tx),
             Fact::ScanUnavailable { scan } => {
                 self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
-                self.gone_offline(&scan, tx);
+                self.set_offline(&scan, true, tx);
                 Ok(Reply::Done)
             }
             Fact::FoldersChecked { folders } => {
@@ -630,29 +647,7 @@ impl Core {
             // Nothing changes: the reply says what the region lies on.
             Fact::BaseSampled { on, base, .. } => Ok(Reply::BaseProbed { on, base }),
             Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
-                if let Some(imp) = self.importing.get_mut(&scan) {
-                    if imp.frames.contains(&frame) && imp.rendered.insert(frame.clone()) {
-                        self.import_progress(&scan, tx);
-                    }
-                }
-                let Some(docs) = self.docs.get_mut(&scan) else { return Ok(Reply::Done) };
-                let new_capture = docs.captures.insert(frame.clone(), capture) != Some(capture);
-                let Some(session) = docs.session(&variant) else { return Ok(Reply::Done) };
-                // A render of an older revision is superseded: a newer one is coming.
-                if session.revs.get(&frame).is_some_and(|&current| rev < current) {
-                    return Ok(Reply::Done);
-                }
-                session.stats.insert(frame.clone(), stats.clone());
-                let recovered = session.failed.remove(&frame).is_some();
-                if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                    // The first render tells the frame's size: its layout follows.
-                    if new_capture || recovered {
-                        if let Some(view) = self.frame_view(&scan, &variant, &frame) {
-                            tx.events.push(Event::FramesChanged { frames: vec![view] });
-                        }
-                    }
-                    tx.events.push(Event::FrameRendered { frame, rev, stats });
-                }
+                self.rendered(&scan, &variant, frame, rev, stats, capture, tx);
                 Ok(Reply::Done)
             }
         }
@@ -679,12 +674,9 @@ impl Core {
                 self.last_view = Some(view);
             }
         }
-        for (folder, scan, variant) in std::mem::take(&mut tx.deleted) {
-            tx.effects.push(Effect::DeleteVariant { folder, scan, variant });
-        }
-        for doc in std::mem::take(&mut tx.dirty) {
-            if self.has_document(&doc) {
-                tx.effects.push(Effect::Write { doc });
+        for doc in &tx.dirty {
+            if self.has_document(doc) {
+                tx.effects.push(Effect::Write { doc: doc.clone() });
             }
         }
         for (scan, variant) in std::mem::take(&mut tx.analyses) {
@@ -694,14 +686,14 @@ impl Core {
             tx.effects.extend(self.render_effect(&scan, &variant, &frames));
         }
         // The setups, and how much they're used, as the library now has them.
-        if tx.setups || !tx.rolls.is_empty() {
+        if tx.dirty.contains(&DocRef::Setups) || !tx.rolls.is_empty() {
             let views = self.setup_views();
             if views != self.last_setups {
                 self.last_setups = views.clone();
                 tx.events.push(Event::Setups { setups: views });
             }
         }
-        if tx.recipes {
+        if tx.dirty.contains(&DocRef::Recipes) {
             tx.events.push(self.recipes_event());
         }
         if tx.presets {
@@ -710,7 +702,6 @@ impl Core {
         self.check_new_flats(tx);
     }
 
-    /// A document's current content.
     /// A document as the core has it now: what the shell writes for an
     /// [`Effect::Write`]. `None` once it's gone (a scan removed from the
     /// library, a variant deleted).

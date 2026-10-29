@@ -20,9 +20,9 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{RawFile, ScanFrame, ScanId};
+use halid_core::model::{RawFile, ScanId};
 
-use super::{not_found, Core, Result, ScanDocs, Tx};
+use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
 
 /// Where a folder moved: the parts of its old and new paths before what
@@ -52,40 +52,6 @@ impl Core {
             .filter(|(s, _)| s != scan && self.offline.contains(s))
             .filter_map(|(s, p)| Some((s, to.join(p.strip_prefix(&from).ok()?))))
             .collect()
-    }
-
-    /// Whether a scan is offline.
-    pub fn is_offline(&self, scan: &ScanId) -> bool {
-        self.offline.contains(scan)
-    }
-
-    /// The loaded scans' flat-field files, with their folders: one missing
-    /// from where its setup says may be beside the scan's RAWs.
-    pub fn scan_flats(&self) -> Vec<(ScanId, PathBuf, PathBuf)> {
-        let flat = |d: &ScanDocs| d.file.scan.setup.as_ref()?.flat_field.as_ref().map(PathBuf::from);
-        self.docs.iter().filter_map(|(id, d)| Some((id.clone(), flat(d)?, self.folder(id)?))).collect()
-    }
-
-    /// The scan open in Review and Edit.
-    pub fn open_scan(&self) -> Option<&ScanId> {
-        self.open.as_ref().map(|(scan, _)| scan)
-    }
-
-    /// Whether the core has a scan's files loaded.
-    pub fn is_loaded(&self, scan: &ScanId) -> bool {
-        self.docs.contains_key(scan)
-    }
-
-    /// A loaded scan's frames, with what each one's RAW file is: none for
-    /// one that isn't loaded.
-    pub fn frames_of(&self, scan: &ScanId) -> &[ScanFrame] {
-        self.docs.get(scan).map_or(&[], |d| &d.file.scan.frames)
-    }
-
-    /// Where a loaded scan's state is kept when its folder can't take it
-    /// (FR-DATA-02).
-    pub fn kept_at(&self, scan: &ScanId) -> Option<&Path> {
-        self.docs.get(scan).and_then(|d| d.kept_at.as_deref())
     }
 
     pub(super) fn relink(&mut self, scan: &ScanId, chosen: FoundFolder, others: Vec<FoundScan>, tx: &mut Tx) -> Result<Reply> {
@@ -151,11 +117,7 @@ impl Core {
     /// import still running, say) are read now, and the rest come from the
     /// engine's cache.
     pub(super) fn scan_available(&mut self, scan: &ScanId, tx: &mut Tx) {
-        let was_offline = self.offline.remove(scan);
-        if was_offline {
-            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
-            tx.view = true;
-        }
+        let was_offline = self.set_offline(scan, false, tx);
         let Some(docs) = self.docs.get(scan) else { return };
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         for v in &docs.variants {
@@ -199,7 +161,6 @@ impl Core {
                 moved |= follow(&mut copy.flat_field);
             }
             if moved {
-                tx.dirty.insert(DocRef::Library);
                 tx.roll(&roll.meta.id);
             }
         }
@@ -208,8 +169,7 @@ impl Core {
             moved |= follow(&mut setup.flat_field);
         }
         if moved {
-            tx.dirty.insert(DocRef::Setups);
-            tx.setups = true;
+            self.setups_changed(tx);
         }
         for scan in again {
             self.render_scan_again(&scan, tx);
@@ -217,13 +177,10 @@ impl Core {
     }
 
     fn set_folder(&mut self, scan: &ScanId, path: PathBuf, tx: &mut Tx) {
-        let Some(roll) = self.rolls.iter_mut().find(|r| r.scans.iter().any(|s| &s.id == scan)) else { return };
-        let entry = roll.scans.iter_mut().find(|s| &s.id == scan).expect("found above");
+        let Some((roll, entry)) = self.entry_mut(scan) else { return };
         if entry.path != path {
             entry.path = path;
-            let id = roll.meta.id.clone();
-            tx.roll(&id);
-            tx.dirty.insert(DocRef::Library);
+            tx.roll(&roll);
         }
     }
 
@@ -253,7 +210,9 @@ impl Core {
         match (there, self.offline.contains(scan), self.docs.contains_key(scan)) {
             (true, true, true) => self.scan_available(scan, tx),
             (true, true, false) => tx.effects.push(Effect::ReadScan { scan: scan.clone(), folder }),
-            (false, false, _) => self.gone_offline(scan, tx),
+            (false, false, _) => {
+                self.set_offline(scan, true, tx);
+            }
             _ => {}
         }
         if let (true, Some(files)) = (there, files) {
@@ -261,23 +220,22 @@ impl Core {
         }
     }
 
-    /// A scan whose folder is gone: offline, its frames out of reach until
-    /// it is back.
-    pub(super) fn gone_offline(&mut self, scan: &ScanId, tx: &mut Tx) {
-        if self.offline.insert(scan.clone()) {
-            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: true });
+    /// A scan offline, its folder gone, or online again: the UI is told
+    /// when that's news. Whether it was.
+    pub(super) fn set_offline(&mut self, scan: &ScanId, offline: bool, tx: &mut Tx) -> bool {
+        let news = if offline { self.offline.insert(scan.clone()) } else { self.offline.remove(scan) };
+        if news {
+            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline });
             tx.view = true;
         }
+        news
     }
 
     /// A scan's folder is there, but its saved state can't be read
     /// (NFR-REL-02): not offline, and not opened either.
     pub(super) fn scan_unreadable(&mut self, scan: ScanId, problem: StateProblem, tx: &mut Tx) -> Result<Reply> {
         self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
-        if self.offline.remove(&scan) {
-            tx.events.push(Event::ScanStatus { scan: scan.clone(), offline: false });
-            tx.view = true;
-        }
+        self.set_offline(&scan, false, tx);
         if self.unreadable.get(&scan) != Some(&problem) {
             tx.events.push(Event::ScanUnreadable { scan: scan.clone(), problem: Some(problem.clone()) });
         }

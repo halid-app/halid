@@ -40,7 +40,6 @@ use halid_state::{
     Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SetupDraft, SetupPatch,
     ShellCommand, Thing,
 };
-use serde::Serialize;
 
 use crate::steps::StepSpec;
 
@@ -390,15 +389,15 @@ impl Run<'_> {
             (Control::StepColor, ControlValue::Number(o.lab_config.step_color)),
             (Control::InvertDensity, ControlValue::Toggle(o.convention.invert_density)),
             (Control::InvertColor, ControlValue::Toggle(o.convention.invert_color)),
-            (Control::ExportFormat, named(o.format)),
-            (Control::ExportCompression, named(o.compression)),
+            (Control::ExportFormat, ControlValue::named(o.format)),
+            (Control::ExportCompression, ControlValue::named(o.compression)),
             (Control::ExportQuality, ControlValue::Number(o.jpeg_quality as f32)),
-            (Control::ExportSpace, named(o.space)),
+            (Control::ExportSpace, ControlValue::named(o.space)),
             (Control::ExportSize, ControlValue::Text("full".into())),
             (Control::ExportDestination, ControlValue::Text("folder".into())),
             (Control::ExportFolder, ControlValue::Text(out.to_string_lossy().into_owned())),
             (Control::ExportTemplate, ControlValue::Text(o.template.clone())),
-            (Control::ExportIfExists, named(o.if_exists)),
+            (Control::ExportIfExists, ControlValue::named(o.if_exists)),
             (Control::ExportMetadata, ControlValue::Toggle(o.metadata)),
         ];
         for (control, value) in set {
@@ -509,13 +508,13 @@ impl Run<'_> {
         let o = self.opts;
         let mut set = Vec::new();
         if let Some(film) = o.film {
-            set.push((Control::Process, named(film), "--film"));
+            set.push((Control::Process, ControlValue::named(film), "--film"));
         }
         if let Some(source) = o.bw_source {
-            set.push((Control::BwSource, named(source), "--bw-source"));
+            set.push((Control::BwSource, ControlValue::named(source), "--bw-source"));
         }
         if let Some(mode) = o.levels {
-            set.push((Control::LevelsFrom, named(mode), "--levels"));
+            set.push((Control::LevelsFrom, ControlValue::named(mode), "--levels"));
         }
         if let Some(clip) = o.clip {
             set.push((Control::ClipLow, ControlValue::Number(clip.clip_low * 100.0), "--clip-low"));
@@ -554,7 +553,7 @@ impl Run<'_> {
         }
         if let Some(p) = o.perspective {
             for f in &open.frames {
-                act(&f.id, control(Control::Perspective, named(p)))?.context("--perspective")?;
+                act(&f.id, control(Control::Perspective, ControlValue::named(p)))?.context("--perspective")?;
             }
         }
         // Steps as the user reads them (FR-LAB-05): from each frame's readout
@@ -745,14 +744,6 @@ fn frame_view<'a>(open: &'a ScanSnapshot, key: &str, flag: &str) -> Result<&'a F
 
 fn frame_id(open: &ScanSnapshot, key: &str, flag: &str) -> Result<halid_core::model::FrameId> {
     Ok(frame_view(open, key, flag)?.id.clone())
-}
-
-/// A choice's value, named as the contract names it.
-fn named(value: impl Serialize) -> ControlValue {
-    match serde_json::to_value(value) {
-        Ok(serde_json::Value::String(s)) => ControlValue::Text(s),
-        other => unreachable!("a choice is named by a string: {other:?}"),
-    }
 }
 
 /// What a region lies on, in words.

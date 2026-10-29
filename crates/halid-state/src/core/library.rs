@@ -21,7 +21,7 @@ impl Core {
             setups: self.last_setups.clone(),
             flats: self.flat_checks(),
         });
-        tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::preference_values(&self.prefs) });
+        tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::values(&self.prefs, &()) });
         tx.events.push(Event::KeyMap { overrides: self.keymap.clone() });
         tx.events.push(self.recipes_event());
         tx.events.push(self.presets_event());
@@ -97,7 +97,7 @@ impl Core {
         let previews = preferences.preview != self.prefs.preview;
         let blanks = preferences.skip_blanks != self.prefs.skip_blanks;
         tx.dirty.insert(DocRef::Preferences);
-        tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::preference_values(&preferences) });
+        tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::values(&preferences, &()) });
         self.prefs = preferences;
         if previews {
             tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
@@ -152,11 +152,6 @@ impl Core {
         tx.dirty.insert(DocRef::KeyMap);
         tx.events.push(Event::KeyMap { overrides: overrides.clone() });
         self.keymap = overrides;
-    }
-
-    /// The user's key map changes, for the shell to export.
-    pub fn keymap(&self) -> &[KeyOverride] {
-        &self.keymap
     }
 
     /// Custom stocks are saved for reuse (FR-LIB-03): one a roll uses that
@@ -242,9 +237,7 @@ impl Core {
         for variant in moved {
             tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
             tx.analyse(scan, &variant);
-            if self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
-                self.variant_changed(tx);
-            }
+            self.show_variant(scan, &variant, tx);
             self.render_all(scan, &variant, tx);
         }
         self.refresh_summary(scan, tx);
@@ -255,12 +248,10 @@ impl Core {
         let Some(docs) = self.docs.get(scan) else { return };
         let Some(source) = self.source(scan) else { return };
         let summary = ScanSummary::of(&docs.file.scan, &docs.variants, &self.prefs.lab, source.flat.as_deref(), &source.optics);
-        let Some(roll) = self.rolls.iter_mut().find(|r| r.scans.iter().any(|s| &s.id == scan)) else { return };
-        let entry = roll.scans.iter_mut().find(|s| &s.id == scan).expect("found above");
+        let Some((roll, entry)) = self.entry_mut(scan) else { return };
         if entry.summary.as_ref() != Some(&summary) {
             entry.summary = Some(summary);
-            let id = roll.meta.id.clone();
-            tx.roll(&id);
+            tx.roll(&roll);
         }
     }
 
@@ -299,8 +290,8 @@ impl Core {
             self.offline.remove(scan);
             self.readable(scan, tx);
             self.importing.remove(scan);
-            self.deleted.0.retain(|d| &d.scan != scan);
-            self.deleted.1.retain(|d| &d.scan != scan);
+            self.deleted.undo.retain(|d| &d.scan != scan);
+            self.deleted.redo.retain(|d| &d.scan != scan);
             if self.open.as_ref().is_some_and(|(s, _)| s == scan) {
                 self.open = None;
                 tx.events.push(Event::ScanClosed);
