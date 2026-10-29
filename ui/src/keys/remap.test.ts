@@ -72,7 +72,7 @@ describe('remapping (FR-KEY-06)', () => {
     expect(withPresetKeys(two, 'letters', null).map((o) => o.preset)).toEqual(['numpad']);
   });
 
-  it('takes from a file only what this app can: known actions, keys that parse and clash with nothing', () => {
+  it('takes from a file only what this app can: known actions, a key, keys that parse and clash with nothing', () => {
     const o = (command: string, keys: string[], args?: unknown): KeyOverride => ({
       preset: 'letters',
       scope: 'edit',
@@ -85,10 +85,29 @@ describe('remapping (FR-KEY-06)', () => {
       o('edit.flip', ['Shift+C']),
       o('edit.nothing', ['F9']),
       o('edit.rotateLeft', ['Ctrl+++']),
+      o('edit.rotateRight', []),
       o('edit.tab', ['Alt+1'], { tab: 'Lab' }),
     ]);
     expect(kept.map((k) => k.command)).toEqual(['edit.crop', 'edit.tab']);
-    expect(skipped.map((k) => k.command)).toEqual(['edit.flip', 'edit.nothing', 'edit.rotateLeft']);
+    expect(skipped.map((k) => k.command)).toEqual(['edit.flip', 'edit.nothing', 'edit.rotateLeft', 'edit.rotateRight']);
+  });
+
+  it('keeps every action a key: one a file edited by hand leaves none is the preset’s, and a bad key is left out', () => {
+    const o = (scope: string, command: string, keys: string[]): KeyOverride => ({
+      preset: 'letters',
+      scope,
+      command,
+      keys,
+    });
+    const map = keymapFor('letters', [
+      o('scan', 'view.toggleEdit', []),
+      o('edit', 'edit.crop', ['toString']),
+      o('edit', 'lab.density.increase', ['toString', 'Q']),
+    ]);
+    expect(on(map, 'scan', 'Z')).toEqual(['view.toggleEdit']);
+    expect(on(map, 'edit', 'C')).toEqual(['edit.crop']);
+    expect(on(map, 'edit', 'Q')).toEqual(['lab.density.increase']);
+    expect(on(map, 'edit', 'W')).toEqual([]);
   });
 
   it('can rebind every key of a page, a mode, a dialog or everywhere, and no focused component’s', () => {
