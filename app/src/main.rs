@@ -51,14 +51,17 @@ fn log_ui(message: String) {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
-    version: &'static str,
+    version: String,
     os: String,
     log_path: Option<PathBuf>,
 }
 
+/// The app's version as its bundle and the updater know it (NFR-DIST-02): the
+/// workspace's, unless the build's config says another.
 #[tauri::command]
-fn app_info(log: tauri::State<'_, LogFile>) -> AppInfo {
-    AppInfo { version: env!("CARGO_PKG_VERSION"), os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), log_path: log.0.clone() }
+fn app_info<R: Runtime>(app: AppHandle<R>, log: tauri::State<'_, LogFile>) -> AppInfo {
+    let version = app.package_info().version.to_string();
+    AppInfo { version, os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), log_path: log.0.clone() }
 }
 
 /// The third-party notices the bundle carries, for Help's licences
@@ -138,10 +141,12 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
 fn main() {
     // The log first, before a plugin can take the logger (FR-HELP-04); the
     // app goes on without one it can't write.
+    let context = tauri::generate_context!();
+    let version = context.package_info().version.to_string();
     let dirs = Dirs::user_at_start();
     let log = dirs.as_ref().and_then(|dirs| match halid_io::log::start(&dirs.log) {
         Ok(path) => {
-            log::info!("Halid {} on {} {}, logging to {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, path.display());
+            log::info!("Halid {version} on {} {}, logging to {}", std::env::consts::OS, std::env::consts::ARCH, path.display());
             Some(path)
         }
         Err(e) => {
@@ -207,7 +212,7 @@ fn main() {
     let app = app.plugin(tauri_plugin_wdio_webdriver::init());
     #[cfg(target_os = "macos")]
     let app = app.menu(menu::build);
-    let app = app.build(tauri::generate_context!()).expect("Halid failed to start");
+    let app = app.build(context).expect("Halid failed to start");
     app.run(|handle, event| {
         // Everything is saved on quit (FR-DATA-03).
         if let RunEvent::Exit = event {
