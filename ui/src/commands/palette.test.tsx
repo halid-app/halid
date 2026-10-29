@@ -3,10 +3,12 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
+import { createMockBackend } from '../backend/mock';
 import { keyLabel } from '../keys/describe';
 import { resolve } from '../keys/dispatcher';
 import { activeKeymap } from '../keys/keymap';
 import { stateScopes } from '../keys/scopes';
+import { startSession } from '../store/session';
 import { d, openEdit, press, s, settle } from '../test/edit';
 import { releaseOf } from './index';
 import { paletteContext, paletteItems } from './palette';
@@ -95,5 +97,20 @@ describe('the command palette has every command a key reaches', () => {
     await settle();
     const exports = items().filter((i) => i.command === 'export.open');
     expect(exports.map((i) => i.label)).toEqual(['Export…']);
+  });
+});
+
+describe('an empty library', () => {
+  it('has the palette too, by : and Ctrl K: import, preferences and help need no roll', async () => {
+    await startSession(() => createMockBackend({ fresh: true }));
+    render(<App />);
+    await settle();
+    if (s().overlay) await press('Escape'); // the first-run welcome
+    for (const key of ['Shift+Semicolon', 'Ctrl+KeyK']) {
+      await press(key);
+      expect(document.querySelector('[data-component="CommandPalette"]'), key).toBeTruthy();
+      await press('Escape');
+    }
+    expect(items().map((i) => i.command)).toEqual(expect.arrayContaining(['import.open', 'prefs.open', 'help.open']));
   });
 });
