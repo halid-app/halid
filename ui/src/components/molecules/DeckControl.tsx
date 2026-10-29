@@ -65,7 +65,7 @@ function NumberControl({ c }: { c: ControlModel }) {
       aria-valuemax={c.kind.max}
       aria-valuenow={Number(c.value)}
       title={`${keys.adjust} adjust · ${keys.type} type a value · ${keys.reset} default`}
-      className="flex-[0_1_auto] rounded-badge focus:outline focus:outline-offset-2 focus:outline-accent"
+      className="flex-[0_1_auto] rounded-badge focus:focus-ring"
     >
       <input
         key={c.text}

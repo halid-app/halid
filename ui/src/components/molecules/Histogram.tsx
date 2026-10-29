@@ -18,9 +18,8 @@ function ChannelWell({
       <svg viewBox="0 0 192 64" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
         <path
           d={ch.path}
-          fill="#6a6a68"
+          className="fill-line-emphasis stroke-fg-soft"
           fillOpacity={fillOpacity}
-          stroke="#cfcfcc"
           strokeWidth={1}
           vectorEffect="non-scaling-stroke"
         />

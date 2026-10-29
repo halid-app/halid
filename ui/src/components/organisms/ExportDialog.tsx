@@ -127,7 +127,7 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
           size="sm"
           aria-expanded={open}
           onClick={() => runCommand('export.toggleSettings')}
-          className="h-6 px-2.5 focus:outline focus:outline-offset-2 focus:outline-accent"
+          className="h-6 px-2.5 focus:focus-ring"
         >
           <span className="font-mono text-[11px] text-fg-tertiary">{open ? '▾' : '▸'}</span>
           Settings
@@ -189,7 +189,7 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
           id={IDS.exportFix}
           size="md"
           onClick={() => runCommand('export.accepted')}
-          className="border-blocked focus:outline focus:outline-offset-2 focus:outline-accent"
+          className="border-blocked focus:focus-ring"
         >
           {button}
           <ButtonKey>{keyLabel('export.accepted')}</ButtonKey>
@@ -252,7 +252,7 @@ export function ExportDialog() {
           id={IDS.dialogPrimary.export}
           variant={blocked ? 'outline' : 'primary'}
           size="lg"
-          className="focus:outline focus:outline-offset-2 focus:outline-accent disabled:text-fg-faint"
+          className="focus:focus-ring disabled:text-fg-faint"
           disabled={blocked}
           onClick={() => runCommand('export.accepted')}
         >

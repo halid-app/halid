@@ -25,6 +25,7 @@
   --color-line-page: #262626;
   --color-line-popover: #343434;
   --color-line-sheet: #222222;
+  --color-line-badge: #4a4a48; /* a setup's flat-field badge */
   --color-perforation-empty: #1e1e1e;
 }
 
@@ -32,11 +33,21 @@
   scrollbar-width: none;
 }
 
+/* Keyboard focus (NFR-ACC-01): the accent, outside the control; thicker in high contrast. */
+@utility focus-ring {
+  outline: var(--focus-ring-width) solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 @layer base {
   /* Tailwind's preflight sets line-height: 1.5; the design uses the browser default. */
   html,
   :host {
     line-height: normal;
+    --focus-ring-width: 1px;
+  }
+  :root[data-contrast='high'] {
+    --focus-ring-width: 2px;
   }
   html,
   body {
@@ -78,7 +89,7 @@
   button:focus-visible,
   select:focus-visible,
   input[type='range']:focus-visible {
-    outline: 1px solid var(--color-accent);
+    outline: var(--focus-ring-width) solid var(--color-accent);
     outline-offset: 2px;
   }
   img {

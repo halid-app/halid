@@ -38,7 +38,7 @@ function FlatBadge({ status, prefix = '' }: { status: FlatStatus | 'CHECKED'; pr
     <span
       className={cn(
         'inline-flex h-4 flex-none items-center justify-self-end rounded-badge border px-[5px] font-mono text-[9px] leading-none font-semibold tracking-[.08em]',
-        bad ? 'border-fg bg-fg text-app' : 'border-[#4a4a48]',
+        bad ? 'border-fg bg-fg text-app' : 'border-line-badge',
         !bad && (status === 'NONE' ? 'text-fg-tertiary' : 'text-fg-secondary'),
       )}
     >
@@ -178,7 +178,7 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
           </span>
         ))}
         {candidate && (
-          <div className="flex flex-col gap-1.5 rounded-control border border-[#2a2a2a] bg-[#0d0d0d] px-3 py-2.5">
+          <div className="flex flex-col gap-1.5 rounded-control border border-line bg-frame-panel px-3 py-2.5">
             <div className="flex items-center gap-2.5">
               <span className="font-mono text-[9.5px] font-semibold tracking-[.1em] text-fg-muted">
                 NEW FILE · CHECKED

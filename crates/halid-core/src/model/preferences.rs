@@ -41,6 +41,31 @@ pub enum BeforeShows {
     Uncorrected,
 }
 
+/// The UI's colours (NFR-ACC-01). High contrast is a brighter variant of
+/// the same dark palette (§10).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    /// High contrast when the system asks for more contrast, else standard.
+    #[default]
+    Auto,
+    Standard,
+    HighContrast,
+}
+
+/// The UI's scale, in percent: 100 to 200 (NFR-ACC-01).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(transparent)]
+pub struct UiScale(pub u32);
+
+impl Default for UiScale {
+    fn default() -> Self {
+        Self(100)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -53,6 +78,8 @@ pub struct Preferences {
     pub keys: KeyPreset,
     pub preview: PreviewRendering,
     pub before: BeforeShows,
+    pub theme: Theme,
+    pub ui_scale: UiScale,
     /// The export settings (§6.9).
     pub export: ExportSettings,
 }

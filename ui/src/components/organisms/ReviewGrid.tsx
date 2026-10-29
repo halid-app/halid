@@ -54,6 +54,8 @@ export function ReviewGrid() {
       ref={scroller}
       data-component="ReviewGrid"
       data-scroller="review"
+      // Not a Tab stop (Chromium makes a scroller one): keys move through what it shows.
+      tabIndex={-1}
       className="relative min-h-0 flex-1 overflow-auto"
       style={{ background: SURROUND_BG[surround] }}
     >

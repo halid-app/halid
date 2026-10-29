@@ -63,11 +63,7 @@ export function Segmented<T extends string>({
         tabIndex: control.disabled ? -1 : 0,
         'aria-disabled': control.disabled,
       })}
-      className={cn(
-        'flex gap-0.5 rounded-control border border-line p-0.5',
-        control && 'focus:outline focus:outline-offset-2 focus:outline-accent',
-        className,
-      )}
+      className={cn('flex gap-0.5 rounded-control border border-line p-0.5', control && 'focus:focus-ring', className)}
     >
       {options.map((o) => {
         const on = o.value === value;
@@ -85,7 +81,7 @@ export function Segmented<T extends string>({
               option({ size }),
               on ? 'bg-selected' : 'bg-transparent',
               on ? (accentSelected?.(o.value) ? 'text-accent' : 'text-fg') : 'text-fg-muted',
-              o.why && 'text-[#55554f] line-through',
+              o.why && 'text-fg-faint line-through',
               optionClassName,
             )}
           >

@@ -12,6 +12,7 @@ const platform: Platform = {
   chooseExportFolder: async () => null,
   chooseKeyMapToSave: async () => null,
   chooseKeyMap: async () => null,
+  setScale: async () => {},
   reveal: async () => {},
   quit: async () => {},
   onQuitRequested: () => () => {},

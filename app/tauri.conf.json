@@ -21,8 +21,8 @@
         "title": "Halid",
         "width": 1440,
         "height": 900,
-        "minWidth": 1280,
-        "minHeight": 800,
+        "minWidth": 960,
+        "minHeight": 500,
         "center": true,
         "theme": "Dark",
         "backgroundColor": "#0b0b0b"

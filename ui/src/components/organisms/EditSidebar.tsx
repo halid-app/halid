@@ -61,7 +61,11 @@ function SidebarHistogram({ tab }: { tab: DetailTab }) {
   return (
     <div
       data-component="SidebarHistogram"
-      className="flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-[18px] py-2.5"
+      className={cn(
+        'flex min-w-0 flex-none flex-col gap-2 overflow-hidden border-t border-line-subtle px-[18px] py-2.5',
+        // A short window (200% on a laptop) gives its room to the tab's controls; Levels' is its own.
+        !levels && '[@media(max-height:639px)]:hidden',
+      )}
       // The legend takes its own room under the parade: the Levels view has it to spare.
       style={{ height: levels ? (bw ? 96 : 150) : 118 + (clipping ? CLIP_LEGEND : 0) }}
     >

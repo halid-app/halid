@@ -113,11 +113,17 @@ export function ModeBar() {
       data-component="ModeBar"
       className="flex h-mode-bar min-w-0 flex-none items-center gap-3.5 overflow-hidden border-t border-line-subtle bg-app px-6 whitespace-nowrap"
     >
-      <span className="font-mono text-[10.5px] font-semibold tracking-[.14em] text-fg">{b.title}</span>
-      {b.tag && <Tag>{b.tag}</Tag>}
-      <span className="min-w-0 truncate font-mono text-small font-medium text-fg-secondary tabular-nums">{b.info}</span>
-      {b.warn && <span className="min-w-0 truncate text-small text-fg">{b.warn}</span>}
-      <div className="flex-1" />
+      {/* What it's working on gives way first, whole, from its end: the actions always fit. */}
+      <div className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-3.5 gap-y-4 overflow-hidden">
+        <span className="max-w-full min-w-0 truncate font-mono text-[10.5px] font-semibold tracking-[.14em] text-fg">
+          {b.title}
+        </span>
+        {b.tag && <Tag>{b.tag}</Tag>}
+        <span className="min-w-0 truncate font-mono text-small font-medium text-fg-secondary tabular-nums">
+          {b.info}
+        </span>
+        {b.warn && <span className="min-w-0 truncate text-small text-fg">{b.warn}</span>}
+      </div>
       {b.buttons.map((x) => (
         <Button
           key={x.label}

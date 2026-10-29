@@ -1090,6 +1090,12 @@ These wireframes show structure only. The design itself is being done in Claude 
   - Restrained, not skeuomorphic.
 - **Type.** Tabular or monospace figures for step readouts, dates and counts. States are always written as text (AUTO, CORRECTED, ACCEPTED, SKIPPED), never shown by color alone (NFR-ACC-01).
 - **Dark only.** There is no light theme. The high-contrast theme (NFR-ACC-01) is a brighter variant of the same palette.
+- **Display (NFR-ACC-01).**
+  - The theme is Auto, Standard or High contrast. Auto is high contrast while the system asks for more contrast.
+  - High contrast has a black ground, brighter lines, every text grey at 7:1 or more, and a 2 px focus ring. What touches a photo doesn't change: the surrounds, the marks drawn on it, and the negative's own colours.
+  - The UI's scale is 100% to 200%, in steps of 25, and it is the webview's zoom. No key changes it.
+  - Every page is made to fit 960×500 CSS pixels: a 1920×1080 screen at 200%, less the system's bars. The window's minimum is that size at the UI's scale.
+  - Where a bar runs out of room, its key hints or its labels drop from the end, whole. Its actions stay.
 
 ### 10.1 Scanning view (Review)
 

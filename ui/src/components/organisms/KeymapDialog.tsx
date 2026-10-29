@@ -55,7 +55,7 @@ export function KeymapDialog() {
         <span className="text-[17px] font-semibold">Keys</span>
         <span className="text-small text-fg-tertiary">{PRESET_NAMES[preset]} preset</span>
         <div className="flex-1" />
-        <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2">
+        <label className="flex h-[26px] w-[220px] items-center gap-2 self-center rounded-control border border-line-card px-2 focus-within:border-accent">
           <KeyCap size="sm">{keyLabel('keymap.search')}</KeyCap>
           <input
             id={IDS.keymapSearch}
