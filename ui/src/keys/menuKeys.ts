@@ -22,8 +22,12 @@ export const MENU_KEYS: Readonly<Record<string, string>> = {
  */
 export const MENU_COMMANDS: Readonly<Record<string, CommandId>> = { quit: 'app.quit' };
 
-/** What the menu items of the UI's own run (the Help menu, FR-HELP-03): the app sends their names. */
+/**
+ * What the menu items of the UI's own run (the Help menu, FR-HELP-03, and the
+ * application menu's Check for Updates…, NFR-DIST-02): the app sends their names.
+ */
 export const MENU_RUNS: Readonly<Record<string, CommandId>> = {
+  checkUpdates: 'updates.check',
   help: 'help.open',
   guide: 'guide.open',
   shortcuts: 'shortcuts.toggle',
