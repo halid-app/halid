@@ -12,7 +12,7 @@ import { setupCommands } from './setups';
 import { modeCommands } from './mode';
 import { viewCommands } from './view';
 
-export const COMMANDS = {
+const COMMANDS = {
   ...appCommands,
   ...frameCommands,
   ...viewCommands,

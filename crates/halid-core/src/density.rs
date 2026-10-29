@@ -59,11 +59,6 @@ pub fn transmittance_to_density(t: f32) -> f32 {
     -(t.max(EPSILON_T)).log10()
 }
 
-#[inline]
-pub fn density_to_transmittance(d: f32) -> f32 {
-    10f32.powf(-d)
-}
-
 /// Stages 4–5 for colour: in place, `I''` becomes `D`.
 pub fn rgb_to_density(mut img: RgbImage, base: [f32; 3]) -> RgbImage {
     let inv = base.map(|b| 1.0 / b.max(EPSILON_T));

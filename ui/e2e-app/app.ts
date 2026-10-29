@@ -20,13 +20,7 @@ const fixture = () => process.env.FC_E2E_FIXTURE!;
 
 /** Send one command to the engine, as the UI does (SPEC §9.3). */
 export async function dispatch(command: Request): Promise<Reply> {
-  const response = await browser.execute(
-    (c) =>
-      (
-        window as unknown as { __TAURI_INTERNALS__: { invoke(cmd: string, args: unknown): Promise<unknown> } }
-      ).__TAURI_INTERNALS__.invoke('dispatch', { command: c }),
-    command,
-  );
+  const response = await browser.execute((c) => window.__TAURI_INTERNALS__.invoke('dispatch', { command: c }), command);
   const r = response as { outcome: { status: string; value: Reply } };
   if (r.outcome.status !== 'ok') throw new Error(`refused: ${JSON.stringify(r.outcome.value)}`);
   return r.outcome.value;
@@ -151,13 +145,7 @@ export async function shownInEdit(): Promise<string[]> {
 
 /** Kill the app at once, as a crash would, with no chance to save (an `e2e` build's command). */
 export async function crash() {
-  await browser
-    .execute(() =>
-      (
-        window as unknown as { __TAURI_INTERNALS__: { invoke(cmd: string): Promise<unknown> } }
-      ).__TAURI_INTERNALS__.invoke('e2e_crash'),
-    )
-    .catch(() => undefined);
+  await browser.execute(() => window.__TAURI_INTERNALS__.invoke('e2e_crash')).catch(() => undefined);
 }
 
 /**

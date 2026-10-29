@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../components/atoms';
 import { KeyHintLine } from '../components/molecules';
 import { EmptyLibrary, FilterBar, LibraryRollRow, SleevePage, TopBar } from '../components/organisms';
@@ -89,13 +89,14 @@ export function LibraryPage() {
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scrolledTo[libView];
   }, [element, libView]);
-  useLayoutEffect(() => {
+  // At the layout and height as they are: a resize alone doesn't move it.
+  const showSelection = useEffectEvent(() => {
     const el = scroller.current;
     if (!el) return;
     const to = scrollToShow(layout, bandOf(layout, sel), el.scrollTop, size.height);
     if (to !== null) el.scrollTop = to;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [element, sel, libView, layout.columns]);
+  });
+  useLayoutEffect(() => showSelection(), [element, sel, libView, layout.columns]);
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
   const hints: HintSpec[] = [
     { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },

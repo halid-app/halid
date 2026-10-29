@@ -7,7 +7,7 @@
 import type { Density, Look } from './format';
 
 /** No WebGL2, or no renderer could be made on it. */
-export class GpuUnavailable extends Error {}
+class GpuUnavailable extends Error {}
 
 // One triangle over the whole viewport; `uv` is 0–1 across it.
 const VERTEX = `#version 300 es

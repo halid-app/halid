@@ -38,16 +38,15 @@ interface Judged {
 async function judge(steps: Step[]): Promise<[number, number] | string> {
   return browser.execute(
     async (steps: Step[], wait: number): Promise<[number, number] | string> => {
-      type Draw = { ref: { scan: string; variant: string; frame: string }; rev: number };
-      const w = window as unknown as {
-        __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown, opts?: unknown): Promise<unknown> };
-        halidGpu: { readBack(): { draw: Draw; pixels: Uint8Array } | null };
-      };
-      const invoke = w.__TAURI_INTERNALS__.invoke;
+      const invoke = window.__TAURI_INTERNALS__.invoke;
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
       // None until the frame's detail density has come.
-      let first = w.halidGpu.readBack();
-      for (const until = performance.now() + wait; !first && performance.now() < until; first = w.halidGpu.readBack())
+      let first = window.halidGpu.readBack();
+      for (
+        const until = performance.now() + wait;
+        !first && performance.now() < until;
+        first = window.halidGpu.readBack()
+      )
         await sleep(20);
       if (!first) return 'nothing drawn on the GPU';
       const frame = first.draw.ref.frame;
@@ -57,7 +56,7 @@ async function judge(steps: Step[]): Promise<[number, number] | string> {
         for (let i = 0; i < n; i++) await act({ type: 'step', control, direction, coarse: true });
       const until = performance.now() + wait;
       while (performance.now() < until) {
-        const r = w.halidGpu.readBack();
+        const r = window.halidGpu.readBack();
         if (!r) {
           await sleep(20);
           continue;
@@ -129,13 +128,10 @@ describe('GPU previews', function () {
 
   it('draw Edit’s frame once the self-test has passed', async () => {
     await onGpu();
-    await browser.waitUntil(
-      () => browser.execute(() => !!(window as unknown as { halidGpu: { readBack(): unknown } }).halidGpu.readBack()),
-      {
-        timeout: 60_000,
-        timeoutMsg: 'the GPU never drew a frame',
-      },
-    );
+    await browser.waitUntil(() => browser.execute(() => !!window.halidGpu.readBack()), {
+      timeout: 60_000,
+      timeoutMsg: 'the GPU never drew a frame',
+    });
     await expect(browser.$('[data-component="CpuPreviewBadge"]')).not.toBeExisting();
   });
 
@@ -143,11 +139,8 @@ describe('GPU previews', function () {
     const colour = await judgeFrames(36, ['d', 'c', 'm', 'y', 's', 'k'], 'C-41');
     // A B&W variant: one channel, no matrix.
     await browser.execute(async () => {
-      const w = window as unknown as { __TAURI_INTERNALS__: { invoke(cmd: string, args?: unknown): Promise<unknown> } };
-      const frame = (
-        window as unknown as { halidGpu: { readBack(): { draw: { ref: { frame: string } } } } }
-      ).halidGpu.readBack().draw.ref.frame;
-      await w.__TAURI_INTERNALS__.invoke('dispatch', {
+      const frame = window.halidGpu.readBack()!.draw.ref.frame;
+      await window.__TAURI_INTERNALS__.invoke('dispatch', {
         command: {
           type: 'applyAction',
           frame,
@@ -204,10 +197,9 @@ describe('GPU previews', function () {
 
   it('at fit draws from a sharp density once the frame settles, the next frame’s fetched ahead, and a correction draws from it at once (§9.4)', async () => {
     await onGpu();
-    type Gpu = { densitySize(): [number, number]; drawnRev(): number; sharpFrames(): string[] };
     const gpu = () =>
       browser.execute(() => {
-        const g = (window as unknown as { halidGpu: Gpu }).halidGpu;
+        const g = window.halidGpu;
         const frame = document.querySelector('[data-component="GpuFrame"]')?.getAttribute('data-frame') ?? '';
         return { size: g.densitySize(), rev: g.drawnRev(), sharp: g.sharpFrames(), frame };
       });
@@ -223,7 +215,7 @@ describe('GPU previews', function () {
     const on = await gpu();
     // Stepping on: the next frame is sharp from its first draw.
     const first = await browser.execute(async () => {
-      const g = (window as unknown as { halidGpu: Gpu }).halidGpu;
+      const g = window.halidGpu;
       const drawn = new Promise<string>((r) =>
         document.addEventListener(
           'fc-drawn',

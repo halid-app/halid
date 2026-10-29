@@ -19,7 +19,7 @@ export const captureOf = (formats: Formats, format: FormatInfo['format']) => {
 /** A C-41 negative's orange mask, multiplied over the mock's inverted photo. */
 const NEGATIVE_TINT = 'rgb(232,150,92)';
 
-export class MockPixelsCache {
+class MockPixelsCache {
   private cache = new Map<string, MockPixels[]>();
 
   get(key: string, n: number, bw: boolean): MockPixels[] {

@@ -204,7 +204,7 @@ export const curRoll = (s: Pick<AppState, 'rollId'>): RollEntry | undefined => {
 };
 
 /** The open scan's frame states, in frame order. */
-export const openStates = (): FrameState[] => {
+const openStates = (): FrameState[] => {
   const d = data();
   return d.open ? d.open.frameIds.map((id) => d.frames[id]?.edit.state ?? 'auto') : [];
 };
@@ -228,7 +228,7 @@ const openRef = (): VariantRef | null => {
 const onScan = (s: AppState) => s.screen === 'scan' || s.screen === 'detail';
 
 /** What Export acts on: the open variant in Review and Edit, else the roll's pick. */
-export function exportSubject(s: AppState): VariantRef | null {
+function exportSubject(s: AppState): VariantRef | null {
   const d = data();
   if (onScan(s) && d.open) return { scan: d.open.scan.id, variant: d.open.variant.meta.id };
   return curRoll(s)?.pick ?? null;
@@ -246,7 +246,7 @@ const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
 const REVIEW_MODES: ReviewMode[] = ['grid', 'strip', 'single'];
 const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
 
-export const initialState = (): AppState => ({
+const initialState = (): AppState => ({
   screen: 'library',
   from: 'library',
   rollId: null,

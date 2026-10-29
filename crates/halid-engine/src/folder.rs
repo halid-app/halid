@@ -65,18 +65,19 @@ pub fn frames_of(listing: &FolderListing, exclude: Option<&Path>) -> Option<Vec<
     if names.len() != listing.files.len() || !listing.files.iter().all(|f| names.contains(f)) {
         return None;
     }
-    let kept = folder::list_raw_files(&listing.path, exclude).ok()?;
-    let kept: std::collections::HashSet<String> = kept.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-    Some(listing.files.iter().filter(|f| kept.contains(*f)).cloned().collect())
+    // Left out as a listing leaves it out: by what the path is.
+    let exclude = exclude.and_then(|p| p.canonicalize().ok());
+    let left_out = |name: &String| exclude.as_ref().is_some_and(|x| listing.path.join(name).canonicalize().ok().as_ref() == Some(x));
+    Some(listing.files.iter().filter(|f| !left_out(f)).cloned().collect())
 }
 
-/// A file's metadata and, from its embedded thumbnail or else its RAW data
-/// at proxy size, whether it looks like a flat-field.
 /// The camera a RAW file's metadata names.
 pub fn camera(raw: &Path) -> Option<String> {
     halid_raw::glance(raw).ok()?.camera
 }
 
+/// A file's metadata and, from its embedded thumbnail or else its RAW data
+/// at proxy size, whether it looks like a flat-field.
 fn look_at(path: &Path) -> Seen {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let glance = halid_raw::glance(path).ok();

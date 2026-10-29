@@ -119,8 +119,9 @@ stated requirement; they fill gaps with the smallest reasonable choice.
   negatives.
 - **RAW gaps.** Nikon HE/HE★, Sony ARW 32766 and cameras missing from
   rawler's database (see `raw-coverage.md`).
-- **Stage 3 beyond crop/rotate.** Perspective (FR-LENS-04), k1 (FR-LENS-05)
-  and auto frame detection (FR-GEO-01) have hooks, not implementations.
+- **Stage 3 beyond crop/rotate.** At M0, perspective (FR-LENS-04), k1
+  (FR-LENS-05) and frame detection (FR-GEO-01) were hooks. M2 built all
+  three (#36, #37).
 - **FR-LENS-03 orientation.** The check compares image dimensions, so it
   can't catch the same camera turned 90° on the stand between the flat and
   the roll. The RAW orientation tag is no help: rawler reports it only for

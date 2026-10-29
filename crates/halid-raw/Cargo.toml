@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 rawler.workspace = true
 # The embedded previews (rawler's own version, so nothing new).
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image.workspace = true
 halid-core.workspace = true
 rayon.workspace = true
 thiserror.workspace = true

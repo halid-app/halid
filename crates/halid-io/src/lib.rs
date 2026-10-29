@@ -17,7 +17,7 @@
 //! * [`atomic`]: temp-file-and-rename writes.
 //! * [`dng`]: a minimal DNG writer for synthetic test fixtures.
 //!
-//! EXIF/XMP writing (FR-EXP-07) is P1 and not part of M0.
+//! EXIF/XMP writing (FR-EXP-07, P1) comes with M4's export metadata (#120).
 
 pub mod atomic;
 pub mod dirs;
@@ -37,6 +37,6 @@ pub mod versioned;
 
 pub use atomic::{write_new, Overwrite, Placed};
 pub use ids::RandomIds;
-pub use image_io::{encode_jpeg, encode_png_mask, read_tiff16, write_jpeg, write_tiff16, Channels, Layout, Tiff16, TiffCompression};
+pub use image_io::{encode_jpeg, encode_png_mask, read_tiff16, Channels, Layout, Tiff16, TiffCompression};
 pub use scan_store::{LoadedScan, SavedScan, ScanStore};
 pub use versioned::{Loaded, StoreError};

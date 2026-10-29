@@ -92,7 +92,7 @@ export const summaryFrames = (scan: ScanInfo | undefined, variant: VariantSummar
 export const isOffline = (roll: RollEntry, offline: Record<ScanId, true>) => roll.scans.some((s) => offline[s.id]);
 
 /** Rolls in `list` shot on the same day as `r`, in seq order. */
-export const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
+const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
   r.shot.start ? list.filter((x) => x.shot.start === r.shot.start).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
 
 export interface RowInfo {

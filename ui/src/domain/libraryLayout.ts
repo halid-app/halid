@@ -5,7 +5,7 @@
 import type { FormatSpec } from './formats';
 
 /** The strips view, in CSS pixels. */
-export const STRIPS = {
+const STRIPS = {
   /** The list's own padding. */
   padTop: 8,
   padBottom: 40,

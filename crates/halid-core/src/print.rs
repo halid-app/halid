@@ -14,8 +14,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Print-curve parameters. The look profiles (FR-ADJ-05, P1) will be presets
-/// of these three numbers.
+/// Print-curve parameters: one curve for every frame. Looks belong in an
+/// editor (§2); only `halid convert`'s tuning flags change these.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrintCurve {

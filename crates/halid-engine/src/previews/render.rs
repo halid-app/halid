@@ -6,7 +6,7 @@ use std::sync::Arc;
 use halid_core::model::BeforeShows;
 use halid_core::geometry::{Extent, ScanOptics, Stage3};
 use halid_core::render::{negative_preview, output_stats, quantize_u8, render_encoded};
-use halid_core::{BwSource, ConversionSettings, FilmType, Geometry, LabCorrection, Levels, OutputSpace, PrepareParams, PreparedFrame, RgbImage};
+use halid_core::{ConversionSettings, FilmType, Geometry, LabCorrection, Levels, OutputSpace, PrepareParams, PreparedFrame, RgbImage};
 use halid_state::RenderStats;
 
 use crate::analysis::FrameMeta;
@@ -50,7 +50,7 @@ pub(super) fn render(s: &Shared, job: &Job, size: Size, view: View, before: Opti
         View::Frame => Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Frame },
         View::CaptureConverted => Stage3::cropped(&whole, ScanOptics::default()),
     };
-    let prepared = density(s, &p.key, size, meta, stage3, settings.base, job.look.film_type, settings.bw_source)?;
+    let prepared = density(s, &p.key, size, meta, stage3, &settings)?;
     let mut r = render_frame(&prepared, meta, &settings, f.index);
     r.stats.levels = Some(in_use);
     r.stats.points = Some(settings.levels);
@@ -105,18 +105,10 @@ pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &Conve
     Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() }, encoded }
 }
 
-/// Stage 5 of a frame (cached for the current strip and the next).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn density(
-    s: &Shared,
-    key: &str,
-    size: Size,
-    meta: &FrameMeta,
-    stage3: Stage3,
-    base: [f32; 3],
-    film: FilmType,
-    bw_source: BwSource,
-) -> Result<Arc<PreparedFrame>, RenderError> {
+/// Stage 5 of a frame through `stage3`, with the base, film and B&W source
+/// `settings` have (cached for the current strip and the next).
+pub(super) fn density(s: &Shared, key: &str, size: Size, meta: &FrameMeta, stage3: Stage3, settings: &ConversionSettings) -> Result<Arc<PreparedFrame>, RenderError> {
+    let (base, film, bw_source) = (settings.base, settings.film, settings.bw_source);
     let k = (key.to_owned(), size, prepare_key(&stage3, base, film, bw_source));
     if let Some(d) = s.densities.lock().unwrap().get(&k) {
         return Ok(d);

@@ -51,7 +51,7 @@ export type Scope = (typeof SCOPES)[number];
 /** The search stops here: keys this scope doesn't bind go to the focused element (typing). */
 const TERMINAL: ReadonlySet<Scope> = new Set(['textInput']);
 
-export const isScope = (s: string): s is Scope => (SCOPES as readonly string[]).includes(s);
+const isScope = (s: string): s is Scope => (SCOPES as readonly string[]).includes(s);
 
 /** The scopes of a page, most specific first. */
 export function screenScopes(screen: Screen): Scope[] {
@@ -76,7 +76,7 @@ type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode'>;
  * underneath, and so does a mode open in Edit (↵ applies it, the
  * correction keys are off).
  */
-export function stateScopes(st: StateFor): Scope[] {
+function stateScopes(st: StateFor): Scope[] {
   if (st.overlay) return [`dialog.${st.overlay}`, 'dialog', 'global'];
   if (st.sleeveOpen && st.screen === 'library') return ['sleeve', 'global'];
   if (st.mode && st.screen === 'detail') return ['mode', 'global'];
@@ -88,7 +88,7 @@ const isTextEntry = (el: Element) =>
   (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 
 /** Scopes from the focused element and its ancestors' data-key-scope attributes. */
-export function focusScopes(target: EventTarget | null): Scope[] {
+function focusScopes(target: EventTarget | null): Scope[] {
   if (!(target instanceof Element)) return [];
   const out: Scope[] = [];
   for (let el: Element | null = target; el; el = el.parentElement) {

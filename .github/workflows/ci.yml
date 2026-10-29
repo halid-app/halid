@@ -9,8 +9,9 @@
 #     the production build, and the Playwright end-to-end tests in Chrome,
 #     all on the mock backend: halid-state compiled to WebAssembly, which each
 #     of those scripts builds first (`npm run wasm`).
-#   - The real app (`app/`, an `e2e` build): the keyboard and persistence
-#     tests (SPEC §12) through WebdriverIO, under Xvfb.
+#   - The real app (`app/`, an `e2e` build): its six specs (SPEC §12:
+#     keyboard, GPU previews, Edit, relink, export, persistence) through
+#     WebdriverIO, under Xvfb.
 # - Pushes to main and manual runs: also the Rust tests, and the real-app
 #   tests, on macOS (Apple Silicon) and Windows.
 #

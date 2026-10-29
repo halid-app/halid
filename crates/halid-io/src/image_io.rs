@@ -10,7 +10,6 @@ pub use halid_core::Channels;
 use tiff::encoder::TiffEncoder;
 use tiff::tags::{Predictor, Tag, Type};
 
-use crate::atomic::{write_atomic, Overwrite};
 
 /// A TIFF's compression: the export settings' own (FR-EXP-01).
 pub use halid_core::model::TiffCompression;
@@ -162,23 +161,6 @@ pub fn encode_tiff16_with<W: Write + Seek>(w: W, layout: Layout, icc: Option<&[u
     dir.finish().map_err(to_io)
 }
 
-/// Write a 16-bit TIFF atomically.
-pub fn write_tiff16(path: &Path, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
-    write_atomic(path, overwrite, |w| encode_tiff16(w, layout, samples, icc, compression))
-}
-
-/// Write a 16-bit TIFF atomically, rendering strip by strip (see
-/// [`encode_tiff16_with`]).
-pub fn write_tiff16_with(path: &Path, layout: Layout, icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite, fill: impl Fn(usize, &mut [u16]) -> io::Result<()> + Sync) -> io::Result<()> {
-    write_atomic(path, overwrite, |w| encode_tiff16_with(w, layout, icc, compression, fill))
-}
-
-/// Write an 8-bit JPEG atomically.
-pub fn write_jpeg(path: &Path, layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8]>, overwrite: Overwrite) -> io::Result<()> {
-    let out = encode_jpeg(layout, samples, quality, icc)?;
-    write_atomic(path, overwrite, |w| w.write_all(&out))
-}
-
 /// Encode a mask as a PNG in memory: white, `alpha` its coverage, one byte
 /// per pixel (the clipping warnings' masks, §9.4).
 pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<u8>> {
@@ -276,12 +258,24 @@ pub fn read_tiff16(path: &Path) -> io::Result<Tiff16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::atomic::{write_atomic, Overwrite};
     use halid_core::color::{delta_e_2000, mat_vec};
     use halid_core::render::{quantize_u16, ColorParams, OutputTransform};
     use halid_core::OutputSpace;
     use lcms2::{CIExyY, GlobalContext, Intent, PixelFormat, Profile, Transform};
 
     const SPACES: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
+
+    /// A 16-bit TIFF written atomically, as the export writes it.
+    fn write_tiff16(path: &Path, layout: Layout, samples: &[u16], icc: Option<&[u8]>, compression: TiffCompression, overwrite: Overwrite) -> io::Result<()> {
+        write_atomic(path, overwrite, |w| encode_tiff16(w, layout, samples, icc, compression))
+    }
+
+    /// An 8-bit JPEG written atomically.
+    fn write_jpeg(path: &Path, layout: Layout, samples: &[u8], quality: u8, icc: Option<&[u8]>, overwrite: Overwrite) -> io::Result<()> {
+        let out = encode_jpeg(layout, samples, quality, icc)?;
+        write_atomic(path, overwrite, |w| w.write_all(&out))
+    }
 
     #[test]
     fn a_png_mask_is_white_with_its_alpha() {

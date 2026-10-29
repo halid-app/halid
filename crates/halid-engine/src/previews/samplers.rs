@@ -20,7 +20,7 @@ impl Previews {
         let meta = &p.meta.frame;
         let (settings, _) = conversion(&s.frames, &job, &p.key, meta)?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &p.key, Size::Detail, meta, stage3, settings.base, settings.film, settings.bw_source)?;
+        let prepared = density(s, &p.key, Size::Detail, meta, stage3, &settings)?;
         let (w, h) = prepared.density.dims();
         let (x0, y0) = ((region.x.clamp(0.0, 1.0) * w as f32) as usize, (region.y.clamp(0.0, 1.0) * h as f32) as usize);
         let (x1, y1) = ((((region.x + region.w) * w as f32).ceil() as usize).min(w), (((region.y + region.h) * h as f32).ceil() as usize).min(h));

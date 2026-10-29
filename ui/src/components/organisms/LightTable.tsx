@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo } from 'react';
 import { backend, type FrameRef, type PreviewView } from '../../backend';
 import type { FrameView } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
@@ -150,7 +150,8 @@ export function LightTable() {
     atFit && nextOutput
       ? zoomView('fit', [0.5, 0.5], { w: nextOutput[0], h: nextOutput[1] }, table, window.devicePixelRatio || 1).zoom
       : null;
-  useEffect(() => {
+  // The next frame's output is its fit's: named by the zoom it fits at.
+  const fetchNext = useEffectEvent(() => {
     if (!scan || !variant || !next) return;
     const nextRef = { scan, variant, frame: next.id, index: next.index };
     if (onGpu)
@@ -161,9 +162,8 @@ export function LightTable() {
       );
     const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
-    // The next frame's output is its fit's: named by the zoom it fits at.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan, variant, next, onGpu, nextFit]);
+  });
+  useEffect(() => fetchNext(), [scan, variant, next, onGpu, nextFit]);
   if (!roll || !frame || !ref) return null;
   const kind = mode?.kind;
   return (
