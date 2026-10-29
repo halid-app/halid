@@ -61,7 +61,6 @@ pub struct Lut {
     pub channels: Vec<ChannelLut>,
 }
 
-/// Inputs to [`bake`].
 #[derive(Clone, Copy, Debug)]
 pub struct LutParams<'a> {
     pub levels: &'a Levels,

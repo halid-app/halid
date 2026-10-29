@@ -2,7 +2,7 @@
 //! harness.
 //!
 //! ```text
-//! halid convert <roll-dir> --film c41|bw [--flat flat.NEF] [--steps f012:d=2,m=-1]
+//! halid convert <roll-dir> [--film c41|bw] [--flat flat.NEF] [--steps f012:d=2,m=-1]
 //!                --out <dir> [--levels roll|frame] [--space srgb|adobergb|prophoto]
 //!                [--format tiff|jpeg]
 //! halid probe <raw files...>

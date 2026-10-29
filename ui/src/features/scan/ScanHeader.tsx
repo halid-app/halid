@@ -17,9 +17,9 @@ const VIEW = [
 const LAYOUT = REVIEW_MODE_KEYS.map((value) => ({ value, label: REVIEW_MODES[value] }));
 const SURROUND = SURROUND_KEYS.map((value) => ({ value, label: SURROUNDS[value].label }));
 
-/** Review/Edit header (44px). The detail text is the first to shorten. */
 const LEVELS = { roll: 'Roll', frame: 'Frame' } as const;
 
+/** Review/Edit header (44px). The detail text is the first to shorten. */
 export function ScanHeader() {
   const roll = useCurRoll();
   const open = useOpen();

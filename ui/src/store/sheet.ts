@@ -19,7 +19,6 @@ export interface SheetActions {
   setSheetQuery(q: string): void;
 }
 
-/** What the sheet needs from the app store it lives in. */
 export interface SheetHost extends SliceHost<SheetState>, OverlayHost<'keys', Partial<SheetState>> {}
 
 export function sheetActions(host: SheetHost): SheetActions {

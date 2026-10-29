@@ -25,7 +25,7 @@ const STRIPS = {
 /**
  * A strip of thumbnails: sprocket bands (35mm) or a plain edge (120) round
  * the frames, then the edge print. A 120 strip sits `plainLead` lower in its
- * row, as v6 draws it.
+ * row.
  */
 export const THUMB_STRIP = { sprockets: 13, plainEdge: 8, edgePrint: 16, plainLead: 5 } as const;
 
@@ -120,7 +120,6 @@ export function sleevesLayout(count: number, width: number): LibraryLayout {
   return { bands, columns, total: end + SLEEVES.padBottom };
 }
 
-/** The band a roll is in. */
 export const bandOf = (layout: LibraryLayout, roll: number) => Math.floor(roll / layout.columns);
 
 /** The first band whose bottom is below `y`. */

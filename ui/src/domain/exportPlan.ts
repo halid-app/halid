@@ -42,7 +42,7 @@ export const NOTES = {
   noneAccepted: 'No frames accepted yet.',
 } as const satisfies Record<ExportNote, string>;
 
-/** Why an export can't start (v7's ExportBlocked). */
+/** Why an export can't start (ExportBlocked). */
 export function blockText(block: ExportBlock, settings?: ExportSettings): string {
   switch (block.type) {
     case 'offline':

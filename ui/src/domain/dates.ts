@@ -1,5 +1,5 @@
 // Dates are stored as ISO dates (`2026-08-12`) and shown and typed as
-// "12 Aug 2026" (handoff: date picker).
+// "12 Aug 2026".
 import { addDays, addMonths, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
 import type { IsoDate, IsoDateTime, ShotDates } from '../backend/contract.gen';
 

@@ -77,7 +77,6 @@ export function onBlur() {
   pending = null;
 }
 
-/** Wire the dispatcher to the window; returns the cleanup. */
 export function listenForKeys(target: Window = window) {
   target.addEventListener('keydown', onKeyDown);
   target.addEventListener('keyup', onKeyUp);

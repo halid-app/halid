@@ -273,11 +273,7 @@ scanNumber: number, variant: VariantId, variantName: string,
 /**
  * Whether it is the roll's pick (FR-VER-03).
  */
-pick: boolean, 
-/**
- * What it covers: the whole roll, or one frame.
- */
-scope: ExportScope, 
+pick: boolean, scope: ExportScope, 
 /**
  * The frames by state, as frame numbers, in order.
  */
@@ -323,8 +319,8 @@ name: string, settings: ExportSettings, };
 export type ExportPresetsFile = { schemaVersion: number, presets: Array<ExportPreset>, };
 
 /**
- * What an export covers (FR-EXP-03): the whole roll, or one frame (the
- * selection, until several frames can be selected, FR-ROLL-03).
+ * What an export covers (FR-EXP-03): the whole roll, one frame, or
+ * several (the selection, FR-ROLL-03).
  */
 export type ExportScope = { "type": "roll" } | { "type": "frame", frame: FrameId, } | { "type": "frames", frames: Array<FrameId>, };
 
@@ -494,12 +490,12 @@ captured: CaptureWindow | null,
 flatField: string | null, 
 /**
  * The settings the folder already has, read without changing anything
- * (FR-LIB-12, #228); none when it has none.
+ * (FR-LIB-12); none when it has none.
  */
 settings: FolderSettings | null, };
 
 /**
- * The settings a folder to import already has (FR-LIB-12, #228).
+ * The settings a folder to import already has (FR-LIB-12).
  */
 export type FolderSettings = { "type": "saved", scan: ScanBrief, } | { "type": "unreadable", problem: StateProblem, };
 
@@ -668,7 +664,7 @@ missing: boolean,
 problem: FrameProblem | null, };
 
 /**
- * Per-frame geometry, as stored in a variant file (§9.6, schema v4).
+ * Per-frame geometry, as stored in a variant file (§9.6).
  */
 export type Geometry = { 
 /**
@@ -684,8 +680,7 @@ perspective: Perspective,
  * Degrees, clockwise positive, ±10 (FR-GEO-04), in the frame's own
  * orientation: before the flip, so a flip mirrors the frame and never
  * tilts it. On a flipped output it shows the other way
- * ([`Self::shown_straighten`]). Schema v2 called it `fineRotate`, and
- * v3 kept it as shown.
+ * ([`Self::shown_straighten`]).
  */
 straighten: number, 
 /**
@@ -855,7 +850,7 @@ export type LabControl = "d" | "c" | "m" | "y" | "k" | "s";
  */
 export type LabCorrection = { d: number, c: number, m: number, y: number, k: number, 
 /**
- * Saturation (§5.2, schema v3). Files from before it have none: 0.
+ * Saturation (§5.2). Files from before it have none: 0.
  */
 s: number, };
 
@@ -1216,7 +1211,7 @@ scanDate: IsoDate | null,
 scanSetupId: string | null, 
 /**
  * A copy of that setup as it was when the scan was made or last given
- * a setup (FR-LENS-02, schema v3): its flat-field, lens, k1 and mirror
+ * a setup (FR-LENS-02): its flat-field, lens, k1 and mirror
  * are the ones the scan renders with. Editing the library's setup never changes
  * it, and the folder still describes itself in another library
  * (FR-LIB-12).

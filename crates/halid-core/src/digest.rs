@@ -4,7 +4,6 @@
 
 use serde::Serialize;
 
-/// The digest of `value`'s JSON.
 pub fn digest<T: Serialize + ?Sized>(value: &T) -> String {
     let bytes = serde_json::to_vec(value).expect("a model value serialises");
     format!("{:016x}", fnv1a64(&bytes))

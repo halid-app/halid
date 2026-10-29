@@ -10,7 +10,6 @@ import type { CommandId } from '../commands';
  */
 export const REPO = 'https://github.com/halid-app/halid';
 
-/** The issue tracker's new-issue page. */
 export const ISSUES_NEW = `${REPO}/issues/new`;
 
 /** Help's entries, in its order, each a command, named as the command is. */

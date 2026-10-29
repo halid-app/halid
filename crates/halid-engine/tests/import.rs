@@ -1,4 +1,4 @@
-//! Import on real files (#14): a folder summed up, its flat-field found and
+//! Import on real files: a folder summed up, its flat-field found and
 //! checked, a new roll with its metadata, scan date and scan setup, a new
 //! scan of that roll, the import's progress, and what survives quitting.
 

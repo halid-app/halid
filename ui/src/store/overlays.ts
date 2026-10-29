@@ -106,7 +106,6 @@ export function opened(st: OverlayState, o: OverlayId, at?: 'root'): OverlayPatc
 /** The overlay on show closed: the one it was opened over shows again. */
 export const closed = (st: OverlayState): OverlayPatch => stacked(st, st.under);
 
-/** Every overlay closed. */
 export const allClosed = (st: OverlayState): OverlayPatch => stacked(st, []);
 
 /** What a slice that opens overlays needs from the app store it lives in. */

@@ -236,7 +236,6 @@ type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'pre
 
 type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen'>;
 
-/** The palette's context, from the stores. */
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
   return {

@@ -15,9 +15,9 @@ use super::FilmType;
 pub enum Process {
     C41,
     Bw,
-    /// Slide film: can be recorded, but isn't converted yet (#2).
+    /// Slide film: can be recorded, but isn't converted yet.
     E6,
-    /// Motion-picture negative: converted as C-41 for now (#3).
+    /// Motion-picture negative: converted as C-41 for now.
     Ecn2,
 }
 

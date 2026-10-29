@@ -28,7 +28,6 @@ impl Core {
         Ok(SampleJob { scan: scan.clone(), variant: variant.clone(), source, look, lab, frame: frames.remove(0) })
     }
 
-    /// Where previews render, from the preference and the GPU.
     pub(super) fn preview_mode(&self) -> PreviewMode {
         preview::mode(self.prefs.preview, &self.gpu)
     }
@@ -92,7 +91,7 @@ impl Core {
     /// newer analysis has been asked for since, a change made while it ran,
     /// and what that one finds is coming. Like an older revision's render,
     /// it is dropped, whichever finishes first: its base, levels and blank
-    /// frames are those of settings the variant no longer has (#246).
+    /// frames are those of settings the variant no longer has.
     fn superseded(&self, scan: &ScanId, variant: &VariantId, rev: u64) -> bool {
         self.docs.get(scan).and_then(|d| d.sessions.get(variant)).is_some_and(|s| rev < s.analysis_rev)
     }
@@ -102,7 +101,6 @@ impl Core {
         Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })
     }
 
-    /// What renders these frames of a variant.
     pub(super) fn rendering(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Rendering> {
         let docs = self.docs.get(scan)?;
         let v = docs.variant(variant)?;
@@ -205,7 +203,6 @@ impl Core {
         let Some(docs) = self.docs.get_mut(scan) else { return };
         let new_capture = docs.captures.insert(frame.clone(), capture) != Some(capture);
         let Some(session) = docs.session(variant) else { return };
-        // A render of an older revision is superseded: a newer one is coming.
         if session.revs.get(&frame).is_some_and(|&current| rev < current) {
             return;
         }

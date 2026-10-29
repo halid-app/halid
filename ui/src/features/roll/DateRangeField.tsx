@@ -48,7 +48,7 @@ interface DateRangeFieldProps {
   children?: ReactNode;
 }
 
-/** Shot-date start–end fields with the calendar popover (handoff: Date picker). */
+/** Shot-date start–end fields with the calendar popover. */
 export function DateRangeField({ target, from, to, single = false, onFrom, onTo, children }: DateRangeFieldProps) {
   const dp = useApp((s) => s.dp);
   const { dpClose } = useApp.getState();

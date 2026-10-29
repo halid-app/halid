@@ -82,7 +82,6 @@ impl Core {
     /// thumbnails named by their new looks. A new convention or key preset
     /// changes no render.
     pub(super) fn set_preferences(&mut self, preferences: Preferences, tx: &mut Tx) {
-        // As the registry allows them.
         let mut preferences = controls::clamp_preferences(preferences);
         // A preset chosen is one there is (FR-EXP-08).
         if preferences.export_preset.as_ref().is_some_and(|n| !self.export_presets.iter().any(|p| &p.name == n)) {

@@ -55,10 +55,9 @@ interface CropOverlayProps {
 }
 
 /**
- * Crop mode over the frame view (the handoff's `CropOverlay`, `CropBox`,
- * `CropHandle`): the box, dimming what's outside it, with handles at its
- * corners and edges and a thirds grid while it's dragged. It fills the
- * view it sits in, which must clip it.
+ * Crop mode over the frame view: the box, dimming what's outside it, with
+ * handles at its corners and edges and a thirds grid while it's dragged. It
+ * fills the view it sits in, which must clip it.
  */
 export function CropOverlay({ draft, size, onSet }: CropOverlayProps) {
   const view = useRef<HTMLDivElement>(null);

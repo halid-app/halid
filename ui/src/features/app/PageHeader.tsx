@@ -59,7 +59,7 @@ function Banner({
 /**
  * The roll page's banner while a scan's saved settings can't be read
  * (NFR-REL-02): why, and where they are. Damaged with no good copy, the scan
- * can start over (#224).
+ * can start over.
  */
 export function UnreadableBanner({
   path,

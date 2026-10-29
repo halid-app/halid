@@ -92,9 +92,8 @@ function bar(mode: EditMode, frame: ReturnType<typeof useFrame>) {
 }
 
 /**
- * Under the light table while a mode is open (the handoff's `ModeBar`):
- * what it's working on, and its actions with their keys. ↵ applies, never
- * accepting the frame.
+ * Under the light table while a mode is open: what it's working on, and its
+ * actions with their keys. ↵ applies, never accepting the frame.
  */
 export function ModeBar() {
   const mode = useApp((s) => s.mode);

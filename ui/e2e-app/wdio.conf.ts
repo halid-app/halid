@@ -1,4 +1,4 @@
-// The real-app tests (SPEC §12, #17): the desktop app itself, driven by key
+// The real-app tests (SPEC §12): the desktop app itself, driven by key
 // events through WebdriverIO, with its saved state read back from disk.
 //
 //   npm run app:build:e2e     the app's e2e build (its WebDriver server, but on Windows)

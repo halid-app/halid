@@ -2,7 +2,7 @@ import { useApp } from '../../store/app';
 import { useCurRoll, useScans } from '../../store/hooks';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
-/** "Start over" (#224): a scan whose settings are damaged with no good copy is made anew; nothing is deleted. */
+/** "Start over": a scan whose settings are damaged with no good copy is made anew; nothing is deleted. */
 export function StartOverDialog() {
   const roll = useCurRoll();
   const scans = useScans(roll);

@@ -1,5 +1,5 @@
-// Word search: with ranking, for the library search and the command palette;
-// as a plain filter, for the shortcut sheet, Keys and the stock picker.
+// Word search: with ranking, for the command palette; as a plain filter, for
+// the shortcut sheet, Keys and the stock picker.
 import { matchSorter, rankings, type KeyOption } from 'match-sorter';
 
 export { rankings };

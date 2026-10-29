@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-// Layouts size frames from the window, as the prototype does (e.g. the
-// review strip is "as large as the window allows").
+// Layouts size frames from the window (e.g. the review strip is "as large
+// as the window allows").
 const subscribe = (cb: () => void) => {
   window.addEventListener('resize', cb);
   return () => window.removeEventListener('resize', cb);

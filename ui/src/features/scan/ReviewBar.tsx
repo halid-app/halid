@@ -28,7 +28,7 @@ export function ReviewBar() {
   // Several frames (FR-ROLL-03).
   const selected = useApp((s) => (([lo, hi]) => hi - lo + 1)(selectedRange(s)));
   const { hist, verdict } = useActiveHistogram();
-  // This roll's export, beside the Export button: no marks on frames (v7).
+  // This roll's export, beside the Export button: no marks on frames.
   const jobs = useData((d) => d.exports);
   const exporting = useMemo(() => (open ? rollExporting(jobs, open.roll) : null), [jobs, open]);
   if (!open || !frame) return null;

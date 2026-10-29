@@ -13,7 +13,6 @@ use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
 use crate::names;
 
-/// Steps within their ranges.
 fn in_range(steps: LabCorrection) -> LabCorrection {
     let mut out = steps;
     for c in halid_core::LabControl::ALL {

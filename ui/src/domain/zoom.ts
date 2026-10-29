@@ -20,7 +20,6 @@ export const roomOf = (table: Size): Size => ({
   h: Math.max(100, table.h - FIT_PAD.h),
 });
 
-/** The scale at which the output fits the room. */
 const fitScale = (output: Size, room: Size) => Math.min(room.w / output.w, room.h / output.h);
 
 /** The next step in or out from a zoom; out past the fit's zoom is fit again. */
@@ -31,7 +30,6 @@ export function stepZoom(zoom: Zoom, fit: number, inwards: boolean): Zoom {
   return next === undefined || next <= fit ? 'fit' : next;
 }
 
-/** The largest zoom. */
 const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
 
 /** A pinch's zoom: `factor` times the view's, up to 400%; down to its fit, which is fit. */

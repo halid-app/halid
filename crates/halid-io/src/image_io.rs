@@ -36,12 +36,10 @@ impl Layout {
         Self { width, height, channels: Channels::Rgb }
     }
 
-    /// Samples in a row.
     pub fn row_samples(self) -> usize {
         self.width as usize * self.channels.count()
     }
 
-    /// Samples in the whole picture.
     pub fn samples(self) -> usize {
         self.row_samples() * self.height as usize
     }
@@ -63,7 +61,7 @@ pub fn encode_tiff16<W: Write + Seek>(w: W, layout: Layout, samples: &[u16], emb
 
 /// The TIFFs' Deflate level. Film scans are grainy, so their 16-bit
 /// samples hardly compress at any level: on a real roll, level 1 writes the
-/// same size as level 6 in 60% of the time (#116, docs/performance.md).
+/// same size as level 6 in 60% of the time (docs/performance.md).
 const DEFLATE_LEVEL: u32 = 1;
 
 /// Encode a 16-bit TIFF, RGB or greyscale, whose pixels are produced strip

@@ -82,7 +82,7 @@ impl Previews {
         if before.is_some() || view != View::Final {
             let job = s.job(key)?;
             // Asked for at a revision the frame has moved on from (crop
-            // mode closed by its commit, say): no longer on show (#84).
+            // mode closed by its commit, say): no longer on show.
             if job.frame.rev > rev {
                 return None;
             }
@@ -266,7 +266,7 @@ fn tile(s: &Shared, key: &FrameKey, rev: u64, timeout: Duration) -> Option<Arc<V
                 return Some(d.jpeg.clone());
             }
         }
-        // Let go over the budget (#198), and not on its way again: made
+        // Let go over the budget, and not on its way again: made
         // now, as a detail is, rather than waited for.
         if latest.is_none() && done.gone(&k) {
             drop(done);

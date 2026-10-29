@@ -49,9 +49,9 @@ interface ConfirmDialogProps {
 }
 
 /**
- * A confirmation (the handoff's dialogs): a heading, what it does, and its
- * buttons, each a command with its key, the primary one focused as it
- * opens. Esc closes it, as Cancel does.
+ * A confirmation: a heading, what it does, and its buttons, each a command
+ * with its key, the primary one focused as it opens. Esc closes it, as
+ * Cancel does.
  */
 export function ConfirmDialog({
   overlay,

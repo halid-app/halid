@@ -18,7 +18,7 @@ const FOCUS_SCOPES = [
   'keymapSearch',
   'customStock',
   'stockPicker',
-  // The file name field, its token list open (v7's TokenCompletion).
+  // The file name field, its token list open (TokenCompletion).
   'tokenList',
   // A camera or lens field, its suggestions open (FR-LIB-06).
   'suggestions',
@@ -47,7 +47,6 @@ type DialogScope = `dialog.${OverlayId}`;
 
 export type Scope = (typeof FOCUS_SCOPES)[number] | (typeof STATE_SCOPES)[number] | DialogScope;
 
-/** Each overlay's own scope. */
 export const DIALOG_SCOPES: readonly DialogScope[] = OVERLAY_IDS.map((o) => `dialog.${o}` as const);
 
 const SCOPES: ReadonlySet<string> = new Set<Scope>([...FOCUS_SCOPES, ...STATE_SCOPES, ...DIALOG_SCOPES]);

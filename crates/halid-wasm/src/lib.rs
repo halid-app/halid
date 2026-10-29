@@ -1,4 +1,4 @@
-//! `halid-state` compiled to WebAssembly, for the UI's mock backend (#12): the
+//! `halid-state` compiled to WebAssembly, for the UI's mock backend: the
 //! browser build, its tests and the prototype comparison run the same rules
 //! as the app.
 //!
@@ -16,10 +16,10 @@
 //! * `relink_candidates(ptr, len)`: `{ "scan", "path" }`; the result is where
 //!   the other offline scans would be if they moved with it.
 //! * `starting_over(ptr, len)`: `{ "scan", "files" }`; the result is whether
-//!   the scan can start over from those RAW files ("Start over", #224), as an
+//!   the scan can start over from those RAW files ("Start over"), as an
 //!   `Outcome`: its folder, or why not.
 //! * `importing_over(ptr, len)`: a `FolderSettings`; the result is whether an
-//!   import may set them aside and import the folder as new (#228), as an
+//!   import may set them aside and import the folder as new, as an
 //!   `Outcome`.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
@@ -88,17 +88,14 @@ pub fn init_json(input: &[u8]) -> Vec<u8> {
     }))
 }
 
-/// One input to the core.
 pub fn handle_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, i: Input| core.handle(i))
 }
 
-/// What a command needs first: the scans to load, a destination to check.
 pub fn needs_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, c: Command| core.needs(&c))
 }
 
-/// A document to write, as the core has it now.
 pub fn document_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, d: DocRef| core.document(&d))
 }
@@ -120,12 +117,10 @@ struct StartingOver {
     files: Vec<halid_core::model::RawFile>,
 }
 
-/// Whether a scan can start over from its folder's RAW files, and its folder.
 pub fn starting_over_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, s: StartingOver| outcome(core.starting_over(&s.scan, &s.files)))
 }
 
-/// Whether an import may set a folder's settings aside (#228).
 pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, s: FolderSettings| outcome(core.importing_over(&s)))
 }
@@ -134,7 +129,6 @@ fn set_output(bytes: Vec<u8>) {
     OUTPUT.with(|o| *o.borrow_mut() = bytes);
 }
 
-/// # Safety
 /// Returns a buffer of `len` bytes, to be freed with [`dealloc`].
 #[no_mangle]
 pub extern "C" fn alloc(len: usize) -> *mut u8 {

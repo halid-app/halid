@@ -58,7 +58,6 @@ export function scansOf(roll: RollEntry, setups: readonly SetupView[], flats: Fl
     .reverse();
 }
 
-/** The roll that holds a scan, and the scan's entry in it. */
 export function findScan(
   rolls: Readonly<Record<string, RollEntry>> | readonly RollEntry[],
   scan: ScanId | null | undefined,
@@ -77,7 +76,6 @@ export function variantOf(scans: readonly ScanInfo[], ref: Pick | null | undefin
   return { scan, variant };
 }
 
-/** Whether two picks name the same variant of the same scan. */
 export const sameVariant = (a: Pick | null | undefined, b: Pick | null | undefined) =>
   !!a && !!b && a.scan === b.scan && a.variant === b.variant;
 
@@ -160,7 +158,7 @@ export interface LibraryRoll {
   info: RowInfo;
 }
 
-/** Header text for a library row or sleeve label (handoff: Library strips view). */
+/** Header text for a library row or sleeve label. */
 export function libraryRowInfo(
   list: readonly RollEntry[],
   r: RollEntry,

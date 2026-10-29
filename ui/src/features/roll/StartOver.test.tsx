@@ -1,4 +1,4 @@
-// "Start over" (#224) on the rendered app and the mock: the CineStill scan's
+// "Start over" on the rendered app and the mock: the CineStill scan's
 // settings are damaged with no good copy. Its roll page says why and where,
 // shows them in the folder, and starts the scan over when asked; nothing
 // else opens it.

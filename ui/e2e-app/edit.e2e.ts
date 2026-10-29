@@ -1,4 +1,4 @@
-// M2's Edit on the real app, keys only (#48), each change checked in the
+// M2's Edit on the real app, keys only, each change checked in the
 // saved variant: the S step and v6's keys, the clip points, pick neutral, a
 // crop, and copy and paste between frames.
 import { browser, expect } from '@wdio/globals';

@@ -25,8 +25,6 @@ export const initialLibrary = (): LibraryState => ({
   query: DEFAULT_QUERY,
 });
 
-/** The rolls the library shows, in order: the backend's answer to the query. */
-
 export interface LibraryActions {
   setLibView(v: LibView): void;
   setLibSel(i: number): void;
@@ -41,7 +39,6 @@ export interface LibraryActions {
   libraryRedo(): Promise<void>;
 }
 
-/** What the library needs from the app store it lives in. */
 export type LibraryHost = SliceHost<LibraryState & { screen: Screen }, Partial<LibraryState> & { rowSel?: VariantRef }>;
 
 export function libraryActions(host: LibraryHost): LibraryActions {

@@ -14,7 +14,7 @@ const dateOpen = () => !!s().dp;
 /** The list's keys are its own while a custom stock is being entered. */
 const listing = () => !s().stock.custom;
 
-/** The file name field's token list is open (v7's TokenCompletion). */
+/** The file name field's token list is open (TokenCompletion). */
 const tokenList = () => {
   const e = s().templateEdit;
   return !e.closed && !!completion(e.text, e.caret, useData.getState().catalog.tokens);

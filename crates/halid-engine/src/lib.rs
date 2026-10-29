@@ -57,7 +57,7 @@ use shell::Shell;
 
 enum Msg {
     Dispatch(Box<Request>, mpsc::Sender<Response>),
-    /// A result of background work: an analysis or a render.
+    /// A result of background work.
     Fact(Box<Fact>),
     /// Save a scan's documents now ([`Saving::WhenAsked`]).
     SaveScan(ScanId, mpsc::Sender<Result<Vec<PathBuf>, StoreError>>),
@@ -121,7 +121,7 @@ impl Default for Tuning {
 pub struct Options {
     /// The preview worker threads.
     pub workers: usize,
-    /// How the export runner is sized (#116).
+    /// How the export runner is sized.
     pub exports: export::Sizing,
     pub saving: Saving,
     pub tuning: Tuning,
@@ -181,7 +181,7 @@ impl Engine {
     }
 
     /// Hear when the engine starts and stops having work under way: an
-    /// analysis, a render or an export (#201). The app keeps the system from
+    /// analysis, a render or an export. The app keeps the system from
     /// napping it meanwhile.
     pub fn on_busy(&self, hook: impl Fn(bool) + Send + Sync + 'static) {
         self.previews.activity().on_change(hook);

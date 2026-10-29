@@ -1,4 +1,4 @@
-// A release's notes from CHANGELOG.md (#182, NFR-DIST-02).
+// A release's notes from CHANGELOG.md (NFR-DIST-02).
 //   node scripts/changelog-section.mjs <version> [CHANGELOG.md]
 // The GitHub release's: its section as Knope wrote it, the version heading
 // left out and the others one level up, as Knope's own release notes are.

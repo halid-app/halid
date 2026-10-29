@@ -49,7 +49,6 @@ fn written(path: &Path, write: impl FnOnce(&mut Writer) -> io::Result<()>) -> io
     Ok(tmp)
 }
 
-/// Write `path` atomically with the bytes produced by `write`.
 pub fn write_atomic(path: &Path, overwrite: Overwrite, write: impl FnOnce(&mut Writer) -> io::Result<()>) -> io::Result<()> {
     let dir = folder_of(path);
     if overwrite == Overwrite::Refuse && path.exists() {

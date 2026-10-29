@@ -35,8 +35,7 @@
 //! common density there is the base's, whatever edge print, light or
 //! neighbouring frame is there too. With no film outside the frame in view,
 //! it is the film's thinnest common density, or failing that its thinnest
-//! half percent, on the work image. (M0's heuristic, the brightest film,
-//! followed the grain and any scratch.)
+//! half percent, on the work image.
 
 use serde::{Deserialize, Serialize};
 
@@ -128,7 +127,6 @@ impl Prior {
     }
 }
 
-/// A capture's detection.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detection {

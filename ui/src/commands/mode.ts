@@ -4,8 +4,7 @@
 // selected corner (⇧ ten times as far); Alt+arrows push an edge out and
 // Alt+⇧+arrows pull it in; ⌫ goes back to the detected frame or corners;
 // Tab chooses a corner; `N` shows the capture as the negative or converted;
-// `Ctrl = −` zooms the eyedropper; `,` `.` straighten and `O` turns the
-// crop between landscape and portrait.
+// `Ctrl = −` zooms the eyedropper; `,` `.` straighten.
 import { ARROWS, type Edge } from '../domain/region';
 import { useApp } from '../store/app';
 import type { ModeKind } from '../store/mode';

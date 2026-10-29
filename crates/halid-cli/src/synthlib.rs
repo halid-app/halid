@@ -24,7 +24,7 @@ use crate::synthroll::{self, SynthSpec};
 
 /// How many frames the synthetic roll has: a 35mm roll's.
 const SOURCE_FRAMES: usize = 36;
-/// Thumbnails' long edge, as the engine makes them.
+/// Thumbnails' size, as the engine makes them.
 const THUMB: (usize, usize) = (256, 171);
 
 const STOCKS: [(&str, &str, Process); 6] = [
@@ -72,7 +72,6 @@ impl Draw {
     }
 }
 
-/// Write a library of `rolls` rolls under `out`.
 pub fn write_library(out: &Path, rolls: usize) -> Result<SynthLibrary> {
     let app_dir = out.join("app");
     let dirs = Dirs::under(&app_dir);

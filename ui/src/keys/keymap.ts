@@ -486,7 +486,6 @@ function preset(rows: CorrectionRows, frameKeys: Binding[], overrides: readonly 
   ];
 }
 
-/** A preset's key map, with the user's overrides of it. */
 export function keymapFor(name: KeyPreset, overrides: readonly KeyOverride[] = []): readonly Binding[] {
   const own = usable(overrides, name);
   return name === 'letters'

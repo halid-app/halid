@@ -9,7 +9,6 @@ use halid_core::RgbImage;
 
 use crate::atomic::{write_atomic, Overwrite};
 
-/// A synthetic CFA raw.
 #[derive(Clone, Debug)]
 pub struct CfaDng<'a> {
     pub width: u32,
@@ -124,7 +123,6 @@ impl Val {
     }
 }
 
-/// Encode the DNG into bytes.
 pub fn encode(d: &CfaDng) -> Vec<u8> {
     assert_eq!(d.data.len(), d.width as usize * d.height as usize);
     assert_eq!(d.pattern.len(), d.pattern_dim.0 as usize * d.pattern_dim.1 as usize);
@@ -225,7 +223,6 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
     out
 }
 
-/// Write a synthetic DNG atomically.
 pub fn write(path: &Path, d: &CfaDng, overwrite: Overwrite) -> io::Result<()> {
     let bytes = encode(d);
     write_atomic(path, overwrite, |w| w.write_all(&bytes))

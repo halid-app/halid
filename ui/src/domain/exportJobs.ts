@@ -1,4 +1,4 @@
-// The export queue's words (§10.6; v7's ExportQueue, ExportIndicator,
+// The export queue's words (§10.6; ExportQueue, ExportIndicator,
 // ExportToast and QuitWhileExporting): what the core's job views say. The
 // queue's rules (its order, the places, the counts) are the core's; nothing
 // is decided here.
@@ -43,7 +43,7 @@ export const isFinished = (j: JobView) => !isActive(j);
 /** Whether its folder has something of it to show. */
 export const canReveal = (j: JobView) => j.state.type === 'done' || (j.state.type === 'cancelled' && j.written > 0);
 
-/** "Portra 400 · Aug 2026 · scan 2 · default" */
+/** "Portra 400 · Aug 2026 · Scan 2 · default" */
 export const jobName = (j: JobView) => `${j.title.rollName} · Scan ${j.title.scanNumber} · ${j.title.variantName}`;
 
 export type TagLook = 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
@@ -134,7 +134,7 @@ export function queueSummary(jobs: readonly JobView[]): string {
     .join(' · ');
 }
 
-/** v7's ExportIndicator: none without jobs. */
+/** ExportIndicator: none without jobs. */
 export interface Indicator {
   label: string;
   count: string;
@@ -175,7 +175,7 @@ export function rollExporting(jobs: readonly JobView[], roll: string): { text: s
   };
 }
 
-/** v7's ExportToast for a finished job: its title and up to four lines more. */
+/** ExportToast for a finished job: its title, then how files were placed and the first two failures. */
 export function finishedToast(j: JobView): { title: string; extra: string[] } {
   const to = ` → ${tailPath(j.title.destination)}`;
   const failed = j.failed.length;
@@ -192,13 +192,12 @@ export const startedToast = (frames: number, destination: string, queued: boolea
     ? `Queued — waits its turn · ${plural(frames, 'frame')} · ${queueKey} shows the queue`
     : `Exporting ${plural(frames, 'frame')} → ${tailPath(destination)} · keep working · ${queueKey} shows progress`;
 
-/** A cancelled job's toast. */
 export const cancelledToast = (j: JobView) =>
   ran(j)
     ? `Export cancelled · the ${plural(j.written, 'frame')} already written stay in ${tailPath(j.title.destination)}`
     : `Removed ${j.title.rollName} from the queue — nothing was written`;
 
-/** v7's QuitWhileExporting: what stops, what stays, what's dropped. */
+/** QuitWhileExporting: what stops, what stays, what's dropped. */
 export function quitText(jobs: readonly JobView[]): { text: string; destination: string | null; dropped: string } {
   const run = jobs.find((j) => j.state.type === 'running');
   const waiting = jobs.filter((j) => j.state.type === 'waiting').length;

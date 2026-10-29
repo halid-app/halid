@@ -74,7 +74,7 @@ pub struct Scan {
     #[serde(default)]
     pub scan_setup_id: Option<String>,
     /// A copy of that setup as it was when the scan was made or last given
-    /// a setup (FR-LENS-02, schema v3): its flat-field, lens, k1 and mirror
+    /// a setup (FR-LENS-02): its flat-field, lens, k1 and mirror
     /// are the ones the scan renders with. Editing the library's setup never changes
     /// it, and the folder still describes itself in another library
     /// (FR-LIB-12).

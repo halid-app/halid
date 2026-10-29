@@ -42,7 +42,6 @@ pub enum Token {
     N,
     /// The roll's first shot date.
     ShotDate,
-    /// The scan date.
     ScanDate,
 }
 
@@ -248,7 +247,6 @@ fn error(problem: TemplateProblem, start: usize, end: usize) -> TemplateError {
 }
 
 impl Template {
-    /// Parse a template, or say what's wrong and where.
     pub fn parse(text: &str) -> Result<Self, TemplateError> {
         let chars: Vec<char> = text.chars().collect();
         let mut parts = Vec::new();

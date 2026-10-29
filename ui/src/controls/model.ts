@@ -154,7 +154,6 @@ export function viewChoice(
   };
 }
 
-/** The catalog's specs by control. */
 export type Specs = Partial<Record<Control, ControlSpec>>;
 
 export const specsByControl = (specs: readonly ControlSpec[]): Specs =>

@@ -1,11 +1,10 @@
 import type { LabControl } from '../../backend/contract.gen';
 
 /**
- * What a Lab button does to the picture, as a 7px dot (the handoff's
- * `ColourHint`): C, M and Y their colour and its opposite; D darker (a
- * black dot ringed in grey) or lighter (white); K and S more (half black
- * and white, a colour wheel) or less (grey). Only in the sidebar, never by
- * a photo.
+ * What a Lab button does to the picture, as a 7px dot: C, M and Y their
+ * colour and its opposite; D darker (a black dot ringed in grey) or lighter
+ * (white); K and S more (half black and white, a colour wheel) or less
+ * (grey). Only in the sidebar, never by a photo.
  */
 const HINTS = {
   d: [{ bg: 'var(--color-raised)', ring: true }, { bg: 'var(--color-fg)' }],

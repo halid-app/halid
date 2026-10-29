@@ -219,7 +219,6 @@ class FrameRenderer {
     return true;
   }
 
-  /** The revision drawn last. */
   drawnRev(): number {
     return this.drawn?.rev ?? -1;
   }
@@ -311,6 +310,5 @@ if (import.meta.env.MODE === 'e2e')
     drawnRev: () => instance?.drawnRev() ?? -1,
     /** The density the frame was drawn from last: fit's sharp one, or the detail's. */
     densitySize: () => instance?.densitySize() ?? [0, 0],
-    /** The frames whose sharp densities have come. */
     sharpFrames: () => instance?.sharpFrames() ?? [],
   };

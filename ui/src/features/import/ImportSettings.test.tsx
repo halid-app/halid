@@ -1,4 +1,4 @@
-// Importing a folder that already has Halid settings (#228), on the rendered
+// Importing a folder that already has Halid settings, on the rendered
 // app and the mock: CineStill's folder, its roll removed from the library
 // first. The folder step says whose settings they are; they come back with
 // the roll, or are set aside and the folder imported as new.

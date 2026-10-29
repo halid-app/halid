@@ -102,7 +102,6 @@ impl ScanDocs {
         self.variants.iter().any(|v| &v.meta.id == variant).then(|| self.sessions.entry(variant.clone()).or_default())
     }
 
-    /// A frame's last render in a variant.
     fn stats(&self, variant: &VariantId, frame: &FrameId) -> Option<&RenderStats> {
         self.sessions.get(variant)?.stats.get(frame)
     }
@@ -117,7 +116,6 @@ impl ScanDocs {
         Some(FrameProblem::NotRendered { problem })
     }
 
-    /// Why a variant's last analysis found no base and levels.
     fn analysis(&self, variant: &VariantId) -> Option<AnalysisProblem> {
         self.sessions.get(variant)?.analysis
     }
@@ -126,7 +124,6 @@ impl ScanDocs {
         self.variants.iter().find(|v| &v.meta.id == id)
     }
 
-    /// One of the scan's frames.
     fn frame(&self, id: &FrameId) -> Result<&ScanFrame> {
         self.file.scan.frame(id).ok_or_else(|| not_found(Thing::Frame, id))
     }
@@ -396,7 +393,6 @@ impl Core {
         self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == scan).map(|s| (r, s)))
     }
 
-    /// A scan's library entry to change, with its roll's ID.
     fn entry_mut(&mut self, scan: &ScanId) -> Option<(RollId, &mut ScanEntry)> {
         self.rolls.iter_mut().find_map(|r| {
             let entry = r.scans.iter_mut().find(|s| &s.id == scan)?;
@@ -422,7 +418,6 @@ impl Core {
         }
     }
 
-    /// Whether this variant is the one open.
     fn is_open(&self, scan: &ScanId, variant: &VariantId) -> bool {
         self.open.as_ref().is_some_and(|(s, v)| s == scan && v == variant)
     }

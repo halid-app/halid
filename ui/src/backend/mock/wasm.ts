@@ -42,12 +42,12 @@ export interface WasmCore {
   document(doc: DocRef): Doc | null;
   /** Where the other offline scans would be if they moved with `scan` to `path` ("Locate…"). */
   relinkCandidates(scan: ScanId, path: string): { scan: ScanId; path: string }[];
-  /** Whether `scan` can start over from `files`, its folder's RAW files (#224): its folder, or why not. */
+  /** Whether `scan` can start over from `files`, its folder's RAW files: its folder, or why not. */
   startingOver(
     scan: ScanId,
     files: RawFile[],
   ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
-  /** Whether an import may set a folder's `settings` aside and import it as new (#228). */
+  /** Whether an import may set a folder's `settings` aside and import it as new. */
   importingOver(settings: FolderSettings): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
 }
 

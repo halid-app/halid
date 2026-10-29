@@ -63,7 +63,7 @@ function FailedFrames({ job }: { job: JobView }) {
   );
 }
 
-/** One job (v7's ExportJob): what it is of, where it goes, how it's going or how it went. */
+/** One job: what it is of, where it goes, how it's going or how it went. */
 function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: boolean }) {
   const tag = jobTag(job);
   const note = jobNote(job);
@@ -145,9 +145,9 @@ function ExportJob({ job, at, chosen }: { job: JobView; at: number; chosen: bool
 }
 
 /**
- * The export queue (Ctrl J; §10.6, v7's ExportQueue): running, then
- * waiting in turn, then finished, newest first, as the core orders them.
- * j k / ↑ ↓ choose, ⌫ cancels, ↵ shows the folder, C clears the finished.
+ * The export queue (Ctrl J; §10.6): running, then waiting in turn, then
+ * finished, newest first, as the core orders them. j k / ↑ ↓ choose, ⌫
+ * cancels, ↵ shows the folder, C clears the finished.
  */
 export function ExportQueue() {
   const sel = useApp((s) => s.queueSel);

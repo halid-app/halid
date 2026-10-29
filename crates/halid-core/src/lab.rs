@@ -15,7 +15,7 @@ pub struct LabCorrection {
     pub m: i32,
     pub y: i32,
     pub k: i32,
-    /// Saturation (§5.2, schema v3). Files from before it have none: 0.
+    /// Saturation (§5.2). Files from before it have none: 0.
     #[serde(default)]
     pub s: i32,
 }

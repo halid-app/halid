@@ -19,7 +19,7 @@ interface CompletionListProps<T> {
 /**
  * The list under a text field that completes what's typed (a camera's
  * earlier values, the file name's tokens): ↑ ↓ choose, ↵ or a click takes
- * one, and the field keeps its focus.
+ * one.
  */
 export function CompletionList<T>({
   component,

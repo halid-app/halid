@@ -1,4 +1,4 @@
-// Builds the desktop app's bundles (#117, NFR-PLAT-01): the third-party
+// Builds the desktop app's bundles (NFR-PLAT-01): the third-party
 // notices first, then `tauri build` with app/tauri.release.conf.json merged
 // in, which puts them and the app's licences in the bundles. With the
 // updater's signing key in the environment (`TAURI_SIGNING_PRIVATE_KEY`, the

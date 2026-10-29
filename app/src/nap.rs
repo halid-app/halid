@@ -1,4 +1,4 @@
-//! Keeping macOS from napping the app while the engine works (#201). App
+//! Keeping macOS from napping the app while the engine works. App
 //! Nap puts a background app's threads on the efficiency cores and puts its
 //! timers off, so an export left running behind another app takes three to
 //! five times as long. While the engine has work under way, the app holds

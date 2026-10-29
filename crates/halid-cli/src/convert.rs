@@ -452,7 +452,7 @@ impl Run<'_> {
         };
         let from = self.s.mark();
         let mut opened = self.s.ask(Command::OpenScan { scan: scan.clone(), variant: variant.clone() })?;
-        // A pick naming a variant the folder no longer holds is on one it has once the scan is read (#189).
+        // A pick naming a variant the folder no longer holds is on one it has once the scan is read.
         if self.opts.variant.is_none() && matches!(opened, Err(CommandError::NotFound { what: Thing::Variant, .. })) {
             variant = picked(self.s)?;
             opened = self.s.ask(Command::OpenScan { scan: scan.clone(), variant: variant.clone() })?;

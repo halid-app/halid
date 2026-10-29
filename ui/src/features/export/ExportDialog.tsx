@@ -114,9 +114,9 @@ function RollScope({ plan }: { plan: ExportPlan }) {
 }
 
 /**
- * v7's ExportSettingsLine: Settings ▸ (`S`) and the settings in one line;
- * open, the Export tab's settings themselves. This is how the library, the
- * roll page and Review reach them.
+ * Settings ▸ (`S`) and the settings in one line; open, the Export tab's
+ * settings themselves. This is how the library, the roll page and Review
+ * reach them.
  */
 function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
   const open = useApp((s) => s.exportSettingsOpen);
@@ -160,7 +160,7 @@ function ExportSettingsLine({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/** v7's ExportTarget: where the files go, and their first names. */
+/** Where the files go, and their first names. */
 function ExportTarget({ plan }: { plan: ExportPlan }) {
   const dest = plan.destination ? `${plan.destination}/` : null;
   const names = plan.names;
@@ -182,7 +182,7 @@ function ExportTarget({ plan }: { plan: ExportPlan }) {
   );
 }
 
-/** v7's ExportBlocked: what stops it, and what fixes it (↵ and A press it). */
+/** What stops it, and what fixes it (↵ and A press it). */
 function ExportBlocked({ plan }: { plan: ExportPlan }) {
   const block = plan.blocked;
   if (!block) return null;
@@ -211,14 +211,14 @@ function ExportBlocked({ plan }: { plan: ExportPlan }) {
 }
 
 /**
- * Export (Ctrl E; §6.9, v7): the core's plan (FR-LAB-12) for the whole roll
+ * Export (Ctrl E; §6.9): the core's plan (FR-LAB-12) for the whole roll
  * or the frame on show, the settings it uses, where the files go and their
  * names, or what stops it. A job joins the queue when Export is pressed.
  */
 export function ExportDialog() {
   const plan = useApp((s) => s.exportPlan);
   const roll = useData((d) => (plan ? d.rolls[plan.roll] : undefined));
-  // The library exports a roll's pick: it says so (v7).
+  // The library exports a roll's pick: it says so.
   const fromLibrary = useApp((s) => s.screen === 'library');
   if (!plan) return null;
   const [main, other] = plan.offers;

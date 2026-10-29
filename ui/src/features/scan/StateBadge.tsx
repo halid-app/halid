@@ -19,7 +19,7 @@ const stateBadge = cva(
 );
 
 /**
- * A frame state, always written out as text (hard rule 4). A frame the
+ * A frame state, always written out as text. A frame the
  * analysis skipped says what it found, BLANK or LEADER (FR-LAB-19).
  */
 export function StateBadge({ edit, className }: { edit: Pick<FrameEdit, 'state' | 'skipBy'>; className?: string }) {

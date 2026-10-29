@@ -1,4 +1,4 @@
-// NFR-PERF-02 on the real app (#48): every kind of change in Edit, from the
+// NFR-PERF-02 on the real app: every kind of change in Edit, from the
 // key to the frame on screen at full detail, on a roll of 24 MP RAW files
 // (36 copies of `FC_PERF_RAW`). Report-only: the numbers go in
 // docs/performance.md.
