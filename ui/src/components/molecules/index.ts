@@ -11,6 +11,7 @@ export { RadioCard } from './RadioCard';
 export { RollNavigator } from './RollNavigator';
 export { StepReadout, partColour } from './StepReadout';
 export { StockPicker } from './StockPicker';
+export { SuggestField } from './SuggestField';
 export { StripFrame } from './StripFrame';
 export { Toast } from './Toast';
 export { StepReadoutLarge } from './StepReadoutLarge';

@@ -9,7 +9,9 @@ import { isSingleDay } from '../../store/roll';
 import { useData } from '../../store/data';
 import { IDS } from '../../store/dom';
 import { Button, Segmented, SectionLabel, TextArea, TextField } from '../atoms';
-import { DateRangeField, StockPicker } from '../molecules';
+import { DateRangeField, StockPicker, SuggestField } from '../molecules';
+import { cameras, lenses } from '../../domain/suggest';
+import { useShallow } from 'zustand/react/shallow';
 import { DetailControls } from './DetailControls';
 
 const RANGE_OPTIONS = [
@@ -59,6 +61,8 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
   // While typing, an empty name is just a cleared field: the backend keeps the old one.
   const name = useDraft(roll.name, (v) => setRoll(roll.id, { name: v }, { emptyName: null }));
   const seq = useDraft(String(roll.seq ?? 1), (v) => set({ seq: Number(v.replace(/\D/g, '')) || null }));
+  // What the other rolls were shot with (FR-LIB-06).
+  const others = useData(useShallow((d) => Object.values(d.rolls).filter((r) => r.id !== roll.id)));
   const camera = useDraft(roll.camera, (camera) => set({ camera }));
   const lens = useDraft(roll.lens, (lens) => set({ lens }));
   const notes = useDraft(roll.notes, (notes) => set({ notes }));
@@ -77,7 +81,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
       <SectionLabel>ROLL</SectionLabel>
       <FormGrid>
         <FormLabel>Name</FormLabel>
-        <TextField id={IDS.rollName} {...name} placeholder="e.g. Harbour" className="font-medium" />
+        <TextField id={IDS.rollName} {...name.field} placeholder="e.g. Harbour" className="font-medium" />
         <FormLabel>Film stock</FormLabel>
         <StockPicker target="roll" stock={roll.stock} />
         <FormLabel>Format</FormLabel>
@@ -115,7 +119,7 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
         </DateRangeField>
         <FormLabel>Roll on day</FormLabel>
         <div className="flex items-center gap-2.5">
-          <TextField mono {...seq} className="w-12 text-center" aria-label="Roll on day" />
+          <TextField mono {...seq.field} className="w-12 text-center" aria-label="Roll on day" />
           <span className="text-small text-fg-muted">
             {sameDay > 1
               ? `of ${sameDay} rolls shot ${showDay(roll.shot.start)} · sets their order`
@@ -123,11 +127,25 @@ export function RollMetadataForm({ roll }: { roll: RollEntry }) {
           </span>
         </div>
         <FormLabel>Camera</FormLabel>
-        <TextField {...camera} />
+        <SuggestField
+          field="roll.camera"
+          value={camera.field.value}
+          onText={camera.setText}
+          onBlur={camera.field.onBlur}
+          options={cameras(others)}
+          aria-label="Camera"
+        />
         <FormLabel>Lens</FormLabel>
-        <TextField {...lens} />
+        <SuggestField
+          field="roll.lens"
+          value={lens.field.value}
+          onText={lens.setText}
+          onBlur={lens.field.onBlur}
+          options={lenses(others, camera.field.value)}
+          aria-label="Lens"
+        />
         <FormLabel top>Notes</FormLabel>
-        <TextArea rows={3} {...notes} />
+        <TextArea rows={3} {...notes.field} />
       </FormGrid>
       <RollConversion />
       <div className="flex items-center gap-3 pt-1.5">

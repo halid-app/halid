@@ -19,6 +19,8 @@ export const SCOPES = [
   'stockPicker',
   // The file name field, its token list open (v7's TokenCompletion).
   'tokenList',
+  // A camera or lens field, its suggestions open (FR-LIB-06).
+  'suggestions',
   'dateField',
   'palette',
   // From state.

@@ -11,7 +11,8 @@ import { chosenFlat, importFrames, importProgress, suggestedFlat, type ImportSta
 import { useData } from '../../store/data';
 import { errorText } from '../../store/messages';
 import { Button, Frame, ProgressBar, Segmented, SectionLabel, Select, TextField } from '../atoms';
-import { DateRangeField, Notice, RadioCard, StockPicker } from '../molecules';
+import { DateRangeField, Notice, RadioCard, StockPicker, SuggestField } from '../molecules';
+import { cameras, lenses } from '../../domain/suggest';
 import { FormGrid, FormLabel } from './RollMetadataForm';
 
 const Title = ({ children }: { children: ReactNode }) => <div className="text-title font-medium">{children}</div>;
@@ -162,9 +163,21 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
               <span className="text-small text-fg-muted">Optional</span>
             </DateRangeField>
             <FormLabel>Camera</FormLabel>
-            <TextField value={imp.camera} onChange={(e) => impSet({ camera: e.target.value })} />
+            <SuggestField
+              field="imp.camera"
+              value={imp.camera}
+              onText={(camera) => impSet({ camera })}
+              options={cameras(Object.values(rolls))}
+              aria-label="Camera"
+            />
             <FormLabel>Lens</FormLabel>
-            <TextField value={imp.lens} onChange={(e) => impSet({ lens: e.target.value })} />
+            <SuggestField
+              field="imp.lens"
+              value={imp.lens}
+              onText={(lens) => impSet({ lens })}
+              options={lenses(Object.values(rolls), imp.camera)}
+              aria-label="Lens"
+            />
           </>
         )}
         <FormLabel>Scan date</FormLabel>
