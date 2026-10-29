@@ -506,6 +506,8 @@ impl Core {
             Command::FitCrop { frame, crop, hold, drawn_in } => self.fit_crop(&frame, crop, hold, drawn_in),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
+            Command::Sync { from, frames, groups } => self.sync(&from, &frames, groups, tx),
+            Command::ApplyGeometry { from, frames } => self.apply_geometry(&from, &frames, tx),
             Command::Undo { frame } => self.undo(&frame, true, tx),
             Command::Redo { frame } => self.undo(&frame, false, tx),
             Command::SetActiveFrame { frame } => self.set_active_frame(&frame, tx),

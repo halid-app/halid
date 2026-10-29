@@ -157,6 +157,14 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
     item('View', 'Review roll', 'review.open', undefined, 'view.toggleEdit'),
     item('View', 'Edit frame', 'edit.open', undefined, 'view.toggleEdit'),
     item('View', 'Shortcut sheet', 'shortcuts.toggle'),
+    // Several frames (FR-ROLL-03, FR-GEO-08).
+    ...(screen === 'scan' || screen === 'detail'
+      ? [
+          item('Frame', 'Sync selection', 'select.sync'),
+          item('Frame', 'Crop and rotation to the selected frames', 'geometry.toSelection'),
+          item('Frame', 'Crop and rotation to every frame', 'geometry.toRoll'),
+        ]
+      : []),
     ...(screen === 'detail'
       ? [
           item('Frame', 'Pick neutral…', 'edit.pickNeutral'),

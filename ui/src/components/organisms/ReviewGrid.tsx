@@ -3,6 +3,8 @@ import { fmt } from '../../domain/formats';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
+import { selectedRange } from '../../store/selection';
+import { useShallow } from 'zustand/react/shallow';
 import { BeforeBadge } from '../atoms';
 import { ReviewStrip } from './ReviewStrip';
 import { SURROUND_BG } from './surround';
@@ -30,12 +32,15 @@ const edit = (i: number) => {
   go(i);
   setScreen('detail');
 };
+/** A frame clicked; with Shift, the selection extended to it (FR-ROLL-03). */
+const pick = (i: number, extend: boolean) => (extend ? useApp.getState().selectTo(i) : go(i));
 
 /** Review, Overview layout: every strip stacked, each with its caption rail. */
 export function ReviewGrid() {
   const roll = useCurRoll();
   const open = useOpen();
   const active = useApp((s) => s.active);
+  const selected = useApp(useShallow((s) => (s.selection ? selectedRange(s) : null)));
   const before = useBefore();
   const surround = useApp((s) => s.surroundReview);
   const { w: W } = useWindowSize();
@@ -88,7 +93,8 @@ export function ReviewGrid() {
               gap={GAP}
               sprockets={F.sp}
               layout="grid"
-              onFrameClick={go}
+              selected={selected}
+              onFrameClick={pick}
               onFrameDoubleClick={edit}
             />
           </div>

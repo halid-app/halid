@@ -34,6 +34,8 @@ export interface SidebarInput {
   tokens: TokenSpec[];
   /** The Export tab's preview of the frame on show. */
   namePreview: NamePreview | null;
+  /** How many frames are selected in Review: 1 without a selection (FR-ROLL-03). */
+  selected: number;
 }
 
 /** What the rows do. */
@@ -49,6 +51,8 @@ export interface SidebarActions {
   exportFrame(): void;
   setPreference(control: Control, op: Op): void;
   chooseExportFolder(): void;
+  /** The frame's crop and rotation to the selection, or to every frame (FR-GEO-08). */
+  geometryTo(to: 'selection' | 'roll'): void;
 }
 
 const allFrames = (n: number) => `APPLIES TO ALL ${n} FRAMES`;
@@ -209,6 +213,24 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
           buttons: [
             { id: 'editCrop', label: 'Edit crop', keys: keyLabel('edit.crop'), run: () => act.startMode('crop') },
             { id: 'resetCrop', label: 'Reset to detected frame', run: act.resetCrop },
+          ],
+        },
+        // FR-GEO-08: as kept, a share of each frame's own picture.
+        group('CROP AND ROTATION TO'),
+        {
+          type: 'buttons',
+          key: 'geometry-to',
+          buttons: [
+            ...(input.selected > 1
+              ? [
+                  {
+                    id: 'geometrySelection',
+                    label: `The ${input.selected} selected`,
+                    run: () => act.geometryTo('selection'),
+                  },
+                ]
+              : []),
+            { id: 'geometryRoll', label: `Every frame · ${input.frames}`, run: () => act.geometryTo('roll') },
           ],
         },
       ];

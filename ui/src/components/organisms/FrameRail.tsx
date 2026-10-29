@@ -18,7 +18,7 @@ interface FrameCaptionProps {
    * the edge print. `focus` (Strip, Single): badge · corrections · EV.
    */
   layout: 'grid' | 'focus';
-  onClick: (i: number) => void;
+  onClick: (i: number, extend: boolean) => void;
 }
 
 /** One line, 18px high: the state on the left, the frame's EV on the right. It follows its own frame. */
@@ -44,7 +44,7 @@ const FrameCaption = memo(function FrameCaption({
   return (
     <div
       data-component="FrameCaption"
-      onClick={() => onClick(index)}
+      onClick={(e) => onClick(index, e.shiftKey)}
       title={layout === 'focus' && corrections ? `${title} · ${corrections}` : title}
       className={cn(
         'flex h-[18px] min-w-0 flex-none cursor-pointer items-center gap-2 overflow-hidden rounded-[1px]',
@@ -82,7 +82,7 @@ interface FrameRailProps {
   width: number;
   gap: number;
   layout: 'grid' | 'focus';
-  onFrameClick: (i: number) => void;
+  onFrameClick: (i: number, extend: boolean) => void;
 }
 
 /** The caption bar 6px under a Review strip, on its own #0b0b0b ground. */

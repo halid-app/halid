@@ -205,27 +205,64 @@ impl Core {
     /// (FR-ROLL-02), in the groups given or the last ones.
     pub(super) fn paste(&mut self, frames: &[FrameId], groups: Option<Vec<PasteGroup>>, tx: &mut Tx) -> Result<Reply> {
         let (_, _, from, _) = self.clipboard.clone().ok_or(CommandError::NothingCopied)?;
-        let (scan, _, v) = self.opened()?;
-        if self.offline.contains(scan) {
-            return Err(CommandError::Offline { scan: scan.clone() });
-        }
         let groups = groups.unwrap_or_else(|| self.paste_groups.clone());
-        let mut changes = Vec::new();
-        for id in frames {
-            let to = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
-            let next = controls::paste(&from, to, &groups);
-            if next != *to {
-                changes.push((id.clone(), next));
-            }
-        }
-        let record = frames.first().map_or(Record::Not, |id| Record::From((id.clone(), v.frame(id).expect("found above").clone())));
-        let (scan, variant) = (scan.clone(), v.meta.id.clone());
+        let n = self.onto(frames, None, |to| controls::paste(&from, to, &groups), tx)?;
         if self.paste_groups != groups {
             self.paste_groups = groups;
             tx.events.extend(self.clipboard_event());
         }
-        let n = self.change_frames(&scan, &variant, changes, record, tx);
         Ok(Reply::Changed { frames: n })
+    }
+
+    /// Sync selection (FR-ROLL-03): `from`'s settings, as a paste takes
+    /// them, onto `frames`; the clipboard and its groups stay as they are.
+    pub(super) fn sync(&mut self, from: &FrameId, frames: &[FrameId], groups: Option<Vec<PasteGroup>>, tx: &mut Tx) -> Result<Reply> {
+        let (_, _, v) = self.opened()?;
+        let source = v.frame(from).ok_or_else(|| not_found(Thing::Frame, from))?.clone();
+        let groups = groups.unwrap_or_else(|| self.paste_groups.clone());
+        Ok(Reply::Changed { frames: self.onto(frames, Some(from), |to| controls::paste(&source, to, &groups), tx)? })
+    }
+
+    /// `from`'s crop and rotation onto `frames` (FR-GEO-08); their corners
+    /// stay their own.
+    pub(super) fn apply_geometry(&mut self, from: &FrameId, frames: &[FrameId], tx: &mut Tx) -> Result<Reply> {
+        let (_, _, v) = self.opened()?;
+        let g = v.frame(from).ok_or_else(|| not_found(Thing::Frame, from))?.geometry.clone();
+        let take = |to: &FrameEdit| {
+            let mut next = to.clone();
+            (next.geometry.crop, next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.crop, g.straighten, g.rotate90, g.flip);
+            if next == *to {
+                next
+            } else {
+                next.reopen()
+            }
+        };
+        Ok(Reply::Changed { frames: self.onto(frames, Some(from), take, tx)? })
+    }
+
+    /// Each of `frames` of the open variant made `next` of what it is, as
+    /// one change (FR-LAB-11): how many changed. It is recorded on the frame
+    /// it was made from too (the first of them, unless said), so an undo
+    /// there takes it back.
+    fn onto(&mut self, frames: &[FrameId], from: Option<&FrameId>, next: impl Fn(&FrameEdit) -> FrameEdit, tx: &mut Tx) -> Result<u32> {
+        let (scan, _, v) = self.opened()?;
+        if self.offline.contains(scan) {
+            return Err(CommandError::Offline { scan: scan.clone() });
+        }
+        let mut changes = Vec::new();
+        for id in frames {
+            let to = v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?;
+            let n = next(to);
+            if n != *to {
+                changes.push((id.clone(), n));
+            }
+        }
+        let record = match from.or(frames.first()) {
+            Some(id) => Record::From((id.clone(), v.frame(id).ok_or_else(|| not_found(Thing::Frame, id))?.clone())),
+            None => Record::Not,
+        };
+        let (scan, variant) = (scan.clone(), v.meta.id.clone());
+        Ok(self.change_frames(&scan, &variant, changes, record, tx))
     }
 
     /// Frames of the open variant back on their detected corners (FR-GEO-01):

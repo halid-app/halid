@@ -14,6 +14,8 @@ interface EdgeLabelProps {
    */
   middle?: string;
   active?: boolean;
+  /** One of several frames selected (FR-ROLL-03): underlined too, not in the accent. */
+  selected?: boolean;
   review?: boolean;
 }
 
@@ -24,6 +26,7 @@ export const EdgeLabel = memo(function EdgeLabel({
   right,
   middle,
   active = false,
+  selected = false,
   review = false,
 }: EdgeLabelProps) {
   return (
@@ -31,7 +34,7 @@ export const EdgeLabel = memo(function EdgeLabel({
       className={cn(
         'flex flex-none justify-between font-mono font-medium tracking-[.08em] text-edge',
         review ? 'h-3.5 items-center border-b-2 text-[10px]' : 'text-[9px]',
-        review && (active ? 'border-accent' : 'border-transparent'),
+        review && (active ? 'border-accent' : selected ? 'border-fg-soft' : 'border-transparent'),
       )}
       style={{ width }}
     >

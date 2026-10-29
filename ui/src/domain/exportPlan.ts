@@ -23,7 +23,7 @@ export function stateIn(plan: ExportPlan, n: number): FrameState {
   return 'auto';
 }
 
-/** An offer's button: "Export 14 accepted", "Export all 35", "Export frame 16". */
+/** An offer's button: "Export 14 accepted", "Export all 35", "Export frame 16", "Export 4 frames". */
 export function offerLabel(offer: Offer, plan: ExportPlan): string {
   switch (offer.offer.type) {
     case 'accepted':
@@ -32,9 +32,9 @@ export function offerLabel(offer: Offer, plan: ExportPlan): string {
       return `Export all ${offer.count}`;
     case 'frame':
       return `Export frame ${frameNumber(offer.offer.frame)}`;
-    // `halid convert`'s: the UI doesn't plan them.
+    // The selection's (FR-ROLL-03), and `halid convert`'s.
     case 'frames':
-      return `Export ${offer.count}`;
+      return `Export ${offer.count} frames`;
   }
 }
 

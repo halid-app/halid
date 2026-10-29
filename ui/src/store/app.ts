@@ -50,6 +50,14 @@ import { relinkActions, type RelinkActions, type RelinkState } from './relink';
 import { initialRemap, remapActions, type RemapActions, type RemapState } from './remap';
 import { initialRoll, isSingleDay, rollActions, type RollActions, type RollState } from './roll';
 import { setupActions, type SetupActions, type SetupState } from './setups';
+import {
+  initialSelection,
+  selectedFrames,
+  selectedRange,
+  selectionActions,
+  type SelectionActions,
+  type SelectionState,
+} from './selection';
 import { initialSheet, sheetActions, type SheetActions, type SheetState } from './sheet';
 import { initialSuggest, suggestActions, type SuggestActions, type SuggestState } from './suggest';
 import { zoomActions, type ZoomActions } from './zoom';
@@ -87,6 +95,7 @@ export interface AppState
     RemapState,
     HelpState,
     SuggestState,
+    SelectionState,
     FailureState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
@@ -141,6 +150,7 @@ export interface Actions
     RemapActions,
     HelpActions,
     SuggestActions,
+    SelectionActions,
     FailureActions {
   toast(msg: string): void;
 
@@ -303,6 +313,7 @@ const initialState = (): AppState => ({
   ...initialRemap(),
   ...initialHelp(),
   ...initialSuggest(),
+  ...initialSelection(),
   ...initialFailure(),
   toastMsg: null,
 });
@@ -399,6 +410,7 @@ export const useApp = create<Store>()((set, get) => {
         rollId: id,
         view: { scan: ref.scan, variant: ref.variant },
         active: clamp(frame ?? open.variant.strip.activeFrame - 1, n),
+        selection: null,
         overlay: null,
         sleeveOpen: null,
         before: false,
@@ -531,9 +543,12 @@ export const useApp = create<Store>()((set, get) => {
         get().toast('Nothing chosen to paste');
         return;
       }
-      if (!frame || !(await send({ type: 'paste', frames: [frame], groups: chosen }))) return;
+      // Onto every selected frame (FR-ROLL-03).
+      const frames = selectedFrames(get());
+      if (!frame || !(await send({ type: 'paste', frames, groups: chosen }))) return;
       set({ overlay: null, pasteChoice: null });
-      get().toast(pastedText(get().active + 1, chosen));
+      const [lo, hi] = selectedRange(get());
+      get().toast(pastedText(lo + 1, chosen, hi + 1));
     },
     openPaste() {
       set({ overlay: 'paste', pasteChoice: data().clipboard?.groups ?? [...PASTE_ALL] });
@@ -565,6 +580,8 @@ export const useApp = create<Store>()((set, get) => {
       const n = data().open?.frameIds.length ?? 0;
       if (!n) return;
       const active = clamp(i, n);
+      // A move without Shift leaves one frame selected (FR-ROLL-03).
+      if (get().selection) set({ selection: null });
       if (active === get().active) return;
       set({ active });
       reportCursor();
@@ -752,6 +769,7 @@ export const useApp = create<Store>()((set, get) => {
       },
       onScan: () => onScan(get()),
       frame: () => activeFrame(get()),
+      selected: () => selectedFrames(get()),
     }),
 
     ...paletteActions({ state: () => get(), set: (p) => set(p) }),
@@ -765,6 +783,16 @@ export const useApp = create<Store>()((set, get) => {
     }),
 
     ...suggestActions({ state: () => get(), set: (p) => set(p) }),
+    ...selectionActions({
+      state: () => get(),
+      set: (p) => set(p),
+      cursor: (i) => {
+        set({ active: i });
+        reportCursor();
+      },
+      send: (c) => send(c),
+      toast: (msg) => get().toast(msg),
+    }),
 
     ...failureActions({ set: (p) => set(p), toast: (msg) => get().toast(msg) }),
 

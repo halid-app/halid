@@ -360,6 +360,46 @@ fn copy_and_paste_by_group() {
 }
 
 #[test]
+fn sync_takes_a_frames_settings_to_others_as_one_change_and_leaves_the_clipboard() {
+    let mut core = opened(4);
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(act(&mut core, 1, step(LabControl::C, false)));
+    let others: Vec<FrameId> = (2..=4).map(FrameId::for_index).collect();
+    let out = ok(command(&mut core, Command::Sync { from: FrameId::for_index(1), frames: others.clone(), groups: None }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 3 }));
+    assert!(!out.batch.events.iter().any(|e| matches!(e, Event::Clipboard { .. })), "nothing copied");
+    assert!(frames(&mut core).iter().all(|f| (f.lab.d, f.lab.c, f.state) == (1, -1, FrameState::Corrected)));
+    assert_eq!(err(&command(&mut core, Command::Paste { frames: others, groups: None })), &CommandError::NothingCopied);
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(4) }));
+    assert!(frames(&mut core)[1..].iter().all(|f| f.lab == LabCorrection::default()), "one undo for the three");
+}
+
+#[test]
+fn crop_and_rotation_go_to_the_frames_asked_and_land_on_each_ones_picture() {
+    // Frames 2 and 3 found in other places on their captures; frame 1 cropped, straightened, turned and flipped.
+    let crop = halid_core::geometry::Crop { x: 0.1, y: 0.05, w: 0.7, h: 0.8 };
+    let mut core = opened_with(3, |v| {
+        let g = &mut v.frame_mut(&FrameId::for_index(1)).unwrap().geometry;
+        (g.crop, g.straighten, g.rotate90, g.flip) = (Some(crop), 1.5, 1, true);
+    });
+    detected(&mut core, 2, corners(40.0, CornerOrigin::Detected));
+    detected(&mut core, 3, corners(80.0, CornerOrigin::Detected));
+    let out = ok(command(&mut core, Command::ApplyGeometry { from: FrameId::for_index(1), frames: (2..=3).map(FrameId::for_index).collect() }));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 2 }));
+    let f = frames(&mut core);
+    for (i, x) in [(1, 40.0), (2, 80.0)] {
+        let g = &f[i].geometry;
+        assert_eq!((g.crop, g.straighten, g.rotate90, g.flip), (Some(crop), 1.5, 1, true), "frame {}", i + 1);
+        assert_eq!(g.corners.map(|c| c.points[0][0]), Some(x), "its own corners: the crop is a share of its own frame");
+        assert_eq!(f[i].state, FrameState::Corrected);
+    }
+    // Undone from the frame it was made from, as from any of them.
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert!(frames(&mut core)[1..].iter().all(|f| f.geometry.crop.is_none() && f.geometry.straighten == 0.0), "one undo");
+    assert_eq!(frames(&mut core)[0].geometry.crop, Some(crop), "the source keeps its own");
+}
+
+#[test]
 fn pick_neutral_sets_whole_colour_steps_and_keeps_the_density() {
     let mut core = opened(1);
     // Red reads 0.1 above the others: +C to bring it down.
