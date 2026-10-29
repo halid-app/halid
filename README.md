@@ -1,92 +1,173 @@
+<div align="center">
+
+<img src="app/icons/128x128@2x.png" width="112" alt="">
+
 # Halid
 
-**A film negative converter for camera scans: a whole roll, corrected in minutes, hands on the keyboard.**
+**Your camera scans of film, turned into finished photos. A whole roll at a time.**
 
-You photograph your negatives with a digital camera, a macro lens and a light. Halid turns those RAW files into
-positives: it takes out the film's orange mask, inverts each colour layer, evens out the light, and finds each
-frame on its capture. Then you go through the roll the way an operator works a lab scanner: every frame starts
-auto-corrected, you nudge the ones that are off in density and colour steps, accept them, and export.
+[![Public beta](https://img.shields.io/badge/public%20beta-download-e8965c)](https://github.com/halid-app/halid/releases/latest)
+![macOS, Windows and Linux](https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-555)
+[![Free and open source](https://img.shields.io/badge/free%20%26%20open%20source-MIT%20or%20Apache--2.0-3c7d8f)](#license)
 
-- **Whole rolls, not single files.** Frames are shown as the film strips you cut, and share the roll's levels, so a
-  roll looks like one roll.
-- **Lab-scanner corrections.** Density, cyan, magenta, yellow, contrast and saturation, in fixed steps from the auto
-  result. Step 0 is always "as auto-corrected", so the readout shows exactly what you changed.
-- **Keyboard first.** Every action has a key, `?` lists the ones that work where you are, and any of them can be
-  rebound.
-- **Your files stay where they are.** Halid never moves, renames or changes a RAW file. Its settings for a scan are
-  kept in a hidden `.halid` folder beside the RAWs.
-- **Offline.** No account, no telemetry, and no network access of its own ([privacy](docs/privacy.md)).
-- **macOS, Windows and Linux.**
+[**Download**](#install) · [How it works](#how-it-works) · [User guide](docs/guide/README.md) · [What's new](CHANGELOG.md)
 
-Halid is in **public beta**: it works, and it's still changing. [CHANGELOG.md](CHANGELOG.md) says what's new.
+<!--
+  Screenshot slot (hero): Review, a whole colour roll as film strips, the window about 1600 × 1000.
+  Save it as docs/images/review.png (PNG, 2× for sharpness) and put here:
+  <img src="docs/images/review.png" width="880" alt="Halid showing a roll of colour negatives, converted, as film strips">
+-->
+
+</div>
+
+You shot a roll of film and photographed the negatives with your digital camera. Now you have a folder of orange,
+back-to-front RAW files, and getting good colour out of each one is an evening's work.
+
+**Halid does the whole roll at once.** It takes out the film's orange mask, inverts the colours and evens out the
+light, so every frame starts out corrected and the roll looks like one roll. Then you go through it the way a photo
+lab's operator does: a key for lighter or darker, a key for a touch more magenta, a key to accept. Then export.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### A whole roll, consistent
+
+Halid reads the film's orange mask from the edge of the film and sets the levels from every frame together. Frames
+shot in the same light come out matching, not each with a cast of its own.
+
+</td>
+<td width="50%" valign="top">
+
+### Corrections like a lab
+
+Lighter or darker; more cyan, magenta or yellow; more or less contrast. Each in fixed steps from the automatic result,
+so you always know exactly what you changed, and can carry it to the next frame or the rest of the roll.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Hands on the keyboard
+
+Every action has a key, and a frame that already looks right takes one press. `?` shows the keys that work where you
+are, and you can change any of them.
+
+</td>
+<td valign="top">
+
+### Ready for your photo library
+
+16-bit TIFF or JPEG with the colour profile embedded. Each file carries when it was scanned and the roll's film,
+camera and dates, so Apple Photos, Lightroom and the rest file it and find it.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Your files stay yours
+
+Halid never moves, renames or changes a RAW file. A roll's settings live in a hidden folder next to it, so they travel
+with the folder, to another drive or another computer.
+
+</td>
+<td valign="top">
+
+### Private by design
+
+No account, no cloud, no tracking. Halid works offline, and only looks for updates if you say yes
+([privacy](docs/privacy.md)).
+
+</td>
+</tr>
+</table>
+
+<!--
+  Screenshot slots: Edit (one frame large, with its sidebar) and the library (rolls as strips or binder sleeves),
+  side by side here, as docs/images/edit.png and docs/images/library.png:
+  <p align="center"><img src="docs/images/edit.png" width="430" alt="Editing one frame"> <img src="docs/images/library.png" width="430" alt="The library of rolls"></p>
+-->
+
+## How it works
+
+1. **Photograph your negatives** with a digital camera and a macro lens, over an even light. One extra shot of the
+   light alone, the *flat-field*, evens out the corners; the [flat-field guide](docs/guide/flat-field.md) shows how.
+2. **Import the folder** (`Ctrl+I`, or drop it on the window), and say what film it was.
+3. **Go through the roll.** `Enter` accepts a frame. `W` and `S` make it darker or lighter; `U` `J`, `I` `K` and `O` `L`
+   add or take away cyan, magenta and yellow.
+4. **Export** (`Ctrl+E`), into a folder next to the RAW files or one you choose.
+
+Halid converts **colour and black-and-white negatives**, from the RAW files of Canon, Nikon, Sony, Fujifilm, Olympus,
+Panasonic, Pentax and DNG cameras ([is my camera supported?](docs/cameras.md)). Slide film isn't supported yet.
+
+The [user guide](docs/guide/first-roll.md) walks you through your first roll.
 
 ## Install
 
-Download the latest release from [Releases](https://github.com/halid-app/halid/releases):
+Halid is free, for macOS, Windows and Linux. Download it from the
+[latest release](https://github.com/halid-app/halid/releases/latest).
 
-| System | File | The first time you open it |
-|---|---|---|
-| macOS 13 or later, Apple silicon and Intel | The install script below, or `Halid_<version>_universal.dmg` | The script needs nothing more. From the dmg, drag Halid to Applications. Halid isn't notarized, so the first time macOS says it can't check it: open *System Settings → Privacy & Security* and choose **Open Anyway**. |
-| Windows 10 and 11 | `Halid_<version>_x64-setup.exe` | Until the installer is code-signed, SmartScreen warns about it: choose **More info**, then **Run anyway**. |
-| Linux, x86-64 | `Halid_<version>_amd64.AppImage` or `Halid_<version>_amd64.deb` | Make the AppImage executable (`chmod +x`) and run it, or install the `.deb`. Either needs WebKitGTK 4.1. |
-
-Halid can tell you when a new release is out: the welcome asks the first time you open it, and *Preferences → Check
-for updates* changes it later. It's off unless you say yes; on, it looks once a day when Halid opens. *Help → Check for
-updates…* looks once, when you ask.
-
-On a Mac, the install script downloads the latest release, checks that it's Halid's (its checksum, and that it's
-signed with Halid's own certificate), and puts it in Applications, without macOS's question:
+**macOS 13 or later** (Apple silicon and Intel). Paste this into Terminal. It downloads Halid, checks it's the real
+thing, and puts it in Applications:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/halid-app/halid/main/install.sh | bash
 ```
 
-Homebrew installs the `halid` command line tool: `brew install halid-app/tap/halid`.
+Or download `Halid_<version>_universal.dmg` and drag Halid to Applications.
 
-## Your first roll
+**Windows 10 and 11.** Download and run `Halid_<version>_x64-setup.exe`.
 
-1. **Import** (`Ctrl+I`, or drop the folder on the window). A scan is one folder of RAW files, one frame per file.
-2. **Say what the roll is:** the film stock and the format, and if you like the dates, camera and lens.
-3. **Add a flat-field.** One shot of just your light, through your lens, evens out the corners. It's optional, but
-   strongly recommended: the [flat-field guide](docs/guide/flat-field.md) says how to shoot one.
-4. **Review** the roll with the arrow keys. `Enter` accepts a frame that looks right; `X` skips a blank.
-5. **Edit** (`Z`) a frame that's off: `W` and `S` for density; `U` `J`, `I` `K` and `O` `L` for cyan, magenta and
-   yellow. `Enter` accepts it and goes on to the next.
-6. **Export** (`Ctrl+E`): 16-bit TIFF or JPEG, into an `export` folder beside the RAWs, or a folder you choose.
+**Linux** (x86-64). Download the `.AppImage` and make it executable, or install the `.deb`. Either needs WebKitGTK
+4.1.
 
-The [user guide](docs/guide/README.md) covers each step, and [supported cameras](docs/cameras.md) lists the RAW
-files Halid reads.
+<details>
+<summary><b>Your computer warns you the first time?</b></summary>
+
+<br>
+
+Halid doesn't go through Apple's and Microsoft's paid signing programmes yet. On a Mac it's signed with its own
+certificate, and the Windows installer isn't signed during the beta. So the first launch needs one extra click:
+
+- **macOS**, from the dmg: macOS says it can't check Halid. Open *System Settings → Privacy & Security* and choose
+  **Open Anyway**. The install script above skips this question, because it checks the download itself.
+- **Windows:** SmartScreen warns about the installer. Choose **More info**, then **Run anyway**.
+
+After that, Halid opens like any other app. [How Halid is signed](docs/code-signing.md).
+
+</details>
+
+Halid can tell you when there's a new version: it asks the first time you open it, and you can change your mind in
+*Preferences*.
+
+> [!NOTE]
+> Halid is in **public beta**. It works, and it's still changing quickly. [What's new](CHANGELOG.md) lists each
+> release, and if something doesn't work, please [tell us](#help-and-feedback).
 
 ## Help and feedback
 
-- In the app, `F1` opens Help: the shortcuts, the flat-field guide, the welcome and the licences.
-- **Found a bug?** *Help → Report a problem* opens a new issue in your browser with the app's diagnostics in it, only
-  when you ask. You can also [open an issue](https://github.com/halid-app/halid/issues/new/choose) yourself.
-- **Your camera's files don't open?** [Tell us which camera](https://github.com/halid-app/halid/issues/new?template=raw_coverage.yml).
-- **A security problem?** Please don't open an issue: [SECURITY.md](SECURITY.md) says how to report it privately.
+- **In the app,** `F1` opens Help: the keys, the flat-field guide and the welcome.
+- **Found a bug?** *Help → Report a problem* starts an issue for you, with the details that help us fix it. Or
+  [open an issue](https://github.com/halid-app/halid/issues/new/choose) yourself.
+- **Your camera's files don't open?** [Tell us which camera](https://github.com/halid-app/halid/issues/new?template=raw_coverage.yml),
+  and we'll look at adding it.
+- **A security problem?** Please report it privately, as [SECURITY.md](SECURITY.md) says.
 
-## Contributing
+## For developers
 
-Halid is open source. [CONTRIBUTING.md](CONTRIBUTING.md) says how changes are made, and
-[docs/building.md](docs/building.md) how to build and test it. [SPEC.md](SPEC.md) is the product and technical
-spec. The `halid` command line tool converts a roll without the app: see [docs/cli.md](docs/cli.md).
-
-Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+Halid is built with Rust and Tauri. The `halid` command line tool converts a roll without the app
+([docs/cli.md](docs/cli.md)); on a Mac, `brew install halid-app/tap/halid`. [CONTRIBUTING.md](CONTRIBUTING.md) says how
+changes are made, [docs/building.md](docs/building.md) how to build and test, and [SPEC.md](SPEC.md) is the full product
+and technical spec. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-Licensed under either of
+Halid is free and open source, under your choice of the [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE) licence.
+Unless you say otherwise, anything you contribute is licensed the same way. The RAW decoder,
+[rawler](https://github.com/dnglab/dnglab), is LGPL-2.1, and the app lists every third-party licence
+(*Help → Third-party licences*).
 
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
-- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
-
-at your option.
-
-Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
-dual licensed as above, without any additional terms or conditions.
-
-The RAW decoder, `rawler`, is LGPL-2.1. The app carries every third-party notice (*Help → Third-party licences*).
-
-The licences cover the code, not the name: **Halid** and its icon are the project's, as
-[TRADEMARKS.md](TRADEMARKS.md) explains.
+The licences cover the code, not the name: **Halid** and its icon are the project's, as [TRADEMARKS.md](TRADEMARKS.md)
+explains.
