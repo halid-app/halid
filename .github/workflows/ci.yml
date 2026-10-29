@@ -35,6 +35,11 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Debug builds keep line tables only: a panic's backtrace still names its
+  # file and line, and target/ takes far less of the runner's disk, which the
+  # Linux job had run out of (#218).
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
   linux:
@@ -55,6 +60,10 @@ jobs:
       # The UI's TypeScript contract is generated from the Rust types.
       - name: Contract up to date
         run: cargo test -p halid-state --features ts --test contract --locked
+      # How close the job comes to the runner's disk (#218).
+      - name: Disk left
+        if: always()
+        run: df -h / && du -sh target
 
   # Every crate's licence, advisories and source, as deny.toml allows them.
   deny:
