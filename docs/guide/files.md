@@ -1,0 +1,38 @@
+# Where your files are
+
+Halid never changes, moves or deletes a RAW file. This is everything it writes, and where.
+
+## Beside your RAW files
+
+Each scan's settings are kept in a hidden folder in the scan's own folder:
+
+```text
+2026-09 portra/
+  DSC_0001.NEF …
+  .halid/
+    scan.json            the scan: its frames, its setup, a copy of the roll's details
+    variants/<id>.json   each variant: every frame's steps, state, levels and geometry
+  export/                the exported files, if you export beside the RAWs
+```
+
+- Move or copy the whole folder, `.halid` included, and the roll's work goes with it. Adding the folder to another
+  library brings the roll back.
+- Each save keeps the file it replaces as `<name>.bak`. A damaged file comes back from it, and Halid says so.
+- Settings saved by a newer version of Halid, or damaged with no good copy, are never written over: the scan says
+  why it can't open.
+- On a read-only drive, a scan's settings go to Halid's data folder instead, and the scan says where.
+
+## Halid's own folders
+
+| | Holds | macOS | Windows | Linux |
+|---|---|---|---|---|
+| Data | the library, `library.json`, and the settings of scans on read-only drives | `~/Library/Application Support/halid` | `%APPDATA%\halid` | `~/.local/share/halid` |
+| Config | preferences, scan setups, recipes, export presets, your keys, custom stocks | `~/Library/Application Support/halid` | `%APPDATA%\halid` | `~/.config/halid` |
+| Cache | previews and thumbnails, rebuilt when needed | `~/Library/Caches/halid` | `%LOCALAPPDATA%\halid` | `~/.cache/halid` |
+| Log | `halid.log`, kept to a few MiB | `~/Library/Logs/halid` | `%LOCALAPPDATA%\halid\logs` | `~/.local/state/halid` |
+
+On Linux, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` move them. To try Halid without
+touching your library, start it with `HALID_DIR` set to another folder: its library, config and cache go there.
+
+The cache can be deleted at any time. The log stays on your machine; *Help → Copy diagnostics* includes its path, for
+a bug report.

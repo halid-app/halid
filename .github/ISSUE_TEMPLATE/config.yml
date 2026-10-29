@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/halid-app/halid/discussions
+    about: Ask how to do something, or suggest an idea, in Discussions.
+  - name: A security problem
+    url: https://github.com/halid-app/halid/security/advisories/new
+    about: Report it privately, not in an issue.

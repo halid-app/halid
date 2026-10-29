@@ -1,0 +1,38 @@
+# Your first roll
+
+## What Halid expects
+
+A **scan** is one folder of RAW files, **one frame per file**: you photographed each frame of the negative with a
+digital camera. Halid reads CR2, CR3, NEF, ARW, RAF (Bayer and X-Trans), ORF, RW2, PEF and DNG; [supported
+cameras](../cameras.md) has the details and the known gaps.
+
+Halid never moves, renames or changes your RAW files. It keeps its settings for a scan in a hidden `.halid` folder
+beside them ([where your files are](files.md)).
+
+## Import
+
+Press `Ctrl+I`, or drop the folder on the window. The import has four steps; `Enter` goes on to the
+next and `Backspace` back.
+
+1. **Folder.** Halid sums the folder up: how many RAW files, the camera, when they were captured, and whether one of
+   them looks like a flat-field.
+2. **Roll.** A **new roll**, or **a new scan of a roll** you already have: a re-scan with a better setup keeps the
+   old scan and its edits beside it.
+3. **About this roll.** The **film stock**, from the catalog or typed as a custom one; it sets the film type, C-41
+   or B&W. The **format**, which sets how the frames are cut into strips and the crop's shape. The **shot dates**,
+   **camera** and **lens** are optional: the camera and lens fields offer the ones on your other rolls. The **scan
+   date** comes from the files. If you keep [recipes](several-frames.md#recipes), choose one here: the one you
+   last used with this stock is chosen for you.
+4. **Scan setup.** The setup is your rig: the light, the lens and its **flat-field**, a shot of just the light
+   through the lens. Halid divides every frame by it, which evens out the corners. Choose the flat Halid found in the
+   folder, another file, or none. Without one the import still goes ahead, and the roll shows a *No flat-field* badge;
+   [how to shoot a flat-field](flat-field.md) says why it helps. The last setup you used is chosen to start with, and
+   *Manage setups…* keeps your setups, their flat-fields, lens distortion and whether the captures are mirrored.
+
+Then Halid reads the frames. The camera's own previews show at once. It finds each frame on its capture, samples the
+film base from the unexposed rebate, sets the roll's levels, and renders the converted frames. You can start as soon
+as the first ones are ready.
+
+## Then
+
+The roll opens in **Review**, at its first frame: [Lab mode](lab-mode.md) goes on from there.
