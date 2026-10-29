@@ -1,17 +1,19 @@
+import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { clipPct, clips, type Assessment, type HistogramChannel, type HistogramData } from '../../domain/exposure';
 
-/** One channel well. Neutral grey only: channels are told apart by position (hard rule 6). */
-function ChannelWell({
+/**
+ * One channel's well: its curve, and what's drawn over it. Neutral grey only:
+ * channels are told apart by position (hard rule 6).
+ */
+export function ChannelWell({
   ch,
-  h,
-  pip,
   fillOpacity,
+  children,
 }: {
   ch: HistogramChannel;
-  h: HistogramData;
-  pip: number;
   fillOpacity: number;
+  children?: ReactNode;
 }) {
   return (
     <div className="relative min-h-0 flex-1 border border-well-line bg-well">
@@ -24,7 +26,15 @@ function ChannelWell({
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      {/* Clipping pips: lit when more than 3% of pixels clip at that end. */}
+      {children}
+    </div>
+  );
+}
+
+/** Clipping pips at a well's feet: lit when more than 3% of pixels clip at that end. */
+function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
+  return (
+    <>
       <div
         className={cn(
           'absolute -bottom-px -left-px border border-line-emphasis',
@@ -39,7 +49,7 @@ function ChannelWell({
         )}
         style={{ width: pip, height: pip }}
       />
-    </div>
+    </>
   );
 }
 
@@ -49,7 +59,9 @@ export function MiniHistogram({ h, verdict }: { h: HistogramData; verdict: Asses
     <div data-component="MiniHistogram" className="flex flex-none items-center gap-3">
       <div className="flex h-10 w-[150px] gap-[3px]">
         {h.channels.map((ch) => (
-          <ChannelWell key={ch.label} ch={ch} h={h} pip={5} fillOpacity={0.6} />
+          <ChannelWell key={ch.label} ch={ch} fillOpacity={0.6}>
+            <ClipPips h={h} pip={5} />
+          </ChannelWell>
         ))}
       </div>
       <div className="flex w-[190px] flex-col gap-[3px]">
@@ -81,7 +93,9 @@ export function Histogram({ h, bw, className }: { h: HistogramData; bw: boolean;
       <div className="flex min-h-0 flex-1 gap-1.5">
         {h.channels.map((ch) => (
           <div key={ch.label} className="flex min-w-0 flex-1 flex-col gap-1">
-            <ChannelWell ch={ch} h={h} pip={6} fillOpacity={0.55} />
+            <ChannelWell ch={ch} fillOpacity={0.55}>
+              <ClipPips h={h} pip={6} />
+            </ChannelWell>
             <div className="text-center font-mono text-[10px] font-medium text-fg-tertiary">{ch.label}</div>
           </div>
         ))}

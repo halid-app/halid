@@ -1,6 +1,7 @@
 import type { Levels, RenderStats } from '../../backend/contract.gen';
 import { levelText } from '../../domain/density';
 import { channelPaths } from '../../domain/exposure';
+import { ChannelWell } from './Histogram';
 
 /** The density the levels view spans, as the render's density histogram does (SPEC §9.4). */
 const DENSITY_MAX = 2.2;
@@ -35,23 +36,14 @@ export function LevelsHistogram({ stats, locked }: { stats: RenderStats | null |
       {channels.map((ch, c) => (
         <div key={ch.label} className="grid min-h-0 flex-1 grid-cols-[12px_minmax(0,1fr)_72px] items-stretch gap-2">
           <span className="self-center font-mono text-[10px] font-medium text-fg-tertiary">{ch.label}</span>
-          <div className="relative min-h-0 border border-well-line bg-well">
-            <svg viewBox="0 0 192 64" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
-              <path
-                d={ch.path}
-                className="fill-line-emphasis stroke-fg-soft"
-                fillOpacity={0.5}
-                strokeWidth={1}
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
+          <ChannelWell ch={ch} fillOpacity={0.5}>
             {points && (
               <>
                 <Mark d={points.lo[c]} title="Black point" />
                 <Mark d={points.hi[c]} title="White point" />
               </>
             )}
-          </div>
+          </ChannelWell>
           <span className="self-center text-right font-mono text-[10.5px] font-medium text-fg-soft tabular-nums">
             {points ? levelText(points, c) : '—'}
           </span>
