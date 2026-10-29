@@ -54,6 +54,8 @@ Everything below is new: this is Halid's first release.
 - A high-contrast theme, UI scaling from 100% to 200%, and a window that fits 1366×768.
 - A first-run welcome, Help, the flat-field guide in the app, a local log, and *Report a problem*.
 - GPU previews with a CPU fallback.
-- macOS, Windows and Linux.
+- Updates, only if you ask: *Preferences → Check for updates*, or *Help → Check for updates…*.
+- macOS, Windows and Linux. On a Mac, `install.sh` downloads Halid, checks it's Halid's and installs it. The app is
+  signed with Halid's own certificate, not notarized, so a dmg downloaded in a browser needs *Open Anyway* once.
 
 [Unreleased]: https://github.com/halid-app/halid/commits/main

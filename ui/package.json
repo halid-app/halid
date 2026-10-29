@@ -16,6 +16,7 @@
     "tauri": "node scripts/tauri.mjs",
     "app:dev": "node scripts/tauri.mjs dev",
     "app:build": "node scripts/build-app.mjs",
+    "signing:identity": "bash scripts/signing-identity.sh",
     "notices": "node scripts/notices.mjs",
     "app:build:e2e": "node scripts/build-e2e-app.mjs",
     "e2e:app": "wdio run e2e-app/wdio.conf.ts",

@@ -2,7 +2,10 @@
 # three platforms, checked, with their SHA-256 sums, in a draft GitHub
 # Release.
 #
-# - macOS 13+: a universal .app and .dmg (arm64 and x86_64, minos 13.0).
+# - macOS 13+: a universal .app and .dmg (arm64 and x86_64, minos 13.0),
+#   signed with Halid's self-signed certificate when it's a secret
+#   (MACOS_SIGNING_P12 and its password; NFR-DIST-01), as install.sh pins it,
+#   else ad hoc; and the app as Halid.app.tar.gz, for install.sh.
 # - Windows 10+ x64: an NSIS installer; WebView2 through its download
 #   bootstrapper when it's missing.
 # - Linux: an AppImage and a .deb (WebKitGTK 4.1), built on the oldest
@@ -12,8 +15,9 @@
 # With the updater's signing key as a secret (TAURI_SIGNING_PRIVATE_KEY, and
 # its password), each bundle's update is signed, and the release gets the
 # updater's manifest, latest.json (NFR-DIST-02). Without it, neither.
-# The bundles are unsigned until #118, and stay internal (a draft release)
-# until rawler's LGPL-2.1 terms are met for distribution (SPEC §14.1).
+# Windows' installer is unsigned until #118 (SignPath). The bundles stay
+# internal (a draft release) until rawler's LGPL-2.1 terms are met for
+# distribution (SPEC §14.1).
 #
 # Runs by hand, and on `v*` tags.
 
@@ -77,6 +81,24 @@ jobs:
       - uses: ./.github/actions/no-webdriver
       - run: npm ci
         working-directory: ui
+      # Halid's own certificate (NFR-DIST-01, docs/building.md): when it's a
+      # secret, the build must be signed with it.
+      - name: The signing identity
+        if: runner.os == 'macOS'
+        env:
+          P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then
+            echo "No MACOS_SIGNING_P12 secret: the app is signed ad hoc."
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/halid-signing"
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/halid.p12"
+          printf '%s' "$P12_PASSWORD" > "$RUNNER_TEMP/halid.p12.password"
+          HALID_SIGNING_DIR="$dir" bash ui/scripts/signing-identity.sh --import "$RUNNER_TEMP/halid.p12" "$RUNNER_TEMP/halid.p12.password"
+          rm "$RUNNER_TEMP/halid.p12" "$RUNNER_TEMP/halid.p12.password"
+          { echo "HALID_SIGNING_DIR=$dir"; echo "HALID_SIGN=required"; } >> "$GITHUB_ENV"
       - name: Build the bundles
         working-directory: ui
         # Without the release profile's line tables, which are for profiling:
@@ -100,9 +122,15 @@ jobs:
             test "$minos" = "13.0"
           done
           for f in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES.md; do test -s "$app/Contents/Resources/$f"; done
-          # Ad hoc until #118: signed as the app, so macOS remembers what it was allowed (Documents, …).
+          # Signed as the app, so macOS remembers what it was allowed (Documents, …); with the
+          # certificate, the requirement install.sh pins holds.
           codesign --verify --deep --strict "$app"
           codesign -dv "$app" 2>&1 | grep -q '^Identifier=io.github.halid-app.halid$'
+          if [ "${HALID_SIGN:-}" = required ]; then
+            req=$(sed -n "s/^REQUIREMENT='\(.*\)'$/\1/p" install.sh)
+            test -n "$req"
+            codesign --verify --deep --strict "-R=$req" "$app"
+          fi
           node ui/scripts/smoke.mjs "$exe"
       - name: Check the Windows installer
         if: runner.os == 'Windows'
@@ -134,11 +162,11 @@ jobs:
           case "$RUNNER_OS" in
             macOS)
               cp ${{ matrix.out }}/dmg/*.dmg dist/
-              # The signed update, when there is one; else the app as a tar.
+              # The app as Halid.app.tar.gz, for install.sh: the signed update when there is one.
               if [ -f "${{ matrix.out }}/macos/Halid.app.tar.gz.sig" ]; then
                 cp "${{ matrix.out }}/macos/Halid.app.tar.gz" "${{ matrix.out }}/macos/Halid.app.tar.gz.sig" dist/
               else
-                tar -czf "dist/halid_universal.app.tar.gz" -C "${{ matrix.out }}/macos" Halid.app
+                tar -czf dist/Halid.app.tar.gz -C "${{ matrix.out }}/macos" Halid.app
               fi ;;
             Windows) cp ${{ matrix.out }}/nsis/*.exe dist/; cp ${{ matrix.out }}/nsis/*.exe.sig dist/ 2>/dev/null || true ;;
             Linux)
@@ -181,5 +209,5 @@ jobs:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('build-{0}', github.run_number) }}
         run: |
           gh release create "$TAG" dist/* --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Halid $TAG (internal, unsigned)" \
+            --title "Halid $TAG (internal)" \
             --notes "Unsigned builds for testing. Not for distribution until rawler's LGPL-2.1 terms are met (SPEC §14.1)."
