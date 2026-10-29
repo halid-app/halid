@@ -4,9 +4,9 @@
 
 use std::path::{Path, PathBuf};
 
-use fc_core::model::{IdSource, Preferences, ScanFile, ScanSetup, Stock, Variant};
-use fc_io::{library_store, ScanStore, StoreError};
-use fc_state::Doc;
+use fc_core::model::{IdSource, Preferences, ScanSetup, Stock};
+use fc_io::{library_store, Loaded, ScanStore, StoreError};
+use fc_state::{Doc, ExistingScan, FolderState, StateProblem};
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
 #[derive(Clone, Debug)]
@@ -49,15 +49,25 @@ pub struct Saved {
     pub custom_stocks: Vec<Stock>,
     pub setups: Vec<ScanSetup>,
     pub preferences: Preferences,
+    /// The files that were damaged, and came back from their `.bak`.
+    pub restored: Vec<PathBuf>,
 }
 
 pub fn load(dirs: &Dirs) -> Result<Saved, StoreError> {
+    let mut restored = Vec::new();
     Ok(Saved {
-        library: library_store::load_library(&dirs.data)?,
-        custom_stocks: library_store::load_custom_stocks(&dirs.config)?,
-        setups: library_store::load_setups(&dirs.config)?,
-        preferences: library_store::load_preferences(&dirs.config)?,
+        library: kept(library_store::load_library(&dirs.data)?, &mut restored),
+        custom_stocks: kept(library_store::load_custom_stocks(&dirs.config)?, &mut restored),
+        setups: kept(library_store::load_setups(&dirs.config)?, &mut restored),
+        preferences: kept(library_store::load_preferences(&dirs.config)?, &mut restored),
+        restored,
     })
+}
+
+/// A file's value, noting it in `restored` if it came from its `.bak`.
+fn kept<T>(file: Loaded<T>, restored: &mut Vec<PathBuf>) -> T {
+    restored.extend(file.restored);
+    file.value
 }
 
 /// Write a document, atomically.
@@ -76,13 +86,28 @@ pub fn delete_variant(dirs: &Dirs, folder: &Path, variant: &fc_core::model::Vari
     dirs.scan(folder).delete_variant(variant)
 }
 
-/// A scan folder's state: `scan.json` and its variants. `None` when the
-/// folder has none yet. An M0 folder is migrated first; its new roll and
-/// scan get IDs from `ids`.
-pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> Result<Option<(ScanFile, Vec<Variant>)>, StoreError> {
-    let store = dirs.scan(folder);
-    let Some(loaded) = store.load_scan(ids)? else { return Ok(None) };
-    Ok(Some((loaded.file, store.load_variants()?)))
+/// A scan folder's state, as the core takes it: `scan.json` and its
+/// variants, none yet, or why it can't be read (NFR-REL-02). An M0 folder
+/// is migrated first; its new roll and scan get IDs from `ids`. With it,
+/// the files that were damaged and came back from their `.bak`.
+pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> (FolderState, Vec<PathBuf>) {
+    match dirs.scan(folder).load(ids) {
+        Ok(None) => (FolderState::Fresh, Vec::new()),
+        Ok(Some(saved)) => (FolderState::Saved { scan: Box::new(ExistingScan { file: saved.file, variants: saved.variants }) }, saved.restored),
+        Err(e) => (FolderState::Unreadable { problem: problem(e) }, Vec::new()),
+    }
+}
+
+/// What the core is told of a file it can't have.
+fn problem(e: StoreError) -> StateProblem {
+    let error = e.to_string();
+    match e {
+        StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },
+        StoreError::Invalid { path, message } => StateProblem::Damaged { file: path, error: message },
+        StoreError::Io { path, source } => StateProblem::Unreadable { file: path, error: source.to_string() },
+        // Only a migration writes as it reads: an M0 folder that can't take its new files.
+        StoreError::ReadOnly { path } | StoreError::Missing { path } => StateProblem::Unreadable { file: path, error },
+    }
 }
 
 /// Whether files can be written into `folder` (an export's destination,

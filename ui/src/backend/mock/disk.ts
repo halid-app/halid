@@ -122,7 +122,10 @@ export class MockDisk {
   found(path: string): FoundFolder {
     const f = this.read(path);
     const files = f ? f.file.scan.frames.map((x) => x.file) : (this.rawOnly.get(path) ?? []);
-    return { path, files, existing: f ? { file: f.file, variants: [...f.variants.values()] } : null };
+    const state: FoundFolder['state'] = f
+      ? { type: 'saved', scan: { file: f.file, variants: [...f.variants.values()] } }
+      : { type: 'fresh' };
+    return { path, files, state };
   }
 
   /** Whether there's a folder at `path` now. */

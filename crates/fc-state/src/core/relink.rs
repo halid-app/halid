@@ -82,7 +82,7 @@ impl Core {
         let mut found = Vec::new();
         for other in others {
             // Only a folder with its own saved state: no guesses about RAW files.
-            let theirs = other.folder.existing.as_ref().is_some_and(|e| e.file.scan.id == other.scan);
+            let theirs = matches!(&other.folder.state, FolderState::Saved { scan } if scan.file.scan.id == other.scan);
             if &other.scan != scan && self.offline.contains(&other.scan) && theirs && self.relink_to(&other.scan, other.folder, tx).is_ok() {
                 found.push(other.scan);
             }
@@ -104,8 +104,8 @@ impl Core {
     }
 
     fn relink_state(&mut self, scan: &ScanId, folder: FoundFolder, loaded: bool, tx: &mut Tx) -> Result<bool> {
-        match folder.existing {
-            Some(e) if &e.file.scan.id == scan => {
+        match folder.state {
+            FolderState::Saved { scan: e } if &e.file.scan.id == scan => {
                 self.set_folder(scan, folder.path, tx);
                 if loaded {
                     self.scan_available(scan, tx);
@@ -114,8 +114,10 @@ impl Core {
                 }
                 Ok(false)
             }
-            Some(e) => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(brief_of(&e.file)) }),
-            None => {
+            FolderState::Saved { scan: e } => Err(CommandError::NotThisScan { expected: Box::new(self.brief(scan)), found: Box::new(brief_of(&e.file)) }),
+            // Whose it is can't be told, and nothing is written over it (NFR-REL-02).
+            FolderState::Unreadable { problem } => Err(CommandError::UnreadableState { problem }),
+            FolderState::Fresh => {
                 let Some(docs) = self.docs.get(scan) else { return Err(CommandError::NoSavedState { scan: scan.clone() }) };
                 if !docs.file.scan.frames.iter().all(|f| folder.files.contains(&f.file)) {
                     let found = ScanBrief { roll: None, scan: None, files: folder.files.len() as u32, scanned: None };

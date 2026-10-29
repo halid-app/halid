@@ -322,8 +322,11 @@ pub struct GpuPatch {
 pub enum Fact {
     /// A scan's files, read from its folder.
     ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant> },
-    /// A scan's folder is missing or unreadable (FR-LIB-11).
+    /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
+    /// A scan's folder is there, but its saved state can't be read: the
+    /// scan doesn't open, and nothing is written there (NFR-REL-02).
+    ScanUnreadable { scan: ScanId, problem: StateProblem },
     /// An offline scan's folder is there again, and the core has its files
     /// already: they're newer than the folder's, and are written back.
     ScanAvailable { scan: ScanId },
@@ -345,6 +348,9 @@ pub enum Fact {
     },
     /// Saving a document failed (a full disk, a folder that went away).
     SaveFailed { doc: DocRef, error: String },
+    /// Files the shell read were damaged, and came back from their `.bak`
+    /// (NFR-REL-02), which now stands in their place.
+    Restored { files: Vec<PathBuf> },
     /// A variant's analysis: the film base sampled from its frames (when
     /// its base is automatic) and the roll levels (FR-CONV-02, FR-LVL-01).
     Analysed { scan: ScanId, variant: VariantId, base: Option<[f32; 3]>, roll: Option<Levels> },
@@ -552,9 +558,40 @@ pub struct FolderImport {
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,
     pub scan_date: Option<Date>,
-    /// The state the folder already carries, if any (migrated first if it
-    /// was M0's).
-    pub existing: Option<ExistingScan>,
+    /// The state the folder already carries.
+    pub state: FolderState,
+}
+
+/// What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FolderState {
+    /// None yet: a scan made from its RAW files.
+    Fresh,
+    /// Its scan and variants, migrated first if they were older.
+    Saved { scan: Box<ExistingScan> },
+    /// Saved state that can't be read. It is never written over.
+    Unreadable { problem: StateProblem },
+}
+
+/// Why a folder's saved state can't be read (NFR-REL-02).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum StateProblem {
+    /// Written by a newer version of the app: its schema version is
+    /// `found`, and this one reads up to `supported`.
+    Newer {
+        file: PathBuf,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        found: u64,
+        supported: u32,
+    },
+    /// Damaged, and its `.bak` too, or it has none.
+    Damaged { file: PathBuf, error: String },
+    /// There, but it can't be read: its permissions, a failing drive.
+    Unreadable { file: PathBuf, error: String },
 }
 
 /// The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
@@ -586,7 +623,7 @@ pub struct ExistingScan {
 pub struct FoundFolder {
     pub path: PathBuf,
     pub files: Vec<String>,
-    pub existing: Option<ExistingScan>,
+    pub state: FolderState,
 }
 
 /// Where another offline scan would be, and what's there.
@@ -800,6 +837,10 @@ pub enum CommandError {
     /// aren't this scan's.
     #[error("the folder holds a different scan")]
     NotThisScan { expected: Box<ScanBrief>, found: Box<ScanBrief> },
+    /// A folder's saved state can't be read (NFR-REL-02): a scan to open,
+    /// a folder to import or "Locate…"'s choice. Nothing is written there.
+    #[error("the saved state can't be read: {problem:?}")]
+    UnreadableState { problem: StateProblem },
     /// "Locate…" chose a folder with this scan's RAW files but not its saved
     /// state, which the core hasn't loaded either: its corrections would be
     /// lost.
@@ -894,6 +935,9 @@ pub enum Event {
     /// A document couldn't be saved (FR-DATA-03): the change stays in
     /// memory, and the shell tries again with the next change.
     SaveFailed { doc: DocRef, error: String },
+    /// Files that were damaged came back from their `.bak` (NFR-REL-02):
+    /// the last change before the damage may be missing.
+    Restored { files: Vec<PathBuf> },
     /// Where previews render: at start-up, and whenever that changes.
     PreviewMode { mode: PreviewMode },
     /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,

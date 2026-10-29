@@ -134,7 +134,7 @@ class MockShell implements Transport {
         // The sample folder carries no state of its own yet.
         return this.run({
           kind: 'fact',
-          input: { type: 'import', path, files, target, setup, scanDate, existing: null },
+          input: { type: 'import', path, files, target, setup, scanDate, state: { type: 'fresh' } },
         });
       }
       case 'checkFlat': {

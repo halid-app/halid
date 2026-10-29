@@ -1,12 +1,24 @@
 // What the UI says when the backend refuses a command. The backend says why
 // (a `CommandError`); the words are the UI's.
-import type { CommandError } from '../backend/contract.gen';
+import type { CommandError, StateProblem } from '../backend/contract.gen';
 import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { blockText } from '../domain/exportPlan';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { baseName } from '../lib/paths';
 
 export type Messages = { [T in CommandError['type']]?: string | null };
+
+/** Why a folder's saved settings can't be read (NFR-REL-02): nothing was changed there. */
+export function stateProblemText(p: StateProblem): string {
+  switch (p.type) {
+    case 'newer':
+      return 'These settings were saved by a newer version of the app — update it to open them. Nothing was changed';
+    case 'damaged':
+      return `${baseName(p.file)} is damaged, and has no good copy to come back from. Nothing was changed`;
+    case 'unreadable':
+      return `Can’t read ${baseName(p.file)}: ${p.error}. Nothing was changed`;
+  }
+}
 
 export const OFFLINE = {
   edit: 'Roll is offline — locate the drive to edit',
@@ -36,6 +48,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   noCapture: () => 'Wait for the frame to render',
   notAnalysed: () => 'The roll is still being analysed — try again in a moment',
   notThisScan: () => 'That folder holds a different scan',
+  unreadableState: (e) => stateProblemText(e.problem),
   noSavedState: () =>
     'That folder has the scan’s RAW files but not its saved settings — copy its .filmconv folder there too, or import it as a new scan',
   exportBlocked: (e) => blockText(e.block),

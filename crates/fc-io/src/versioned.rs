@@ -1,12 +1,19 @@
 //! Versioned JSON files (FR-DATA-02/03/05): every file carries a
 //! `schemaVersion`; older versions are migrated forward on load, newer ones
 //! are refused rather than silently truncated, and writes are atomic.
+//!
+//! A file the app can't read is never written over (NFR-REL-02):
+//! * Each write keeps the file it replaces as `<name>.bak`, when that one
+//!   is a file of ours, so a damaged file has its last good copy beside it.
+//! * A write over a file of a newer `schemaVersion` is refused.
+//! * A damaged file is read from its `.bak`, which then takes its place;
+//!   the damaged file is kept as `<name>.damaged`.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::atomic::{write_atomic, Overwrite};
@@ -31,6 +38,50 @@ impl StoreError {
     pub fn io(path: &Path, source: io::Error) -> Self {
         StoreError::Io { path: path.to_path_buf(), source }
     }
+}
+
+/// A file as read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loaded<T> {
+    pub value: T,
+    /// The file, when it was damaged and this came from its `.bak`
+    /// instead: what the user is told (NFR-REL-02).
+    pub restored: Option<PathBuf>,
+}
+
+impl<T> Loaded<T> {
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Loaded<U> {
+        Loaded { value: f(self.value), restored: self.restored }
+    }
+}
+
+/// `<name>.bak` beside `path`: the file its last write replaced.
+pub fn backup_path(path: &Path) -> PathBuf {
+    beside(path, "bak")
+}
+
+/// `<name>.damaged` beside `path`: a damaged file, kept when its `.bak`
+/// took its place.
+pub fn damaged_path(path: &Path) -> PathBuf {
+    beside(path, "damaged")
+}
+
+fn beside(path: &Path, ext: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".");
+    name.push(ext);
+    path.with_file_name(name)
+}
+
+/// A file's `schemaVersion`, if it is a JSON object that has one: one of
+/// ours, readable or not by this build.
+fn schema_version(bytes: &[u8]) -> Option<u64> {
+    #[derive(Deserialize)]
+    struct Versioned {
+        #[serde(rename = "schemaVersion")]
+        schema_version: u64,
+    }
+    serde_json::from_slice::<Versioned>(bytes).ok().map(|v| v.schema_version)
 }
 
 /// A forward migration from `from` to `from + 1`, on raw JSON. A closure
@@ -76,13 +127,42 @@ pub fn parse<T: DeserializeOwned>(bytes: &[u8], path: &Path, migrations: &[(u64,
     serde_json::from_value(value).map_err(|e| invalid(e.to_string()))
 }
 
-/// Read and parse `path`; `Ok(None)` when it doesn't exist.
-pub fn read<T: DeserializeOwned>(path: &Path, migrations: &[(u64, Migration<'_>)], target: u32) -> Result<Option<T>, StoreError> {
-    match std::fs::read(path) {
-        Ok(bytes) => parse(&bytes, path, migrations, target).map(Some),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(StoreError::io(path, e)),
+/// Read and parse `path`, migrating older schema versions to `target`;
+/// `Ok(None)` when it doesn't exist. A damaged file is read from its `.bak`
+/// ([`load`]).
+pub fn read<T: DeserializeOwned>(path: &Path, migrations: &[(u64, Migration<'_>)], target: u32) -> Result<Option<Loaded<T>>, StoreError> {
+    load(path, |bytes, path| parse(bytes, path, migrations, target))
+}
+
+/// Read `path` with `parse`; `Ok(None)` when it doesn't exist.
+///
+/// A file `parse` finds damaged ([`StoreError::Invalid`]) is read from its
+/// `.bak` instead, if that one parses: the `.bak` then takes its place and
+/// the damaged file is kept as `.damaged`, as far as the folder lets it.
+/// Anything else is refused as it is: a file that can't be read, or one of
+/// a newer schema version, whose `.bak` is never used in its place.
+pub fn load<T>(path: &Path, parse: impl Fn(&[u8], &Path) -> Result<T, StoreError>) -> Result<Option<Loaded<T>>, StoreError> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(StoreError::io(path, e)),
+    };
+    let damage = match parse(&bytes, path) {
+        Ok(value) => return Ok(Some(Loaded { value, restored: None })),
+        Err(e @ StoreError::Invalid { .. }) => e,
+        Err(e) => return Err(e),
+    };
+    let Ok(good) = std::fs::read(backup_path(path)) else { return Err(damage) };
+    let value = match parse(&good, path) {
+        Ok(value) => value,
+        Err(StoreError::Invalid { .. }) => return Err(damage),
+        Err(e) => return Err(e),
+    };
+    // Best effort: a read-only folder reads from the `.bak` again next time.
+    if write_atomic(&damaged_path(path), Overwrite::Replace, |w| w.write_all(&bytes)).is_ok() {
+        let _ = write_atomic(path, Overwrite::Replace, |w| w.write_all(&good));
     }
+    Ok(Some(Loaded { value, restored: Some(path.to_path_buf()) }))
 }
 
 /// Pretty-printed JSON with a trailing newline.
@@ -92,15 +172,32 @@ pub fn to_json<T: Serialize>(value: &T) -> Vec<u8> {
     v
 }
 
-/// Write `bytes` to `path` atomically, creating its folder.
-pub fn write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    std::fs::create_dir_all(path.parent().expect("a file path has a parent"))?;
-    write_atomic(path, Overwrite::Replace, |w| w.write_all(bytes))
+/// Write a versioned file's `bytes` to `path` atomically, creating its
+/// folder. The file it replaces is kept as `<name>.bak` when it is one of
+/// ours; one of a newer schema version than `bytes` is never replaced
+/// ([`StoreError::TooNew`]).
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+    std::fs::create_dir_all(path.parent().expect("a file path has a parent")).map_err(|e| StoreError::io(path, e))?;
+    match std::fs::read(path) {
+        Ok(old) => {
+            if let Some(found) = schema_version(&old) {
+                let ours = schema_version(bytes).unwrap_or(0);
+                if found > ours {
+                    return Err(StoreError::TooNew { path: path.to_path_buf(), found, supported: ours as u32 });
+                }
+                let bak = backup_path(path);
+                write_atomic(&bak, Overwrite::Replace, |w| w.write_all(&old)).map_err(|e| StoreError::io(&bak, e))?;
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(StoreError::io(path, e)),
+    }
+    write_atomic(path, Overwrite::Replace, |w| w.write_all(bytes)).map_err(|e| StoreError::io(path, e))
 }
 
-/// Write `value` to `path` atomically.
+/// Write `value` to `path` atomically ([`write_bytes`]).
 pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), StoreError> {
-    write_bytes(path, &to_json(value)).map_err(|e| StoreError::io(path, e))
+    write_bytes(path, &to_json(value))
 }
 
 pub fn is_read_only(e: &io::Error) -> bool {
@@ -157,8 +254,81 @@ mod tests {
         let p = dir.path().join("sub/x.json");
         assert!(read::<Value>(&p, &[], 1).unwrap().is_none());
         write(&p, &serde_json::json!({"schemaVersion": 1, "a": [1, 2]})).unwrap();
-        let back: Value = read(&p, &[], 1).unwrap().unwrap();
-        assert_eq!(back["a"][1], 2);
+        let back: Loaded<Value> = read(&p, &[], 1).unwrap().unwrap();
+        assert_eq!((back.value["a"][1].as_u64(), back.restored), (Some(2), None));
         assert!(std::fs::read_to_string(&p).unwrap().ends_with("}\n"));
+    }
+
+    fn file(n: u64) -> Value {
+        serde_json::json!({"schemaVersion": 1, "n": n})
+    }
+
+    #[test]
+    fn a_write_keeps_the_file_it_replaces_as_bak() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.json");
+        write(&p, &file(1)).unwrap();
+        assert!(!backup_path(&p).exists(), "nothing replaced yet");
+        write(&p, &file(2)).unwrap();
+        write(&p, &file(3)).unwrap();
+        let bak: Value = serde_json::from_slice(&std::fs::read(backup_path(&p)).unwrap()).unwrap();
+        assert_eq!(bak["n"], 2, "the one replaced last");
+        assert_eq!(backup_path(&p), dir.path().join("x.json.bak"));
+    }
+
+    #[test]
+    fn a_damaged_file_is_replaced_but_never_kept_as_bak() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.json");
+        write(&p, &file(1)).unwrap();
+        write(&p, &file(2)).unwrap();
+        std::fs::write(&p, b"{\"schemaVersion\": 1, \"n\": ").unwrap();
+        write(&p, &file(3)).unwrap();
+        let bak: Value = serde_json::from_slice(&std::fs::read(backup_path(&p)).unwrap()).unwrap();
+        assert_eq!(bak["n"], 1, "the last good copy stays");
+    }
+
+    #[test]
+    fn a_newer_file_is_never_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.json");
+        let newer = br#"{"schemaVersion": 7, "from": "a newer build"}"#;
+        std::fs::write(&p, newer).unwrap();
+        assert!(matches!(write(&p, &file(1)), Err(StoreError::TooNew { found: 7, supported: 1, .. })));
+        assert_eq!(std::fs::read(&p).unwrap(), newer);
+        assert!(!backup_path(&p).exists());
+    }
+
+    #[test]
+    fn a_damaged_file_is_read_from_its_bak_which_takes_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.json");
+        write(&p, &file(1)).unwrap();
+        write(&p, &file(2)).unwrap();
+        let damaged = b"{\"schemaVersion\": 1, \"n\": 2".to_vec();
+        std::fs::write(&p, &damaged).unwrap();
+        let back: Loaded<Value> = read(&p, &[], 1).unwrap().unwrap();
+        assert_eq!((back.value["n"].as_u64(), back.restored.as_deref()), (Some(1), Some(p.as_path())));
+        assert_eq!(std::fs::read(damaged_path(&p)).unwrap(), damaged, "kept, to look at");
+        let now: Loaded<Value> = read(&p, &[], 1).unwrap().unwrap();
+        assert_eq!((now.value["n"].as_u64(), now.restored), (Some(1), None), "repaired");
+    }
+
+    #[test]
+    fn a_damaged_file_without_a_good_bak_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("x.json");
+        std::fs::write(&p, b"not json").unwrap();
+        assert!(matches!(read::<Value>(&p, &[], 1), Err(StoreError::Invalid { .. })));
+        std::fs::write(backup_path(&p), b"not json either").unwrap();
+        assert!(matches!(read::<Value>(&p, &[], 1), Err(StoreError::Invalid { .. })));
+        assert_eq!(std::fs::read(&p).unwrap(), b"not json", "left as it was");
+        // A newer file's .bak never stands in for it, and a newer .bak is newer.
+        std::fs::write(&p, br#"{"schemaVersion": 2}"#).unwrap();
+        write_atomic(&backup_path(&p), Overwrite::Replace, |w| w.write_all(&serde_json::to_vec(&file(1)).unwrap())).unwrap();
+        assert!(matches!(read::<Value>(&p, &[], 1), Err(StoreError::TooNew { found: 2, .. })));
+        std::fs::write(&p, b"not json").unwrap();
+        std::fs::write(backup_path(&p), br#"{"schemaVersion": 2}"#).unwrap();
+        assert!(matches!(read::<Value>(&p, &[], 1), Err(StoreError::TooNew { found: 2, .. })));
     }
 }
