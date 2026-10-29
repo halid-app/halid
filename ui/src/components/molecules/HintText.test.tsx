@@ -13,7 +13,7 @@ describe('HintText', () => {
         scopes={overlayScopes('queue')}
       />,
     );
-    expect(container.textContent).toBe('J K choose · Esc close');
+    expect(container.textContent).toBe('j k choose · Esc close');
   });
 
   it('or sets each apart', () => {

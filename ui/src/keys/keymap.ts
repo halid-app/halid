@@ -212,8 +212,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   // Keys: j k and ↑ ↓ move, as in the queue; ↵ waits for the new key.
   bind('dialog.keymap', 'Up', 'keymap.previous'),
   bind('dialog.keymap', 'Down', 'keymap.next'),
-  bind('dialog.keymap', 'J', 'keymap.next'),
-  bind('dialog.keymap', 'K', 'keymap.previous'),
+  bind('dialog.keymap', 'j', 'keymap.next'),
+  bind('dialog.keymap', 'k', 'keymap.previous'),
   bind('dialog.keymap', 'Enter', 'keymap.change'),
   bind('dialog.keymap', 'Backspace', 'keymap.reset'),
   bind('dialog.keymap', '/', 'keymap.search'),
@@ -221,8 +221,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   // Help: j k and ↑ ↓ choose, ↵ opens.
   bind('dialog.help', 'Up', 'help.previous'),
   bind('dialog.help', 'Down', 'help.next'),
-  bind('dialog.help', 'J', 'help.next'),
-  bind('dialog.help', 'K', 'help.previous'),
+  bind('dialog.help', 'j', 'help.next'),
+  bind('dialog.help', 'k', 'help.previous'),
   bind('dialog.help', 'Enter', 'help.run'),
   // Its search field: ↑ ↓ move the list under the typing, ↵ waits for the key.
   bind('keymapSearch', 'Up', 'keymap.previous'),
@@ -233,8 +233,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.export', 'S', 'export.toggleSettings'),
   bind('dialog.export', 'F', 'export.switchScope'),
   // j k, and ↑ ↓: the sheet's order.
-  bind('dialog.queue', 'J', 'queue.next'),
-  bind('dialog.queue', 'K', 'queue.previous'),
+  bind('dialog.queue', 'j', 'queue.next'),
+  bind('dialog.queue', 'k', 'queue.previous'),
   bind('dialog.queue', 'Up', 'queue.previous'),
   bind('dialog.queue', 'Down', 'queue.next'),
   bind('dialog.queue', 'Backspace', 'queue.cancel'),

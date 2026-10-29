@@ -6,6 +6,8 @@ import { middleCut } from '../../domain/template';
 import { PASTE_GROUPS } from '../../domain/paste';
 import { briefText, foundText, scanName } from '../../domain/relink';
 import { clipboardLabel } from '../../keys/clipboardKeys';
+import { keyLabel, keysText } from '../../keys/describe';
+import { overlayScopes } from '../../keys/scopes';
 import { cn } from '../../lib/cn';
 import { findScan, pickAfterDelete, pickAfterRemoveScan, variantOf } from '../../domain/rolls';
 import { flatStatus } from '../../domain/setups';
@@ -259,6 +261,9 @@ export function RelinkErrorDialog() {
   );
 }
 
+/** Where the Paste dialog's keys are looked up. */
+const PASTE_SCOPES = overlayScopes('paste');
+
 /** Paste, choosing what (FR-ROLL-02): the groups, with what was copied in each. */
 export function PasteDialog() {
   const choice = useApp((s) => s.pasteChoice) ?? [];
@@ -277,14 +282,17 @@ export function PasteDialog() {
       actions={[cancel(), { label: 'Paste', command: 'paste.confirm', primary: true }]}
       footnote={
         <span className="font-mono text-[10.5px] text-fg-muted">
-          1–{PASTE_GROUPS.length} toggle · {clipboardLabel('paste')} reuses this selection
+          {keysText(['paste.toggle'], { range: true, scopes: PASTE_SCOPES })} toggle · {clipboardLabel('paste')} reuses
+          this selection
         </span>
       }
     >
       {!copied && <ConfirmNote>Nothing copied yet — press {clipboardLabel('copy')} on a frame first.</ConfirmNote>}
       <div className="flex flex-col gap-0.5">
-        {PASTE_GROUPS.map(({ group, label, value }, i) => {
+        {PASTE_GROUPS.map(({ group, label, value }) => {
           const on = choice.includes(group);
+          // Its own key, as the key map has it: its number unless rebound (FR-KEY-06).
+          const key = keyLabel({ command: 'paste.toggle', args: { group } }, PASTE_SCOPES);
           return (
             <button
               key={group}
@@ -292,7 +300,7 @@ export function PasteDialog() {
               onClick={() => runCommand('paste.toggle', { group })}
               className="grid h-[34px] grid-cols-[24px_18px_168px_minmax(0,1fr)] items-center gap-2.5 rounded-control px-2 text-left hover:bg-press"
             >
-              <KeyCap>{String(i + 1)}</KeyCap>
+              {key ? <KeyCap>{key}</KeyCap> : <span />}
               <span
                 className={cn(
                   'flex size-4 items-center justify-center rounded-[2px] border font-mono text-[11px] leading-none font-semibold',

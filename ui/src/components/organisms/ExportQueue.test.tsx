@@ -149,7 +149,7 @@ describe('the export queue (v7)', () => {
     await press('Ctrl+KeyJ');
     expect(s().overlay).toBe('queue');
     const panel = () => text('ExportQueue')!;
-    expect(panel()).toContain('J K choose');
+    expect(panel()).toContain('j k choose');
     expect(panel()).toContain('1 exporting · 1 waiting');
     expect(panel()).toContain('EXPORTING');
     expect(panel()).toContain('WAITING · 1');
@@ -183,7 +183,7 @@ describe('the export queue (v7)', () => {
     useData.setState({ keymap: [{ preset: 'letters', scope: 'dialog.queue', command: 'queue.next', keys: ['N'] }] });
     await review();
     await press('Ctrl+KeyJ');
-    expect(text('ExportQueue')).toContain('N K choose');
+    expect(text('ExportQueue')).toContain('N k choose');
   });
 
   it('a frame that fails leaves the others; Show what failed opens the queue on it', async () => {

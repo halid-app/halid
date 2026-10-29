@@ -3,6 +3,8 @@
 // in Review and Edit, Ctrl ⇧ V chooses what, and text fields keep theirs.
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { PASTE_GROUPS } from '../../domain/paste';
+import { useData } from '../../store/data';
 import { d, frame, openEdit, press, s, settle } from '../../test/edit';
 
 /** What the clipboard's keys do: the menu's Copy and Paste on macOS, Ctrl C and Ctrl V elsewhere. */
@@ -63,5 +65,24 @@ describe('copy and paste', () => {
     await openEdit('Lab');
     await press('Ctrl+Backspace');
     expect(frame().edit.lab).toMatchObject({ d: 0, m: 0 });
+  });
+
+  it('names the key of each group as the key map has it, rebound too (FR-KEY-06)', async () => {
+    useData.setState({
+      keymap: [
+        { preset: 'letters', scope: 'dialog.paste', command: 'paste.toggle', args: { group: 'lab' }, keys: ['L'] },
+      ],
+    });
+    await openEdit('Lab');
+    await clipboard('copy');
+    await press('ArrowRight');
+    await press('Ctrl+Shift+KeyV');
+    const caps = [...document.querySelectorAll('[data-component="PasteDialog"] button > span:first-child')].map(
+      (c) => c.textContent,
+    );
+    expect(caps.slice(0, 2)).toEqual(['L', '2']);
+    expect(dialog()).toContain(`L–${PASTE_GROUPS.length} toggle`);
+    await press('KeyL'); // not the Lab steps
+    expect(s().pasteChoice).not.toContain('lab');
   });
 });
