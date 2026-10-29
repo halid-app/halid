@@ -400,7 +400,7 @@ In the app (on the GX9 roll, from the key event to the image on screen, CPU prev
   - The third run was slow throughout: p50 103 ms and p95 216 ms, and its export took about 24 s instead of 9.
   - The fourth hung on a probe that's now fixed, and gave no numbers.
 
-  When the whole app slows like that, the export included, the test window being in the background on a desktop in use is the likely cause. The engine's numbers above, for the same work without the webview, are 8–21 ms. This is to be checked again on an M1-class machine with the window in front, in #119.
+  When the whole app slows like that, the export included, the test window being in the background on a desktop in use is the likely cause. The engine's numbers above, for the same work without the webview, are 8–21 ms. This is to be checked again on an M1-class machine with the window in front, in #119. M4 found the cause: macOS napped the app in the background, and on 8 threads its keys now come at p95 20–22 ms in every run (M4 Edit, below).
 
 ## What changed
 
@@ -496,3 +496,64 @@ FC_PERF_RAW=path/to/raw npm --prefix ui run e2e:app:export
 ```
 
 The export's own peak above comes from sampling `footprint -p <pid>` (macOS) every 50 ms or so. It is the largest sample between the export's start and its end, which the example prints, after a second's pause that lets the import's memory go back.
+
+# M4 Edit (NFR-PERF-02, #84)
+
+**Question.** At M3, geometry changes in Edit measured slower than at M2, the GPU's crop commit at p95 297–448 ms (#84). Does every change in Edit show at full detail within 100 ms (p95), on the GPU and the CPU?
+
+**Answer.** Yes: every kind of change at p95 46 ms or less. Measured properly, M3 was already within the target but for the GPU's straighten (p95 120–128 ms): most of #84's numbers were the test's. The test now measures an app that isn't napping, and a crop commit that is one. The GPU's straighten got under the target when colour densities started going to the GPU as RGBA.
+
+Measured on 2026-10-21 on the M5 Pro (macOS 26.7), release builds, with `e2e-app/edit.perf.ts`, on 36 copies of a 20 MP Panasonic GX9 RW2 (5184×3888, a scan of a C-41 negative), in the page cache. Each change is timed from the key event in the page to the changed frame on screen at full detail, as M2 timed it: 20 of each, on frame 16. M3 is main at M3's end (a26b012), with the test's two fixes below; two runs. M4 is this piece's build; two runs before it, with a request trace compiled in, gave p95s of 49 ms at most.
+
+| Change | GPU, M3 | GPU, M4 | CPU, M3 | CPU, M4 |
+|---|---|---|---|---|
+| A step | 7–8 / 10–11 ms | 6 / 10 ms | 18–19 / 21 ms | 17 / 26 ms |
+| A level lock | 7–8 / 11–12 ms | 6 / 9 ms | 17–18 / 22 ms | 17 / 20 ms |
+| The fine-tune | 7–8 / 11–13 ms | 7 / 10 ms | 18 / 21 ms | 18 / 23 ms |
+| Straighten | 31–37 / **120–128 ms** | 17 / 21 ms | 38–39 / 42–50 ms | 34 / 36 ms |
+| Perspective | 15–16 / 33–45 ms | 12 / 16 ms | 40 / 46–47 ms | 36 / 40 ms |
+| A crop commit | 45–48 / 53–57 ms | 36 / 39 ms | 45–46 / 51–55 ms | 42 / 46 ms |
+| A paste | 8 / 10 ms | 7 / 8 ms | 17–18 / 20–21 ms | 18 / 20 ms |
+
+p50 / p95. The import's converted thumbnails were on screen at 2.00–2.06 s at M3, and at 1.66 s at M4.
+
+**In the engine** (`examples/perf.rs`, the same RW2, to the detail's JPEG without the webview, p50 / p95): a step 19.7 / 20.7 ms, a level lock 13.2 / 14.0, the fine-tune 13.2 / 14.0, a crop commit 16.1 / 26.4, straighten 16.1 / 22.8, perspective 15.9 / 20.9, a paste 10.2 / 12.2. The import, analysis and every tile take 1.65 s.
+
+## What was wrong
+
+- **The test ran a napping app.** In the background, macOS naps an app: its timers are put off, and its threads run at background priority. The test's window is rarely in front, so its numbers varied three or four times between runs of the same code (#84: "the CPU's step went from 22 ms to 111 ms"). The engine's example at background priority (`taskpolicy -b`) gives the slow runs' numbers: straighten 127 / 208 ms, against 16 / 23. The real-app tests now start the app with `-NSAppSleepDisabled YES` on macOS. An export left running behind another app slows the same way: #201.
+- **The crop commit wasn't one.** The test's `press()` dropped Alt, so the crop step's Alt+← was a plain ←, which moves the box: a box at the frame's edge stayed put, and ↵ closed crop mode with nothing to commit (M3's CPU "crop commit" was 3 ms). When crop mode hadn't opened, ↵ accepted the frame instead. The step now waits for crop mode, and for its box to move.
+- **RGB float textures cost 36 ms.** Metal has no RGB float texture, so WebKit converts every RGB32F upload to RGBA first, in its GPU process, and the page waits for it at its next synchronous call (the framebuffer check, a read-back). Timed in the app's webview, a 33 MB sharp density takes 36 ms as RGB32F and 7 ms as RGBA32F. Colour densities now carry a fourth channel, unused (the formats' version 2). The GPU's straighten at M3 was most likely its slow keys landing on such an upload, fit's sharp density arriving: with RGBA it's at p95 21 ms.
+
+## Tried, and dropped
+
+**Uploading a sharp density in bands**, between frames, to keep a key from waiting for it. The calls return at once either way, and the GPU process does the work later: in bands it took 49 ms instead of 36. A build with it gave the GPU's perspective a p50 of 45 ms; without it, and with RGBA, it's 12.
+
+## Also changed
+
+- **fc:// had answered one request at a time,** since its requests moved from a thread each to two pools earlier in M4 (#173). Each pool thread took its next job in a `while let` whose scrutinee held the queue's lock, and on edition 2021 that guard lives through the loop's body. It was never released: it's fixed in the PR that made the pools, with a test that two jobs run at once.
+- **A view's request goes first.** While a detail, a before, a mode's view, or the GPU's density or look is being made for a view, each worker's next task waits for it, for up to 250 ms. A mode's view asked for at a revision the frame has moved on from isn't rendered: crop mode, closed by its commit. Neither has a number of its own here.
+
+**Still open:** a geometry change on one frame renders the whole roll again (#202). Its re-analysis moves the roll's levels a little, about 20 ms after the change, and every frame gets a new revision: the frame on show's detail is made twice, and 35 other tiles and thumbnails are rendered again. It's inside the target, but it's most of the engine's work while a frame is straightened.
+
+## Edit while exporting
+
+M3 left this open: on 8 threads, in the app, keys during an export gave p95s from 67 to 216 ms. It was the nap. With the app as it is in front (`e2e-app/export.perf.ts`, the same RW2 roll, CPU previews, about eight keys a second for as long as the export ran):
+
+| | 15 cores | 8 threads, three runs |
+|---|---|---|
+| The export, 36 frames | 6.29 s, 0.17 s a frame | 10.23–10.43 s, 0.28–0.29 s a frame |
+| A key → its tile on screen (NFR-PERF-01: 50 ms) | p95 32 ms | p95 15–16 ms |
+| A key → its detail on screen (NFR-PERF-02: 100 ms) | p95 39 ms | p95 20–22 ms |
+
+The keys are quicker on 8 threads, likely because the export then leaves the machine's other seven cores free. In the engine (`examples/export.rs --keys`, 8 threads, two runs), a key's tile JPEG came at p95 9.3–9.4 ms and its detail at p95 24.9–25.8 ms (M3: 8.1 and 21.4 ms).
+
+## Reproducing
+
+```sh
+cargo run --release -p halid-engine --example perf -- path/to/raw
+RAYON_NUM_THREADS=8 target/release/examples/export path/to/raw 36 --keys
+cd ui && cargo build --release -p halid-cli && npm run app:build:e2e
+FC_PERF_RAW=path/to/raw npm run e2e:app:edit
+RAYON_NUM_THREADS=8 FC_PERF_RAW=path/to/raw npm run e2e:app:export
+```
