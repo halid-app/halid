@@ -163,7 +163,10 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
         />
         <span className="col-start-2 -mt-1 text-small text-fg-muted">{MIRRORED_HINT}</span>
       </div>
-      <div data-component="FlatFieldCheck" className="flex flex-col gap-2 rounded-control border border-line-card px-3.5 py-3">
+      <div
+        data-component="FlatFieldCheck"
+        className="flex flex-col gap-2 rounded-control border border-line-card px-3.5 py-3"
+      >
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-label font-semibold tracking-[.14em] text-fg-muted">FLAT-FIELD</span>
           <span className="truncate font-mono text-[12.5px]">{s.flatField ? fileName(s.flatField) : 'none'}</span>
@@ -177,17 +180,20 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
         {candidate && (
           <div className="flex flex-col gap-1.5 rounded-control border border-[#2a2a2a] bg-[#0d0d0d] px-3 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="font-mono text-[9.5px] font-semibold tracking-[.1em] text-fg-muted">NEW FILE · CHECKED</span>
+              <span className="font-mono text-[9.5px] font-semibold tracking-[.1em] text-fg-muted">
+                NEW FILE · CHECKED
+              </span>
               <span className="truncate font-mono text-small">{fileName(candidate.flat)}</span>
               <FlatBadge status={'error' in candidate ? 'MISSING' : warnedStatus(candidate.warnings)} />
             </div>
-            {('error' in candidate ? [candidate.error] : candidateLines(candidate.warnings, candidate.peak, candidate.camera)).map(
-              (l) => (
-                <span key={l} className="text-small leading-normal text-fg-soft">
-                  {l}
-                </span>
-              ),
-            )}
+            {('error' in candidate
+              ? [candidate.error]
+              : candidateLines(candidate.warnings, candidate.peak, candidate.camera)
+            ).map((l) => (
+              <span key={l} className="text-small leading-normal text-fg-soft">
+                {l}
+              </span>
+            ))}
             <div className="flex gap-1.5 pt-0.5">
               {'error' in candidate || candidate.warnings.length ? (
                 <>

@@ -40,7 +40,7 @@ pub use cache::Cache;
 pub use halid_io::StoreError;
 use halid_state::{Batch, Command, Fact, Response};
 pub use files::{Dirs, DIR_VAR};
-pub use previews::{Previews, SampleError, Size, View};
+pub use previews::{FrameKey, Previews, SampleError, Size, View};
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
 use shell::Shell;

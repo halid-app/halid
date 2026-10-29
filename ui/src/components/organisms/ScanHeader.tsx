@@ -60,7 +60,11 @@ export function ScanHeader() {
       </span>
       {scan.flat === 'none' && <Badge size="md">NO FLAT-FIELD</Badge>}
       {scan.flat === 'missing' && (
-        <Badge tone="bright" size="md" title="The flat-field file is missing: frames render without it. Locate it on the roll page.">
+        <Badge
+          tone="bright"
+          size="md"
+          title="The flat-field file is missing: frames render without it. Locate it on the roll page."
+        >
           FLAT-FIELD MISSING
         </Badge>
       )}

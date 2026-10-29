@@ -36,21 +36,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Every platform takes wasm32 too: the UI's build makes the
-          # browser mock's core (ui's `prebuild`).
           - name: macOS universal
             os: macos-latest
-            targets: wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
             build: --target universal-apple-darwin --bundles app,dmg
             out: target/universal-apple-darwin/release/bundle
           - name: Windows x64
             os: windows-latest
-            targets: wasm32-unknown-unknown
+            targets: ''
             build: --bundles nsis
             out: target/release/bundle
           - name: Linux x64
             os: ubuntu-22.04
-            targets: wasm32-unknown-unknown
+            targets: ''
             build: --bundles appimage,deb
             out: target/release/bundle
     runs-on: ${{ matrix.os }}
@@ -69,19 +67,11 @@ jobs:
           node-version-file: ui/.nvmrc
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - name: Install the WebKitGTK build dependencies and Xvfb
+      - uses: ./.github/actions/webkitgtk
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev xvfb
-      - name: Release builds have no WebDriver server
-        run: |
-          set -o pipefail
-          tree=$(cargo tree -p halid-app --locked -e normal --prefix none)
-          if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
-            echo "halid-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
-            exit 1
-          fi
+        with:
+          xvfb: true
+      - uses: ./.github/actions/no-webdriver
       - run: npm ci
         working-directory: ui
       - name: Build the bundles

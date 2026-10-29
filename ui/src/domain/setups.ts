@@ -31,7 +31,8 @@ const shape = ([w, h]: [number, number]) => (w >= h ? 'landscape' : 'portrait');
 /** What is wrong with a flat-field, a sentence each. */
 const WORDS: { [T in FlatWarning['type']]: (w: Extract<FlatWarning, { type: T }>) => string } = {
   clipped: (w) => `Clipped — ${percent(w.fraction)} of pixels at full scale. Dim the light or shorten the exposure.`,
-  underexposed: (w) => `Underexposed — the brightest channel reaches ${percent(w.brightest)} of full scale; aim for 60–80%.`,
+  underexposed: (w) =>
+    `Underexposed — the brightest channel reaches ${percent(w.brightest)} of full scale; aim for 60–80%.`,
   cameraMismatch: (w) => `Another camera — the flat is from the ${w.flat}, the scans from the ${w.roll}.`,
   orientationMismatch: (w) =>
     `Different orientation from the scans — the flat is ${shape(w.flat)}, the scans are ${shape(w.roll)}.`,

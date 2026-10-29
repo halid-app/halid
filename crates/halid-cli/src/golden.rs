@@ -91,7 +91,9 @@ impl std::fmt::Display for CaseResult {
 pub const SYNTHETIC_STEPS: &str = "f002:c=3,y=-2;f003:k=4,d=-3;f012:d=2,m=-1";
 
 /// Generate synthetic rolls in `work`, convert them with the real CLI code
-/// path, and compare every frame against its analytic expectation.
+/// path, and compare every frame against its analytic expectation. Every
+/// case is compared: one that can't be is a failed result with what went
+/// wrong, and the others go on.
 pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSpace, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<CaseResult>> {
     let specs = [
         ("c41-bayer", SynthSpec::c41(12, width, height)),
@@ -100,8 +102,27 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
     ];
     let mut results = Vec::new();
     for (name, spec) in specs {
+        match check_case(work, name, &spec, space, log) {
+            Ok(r) => results.extend(r),
+            Err(e) => results.push(CaseResult { case: name.to_string(), frame: String::new(), delta_e: None, passed: false, note: Some(format!("{e:#}")) }),
+        }
+    }
+    Ok(results)
+}
+
+/// One synthetic case: its roll converted, each frame compared.
+fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<CaseResult>> {
+    let mut results = Vec::new();
+    {
         let dir = work.join(name);
-        let roll = synthroll::write_roll(&dir, &spec)?;
+        let roll = synthroll::write_roll(&dir, spec)?;
+        // A chart fills its whole capture and is no film format's frame: its
+        // scan says "other", so no format's aspect crops it (FR-GEO-02).
+        let names: Vec<String> = roll.files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+        let mut meta = halid_core::model::RollMeta::new("r-synthgolden".into(), name);
+        meta.format = halid_core::model::Format::Other(spec.frames as u32);
+        let scan = halid_core::model::Scan::new("s-synthgolden".into(), &names);
+        halid_io::ScanStore::new(&roll.roll_dir, None).save_scan(&halid_core::model::ScanFile::new(scan, meta))?;
         let step_specs: Vec<_> = steps::parse(SYNTHETIC_STEPS)
             .map_err(anyhow::Error::msg)?
             .into_iter()
@@ -122,7 +143,9 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
             let chart = &roll.charts[i];
             let (width, height) = (tiff.layout.width as usize, tiff.layout.height as usize);
             if (width, height) != (chart.width, chart.height) {
-                bail!("{}: output is {width}x{height}, expected {}x{}", out.display(), chart.width, chart.height);
+                let note = format!("output is {width}x{height}, expected {}x{}", chart.width, chart.height);
+                results.push(CaseResult { case: name.to_string(), frame: format!("{} {}", fr.id, fr.readout), delta_e: None, passed: false, note: Some(note) });
+                continue;
             }
             let img = tiff.rgb();
             let lab = report.variant.frames[&report.scan.scan.frames[i].id].lab;

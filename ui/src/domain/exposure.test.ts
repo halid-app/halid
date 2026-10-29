@@ -21,10 +21,18 @@ describe('assess', () => {
       sub: 'Try −D (lighter) or −K',
       warn: true,
     });
-    expect(assess(h({ hi: 0.05, ev: 2 }))).toMatchObject({ word: 'Highlights clipping 5.0%', sub: 'Try +D (darker) or −K' });
+    expect(assess(h({ hi: 0.05, ev: 2 }))).toMatchObject({
+      word: 'Highlights clipping 5.0%',
+      sub: 'Try +D (darker) or −K',
+    });
     expect(assess(h({ ev: -0.9 }))).toMatchObject({ word: 'Looks dark', text: 'Looks dark · −0.9 EV', warn: true });
     expect(assess(h({ ev: 0.8 }))).toMatchObject({ word: 'Looks bright', text: 'Looks bright · +0.8 EV', warn: true });
-    expect(assess(h({ ev: -0.3 }))).toEqual({ word: 'Balanced', text: 'Balanced · −0.3 EV', sub: 'No clipping', warn: false });
+    expect(assess(h({ ev: -0.3 }))).toEqual({
+      word: 'Balanced',
+      text: 'Balanced · −0.3 EV',
+      sub: 'No clipping',
+      warn: false,
+    });
   });
 
   it('clipping at exactly 3% and ±0.7 EV are not flagged', () => {
@@ -63,8 +71,16 @@ describe('histogramData', () => {
   });
 
   it('labels a B&W render L', () => {
-    expect(histogramData({ histogram: [[1]], clipLow: 0, clipHigh: 0, ev: 0, levels: null, points: null, density: [] }).channels.map((c) => c.label)).toEqual([
-      'L',
-    ]);
+    expect(
+      histogramData({
+        histogram: [[1]],
+        clipLow: 0,
+        clipHigh: 0,
+        ev: 0,
+        levels: null,
+        points: null,
+        density: [],
+      }).channels.map((c) => c.label),
+    ).toEqual(['L']);
   });
 });

@@ -72,7 +72,8 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   variant="quiet"
                   onClick={() => {
                     // This scan's, whichever of its variants was selected.
-                    if (rowSel?.scan !== sc.id && sc.variants[0]) setRowSel({ scan: sc.id, variant: sc.variants[0].id });
+                    if (rowSel?.scan !== sc.id && sc.variants[0])
+                      setRowSel({ scan: sc.id, variant: sc.variants[0].id });
                     runCommand('roll.removeScan');
                   }}
                 >

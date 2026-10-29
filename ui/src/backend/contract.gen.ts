@@ -1413,3 +1413,9 @@ export type ViewTurn = { rotate90: number, flip: boolean, };
  * The frame a job is writing.
  */
 export type Writing = { number: number, name: string, };
+
+/** The schema version of a scan's `scan.json` and variant files (§9.6). */
+export const SCHEMA_VERSION = 4;
+
+/** `library.json`'s schema version. */
+export const LIBRARY_SCHEMA_VERSION = 1;

@@ -204,7 +204,9 @@ describe('the histogram (FR-VIEW-02)', () => {
     expect(frame().stats?.histogram).toHaveLength(3);
     // The Levels tab has its own, with the levels on it.
     await press('Digit3');
-    expect(document.querySelector('[data-component="SidebarHistogram"] [data-component="LevelsHistogram"]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-component="SidebarHistogram"] [data-component="LevelsHistogram"]'),
+    ).not.toBeNull();
     await press('Digit1');
     await act(async () => {
       await s().openScan('hp', 0); // HP5

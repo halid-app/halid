@@ -11,8 +11,19 @@ import {
   type StripRow,
 } from './libraryLayout';
 
-const format = (sp: boolean): FormatSpec => ({ per: sp ? 6 : 3, ar: sp ? 1.5 : 1, sp, film: null, label: '', short: '' });
-const row = (sp: boolean, dayHeading = false, grouped = false): StripRow => ({ format: format(sp), dayHeading, grouped });
+const format = (sp: boolean): FormatSpec => ({
+  per: sp ? 6 : 3,
+  ar: sp ? 1.5 : 1,
+  sp,
+  film: null,
+  label: '',
+  short: '',
+});
+const row = (sp: boolean, dayHeading = false, grouped = false): StripRow => ({
+  format: format(sp),
+  dayHeading,
+  grouped,
+});
 
 describe('the strips view', () => {
   it('places each roll under the last, as the rows draw themselves', () => {

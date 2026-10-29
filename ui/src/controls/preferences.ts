@@ -52,7 +52,11 @@ export function preferenceRows(specs: Specs, values: Values, preview: PreviewMod
     group('PREVIEW RENDERING'),
     ...setting('previewRendering', { label: 'Rendering' }),
     note('selfTest', 'GPU self-test', selfTestText(preview), selfTestFailed(preview) ? 'fg' : 'soft'),
-    { type: 'buttons', key: 'selfTestAgain', buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }] },
+    {
+      type: 'buttons',
+      key: 'selfTestAgain',
+      buttons: [{ id: 'selfTest', label: 'Run the self-test again', run: act.selfTest }],
+    },
     group(`BEFORE / AFTER  ${keyLabel('view.before')}`),
     ...setting('beforeShows', { label: `Hold ${keyLabel('view.before')} shows` }),
     note('badge', 'Badge', BEFORE_BADGE[shows], 'soft'),

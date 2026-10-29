@@ -14,6 +14,7 @@ import type {
   RollId,
 } from '../src/backend/contract.gen';
 import { DRIVER } from './driver';
+import { slow } from './slow';
 
 const fixture = () => process.env.FC_E2E_FIXTURE!;
 
@@ -237,9 +238,7 @@ interface VariantFile {
 /** A scan's `default` variant as saved in its folder (SPEC §9.6). */
 export function savedVariant(folder: string): VariantFile | null {
   try {
-    return JSON.parse(
-      fs.readFileSync(path.join(folder, '.halid', 'variants', 'default.json'), 'utf8'),
-    ) as VariantFile;
+    return JSON.parse(fs.readFileSync(path.join(folder, '.halid', 'variants', 'default.json'), 'utf8')) as VariantFile;
   } catch {
     return null;
   }
@@ -263,9 +262,9 @@ interface SavedRoll {
 /** A roll as the library saved it, by name (SPEC §9.6), or `undefined` once it's removed. */
 export function savedRoll(name: string): SavedRoll | undefined {
   try {
-    const library = JSON.parse(
-      fs.readFileSync(path.join(process.env.HALID_DIR!, 'data', 'library.json'), 'utf8'),
-    ) as { rolls: SavedRoll[] };
+    const library = JSON.parse(fs.readFileSync(path.join(process.env.HALID_DIR!, 'data', 'library.json'), 'utf8')) as {
+      rolls: SavedRoll[];
+    };
     return library.rolls.find((r) => r.name === name);
   } catch {
     return undefined;
@@ -273,7 +272,7 @@ export function savedRoll(name: string): SavedRoll | undefined {
 }
 
 /** Wait until `ok` holds of what's on disk, re-reading it every poll. */
-export async function waitForDisk(ok: () => boolean, what: string, timeout = 10_000) {
+export async function waitForDisk(ok: () => boolean, what: string, timeout = slow(10_000)) {
   await browser.waitUntil(
     async () => {
       try {
@@ -293,7 +292,7 @@ export async function waitForSave(folder: string, ok: (v: VariantFile) => boolea
       const v = savedVariant(folder);
       return !!v && ok(v);
     },
-    { timeout: 10_000, timeoutMsg: `the variant in ${folder} was never saved as expected` },
+    { timeout: slow(10_000), timeoutMsg: `the variant in ${folder} was never saved as expected` },
   );
   return savedVariant(folder)!;
 }

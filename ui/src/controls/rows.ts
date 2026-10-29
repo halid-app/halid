@@ -25,7 +25,15 @@ export type Row =
   | { type: 'note'; key: string; label: string; text: string; tone: NoteTone; wrap?: boolean }
   | { type: 'buttons'; key: string; buttons: RowButton[] }
   /** The file name template's field, its tokens and what it gives the frame on show (v7's TemplateField). */
-  | { type: 'template'; key: string; label: string; tip?: string; value: string; preview: NamePreview | null; tokens: TokenSpec[] }
+  | {
+      type: 'template';
+      key: string;
+      label: string;
+      tip?: string;
+      value: string;
+      preview: NamePreview | null;
+      tokens: TokenSpec[];
+    }
   /** A path, cut in the middle when long, whole in its tooltip; and what's wrong with it. */
   | { type: 'path'; key: string; label: string; path: string; warning?: string };
 

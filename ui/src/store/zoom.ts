@@ -10,7 +10,11 @@ import { useData } from './data';
 const { header, hintLine, modeBar } = tokens.size;
 
 /** The light table's size: the window less the header, hint line, sidebar and mode bar. */
-export function tableSize(sidebar: number, mode: boolean, win: Size = { w: window.innerWidth, h: window.innerHeight }): Size {
+export function tableSize(
+  sidebar: number,
+  mode: boolean,
+  win: Size = { w: window.innerWidth, h: window.innerHeight },
+): Size {
   return { w: Math.max(100, win.w - sidebar), h: Math.max(100, win.h - header - hintLine - (mode ? modeBar : 0)) };
 }
 
@@ -58,8 +62,7 @@ export function zoomActions(host: ZoomHost): ZoomActions {
     const out = output(host.state().active);
     return out && zoomView(zoom, centre, out, table(), window.devicePixelRatio || 1);
   };
-  const go = (zoom: Zoom, centre: [number, number]) =>
-    host.set({ zoom, centre: view(zoom, centre)?.centre ?? centre });
+  const go = (zoom: Zoom, centre: [number, number]) => host.set({ zoom, centre: view(zoom, centre)?.centre ?? centre });
   /** To `zoom`, the frame's point under `point` staying under it. */
   const at = (zoom: (now: ZoomView) => Zoom, point: [number, number]) => {
     const s = host.state();

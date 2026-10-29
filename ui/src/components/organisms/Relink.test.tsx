@@ -60,9 +60,11 @@ describe('Locate…', () => {
     // The core's replies (its rules are halid-state's tests'), as the store words them.
     const call = backend().call.bind(backend());
     const reply = (wroteState: boolean) =>
-      vi.spyOn(backend(), 'call').mockImplementation(async (c) =>
-        c.type === 'relinkScan' ? { type: 'relinked', scan: c.scan, others: [], wroteState } : call(c),
-      );
+      vi
+        .spyOn(backend(), 'call')
+        .mockImplementation(async (c) =>
+          c.type === 'relinkScan' ? { type: 'relinked', scan: c.scan, others: [], wroteState } : call(c),
+        );
     vi.spyOn(backend().platform, 'chooseFolder').mockResolvedValue('/Volumes/USB-COPY/trix-june');
     reply(true);
     await locate();

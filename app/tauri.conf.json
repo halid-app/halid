@@ -10,7 +10,7 @@
       "cwd": "../ui"
     },
     "beforeBuildCommand": {
-      "script": "npm run build",
+      "script": "npm run build:app",
       "cwd": "../ui"
     }
   },

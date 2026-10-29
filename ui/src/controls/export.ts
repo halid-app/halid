@@ -27,7 +27,9 @@ export interface ExportActions {
 export function exportRows({ specs, values, tokens, preview }: ExportInput, act: ExportActions, buttons = true): Row[] {
   const setting = (control: Control): Row[] => {
     const spec = specs[control];
-    return spec && applies(spec, values, specs) ? [controlRow(settingControl(spec, values[control], (op) => act.set(control, op)))] : [];
+    return spec && applies(spec, values, specs)
+      ? [controlRow(settingControl(spec, values[control], (op) => act.set(control, op)))]
+      : [];
   };
   const folder = values.exportDestination === 'folder';
   const path = preview?.destination;
@@ -54,11 +56,27 @@ export function exportRows({ specs, values, tokens, preview }: ExportInput, act:
     group('DESTINATION'),
     ...setting('exportDestination'),
     ...(path
-      ? [{ type: 'path' as const, key: 'destination', label: '', path, warning: preview?.writable === false ? 'read-only drive' : undefined }]
+      ? [
+          {
+            type: 'path' as const,
+            key: 'destination',
+            label: '',
+            path,
+            warning: preview?.writable === false ? 'read-only drive' : undefined,
+          },
+        ]
       : folder
         ? [note('noFolder', '', 'No folder chosen yet.', 'fg')]
         : []),
-    ...(folder ? [{ type: 'buttons' as const, key: 'chooseFolder', buttons: [{ id: 'chooseFolder', label: 'Choose…', run: act.chooseFolder }] }] : []),
+    ...(folder
+      ? [
+          {
+            type: 'buttons' as const,
+            key: 'chooseFolder',
+            buttons: [{ id: 'chooseFolder', label: 'Choose…', run: act.chooseFolder }],
+          },
+        ]
+      : []),
     ...setting('exportIfExists'),
     ...(buttons
       ? [

@@ -49,7 +49,13 @@ fn generate() -> String {
             text.lines().filter(|l| !l.starts_with("// This file was generated") && !l.starts_with("import type")).collect::<Vec<_>>().join("\n").trim().to_owned()
         })
         .collect();
-    format!("{HEADER}\n{}\n", decls.join("\n\n"))
+    // The files' schema versions, so the mock writes what Rust does.
+    let versions = format!(
+        "/** The schema version of a scan's `scan.json` and variant files (§9.6). */\nexport const SCHEMA_VERSION = {};\n\n/** `library.json`'s schema version. */\nexport const LIBRARY_SCHEMA_VERSION = {};",
+        halid_core::model::SCHEMA_VERSION,
+        halid_core::model::LIBRARY_SCHEMA_VERSION
+    );
+    format!("{HEADER}\n{}\n\n{versions}\n", decls.join("\n\n"))
 }
 
 #[test]

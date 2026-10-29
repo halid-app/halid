@@ -72,7 +72,9 @@ describe('the Export tab', () => {
   it('a token chip inserts at the caret', async () => {
     await openEdit('Export');
     await type('x_');
-    const chip = [...document.querySelectorAll<HTMLButtonElement>('[data-component="TokenList"] button')].find((b) => b.textContent === '{n}')!;
+    const chip = [...document.querySelectorAll<HTMLButtonElement>('[data-component="TokenList"] button')].find(
+      (b) => b.textContent === '{n}',
+    )!;
     act(() => chip.click());
     await settle();
     expect(d().preferenceValues.exportTemplate).toBe('x_{n}');

@@ -37,7 +37,8 @@ export function selfTestText(m: PreviewMode): string {
 }
 
 /** Whether that line is a warning. */
-export const selfTestFailed = (m: PreviewMode) => m.status.type !== 'untested' && !(m.status.type === 'tested' && m.status.passed);
+export const selfTestFailed = (m: PreviewMode) =>
+  m.status.type !== 'untested' && !(m.status.type === 'tested' && m.status.passed);
 
 /** The toast after "Run the self-test again". */
 export const selfTestToast = (m: PreviewMode) =>

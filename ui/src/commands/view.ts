@@ -71,7 +71,8 @@ export const viewCommands = defineCommands({
     title: 'Pan when zoomed',
     enabled: inEdit,
     run: (a: { dx: number; dy: number; far?: boolean }): void => {
-      if (s().zoom === 'fit') return s().toast(`Zoom in first — ${keyLabel('view.zoomIn')} or ${keyLabel('view.zoom100')}`);
+      if (s().zoom === 'fit')
+        return s().toast(`Zoom in first — ${keyLabel('view.zoomIn')} or ${keyLabel('view.zoom100')}`);
       const by = a.far ? PAN.far : PAN.near;
       s().panBy(a.dx * by, a.dy * by);
     },

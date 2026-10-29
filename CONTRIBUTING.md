@@ -140,8 +140,11 @@ next to its RAW files.
 
 - Write code that reads like the code around it: its naming, its comment
   density, its idioms.
-- Lines are long, and the workspace isn't formatted with `cargo fmt` as a
-  whole. Don't reformat lines you aren't changing, in Rust or in the UI.
+- Lines are long, and the Rust isn't formatted with `cargo fmt` as a whole:
+  don't reformat Rust lines you aren't changing.
+- The UI is formatted with Prettier (`.prettierrc`, Tailwind's class order
+  included): run `npm run format` in `ui/`, and `npm run check` fails on a
+  file that isn't. Commits that only reformat go in `.git-blame-ignore-revs`.
 - Comments say why. Where the code implements the spec, name the
   requirement (`FR-GEO-03`) or the section (`§8`).
 

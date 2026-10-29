@@ -2,3 +2,5 @@
 src/styles/tokens.css
 # Generated from the Rust types (crates/halid-state/tests/contract.rs).
 src/backend/contract.gen.ts
+# Copied from the design handoff (docs/design/handoff), kept as it is there.
+src/styles/design-tokens.json

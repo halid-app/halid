@@ -689,7 +689,9 @@ describe('Export dialog', () => {
     await press('Ctrl+KeyE');
     expect(s().overlay).toBe('export');
     await press('Enter');
-    expect(s().toastMsg).toBe('Exporting 14 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
+    expect(s().toastMsg).toBe(
+      'Exporting 14 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress',
+    );
     await press('Ctrl+KeyE');
     await press('KeyA');
     expect(s().toastMsg).toBe('Queued — waits its turn · 36 frames · Ctrl J shows the queue');
@@ -700,7 +702,9 @@ describe('Export dialog', () => {
     await openCineStill();
     await press('Ctrl+KeyE');
     await press('KeyA');
-    expect(s().toastMsg).toBe('Exporting 36 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress');
+    expect(s().toastMsg).toBe(
+      'Exporting 36 frames → …/2026-09 cinestill/export · keep working · Ctrl J shows progress',
+    );
     expect(d().exports.map((j) => j.state.type)).toEqual(['running']);
     // A second export waits its turn.
     await press('Ctrl+KeyE');

@@ -141,7 +141,10 @@ export function stats(
   // The mock's frames are positives already: their negative's density is
   // made up, the output turned round (dense highlights) between levels like
   // a C-41 roll's.
-  const levels = { lo: [0.16, 0.19, 0.22] as [number, number, number], hi: [1.86, 1.81, 1.76] as [number, number, number] };
+  const levels = {
+    lo: [0.16, 0.19, 0.22] as [number, number, number],
+    hi: [1.86, 1.81, 1.76] as [number, number, number],
+  };
   const density = data.map((d, c) => {
     const out = new Array<number>(64).fill(0);
     d.bins.forEach((v, i) => {
@@ -155,5 +158,13 @@ export function stats(
     lo: levels.lo.map((v, c) => v + fineTune.black[c]) as [number, number, number],
     hi: levels.hi.map((v, c) => v + fineTune.white[c]) as [number, number, number],
   };
-  return { histogram: data.map((d) => d.bins), clipLow: lo, clipHigh: hi, ev: (mean - 32) / 8, levels, points, density };
+  return {
+    histogram: data.map((d) => d.bins),
+    clipLow: lo,
+    clipHigh: hi,
+    ev: (mean - 32) / 8,
+    levels,
+    points,
+    density,
+  };
 }

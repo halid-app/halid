@@ -1,0 +1,13 @@
+name: No WebDriver in release builds
+description: The app's normal build has no WebDriver server; the real-app tests' plugin stays behind the e2e feature.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -o pipefail
+        tree=$(cargo tree -p halid-app --locked -e normal --prefix none)
+        if grep -q '^tauri-plugin-wdio' <<<"$tree"; then
+          echo "halid-app's release build depends on a WebDriver plugin: it must stay behind the e2e feature"
+          exit 1
+        fi
