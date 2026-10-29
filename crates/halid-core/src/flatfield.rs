@@ -64,6 +64,10 @@ pub struct FlatField {
 pub enum FlatFieldError {
     #[error("flat-field image is empty")]
     Empty,
+    /// Narrower or lower than the gain map's grid, which needs two cells
+    /// a side and a pixel a cell.
+    #[error("flat-field image is too small: {width}×{height} pixels")]
+    TooSmall { width: usize, height: usize },
     #[error("flat-field channel {0} has no signal")]
     NoSignal(usize),
 }
@@ -80,6 +84,9 @@ impl FlatField {
         let (w, h) = (img.width, img.height);
         if w == 0 || h == 0 {
             return Err(FlatFieldError::Empty);
+        }
+        if w < 2 || h < 2 {
+            return Err(FlatFieldError::TooSmall { width: w, height: h });
         }
         let long = w.max(h) as f64;
         let cells = params.grid_long_edge.max(4) as f64;
@@ -501,6 +508,16 @@ mod tests {
         flat.apply(&mut img);
         let spot = transmittance_to_density(img.get(1500, 1000)[1] / 0.5);
         assert!(spot.abs() < 0.002, "dust imprint {spot} density");
+    }
+
+    #[test]
+    fn a_flat_too_small_for_its_grid_is_refused() {
+        // A pixel wide: no two cells across (#252), refused rather than a panic.
+        let thin = RgbImage::new_filled(1, 50, [0.5; 3]);
+        assert_eq!(FlatField::from_linear(&thin, None, (2, 100), FlatFieldParams::default()), Err(FlatFieldError::TooSmall { width: 1, height: 50 }));
+        let low = RgbImage::new_filled(50, 1, [0.5; 3]);
+        assert_eq!(FlatField::from_linear(&low, None, (100, 2), FlatFieldParams::default()), Err(FlatFieldError::TooSmall { width: 50, height: 1 }));
+        assert!(FlatField::from_linear(&RgbImage::new_filled(2, 2, [0.5; 3]), None, (4, 4), FlatFieldParams::default()).is_ok());
     }
 
     #[test]
