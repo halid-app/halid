@@ -1,0 +1,136 @@
+//! A variant's analysis (§9.4): its frames read and found on their
+//! captures, the roll's second look, the base sampled, and the roll's base
+//! and levels.
+
+use halid_core::detect::{Detection, Prior};
+use halid_core::model::BaseMode;
+use halid_core::geometry::{CornerOrigin, Stage3};
+use halid_core::{FrameStats, Geometry, LinearFrame};
+use halid_state::{AnalysisProblem, Fact};
+
+use crate::analysis::{self, FrameMeta};
+use crate::budget::{decode_bytes, on_threads, DECODES};
+use crate::frames::{frame_stats, linear, proxies, stats_params, RenderError};
+use super::{AnalyseJob, Shared, Size};
+use super::thumbs::embedded_first;
+
+/// A frame's detection with this prior: from the cache, or found on its
+/// detail proxy (`fresh` when it was just made) and cached, so it runs once
+/// per proxy (FR-GEO-01).
+fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -> Detection {
+    if let Some(d) = s.frames.cache.detection(key, &prior) {
+        return d;
+    }
+    let loaded;
+    let detail = match fresh {
+        Some(d) => d,
+        None => match linear(&s.frames, key, Size::Detail) {
+            Ok(d) => {
+                loaded = d;
+                &*loaded
+            }
+            Err(e) => {
+                log::warn!("couldn't read a detail proxy to find its frame: {e}");
+                return Detection::default();
+            }
+        },
+    };
+    let d = halid_core::detect::detect(detail, prior);
+    if let Err(e) = s.frames.cache.save_detection(key, &prior, &d) {
+        log::warn!("couldn't cache a frame's detection: {e}");
+    }
+    d
+}
+
+/// A frame's base sample (see [`analysis::base_sample`]). One from outside
+/// corners placed by hand is kept by them.
+fn base_sample(s: &Shared, key: &str, geometry: &Geometry, detection: &Detection) -> Option<[f32; 3]> {
+    let Some(placed) = geometry.corners.filter(|c| c.origin == CornerOrigin::Placed) else { return detection.base };
+    let k = (key.to_owned(), halid_core::digest::digest(&placed.points));
+    if let Some(&b) = s.bases.lock().unwrap().get(&k) {
+        return b;
+    }
+    let b = analysis::base_sample(geometry, detection, || linear(&s.frames, key, Size::Detail).ok());
+    s.bases.lock().unwrap().insert(k, b);
+    b
+}
+
+/// A frame the analysis read: its proxies' key, and what rendering needs
+/// from its RAW file.
+struct Read {
+    key: String,
+    meta: FrameMeta,
+}
+
+pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
+    use rayon::prelude::*;
+    embedded_first(s, job);
+    let flat_path = job.source.flat.as_deref();
+    let prior = Prior::of(job.source.optics);
+    // Each frame read, and found on its capture: its first look. A frame
+    // whose proxies aren't cached yet is decoded under the decodes' memory
+    // budget (budget.rs), and only its proxies' key and meta are kept: the
+    // images are in the disk cache, and a roll's worth of them in memory is
+    // what #133 measured (NFR-MEM-01).
+    let made: Vec<Option<(Read, Detection)>> = on_threads(&job.frames, |f| {
+        let raw = job.source.folder.join(&f.file);
+        let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) { 0 } else { decode_bytes(&raw) });
+        let made = proxies(&s.frames, &raw, flat_path);
+        if let Err(e) = &made {
+            log::warn!("couldn't analyse {}: {e}", f.file);
+        }
+        let problem = made.as_ref().err().map(RenderError::problem);
+        (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), problem });
+        let p = made.ok()?;
+        let d = detection(s, &p.key, p.detail.as_ref(), prior);
+        Some((Read { key: p.key, meta: p.meta.frame }, d))
+    });
+    // The roll's second look, with the frame size its sure frames agree on.
+    let mut detections: Vec<Option<Detection>> = made.iter().map(|m| m.as_ref().map(|(_, d)| d.clone())).collect();
+    if let Some((again, frames)) = analysis::second_look(&detections.iter().map(Option::as_ref).collect::<Vec<_>>(), prior) {
+        let found: Vec<(usize, Detection)> = frames
+            .into_par_iter()
+            .filter_map(|i| {
+                let (p, _) = made[i].as_ref()?;
+                Some((i, detection(s, &p.key, None, again)))
+            })
+            .collect();
+        for (i, d) in found {
+            detections[i] = Some(d);
+        }
+    }
+    // Each frame's detection goes to the core once, as the second look left
+    // it: a first look reported too would move its crop and back again at
+    // every analysis, a change to the levels too.
+    for (f, d) in job.frames.iter().zip(&detections) {
+        if let Some(d) = d {
+            (s.report)(Fact::FrameDetected { scan: job.scan.clone(), frame: f.frame.clone(), corners: d.corners });
+        }
+    }
+    // The statistics are taken inside the crops the core now has.
+    let geometries: Vec<Geometry> = job.frames.iter().zip(&detections).map(|(f, d)| analysis::detected_geometry(&f.geometry, d.as_ref())).collect();
+    let skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| f.skipped || p.is_none()).collect();
+    let samples: Vec<Option<[f32; 3]>> = made
+        .iter()
+        .zip(&detections)
+        .zip(&geometries)
+        .map(|((p, d), g)| {
+            let (p, _) = p.as_ref()?;
+            base_sample(s, &p.key, g, d.as_ref()?)
+        })
+        .collect();
+    let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
+    let base = if auto { analysis::roll_base(&samples, &skipped) } else { job.look.base.rgb };
+    let Some(base) = base else {
+        log::warn!("no film base could be sampled in {}", job.source.folder.display());
+        return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), problem: AnalysisProblem::NoBase });
+    };
+    let params = stats_params(&job.look, base, flat_path.is_some());
+    let stats: Vec<Option<FrameStats>> = made
+        .par_iter()
+        .zip(&geometries)
+        .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta, Stage3::cropped(g, job.source.optics), &params).ok()))
+        .collect();
+    let roll = analysis::roll_levels(&stats, &skipped, &params).map(|r| r.levels);
+    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), base: auto.then_some(base), roll })
+}

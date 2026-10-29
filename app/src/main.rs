@@ -150,8 +150,8 @@ fn main() {
         })
         .register_asynchronous_uri_scheme_protocol("fc", |ctx, request, responder| {
             let previews = ctx.app_handle().state::<Engine>().previews();
-            // A tile waits for its render: off the protocol's thread.
-            std::thread::spawn(move || responder.respond(protocol::serve(&previews, &request)));
+            // Off the protocol's thread: a tile waits for its render.
+            protocol::answer(previews, request, move |response| responder.respond(response));
         })
         .manage(events)
         .manage(LogFile(log))

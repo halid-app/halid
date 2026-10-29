@@ -16,17 +16,21 @@ const BASE =
     ? 'http://fc.localhost/'
     : 'fc://localhost/';
 
-const embedded = (ref: FrameRef) => `${BASE}embedded/${ref.scan}/${ref.frame}`;
+/** A route's URL: each part of its path encoded, as the engine decodes them. */
+const url = (...parts: string[]) => BASE + parts.map(encodeURIComponent).join('/');
+const q = encodeURIComponent;
+
+const embedded = (ref: FrameRef) => url('embedded', ref.scan, ref.frame);
 
 /** A binary route's response. */
-async function bytes(url: string): Promise<ArrayBuffer> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+async function bytes(href: string): Promise<ArrayBuffer> {
+  const r = await fetch(href);
+  if (!r.ok) throw new Error(`${href}: ${r.status}`);
   return r.arrayBuffer();
 }
 
 /** A frame of a variant's route. */
-const frameUrl = (route: string, ref: FrameRef) => `${BASE}${route}/${ref.scan}/${ref.variant}/${ref.frame}`;
+const frameUrl = (route: string, ref: FrameRef) => url(route, ref.scan, ref.variant, ref.frame);
 
 const previews: Previews = {
   frame: (ref, rev, size, before, view = 'final') => ({
@@ -37,12 +41,12 @@ const previews: Previews = {
   }),
   clipMask: (ref, rev, end) => `${frameUrl('clip', ref)}?rev=${rev}&end=${end}`,
   gpu: {
-    density: (ref, key) => bytes(`${frameUrl('density', ref)}?key=${key}`),
+    density: (ref, key) => bytes(`${frameUrl('density', ref)}?key=${q(key)}`),
     look: (ref, rev, before) => bytes(`${frameUrl('look', ref)}?rev=${rev}${before ? `&before=${before}` : ''}`),
     sharp: (ref, key, scale, ahead) =>
-      bytes(`${frameUrl('density', ref)}?key=${key}&scale=${scale.toFixed(4)}${ahead ? '&ahead=1' : ''}`),
+      bytes(`${frameUrl('density', ref)}?key=${q(key)}&scale=${scale.toFixed(4)}${ahead ? '&ahead=1' : ''}`),
   },
-  thumb: (ref, look) => ({ src: `${BASE}thumb/${ref.scan}/${ref.frame}/${look}`, fallback: embedded(ref) }),
+  thumb: (ref, look) => ({ src: url('thumb', ref.scan, ref.frame, look), fallback: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
 };
 
