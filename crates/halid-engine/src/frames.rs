@@ -3,15 +3,16 @@
 //! the flat-fields; and what a frame renders with. An export's levels come
 //! from here as the screen's do, so a file is what Edit showed.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use halid_core::geometry::{ScanOptics, Stage3};
 use halid_core::levels::OutlierRejection;
-use halid_core::model::VariantLook;
+use halid_core::model::{BeforeShows, VariantLook};
 use halid_core::pipeline::frame_levels;
-use halid_core::{BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, Levels, LinearFrame};
-use halid_state::{FileProblem, RenderFrame, SampleJob};
+use halid_core::{BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, LabCorrection, Levels, LinearFrame, PrepareParams};
+use halid_state::{FileProblem, RenderFrame, SampleJob, Source};
 
 use crate::analysis::{self, Flat, FrameMeta, StatsParams};
 use crate::cache::{Cache, Lru, Proxies};
@@ -50,9 +51,14 @@ pub(crate) struct Job {
 }
 
 impl Job {
+    /// A frame of `source` to render with `look`.
+    pub(crate) fn new(source: &Source, look: VariantLook, lab: LabConfig, frame: RenderFrame) -> Self {
+        Self { raw: source.folder.join(&frame.file), flat: source.flat.clone(), optics: source.optics, look, lab, frame }
+    }
+
     /// A frame to sample, as one to render.
     pub(crate) fn of(job: &SampleJob) -> Self {
-        Self { raw: job.source.folder.join(&job.frame.file), flat: job.source.flat.clone(), optics: job.source.optics, look: job.look.clone(), lab: job.lab, frame: job.frame.clone() }
+        Self::new(&job.source, job.look.clone(), job.lab, job.frame.clone())
     }
 }
 
@@ -146,6 +152,46 @@ pub(crate) fn stats_params(look: &VariantLook, base: [f32; 3], has_flat: bool) -
         clip: look.levels.clip(),
         rejection: Some(OutlierRejection::default()),
     }
+}
+
+/// A frame's render inputs, worked out: its proxies' key and meta, its
+/// settings, and the levels in use ([`conversion`]).
+pub(crate) struct Resolved {
+    pub(crate) key: String,
+    pub(crate) meta: FrameMeta,
+    pub(crate) settings: ConversionSettings,
+    pub(crate) in_use: Levels,
+}
+
+/// A frame's proxies, made if need be, and what it renders with; a
+/// before's when asked for one. A before is the auto result, or the plain
+/// inversion: the base and fixed levels (FR-VIEW-01).
+pub(crate) fn resolve(s: &Frames, job: &Job, before: Option<BeforeShows>) -> Result<Resolved, RenderError> {
+    let p = proxies(s, &job.raw, job.flat.as_deref())?;
+    let (mut settings, in_use) = conversion(s, &before_job(job, before), &p.key, &p.meta.frame)?;
+    // The plain inversion has no recipe either (FR-ADJ-06): an auto before has it.
+    if before == Some(BeforeShows::Uncorrected) {
+        (settings.levels, settings.lab) = (Levels::PLAIN, LabCorrection::default());
+    }
+    Ok(Resolved { key: p.key, meta: p.meta.frame, settings, in_use })
+}
+
+/// The job as a before shows it (FR-VIEW-01): every correction off, the
+/// geometry kept.
+fn before_job(job: &Job, before: Option<BeforeShows>) -> Cow<'_, Job> {
+    if before.is_none() {
+        return Cow::Borrowed(job);
+    }
+    let mut job = job.clone();
+    let edit = &mut job.frame.edit;
+    (edit.lab, edit.levels, edit.fine_tune) = (LabCorrection::default(), None, Default::default());
+    Cow::Owned(job)
+}
+
+/// Stages 3–5's parameters: through `stage3`, with the base, film and B&W
+/// source `settings` have.
+pub(crate) fn prepare_params<'a>(stage3: Stage3<'a>, settings: &ConversionSettings, meta: &FrameMeta) -> PrepareParams<'a> {
+    PrepareParams { stage3, base: settings.base, film: settings.film, bw_source: settings.bw_source, luma: meta.luma }
 }
 
 /// What a frame renders with, and the levels in use without the fine-tune

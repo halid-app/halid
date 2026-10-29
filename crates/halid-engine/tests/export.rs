@@ -4,96 +4,42 @@
 //! frame that fails leaving the others, and a cancel leaving no temporary
 //! file.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::App;
 use halid_core::model::{FrameId, Process, RollMeta, ScanId, ShotDates, Stock, VariantId};
 use halid_core::synth::SyntheticFilm;
-use halid_core::{OutputSpace, RgbImage};
-use halid_engine::{Dirs, Engine};
+use halid_core::OutputSpace;
+use halid_engine::Dirs;
+use halid_io::dng::{Cfa, Synthetic};
 use halid_state::export::ExportOffer;
 use halid_state::jobs::{ExportFailure, JobId, JobState, JobView};
 use halid_state::*;
 
-const BLACK: u16 = 512;
-const WHITE: u16 = 16383;
-
-/// A 14-bit RGGB DNG of a linear image.
-fn write_dng(path: &Path, img: &RgbImage) {
-    let data: Vec<u16> = img
-        .data
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let c = halid_io::dng::BAYER_RGGB[(i / img.width % 2) * 2 + i % img.width % 2] as usize;
-            (BLACK as f32 + p[c].min(1.0) * (WHITE - BLACK) as f32).round() as u16
-        })
-        .collect();
-    let dng = halid_io::dng::CfaDng {
-        width: img.width as u32,
-        height: img.height as u32,
-        pattern: &halid_io::dng::BAYER_RGGB,
-        pattern_dim: (2, 2),
-        data: &data,
-        black_levels: &[BLACK],
-        black_repeat: (1, 1),
-        white_level: WHITE,
-        active_area: None,
-        make: "Halid",
-        model: "synthetic",
-        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-        captured: Some("2026:09:22 14:00:00"),
-    };
-    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
-}
-
-/// A roll of `frames` negatives of charts, `w` × `h`.
+/// A roll of `frames` negatives of charts, `w` × `h`, as 14-bit RGGB DNGs.
 fn roll(dir: &Path, frames: u32, w: usize, h: usize) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
+    let synthetic = Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: Some("2026:09:22 14:00:00") };
     for i in 1..=frames as usize {
         let scene: Vec<[f32; 3]> = (0..w * h).map(|p| [((p % w / 24 + p / w / 32 + i) % 5) as f32 / 4.0; 3]).collect();
-        write_dng(&dir.join(format!("DSC_{i:04}.dng")), &SyntheticFilm::c41().expose(&scene, w, h, 0.9, 0.3));
+        halid_io::dng::write_linear(&dir.join(format!("DSC_{i:04}.dng")), &SyntheticFilm::c41().expose(&scene, w, h, 0.9, 0.3), &synthetic).unwrap();
     }
     dir.to_owned()
 }
 
-struct App {
-    engine: Engine,
-    batches: Arc<Mutex<Vec<Batch>>>,
-    _root: tempfile::TempDir,
-    root: PathBuf,
-}
-
-fn start() -> App {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().to_owned();
-    let batches = Arc::new(Mutex::new(Vec::new()));
-    let sink = batches.clone();
-    let engine = Engine::start_with(Dirs::under(&root), 2, move |b| sink.lock().unwrap().push(b)).unwrap();
-    App { engine, batches, _root: tmp, root }
+/// A folder of its own, for the scans too, and the engine on it: in that
+/// order, so the engine stops before the folder goes.
+fn start() -> (tempfile::TempDir, App) {
+    let root = tempfile::tempdir().unwrap();
+    let app = App::start(Dirs::under(root.path()));
+    (root, app)
 }
 
 impl App {
-    fn ok(&self, command: impl Into<Request>) -> Reply {
-        match self.engine.dispatch(command).unwrap().outcome {
-            Outcome::Ok(reply) => reply,
-            Outcome::Error(e) => panic!("{e:?}"),
-        }
-    }
-
-    /// The first event so far, or within a while, that `pick` takes.
-    fn wait_for<T>(&self, pick: impl Fn(&Event) -> Option<T>) -> T {
-        let until = Instant::now() + Duration::from_secs(60);
-        loop {
-            if let Some(t) = self.batches.lock().unwrap().iter().flat_map(|b| &b.events).find_map(&pick) {
-                return t;
-            }
-            assert!(Instant::now() < until, "timed out");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
     /// A roll imported and analysed, its variant open.
     fn imported(&self, folder: &Path, process: Process) -> ScanId {
         let mut meta = RollMeta::new("".into(), "");
@@ -137,8 +83,8 @@ fn files(dir: &Path) -> Vec<String> {
 
 #[test]
 fn an_export_writes_its_frames_named_and_placed_as_set() {
-    let app = start();
-    let folder = roll(&app.root.join("scans/portra"), 4, 900, 600);
+    let (root, app) = start();
+    let folder = roll(&root.path().join("scans/portra"), 4, 900, 600);
     let scan = app.imported(&folder, Process::C41);
     for f in [1, 3] {
         app.ok(Command::ApplyAction { frame: FrameId::for_index(f), action: Action::Accept });
@@ -187,17 +133,17 @@ fn jpeg_size(bytes: &[u8]) -> (u16, u16) {
 
 #[test]
 fn the_engine_says_when_it_has_work_under_way_and_when_it_has_none() {
-    let app = start();
+    let (root, app) = start();
     let heard = Arc::new(Mutex::new(Vec::new()));
     let h = heard.clone();
     app.engine.on_busy(move |busy| h.lock().unwrap().push(busy));
-    let folder = roll(&app.root.join("scans/portra"), 2, 192, 128);
+    let folder = roll(&root.path().join("scans/portra"), 2, 192, 128);
     let scan = app.imported(&folder, Process::C41);
     assert!(app.engine.wait_idle(Duration::from_secs(30)).unwrap());
     assert_eq!(heard.lock().unwrap().first(), Some(&true), "busy with the import's analysis and renders (#201)");
     assert_eq!(heard.lock().unwrap().last(), Some(&false), "and idle after, so the app naps again");
     heard.lock().unwrap().clear();
-    app.set(Control::ExportFolder, ControlValue::Text(app.root.join("out").display().to_string()));
+    app.set(Control::ExportFolder, ControlValue::Text(root.path().join("out").display().to_string()));
     app.set(Control::ExportDestination, ControlValue::Text("folder".into()));
     let job = app.export(&scan, ExportOffer::All);
     app.finished(job);
@@ -213,8 +159,8 @@ fn the_engine_says_when_it_has_work_under_way_and_when_it_has_none() {
 /// EXIF, and the roll's details as XMP; with the setting off, neither.
 #[test]
 fn the_files_carry_the_scanning_camera_and_the_roll_unless_left_out() {
-    let app = start();
-    let folder = roll(&app.root.join("scans/meta"), 2, 192, 128);
+    let (root, app) = start();
+    let folder = roll(&root.path().join("scans/meta"), 2, 192, 128);
     let scan = app.imported(&folder, Process::C41);
     let has = |bytes: &[u8], text: &str| bytes.windows(text.len()).any(|w| w == text.as_bytes());
     assert_eq!(app.finished(app.export(&scan, ExportOffer::All)).written, 2);
@@ -236,8 +182,8 @@ fn the_files_carry_the_scanning_camera_and_the_roll_unless_left_out() {
 
 #[test]
 fn a_bw_roll_is_exported_as_greyscale() {
-    let app = start();
-    let folder = roll(&app.root.join("scans/hp5"), 2, 192, 128);
+    let (root, app) = start();
+    let folder = roll(&root.path().join("scans/hp5"), 2, 192, 128);
     let scan = app.imported(&folder, Process::Bw);
     let job = app.finished(app.export(&scan, ExportOffer::All));
     assert_eq!(job.written, 2);
@@ -248,8 +194,8 @@ fn a_bw_roll_is_exported_as_greyscale() {
 
 #[test]
 fn a_frame_that_cant_be_written_leaves_the_others() {
-    let app = start();
-    let folder = roll(&app.root.join("scans/gone"), 3, 192, 128);
+    let (root, app) = start();
+    let folder = roll(&root.path().join("scans/gone"), 3, 192, 128);
     let scan = app.imported(&folder, Process::C41);
     std::fs::remove_file(folder.join("DSC_0002.dng")).unwrap();
     let job = app.finished(app.export(&scan, ExportOffer::All));
@@ -262,8 +208,8 @@ fn a_frame_that_cant_be_written_leaves_the_others() {
 
 #[test]
 fn a_cancelled_export_keeps_what_it_wrote_and_leaves_no_temporary_file() {
-    let app = start();
-    let folder = roll(&app.root.join("scans/long"), 4, 3000, 2000);
+    let (root, app) = start();
+    let folder = roll(&root.path().join("scans/long"), 4, 3000, 2000);
     let scan = app.imported(&folder, Process::C41);
     let job = app.export(&scan, ExportOffer::All);
     // Cancelled while its first frame is being written.

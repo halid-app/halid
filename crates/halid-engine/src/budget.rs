@@ -42,6 +42,7 @@ pub(crate) fn on_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sy
 pub(crate) struct Budget {
     bytes: usize,
     held: Mutex<usize>,
+    /// Signalled when some is freed, and at [`Budget::wake`].
     freed: Condvar,
 }
 
@@ -57,12 +58,33 @@ impl Budget {
     }
 
     pub(crate) fn take(&self, bytes: usize) -> Held<'_> {
+        self.take_unless(bytes, || false).expect("never given up")
+    }
+
+    /// [`Budget::take`], unless `give_up` says so, before or while it waits:
+    /// it's asked again each time some is freed, and at [`Budget::wake`].
+    pub(crate) fn take_unless(&self, bytes: usize, give_up: impl Fn() -> bool) -> Option<Held<'_>> {
         let mut held = self.held.lock().unwrap();
-        while *held > 0 && *held + bytes > self.bytes {
+        while *held > 0 && *held + bytes > self.bytes && !give_up() {
             held = self.freed.wait(held).unwrap();
         }
+        if give_up() {
+            return None;
+        }
         *held += bytes;
-        Held { budget: self, bytes }
+        Some(Held { budget: self, bytes })
+    }
+
+    /// Have what waits ask its `give_up` again: after it says yes.
+    pub(crate) fn wake(&self) {
+        // Locked, a waiter is either waiting, or yet to ask.
+        let _held = self.held.lock().unwrap();
+        self.freed.notify_all();
+    }
+
+    /// What is held now.
+    pub(crate) fn held(&self) -> usize {
+        *self.held.lock().unwrap()
     }
 }
 
@@ -76,6 +98,7 @@ impl Drop for Held<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicBool;
     use std::time::Duration;
 
     #[test]
@@ -98,5 +121,22 @@ mod tests {
         });
         assert_eq!(small.load(Ordering::SeqCst), 60, "two 60s never at once");
         assert_eq!(large.load(Ordering::SeqCst), 150, "the 150 alone");
+    }
+
+    #[test]
+    fn work_waiting_gives_up_when_woken_to_and_holds_nothing() {
+        let budget = Budget::new(100);
+        let held = budget.take(80);
+        let give_up = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| budget.take_unless(50, || give_up.load(Ordering::SeqCst)).is_none());
+            std::thread::sleep(Duration::from_millis(20));
+            give_up.store(true, Ordering::SeqCst);
+            budget.wake();
+            assert!(waiting.join().unwrap(), "given up");
+        });
+        assert_eq!(budget.held(), 80);
+        drop(held);
+        assert_eq!(budget.held(), 0);
     }
 }

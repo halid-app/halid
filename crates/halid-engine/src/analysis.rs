@@ -103,21 +103,43 @@ pub fn load_flat(path: &Path) -> Result<Flat, AnalysisError> {
 /// A frame at proxy resolution (stages 1–2): the superpixel decode,
 /// flat-fielded.
 pub fn decode(path: &Path, flat: Option<&Flat>) -> Result<(LinearFrame, FrameMeta), AnalysisError> {
-    let mut d = halid_raw::decode_file(path, &DecodeOptions::proxy())?;
-    if let Some(flat) = flat {
-        d.frame.apply_flat(&flat.field);
-    }
+    let d = decode_with(path, flat, &DecodeOptions::proxy())?;
     Ok((d.frame, FrameMeta::of(&d.info)))
 }
 
 /// Stages 1–2 of a RAW file at full resolution, with the export's demosaic
 /// (§9.5): what zoomed views render from (FR-VIEW-03).
 pub fn decode_full(path: &Path, flat: Option<&Flat>) -> Result<LinearFrame, AnalysisError> {
-    let mut d = halid_raw::decode_file(path, &DecodeOptions::full())?;
+    Ok(decode_with(path, flat, &DecodeOptions::full())?.frame)
+}
+
+/// Stages 1–2 with the pixels `scale` (per full-resolution pixel) needs:
+/// the superpixel decode when it has them, a fraction of the time, else
+/// [`decode_full`].
+pub fn decode_at(path: &Path, flat: Option<&Flat>, scale: f32) -> Result<LinearFrame, AnalysisError> {
+    // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
+    if scale <= 0.5 {
+        let (proxy, _) = decode(path, flat)?;
+        if covers(proxy.scale, scale) {
+            return Ok(proxy);
+        }
+    }
+    decode_full(path, flat)
+}
+
+/// Whether a frame decoded at `have` has the pixels `want` needs: a hair
+/// short of it is rounding.
+pub fn covers(have: f32, want: f32) -> bool {
+    have >= want * 0.999
+}
+
+/// Stages 1–2 as `opts` say, flat-fielded.
+fn decode_with(path: &Path, flat: Option<&Flat>, opts: &DecodeOptions) -> Result<halid_raw::Decoded, AnalysisError> {
+    let mut d = halid_raw::decode_file(path, opts)?;
     if let Some(flat) = flat {
         d.frame.apply_flat(&flat.field);
     }
-    Ok(d.frame)
+    Ok(d)
 }
 
 /// One frame's part in the roll's analysis, all in memory (the CLI's).

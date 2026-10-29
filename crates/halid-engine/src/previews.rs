@@ -34,6 +34,7 @@ mod thumbs;
 
 /// A frame rendered as the views get it: what the benchmarks time.
 pub use render::{render_frame, Rendered, RgbFrame};
+pub use serve::Ask;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -188,13 +189,11 @@ struct Shared {
     decoded: Mutex<Option<(String, Arc<Vec<LinearFrame>>)>>,
     /// Renders a view is waiting on, in flight: full-resolution regions
     /// wait until there are none, so they never slow a correction (§9.4).
-    busy: Mutex<usize>,
-    quiet: Condvar,
+    views: InFlight,
     /// What a view asked for that is being worked out now (a detail, a
     /// before or a mode's view, the GPU's density and look): the workers'
     /// next tasks wait for it a moment, so a correction's comes first (#84).
-    computing: Mutex<usize>,
-    computed: Condvar,
+    computing: InFlight,
     /// Full-resolution regions render one at a time, on threads of their
     /// own: on the shared pool, a region's parallel work would hold up the
     /// details and densities a correction waits on.
@@ -214,42 +213,49 @@ pub struct Previews {
     workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
-/// A render a view is waiting on, counted while it runs.
-struct Busy<'a>(&'a Shared);
-
-impl<'a> Busy<'a> {
-    fn new(s: &'a Shared) -> Self {
-        *s.busy.lock().unwrap() += 1;
-        Busy(s)
-    }
+/// Work of a kind in flight, counted: what waits for there to be none
+/// waits on `none`, which the last to end signals.
+#[derive(Default)]
+struct InFlight {
+    count: Mutex<usize>,
+    none: Condvar,
 }
 
-impl Drop for Busy<'_> {
-    fn drop(&mut self) {
-        let mut busy = self.0.busy.lock().unwrap();
-        *busy -= 1;
-        if *busy == 0 {
-            self.0.quiet.notify_all();
+/// A piece of work in flight, counted while it lasts.
+struct Entered<'a>(&'a InFlight);
+
+impl InFlight {
+    fn enter(&self) -> Entered<'_> {
+        *self.count.lock().unwrap() += 1;
+        Entered(self)
+    }
+
+    /// Wait until none is in flight, until `until` at most.
+    fn wait_none(&self, until: Instant, stop: &AtomicBool) {
+        let mut count = self.count.lock().unwrap();
+        while *count > 0 && !stop.load(Ordering::SeqCst) {
+            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
+            count = self.none.wait_timeout(count, left).unwrap().0;
+        }
+    }
+
+    /// Wait until none is in flight and `also` no longer holds. `also` is
+    /// asked with the count locked, and doesn't signal `none`: it's asked
+    /// again every `poll`.
+    fn wait_none_while(&self, also: impl Fn() -> bool, poll: Duration, stop: &AtomicBool) {
+        let mut count = self.count.lock().unwrap();
+        while (*count > 0 || also()) && !stop.load(Ordering::SeqCst) {
+            count = self.none.wait_timeout(count, poll).unwrap().0;
         }
     }
 }
 
-/// A view's request being worked out now, while it lasts.
-struct Computing<'a>(&'a Shared);
-
-impl<'a> Computing<'a> {
-    fn new(s: &'a Shared) -> Self {
-        *s.computing.lock().unwrap() += 1;
-        Computing(s)
-    }
-}
-
-impl Drop for Computing<'_> {
+impl Drop for Entered<'_> {
     fn drop(&mut self) {
-        let mut computing = self.0.computing.lock().unwrap();
-        *computing -= 1;
-        if *computing == 0 {
-            self.0.computed.notify_all();
+        let mut count = self.0.count.lock().unwrap();
+        *count -= 1;
+        if *count == 0 {
+            self.0.none.notify_all();
         }
     }
 }
@@ -269,24 +275,21 @@ impl Drop for Working<'_> {
 }
 
 impl Shared {
+    /// The latest settings a frame was asked to render with.
+    fn job(&self, key: &FrameKey) -> Option<Job> {
+        self.jobs.lock().unwrap().get(key).cloned()
+    }
+
     /// Let what a view is waiting to have worked out go first, for up to
     /// `at_most`: a worker's next task waits.
     fn yield_to_views(&self, at_most: Duration) {
-        let until = Instant::now() + at_most;
-        let mut computing = self.computing.lock().unwrap();
-        while *computing > 0 && !self.stop.load(Ordering::SeqCst) {
-            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
-            computing = self.computed.wait_timeout(computing, left).unwrap().0;
-        }
+        self.computing.wait_none(Instant::now() + at_most, &self.stop);
     }
 
     /// Wait until no render a view is waiting on is in flight or queued.
     fn wait_quiet(&self) {
-        let mut busy = self.busy.lock().unwrap();
-        while (*busy > 0 || !self.queue.lock().unwrap().tasks.is_empty()) && !self.stop.load(Ordering::SeqCst) {
-            // The queue doesn't signal `quiet`: look again shortly.
-            busy = self.quiet.wait_timeout(busy, Duration::from_millis(20)).unwrap().0;
-        }
+        // The views first, then the queue: the order the locks are taken in.
+        self.views.wait_none_while(|| !self.queue.lock().unwrap().tasks.is_empty(), Duration::from_millis(20), &self.stop);
     }
 }
 
@@ -294,11 +297,11 @@ impl Previews {
     /// Start `workers` threads on the cache in `cache_dir`. Results go to
     /// `report`, from the worker threads.
     pub fn start(cache_dir: PathBuf, workers: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
-        Self::start_tuned(cache_dir, workers, Tuning::default(), report)
+        Self::start_with(cache_dir, workers, Tuning::default(), report)
     }
 
-    /// [`Previews::start`], analysing and exporting as `tuning` says.
-    pub fn start_tuned(cache_dir: PathBuf, workers: usize, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+    /// [`Previews::start`], analysing as `tuning` says.
+    pub fn start_with(cache_dir: PathBuf, workers: usize, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             frames: Arc::new(Frames::new(Cache::new(cache_dir))),
             queue: Mutex::default(),
@@ -314,10 +317,8 @@ impl Previews {
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
             decoded: Mutex::default(),
-            busy: Mutex::new(0),
-            quiet: Condvar::new(),
-            computing: Mutex::new(0),
-            computed: Condvar::new(),
+            views: InFlight::default(),
+            computing: InFlight::default(),
             region_turn: Mutex::new(()),
             region_pool: rayon::ThreadPoolBuilder::new()
                 .num_threads(std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 2)))
@@ -384,18 +385,7 @@ impl Previews {
     /// Wait, at most `at_most`, until no render a view is waiting on is in
     /// flight: an export lets them go first (FR-EXP-05).
     pub(crate) fn wait_for_views(&self, at_most: Duration) {
-        let s = &self.shared;
-        let until = Instant::now() + at_most;
-        let mut busy = s.busy.lock().unwrap();
-        while *busy > 0 && !s.stop.load(Ordering::SeqCst) {
-            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
-            busy = s.quiet.wait_timeout(busy, left).unwrap().0;
-        }
-    }
-
-    /// What the analysis and exports are tuned to.
-    pub(crate) fn tuning(&self) -> Tuning {
-        self.shared.tuning
+        self.shared.views.wait_none(Instant::now() + at_most, &self.shared.stop);
     }
 
     /// Whether no analysis or render is queued or under way.
@@ -439,8 +429,7 @@ impl Previews {
         let mut queue = s.queue.lock().unwrap();
         for frame in frames {
             let key = (scan.clone(), variant.clone(), frame.frame.clone());
-            let raw = source.folder.join(&frame.file);
-            jobs.insert(key.clone(), Job { raw, flat: source.flat.clone(), optics: source.optics, look: look.clone(), lab, frame });
+            jobs.insert(key.clone(), Job::new(&source, look.clone(), lab, frame));
             if queue.waiting.insert(key.clone()) {
                 queue.tasks.push_back(Task::Render(key));
             }

@@ -82,11 +82,19 @@ fn changelog<R: Runtime>(app: AppHandle<R>) -> Option<String> {
 /// (§10.6, v7's QuitWhileExporting), and quits with `quit`.
 const QUIT_REQUESTED: &str = "quit-requested";
 
+/// Whether quitting asks the UI first: while an export runs, it's told
+/// so, and the app quits once the UI says (`quit`).
+fn asks_first<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let exporting = app.state::<Engine>().exporting();
+    if exporting {
+        let _ = app.emit(QUIT_REQUESTED, ());
+    }
+    exporting
+}
+
 /// Quit, or, while an export runs, ask the UI first.
 fn quit_or_ask<R: Runtime>(app: &AppHandle<R>) {
-    if app.state::<Engine>().exporting() {
-        let _ = app.emit(QUIT_REQUESTED, ());
-    } else {
+    if !asks_first(app) {
         app.exit(0);
     }
 }
@@ -124,12 +132,6 @@ fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>
     Ok([p.mean, p.max])
 }
 
-#[cfg(not(feature = "e2e"))]
-fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, third_party_notices, changelog, updates::check_update, updates::install_update]
-}
-
-#[cfg(feature = "e2e")]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         subscribe,
@@ -141,7 +143,9 @@ fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         changelog,
         updates::check_update,
         updates::install_update,
+        #[cfg(feature = "e2e")]
         e2e_crash,
+        #[cfg(feature = "e2e")]
         e2e_parity
     ]
 }
@@ -180,9 +184,8 @@ fn main() {
         .on_window_event(|window, event| {
             // Closing the window quits: while an export runs, the UI asks first.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<Engine>().exporting() {
+                if asks_first(window.app_handle()) {
                     api.prevent_close();
-                    let _ = window.emit(QUIT_REQUESTED, ());
                 }
             }
         })

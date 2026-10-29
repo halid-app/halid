@@ -31,7 +31,8 @@ use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, Variant
 use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
 use halid_engine::analysis::FrameMeta;
-use halid_engine::previews::{render_frame, Previews, Size, View, JPEG_QUALITY};
+use halid_engine::previews::{render_frame, Previews, Size, View};
+use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, Source};
 
 fn look(base: Option<[f32; 3]>) -> VariantLook {
@@ -65,7 +66,7 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
-            halid_io::encode_jpeg(halid_io::Layout::rgb(r.rgb.width as u32, r.rgb.height as u32), &r.rgb.data, JPEG_QUALITY, &halid_io::Embedded::NONE).unwrap()
+            r.rgb.jpeg().unwrap()
         })
     });
 }
@@ -77,36 +78,9 @@ fn previews(c: &mut Criterion) {
 
 /// A 6000×4000 14-bit RGGB DNG of a synthetic negative.
 fn synthetic_raw(path: &Path) {
-    const BLACK: u16 = 512;
-    const WHITE: u16 = 16383;
     let (w, h) = (6000, 4000);
-    let film = SyntheticFilm::c41();
-    let img = film.expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
-    let data: Vec<u16> = img
-        .data
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let c = halid_io::dng::BAYER_RGGB[(i / w % 2) * 2 + i % w % 2] as usize;
-            (BLACK as f32 + p[c].min(1.0) * (WHITE - BLACK) as f32).round() as u16
-        })
-        .collect();
-    let dng = halid_io::dng::CfaDng {
-        width: w as u32,
-        height: h as u32,
-        pattern: &halid_io::dng::BAYER_RGGB,
-        pattern_dim: (2, 2),
-        data: &data,
-        black_levels: &[BLACK],
-        black_repeat: (1, 1),
-        white_level: WHITE,
-        active_area: None,
-        make: "bench",
-        model: "synthetic 24 MP",
-        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-        captured: None,
-    };
-    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+    let img = SyntheticFilm::c41().expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
+    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "bench", model: "synthetic 24 MP", captured: None }).unwrap();
 }
 
 fn import(c: &mut Criterion) {
@@ -137,9 +111,8 @@ fn import(c: &mut Criterion) {
             || tempfile::tempdir().unwrap(),
             |cache| {
                 let (tx, rx) = mpsc::channel();
-                let tx = std::sync::Mutex::new(tx);
                 let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
-                    let _ = tx.lock().unwrap().send(f);
+                    let _ = tx.send(f);
                 });
                 previews.analyse("s-1".into(), "default".into(), Source { folder: folder.clone(), flat: None, optics: Default::default() }, look(None), frames.clone());
                 loop {
@@ -157,9 +130,8 @@ fn import(c: &mut Criterion) {
     // Analysed again after a crop change, on a warm cache.
     let cache = tempfile::tempdir().unwrap();
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let analysed = |frames: Vec<AnalyseFrame>| {
@@ -191,9 +163,8 @@ fn crop_commit(c: &mut Criterion) {
     std::fs::create_dir_all(&folder).unwrap();
     synthetic_raw(&folder.join("DSC_0001.dng"));
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
@@ -229,9 +200,8 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
     std::fs::create_dir_all(&folder).unwrap();
     synthetic_raw(&folder.join("DSC_0001.dng"));
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder, flat: None, optics: Default::default() };
     let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };

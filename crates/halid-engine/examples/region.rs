@@ -24,42 +24,15 @@ use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig};
 use halid_engine::previews::{Previews, Size, View};
 use halid_engine::Crop;
+use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, RenderFrame, Source};
 
 /// A synthetic negative as a 14-bit RGGB DNG, `mp` megapixels at 3:2.
 fn synthetic_raw(path: &Path, mp: f64) {
-    const BLACK: u16 = 512;
-    const WHITE: u16 = 16383;
     let w = ((mp * 1e6 * 1.5).sqrt() as usize) & !1;
     let h = (w * 2 / 3) & !1;
-    let film = SyntheticFilm::c41();
-    let img = film.expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
-    let data: Vec<u16> = img
-        .data
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let c = halid_io::dng::BAYER_RGGB[(i / w % 2) * 2 + i % w % 2] as usize;
-            (BLACK as f32 + p[c].min(1.0) * (WHITE - BLACK) as f32).round() as u16
-        })
-        .collect();
-    drop(img);
-    let dng = halid_io::dng::CfaDng {
-        width: w as u32,
-        height: h as u32,
-        pattern: &halid_io::dng::BAYER_RGGB,
-        pattern_dim: (2, 2),
-        data: &data,
-        black_levels: &[BLACK],
-        black_repeat: (1, 1),
-        white_level: WHITE,
-        active_area: None,
-        make: "Halid",
-        model: "synthetic",
-        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-        captured: None,
-    };
-    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+    let img = SyntheticFilm::c41().expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
+    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
 }
 
 fn ms(d: Duration) -> f64 {
@@ -94,9 +67,8 @@ fn main() {
     }
 
     let (tx, rx) = mpsc::channel();
-    let tx = std::sync::Mutex::new(tx);
     let previews = Previews::start(tmp.path().join("cache"), 1, move |f| {
-        let _ = tx.lock().unwrap().send(f);
+        let _ = tx.send(f);
     });
     let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
     let none = VariantLook { film_type: FilmType::C41, bw_source: Default::default(), base: BaseSettings { mode: BaseMode::Auto, rgb: None, frame: None }, levels: LevelsSettings::default(), recipe: None };

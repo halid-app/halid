@@ -5,7 +5,7 @@ use halid_core::geometry::{Crop, Stage3};
 use halid_core::DensityImage;
 use halid_state::{SampleJob, Surface};
 
-use crate::frames::{conversion, linear, proxies, Job};
+use crate::frames::{linear, proxies, resolve, Job, Resolved};
 use super::{Previews, SampleError, Size};
 use super::render::{capture_of, density};
 
@@ -15,12 +15,9 @@ impl Previews {
     /// no Lab steps (stage 5's density, before stages 6 and 7's steps).
     pub fn sample_neutral(&self, job: &SampleJob, region: Crop) -> Result<[f32; 3], SampleError> {
         let s = &self.shared;
-        let job = Job::of(job);
-        let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
-        let meta = &p.meta.frame;
-        let (settings, _) = conversion(&s.frames, &job, &p.key, meta)?;
+        let Resolved { key, meta, settings, .. } = resolve(&s.frames, &Job::of(job), None)?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
-        let prepared = density(s, &p.key, Size::Detail, meta, stage3, &settings)?;
+        let prepared = density(s, &key, Size::Detail, &meta, stage3, &settings)?;
         let (w, h) = prepared.density.dims();
         let (x0, y0) = ((region.x.clamp(0.0, 1.0) * w as f32) as usize, (region.y.clamp(0.0, 1.0) * h as f32) as usize);
         let (x1, y1) = ((((region.x + region.w) * w as f32).ceil() as usize).min(w), (((region.y + region.h) * h as f32).ceil() as usize).min(h));

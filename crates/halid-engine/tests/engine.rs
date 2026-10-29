@@ -2,14 +2,17 @@
 //! engine keeps its last autosave, M0 folders migrate, read-only folders
 //! save to the data directory, and scan folders carry their roll.
 
+mod common;
+
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::App;
 use halid_core::model::{FrameId, FrameState, Pick, Process, RollEntry, RollId, RollMeta, ScanId, ShotDates, Stock, VariantId};
-use halid_core::LabControl;
-use halid_engine::{Dirs, Engine, AUTOSAVE_DELAY};
+use halid_core::{LabControl, RgbImage};
+use halid_engine::{Dirs, AUTOSAVE_DELAY};
+use halid_io::dng::{Cfa, Synthetic};
 use halid_state::*;
 
 /// A user's machine: the app's directories and a folder of scans.
@@ -46,38 +49,13 @@ impl Lab {
     }
 
     fn start(&self) -> App {
-        let batches = Arc::new(Mutex::new(Vec::new()));
-        let sink = batches.clone();
-        let engine = Engine::start(self.dirs(), move |b| sink.lock().unwrap().push(b)).unwrap();
-        App { engine, batches }
+        App::start(self.dirs())
     }
-}
-
-/// The engine, and every batch it sent.
-struct App {
-    engine: Engine,
-    batches: Arc<Mutex<Vec<Batch>>>,
 }
 
 impl App {
-    fn send(&self, command: impl Into<Request>) -> Result<Reply, CommandError> {
-        match self.engine.dispatch(command).unwrap().outcome {
-            Outcome::Ok(reply) => Ok(reply),
-            Outcome::Error(e) => Err(e),
-        }
-    }
-
-    fn ok(&self, command: impl Into<Request>) -> Reply {
-        self.send(command).unwrap()
-    }
-
     fn act(&self, frame: u32, action: Action) {
         self.ok(Command::ApplyAction { frame: FrameId::for_index(frame), action });
-    }
-
-    /// The latest event of a kind.
-    fn last<T>(&self, pick: impl Fn(&Event) -> Option<T>) -> Option<T> {
-        self.batches.lock().unwrap().iter().rev().flat_map(|b| b.events.iter().rev()).find_map(pick)
     }
 
     fn library(&self) -> (Vec<RollEntry>, Vec<Stock>) {
@@ -829,24 +807,9 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
 
 /// An even grey flat-field frame, as a small 14-bit RGGB DNG.
 fn write_flat(path: &Path) {
-    let (w, h, level) = (64u32, 48u32, 8000u16);
-    let data = vec![level; (w * h) as usize];
-    let dng = halid_io::dng::CfaDng {
-        width: w,
-        height: h,
-        pattern: &halid_io::dng::BAYER_RGGB,
-        pattern_dim: (2, 2),
-        data: &data,
-        black_levels: &[512],
-        black_repeat: (1, 1),
-        white_level: 16383,
-        active_area: None,
-        make: "Halid",
-        model: "synthetic",
-        color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
-        captured: None,
-    };
-    halid_io::dng::write(path, &dng, halid_io::Overwrite::Replace).unwrap();
+    let (w, h) = (64, 48);
+    let grey = RgbImage::from_vec(w, h, vec![[0.4718; 3]; w * h]);
+    halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
 }
 
 #[test]
