@@ -1,0 +1,30 @@
+import { variantOf } from '../../domain/rolls';
+import { useCurRoll, useScans } from '../../store/hooks';
+import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
+
+/** Remove from library: nothing on disk is deleted. */
+export function RemoveDialog() {
+  const roll = useCurRoll();
+  const scans = useScans(roll);
+  const path = variantOf(scans, roll?.pick).scan?.entry.path;
+  return (
+    <ConfirmDialog
+      overlay="remove"
+      when={!!roll}
+      title={`Remove ${roll?.name}`}
+      heading={<>Remove {roll?.name} from the library?</>}
+      text={
+        <>
+          Nothing is deleted. The RAW files, the roll's settings and any exports stay on disk. Import the folder again
+          to bring it back.
+        </>
+      }
+      actions={[
+        cancel(),
+        { label: 'Remove from library', command: 'remove.confirm', variant: 'confirm', primary: true },
+      ]}
+    >
+      <span className="font-mono text-small text-fg-muted">{path}</span>
+    </ConfirmDialog>
+  );
+}
