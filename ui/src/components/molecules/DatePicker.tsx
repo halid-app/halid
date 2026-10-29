@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react';
 import { calendarGrid, formatDay, isSameDay, monthTitle } from '../../domain/dates';
+import { dateKeys } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import type { DatePickerState } from '../../store/pickers';
@@ -23,6 +24,7 @@ const today = () => {
  */
 export function DatePicker({ dp, from, to, single }: DatePickerProps) {
   const { dpMove, dpPick, dpSet } = useApp.getState();
+  const keys = dateKeys();
   const now = today();
   const hold = (fn: () => void) => (e: MouseEvent) => {
     e.preventDefault();
@@ -107,7 +109,9 @@ export function DatePicker({ dp, from, to, single }: DatePickerProps) {
           Clear
         </button>
         <div className="flex-1" />
-        <span className="font-mono text-[10px] text-fg-faint">arrows day · PgUp/Dn month · ↵</span>
+        <span className="font-mono text-[10px] text-fg-faint">
+          {keys.day} day · {keys.month} month · {keys.pick}
+        </span>
       </div>
     </div>
   );

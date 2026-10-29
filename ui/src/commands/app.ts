@@ -1,7 +1,8 @@
 // App-wide commands: navigation, overlays, dialogs, undo, focus.
 import type { RollId } from '../backend/contract.gen';
+import { activeScopes } from '../keys/scopes';
 import { curRoll, useApp } from '../store/app';
-import { blurActive } from '../store/dom';
+import { blurActive, focusById, IDS } from '../store/dom';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -41,10 +42,13 @@ export const appCommands = defineCommands({
   'palette.open': { title: 'Command palette', run: () => s().openPalette() },
   'shortcuts.toggle': {
     title: 'Keyboard shortcuts',
-    run: () => s().setOverlay(s().overlay === 'keys' ? null : 'keys'),
+    // For where it's opened: the scopes a key pressed there would look in (FR-KEY-03).
+    run: () => (s().overlay === 'keys' ? s().closeSheet() : s().openSheet(activeScopes(document.activeElement, s()))),
   },
+  'shortcuts.search': { title: 'Search the shortcuts', run: () => void focusById(IDS.sheetSearch) },
 
-  'dialog.close': { title: 'Close', run: () => s().setOverlay(null) },
+  // The sheet goes back to the dialog it was opened over.
+  'dialog.close': { title: 'Close', run: () => (s().overlay === 'keys' ? s().closeSheet() : s().setOverlay(null)) },
   'export.accepted': { title: 'Export accepted frames', run: () => s().doExport(false) },
   'export.all': { title: 'Export all frames', run: () => s().doExport(true) },
   'export.toggleSettings': { title: 'Show or hide the settings', run: () => s().toggleExportSettings() },

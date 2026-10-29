@@ -1,0 +1,80 @@
+// The shortcut sheet by context (FR-KEY-03): where `?` is pressed, its keys
+// come first, then every other key; and it can be searched by action or key.
+import { describe, expect, it } from 'vitest';
+import { screenScopes, type Scope } from './scopes';
+import { sheetFor, shortcutSheet } from './sheet';
+
+const titles = (gs: { title: string }[]) => gs.map((g) => g.title);
+const labels = (gs: { rows: { label: string }[] }[]) => gs.flatMap((g) => g.rows.map((r) => r.label));
+const group = (gs: { title: string; rows: { label: string }[] }[], title: string) =>
+  gs.find((g) => g.title === title)?.rows.map((r) => r.label);
+
+describe('the shortcut sheet by context (FR-KEY-03)', () => {
+  it('in Review: moving and accepting first; the corrections, which are Edit’s, after', () => {
+    const { here, others } = sheetFor(screenScopes('scan'));
+    expect(titles(here).slice(0, 3)).toEqual(['CORRECTIONS · EDIT', 'ACCEPT & MOVE', 'VIEW']);
+    // Only ⌫ and = work in Review: the steps are Edit's.
+    expect(group(here, 'CORRECTIONS · EDIT')).toEqual(['Reset frame to auto', "Copy previous frame's steps"]);
+    expect(group(here, 'ACCEPT & MOVE')).toEqual(group(shortcutSheet(), 'ACCEPT & MOVE'));
+    expect(group(others, 'CORRECTIONS · EDIT')?.[0]).toMatch(/^Density/);
+    expect(titles(here)).not.toContain('CROP MODE');
+  });
+
+  it('in Edit: the corrections whole, with the coarse modifier, and the geometry', () => {
+    const { here } = sheetFor(screenScopes('detail'));
+    expect(group(here, 'CORRECTIONS · EDIT')).toEqual(group(shortcutSheet(), 'CORRECTIONS · EDIT'));
+    expect(titles(here)).toContain('EDIT · VIEW & GEOMETRY');
+    expect(titles(here)).not.toContain('ROLL PAGE');
+  });
+
+  it('in the library: its keys, not the roll page’s or the import’s', () => {
+    const { here } = sheetFor(screenScopes('library'));
+    const keys = group(here, 'LIBRARY · ROLL · IMPORT · REVIEW')!;
+    expect(keys).toContain('Open scanning');
+    expect(keys).not.toContain('Edit roll fields (roll page)');
+    expect(keys).not.toContain('Previous step (import)');
+  });
+
+  it('on the roll page: the roll page’s keys', () => {
+    const { here } = sheetFor(screenScopes('roll'));
+    expect(group(here, 'ROLL PAGE')).toEqual(group(shortcutSheet(), 'ROLL PAGE'));
+    expect(labels(here)).toContain('Edit roll fields (roll page)');
+  });
+
+  it('in a dialog: the dialog’s keys first, the file name’s brace with them', () => {
+    const { here } = sheetFor(['dialog.export', 'dialog', 'global']);
+    expect(titles(here)[0]).toBe('EXPORT');
+    expect(group(here, 'EXPORT')).toEqual([
+      'Dialog: show / hide the settings',
+      'Dialog: whole roll ↔ this frame',
+      'Dialog: export all',
+      'File name: list the tokens',
+    ]);
+  });
+
+  it('in a mode: crop mode’s and the corners’ keys', () => {
+    expect(titles(sheetFor(['mode', 'global']).here)).toEqual(['CROP MODE', 'CORNERS · SAMPLING']);
+  });
+
+  it('keeps every row: here, or with the others', () => {
+    for (const context of [screenScopes('scan'), screenScopes('detail'), ['mode', 'global'] satisfies Scope[], []]) {
+      const { here, others } = sheetFor(context);
+      expect(labels(here).length + labels(others).length).toBe(labels(shortcutSheet()).length);
+    }
+  });
+
+  it('is searched by action or by key, every word', () => {
+    const find = (q: string) =>
+      labels([...sheetFor(screenScopes('detail'), q).here, ...sheetFor(screenScopes('detail'), q).others]);
+    expect(find('zoom')).toEqual([
+      'Zoom in / out',
+      'Zoom to fit',
+      'Zoom 100%',
+      'Pan when zoomed (⇧ further)',
+      'Zoom in / out',
+    ]);
+    expect(find('ctrl e')).toContain('Export… (open variant · selected roll’s pick)');
+    expect(find('ctrl e')).not.toContain('Crop mode');
+    expect(find('nothing like this')).toEqual([]);
+  });
+});

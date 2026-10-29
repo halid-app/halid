@@ -76,7 +76,7 @@ type StateFor = Pick<AppState, 'overlay' | 'sleeveOpen' | 'screen' | 'mode'>;
  * underneath, and so does a mode open in Edit (↵ applies it, the
  * correction keys are off).
  */
-function stateScopes(st: StateFor): Scope[] {
+export function stateScopes(st: StateFor): Scope[] {
   if (st.overlay) return [`dialog.${st.overlay}`, 'dialog', 'global'];
   if (st.sleeveOpen && st.screen === 'library') return ['sleeve', 'global'];
   if (st.mode && st.screen === 'detail') return ['mode', 'global'];

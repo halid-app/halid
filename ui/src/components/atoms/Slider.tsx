@@ -15,6 +15,8 @@ interface SliderProps {
   /** A value from the pointer; `drag` for each step of a drag after its first. */
   onSet: (value: number, drag: boolean) => void;
   onReset: () => void;
+  /** Its tooltip: what the pointer and its keys do. */
+  title?: string;
 }
 
 const at = (v: number, min: number, max: number) => `${((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100}%`;
@@ -24,7 +26,19 @@ const at = (v: number, min: number, max: number) => `${((Math.max(min, Math.min(
  * ticked, a fill from the default to the value and a 5×14 thumb. Click or
  * drag to set it, double-click to reset it; the keys come from the key map.
  */
-export function Slider({ id, label, min, max, step, value, defaultValue, disabled, onSet, onReset }: SliderProps) {
+export function Slider({
+  id,
+  label,
+  min,
+  max,
+  step,
+  value,
+  defaultValue,
+  disabled,
+  onSet,
+  onReset,
+  title,
+}: SliderProps) {
   const track = useRef<HTMLDivElement>(null);
   const from = Math.min(value, defaultValue);
   const to = Math.max(value, defaultValue);
@@ -70,7 +84,7 @@ export function Slider({ id, label, min, max, step, value, defaultValue, disable
       aria-valuemax={max}
       aria-valuenow={value}
       aria-disabled={disabled}
-      title="Double-click to reset · ↑ ↓ adjust · ⌫ default"
+      title={title}
       onMouseDown={down}
       onDoubleClick={() => !disabled && onReset()}
       className={cn(

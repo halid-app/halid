@@ -1,8 +1,8 @@
 // Key labels for the UI, derived from the key map: hint lines, the shortcut
 // sheet, palette hints, key caps and button labels never spell out a key.
 import type { CommandRef } from '../commands';
-import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, type Chord } from './chord';
-import { activeKeymap, type Binding } from './keymap';
+import { chordCaps, formatKeys, isKeypad, isLetter, keyCaps, modifierCap, type Chord } from './chord';
+import { activeKeymap, COARSE, type Binding } from './keymap';
 import type { Scope } from './scopes';
 
 /** Letters (vi-style keys), named keys, or Ctrl/Alt chords. */
@@ -28,7 +28,7 @@ const refers = (ref: CommandRef, b: Binding) =>
   typeof ref === 'string' ? ref === b.command : ref.command === b.command && sameArgs(ref.args, b.args);
 
 /** The advertised bindings of these commands, in key-map order. */
-function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {
+export function bindingsFor(refs: readonly CommandRef[], sel: Selection = {}): Binding[] {
   const out = activeKeymap().filter(
     (b) =>
       b.hint &&
@@ -114,6 +114,28 @@ export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'se
   const together = !opts.first && collapsed(bs);
   if (together) return together;
   return displayOrder(bs).flatMap((b) => keyCaps(b.keys));
+}
+
+/** A focused control's keys (Edit's sidebar, Preferences), as its tooltips and footers name them. */
+export function controlKeys() {
+  const at: readonly Scope[] = ['controls'];
+  return {
+    move: keyLabel('control.focusNext', at),
+    adjust: keysText(['control.increase', 'control.decrease'], { scopes: at }),
+    type: keyLabel('control.enter', at),
+    reset: keyLabel('control.reset', at),
+    coarse: modifierCap(COARSE),
+  };
+}
+
+/** The date picker's keys, as its footer names them: "arrows day · PgUp/PgDn month · ↵". */
+export function dateKeys() {
+  const move = (by: { days: number } | { months: number }): CommandRef => ({ command: 'date.move', args: by });
+  return {
+    day: keysText([move({ days: -1 }), move({ days: 1 }), move({ days: -7 }), move({ days: 7 })]),
+    month: keysText([move({ months: -1 }), move({ months: 1 })], { separator: '/' }),
+    pick: keyLabel('date.pick'),
+  };
 }
 
 /** A command's other keys, for "(also Ctrl N, ↓)". */

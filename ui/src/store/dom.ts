@@ -18,6 +18,8 @@ export const IDS = {
   librarySearch: 'lib-search',
   rollName: 'roll-name',
   paletteInput: 'palette-input',
+  /** The shortcut sheet's search. */
+  sheetSearch: 'sheet-search',
   /** The setup library's list, and the selected setup's name field. */
   setupList: 'setup-list',
   setupName: 'setup-name',

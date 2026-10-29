@@ -8,12 +8,14 @@ import type { LabControl } from '../backend/contract.gen';
 import { FAR } from '../domain/region';
 import { STEP_GROUPS, STEP_NAMES } from '../domain/steps';
 import { REVEAL } from '../domain/exportJobs';
+import { TOKEN_OPEN } from '../domain/template';
 import { DETAIL_TABS } from '../domain/types';
 import { keyCaps, modifierCap, parseKeys } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
-import { alternates, capsFor, keyLabel, keysText, type Selection } from './describe';
+import { alternates, bindingsFor, capsFor, keyLabel, keysText, type Selection } from './describe';
 import { preferences } from '../store/data';
 import { COARSE } from './keymap';
+import type { Scope } from './scopes';
 
 export interface SheetRow {
   caps: string[];
@@ -231,7 +233,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['export.switchScope'], 'Dialog: whole roll ↔ this frame'),
         row(['export.all'], 'Dialog: export all'),
         // Typed, not bound: the field's own text opens the list.
-        { caps: ['{'], label: 'File name: list the tokens' },
+        { caps: [TOKEN_OPEN], label: 'File name: list the tokens' },
         row(['app.quit'], 'Quit (asks while exporting)'),
       ],
     },
@@ -251,3 +253,51 @@ export function shortcutSheet(): SheetGroup[] {
 }
 
 const named = (...commands: CommandId[]) => keysText(commands, { family: 'named' });
+
+/** The sheet in two parts: the rows whose keys work where it was opened, then the rest. */
+export interface SheetFor {
+  here: SheetGroup[];
+  others: SheetGroup[];
+}
+
+/** Scopes every context has: what's bound there doesn't say where you are. */
+const EVERYWHERE: ReadonlySet<Scope> = new Set(['global', 'dialog']);
+
+/**
+ * The sheet for `context`, the scopes in play where `?` was pressed
+ * (FR-KEY-03): each group's rows with a key bound in one of them first, in
+ * the sheet's order, then each group's other rows. A row without commands
+ * (a modifier, the clipboard's keys) goes with the row before it, or the
+ * one after. Only the rows that match `query` (every word in the row's text
+ * or its keys) are left, and groups without any go.
+ */
+export function sheetFor(context: readonly Scope[], query = ''): SheetFor {
+  const own = context.filter((s) => !EVERYWHERE.has(s));
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (r: SheetRow) => {
+    const texts = [r.label, r.caps.join(' '), r.caps.join('')].map((t) => t.toLowerCase());
+    return words.every((w) => texts.some((t) => t.includes(w)));
+  };
+  const here: SheetGroup[] = [];
+  const others: SheetGroup[] = [];
+  for (const g of shortcutSheet()) {
+    const live = g.rows.map((r) => (r.commands ? bindingsFor(r.commands, { scopes: own }).length > 0 : null));
+    const at = (i: number) =>
+      live[i] ??
+      live
+        .slice(0, i)
+        .reverse()
+        .find((l) => l !== null) ??
+      live.find((l) => l !== null) ??
+      false;
+    const rows = (wanted: boolean) => g.rows.filter((r, i) => at(i) === wanted && matches(r));
+    for (const [part, wanted] of [
+      [here, true],
+      [others, false],
+    ] as const) {
+      const kept = rows(wanted);
+      if (kept.length) part.push({ ...g, rows: kept });
+    }
+  }
+  return { here, others };
+}

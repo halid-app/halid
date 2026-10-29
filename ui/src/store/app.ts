@@ -48,6 +48,7 @@ import { initialPickers, pickerActions, type PickerActions, type PickerState } f
 import { relinkActions, type RelinkActions, type RelinkState } from './relink';
 import { initialRoll, isSingleDay, rollActions, type RollActions, type RollState } from './roll';
 import { setupActions, type SetupActions, type SetupState } from './setups';
+import { initialSheet, sheetActions, type SheetActions, type SheetState } from './sheet';
 import { zoomActions, type ZoomActions } from './zoom';
 
 export type Overlay =
@@ -66,7 +67,16 @@ export type Overlay =
   | 'quit'
   | null;
 export interface AppState
-  extends SetupState, RelinkState, ExportState, PickerState, LibraryState, RollState, PaletteState, FailureState {
+  extends
+    SetupState,
+    RelinkState,
+    ExportState,
+    PickerState,
+    LibraryState,
+    RollState,
+    PaletteState,
+    SheetState,
+    FailureState {
   screen: Screen;
   /** Where Import was opened from, for its back button. */
   from: Screen;
@@ -116,6 +126,7 @@ export interface Actions
     LibraryActions,
     RollActions,
     PaletteActions,
+    SheetActions,
     FailureActions {
   toast(msg: string): void;
 
@@ -274,6 +285,7 @@ const initialState = (): AppState => ({
   overlay: null,
   ...initialExport(),
   ...initialPalette(),
+  ...initialSheet(),
   ...initialFailure(),
   toastMsg: null,
 });
@@ -726,6 +738,7 @@ export const useApp = create<Store>()((set, get) => {
     }),
 
     ...paletteActions({ state: () => get(), set: (p) => set(p) }),
+    ...sheetActions({ state: () => get(), set: (p) => set(p) }),
 
     ...failureActions({ set: (p) => set(p), toast: (msg) => get().toast(msg) }),
 

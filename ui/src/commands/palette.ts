@@ -1,15 +1,20 @@
-// The command palette (`:` or Ctrl K): every entry runs a command. Static
-// entries come from the list below, per-roll and per-value entries from the
-// current library. With no query, only the groups relevant to the page show.
+// The command palette (`:` or Ctrl K, FR-KEY-09): every entry runs a command.
+// Every command a key reaches where you are is in it, titled from the
+// registry; the list below adds what has no key or a better name, per-roll
+// and per-value entries from the current library. With no query, only the
+// groups relevant to the page show.
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { isOffline } from '../domain/rolls';
 import type { Screen, Surround } from '../domain/types';
+import { resolve } from '../keys/dispatcher';
+import { activeKeymap } from '../keys/keymap';
+import { stateScopes, type Scope } from '../keys/scopes';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
 import { preferences, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
-import type { ArgsOf, CommandId } from './index';
+import { commandTitle, releaseOf, type ArgsOf, type CommandId } from './index';
 
 export interface PaletteItem {
   group: string;
@@ -35,12 +40,35 @@ const item = <C extends CommandId>(
 });
 
 const CONTEXT: Record<Screen, string[]> = {
-  library: ['Go', 'Roll', 'Library', 'Sort', 'Filter', 'Edit'],
+  library: ['Go', 'Roll', 'Library', 'Sleeve', 'Sort', 'Filter', 'Edit'],
   roll: ['This roll', 'Go', 'Roll', 'Edit'],
-  import: ['Go', 'Roll'],
-  scan: ['View', 'This roll', 'Go', 'Edit', 'Roll'],
-  detail: ['Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
+  import: ['Import', 'Go', 'Roll'],
+  scan: ['Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
+  detail: ['Mode', 'Frame', 'View', 'This roll', 'Go', 'Edit', 'Roll'],
 };
+
+/** The group of a command a key reaches, by where the key works. */
+const GROUPS: Partial<Record<Scope, string>> = {
+  library: 'Library',
+  sleeve: 'Sleeve',
+  roll: 'This roll',
+  import: 'Import',
+  scan: 'Frame',
+  review: 'Frame',
+  edit: 'Frame',
+  mode: 'Mode',
+  global: 'Go',
+};
+
+/** Keys that aren't the palette's to offer: its own, Esc's, focus and scrolling. */
+const NOT_OFFERED: ReadonlySet<CommandId> = new Set([
+  'palette.open',
+  'nav.back',
+  'focus.next',
+  'focus.previous',
+  'view.halfPageDown',
+  'view.halfPageUp',
+]);
 
 const SURROUNDS: Surround[] = ['black', 'dark', 'mid'];
 
@@ -54,11 +82,38 @@ export interface PaletteContext {
   /** The values the library's filters can take. */
   values: FilterValues;
   screen: Screen;
+  /** The scopes a key pressed here would look in: the page's, or a mode's, and `global`. */
+  scopes: readonly Scope[];
   prefs: Preferences;
 }
 
 /** Every palette entry for the current library and roll. */
-export function paletteItems({ rolls, roll: r, offline, values, screen, prefs }: PaletteContext): PaletteItem[] {
+export function paletteItems(ctx: PaletteContext): PaletteItem[] {
+  const extras = listed(ctx);
+  const has = (command: CommandId) => extras.some((e) => e.command === command && e.args === undefined);
+  return [...extras, ...keyed(ctx.scopes).filter((c) => !has(c.command))];
+}
+
+/**
+ * Every command a key reaches in `scopes` without arguments, now: its key
+ * runs it there, as the dispatcher finds it (not shadowed, and enabled). A
+ * key held for as long as it acts (`\`) isn't one to run from a list.
+ */
+function keyed(scopes: readonly Scope[]): PaletteItem[] {
+  const seen = new Set<CommandId>();
+  const out: PaletteItem[] = [];
+  for (const b of activeKeymap()) {
+    if (!b.hint || b.args !== undefined || seen.has(b.command) || NOT_OFFERED.has(b.command)) continue;
+    const found = resolve([...b.keys], scopes);
+    if (found?.kind !== 'run' || found.binding !== b || releaseOf(b.command)) continue;
+    seen.add(b.command);
+    out.push(item(GROUPS[b.scope] ?? 'Go', commandTitle(b.command), b.command));
+  }
+  return out;
+}
+
+/** The entries listed by hand: what has no key, or reads better than its command's title. */
+function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteContext): PaletteItem[] {
   // Undo is the frame's in Review and Edit, the library's elsewhere (FR-LAB-11).
   const onScan = screen === 'scan' || screen === 'detail';
   return [
@@ -144,8 +199,10 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
 
 type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'preferences'>;
 
+type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen'>;
+
 /** The palette's context, from the stores. */
-export function paletteContext(st: Pick<AppState, 'rollId' | 'screen'>, d: PaletteData): PaletteContext {
+export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
   return {
     rolls: d.order.map((id) => d.rolls[id]),
@@ -153,6 +210,8 @@ export function paletteContext(st: Pick<AppState, 'rollId' | 'screen'>, d: Palet
     offline: !!roll && isOffline(roll, d.offline),
     values: d.view?.values ?? { stocks: [], cameras: [], years: [] },
     screen: st.screen,
+    // The palette takes the place of any overlay: the page's, or its mode's.
+    scopes: stateScopes({ ...st, overlay: null }),
     prefs: preferences(d),
   };
 }
