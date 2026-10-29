@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "ts")]
 use ts_rs::TS;
 
-use crate::contract::{RenderFrame, Source};
+use crate::contract::{FileProblem, RenderFrame, Source};
 use halid_core::model::IfExists;
 
 /// An export job's number, unique for the session.
@@ -77,12 +77,10 @@ pub enum ExportFailure {
     /// Its RAW file isn't there: its drive or folder is gone.
     RawGone { file: String },
     /// A file it's made from (its RAW file, or the flat-field) can't be read.
-    Unreadable { file: String },
-    DiskFull,
-    /// The destination can't be written to.
-    NotWritable,
-    /// Writing the file failed otherwise.
-    WriteFailed,
+    Unreadable { file: String, problem: FileProblem },
+    /// Its file couldn't be written: a full disk, a folder that can't be
+    /// written to.
+    NotWritten { problem: FileProblem },
     /// Something went wrong in the app.
     Internal,
 }
@@ -399,12 +397,12 @@ mod tests {
         assert!(q.started(a, &FrameId::for_index(1)));
         assert_eq!(view(&q, a).writing, [Writing { number: 1, name: "dsc_0001.tif".into() }]);
         assert_eq!(q.ended(a, &FrameId::for_index(1), written()).unwrap().start, None);
-        let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Failed { reason: ExportFailure::DiskFull }).unwrap();
+        let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Failed { reason: ExportFailure::NotWritten { problem: FileProblem::DiskFull } }).unwrap();
         assert_eq!(next.start.map(|e| e.job), Some(b), "the next one's turn");
         let v = view(&q, a);
         assert_eq!((v.state, v.finished, v.written, v.failed.len()), (JobState::Done, 2, 1, 1));
         assert_eq!(states(&q), [JobState::Running, JobState::Done], "the running one first");
-        assert_eq!(v.failed[0], FailedFrame { number: 2, name: "dsc_0002.tif".into(), reason: ExportFailure::DiskFull });
+        assert_eq!(v.failed[0], FailedFrame { number: 2, name: "dsc_0002.tif".into(), reason: ExportFailure::NotWritten { problem: FileProblem::DiskFull } });
         assert!(q.busy());
         q.ended(b, &FrameId::for_index(1), written());
         assert!(!q.busy());

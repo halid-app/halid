@@ -12,7 +12,7 @@ use halid_core::levels::OutlierRejection;
 use halid_core::model::VariantLook;
 use halid_core::pipeline::frame_levels;
 use halid_core::{BwSource, ConversionSettings, FilmType, FrameStats, LabConfig, Levels, LinearFrame};
-use halid_state::{RenderFrame, SampleJob};
+use halid_state::{FileProblem, RenderFrame, SampleJob};
 
 use crate::analysis::{self, Flat, FrameMeta, StatsParams};
 use crate::cache::{Cache, Lru, Proxies};
@@ -60,6 +60,17 @@ pub(crate) enum RenderError {
     NotAnalysed,
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+impl RenderError {
+    /// What the UI is told of it (NFR-REL-03): what it says goes in the log.
+    pub(crate) fn problem(&self) -> FileProblem {
+        match self {
+            RenderError::Cache(crate::cache::CacheError::Analysis(e)) | RenderError::Analysis(e) => e.problem(),
+            RenderError::Cache(crate::cache::CacheError::Io { error, .. }) | RenderError::Io(error) => FileProblem::of(error),
+            RenderError::NotAnalysed => FileProblem::Other,
+        }
+    }
 }
 
 pub(crate) fn flat(s: &Frames, path: Option<&Path>) -> Result<Option<Arc<Flat>>, analysis::AnalysisError> {

@@ -716,7 +716,9 @@ describe('Export dialog', () => {
     expect([first.state.type, second.state.type]).toEqual(['done', 'done']);
     // The sample folder already had frames 1 and 2: kept both; frame 22: the disk is full.
     expect([first.total, first.written, first.keptBoth]).toEqual([36, 35, 2]);
-    expect(first.failed).toEqual([{ number: 22, name: 'dsc_0022.tif', reason: { type: 'diskFull' } }]);
+    expect(first.failed).toEqual([
+      { number: 22, name: 'dsc_0022.tif', reason: { type: 'notWritten', problem: 'diskFull' } },
+    ]);
     vi.useRealTimers();
   });
 

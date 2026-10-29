@@ -31,6 +31,11 @@ export type AnalyseFrame = { frame: FrameId, file: string, geometry: Geometry,
 skipped: boolean, };
 
 /**
+ * Why a variant's analysis found no film base and levels (FR-CONV-02).
+ */
+export type AnalysisProblem = "noBase";
+
+/**
  * When a control applies: while another of its scope has one of these
  * values. Shown only then; its value is kept meanwhile.
  */
@@ -88,7 +93,7 @@ export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "typ
 /**
  * Why a command was refused. The UI words the message.
  */
-export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "nameTaken", name: string, } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, error: string, } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "badValue", control: Control, } | { "type": "wrongScope", control: Control, scope: Scope, } | { "type": "inactiveControl", control: Control, } | { "type": "notRendered" } | { "type": "notOnRebate", on: Surface, } | { "type": "nothingCopied" } | { "type": "notAnalysed", scan: ScanId, } | { "type": "noCapture" } | { "type": "notThisScan", expected: ScanBrief, found: ScanBrief, } | { "type": "unreadableState", problem: StateProblem, } | { "type": "noSavedState", scan: ScanId, } | { "type": "exportBlocked", block: ExportBlock, } | { "type": "nothingToExport" };
+export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "nameTaken", name: string, } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, problem: FileProblem, } | { "type": "emptyRegion" } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "badValue", control: Control, } | { "type": "wrongScope", control: Control, scope: Scope, } | { "type": "inactiveControl", control: Control, } | { "type": "notRendered" } | { "type": "notOnRebate", on: Surface, } | { "type": "nothingCopied" } | { "type": "notAnalysed", scan: ScanId, } | { "type": "noCapture" } | { "type": "notThisScan", expected: ScanBrief, found: ScanBrief, } | { "type": "unreadableState", problem: StateProblem, } | { "type": "noSavedState", scan: ScanId, } | { "type": "exportBlocked", block: ExportBlock, } | { "type": "nothingToExport" };
 
 /**
  * A setting a control changes.
@@ -191,7 +196,7 @@ export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "typ
  */
 export type Effect = { "type": "write", doc: DocRef, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, } | { "type": "analyse", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
 
-export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "exports", jobs: Array<JobView>, };
+export type Event = { "type": "library", rolls: Array<RollEntry>, offline: Array<ScanId>, customStocks: Array<Stock>, setups: Array<SetupView>, flats: Array<FlatCheck>, } | { "type": "rollsChanged", rolls: Array<RollEntry>, } | { "type": "rollsRemoved", rolls: Array<RollId>, } | { "type": "scanStatus", scan: ScanId, offline: boolean, } | { "type": "customStocks", stocks: Array<Stock>, } | { "type": "setups", setups: Array<SetupView>, } | { "type": "flats", flats: Array<FlatCheck>, } | { "type": "preferences", preferences: Preferences, controls: { [key in Control]?: ControlValue }, } | { "type": "importProgress", scan: ScanId, total: number, read: number, detected: number, rendered: number, failed: Array<string>, check: Array<FrameId>, } | { "type": "libraryView", view: LibraryView, } | { "type": "scanOpened", snapshot: ScanSnapshot, } | { "type": "scanClosed" } | { "type": "framesChanged", frames: Array<FrameView>, } | { "type": "variantChanged", variant: VariantView, } | { "type": "frameRendered", frame: FrameId, rev: number, stats: RenderStats, } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "scanKeptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "previewMode", mode: PreviewMode, } | { "type": "clipboard", copied: Copied, } | { "type": "exports", jobs: Array<JobView>, };
 
 /**
  * A scan folder's own state, found when it is imported: it keeps its scan
@@ -209,7 +214,7 @@ export type ExportBlock = { "type": "offline" } | { "type": "notAnalysed" } | { 
  * Why a frame couldn't be exported (NFR-REL-03), for the UI to word. What
  * the system said, if anything, is in the log (FR-HELP-04).
  */
-export type ExportFailure = { "type": "rawGone", file: string, } | { "type": "unreadable", file: string, } | { "type": "diskFull" } | { "type": "notWritable" } | { "type": "writeFailed" } | { "type": "internal" };
+export type ExportFailure = { "type": "rawGone", file: string, } | { "type": "unreadable", file: string, problem: FileProblem, } | { "type": "notWritten", problem: FileProblem, } | { "type": "internal" };
 
 /**
  * The file format (FR-EXP-01).
@@ -328,9 +333,15 @@ export type ExportSize = "full" | "longEdge";
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, error: string, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, error: string | null, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "analysed", scan: ScanId, variant: VariantId, base: [number, number, number] | null, roll: Levels | null, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
 
 export type FailedFrame = { number: number, name: string, reason: ExportFailure, };
+
+/**
+ * What went wrong with a file (NFR-REL-03), for the UI to word. What the
+ * system said is in the log (FR-HELP-04).
+ */
+export type FileProblem = "notFound" | "noPermission" | "diskFull" | "readOnly" | "notRaw" | "other";
 
 /**
  * The film a format is shot on.
@@ -538,6 +549,11 @@ turn: ViewTurn, };
  */
 export type FrameOutcome = { "type": "written", path: string, renamed: boolean, } | { "type": "replaced", path: string, } | { "type": "skipped", path: string, } | { "type": "failed", reason: ExportFailure, } | { "type": "cancelled" };
 
+/**
+ * Why a frame shows no picture (NFR-REL-03), for the UI to word.
+ */
+export type FrameProblem = { "type": "unreadable", problem: FileProblem, } | { "type": "notRendered", problem: FileProblem, };
+
 export type FrameState = "auto" | "corrected" | "accepted" | "skipped";
 
 /**
@@ -581,7 +597,11 @@ controls: { [key in Control]?: ControlValue },
  * Its RAW file isn't in the folder any more, nor found under another
  * name: the frame keeps its settings (FR-DATA-07).
  */
-missing: boolean, };
+missing: boolean, 
+/**
+ * Why it shows no picture, if it doesn't (NFR-REL-03).
+ */
+problem: FrameProblem | null, };
 
 /**
  * Per-frame geometry, as stored in a variant file (§9.6, schema v4).
@@ -973,7 +993,7 @@ export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<For
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, };
+seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, };
 
 /**
  * What the UI asks for (SPEC §9.3): one of the core's commands, or one of
@@ -1040,6 +1060,11 @@ camera: string, lens: string, notes: string, };
  * is; for `stock` and `seq`, `null` clears it.
  */
 export type RollPatch = { name?: string, stock?: Stock | null, format?: Format, shot?: ShotDates, seq?: number | null, camera?: string, lens?: string, notes?: string, };
+
+/**
+ * Why a document couldn't be saved (FR-DATA-03), for the UI to word.
+ */
+export type SaveProblem = { "type": "file", problem: FileProblem, } | { "type": "newer", found: number, supported: number, } | { "type": "folderGone" };
 
 export type Scan = { id: ScanId, 
 /**
@@ -1243,7 +1268,7 @@ export type SetupsFile = { schemaVersion: number, setups: Array<ScanSetup>, };
  * pixels. It does the I/O, and turns what it finds into facts for the
  * core, which decides.
  */
-export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, };
+export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, scanDate: IsoDate | null, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "scanCamera" };
 
 /**
  * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
@@ -1274,7 +1299,7 @@ optics: ScanOptics, };
 /**
  * Why a folder's saved state can't be read (NFR-REL-02).
  */
-export type StateProblem = { "type": "newer", file: string, found: number, supported: number, } | { "type": "damaged", file: string, error: string, } | { "type": "unreadable", file: string, error: string, };
+export type StateProblem = { "type": "newer", file: string, found: number, supported: number, } | { "type": "damaged", file: string, } | { "type": "unreadable", file: string, problem: FileProblem, };
 
 /**
  * Status is one switch in the filter bar, but three separate questions: an
@@ -1427,7 +1452,11 @@ export type VariantView = { scan: ScanId, meta: VariantMeta, base: BaseSettings,
 /**
  * Its own settings as the registry reads them, by control.
  */
-controls: { [key in Control]?: ControlValue }, };
+controls: { [key in Control]?: ControlValue }, 
+/**
+ * Why its last analysis found no base and levels, if it didn't.
+ */
+problem: AnalysisProblem | null, };
 
 /**
  * How the frame view is turned and flipped: a box drawn in it is in its

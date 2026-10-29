@@ -9,6 +9,7 @@
 mod menu;
 mod protocol;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use halid_engine::{Dirs, Engine};
@@ -27,10 +28,34 @@ fn subscribe(events: tauri::State<'_, Events>, on_batch: Channel<Batch>) {
     *events.0.lock().expect("not poisoned") = Some(on_batch);
 }
 
-/// One command; resolves once the engine has handled it.
+/// One command; resolves once the engine has handled it. It fails with
+/// `"stopped"` once the engine has stopped (after a panic, NFR-REL-03).
 #[tauri::command(async)]
-fn dispatch(engine: tauri::State<'_, Engine>, command: Request) -> Result<Response, String> {
-    engine.dispatch(command).map_err(|e| e.to_string())
+fn dispatch(engine: tauri::State<'_, Engine>, command: Request) -> Result<Response, &'static str> {
+    engine.dispatch(command).map_err(|_| "stopped")
+}
+
+/// Where the log is (FR-HELP-04): none when it couldn't be started.
+struct LogFile(Option<PathBuf>);
+
+/// What the UI caught going wrong, for the log (NFR-REL-03).
+#[tauri::command]
+fn log_ui(message: String) {
+    log::error!(target: "halid::ui", "{message}");
+}
+
+/// The app, for Copy diagnostics (FR-HELP-05).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AppInfo {
+    version: &'static str,
+    os: String,
+    log_path: Option<PathBuf>,
+}
+
+#[tauri::command]
+fn app_info(log: tauri::State<'_, LogFile>) -> AppInfo {
+    AppInfo { version: env!("CARGO_PKG_VERSION"), os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), log_path: log.0.clone() }
 }
 
 /// What the UI hears when quitting would stop an export: it asks first
@@ -81,24 +106,28 @@ fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>
 
 #[cfg(not(feature = "e2e"))]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit]
+    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info]
 }
 
 #[cfg(feature = "e2e")]
 fn handlers() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![subscribe, dispatch, quit, e2e_crash, e2e_parity]
+    tauri::generate_handler![subscribe, dispatch, quit, log_ui, app_info, e2e_crash, e2e_parity]
 }
 
 fn main() {
     // The log first, before a plugin can take the logger (FR-HELP-04); the
     // app goes on without one it can't write.
     let dirs = Dirs::user_at_start();
-    if let Some(dirs) = &dirs {
-        match halid_io::log::start(&dirs.log) {
-            Ok(path) => log::info!("Halid {} on {} {}, logging to {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, path.display()),
-            Err(e) => eprintln!("halid: no log in {}: {e}", dirs.log.display()),
+    let log = dirs.as_ref().and_then(|dirs| match halid_io::log::start(&dirs.log) {
+        Ok(path) => {
+            log::info!("Halid {} on {} {}, logging to {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH, path.display());
+            Some(path)
         }
-    }
+        Err(e) => {
+            eprintln!("halid: no log in {}: {e}", dirs.log.display());
+            None
+        }
+    });
     let events = Events::default();
     let sink = events.clone();
     let app = tauri::Builder::default()
@@ -125,6 +154,7 @@ fn main() {
             std::thread::spawn(move || responder.respond(protocol::serve(&previews, &request)));
         })
         .manage(events)
+        .manage(LogFile(log))
         .setup(move |app| {
             let dirs = dirs.ok_or("no home directory for the library")?;
             let engine = Engine::start(dirs, move |batch| {

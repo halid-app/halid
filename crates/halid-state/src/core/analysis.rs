@@ -105,6 +105,7 @@ impl Core {
     /// A variant's film base and roll levels, worked out from its frames
     /// (FR-CONV-02, FR-LVL-06): when they changed, every frame renders again.
     pub(super) fn analysed(&mut self, scan: &ScanId, variant: &VariantId, base: Option<[f32; 3]>, roll: Option<Levels>, tx: &mut Tx) -> Reply {
+        let cleared = self.docs.get_mut(scan).and_then(|d| d.session(variant)).is_some_and(|s| s.analysis.take().is_some());
         let Some(v) = self.variant_mut(scan, variant) else { return Reply::Nothing };
         let mut changed = false;
         if v.base.mode == BaseMode::Auto && base.is_some() && v.base.rgb != base {
@@ -116,6 +117,9 @@ impl Core {
             changed = true;
         }
         if !changed {
+            if cleared && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+                self.variant_changed(tx);
+            }
             return Reply::Done;
         }
         tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
@@ -125,6 +129,41 @@ impl Core {
         self.render_all(scan, variant, tx);
         self.refresh_summary(scan, tx);
         Reply::Done
+    }
+
+    /// A variant's analysis that found no base and levels: it says why
+    /// until one does.
+    pub(super) fn analysis_failed(&mut self, scan: &ScanId, variant: &VariantId, problem: AnalysisProblem, tx: &mut Tx) {
+        let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else { return };
+        if session.analysis.replace(problem) != Some(problem) && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+            self.variant_changed(tx);
+        }
+    }
+
+    /// A frame that couldn't be rendered at `rev`: it says why until a
+    /// render of it succeeds. An older revision's report is superseded.
+    pub(super) fn render_failed(&mut self, scan: &ScanId, variant: &VariantId, frame: FrameId, rev: u64, problem: FileProblem, tx: &mut Tx) {
+        let Some(session) = self.docs.get_mut(scan).and_then(|d| d.session(variant)) else { return };
+        if session.revs.get(&frame).is_some_and(|&current| rev < current) {
+            return;
+        }
+        if session.failed.insert(frame.clone(), problem) != Some(problem) && self.open.as_ref() == Some(&(scan.clone(), variant.clone())) {
+            self.frame_changed(scan, &frame, tx);
+        }
+        if self.import_failed(scan, &frame) {
+            self.import_progress(scan, tx);
+        }
+    }
+
+    /// The open variant's frame, to the UI again.
+    pub(super) fn frame_changed(&mut self, scan: &ScanId, frame: &FrameId, tx: &mut Tx) {
+        let Some((open, variant)) = self.open.clone() else { return };
+        if &open != scan {
+            return;
+        }
+        if let Some(view) = self.frame_view(scan, &variant, frame) {
+            tx.events.push(Event::FramesChanged { frames: vec![view] });
+        }
     }
 
     /// A frame found on its capture (FR-GEO-01): remembered, and written

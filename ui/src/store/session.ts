@@ -5,6 +5,7 @@ import type { Batch, DocRef } from '../backend/contract.gen';
 import { applyBatch, emptyData, useData } from './data';
 import { gpuFrame } from '../gpu/frame';
 import { resetUi, useApp } from './app';
+import { saveProblemText } from '../domain/problems';
 import { baseName } from '../lib/paths';
 
 let disconnect: (() => void) | null = null;
@@ -24,7 +25,8 @@ const DOCS = {
  */
 function warn(batch: Batch) {
   for (const e of batch.events) {
-    if (e.type === 'saveFailed') useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${e.error}`);
+    if (e.type === 'saveFailed')
+      useApp.getState().toast(`Couldn’t save ${DOCS[e.doc.type]}: ${saveProblemText(e.problem)}`);
     if (e.type === 'restored') useApp.getState().toast(restoredText(e.files));
   }
 }

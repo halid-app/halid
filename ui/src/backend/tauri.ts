@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { parentOf } from '../lib/paths';
-import { createBackend, type Backend } from './client';
+import { createBackend, EngineStopped, type AppInfo, type Backend } from './client';
 import type { Batch, Request, Response } from './contract.gen';
 import type { FrameRef, Previews } from './previews';
 
@@ -55,7 +55,10 @@ export async function createTauriBackend(): Promise<Backend> {
   await invoke('subscribe', { onBatch: channel });
   return createBackend(
     {
-      send: (command: Request) => invoke<Response>('dispatch', { command }),
+      send: (command: Request) =>
+        invoke<Response>('dispatch', { command }).catch((e: unknown) => {
+          throw e === 'stopped' ? new EngineStopped() : e;
+        }),
       onBatch(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -114,6 +117,8 @@ export async function createTauriBackend(): Promise<Backend> {
           stop?.();
         };
       },
+      log: (message) => void invoke('log_ui', { message }).catch(() => {}),
+      appInfo: () => invoke<AppInfo>('app_info'),
     },
   );
 }

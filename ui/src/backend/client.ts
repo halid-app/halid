@@ -21,6 +21,23 @@ export class CommandFailure extends Error {
   }
 }
 
+/** The engine has stopped, after a panic (NFR-REL-03): what it saved is safe, and only restarting goes on. */
+export class EngineStopped extends Error {
+  constructor() {
+    super('the engine has stopped');
+    this.name = 'EngineStopped';
+  }
+}
+
+/** The app, for Copy diagnostics (FR-HELP-05). */
+export interface AppInfo {
+  version: string;
+  /** The OS and the processor: "macos aarch64". */
+  os: string;
+  /** Where the log is (FR-HELP-04), if there is one. */
+  logPath: string | null;
+}
+
 /** A scan's folder to locate: its roll's name, and where it was last seen. */
 export interface Locate {
   name: string;
@@ -45,6 +62,10 @@ export interface Platform {
   quit(): Promise<void>;
   /** Each time quitting would stop an export, so the UI asks first (§10.6). Returns the way to stop listening. */
   onQuitRequested(listener: () => void): () => void;
+  /** Something the UI caught going wrong, for the log (FR-HELP-04). */
+  log(message: string): void;
+  /** The app's version, the OS and the log's path. */
+  appInfo(): Promise<AppInfo>;
 }
 
 export interface Backend {

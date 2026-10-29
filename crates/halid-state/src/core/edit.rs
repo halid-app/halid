@@ -50,7 +50,7 @@ impl Core {
         Some(ScanSnapshot {
             roll: self.roll_of(&scan).ok()?,
             scan: docs.file.scan.clone(),
-            variant: VariantView::of(&scan, v),
+            variant: VariantView::of(&scan, v, docs.analysis(&variant)),
             frames,
             frames_per_strip: docs.file.roll.format.frames_per_strip(),
             offline: self.offline.contains(&scan),
@@ -82,6 +82,7 @@ impl Core {
             density,
             controls,
             missing: docs.missing.contains(frame),
+            problem: docs.problem(variant, frame),
         })
     }
 

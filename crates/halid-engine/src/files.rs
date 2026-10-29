@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{IdSource, Preferences, RawFile, RawIdentity, ScanFrame, ScanSetup, Stock};
 use halid_io::{library_store, Loaded, ScanStore, StoreError};
-use halid_state::{Doc, ExistingScan, FolderState, StateProblem};
+use halid_state::{Doc, ExistingScan, FileProblem, FolderState, StateProblem};
 use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
@@ -174,15 +174,16 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
         .collect()
 }
 
-/// What the core is told of a file it can't have.
+/// What the core is told of a file it can't have; what went wrong is logged.
 fn problem(e: StoreError) -> StateProblem {
-    let error = e.to_string();
+    log::warn!("couldn't read saved state: {e}");
     match e {
         StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },
-        StoreError::Invalid { path, message } => StateProblem::Damaged { file: path, error: message },
-        StoreError::Io { path, source } => StateProblem::Unreadable { file: path, error: source.to_string() },
+        StoreError::Invalid { path, .. } => StateProblem::Damaged { file: path },
+        StoreError::Io { path, source } => StateProblem::Unreadable { file: path, problem: FileProblem::of(&source) },
         // Only a migration writes as it reads: an M0 folder that can't take its new files.
-        StoreError::ReadOnly { path } | StoreError::Missing { path } => StateProblem::Unreadable { file: path, error },
+        StoreError::ReadOnly { path } => StateProblem::Unreadable { file: path, problem: FileProblem::ReadOnly },
+        StoreError::Missing { path } => StateProblem::Unreadable { file: path, problem: FileProblem::NotFound },
     }
 }
 

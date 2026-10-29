@@ -150,7 +150,7 @@ class MockShell implements Transport {
       }
       case 'checkFlat': {
         const flat = FLAT_FILES[command.flat] ?? GOOD_FLAT;
-        if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, error: 'No such file' });
+        if (flat === 'missing') return this.refuse({ type: 'unreadable', file: command.flat, problem: 'notFound' });
         // Without a folder, its exposure alone.
         const warnings = command.folder ? flat.warnings : flat.warnings.filter(exposure);
         return this.reply({
@@ -189,6 +189,9 @@ class MockShell implements Transport {
         this.run({ kind: 'fact', input: { type: 'foldersChecked', folders } });
         return { seq: this.seq, outcome: { status: 'ok', value: { type: 'done' } } };
       }
+      // The sample's scans were all made with one camera.
+      case 'scanCamera':
+        return this.reply({ type: 'scanCamera', camera: this.open ? SCAN_CAMERA : null });
       case 'relinkScan': {
         const others = this.core
           .relinkCandidates(command.scan, command.path)
@@ -363,7 +366,7 @@ class MockShell implements Transport {
     if (e.look.base.rgb) return e.frames.forEach(detected);
     e.frames.forEach((f, i) =>
       setTimeout(
-        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, error: null } }),
+        () => this.run({ kind: 'fact', input: { type: 'frameRead', scan: e.scan, frame: f.frame, problem: null } }),
         READ_MS * (i + 1),
       ),
     );
@@ -469,12 +472,17 @@ export async function createMockBackend(): Promise<Backend> {
       quitListeners.add(listener);
       return () => quitListeners.delete(listener);
     },
+    log(message) {
+      logged.push(message);
+    },
+    appInfo: async () => ({ version: 'mock', os: 'browser', logPath: null }),
   });
 }
 
-/** What the mock showed in the file manager, and when it quit: for the tests. */
+/** What the mock showed in the file manager, when it quit, and what it logged: for the tests. */
 export const revealed: string[] = [];
 export const quits: number[] = [];
+export const logged: string[] = [];
 const quitListeners = new Set<() => void>();
 /** The disk of the mock backend last made: the one the tests' session uses. */
 let inUse: MockDisk | undefined;

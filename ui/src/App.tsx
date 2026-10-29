@@ -23,6 +23,8 @@ import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
 import { ScanPage } from './pages/ScanPage';
+import { backend } from './backend';
+import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
 import { preferences, useData } from './store/data';
 
@@ -34,6 +36,15 @@ export function App() {
   const keys = useData((d) => preferences(d).keys);
   useEffect(() => listenForKeys(), []);
   useEffect(() => listenForClipboard(), []);
+  const failure = useApp((s) => s.failure);
+  if (failure)
+    return (
+      <FailurePage
+        failure={failure}
+        copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
+        quit={() => void backend().platform.quit()}
+      />
+    );
 
   return (
     <Fragment key={keys}>

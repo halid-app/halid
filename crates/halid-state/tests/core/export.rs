@@ -191,18 +191,19 @@ fn an_export_is_a_snapshot_that_waits_its_turn() {
 
     // The shell reports the first job's frames; finishing it starts the second.
     let fact = |core: &mut Core, f: Fact| ok(core.handle(Input::Fact(f)));
+    let disk_full = ExportFailure::NotWritten { problem: FileProblem::DiskFull };
     let out = fact(&mut core, Fact::ExportFrameStarted { job: a, frame: FrameId::for_index(1) });
     assert_eq!(jobs_event(&out)[0].writing.len(), 1);
     let written = |n: u32| FrameOutcome::Written { path: format!("/scans/portra/export/dsc_{n:04}.tif").into(), renamed: false };
     fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(1), outcome: written(1) });
-    let out = fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(2), outcome: FrameOutcome::Failed { reason: ExportFailure::DiskFull } });
+    let out = fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(2), outcome: FrameOutcome::Failed { reason: disk_full.clone() } });
     let next = export_effects(&out);
     assert_eq!(next.iter().map(|j| j.job).collect::<Vec<_>>(), [b]);
     let f3 = next[0].frames.iter().find(|f| f.render.index == 3).unwrap();
     assert_eq!(f3.render.edit.lab.d, 1, "taken when Export was pressed, before the second step");
     let jobs = jobs_event(&out);
     assert_eq!((jobs[0].state, jobs[0].written, jobs[0].failed.len()), (JobState::Running, 0, 0), "the second, now running, comes first");
-    assert_eq!((jobs[1].state, jobs[1].written, &jobs[1].failed[0].reason), (JobState::Done, 1, &ExportFailure::DiskFull));
+    assert_eq!((jobs[1].state, jobs[1].written, &jobs[1].failed[0].reason), (JobState::Done, 1, &disk_full));
 }
 
 #[test]

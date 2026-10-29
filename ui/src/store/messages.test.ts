@@ -10,11 +10,11 @@ describe('saved settings that can’t be read (NFR-REL-02)', () => {
     expect(text({ type: 'newer', file: '/scans/a/.halid/scan.json', found: 9, supported: 4 })).toBe(
       'These settings were saved by a newer version of the app — update it to open them. Nothing was changed',
     );
-    expect(text({ type: 'damaged', file: '/scans/a/.halid/variants/default.json', error: 'EOF' })).toBe(
+    expect(text({ type: 'damaged', file: '/scans/a/.halid/variants/default.json' })).toBe(
       'default.json is damaged, and has no good copy to come back from. Nothing was changed',
     );
-    expect(text({ type: 'unreadable', file: '/scans/a/.halid/scan.json', error: 'Permission denied' })).toBe(
-      'Can’t read scan.json: Permission denied. Nothing was changed',
+    expect(text({ type: 'unreadable', file: '/scans/a/.halid/scan.json', problem: 'noPermission' })).toBe(
+      'Can’t read scan.json: Halid isn’t allowed to open it. Nothing was changed',
     );
   });
 

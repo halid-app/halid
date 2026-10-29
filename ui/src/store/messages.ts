@@ -3,6 +3,7 @@
 import type { CommandError, StateProblem } from '../backend/contract.gen';
 import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { blockText } from '../domain/exportPlan';
+import { fileProblemText } from '../domain/problems';
 import { clipboardLabel } from '../keys/clipboardKeys';
 import { baseName } from '../lib/paths';
 
@@ -16,7 +17,7 @@ export function stateProblemText(p: StateProblem): string {
     case 'damaged':
       return `${baseName(p.file)} is damaged, and has no good copy to come back from. Nothing was changed`;
     case 'unreadable':
-      return `Can’t read ${baseName(p.file)}: ${p.error}. Nothing was changed`;
+      return `Can’t read ${baseName(p.file)}: ${fileProblemText(p.problem)}. Nothing was changed`;
   }
 }
 
@@ -35,7 +36,8 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   emptyName: () => 'A name can’t be empty',
   nameTaken: (e) => `A setup is already called “${e.name}”`,
   emptyFolder: () => 'No RAW files in this folder',
-  unreadable: (e) => `Can’t read ${baseName(e.file)} as a RAW file`,
+  unreadable: (e) => `Can’t read ${baseName(e.file)}: ${fileProblemText(e.problem)}`,
+  emptyRegion: () => 'That region has nothing to sample — draw it over the picture',
   alreadyInLibrary: () => 'This scan is already in the library',
   notLoaded: () => OFFLINE.edit,
   badValue: (e) => `${CONTROLS[e.control].label} doesn’t take that value`,

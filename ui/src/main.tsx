@@ -10,16 +10,40 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './styles/index.css';
 import { App } from './App';
+import { ErrorBoundary } from './components/organisms';
+import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
+import { catchFailures } from './store/failure';
 import { startSession } from './store/session';
 
 // The real-app tests' plugin (e2e-app/), in their builds only: `vite build --mode e2e`.
 if (import.meta.env.MODE === 'e2e') await import('@wdio/tauri-plugin');
-await startSession();
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
-// The GPU self-test, once the app has drawn: previews move to the GPU when it passes (FR-VIEW-05).
-setTimeout(() => void useApp.getState().selfTest(), 0);
+const root = createRoot(document.getElementById('root')!);
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+try {
+  await startSession();
+  catchFailures(
+    (f) => useApp.getState().fail(f),
+    (msg) => useApp.getState().toast(msg),
+  );
+  root.render(
+    <StrictMode>
+      <ErrorBoundary
+        fallback={(m) => (
+          <FailurePage
+            failure={{ kind: 'crashed', message: m }}
+            copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
+          />
+        )}
+      >
+        <App />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+  // The GPU self-test, once the app has drawn: previews move to the GPU when it passes (FR-VIEW-05).
+  setTimeout(() => void useApp.getState().selfTest(), 0);
+} catch (e) {
+  // A start that failed has no window to draw in otherwise (NFR-REL-03).
+  console.error(e);
+  root.render(<FailurePage failure={{ kind: 'start', message: message(e) }} />);
+}

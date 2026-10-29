@@ -155,7 +155,7 @@ impl Core {
     pub(super) fn variant_view(&self, scan: &ScanId, variant: &VariantId) -> Result<VariantView> {
         let docs = self.docs(scan)?;
         let v = docs.variant(variant).ok_or_else(|| not_found(Thing::Variant, variant))?;
-        Ok(VariantView::of(scan, v))
+        Ok(VariantView::of(scan, v, docs.analysis(variant)))
     }
 
     /// A variant's own setting from the roll page (FR-LIB-13): the open
@@ -206,8 +206,9 @@ impl Core {
 
     pub(super) fn variant_changed(&self, tx: &mut Tx) {
         let Some((scan, variant)) = &self.open else { return };
-        if let Some(v) = self.docs.get(scan).and_then(|d| d.variant(variant)) {
-            tx.events.push(Event::VariantChanged { variant: VariantView::of(scan, v) });
+        let Some(docs) = self.docs.get(scan) else { return };
+        if let Some(v) = docs.variant(variant) {
+            tx.events.push(Event::VariantChanged { variant: VariantView::of(scan, v, docs.analysis(variant)) });
         }
     }
 }

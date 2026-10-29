@@ -1,5 +1,6 @@
 export { CommandPalette } from './CommandPalette';
 export { DetailControls } from './DetailControls';
+export { ErrorBoundary } from './ErrorBoundary';
 export { ExportDialog } from './ExportDialog';
 export { ExportQueue } from './ExportQueue';
 export {
