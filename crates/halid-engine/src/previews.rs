@@ -46,6 +46,7 @@ use halid_core::model::{FrameId, ScanId, VariantId, VariantLook};
 use halid_core::{LabConfig, LinearFrame, PreparedFrame};
 use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, RenderFrame, Source};
 
+use crate::activity::{Activity, Source as ActivitySource};
 use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
 use crate::Tuning;
@@ -136,6 +137,16 @@ struct Queue {
     /// Tasks taken from `tasks` and under way: with none queued, the
     /// previews are idle ([`Previews::wait_idle`]).
     working: usize,
+    /// Whether the engine's activity has been told there's work (#201).
+    told: ActivitySource,
+}
+
+impl Queue {
+    /// Tell the engine's activity whether there's work now (#201).
+    fn settle(&mut self, activity: &Activity) {
+        let busy = !self.tasks.is_empty() || self.working > 0;
+        self.told.set(busy, activity);
+    }
 }
 
 type Report = Box<dyn Fn(Fact) + Send + Sync>;
@@ -191,6 +202,8 @@ struct Shared {
     region_pool: rayon::ThreadPool,
     /// Signalled when the last task under way ends with none queued.
     rested: Condvar,
+    /// Whether the engine has work under way, the exports' too (#201).
+    activity: Arc<Activity>,
     tuning: Tuning,
     report: Report,
     stop: AtomicBool,
@@ -248,6 +261,7 @@ impl Drop for Working<'_> {
     fn drop(&mut self) {
         let mut queue = self.0.queue.lock().unwrap();
         queue.working -= 1;
+        queue.settle(&self.0.activity);
         if queue.working == 0 && queue.tasks.is_empty() {
             self.0.rested.notify_all();
         }
@@ -311,6 +325,7 @@ impl Previews {
                 .build()
                 .expect("can build the regions' threads"),
             rested: Condvar::new(),
+            activity: Arc::default(),
             tuning,
             report: Box::new(report),
             stop: AtomicBool::new(false),
@@ -353,6 +368,12 @@ impl Previews {
     /// [`renders::BUDGET`] unless a test sets it smaller.
     pub fn set_render_budget(&self, bytes: usize) {
         self.shared.done_budget.store(bytes, Ordering::Relaxed);
+    }
+
+    /// Whether the engine has work under way (#201): what the export runner
+    /// tells too.
+    pub(crate) fn activity(&self) -> Arc<Activity> {
+        self.shared.activity.clone()
     }
 
     /// The cache previews share with exports (§9.5).
@@ -424,6 +445,7 @@ impl Previews {
                 queue.tasks.push_back(Task::Render(key));
             }
         }
+        queue.settle(&s.activity);
         drop(jobs);
         drop(queue);
         s.wake.notify_all();
@@ -443,6 +465,7 @@ impl Previews {
         // A newer analysis of the same variant replaces one still waiting.
         queue.tasks.retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
         queue.tasks.push_front(Task::Analyse(AnalyseJob { scan, variant, source, look, frames }));
+        queue.settle(&s.activity);
         drop(queue);
         s.wake.notify_all();
     }

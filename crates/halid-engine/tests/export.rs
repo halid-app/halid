@@ -185,6 +185,30 @@ fn jpeg_size(bytes: &[u8]) -> (u16, u16) {
 }
 
 #[test]
+fn the_engine_says_when_it_has_work_under_way_and_when_it_has_none() {
+    let app = start();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let h = heard.clone();
+    app.engine.on_busy(move |busy| h.lock().unwrap().push(busy));
+    let folder = roll(&app.root.join("scans/portra"), 2, 192, 128);
+    let scan = app.imported(&folder, Process::C41);
+    assert!(app.engine.wait_idle(Duration::from_secs(30)).unwrap());
+    assert_eq!(heard.lock().unwrap().first(), Some(&true), "busy with the import's analysis and renders (#201)");
+    assert_eq!(heard.lock().unwrap().last(), Some(&false), "and idle after, so the app naps again");
+    heard.lock().unwrap().clear();
+    app.set(Control::ExportFolder, ControlValue::Text(app.root.join("out").display().to_string()));
+    app.set(Control::ExportDestination, ControlValue::Text("folder".into()));
+    let job = app.export(&scan, ExportOffer::All);
+    app.finished(job);
+    let until = Instant::now() + Duration::from_secs(10);
+    while heard.lock().unwrap().last() != Some(&false) {
+        assert!(Instant::now() < until, "idle once the export is written: {:?}", heard.lock().unwrap());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(heard.lock().unwrap().first(), Some(&true), "busy while it's written");
+}
+
+#[test]
 fn a_bw_roll_is_exported_as_greyscale() {
     let app = start();
     let folder = roll(&app.root.join("scans/hp5"), 2, 192, 128);

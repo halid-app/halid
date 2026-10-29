@@ -29,6 +29,12 @@ tauri-plugin-wdio = { version = "1.4", optional = true }
 [target.'cfg(not(windows))'.dependencies]
 tauri-plugin-wdio-webdriver = { version = "1.5", optional = true }
 
+# Holding off App Nap while the engine works (#201): already in the tree
+# through Tauri.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString"] }
+
 [features]
 # A build for the real-app tests (ui/e2e-app): an embedded WebDriver server
 # (not on Windows), and a command that crashes the app. Never in a release

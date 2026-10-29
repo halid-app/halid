@@ -39,6 +39,7 @@ use halid_io::{Layout, Placed};
 use halid_state::jobs::{ExportFailure, ExportFrame, ExportJob, FrameOutcome, JobId};
 use halid_state::{Fact, FileProblem};
 
+use crate::activity::{Activity, Source as ActivitySource};
 use crate::analysis::{self, Flat, FrameMeta};
 use crate::frames::{self, Frames, Job, RenderError};
 use crate::previews::Previews;
@@ -206,6 +207,29 @@ struct State {
     jobs: VecDeque<Arc<Running>>,
     /// Bytes of the frames being written now.
     in_flight: usize,
+    /// Frames a worker has taken and not finished.
+    handling: usize,
+    /// Whether the engine's activity has been told there's work (#201).
+    told: ActivitySource,
+}
+
+impl State {
+    /// Tell the engine's activity whether there's work now (#201).
+    fn settle(&mut self, activity: &Activity) {
+        let busy = !self.jobs.is_empty() || self.handling > 0;
+        self.told.set(busy, activity);
+    }
+}
+
+/// A frame a worker has taken, until it's done with it.
+struct Handling<'a>(&'a Shared);
+
+impl Drop for Handling<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock().unwrap();
+        state.handling -= 1;
+        state.settle(&self.0.activity);
+    }
 }
 
 type Report = Box<dyn Fn(Fact) + Send + Sync>;
@@ -213,6 +237,7 @@ type Report = Box<dyn Fn(Fact) + Send + Sync>;
 struct Shared {
     frames: Arc<Frames>,
     previews: Arc<Previews>,
+    activity: Arc<Activity>,
     state: Mutex<State>,
     wake: Condvar,
     pool: rayon::ThreadPool,
@@ -239,6 +264,7 @@ impl Exports {
     pub fn start_with(previews: Arc<Previews>, sizing: Sizing, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
         let shared = Arc::new(Shared {
             frames: previews.frames(),
+            activity: previews.activity(),
             previews,
             state: Mutex::default(),
             wake: Condvar::new(),
@@ -263,7 +289,10 @@ impl Exports {
     /// Write a job's frames (an `Effect::Export`).
     pub fn run(&self, job: ExportJob) {
         let running = Arc::new(Running { job, next: AtomicUsize::new(0), cancel: AtomicBool::new(false) });
-        self.shared.state.lock().unwrap().jobs.push_back(running);
+        let mut state = self.shared.state.lock().unwrap();
+        state.jobs.push_back(running);
+        state.settle(&self.shared.activity);
+        drop(state);
         self.shared.wake.notify_all();
     }
 
@@ -275,6 +304,7 @@ impl Exports {
             r.cancel.store(true, Ordering::SeqCst);
         }
         state.jobs.retain(|r| r.job.job != job);
+        state.settle(&self.shared.activity);
         drop(state);
         self.shared.wake.notify_all();
     }
@@ -288,9 +318,12 @@ impl Exports {
     /// Stop every job and the workers; frames being written leave no file.
     pub fn stop(&self) {
         self.shared.stop.store(true, Ordering::SeqCst);
-        for r in self.shared.state.lock().unwrap().jobs.drain(..) {
+        let mut state = self.shared.state.lock().unwrap();
+        for r in state.jobs.drain(..) {
             r.cancel.store(true, Ordering::SeqCst);
         }
+        state.settle(&self.shared.activity);
+        drop(state);
         self.shared.wake.notify_all();
         for w in self.workers.lock().unwrap().drain(..) {
             let _ = w.join();
@@ -308,6 +341,7 @@ impl Drop for Exports {
 fn work(s: &Shared) {
     loop {
         let Some((running, i)) = next_frame(s) else { return };
+        let _handling = Handling(s);
         let frame = &running.job.frames[i];
         let job = running.job.job;
         let id = frame.render.frame.clone();
@@ -356,11 +390,13 @@ fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
         if let Some(running) = state.jobs.front().cloned() {
             let i = running.next.fetch_add(1, Ordering::SeqCst);
             if i < running.job.frames.len() {
+                state.handling += 1;
                 return Some((running, i));
             }
             // Every frame started: the job leaves the runner's list; its
             // last frames are still being written.
             state.jobs.pop_front();
+            state.settle(&s.activity);
             continue;
         }
         state = s.wake.wait(state).unwrap();

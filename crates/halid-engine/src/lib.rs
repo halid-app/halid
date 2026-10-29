@@ -24,6 +24,7 @@
 //! work to be done ([`Engine::wait_idle`]), and reads back the documents
 //! it would save ([`Engine::document`]).
 
+mod activity;
 pub mod analysis;
 pub mod export;
 mod autosave;
@@ -194,6 +195,13 @@ impl Engine {
     /// The frames' previews, for the protocol that serves them (§9.4).
     pub fn previews(&self) -> Arc<Previews> {
         self.previews.clone()
+    }
+
+    /// Hear when the engine starts and stops having work under way: an
+    /// analysis, a render or an export (#201). The app keeps the system from
+    /// napping it meanwhile.
+    pub fn on_busy(&self, hook: impl Fn(bool) + Send + Sync + 'static) {
+        self.previews.activity().on_change(hook);
     }
 
     /// Whether an export is being written: quitting asks first (§10.6).

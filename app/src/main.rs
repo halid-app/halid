@@ -7,6 +7,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod menu;
+#[cfg(target_os = "macos")]
+mod nap;
 mod protocol;
 
 use std::path::PathBuf;
@@ -172,6 +174,14 @@ fn main() {
                     let _ = channel.send(batch);
                 }
             })?;
+            // Not napped while the engine works (#201).
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                engine.on_busy(move |busy| {
+                    let _ = handle.run_on_main_thread(move || nap::hold(busy));
+                });
+            }
             app.manage(engine);
             Ok(())
         })
