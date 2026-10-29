@@ -290,6 +290,9 @@ fn a_save_waits_for_the_last_change() {
     let (_, scan) = import(&app, &folder, None);
     app.open(&scan, "default");
     let variant = folder.join(".halid/variants/default.json");
+    // The import's save, however late a busy machine makes it, and then
+    // quiet: nothing else due.
+    eventually(|| variant.exists().then_some(())).expect("the import's state saved");
     std::thread::sleep(AUTOSAVE_DELAY * 2);
     let saved = std::fs::metadata(&variant).unwrap().modified().unwrap();
     for _ in 0..5 {
@@ -297,9 +300,7 @@ fn a_save_waits_for_the_last_change() {
         std::thread::sleep(AUTOSAVE_DELAY / 5);
     }
     assert_eq!(std::fs::metadata(&variant).unwrap().modified().unwrap(), saved, "not while keys are still coming");
-    std::thread::sleep(AUTOSAVE_DELAY * 2);
-    let text = std::fs::read_to_string(&variant).unwrap();
-    assert!(text.contains("\"d\": 5"), "{text}");
+    saved_with(&variant, "\"d\": 5");
 }
 
 #[test]
