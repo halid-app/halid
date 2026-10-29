@@ -91,10 +91,25 @@ function compile(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
   return program;
 }
 
+type Locations<N extends string> = Record<N, WebGLUniformLocation | null>;
+
+/** A program's uniforms, looked up once. */
+function locations<N extends string>(gl: WebGL2RenderingContext, program: WebGLProgram, names: readonly N[]) {
+  return Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])) as Locations<N>;
+}
+
+/** Point a program's samplers at texture units 0, 1, …, in this order. */
+function units(gl: WebGL2RenderingContext, program: WebGLProgram, samplers: readonly string[]) {
+  gl.useProgram(program);
+  samplers.forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), i));
+}
+
 export class Renderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly process: WebGLProgram;
   private readonly present: WebGLProgram;
+  /** The look's uniforms in `process`. */
+  private readonly look: Locations<'uEnds' | 'uSize' | 'uMatrix' | 'uMono'>;
   private readonly density: WebGLTexture;
   private readonly tables: WebGLTexture;
   private readonly frame: WebGLTexture;
@@ -119,6 +134,10 @@ export class Renderer {
     this.gl = gl;
     this.process = compile(gl, PROCESS);
     this.present = compile(gl, PRESENT);
+    // Once: a program keeps its uniforms, and a lost context gets a new Renderer (gpu/frame.ts).
+    units(gl, this.process, ['uDensity', 'uTables']);
+    units(gl, this.present, ['uFrame']);
+    this.look = locations(gl, this.process, ['uEnds', 'uSize', 'uMatrix', 'uMono']);
     const texture = (filter: number) => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -174,14 +193,13 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.tables);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, l.size, l.channels, 0, gl.RED, gl.FLOAT, l.tables);
     gl.useProgram(this.process);
-    const at = (name: string) => gl.getUniformLocation(this.process, name);
     const ends = new Float32Array(6);
     ends.set(l.ends);
-    gl.uniform2fv(at('uEnds'), ends);
-    gl.uniform1i(at('uSize'), l.size);
+    gl.uniform2fv(this.look.uEnds, ends);
+    gl.uniform1i(this.look.uSize, l.size);
     // Row-major, so transposed into GLSL's columns.
-    gl.uniformMatrix3fv(at('uMatrix'), true, l.matrix);
-    gl.uniform1i(at('uMono'), l.mono ? 1 : 0);
+    gl.uniformMatrix3fv(this.look.uMatrix, true, l.matrix);
+    gl.uniform1i(this.look.uMono, l.mono ? 1 : 0);
   }
 
   /** Pass 1: the frame into the framebuffer. */
@@ -190,15 +208,9 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
     gl.viewport(0, 0, this.size.width, this.size.height);
     gl.useProgram(this.process);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.density);
-    gl.uniform1i(gl.getUniformLocation(this.process, 'uDensity'), 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.tables);
-    gl.uniform1i(gl.getUniformLocation(this.process, 'uTables'), 1);
+    this.bind(this.density, this.tables);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.frame);
+    this.bind(this.frame);
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
@@ -209,10 +221,17 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.useProgram(this.present);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.frame);
-    gl.uniform1i(gl.getUniformLocation(this.present, 'uFrame'), 0);
+    this.bind(this.frame);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Textures on units 0, 1, …, as the programs' samplers read them; the last unit stays active. */
+  private bind(...textures: WebGLTexture[]) {
+    const gl = this.gl;
+    textures.forEach((t, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+    });
   }
 
   /** The framebuffer's pixels, 8-bit RGBA, rows top first. Waits for the GPU. */

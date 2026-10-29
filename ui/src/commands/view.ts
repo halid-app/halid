@@ -18,16 +18,6 @@ const inEdit = () => s().screen === 'detail';
 /** How far Alt+arrows pan, in pixels: a step, and with Shift. */
 const PAN = { near: 120, far: 400 };
 
-/** Alt+arrows' pans, for the shortcut sheet. */
-export const PANS = (
-  [
-    [-1, 0],
-    [1, 0],
-    [0, -1],
-    [0, 1],
-  ] as const
-).map(([dx, dy]) => ({ command: 'view.pan' as const, args: { dx, dy } }));
-
 /** The sidebar's controls, for Tab from the image. */
 const sidebarControls = () =>
   [...document.querySelectorAll<HTMLElement>('[data-component="EditSidebar"] [data-ctl]')].filter(
@@ -70,10 +60,10 @@ export const viewCommands = defineCommands({
   'view.pan': {
     title: 'Pan when zoomed',
     enabled: inEdit,
-    run: (a: { dx: number; dy: number; far?: boolean }): void => {
+    run: (a: { dx: number; dy: number; coarse?: boolean }): void => {
       if (s().zoom === 'fit')
         return s().toast(`Zoom in first — ${keyLabel('view.zoomIn')} or ${keyLabel('view.zoom100')}`);
-      const by = a.far ? PAN.far : PAN.near;
+      const by = a.coarse ? PAN.far : PAN.near;
       s().panBy(a.dx * by, a.dy * by);
     },
   },

@@ -15,9 +15,9 @@ import type { DetailTab } from '../domain/types';
 import { keyLabel, keysText } from '../keys/describe';
 import type { Values } from '../store/data';
 import type { EditMode, ModeKind } from '../store/mode';
-import { exportRows, type ExportInput } from './export';
-import { settingControl, viewToggle, type Overrides, type Specs } from './model';
-import { controlRow, diffText, changedIn, group, note, type Row } from './rows';
+import { exportRows, type ExportActions, type ExportInput } from './export';
+import { settingControl, viewToggle, type Specs } from './model';
+import { controlRow, diffText, changedIn, group, note, settingRows, type Row } from './rows';
 
 /** What the rows are made from. */
 export interface SidebarInput {
@@ -49,16 +49,10 @@ export interface SidebarActions {
   cancelMode(): void;
   detectAgain(): void;
   resetCrop(): void;
-  openExport(): void;
-  exportFrame(): void;
-  setPreference(control: Control, op: Op): void;
-  chooseExportFolder(): void;
   /** The frame's crop and rotation to the selection, or to every frame (FR-GEO-08). */
   geometryTo(to: 'selection' | 'roll'): void;
-  choosePreset(preset: string | null): void;
-  savePreset(): void;
-  savePresetAs(): void;
-  openPresets(): void;
+  /** The Export tab's: the export settings'. */
+  export: ExportActions;
 }
 
 const allFrames = (n: number) => `APPLIES TO ALL ${n} FRAMES`;
@@ -75,14 +69,11 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
   const { specs, frame, variant } = input;
 
   /** A setting's row, with its value from the frame or the variant. */
-  const setting = (control: Control, over: Overrides = {}, change?: (op: Op, drag?: boolean) => void): Row[] => {
-    const spec = specs[control];
-    if (!spec) return [];
-    const values = spec.scope === 'variant' ? variant.controls : frame.controls;
-    return [
-      controlRow(settingControl(spec, values[control], change ?? ((op, drag) => act.control(control, op, drag)), over)),
-    ];
-  };
+  const setting = settingRows(
+    specs,
+    (spec) => (spec.scope === 'variant' ? variant.controls : frame.controls),
+    act.control,
+  );
 
   switch (tab) {
     case 'Lab':
@@ -245,16 +236,7 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
     case 'Export':
       return exportRows(
         { specs, values: input.preferences, tokens: input.tokens, preview: input.namePreview, presets: input.presets },
-        {
-          set: act.setPreference,
-          chooseFolder: act.chooseExportFolder,
-          exportFrame: act.exportFrame,
-          exportRoll: act.openExport,
-          choosePreset: act.choosePreset,
-          savePreset: act.savePreset,
-          savePresetAs: act.savePresetAs,
-          openPresets: act.openPresets,
-        },
+        act.export,
       );
   }
 }

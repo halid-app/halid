@@ -5,8 +5,8 @@
 import type { Control, ControlValue, Op, Recipe, StepConvention, VariantView } from '../backend/contract.gen';
 import { noteOf } from '../domain/controls';
 import { copyState, recipeSteps } from '../domain/recipes';
-import { applies, settingControl, viewChoice, type Specs } from './model';
-import { controlRow, group, note, type Row } from './rows';
+import { viewChoice, type Specs } from './model';
+import { controlRow, group, note, settingRows, type Row } from './rows';
 
 /** The recipes to choose from, and choosing one. */
 export interface RecipeInput {
@@ -58,13 +58,8 @@ export function conversionRows(
   change: (control: Control, op: Op) => void,
   recipes: RecipeInput,
 ): Row[] {
-  const setting = (control: Control): Row[] => {
-    const spec = specs[control];
-    // The heading says they change every frame: no ALL tag on each.
-    return spec && applies(spec, view.controls, specs)
-      ? [controlRow(settingControl(spec, view.controls[control], (op) => change(control, op), { all: false }))]
-      : [];
-  };
+  // The heading says they change every frame: no ALL tag on each.
+  const setting = settingRows(specs, () => view.controls, change, { all: false });
   const explained = (control: Control, value: ControlValue | undefined): Row[] => {
     const text = noteOf(control, value);
     return text ? [note(`${control}Note`, '', text, 'tertiary', true)] : [];

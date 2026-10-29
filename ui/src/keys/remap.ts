@@ -3,10 +3,13 @@
 // map's; the core keeps the overrides as they are (keymap.json).
 import type { KeyOverride, KeyPreset } from '../backend/contract.gen';
 import { commandTitle, type CommandId } from '../commands';
+import { ARROWS } from '../domain/region';
+import { matchesWords } from '../lib/search';
 import {
   chordNotation,
   formatKeys,
   keyCaps,
+  holds,
   modifierCap,
   parseKeys,
   sameChord,
@@ -14,17 +17,10 @@ import {
   type KeySequence,
 } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
-import { keymapFor, type Binding } from './keymap';
-import { MENU_COMMANDS, MENU_KEYS } from './menuKeys';
+import { actionKey, actionOf, COARSE, keymapFor, type Action, type Binding } from './keymap';
+import { MENU_COMMANDS, MENU_ITEMS } from './menuKeys';
 import { SCOPES, screenScopes, type Scope } from './scopes';
 import { shortcutSheet } from './sheet';
-
-/** An action: a command, its arguments, and the scope its keys work in. */
-export interface Action {
-  scope: Scope;
-  command: CommandId;
-  args?: unknown;
-}
 
 const DIALOGS = SCOPES.filter((s) => s.startsWith('dialog.'));
 
@@ -58,9 +54,8 @@ const CHAINS: readonly (readonly Scope[])[] = [
 /** Bindings the correction block makes that give way to a real one: Review's reminder, a focused control's silence. */
 const YIELDING: ReadonlySet<CommandId> = new Set(['review.pointToEdit', 'control.ignore']);
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-const sameAction = (a: Action, b: Action) => a.scope === b.scope && a.command === b.command && same(a.args, b.args);
-export const actionOf = (b: Binding): Action => ({ scope: b.scope, command: b.command, args: b.args });
+/** Whether actions, bindings or overrides are of the same action. */
+const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionKey(a) === actionKey(b);
 
 /** The same keys, or one starting the other ("g" and "g g"). */
 const collide = (a: KeySequence, b: KeySequence) => a.slice(0, b.length).every((c, i) => !b[i] || sameChord(c, b[i]));
@@ -73,7 +68,7 @@ export function rebindable(keymap: readonly Binding[]): { action: Action; keys: 
   const out: { action: Action; keys: KeySequence[] }[] = [];
   for (const b of keymap) {
     if (!REBINDABLE.includes(b.scope) || YIELDING.has(b.command)) continue;
-    const found = out.find((a) => sameAction(a.action, actionOf(b)));
+    const found = out.find((a) => sameAction(a.action, b));
     if (found) {
       if (b.hint) found.keys.push(b.keys);
     } else if (b.hint) out.push({ action: actionOf(b), keys: [b.keys] });
@@ -86,7 +81,7 @@ export type Refusal =
   | { type: 'taken'; by: Action }
   | { type: 'menu'; item: string }
   | { type: 'clipboard' }
-  /** A correction's key held with Shift is its coarse step (§5.2). */
+  /** A correction's key held with COARSE is its coarse step (§5.2). */
   | { type: 'coarse' }
   /** The notation has no name for the key. */
   | { type: 'unnamed' };
@@ -99,10 +94,10 @@ export function refusal(keymap: readonly Binding[], action: Action, keys: KeySeq
   // The clipboard's first: Copy and Paste are the menu's too.
   if (keys.length === 1 && Object.values(CLIPBOARD).some((k) => sameChord(parseKeys(k)[0], first)))
     return { type: 'clipboard' };
-  for (const [item, menuKeys] of Object.entries(MENU_KEYS))
-    if (MENU_COMMANDS[item] !== action.command && keys.length === 1 && sameChord(parseKeys(menuKeys)[0], first))
+  for (const [item, menu] of Object.entries(MENU_ITEMS))
+    if (MENU_COMMANDS[item] !== action.command && keys.length === 1 && sameChord(parseKeys(menu.keys)[0], first))
       return { type: 'menu', item };
-  if (isCorrection(action) && (keys.length > 1 || first.shift)) return { type: 'coarse' };
+  if (isCorrection(action) && (keys.length > 1 || holds(first, COARSE))) return { type: 'coarse' };
   const [by] = clashes(keymap, action, keys);
   return by ? { type: 'taken', by: actionOf(by) } : null;
 }
@@ -114,11 +109,7 @@ export function refusal(keymap: readonly Binding[], action: Action, keys: KeySeq
  */
 export const clashes = (keymap: readonly Binding[], action: Action, keys: KeySequence): Binding[] =>
   keymap.filter(
-    (b) =>
-      !YIELDING.has(b.command) &&
-      !sameAction(actionOf(b), action) &&
-      meet(b.scope, action.scope) &&
-      collide(b.keys, keys),
+    (b) => !YIELDING.has(b.command) && !sameAction(b, action) && meet(b.scope, action.scope) && collide(b.keys, keys),
   );
 
 /** `overrides` with `action`'s keys in `preset` set to `keys`: none left when they are the preset's own. */
@@ -128,7 +119,7 @@ export function withKeys(
   action: Action,
   keys: readonly string[],
 ): KeyOverride[] {
-  const others = overrides.filter((o) => !(o.preset === preset && sameAction(asAction(o), action)));
+  const others = overrides.filter((o) => !(o.preset === preset && sameAction(o, action)));
   if (shipped(preset, action, keys.map(parseKeys))) return others;
   return [
     ...others,
@@ -147,14 +138,7 @@ export const withPresetKeys = (
   overrides: readonly KeyOverride[],
   preset: KeyPreset,
   action: Action | null,
-): KeyOverride[] =>
-  overrides.filter((o) => o.preset !== preset || (action !== null && !sameAction(asAction(o), action)));
-
-const asAction = (o: KeyOverride): Action => ({
-  scope: o.scope as Scope,
-  command: o.command as CommandId,
-  args: o.args,
-});
+): KeyOverride[] => overrides.filter((o) => o.preset !== preset || (action !== null && !sameAction(o, action)));
 
 const sameKeys = (a: readonly KeySequence[], b: readonly KeySequence[]) =>
   a.length === b.length && a.every((s, i) => s.length === b[i].length && s.every((c, j) => sameChord(c, b[i][j])));
@@ -172,7 +156,7 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
   const skipped: KeyOverride[] = [];
   for (const o of read) {
     const keymap = keymapFor(o.preset, kept);
-    const action = rebindable(keymapFor(o.preset)).find((a) => sameAction(a.action, asAction(o)))?.action;
+    const action = rebindable(keymapFor(o.preset)).find((a) => sameAction(a.action, o))?.action;
     let keys: KeySequence[] | null;
     try {
       keys = o.keys.map(parseKeys);
@@ -195,14 +179,14 @@ function actionLabel(a: Action): string {
   return args ? `${commandTitle(a.command)} ${args}` : commandTitle(a.command);
 }
 
-const DIRECTIONS: Record<string, string> = { '-1,0': 'left', '1,0': 'right', '0,-1': 'up', '0,1': 'down' };
-
 function argsText(args: Record<string, unknown>): string {
   const words: string[] = [];
-  if ('dx' in args || 'dy' in args) words.push(DIRECTIONS[`${args.dx ?? 0},${args.dy ?? 0}`] ?? '');
+  // An arrow's move or pan: the way it points, as its edge is named.
+  if ('dx' in args || 'dy' in args)
+    words.push(ARROWS.find((a) => a.dx === (args.dx ?? 0) && a.dy === (args.dy ?? 0))?.edge ?? '');
   if (typeof args.edge === 'string') words.push(`${args.edge} edge ${args.out ? 'out' : 'in'}`);
   if (typeof args.clockwise === 'boolean') words.push(args.clockwise ? 'clockwise' : 'anticlockwise');
-  if (args.far || args.coarse) words.push('far');
+  if (args.coarse) words.push('far');
   for (const k of ['tab', 'group', 'view', 'keys'] as const)
     if (typeof args[k] === 'string') words.push(args[k] as string);
   return words.filter(Boolean).join(', ');
@@ -266,7 +250,7 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
   const sheet = shortcutSheet();
   const groupOf = (a: Action) =>
     sheet.find((g) => g.rows.some((r) => r.commands?.includes(a.command)))?.title ?? 'OTHER';
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = matchesWords(query);
   const groups = new Map<string, KeyRow[]>([...sheet.map((g) => [g.title, []] as [string, KeyRow[]]), ['OTHER', []]]);
   const preset = rebindable(keymapFor(name));
   for (const { action, keys } of rebindable(keymapFor(name, overrides))) {
@@ -275,12 +259,11 @@ export function keyGroups(name: KeyPreset, overrides: readonly KeyOverride[], qu
       label: actionLabel(action),
       where: scopeName(action.scope),
       caps: keys.map(keyCaps),
-      changed: overrides.some((o) => o.preset === name && sameAction(asAction(o), action)),
+      changed: overrides.some((o) => o.preset === name && sameAction(o, action)),
       presetCaps: preset.find((a) => sameAction(a.action, action))?.keys.map(keyCaps) ?? [],
     };
     const caps = row.caps.flat();
-    const texts = [row.label, row.where, caps.join(' '), caps.join('')].map((t) => t.toLowerCase());
-    if (words.every((w) => texts.some((t) => t.includes(w)))) groups.get(groupOf(action))!.push(row);
+    if (matches(row.label, row.where, caps.join(' '), caps.join(''))) groups.get(groupOf(action))!.push(row);
   }
   return [...groups].filter(([, rows]) => rows.length).map(([title, rows]) => ({ title, rows }));
 }
@@ -291,19 +274,6 @@ export function shipped(name: KeyPreset, action: Action, keys: readonly KeySeque
   return !!own && sameKeys(own.keys, keys);
 }
 
-/** The menu's items, as macOS names them. */
-const MENU_ITEMS: Readonly<Record<string, string>> = {
-  hide: 'Hide Halid',
-  hideOthers: 'Hide Others',
-  quit: 'Quit',
-  cut: 'Cut',
-  copy: 'Copy',
-  paste: 'Paste',
-  selectAll: 'Select All',
-  minimize: 'Minimize',
-  closeWindow: 'Close Window',
-};
-
 /** Why a key couldn't be taken, in words. */
 export function refusalText(r: Refusal, keys: KeySequence | null): string {
   const k = keys ? formatKeys(keys) : 'That key';
@@ -311,11 +281,11 @@ export function refusalText(r: Refusal, keys: KeySequence | null): string {
     case 'taken':
       return `${k} is taken: ${actionLabel(r.by)} (${scopeName(r.by.scope)})`;
     case 'menu':
-      return `${k} is the menu’s ${MENU_ITEMS[r.item] ?? r.item}`;
+      return `${k} is the menu’s ${MENU_ITEMS[r.item]?.title ?? r.item}`;
     case 'clipboard':
       return `${k} is the clipboard’s Copy or Paste`;
     case 'coarse':
-      return `${modifierCap('Shift')} with a correction key is its coarse step: choose a key without it`;
+      return `${modifierCap(COARSE)} with a correction key is its coarse step: choose a key without it`;
     case 'unnamed':
       return 'That key can’t be used';
   }

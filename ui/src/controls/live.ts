@@ -24,15 +24,18 @@ import { sidebarRows, sidebarTabs, type SidebarActions, type SidebarInput } from
 
 const app = () => useApp.getState();
 
-/** What the export settings' preset rows do (FR-EXP-08). */
-function presetActs(): Pick<ExportActions, 'choosePreset' | 'savePreset' | 'savePresetAs' | 'openPresets'> {
-  return {
-    choosePreset: (preset) => void app().choosePreset(preset),
-    savePreset: () => void app().savePreset(),
-    savePresetAs: () => void app().savePresetAs(),
-    openPresets: () => app().openNamed('presets'),
-  };
-}
+/** What the export settings do: Edit's Export tab's, and the export dialog's. */
+const EXPORT_ACTIONS: ExportActions = {
+  set: (control, op) => void app().setPreference(control, op),
+  chooseFolder: () => void app().chooseExportFolder(),
+  exportFrame: () => void app().openExport('frame'),
+  exportRoll: () => void app().openExport(),
+  // The presets (FR-EXP-08).
+  choosePreset: (preset) => void app().choosePreset(preset),
+  savePreset: () => void app().savePreset(),
+  savePresetAs: () => void app().savePresetAs(),
+  openPresets: () => app().openNamed('presets'),
+};
 
 const ACTIONS: SidebarActions = {
   control: (control, op, drag) => void app().control(control, op, drag),
@@ -42,12 +45,8 @@ const ACTIONS: SidebarActions = {
   cancelMode: () => app().cancelMode(),
   detectAgain: () => void app().detectAgain(),
   resetCrop: () => app().resetCrop(),
-  openExport: () => void app().openExport(),
-  exportFrame: () => void app().openExport('frame'),
-  setPreference: (control, op) => void app().setPreference(control, op),
-  chooseExportFolder: () => void app().chooseExportFolder(),
   geometryTo: (to) => void app().applyGeometry(to),
-  ...presetActs(),
+  export: EXPORT_ACTIONS,
 };
 
 const PREFERENCE_ACTIONS: PreferenceActions = {
@@ -66,14 +65,6 @@ const preferenceInput = (
   preview: d.preview,
   keysChanged: d.keymap.filter((o) => o.preset === d.preferences.keys).length,
 });
-
-const EXPORT_ACTIONS: ExportActions = {
-  set: (control, op) => void app().setPreference(control, op),
-  chooseFolder: () => void app().chooseExportFolder(),
-  exportFrame: () => void app().openExport('frame'),
-  exportRoll: () => void app().openExport(),
-  ...presetActs(),
-};
 
 /** The export presets' input (FR-EXP-08): the list, the chosen one, and whether the settings moved since. */
 const presetsOf = (d: Pick<DataState, 'exportPresets' | 'presetChanged' | 'preferences'>): ExportInput['presets'] => ({

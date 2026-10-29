@@ -25,12 +25,11 @@ export interface PaletteItem {
   hintFrom?: CommandId;
 }
 
+/** An entry: titled as its command is, unless `label` says otherwise. */
 const item = <C extends CommandId>(
   group: string,
-  label: string,
   command: C,
-  args?: ArgsOf<C>,
-  hintFrom?: CommandId,
+  { label = commandTitle(command), args, hintFrom }: { label?: string; args?: ArgsOf<C>; hintFrom?: CommandId } = {},
 ): PaletteItem => ({
   group,
   label,
@@ -107,7 +106,7 @@ function keyed(scopes: readonly Scope[]): PaletteItem[] {
     const found = resolve([...b.keys], scopes);
     if (found?.kind !== 'run' || found.binding !== b || releaseOf(b.command)) continue;
     seen.add(b.command);
-    out.push(item(GROUPS[b.scope] ?? 'Go', commandTitle(b.command), b.command));
+    out.push(item(GROUPS[b.scope] ?? 'Go', b.command));
   }
   return out;
 }
@@ -117,95 +116,109 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
   // Undo is the frame's in Review and Edit, the library's elsewhere (FR-LAB-11).
   const onScan = screen === 'scan' || screen === 'detail';
   return [
-    item('Go', 'Library', 'nav.library'),
-    item('Go', 'Import a roll…', 'import.open'),
-    item('Go', 'Export…', 'export.open'),
-    ...(onScan ? [item('Go', 'Export this frame…', 'export.frame')] : []),
-    item('Go', 'Export queue', 'queue.toggle'),
-    item('Go', 'Export settings…', 'export.settings'),
-    item('Go', 'Clear finished exports', 'queue.clear'),
-    item('Go', 'Quit', 'app.quit'),
-    item('Go', 'Copy diagnostics', 'app.copyDiagnostics'),
-    item('Help', 'Help', 'help.open'),
-    item('Help', 'Flat-field guide', 'guide.open'),
-    item('Help', 'Welcome', 'welcome.open'),
-    item('Help', 'What’s new', 'whatsNew.open'),
-    item('Help', 'Report a problem…', 'help.report'),
-    item('Help', 'Third-party licences', 'help.licences'),
-    item('Go', 'Back one level', 'nav.up'),
-    item('Go', 'Scan-setup library', 'setups.open'),
-    item('Go', 'Recipes', 'recipes.open'),
-    item('Go', 'Export presets', 'presets.open'),
-    item('Go', 'Save the export settings as a preset…', 'presets.saveAs'),
-    ...(onScan ? [item('Frame', 'Save steps as a recipe…', 'recipes.save')] : []),
+    item('Go', 'nav.library'),
+    item('Go', 'import.open'),
+    item('Go', 'export.open'),
+    ...(onScan ? [item('Go', 'export.frame')] : []),
+    item('Go', 'queue.toggle'),
+    item('Go', 'export.settings'),
+    item('Go', 'queue.clear'),
+    item('Go', 'app.quit'),
+    item('Go', 'app.copyDiagnostics'),
+    item('Help', 'help.open'),
+    item('Help', 'guide.open'),
+    item('Help', 'welcome.open'),
+    item('Help', 'whatsNew.open'),
+    item('Help', 'help.report'),
+    item('Help', 'help.licences'),
+    item('Go', 'nav.up'),
+    item('Go', 'setups.open'),
+    item('Go', 'recipes.open'),
+    item('Go', 'presets.open'),
+    item('Go', 'presets.saveAs', { label: 'Save the export settings as a preset…' }),
+    ...(onScan ? [item('Frame', 'recipes.save')] : []),
     ...rolls.flatMap((x) => [
-      item('Roll', `Scan ${x.name}`, 'scan.open', { id: x.id }),
-      item('Roll', `Roll page ${x.name}`, 'rollPage.open', { id: x.id }),
-      item('Roll', `Sleeve page ${x.name}`, 'sleeve.open', { id: x.id }),
+      item('Roll', 'scan.open', { label: `Scan ${x.name}`, args: { id: x.id } }),
+      item('Roll', 'rollPage.open', { label: `Roll page ${x.name}`, args: { id: x.id } }),
+      item('Roll', 'sleeve.open', { label: `Sleeve page ${x.name}`, args: { id: x.id } }),
     ]),
-    item('Library', 'Search…', 'library.search'),
-    item('Library', 'View strips', 'library.setView', { view: 'strips' }, 'library.toggleView'),
-    item('Library', 'View sleeves', 'library.setView', { view: 'sleeve' }, 'library.toggleView'),
-    ...SORT_KEYS.map((sort) => item('Sort', `Sort by ${SORTS[sort].toLowerCase()}`, 'library.setSort', { sort })),
+    item('Library', 'library.search', { label: 'Search…' }),
+    item('Library', 'library.setView', {
+      label: 'View strips',
+      args: { view: 'strips' },
+      hintFrom: 'library.toggleView',
+    }),
+    item('Library', 'library.setView', {
+      label: 'View sleeves',
+      args: { view: 'sleeve' },
+      hintFrom: 'library.toggleView',
+    }),
+    ...SORT_KEYS.map((sort) =>
+      item('Sort', 'library.setSort', { label: `Sort by ${SORTS[sort].toLowerCase()}`, args: { sort } }),
+    ),
     ...FILTER_KEYS.flatMap((key) =>
       filterOptions(key, values).map((o) =>
-        item('Filter', `Filter ${FILTERS[key].label.toLowerCase()} ${o.phrase ?? o.label}`, 'library.filter', {
-          [key]: o.value,
+        item('Filter', 'library.filter', {
+          label: `Filter ${FILTERS[key].label.toLowerCase()} ${o.phrase ?? o.label}`,
+          args: { [key]: o.value },
         }),
       ),
     ),
-    item('Filter', 'Clear filters', 'library.clearFilters'),
+    item('Filter', 'library.clearFilters'),
     ...SURROUNDS.flatMap((value) => [
-      item('View', `Review surround ${value}`, 'view.setSurround', { which: 'review', value }, 'view.cycleSurround'),
-      item('View', `Edit surround ${value}`, 'view.setSurround', { which: 'edit', value }, 'view.cycleSurround'),
+      item('View', 'view.setSurround', {
+        label: `Review surround ${value}`,
+        args: { which: 'review', value },
+        hintFrom: 'view.cycleSurround',
+      }),
+      item('View', 'view.setSurround', {
+        label: `Edit surround ${value}`,
+        args: { which: 'edit', value },
+        hintFrom: 'view.cycleSurround',
+      }),
     ]),
-    item('View', 'Review roll', 'review.open', undefined, 'view.toggleEdit'),
-    item('View', 'Edit frame', 'edit.open', undefined, 'view.toggleEdit'),
-    item('View', 'Shortcut sheet', 'shortcuts.toggle'),
+    item('View', 'review.open', { label: 'Review roll', hintFrom: 'view.toggleEdit' }),
+    item('View', 'edit.open', { label: 'Edit frame', hintFrom: 'view.toggleEdit' }),
+    item('View', 'shortcuts.toggle', { label: 'Shortcut sheet' }),
     // Several frames (FR-ROLL-03, FR-GEO-08).
     ...(screen === 'scan' || screen === 'detail'
-      ? [
-          item('Frame', 'Sync selection', 'select.sync'),
-          item('Frame', 'Crop and rotation to the selected frames', 'geometry.toSelection'),
-          item('Frame', 'Crop and rotation to every frame', 'geometry.toRoll'),
-        ]
+      ? [item('Frame', 'select.sync'), item('Frame', 'geometry.toSelection'), item('Frame', 'geometry.toRoll')]
       : []),
     ...(screen === 'detail'
       ? [
-          item('Frame', 'Pick neutral…', 'edit.pickNeutral'),
-          item('Frame', 'Sample the film base…', 'edit.sampleBase'),
-          item('Frame', 'Reset colour', 'edit.resetColour'),
-          item('Frame', 'Hide or show the sidebar', 'edit.toggleSidebar'),
+          item('Frame', 'edit.pickNeutral'),
+          item('Frame', 'edit.sampleBase'),
+          item('Frame', 'edit.resetColour'),
+          item('Frame', 'edit.toggleSidebar', { label: 'Hide or show the sidebar' }),
         ]
       : []),
-    item('Preferences', 'Preferences…', 'prefs.open'),
-    item('Preferences', 'Change keys…', 'keymap.open'),
-    item('Preferences', 'Export the key map…', 'keymap.export'),
-    item('Preferences', 'Import a key map…', 'keymap.import'),
+    item('Preferences', 'prefs.open'),
+    item('Preferences', 'keymap.open'),
+    item('Preferences', 'keymap.export'),
+    item('Preferences', 'keymap.import'),
     // Only found by searching: no page lists them on its own.
-    item('Preferences', 'Use the Letters keys', 'prefs.setKeys', { keys: 'letters' }),
-    item('Preferences', 'Use the Numpad keys', 'prefs.setKeys', { keys: 'numpad' }),
-    item(
-      'Preferences',
-      prefs.steps.invertDensity ? 'Density keys: +D darkens' : 'Density keys: +D lightens',
-      'prefs.invertDensity',
-    ),
-    item(
-      'Preferences',
-      prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
-      'prefs.invertColor',
-    ),
-    item('Edit', 'Undo', onScan ? 'frame.undo' : 'library.undo'),
-    item('Edit', 'Redo', onScan ? 'frame.redo' : 'library.redo'),
+    item('Preferences', 'prefs.setKeys', { label: 'Use the Letters keys', args: { keys: 'letters' } }),
+    item('Preferences', 'prefs.setKeys', { label: 'Use the Numpad keys', args: { keys: 'numpad' } }),
+    item('Preferences', 'prefs.invertDensity', {
+      label: prefs.steps.invertDensity ? 'Density keys: +D darkens' : 'Density keys: +D lightens',
+    }),
+    item('Preferences', 'prefs.invertColor', {
+      label: prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
+    }),
+    // The command is chosen here: its title would be the frame's or the library's.
+    item('Edit', onScan ? 'frame.undo' : 'library.undo', { label: 'Undo' }),
+    item('Edit', onScan ? 'frame.redo' : 'library.redo', { label: 'Redo' }),
     ...(r
       ? [
-          item('This roll', `New scan of ${r.name}…`, 'roll.newScan'),
-          item('This roll', `Duplicate the selected variant of ${r.name}`, 'roll.newVariant'),
-          item('This roll', `New variant of ${r.name} from auto`, 'roll.newVariantFromAuto'),
-          item('This roll', 'Delete selected variant…', 'roll.deleteVariant'),
-          item('This roll', `Edit ${r.name}`, 'roll.edit', { id: r.id }, 'roll.editFields'),
-          item('This roll', `Remove ${r.name} from library…`, 'roll.remove', { id: r.id }),
-          ...(offline ? [item('This roll', `Locate drive for ${r.name}…`, 'roll.locate', { id: r.id })] : []),
+          item('This roll', 'roll.newScan', { label: `New scan of ${r.name}…` }),
+          item('This roll', 'roll.newVariant', { label: `Duplicate the selected variant of ${r.name}` }),
+          item('This roll', 'roll.newVariantFromAuto', { label: `New variant of ${r.name} from auto` }),
+          item('This roll', 'roll.deleteVariant', { label: 'Delete selected variant…' }),
+          item('This roll', 'roll.edit', { label: `Edit ${r.name}`, args: { id: r.id }, hintFrom: 'roll.editFields' }),
+          item('This roll', 'roll.remove', { label: `Remove ${r.name} from library…`, args: { id: r.id } }),
+          ...(offline
+            ? [item('This roll', 'roll.locate', { label: `Locate drive for ${r.name}…`, args: { id: r.id } })]
+            : []),
         ]
       : []),
   ];

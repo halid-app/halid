@@ -3,16 +3,17 @@
 // they agree with the menu.
 import type { CommandId } from '../commands';
 
-export const MENU_KEYS: Readonly<Record<string, string>> = {
-  hide: 'Ctrl+H',
-  hideOthers: 'Alt+Ctrl+H',
-  quit: 'Ctrl+Q',
-  cut: 'Ctrl+X',
-  copy: 'Ctrl+C',
-  paste: 'Ctrl+V',
-  selectAll: 'Ctrl+A',
-  minimize: 'Ctrl+M',
-  closeWindow: 'Ctrl+W',
+/** The menu's items with a shortcut: its keys, and the item as macOS names it. */
+export const MENU_ITEMS: Readonly<Record<string, { keys: string; title: string }>> = {
+  hide: { keys: 'Ctrl+H', title: 'Hide Halid' },
+  hideOthers: { keys: 'Alt+Ctrl+H', title: 'Hide Others' },
+  quit: { keys: 'Ctrl+Q', title: 'Quit' },
+  cut: { keys: 'Ctrl+X', title: 'Cut' },
+  copy: { keys: 'Ctrl+C', title: 'Copy' },
+  paste: { keys: 'Ctrl+V', title: 'Paste' },
+  selectAll: { keys: 'Ctrl+A', title: 'Select All' },
+  minimize: { keys: 'Ctrl+M', title: 'Minimize' },
+  closeWindow: { keys: 'Ctrl+W', title: 'Close Window' },
 };
 
 /**

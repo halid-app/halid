@@ -9,6 +9,7 @@
 import { backend, type FrameRef } from '../backend';
 import type { BeforeShows } from '../backend/contract.gen';
 import { tileScale } from '../domain/zoom';
+import type { Size } from '../lib/size';
 import { decodeDensity, decodeLook, type Density } from './format';
 import { Renderer } from './renderer';
 
@@ -67,6 +68,11 @@ class FrameRenderer {
   /** Told when the context is lost: previews go back to the CPU. */
   onLost: () => void = () => {};
 
+  /** The density key of the frame drawn last; null before the first. */
+  private get shownKey(): string | null {
+    return this.drawn && densityKey(this.drawn.ref, this.drawn.density);
+  }
+
   private get canvas(): HTMLCanvasElement {
     return (this.canvasEl ??= document.createElement('canvas'));
   }
@@ -104,7 +110,7 @@ class FrameRenderer {
       d.then((density) => this.details.set(k, density)).catch(() => this.densities.delete(k));
       this.densities.set(k, d);
       // The oldest goes, never the one on show: a sharp draw doesn't fetch it again.
-      const shown = this.drawn && densityKey(this.drawn.ref, this.drawn.density);
+      const shown = this.shownKey;
       while (this.densities.size > KEPT) {
         const old = [...this.densities.keys()].find((o) => o !== shown && o !== k)!;
         this.densities.delete(old);
@@ -126,7 +132,7 @@ class FrameRenderer {
 
   private fetchAhead() {
     const a = this.ahead;
-    if (!a || !this.drawn || this.settledKey !== densityKey(this.drawn.ref, this.drawn.density)) return;
+    if (!a || this.settledKey !== this.shownKey) return;
     this.ahead = null;
     void this.density(a.ref, a.key)
       .then((detail) => {
@@ -180,7 +186,7 @@ class FrameRenderer {
    * larger than the frame's density, and the browser scales it up past
    * that. Resolves true once drawn, false when a later draw took over.
    */
-  async draw(d: GpuDraw, display: { width: number; height: number }): Promise<boolean> {
+  async draw(d: GpuDraw, display: Size): Promise<boolean> {
     const token = ++this.latest;
     const gpu = backend().previews.gpu!;
     const k = densityKey(d.ref, d.density);
@@ -229,9 +235,9 @@ class FrameRenderer {
    * needs one, in place of the detail's, once that has all come; then the
    * next frame's is fetched ahead. Resolves true when it was drawn again.
    */
-  async settled(d: GpuDraw, scale: number | null, display: { width: number; height: number }): Promise<boolean> {
+  async settled(d: GpuDraw, scale: number | null, display: Size): Promise<boolean> {
     const k = densityKey(d.ref, d.density);
-    const shown = () => !!this.drawn && densityKey(this.drawn.ref, this.drawn.density) === k;
+    const shown = () => this.shownKey === k;
     let redrawn = false;
     if (scale !== null) {
       const s = this.sharpOf(d.ref, d.density, scale, false);
@@ -250,16 +256,14 @@ class FrameRenderer {
   }
 
   /** The drawn frame again, at a new size. */
-  resize(display: { width: number; height: number }) {
+  resize(display: Size) {
     if (!this.drawn || !this.renderer) return;
     const sharp = this.sharpReady(this.drawn.ref, this.drawn.density);
-    const d = sharp
-      ? Promise.resolve(sharp.density)
-      : this.densities.get(densityKey(this.drawn.ref, this.drawn.density));
+    const d = sharp ? Promise.resolve(sharp.density) : this.densities.get(this.shownKey!);
     void d?.then((density) => this.renderer && this.present(display, density));
   }
 
-  private present(display: { width: number; height: number }, density: Density) {
+  private present(display: Size, density: Density) {
     const k = Math.min(1, display.width / density.width, display.height / density.height);
     this.r.show(Math.max(1, Math.round(density.width * k)), Math.max(1, Math.round(density.height * k)));
   }
@@ -272,7 +276,7 @@ class FrameRenderer {
    */
   readBack(): { draw: GpuDraw; pixels: Uint8Array } | null {
     if (!this.drawn || !this.renderer) return null;
-    const k = densityKey(this.drawn.ref, this.drawn.density);
+    const k = this.shownKey!;
     const detail = this.details.get(k);
     if (!detail) return null;
     const r = this.renderer;

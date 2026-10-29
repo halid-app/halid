@@ -8,7 +8,7 @@ import { parseKeys, sameChord } from './chord';
 import { CLIPBOARD } from './clipboardKeys';
 import { KEYMAPS, LETTERS, type Binding } from './keymap';
 import { commandTitle } from '../commands';
-import { MENU_COMMANDS, MENU_KEYS, MENU_RUNS } from './menuKeys';
+import { MENU_COMMANDS, MENU_ITEMS, MENU_RUNS } from './menuKeys';
 
 interface MenuSpec {
   app: string[];
@@ -36,7 +36,7 @@ function clashes(menu: Pick<MenuSpec, 'keys'>, keymap: readonly Binding[]): stri
 describe('native menu', () => {
   it('lists the shortcuts of its items, which remapping can’t take (FR-KEY-06)', () => {
     expect(MENU.keys).toMatchObject({ quit: 'Ctrl+Q', copy: 'Ctrl+C', paste: 'Ctrl+V' });
-    expect(MENU_KEYS).toEqual(MENU.keys);
+    expect(Object.fromEntries(Object.entries(MENU_ITEMS).map(([item, { keys }]) => [item, keys]))).toEqual(MENU.keys);
   });
 
   it('runs a command for each of its items that are the UI’s: Help’s, and Check for Updates… (FR-HELP-03)', () => {

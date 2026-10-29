@@ -1,6 +1,7 @@
 // Film stocks as the UI shows them (FR-LIB-03). The catalog itself is the
 // backend's (crates/halid-core/data/stocks.json).
 import type { CatalogStock, Process, Stock } from '../backend/contract.gen';
+import { matchesWords } from '../lib/search';
 import { useData } from '../store/data';
 
 export const PROCESS_LABELS = {
@@ -22,11 +23,8 @@ export const stockText = (s: Stock) =>
 
 /** Every whitespace-separated token must appear in "name process iso N". */
 export function searchStocks<S extends Stock>(query: string, stocks: readonly S[]): S[] {
-  const toks = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return stocks.filter((st) => {
-    const hay = `${st.name} ${PROCESS_LABELS[st.process]} iso ${st.iso ?? ''}`.toLowerCase();
-    return toks.every((t) => hay.includes(t));
-  });
+  const matches = matchesWords(query);
+  return stocks.filter((st) => matches(`${st.name} ${PROCESS_LABELS[st.process]} iso ${st.iso ?? ''}`));
 }
 
 /** A stock's name by its ID: the catalog's, or a custom stock's; the ID when it's neither. */

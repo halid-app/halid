@@ -3,14 +3,13 @@
 // sizes, preview rendering and the GPU's self-test, what before/after
 // shows, and the theme and the UI's scale (NFR-ACC-01).
 import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
-import { correctionCommand } from '../commands/frame';
 import { BEFORE_BADGE } from '../domain/controls';
 import { selfTestFailed, selfTestText } from '../domain/preview';
-import { STEP_GROUPS } from '../domain/steps';
+import { correctionCommand, STEP_GROUPS } from '../domain/steps';
 import { keyLabel } from '../keys/describe';
 import type { Values } from '../store/data';
-import { settingControl, type Overrides, type Specs } from './model';
-import { controlRow, group, note, type Row } from './rows';
+import type { Specs } from './model';
+import { group, note, settingRows, type Row } from './rows';
 
 /** A step's + and − keys: "W S", or "7 4" on the keypad. */
 const pair = (k: LabControl) =>
@@ -40,11 +39,7 @@ export function preferenceRows(
   { specs, values, preview, keysChanged }: PreferenceInput,
   act: PreferenceActions,
 ): Row[] {
-  const set = act.set;
-  const setting = (control: Control, over?: Overrides): Row[] => {
-    const spec = specs[control];
-    return spec ? [controlRow(settingControl(spec, values[control], (op) => set(control, op), over))] : [];
-  };
+  const setting = settingRows(specs, () => values, act.set);
   const darker = values.invertDensity !== true;
   const addsCyan = values.invertColor !== true;
   const shows: BeforeShows = values.beforeShows === 'uncorrected' ? 'uncorrected' : 'auto';

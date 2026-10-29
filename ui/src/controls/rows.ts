@@ -1,8 +1,8 @@
 // A panel of controls as data: Edit's sidebar tabs and the Preferences
 // sheet are lists of rows, rendered by one component (DetailControls) and
 // driven by one set of keys (commands/controls.ts).
-import type { NamePreview, TokenSpec } from '../backend/contract.gen';
-import type { ControlModel } from './model';
+import type { Control, ControlSpec, ControlValue, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
+import { applies, settingControl, type ControlModel, type Overrides, type Specs } from './model';
 
 /** How a note's text reads: the accent for a value set by hand. */
 export type NoteTone = 'accent' | 'fg' | 'soft' | 'secondary' | 'tertiary';
@@ -40,6 +40,27 @@ export type Row =
 export const group = (text: string, all = false): Row => ({ type: 'group', key: `g:${text}`, text, all });
 
 export const controlRow = (control: ControlModel): Row => ({ type: 'control', key: control.id, control });
+
+/**
+ * A panel's settings: `setting(control, over?)` is a setting's row, its
+ * value from `valuesOf` its spec, `over` on the panel's `defaults`; none
+ * when the catalog hasn't the setting or it doesn't apply (`applies`).
+ */
+export const settingRows =
+  (
+    specs: Specs,
+    valuesOf: (spec: ControlSpec) => Partial<Record<Control, ControlValue>>,
+    change: (control: Control, op: Op, drag?: boolean) => void,
+    defaults: Overrides = {},
+  ) =>
+  (control: Control, over: Overrides = {}): Row[] => {
+    const spec = specs[control];
+    if (!spec) return [];
+    const values = valuesOf(spec);
+    if (!applies(spec, values, specs)) return [];
+    const set = (op: Op, drag?: boolean) => change(control, op, drag);
+    return [controlRow(settingControl(spec, values[control], set, { ...defaults, ...over }))];
+  };
 
 export const note = (key: string, label: string, text: string, tone: NoteTone = 'fg', wrap = false): Row => ({
   type: 'note',

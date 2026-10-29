@@ -7,8 +7,8 @@ import type { Control, ExportPreset, NamePreview, Op, TokenSpec } from '../backe
 import { CONTROLS, tipOf } from '../domain/controls';
 import { keyLabel } from '../keys/describe';
 import type { Values } from '../store/data';
-import { applies, settingControl, viewChoice, type Specs } from './model';
-import { controlRow, group, note, type Row, type RowButton } from './rows';
+import { viewChoice, type Specs } from './model';
+import { controlRow, group, note, settingRows, type Row, type RowButton } from './rows';
 
 export interface ExportInput {
   specs: Specs;
@@ -60,12 +60,7 @@ export function exportRows(
   act: ExportActions,
   buttons = true,
 ): Row[] {
-  const setting = (control: Control): Row[] => {
-    const spec = specs[control];
-    return spec && applies(spec, values, specs)
-      ? [controlRow(settingControl(spec, values[control], (op) => act.set(control, op)))]
-      : [];
-  };
+  const setting = settingRows(specs, () => values, act.set);
   const folder = values.exportDestination === 'folder';
   const path = preview?.destination;
   const template = String(values.exportTemplate ?? specs.exportTemplate?.kind.default ?? '');

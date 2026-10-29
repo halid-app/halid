@@ -1,7 +1,7 @@
 import type { LabControl } from '../../backend/contract.gen';
-import { correctionCommand } from '../../commands/frame';
-import { MOVES, resizes } from '../../commands/mode';
-import { STEP_GROUPS } from '../../domain/steps';
+import { resizes } from '../../commands/mode';
+import { FAR } from '../../domain/region';
+import { correctionCommand, STEP_GROUPS } from '../../domain/steps';
 import type { ReviewMode } from '../../domain/types';
 import { act, resolveHints, type HintSpec, type KeyHint } from '../../keys/hints';
 import { COARSE } from '../../keys/keymap';
@@ -34,16 +34,16 @@ const edit = (): HintSpec[] => [
 
 /** An open mode's keys, in the hint line under it. */
 const mode = (kind: ModeKind): HintSpec[] => {
-  const shift: HintSpec = { modifier: 'Shift', label: '×10' };
+  const coarse: HintSpec = { modifier: COARSE, label: `×${FAR}` };
   const apply = (label: string) => act('mode.apply', label);
   const cancel = act('mode.cancel', 'cancel');
   switch (kind) {
     case 'crop':
       return [
-        { keys: MOVES, label: 'move box' },
+        { keys: ['mode.move'], label: 'move box' },
         { keys: resizes(true), label: 'push edge out' },
         { keys: resizes(false), label: 'pull edge in' },
-        shift,
+        coarse,
         { keys: ['mode.straighten'], label: 'straighten' },
         act('mode.reset', 'reset to detected'),
         apply('apply'),
@@ -52,8 +52,8 @@ const mode = (kind: ModeKind): HintSpec[] => {
     case 'corners':
       return [
         { keys: ['mode.nextCorner', 'mode.previousCorner'], label: 'next / previous corner' },
-        { keys: MOVES, label: 'move corner' },
-        shift,
+        { keys: ['mode.move'], label: 'move corner' },
+        coarse,
         act('mode.negative', 'negative / converted'),
         act('mode.reset', 'detected corners'),
         apply('apply'),
@@ -62,10 +62,10 @@ const mode = (kind: ModeKind): HintSpec[] => {
     case 'base':
     case 'neutral':
       return [
-        { keys: MOVES, label: 'move' },
+        { keys: ['mode.move'], label: 'move' },
         { keys: resizes(true), label: 'grow' },
         { keys: resizes(false), label: 'shrink' },
-        shift,
+        coarse,
         ...(kind === 'base'
           ? [
               act('mode.negative', 'negative / converted'),
