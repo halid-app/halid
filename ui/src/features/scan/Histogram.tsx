@@ -2,10 +2,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { clipPct, clips, type Assessment, type HistogramChannel, type HistogramData } from '../../domain/exposure';
 
-/**
- * One channel's well: its curve, and what's drawn over it. Neutral grey only:
- * channels are told apart by position (hard rule 6).
- */
+/** One channel well. Neutral grey only: channels are told apart by position (hard rule 6). */
 export function ChannelWell({
   ch,
   fillOpacity,
@@ -31,7 +28,7 @@ export function ChannelWell({
   );
 }
 
-/** Clipping pips at a well's feet: lit when more than 3% of pixels clip at that end. */
+/** Clipping pips: lit when more than 3% of pixels clip at that end. */
 function ClipPips({ h, pip }: { h: HistogramData; pip: number }) {
   return (
     <>

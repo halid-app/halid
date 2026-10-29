@@ -38,8 +38,7 @@ export default tseslint.config(
       ],
     },
   },
-  // The design system (src/ui) is plain: what it shows comes in as props. The app's state, its commands
-  // and the backend belong to the features; their types may be named.
+  // The design system (src/ui) is plain: what it shows comes in as props.
   {
     files: ['src/ui/**/*.{ts,tsx}'],
     ignores: ['src/ui/**/*.test.tsx'],
