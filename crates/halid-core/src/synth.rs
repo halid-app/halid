@@ -12,6 +12,7 @@
 //! I_c = illumination · B_c · 10^(−D_c)  (linear camera signal, stage 1)
 //! ```
 
+use crate::geometry::Homography;
 use crate::image::{Mask, RgbImage};
 
 /// Relative illumination with natural (cos⁴-like) vignetting: 1 at the
@@ -383,50 +384,6 @@ impl CaptureSpec {
 /// A frame's picture, sampled across the frame.
 const SCENE_W: usize = 240;
 const SCENE_H: usize = 160;
-
-/// A plane-to-plane homography, as a 3 × 3 matrix on `[x, y, 1]`.
-#[derive(Clone, Copy, Debug)]
-struct Homography([[f64; 3]; 3]);
-
-impl Homography {
-    /// The unit square's TL, TR, BR, BL to `q` (Heckbert's square-to-quad).
-    fn square_to(q: [[f64; 2]; 4]) -> Self {
-        let [p0, p1, p2, p3] = q;
-        let (dx1, dy1) = (p1[0] - p2[0], p1[1] - p2[1]);
-        let (dx2, dy2) = (p3[0] - p2[0], p3[1] - p2[1]);
-        let (dx3, dy3) = (p0[0] - p1[0] + p2[0] - p3[0], p0[1] - p1[1] + p2[1] - p3[1]);
-        let den = dx1 * dy2 - dx2 * dy1;
-        let (g, h) = if den == 0.0 { (0.0, 0.0) } else { ((dx3 * dy2 - dx2 * dy3) / den, (dx1 * dy3 - dx3 * dy1) / den) };
-        Self([
-            [p1[0] - p0[0] + g * p1[0], p3[0] - p0[0] + h * p3[0], p0[0]],
-            [p1[1] - p0[1] + g * p1[1], p3[1] - p0[1] + h * p3[1], p0[1]],
-            [g, h, 1.0],
-        ])
-    }
-
-    /// `self` after `first`.
-    fn then_after(&self, first: &Homography) -> Self {
-        let (a, b) = (self.0, first.0);
-        Self(std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum())))
-    }
-
-    fn inverse(&self) -> Self {
-        let m = self.0;
-        let cof = |r: usize, c: usize| {
-            let (r0, r1) = ((r + 1) % 3, (r + 2) % 3);
-            let (c0, c1) = ((c + 1) % 3, (c + 2) % 3);
-            m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0]
-        };
-        let det: f64 = (0..3).map(|c| m[0][c] * cof(0, c)).sum();
-        Self(std::array::from_fn(|i| std::array::from_fn(|j| cof(j, i) / det)))
-    }
-
-    fn apply(&self, p: [f64; 2]) -> [f64; 2] {
-        let m = self.0;
-        let w = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2];
-        [(m[0][0] * p[0] + m[0][1] * p[1] + m[0][2]) / w, (m[1][0] * p[0] + m[1][1] * p[1] + m[1][2]) / w]
-    }
-}
 
 #[cfg(test)]
 mod tests {

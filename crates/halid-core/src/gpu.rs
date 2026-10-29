@@ -26,7 +26,7 @@ use crate::levels::Levels;
 use crate::lut::{self, Lut, LutParams};
 use crate::model::FilmType;
 use crate::print::PrintCurve;
-use crate::render::{render_encoded, ColorParams, OutputTransform};
+use crate::render::{render_encoded, OutputTransform};
 
 /// The formats' version: the renderer refuses any other. 2: colour
 /// densities carry four channels (#84).
@@ -67,11 +67,7 @@ pub fn encode_density(density: &DensityImage) -> Vec<u8> {
 pub fn encode_look(lut: &Lut, xf: &OutputTransform) -> Vec<u8> {
     let channels = lut.channels.len();
     let size = lut.channels.first().map_or(0, |c| c.table.len());
-    let space = match xf.space {
-        OutputSpace::Srgb => 0,
-        OutputSpace::AdobeRgb => 1,
-        OutputSpace::ProPhoto => 2,
-    };
+    let space = OutputSpace::ALL.iter().position(|&s| s == xf.space).expect("every space is listed") as u32;
     let mut out = Vec::with_capacity(60 + channels * (8 + size * 4));
     out.extend_from_slice(LOOK_MAGIC);
     for v in [VERSION, channels as u32, size as u32, space, xf.mono as u32] {
@@ -116,7 +112,7 @@ pub fn decode_look(b: &[u8]) -> Option<(Lut, OutputTransform)> {
         return None;
     }
     let (channels, size) = (u32_at(b, 8)? as usize, u32_at(b, 12)? as usize);
-    let space = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto].get(u32_at(b, 16)? as usize).copied()?;
+    let space = OutputSpace::ALL.get(u32_at(b, 16)? as usize).copied()?;
     let mono = u32_at(b, 20)? != 0;
     let m = f32s(b, 24, 9)?;
     let ends = f32s(b, 60, channels * 2)?;
@@ -169,10 +165,7 @@ impl Fixture {
         let lut = lut::bake(&LutParams { levels: &levels, lab: &lab, lab_config: &lab_config, print: &PrintCurve::default(), film });
         // A camera matrix that keeps white white, as camera_to_rec2020's do.
         let cam_to_2020 = [[1.62, -0.41, -0.21], [-0.18, 1.39, -0.21], [0.04, -0.36, 1.32]];
-        let xf = match film {
-            FilmType::C41 => OutputTransform::color(&ColorParams { cam_to_2020, saturation: lab.saturation_factor(&lab_config) }, OutputSpace::Srgb),
-            FilmType::Bw => OutputTransform::mono(OutputSpace::Srgb),
-        };
+        let xf = OutputTransform::for_film(film, &cam_to_2020, lab.saturation_factor(&lab_config), OutputSpace::Srgb);
         Self { density, lut, xf }
     }
 

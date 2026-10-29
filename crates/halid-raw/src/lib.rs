@@ -35,7 +35,7 @@ use rawler::imgop::sensor::{Demosaic, SensorType};
 use rawler::imgop::xyz::Illuminant;
 use rawler::imgop::{Dim2, Point, Rect};
 use rawler::pixarray::PixF32;
-use rawler::rawimage::{RawImage, RawImageData, RawPhotometricInterpretation};
+use rawler::rawimage::{CFAConfig, RawImage, RawImageData, RawPhotometricInterpretation};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RawError {
@@ -152,19 +152,14 @@ pub struct Decoded {
 
 /// Decode a RAW file (stage 1).
 pub fn decode_file(path: &Path, opts: &DecodeOptions) -> Result<Decoded> {
-    let raw = load(path)?;
-    decode_raw_image(raw, opts).map_err(|e| match e {
-        RawError::Unsupported { what, .. } => RawError::Unsupported { path: path.display().to_string(), what },
-        other => other,
-    })
+    decode(path, load(path)?, opts)
 }
 
 /// Decode only far enough to read metadata. (rawler decodes the image data
 /// too; there is no cheaper metadata-only path for every format.)
 pub fn probe_file(path: &Path) -> Result<RawInfo> {
     let raw = load(path)?;
-    let layout = Layout::of(&raw).map_err(|what| RawError::Unsupported { path: path.display().to_string(), what })?;
-    Ok(info(&raw, &layout))
+    Ok(info(&raw, &Layout::of(path, &raw)?))
 }
 
 /// A RAW file's embedded preview: the camera's own JPEG, 8-bit RGB.
@@ -266,15 +261,20 @@ fn with_decoder<T: Send + 'static>(
         + 'static,
 ) -> Result<T> {
     let p = path.to_path_buf();
-    let decode_error = |message: String| RawError::Decode { path: path.display().to_string(), message };
-    std::panic::catch_unwind(move || -> std::result::Result<T, String> {
+    guarded(path, move || {
         let source = rawler::rawsource::RawSource::new(&p).map_err(|e| e.to_string())?;
         let decoder = rawler::get_decoder(&source).map_err(|e| e.to_string())?;
         let params = rawler::decoders::RawDecodeParams::default();
         f(&source, decoder.as_ref(), &params).map_err(|e| e.to_string())
     })
-    .map_err(|panic| decode_error(panic_message(panic)))?
-    .map_err(decode_error)
+}
+
+/// Run rawler on a RAW file, its errors and its panics reported as the
+/// file's decode errors: rawler panics on some malformed or unimplemented
+/// inputs, which mustn't take the whole batch down.
+fn guarded<T>(path: &Path, f: impl FnOnce() -> std::result::Result<T, String> + std::panic::UnwindSafe) -> Result<T> {
+    let decode_error = |message: String| RawError::Decode { path: path.display().to_string(), message };
+    std::panic::catch_unwind(f).map_err(|panic| decode_error(panic_message(panic)))?.map_err(decode_error)
 }
 
 fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
@@ -285,11 +285,7 @@ fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
 
 fn load(path: &Path) -> Result<RawImage> {
     let p = path.to_path_buf();
-    // rawler panics on some malformed or unimplemented inputs; report those
-    // as decode errors instead of taking the whole batch down.
-    std::panic::catch_unwind(move || rawler::decode_file(&p))
-        .map_err(|panic| RawError::Decode { path: path.display().to_string(), message: panic_message(panic) })?
-        .map_err(|e| RawError::Decode { path: path.display().to_string(), message: e.to_string() })
+    guarded(path, move || rawler::decode_file(&p).map_err(|e| e.to_string()))
 }
 
 fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
@@ -328,40 +324,61 @@ fn sensor_cfa(raw: &RawImage, cfa: &CFA) -> CFA {
     }
 }
 
+/// How a RAW holds its colour.
+enum Mosaic {
+    /// One sample a pixel under a colour filter array, Bayer or X-Trans, its
+    /// pattern anchored at the sensor origin ([`sensor_cfa`]).
+    Cfa(Box<CFAConfig>),
+    /// Three samples a pixel: already demosaiced linear RGB.
+    LinearRgb,
+}
+
+impl Mosaic {
+    fn sensor(&self) -> Sensor {
+        match self {
+            Mosaic::Cfa(config) => match config.sensor {
+                SensorType::Bayer => Sensor::Bayer,
+                SensorType::Xtrans => Sensor::XTrans,
+            },
+            Mosaic::LinearRgb => Sensor::LinearRgb,
+        }
+    }
+}
+
 /// Resolved sensor layout and crop.
 struct Layout {
-    sensor: Sensor,
-    cfa: Option<CFA>,
+    mosaic: Mosaic,
     /// Crop in RAW pixels, aligned to the superpixel grid and a multiple of
     /// the block size in both dimensions.
     crop: Rect,
 }
 
 impl Layout {
-    fn of(raw: &RawImage) -> std::result::Result<Layout, String> {
+    /// A RAW file's layout, or why it isn't supported.
+    fn of(path: &Path, raw: &RawImage) -> Result<Layout> {
+        Self::resolve(raw).map_err(|what| RawError::Unsupported { path: path.display().to_string(), what })
+    }
+
+    fn resolve(raw: &RawImage) -> std::result::Result<Layout, String> {
         if raw.fuji_rotation_width.is_some() {
             return Err("Fuji SuperCCD (45°-rotated) sensors are not supported".into());
         }
-        let (sensor, cfa) = match &raw.photometric {
+        let mosaic = match &raw.photometric {
             RawPhotometricInterpretation::Cfa(config) => {
                 if !config.cfa.is_rgb() {
                     return Err(format!("CFA pattern {} is not a 3-colour RGB pattern", config.cfa.name));
                 }
-                let sensor = match config.sensor {
-                    SensorType::Bayer => Sensor::Bayer,
-                    SensorType::Xtrans => Sensor::XTrans,
-                };
-                (sensor, Some(sensor_cfa(raw, &config.cfa)))
+                Mosaic::Cfa(Box::new(CFAConfig { cfa: sensor_cfa(raw, &config.cfa), ..config.clone() }))
             }
-            RawPhotometricInterpretation::LinearRaw if raw.cpp == 3 => (Sensor::LinearRgb, None),
+            RawPhotometricInterpretation::LinearRaw if raw.cpp == 3 => Mosaic::LinearRgb,
             RawPhotometricInterpretation::LinearRaw => return Err(format!("linear RAW with {} samples per pixel", raw.cpp)),
             RawPhotometricInterpretation::BlackIsZero => return Err("monochrome sensors are not supported".into()),
         };
         let full = Rect::new(Point::new(0, 0), Dim2::new(raw.width, raw.height));
         let area = raw.crop_area.or(raw.active_area).unwrap_or(full);
-        let n = sensor.block();
-        let (ox, oy) = match (&cfa, sensor) {
-            (Some(cfa), Sensor::XTrans) => xtrans_phase(cfa).ok_or("no 3×3 X-Trans phase with all three colours in every block")?,
+        let n = mosaic.sensor().block();
+        let (ox, oy) = match &mosaic {
+            Mosaic::Cfa(config) if config.sensor == SensorType::Xtrans => xtrans_phase(&config.cfa).ok_or("no 3×3 X-Trans phase with all three colours in every block")?,
             _ => (0, 0),
         };
         // Round the origin up onto the superpixel grid, then trim the size to
@@ -376,7 +393,7 @@ impl Layout {
         }
         let w = (x1 - x0) / n * n;
         let h = (y1 - y0) / n * n;
-        Ok(Layout { sensor, cfa, crop: Rect::new(Point::new(x0, y0), Dim2::new(w, h)) })
+        Ok(Layout { mosaic, crop: Rect::new(Point::new(x0, y0), Dim2::new(w, h)) })
     }
 }
 
@@ -424,8 +441,11 @@ fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
     RawInfo {
         make: if raw.clean_make.is_empty() { raw.make.clone() } else { raw.clean_make.clone() },
         model: if raw.clean_model.is_empty() { raw.model.clone() } else { raw.clean_model.clone() },
-        sensor: layout.sensor,
-        cfa: layout.cfa.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| "linear".into()),
+        sensor: layout.mosaic.sensor(),
+        cfa: match &layout.mosaic {
+            Mosaic::Cfa(config) => config.cfa.name.clone(),
+            Mosaic::LinearRgb => "linear".into(),
+        },
         width: layout.crop.d.w,
         height: layout.crop.d.h,
         bits_per_sample: raw.bps,
@@ -525,34 +545,27 @@ impl<'a> Scaler<'a> {
     }
 }
 
-/// Decode an already loaded [`RawImage`]. Takes ownership so the RAW
+/// Decode a RAW file's loaded [`RawImage`]. Takes ownership so the RAW
 /// buffer can be freed before the demosaic allocates its output.
-pub fn decode_raw_image(mut raw: RawImage, opts: &DecodeOptions) -> Result<Decoded> {
+fn decode(path: &Path, mut raw: RawImage, opts: &DecodeOptions) -> Result<Decoded> {
     use rayon::prelude::*;
-    let layout = Layout::of(&raw).map_err(|what| RawError::Unsupported { path: String::new(), what })?;
+    let layout = Layout::of(path, &raw)?;
     let info = info(&raw, &layout);
     let sc = Scaler::new(&raw, opts.clip_threshold);
-    let n = layout.sensor.block();
-    let frame = match (layout.sensor, opts.resolution) {
-        (Sensor::LinearRgb, Resolution::Proxy) => {
+    let sensor = layout.mosaic.sensor();
+    let frame = match (&layout.mosaic, opts.resolution) {
+        (Mosaic::LinearRgb, resolution) => {
+            // Full resolution only crops.
+            let n = if resolution == Resolution::Full { 1 } else { sensor.block() };
             let (img, mask) = box_reduce_rgb(&sc, layout.crop, n);
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
-        (Sensor::LinearRgb, Resolution::Full) => {
-            let (img, mask) = box_reduce_rgb(&sc, layout.crop, 1);
-            LinearFrame::new(img, Some(mask), 1.0)
-        }
-        (_, Resolution::Proxy) => {
-            let cfa = layout.cfa.as_ref().expect("CFA sensor");
-            let (img, mask) = superpixel(|row, col| sc.get(row, col, 0), cfa, layout.crop, n);
+        (Mosaic::Cfa(config), Resolution::Proxy) => {
+            let n = sensor.block();
+            let (img, mask) = superpixel(|row, col| sc.get(row, col, 0), &config.cfa, layout.crop, n);
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
-        (sensor, Resolution::Full) => {
-            let config = match &raw.photometric {
-                RawPhotometricInterpretation::Cfa(c) => c.clone(),
-                _ => unreachable!("CFA sensor"),
-            };
-            let cfa = layout.cfa.as_ref().expect("CFA sensor");
+        (Mosaic::Cfa(config), Resolution::Full) => {
             // The demosaic needs the whole normalised sensor; the clip mask
             // only the crop.
             let (w, h) = (raw.width, raw.height);
@@ -572,10 +585,9 @@ pub fn decode_raw_image(mut raw: RawImage, opts: &DecodeOptions) -> Result<Decod
             drop(sc);
             raw.data = RawImageData::Integer(Vec::new());
             let pixels = PixF32::new_with(data, w, h);
-            let rgb = match sensor {
-                Sensor::Bayer => PPGDemosaic::new().demosaic(&pixels, cfa, &config.colors, crop),
-                Sensor::XTrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, cfa, &config.colors, crop),
-                Sensor::LinearRgb => unreachable!(),
+            let rgb = match config.sensor {
+                SensorType::Bayer => PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, crop),
+                SensorType::Xtrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, &config.cfa, &config.colors, crop),
             };
             drop(pixels);
             // Demosaiced pixels next to a clipped sample are flagged too.

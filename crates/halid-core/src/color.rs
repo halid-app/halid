@@ -149,6 +149,10 @@ pub enum OutputSpace {
 }
 
 impl OutputSpace {
+    /// Every space, in the order the GPU's look format numbers them
+    /// ([`crate::gpu`]).
+    pub const ALL: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
+
     pub fn primaries(self) -> &'static Primaries {
         match self {
             OutputSpace::Srgb => &SRGB,
@@ -212,6 +216,7 @@ impl OutputSpace {
         }
     }
 
+    /// Its name, as the embedded ICC profiles give it.
     pub fn label(self) -> &'static str {
         match self {
             OutputSpace::Srgb => "sRGB",
@@ -388,7 +393,7 @@ mod tests {
 
     #[test]
     fn export_matrices_preserve_white() {
-        for space in [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto] {
+        for space in OutputSpace::ALL {
             let w = mat_vec(&space.from_rec2020(), [1.0, 1.0, 1.0]);
             for c in w {
                 assert!(close(c, 1.0, 1e-4), "{space:?}: {w:?}");
@@ -398,7 +403,7 @@ mod tests {
 
     #[test]
     fn transfer_functions_round_trip_and_anchor() {
-        for space in [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto] {
+        for space in OutputSpace::ALL {
             // Exactly: clipping counts a channel at 0 or at 1 (FR-VIEW-04).
             assert_eq!(space.encode(0.0), 0.0);
             assert_eq!(space.encode(1.0), 1.0, "{space:?}");
@@ -465,7 +470,7 @@ mod tests {
 
     #[test]
     fn lab_of_white_and_black() {
-        for space in [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto] {
+        for space in OutputSpace::ALL {
             let w = encoded_to_lab(space, [1.0, 1.0, 1.0]);
             assert!(close(w[0], 100.0, 1e-3) && w[1].abs() < 1e-2 && w[2].abs() < 1e-2, "{space:?} {w:?}");
             let k = encoded_to_lab(space, [0.0, 0.0, 0.0]);
