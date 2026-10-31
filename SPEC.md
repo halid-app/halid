@@ -395,6 +395,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. | P0 |
 | FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), its scans and their variants, and the actions from §6.12. | P0 |
+| FR-LIB-14 | **Months.** Sorted by shot date or scan date, the rolls sit under a heading for each month ("AUG 2026 · 3 ROLLS"), newest first, in both views, with the rolls without that date last. Rolls shot on the same day sit closer together. `[` and `]` go to the month before and after, and the command palette has "Go to Aug 2026" for every month. A long library (more than ten rolls over two months or more) has a rail down its right edge: the years, a mark for each month and where the view is. Pointing at it names the month, and a click or a drag goes there. A month gone to starts at the top of the view. | P1 |
 
 ### 6.12 Scans and variants
 
@@ -497,6 +498,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Adjust the focused control (`Shift` for coarse steps); next / previous option; reset it | `↑` / `↓`; `Enter` or `Space` / `Shift+Enter`; `Backspace` | Edit, Roll page, and the Preferences sheet |
 | Previous / next roll | `↑` / `↓` or `k` / `j` | Library |
 | First / last roll | `g g` / `Shift+G` | Library |
+| Previous / next month (sorted by a date, FR-LIB-14) | `[` / `]` | Library |
 | Scroll a roll's strip, or move between sleeve pages | `←` / `→` or `h` / `l` | Library |
 | Strips ↔ sleeve view | `V` | Library |
 | Search | `/` or `Ctrl+F` | Library |

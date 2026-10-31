@@ -141,6 +141,7 @@ export function shortcutSheet(): SheetGroup[] {
         }),
         titled('library.first'),
         titled('library.last'),
+        row(['library.previousMonth', 'library.nextMonth'], 'Previous / next month (library, by date)'),
         primary('library.search', 'Search'),
         row(['library.openRoll'], 'Roll page (library)'),
         titled('library.openScan'),
