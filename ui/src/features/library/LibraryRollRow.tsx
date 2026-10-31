@@ -11,23 +11,20 @@ interface LibraryRollRowProps {
   row: LibraryRoll;
   idx: number;
   selected: boolean;
+  /** Just under its month's heading: the layout gives it less room above. */
+  headed?: boolean;
   /** False while the list flings past: its thumbnails wait. */
   still?: boolean;
 }
 
-/** The room a strip keeps at either end (its `px-6`). */
-const STRIP_PAD = 24;
-
-/** How much of a strip is out of view: something before it, and how many frames after it. */
-function useOutOfView(strip: HTMLElement | null, frames: number, step: number) {
-  const [out, setOut] = useState({ before: false, after: 0 });
+/** Whether a strip runs on past the view, before it and after it. */
+function useOutOfView(strip: HTMLElement | null) {
+  const [out, setOut] = useState({ before: false, after: false });
   useEffect(() => {
     if (!strip) return;
     const update = () => {
-      // Not laid out (jsdom): nothing to say.
-      const seen = strip.clientWidth ? Math.ceil((strip.scrollLeft + strip.clientWidth - STRIP_PAD) / step) : frames;
       const before = strip.scrollLeft > 0;
-      const after = Math.max(0, frames - seen);
+      const after = strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1;
       setOut((o) => (o.before === before && o.after === after ? o : { before, after }));
     };
     update();
@@ -38,12 +35,18 @@ function useOutOfView(strip: HTMLElement | null, frames: number, step: number) {
       strip.removeEventListener('scroll', update);
       resized?.disconnect();
     };
-  }, [strip, frames, step]);
+  }, [strip]);
   return out;
 }
 
 /** One roll in the strips view: its header line and a sideways-scrolling strip. */
-export const LibraryRollRow = memo(function LibraryRollRow({ row, idx, selected, still = true }: LibraryRollRowProps) {
+export const LibraryRollRow = memo(function LibraryRollRow({
+  row,
+  idx,
+  selected,
+  headed = false,
+  still = true,
+}: LibraryRollRowProps) {
   const { setLibSel, openRoll, openScan, locate } = useApp.getState();
   const { roll, frames, offline, info, format: F } = row;
   // Its pick.
@@ -51,10 +54,10 @@ export const LibraryRollRow = memo(function LibraryRollRow({ row, idx, selected,
   const variant = row.variant?.id;
   const thumb = stripThumb(F);
   // The heights the library's layout gives it (domain/libraryLayout).
-  const parts = stripRowParts({ format: F, tight: info.tight });
+  const parts = stripRowParts({ format: F, tight: info.tight, headed });
   const note = roll.notes.split('\n')[0];
   const [strip, setStrip] = useState<HTMLDivElement | null>(null);
-  const out = useOutOfView(strip, frames.length, thumb.width + thumb.gap);
+  const out = useOutOfView(strip);
   return (
     <div
       data-roll-row={idx}
@@ -63,49 +66,52 @@ export const LibraryRollRow = memo(function LibraryRollRow({ row, idx, selected,
       onClick={() => setLibSel(idx)}
       style={{ paddingTop: parts.gap, paddingBottom: parts.below }}
     >
+      {/* The line's words on one baseline, in the middle of its height: the selection's background is even round them. */}
       <div
-        className={cn('flex min-w-0 items-baseline gap-3 pr-6 pl-3', selected && 'bg-row-selected')}
+        className={cn('flex min-w-0 items-center pr-6 pl-3', selected && 'bg-row-selected')}
         style={{ height: parts.header }}
       >
-        <SelectionMarker on={selected} />
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openRoll(roll.id);
-          }}
-          className={cn(
-            'flex-none p-0 text-[14px] font-semibold whitespace-nowrap hover:underline',
-            selected ? 'text-fg' : 'text-fg-soft',
+        <div className="flex min-w-0 flex-1 items-baseline gap-3">
+          <SelectionMarker on={selected} />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openRoll(roll.id);
+            }}
+            className={cn(
+              'flex-none p-0 text-[14px] font-semibold whitespace-nowrap hover:underline',
+              selected ? 'text-fg' : 'text-fg-soft',
+            )}
+          >
+            {roll.name}
+          </button>
+          <span className="min-w-0 flex-[0_1_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
+          {roll.notes.trim() && (
+            <span data-component="NoteLine" className="max-w-[360px] min-w-0 truncate text-small text-fg-muted italic">
+              {note}
+            </span>
           )}
-        >
-          {roll.name}
-        </button>
-        <span className="min-w-0 flex-[0_1_auto] truncate text-small text-fg-tertiary tabular-nums">{info.meta}</span>
-        {roll.notes.trim() && (
-          <span data-component="NoteLine" className="max-w-[360px] min-w-0 truncate text-small text-fg-muted italic">
-            {note}
+          {offline && (
+            <span className="flex items-center gap-2">
+              <Badge>OFFLINE</Badge>
+              <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
+              <Button
+                size="22"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void locate(roll.id);
+                }}
+              >
+                Locate…
+              </Button>
+            </span>
+          )}
+          <div className="flex-1" />
+          <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
+            {acceptedText(frames.map((f) => f.state))}
           </span>
-        )}
-        {offline && (
-          <span className="flex items-center gap-2">
-            <Badge>OFFLINE</Badge>
-            <span className="text-small text-fg-tertiary">drive not connected · cached thumbnails</span>
-            <Button
-              size="22"
-              onClick={(e) => {
-                e.stopPropagation();
-                void locate(roll.id);
-              }}
-            >
-              Locate…
-            </Button>
-          </span>
-        )}
-        <div className="flex-1" />
-        <span className="font-mono text-small whitespace-nowrap text-fg-secondary tabular-nums">
-          {acceptedText(frames.map((f) => f.state))}
-        </span>
+        </div>
       </div>
       <div className="relative" style={{ height: parts.lead + parts.strip }}>
         {/* It scrolls sideways by keys and the library's wheel, not as a scroller of its own (LibraryPage). */}
@@ -130,22 +136,20 @@ export const LibraryRollRow = memo(function LibraryRollRow({ row, idx, selected,
             />
           )}
         </div>
+        {/* It runs on: the strip fades out at that edge. */}
         {out.before && (
-          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-app" />
+          <div
+            aria-hidden
+            data-part="before"
+            className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-linear-to-r from-app"
+          />
         )}
-        {out.after > 0 && (
-          <button
-            type="button"
-            data-part="more"
-            title={`${out.after} more frame${out.after === 1 ? '' : 's'}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              strip?.scrollBy({ left: strip.clientWidth * 0.8, behavior: 'smooth' });
-            }}
-            className="absolute inset-y-0 right-0 flex w-20 items-center justify-end bg-linear-to-l from-app from-35% pr-3 font-mono text-small text-fg-secondary hover:text-fg"
-          >
-            +{out.after}
-          </button>
+        {out.after && (
+          <div
+            aria-hidden
+            data-part="after"
+            className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-linear-to-l from-app"
+          />
         )}
       </div>
     </div>
