@@ -391,7 +391,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-07 | **Strips view:** every roll as a horizontal film strip of its frames that scrolls sideways. Rolls stack vertically, newest first. A strip that runs past the view fades out at that edge, with the number of frames past it ("+25"), which scrolls it on. The selected roll's line is highlighted. | P0 |
 | FR-LIB-08 | **Sleeve view:** every roll as an archival sleeve page from a binder, with its strips laid out in rows (§5.1 lengths). Pages flow in a grid. Opening a roll shows its page full size. `V` switches between strips and sleeves. | P0 |
 | FR-LIB-09 | Sort by shot date (the default), scan date, stock or name. | P0 |
-| FR-LIB-10 | Filter by stock, process and format, and search by name, stock and notes. | P1 |
+| FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. The filters' row shows when asked for (`f`, or the Filter button, which counts the filters on) and while a filter is on. An empty library shows only Import: nothing to view, sort, search or filter yet. | P1 |
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. | P0 |
 | FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), its scans and their variants, and the actions from §6.12. | P0 |
@@ -501,6 +501,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Previous / next month (sorted by a date, FR-LIB-14) | `[` / `]` | Library |
 | Scroll a roll's strip, or move between sleeve pages | `←` / `→` or `h` / `l` | Library |
 | Strips ↔ sleeve view | `V` | Library |
+| Show or hide the filters (FR-LIB-10) | `f` | Library |
 | Search | `/` or `Ctrl+F` | Library |
 | Open the selected roll's page (library), or the selected scan's variant (roll page) | `Enter` | Library, Roll page |
 | Open the selected roll's pick in Review | `o` | Library |

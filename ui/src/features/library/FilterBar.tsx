@@ -8,6 +8,9 @@ import { Segmented, Select } from '../../ui';
 
 const NO_VALUES: FilterValues = { stocks: [], cameras: [], years: [] };
 
+/** The lists keep their width whatever is chosen. */
+const WIDTH: Partial<Record<FilterKey, string>> = { stock: 'w-44', camera: 'w-40', year: 'w-[76px]' };
+
 const Group = ({ label, children }: { label: string; children: ReactNode }) => (
   <span className="flex items-center gap-2">
     {label}
@@ -65,7 +68,12 @@ export function FilterBar() {
               <Select
                 value={value}
                 onChange={(e) => choose(key, e.target.value)}
-                className={cn('h-6 px-1 text-[11.5px]', f.numeric && 'font-mono', value ? 'text-accent' : 'text-fg')}
+                className={cn(
+                  'h-6 px-1 text-[11.5px]',
+                  WIDTH[key],
+                  f.numeric && 'font-mono',
+                  value ? 'text-accent' : 'text-fg',
+                )}
                 aria-label={f.label}
               >
                 <option value="">All</option>

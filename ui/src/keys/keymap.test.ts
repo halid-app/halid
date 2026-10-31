@@ -303,6 +303,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['↵'], 'Roll page (library)'],
       [['o'], 'Open scanning'],
       [['Space'], 'Sleeve page (library)'],
+      [['f'], 'Filters (library)'],
       [['i'], 'Edit roll fields (roll page)'],
       [['⌫'], 'Previous step (import)'],
     ],

@@ -301,6 +301,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'o', 'library.openScan'),
   bind('library', 'Space', 'library.openSleeve'),
   bind('library', 'V', 'library.toggleView'),
+  bind('library', 'f', 'library.toggleFilters'),
 
   // ---- roll page -----------------------------------------------------------------
   bind('roll', 'Up', 'roll.up'),

@@ -146,6 +146,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['library.openRoll'], 'Roll page (library)'),
         titled('library.openScan'),
         row(['library.openSleeve'], 'Sleeve page (library)'),
+        row(['library.toggleFilters'], 'Filters (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
       ],
