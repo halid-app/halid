@@ -19,6 +19,15 @@ work; a React UI in a Tauri shell shows it.
 
 ## How to think about a change
 
+- **Be curious.** Find out why something is the way it is before you change
+  it: the code around it, its history (`git log -S`, `git blame`, the PR that
+  made it) and the spec. Don't stop at the first answer that works: try it,
+  measure it, and look at how others solved it, in this code base, in
+  libraries, and in the craft itself (film, lab scanners, colour science).
+  Chase what looks odd, such as a number that doesn't add up or a test that
+  passes too easily: it is often the real problem. Ask the maintainer what
+  would change the work, and leave what you learned where the next one will
+  find it: the PR, an issue, a comment that says why.
 - **Design first, and pick the cleanest design, even when it's harder.**
   Before writing code, name its shape: the layers, where the truth lives, what
   is data and what is behaviour, and why that's the clean one. When a shortcut
