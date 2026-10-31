@@ -8,6 +8,7 @@ import { keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { useLibList, usePick, useRoll } from '../../store/hooks';
 import { Button, ButtonKey, HintText } from '../../ui';
 import { Thumb } from './Thumbs';
@@ -26,13 +27,19 @@ export function SleeveOverlay() {
   const roll = useRoll(id);
   const pick = usePick(roll);
   const list = useLibList();
+  const catalog = useData((d) => d.catalog.stocks);
   const { w: W, h: H } = useWindowSize();
   const { closeSleeve, openScan } = useApp.getState();
   const info = useMemo(() => {
     if (!roll) return null;
     const i = list.findIndex((r) => r.id === roll.id);
-    return libraryRowInfo(list, roll, Math.max(0, i), sort, fmt(roll.format).label, shotText(roll.shot));
-  }, [list, roll, sort]);
+    return libraryRowInfo(list, roll, Math.max(0, i), {
+      sort,
+      formatLabel: fmt(roll.format).label,
+      shot: shotText(roll.shot),
+      catalog,
+    });
+  }, [list, roll, sort, catalog]);
   if (!id || !roll || !info || !pick.scan || !pick.variant) return null;
 
   const F = fmt(roll.format);

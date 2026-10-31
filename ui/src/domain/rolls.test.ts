@@ -20,7 +20,12 @@ describe('libraryRowInfo', () => {
   const info = (id: string) => {
     const list = libraryRolls();
     const i = list.findIndex((r) => r.id === id);
-    return libraryRowInfo(list, list[i], i, 'shot', fmt(list[i].format).label, shotText(list[i].shot));
+    return libraryRowInfo(list, list[i], i, {
+      sort: 'shot',
+      formatLabel: fmt(list[i].format).label,
+      shot: shotText(list[i].shot),
+      catalog: d().catalog.stocks,
+    });
   };
 
   it('keeps rolls shot on the same day close', () => {
@@ -33,9 +38,10 @@ describe('libraryRowInfo', () => {
     expect(info('hp2').seqText).toBe('2/2');
   });
 
-  it('names the camera only when same-day cameras differ', () => {
+  it('names the camera only when same-day cameras differ, and the stock unless the name says it', () => {
     expect(info('hp').meta).toBe('Ilford HP5 Plus · 120 · 6×6 · 3 Jul 2026 · Hasselblad 500C/M · 1 scan');
-    expect(info('pt').meta).toBe('Kodak Portra 400 · 35mm · 12–19 Aug 2026 · 2 scans');
+    // "Portra 400 · Aug 2026": the stock is in the name already.
+    expect(info('pt').meta).toBe('35mm · 12–19 Aug 2026 · 2 scans');
   });
 });
 

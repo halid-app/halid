@@ -51,6 +51,14 @@ for (const view of ['strips', 'sleeves'] as const) {
   });
 }
 
+test('a strip says how many of its frames are past the edge of the view (FR-LIB-07)', async ({ page }) => {
+  const more = roll(page, 0).locator('[data-part="more"]');
+  await expect(more).toHaveText('+25');
+  await page.keyboard.press('l');
+  await page.keyboard.press('l');
+  await expect(more).toHaveText('+19');
+});
+
 test('keys bring the selection into view, and it is there again on the way back', async ({ page }) => {
   await page.keyboard.press('Shift+KeyG');
   await expect(roll(page, 499)).toBeInViewport();
