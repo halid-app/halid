@@ -9,6 +9,8 @@ import type { SliceHost } from './slice';
 
 export interface LibraryState {
   libView: LibView;
+  /** The filter row asked for (`f`); it shows anyway while a filter is on. */
+  libFilters: boolean;
   libSel: number;
   /** Counts the jumps to a roll (a month's first): each puts it at the top of the view. */
   libJumps: number;
@@ -21,6 +23,7 @@ export interface LibraryState {
 
 export const initialLibrary = (): LibraryState => ({
   libView: 'strips',
+  libFilters: false,
   libSel: 0,
   libJumps: 0,
   libWidth: typeof window === 'undefined' ? 1440 : window.innerWidth,
@@ -30,6 +33,7 @@ export const initialLibrary = (): LibraryState => ({
 
 export interface LibraryActions {
   setLibView(v: LibView): void;
+  toggleLibFilters(): void;
   /** With `jump`, the roll goes to the top of the view, not just into it. */
   setLibSel(i: number, jump?: boolean): void;
   setLibWidth(width: number): void;
@@ -55,6 +59,9 @@ export function libraryActions(host: LibraryHost): LibraryActions {
   return {
     setLibView(libView) {
       host.set({ libView });
+    },
+    toggleLibFilters() {
+      host.set({ libFilters: !host.state().libFilters });
     },
     setLibSel(libSel, jump = false) {
       host.set(jump ? { libSel, libJumps: host.state().libJumps + 1 } : { libSel });

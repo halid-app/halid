@@ -143,7 +143,7 @@ export interface RowInfo {
   /** Sorting by shot date, shot the same day as the roll above it. */
   tight: boolean;
   meta: string;
-  /** "1/2" among rolls shot the same day; empty otherwise. */
+  /** "1 of 2" among rolls shot the same day; empty otherwise. */
   seqText: string;
 }
 
@@ -196,7 +196,7 @@ export function libraryRowInfo(
   return {
     tight: sort === 'shot' && i > 0 && !!r.shot.start && list[i - 1].shot.start === r.shot.start,
     meta,
-    seqText: day.length > 1 ? `${day.indexOf(r) + 1}/${day.length}` : '',
+    seqText: day.length > 1 ? `${day.indexOf(r) + 1} of ${day.length}` : '',
   };
 }
 

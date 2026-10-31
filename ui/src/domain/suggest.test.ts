@@ -36,4 +36,16 @@ describe('camera and lens suggestions', () => {
     expect(offered(cameras(ROLLS), 'Leica M6')).toEqual([]);
     expect(offered(cameras(ROLLS), '')).toHaveLength(3);
   });
+
+  it('offers a name one letter off what’s typed so far, after the ones that contain it', () => {
+    const named = ['Leica M4-P', 'Nikon FM2', 'Leica M6'];
+    expect(offered(named, 'Leice')).toEqual(['Leica M4-P', 'Leica M6']);
+    expect(offered(named, 'Leice M4-P')).toEqual(['Leica M4-P']);
+    expect(offered(named, 'Leca M4-P')).toEqual(['Leica M4-P']);
+    expect(offered(named, 'Leiica M6')).toEqual(['Leica M6']);
+    expect(offered(named, 'Nixon')).toEqual(['Nikon FM2']);
+    expect(offered(named, 'Mamiya')).toEqual([]);
+    // Too short to tell a slip from another name.
+    expect(offered(named, 'Lec')).toEqual([]);
+  });
 });

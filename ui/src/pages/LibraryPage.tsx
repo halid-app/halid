@@ -28,6 +28,7 @@ import {
   sleevesLayout,
   stripsLayout,
 } from '../domain/libraryLayout';
+import { activeFilterCount } from '../domain/library';
 import { libraryMonths, wantsRail, type Month } from '../domain/months';
 import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf, type LibraryRoll } from '../domain/rolls';
 import type { LibView } from '../domain/types';
@@ -53,6 +54,8 @@ export function LibraryPage() {
   const libSel = useApp((s) => s.libSel);
   const jumps = useApp((s) => s.libJumps);
   const sort = useApp((s) => s.query.sort);
+  // Asked for, or a filter is on: it has something to show.
+  const filtersShown = useApp((s) => s.libFilters || activeFilterCount(s.query.filters) > 0);
   const clearFilters = useApp.getState().clearFilters;
   const sel = Math.min(libSel, Math.max(0, list.length - 1));
 
@@ -133,29 +136,35 @@ export function LibraryPage() {
   });
   useLayoutEffect(() => showSelection(), [element, sel, jumps, libView, layout.columns]);
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
-  const hints: HintSpec[] = [
-    { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
-    { keys: ['library.left', 'library.right'], family: 'letter', label: libView === 'sleeve' ? 'page' : 'scroll' },
-    { keys: ['library.first', 'library.last'], label: 'top / end' },
-    ...(months && months.length > 1
-      ? [{ keys: ['library.previousMonth', 'library.nextMonth'], label: 'month' } as const]
-      : []),
-    show('library.openRoll', 'roll page'),
-    show('library.openScan', 'scan'),
-    show('library.openSleeve', 'sleeve'),
-    show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
-    { keys: ['library.search'], family: 'named', label: 'search' },
+  const commands: HintSpec[] = [
     { keys: ['palette.open'], family: 'named', label: 'commands' },
     show('shortcuts.toggle', 'keys'),
   ];
+  const hints: HintSpec[] = isEmpty
+    ? commands
+    : [
+        { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
+        { keys: ['library.left', 'library.right'], family: 'letter', label: libView === 'sleeve' ? 'page' : 'scroll' },
+        { keys: ['library.first', 'library.last'], label: 'top / end' },
+        ...(months && months.length > 1
+          ? [{ keys: ['library.previousMonth', 'library.nextMonth'], label: 'month' } as const]
+          : []),
+        show('library.openRoll', 'roll page'),
+        show('library.openScan', 'scan'),
+        show('library.openSleeve', 'sleeve'),
+        show('library.toggleView', libView === 'sleeve' ? 'strips' : 'sleeves'),
+        { keys: ['library.search'], family: 'named', label: 'search' },
+        show('library.toggleFilters', 'filters'),
+        ...commands,
+      ];
 
   return (
     <ScreenLayout
       label="Library"
       header={
         <>
-          <TopBar count={`${list.length} rolls · ${totalFrames} frames`} />
-          <FilterBar />
+          <TopBar count={`${list.length} rolls · ${totalFrames} frames`} empty={isEmpty} />
+          {!isEmpty && filtersShown && <FilterBar />}
         </>
       }
       footer={<KeyHintLine hints={resolveHints(hints, SCREEN_SCOPES.library)} />}
@@ -184,7 +193,7 @@ export function LibraryPage() {
                 return (
                   <MonthHeading
                     month={months![month]}
-                    className={libView === 'strips' ? 'pt-[22px] pr-6 pl-9' : 'px-6'}
+                    className={libView === 'strips' ? 'pt-[13px] pr-6 pl-9' : 'px-6'}
                   />
                 );
               return libView === 'strips' ? (
@@ -193,6 +202,7 @@ export function LibraryPage() {
                   row={rows[first]}
                   idx={first}
                   selected={first === sel}
+                  headed={layout.bands[b - 1]?.month != null}
                   still={still}
                 />
               ) : (

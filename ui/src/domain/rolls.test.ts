@@ -35,7 +35,7 @@ describe('libraryRowInfo', () => {
     );
     expect([info(first).tight, info(second).tight]).toEqual([false, true]);
     expect(info('pt').tight).toBe(false);
-    expect(info('hp2').seqText).toBe('2/2');
+    expect(info('hp2').seqText).toBe('2 of 2');
   });
 
   it('names the camera only when same-day cameras differ, and the stock unless the name says it', () => {
