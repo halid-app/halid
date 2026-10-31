@@ -82,7 +82,7 @@ fn unloaded() -> Core {
     )
 }
 
-/// The same, with `edit` made to the variant first.
+/// [`opened`], with `edit` made to the variant first.
 fn opened_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> Core {
     opening_with(frames, edit).0
 }

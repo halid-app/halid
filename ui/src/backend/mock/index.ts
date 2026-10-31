@@ -64,7 +64,7 @@ const scanLoaded = (scan: ScanId, folder: ScanFolder): Input => ({
   },
 });
 
-/** How long the mock takes to read a frame at import: the prototype's pace. */
+/** How long the mock takes to read a frame at import. */
 export const READ_MS = 110;
 /** How long the mock takes to write one exported frame. */
 export const EXPORT_MS = 120;
@@ -149,7 +149,7 @@ class MockShell implements Transport {
   async send(command: Request): Promise<Response> {
     switch (command.type) {
       case 'scanFolder': {
-        // A folder to import, or a scan's, with the settings it has (#228).
+        // A folder to import, or a scan's, with the settings it has.
         const listing = this.disk.sample(command.path)?.listing ?? this.disk.listing(command.path);
         if (!listing) return this.refuse({ type: 'emptyFolder' });
         return this.reply({ type: 'folder', listing });
@@ -191,7 +191,7 @@ class MockShell implements Transport {
           camera: command.folder ? SCAN_CAMERA : null,
         });
       }
-      // The samplers read the frame's pixels in the app (#39); the mock's
+      // The samplers read the frame's pixels in the app; the mock's
       // frames lean a touch red, and sit in a holder with a band of rebate
       // round them.
       case 'pickNeutral': {
@@ -246,7 +246,7 @@ class MockShell implements Transport {
         const chosen = this.disk.found(command.path);
         return this.run({ kind: 'fact', input: { type: 'relink', scan: command.scan, chosen, others } });
       }
-      // "Start over" (#224), as the shell does it: the core says whether it
+      // "Start over", as the shell does it: the core says whether it
       // can, the saved state goes aside, and the scan is made anew from its
       // folder's RAW files.
       case 'startOver': {
@@ -483,9 +483,9 @@ class MockShell implements Transport {
 }
 
 /**
- * Where "Locate…" finds a scan last seen at `lastSeen`, in the mock (v6's
- * four): a folder that holds another scan; its drive, renamed; a copy of
- * its RAW files without its saved state; and its drive, reconnected.
+ * Where "Locate…" finds a scan last seen at `lastSeen`, in the mock: a
+ * folder that holds another scan; its drive, renamed; a copy of its RAW
+ * files without its saved state; and its drive, reconnected.
  */
 function locations(disk: MockDisk, lastSeen: string): { path: string; go?: () => void }[] {
   const renamed = lastSeen.replace(/^\/Volumes\/[^/]+/, RENAMED_DRIVE);
@@ -499,13 +499,12 @@ function locations(disk: MockDisk, lastSeen: string): { path: string; go?: () =>
 }
 const RENAMED_DRIVE = '/Volumes/ARCHIVE-2026';
 
-/** How the mock starts. */
 interface MockOptions {
   /** The sample library, then older rolls up to this many (NFR-PERF-08). */
   rolls?: number;
   /** A first start (FR-HELP-01), no rolls; the folders to import stay. */
   fresh?: boolean;
-  /** The first roll's scan has damaged settings with no good copy (#224). */
+  /** The first roll's scan has damaged settings with no good copy. */
   damaged?: boolean;
   /**
    * The version an update check finds (NFR-DIST-02), with `notes`;
@@ -557,7 +556,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   return createBackend(shell, shell.previews, {
     async chooseFolder(locate) {
       if (!locate) return sample?.listing.path ?? null;
-      // "Locate…": v6's places in turn, as if the user went there.
+      // "Locate…": places in turn, as if the user went there.
       const place = locations(disk, locate.lastSeen)[located++ % 4];
       place.go?.();
       return place.path;
@@ -584,7 +583,6 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
       window.addEventListener('focus', listener);
       return () => window.removeEventListener('focus', listener);
     },
-    // v7's sample folder.
     chooseExportFolder: async () => '/Users/eva/Pictures/film',
     chooseKeyMapToSave: async () => KEYMAP_PATH,
     chooseKeyMap: async () => KEYMAP_PATH,
@@ -634,7 +632,6 @@ export const recorded = {
   scales: [] as number[],
   /** When it quit. */
   quits: [] as number[],
-  /** What it logged. */
   logged: [] as string[],
   /** The update checks (`force` each), and the installs. */
   updateChecks: [] as boolean[],

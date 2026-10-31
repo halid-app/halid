@@ -13,7 +13,7 @@ interface FrameProps {
   aspect?: number;
   /**
    * The active frame's outline: 1px highlight, 3px out. Never orange: the
-   * accent must not touch a photo (hard rule 3).
+   * accent must not touch a photo.
    */
   active?: boolean;
   /** One of many thumbnails: loaded when near the screen, decoded off the main thread. */

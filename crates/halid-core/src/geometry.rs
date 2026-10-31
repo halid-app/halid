@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use crate::color::{self, Mat3};
 use crate::image::{Image, Mask, RgbImage};
 
-/// Per-frame geometry, as stored in a variant file (§9.6, schema v4).
+/// Per-frame geometry, as stored in a variant file (§9.6).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
@@ -52,8 +52,7 @@ pub struct Geometry {
     /// Degrees, clockwise positive, ±10 (FR-GEO-04), in the frame's own
     /// orientation: before the flip, so a flip mirrors the frame and never
     /// tilts it. On a flipped output it shows the other way
-    /// ([`Self::shown_straighten`]). Schema v2 called it `fineRotate`, and
-    /// v3 kept it as shown.
+    /// ([`Self::shown_straighten`]).
     pub straighten: f32,
     /// The crop in the straightened frame (FR-GEO-02). `None`: the largest
     /// one at the format's aspect.
@@ -387,7 +386,6 @@ impl Homography {
         Self(color::mat_mul(&self.0, &first.0))
     }
 
-    /// The map back.
     pub(crate) fn inverse(&self) -> Self {
         let m = self.0;
         let cof = |r: usize, c: usize| {
@@ -399,7 +397,6 @@ impl Homography {
         Self(std::array::from_fn(|i| std::array::from_fn(|j| cof(j, i) / det)))
     }
 
-    /// Where it takes `p`.
     pub(crate) fn apply(&self, p: P2) -> P2 {
         let m = self.0;
         let w = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2];

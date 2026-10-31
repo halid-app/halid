@@ -1,4 +1,4 @@
-//! Exports through the engine, on real files (#113, §9.5): the core's job
+//! Exports through the engine, on real files (§9.5): the core's job
 //! written by the runner, named by the template, placed as the existing-file
 //! setting says, greyscale for B&W, at a long edge, with their metadata, a
 //! frame that fails leaving the others, and a cancel leaving no temporary

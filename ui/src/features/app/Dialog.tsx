@@ -11,7 +11,7 @@ import type { OverlayId } from '../../store/overlays';
 export const closeDialog = () => runCommand('dialog.close');
 
 interface ShellProps {
-  /** Accessible title; also rendered unless `children` render their own. */
+  /** Accessible title. */
   title: string;
   /** Element to focus on open, by a selector inside it, before `focusId`. */
   focusSelector?: string;
@@ -32,7 +32,7 @@ type Primary = keyof typeof IDS.dialogPrimary;
 /**
  * An overlay's (store/overlays.ts): open while it's on show and `when` its
  * data is there; it closes as Esc does. Its focus starts on the overlay's
- * main element (handoff: dialogs) unless `focusId` says another.
+ * main element unless `focusId` says another.
  */
 type OverlayProps = ShellProps & { when?: boolean } & (
     { overlay: Primary; focusId?: string } | { overlay: Exclude<OverlayId, Primary>; focusId: string }

@@ -15,7 +15,7 @@ const onRollPage = (fn: () => void) => {
   fn();
 };
 
-/** The roll on show's first scan whose settings are damaged with no good copy (#224). */
+/** The roll on show's first scan whose settings are damaged with no good copy. */
 const damagedScan = (): ScanId | undefined => {
   const { rolls, unreadable } = useData.getState();
   const id = s().rollId;
@@ -46,7 +46,6 @@ export const rollCommands = defineCommands({
   'rename.cancel': { title: 'Keep the old name', run: () => s().cancelRename() },
   'roll.removeScan': { title: 'Remove the scan from the library…', run: () => onRollPage(() => s().askRemoveScan()) },
   'removeScan.confirm': { title: 'Remove from library', run: () => void s().removeScan() },
-  // #224: a scan of the roll whose settings are damaged with no good copy.
   'roll.startOver': {
     title: 'Start the damaged scan over…',
     enabled: () => !!damagedScan(),

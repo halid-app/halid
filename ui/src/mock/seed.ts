@@ -1,4 +1,4 @@
-// The mock backend's disk: the v3 prototype's five rolls as schema v2 files
+// The mock backend's disk: five rolls as schema v2 files
 // (SPEC §9.6), and a folder of RAW files to import. The mock feeds them to
 // the real core (halid-state, compiled to WebAssembly), so the browser build
 // runs the same rules as the app. Only src/backend/mock imports this folder.
@@ -52,7 +52,7 @@ const stock = (id: string, name: string, process: Stock['process']): Stock => ({
 /** Where the sample flat-fields are. */
 const FLATS = '/Users/eva/Scans/flats';
 
-/** The scan setups, the last used first: the handoff's (v6). */
+/** The scan setups, the last used first. */
 export const SETUPS: ScanSetup[] = [
   {
     id: 'led',
@@ -109,7 +109,6 @@ export const FLAT_FILES: Readonly<Record<string, MockFlat | 'missing'>> = {
 /** What the sample file picker offers, in turn: a flat with problems, then a good one. */
 export const PICKED_FLATS = [`${FLATS}/flat_2026-10-02.NEF`, `${FLATS}/flat_2026-10-02b.NEF`];
 
-/** The camera the sample scans were made with. */
 export const SCAN_CAMERA = 'Nikon Z 6II';
 
 /** A scan folder: its `.halid` files, and what its RAW files look like to the mock. */
@@ -132,11 +131,11 @@ export interface Seed {
   samples: SampleFolder[];
   /** Drives that aren't connected. */
   offline: string[];
-  /** Folders that can't be written to: a read-only drive (v7's "Harbour"). */
+  /** Folders that can't be written to: a read-only drive ("Harbour"). */
   readOnly: string[];
   /** Files already exported, which an export keeps both of, skips or replaces. */
   exported: string[];
-  /** Files that can't be written, and why (v7's "frame 22: the disk is full"). */
+  /** Files that can't be written, and why ("frame 22: the disk is full"). */
   failing: Record<string, ExportFailure>;
 }
 
@@ -164,8 +163,7 @@ const keys = (photo: string, pixels = photo): PixelKeys => ({ photo, pixels });
 
 /**
  * Frames the mock's detection is unsure of, by their pixels: CineStill 22,
- * the dark night frame the handoff checks, and frame 22 of the sample
- * folder to import.
+ * the dark night frame, and frame 22 of the sample folder to import.
  */
 export const UNSURE: Readonly<Record<string, readonly number[]>> = { cs: [22], ek: [22] };
 
@@ -327,7 +325,7 @@ const ROLLS: RollSpec[] = [
   },
 ];
 
-/** CineStill, as the prototype left it: 1–15 accepted but 3 skipped, 16 corrected D+2 M−1. */
+/** CineStill: 1–15 accepted but 3 skipped, 16 corrected D+2 M−1. */
 const cineStill = (i: number, cast: LabCorrection): FrameEdit =>
   i === 2
     ? edit('skipped')

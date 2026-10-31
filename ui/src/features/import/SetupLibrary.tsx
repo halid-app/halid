@@ -1,4 +1,4 @@
-// The scan-setup library (FR-LENS-02, -03; the handoff's `SetupLibrary`):
+// The scan-setup library (FR-LENS-02, -03):
 // the setups, the last used first, and the selected one's fields and
 // flat-field. Opened to look, or to pick a setup for an import or a scan.
 import type { SetupView } from '../../backend/contract.gen';

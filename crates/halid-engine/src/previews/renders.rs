@@ -1,5 +1,5 @@
 //! The finished renders the views are served from (§9.4): each frame's
-//! latest tile and detail JPEG, kept to a budget in bytes (#198). The least
+//! latest tile and detail JPEG, kept to a budget in bytes. The least
 //! recently used go first, and the store remembers what it let go, so a
 //! request for one renders it again instead of waiting for a render that
 //! isn't coming.
@@ -68,7 +68,7 @@ impl Renders {
         }
     }
 
-    /// A scan's renders gone, as the scan is (#172).
+    /// A scan's renders gone, as the scan is.
     pub(super) fn forget(&mut self, scan: &ScanId) {
         let bytes = &mut self.bytes;
         self.kept.retain(|((sc, _, _), _), (d, _)| {
@@ -81,7 +81,6 @@ impl Renders {
         self.gone.retain(|((sc, _, _), _)| sc != scan);
     }
 
-    /// The bytes kept.
     #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.bytes

@@ -44,7 +44,6 @@ const REBINDABLE: readonly Scope[] = [
 /** Bindings the correction block makes that give way to a real one: Review's reminder, a focused control's silence. */
 const YIELDING: ReadonlySet<CommandId> = new Set(['review.pointToEdit', 'control.ignore']);
 
-/** Whether actions, bindings or overrides are of the same action. */
 const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionKey(a) === actionKey(b);
 
 /** The same keys, or one starting the other ("g" and "g g"). */
@@ -164,7 +163,7 @@ export function importable(read: readonly KeyOverride[]): { kept: KeyOverride[];
   return { kept, skipped };
 }
 
-/** An action's name for the user: its command's title, what its arguments say, and where its keys work. */
+/** An action's name for the user: its command's title and what its arguments say. */
 function actionLabel(a: Action): string {
   const args = a.args && typeof a.args === 'object' ? argsText(a.args as Record<string, unknown>) : '';
   return args ? `${commandTitle(a.command)} ${args}` : commandTitle(a.command);

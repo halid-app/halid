@@ -96,7 +96,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
   );
 }
 
-/** A folder with a scan's settings (#228): what each way of importing it does. */
+/** A folder with a scan's settings: what each way of importing it does. */
 const EXISTING = {
   keep: {
     title: 'Import with its settings',
@@ -109,7 +109,7 @@ const EXISTING = {
 } satisfies Record<ImportState['existing'], { title: string; sub: string }>;
 
 /**
- * The settings the folder already has (FR-LIB-12, #228): a scan's, to
+ * The settings the folder already has (FR-LIB-12): a scan's, to
  * import with them or start over; one the library has; or ones it can't
  * import as they are.
  */
@@ -442,7 +442,7 @@ function checkText(check: readonly string[]) {
   return `${n.length} to check · ${which} no clear edge`;
 }
 
-/** The import's stages (the handoff's `ImportStages`): reading, detecting and rendering. */
+/** The import's stages: reading, detecting and rendering. */
 function ImportStages({
   read,
   detected,

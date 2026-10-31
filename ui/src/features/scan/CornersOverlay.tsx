@@ -96,9 +96,9 @@ interface CornersOverlayProps {
 }
 
 /**
- * The frame's corners on its capture (the handoff's `CaptureView` with
- * `CornerHandle`s): the outline and the four handles, no warped preview,
- * and a loupe on the selected corner. Drag a handle to move it.
+ * The frame's corners on its capture: the outline and the four handles, no
+ * warped preview, and a loupe on the selected corner. Drag a handle to move
+ * it.
  */
 export function CornersOverlay({ quad, selected, picture, size, onCorner }: CornersOverlayProps) {
   const view = useRef<HTMLDivElement>(null);

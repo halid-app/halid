@@ -1,4 +1,4 @@
-// macOS signing for ui/scripts/build-app.mjs (NFR-DIST-01, #182): the
+// macOS signing for ui/scripts/build-app.mjs (NFR-DIST-01): the
 // self-signed identity of ui/scripts/signing-identity.sh, the same for every
 // release, so macOS keeps what it allowed the app across updates, and
 // install.sh's pinned requirement holds.

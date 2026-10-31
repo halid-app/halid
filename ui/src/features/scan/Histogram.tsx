@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import { clipPct, clips, type Assessment, type HistogramChannel, type HistogramData } from '../../domain/exposure';
 
-/** One channel well. Neutral grey only: channels are told apart by position (hard rule 6). */
+/** One channel well. Neutral grey only: channels are told apart by position. */
 export function ChannelWell({
   ch,
   fillOpacity,

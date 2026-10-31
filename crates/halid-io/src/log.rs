@@ -61,7 +61,6 @@ impl FileLog {
         Ok(Self { dir: dir.to_owned(), limit, out: Mutex::new(Out { file: Some(file), size }) })
     }
 
-    /// Keep the full file as the old one, and begin a new one.
     fn rotate(&self, out: &mut Out) {
         out.file = None;
         let _ = fs::rename(self.dir.join(FILE), self.dir.join(OLD));

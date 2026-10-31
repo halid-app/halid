@@ -44,7 +44,6 @@ export interface Locate {
   lastSeen: string;
 }
 
-/** What the platform offers besides the core: its dialogs, and folders dropped on the window. */
 /** What an update check found (NFR-DIST-02): the app's `updates` module. */
 export type UpdateCheck =
   /** This build has no update key, as one from source: it never looks. */
@@ -88,13 +87,11 @@ export interface Platform {
   onMenu(listener: (item: string) => void): () => void;
   /** Show a file or folder in the system's file manager: an export's ("Show in Finder"). */
   reveal(path: string): Promise<void>;
-  /** Quit the app. */
   quit(): Promise<void>;
   /** Each time quitting would stop an export, so the UI asks first (§10.6). Returns the way to stop listening. */
   onQuitRequested(listener: () => void): () => void;
   /** Something the UI caught going wrong, for the log (FR-HELP-04). */
   log(message: string): void;
-  /** The app's version, the OS and the log's path. */
   appInfo(): Promise<AppInfo>;
   /**
    * Look for a newer release (NFR-DIST-02): at start, at most once a day,
@@ -113,7 +110,6 @@ export interface Backend {
   subscribe(listener: (batch: Batch) => void): () => void;
   /** Resolves once every command sent so far has settled. */
   idle(): Promise<void>;
-  /** How frames are drawn. */
   readonly previews: Previews;
   readonly platform: Platform;
 }

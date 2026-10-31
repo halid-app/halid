@@ -4,7 +4,6 @@ interface SprocketBandProps {
   /** Distance between perforations in px: 8 per frame on 35mm. */
   pitch: number;
   height?: number;
-  /** Perforation height. */
   holeHeight?: number;
   colour?: string;
   /** Paint the film base behind the holes (strips drawn without a base container). */
@@ -13,7 +12,7 @@ interface SprocketBandProps {
   className?: string;
 }
 
-/** 35mm perforations: 42% duty along the band (handoff: library strip). */
+/** 35mm perforations: 42% duty along the band. */
 export function SprocketBand({
   pitch,
   height = 13,

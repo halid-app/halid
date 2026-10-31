@@ -63,10 +63,9 @@ export class MockDisk {
   /** Copies of scans' RAW files without their saved state. */
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
-  /** Scan folders whose saved state is damaged, with no good copy (#224). */
+  /** Scan folders whose saved state is damaged, with no good copy. */
   private damaged = new Set<string>();
   private readOnly: string[];
-  /** Files exported, by path. */
   private exported: Set<string>;
   private failing: Record<string, ExportFailure>;
 
@@ -156,7 +155,6 @@ export class MockDisk {
     return { path, files: rawFiles(files), state };
   }
 
-  /** Whether there's a folder at `path` now. */
   exists(path: string) {
     return !!this.read(path) || this.rawOnly.has(path);
   }
@@ -166,7 +164,7 @@ export class MockDisk {
     return this.folders.get(path);
   }
 
-  /** Damage the saved state of the scan folder at `path`, and its `.bak` (#224). */
+  /** Damage the saved state of the scan folder at `path`, and its `.bak`. */
   damage(path: string) {
     this.damaged.add(path);
   }
@@ -182,7 +180,7 @@ export class MockDisk {
     this.folders.get(path)?.variants.clear();
   }
 
-  /** The settings a scan's folder has, as an import's listing tells them (#228). */
+  /** The settings a scan's folder has, as an import's listing tells them. */
   settings(path: string): FolderSettings | null {
     const damaged = this.damagedFile(path);
     if (damaged) return { type: 'unreadable', problem: { type: 'damaged', file: damaged } };

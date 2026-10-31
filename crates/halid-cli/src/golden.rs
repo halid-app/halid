@@ -64,7 +64,6 @@ pub fn compare_u16(a: &[u16], b: &[u16], width: usize, space: OutputSpace, selec
     DeltaE { mean: if n > 0 { sum / n as f64 } else { 0.0 }, max, pixels: n }
 }
 
-/// Result of one golden comparison.
 #[derive(Clone, Debug)]
 pub struct CaseResult {
     pub case: String,
@@ -80,7 +79,7 @@ impl CaseResult {
         CaseResult { case: case.to_owned(), frame: frame.into(), delta_e: None, passed: false, note: Some(note.into()) }
     }
 
-    /// A frame compared: it passes within `limits`, the mean's and the max's.
+    /// A frame compared: it passes within the mean's and the max's limits.
     fn compared(case: &str, frame: impl Into<String>, de: DeltaE, (mean, max): (f64, f64)) -> Self {
         CaseResult { case: case.to_owned(), frame: frame.into(), passed: de.passes(mean, max), delta_e: Some(de), note: None }
     }

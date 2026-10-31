@@ -106,6 +106,8 @@ Each script takes `APP_URL` to point at another dev server than 5173 (another wo
   own history; a strip accept undoes as one change from any frame it changed. Elsewhere they bring back a deleted
   variant. The prototype had one undo for everything.
 - **A scan reopens where it was left** (FR-DATA-04), not at its first open frame.
+- **Month headings** (FR-LIB-14) over the rolls in both views, sorted by a date, instead of the prototype's day
+  heading over rolls shot on the same day; those still sit closer together. A long library has a month rail.
 - **An offline roll can't be opened** until its drive is found: its RAW files and settings are on the drive. Its
   thumbnails and metadata stay in the library, and "Locate…" looks for the folder again.
 - **`Ctrl D` duplicates** the selected variant (FR-VER-02); a variant from auto is in the command palette.

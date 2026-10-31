@@ -11,7 +11,7 @@
 //!   strip-parallel TIFF encoder, as `halid convert` does
 //!
 //! And `xtrans_24mp`: a synthetic 6000×4000 X-Trans DNG decoded at full
-//! resolution with Markesteijn's 1 and 3 passes (#116), the time the
+//! resolution with Markesteijn's 1 and 3 passes, the time the
 //! choice of passes costs.
 
 use std::hint::black_box;

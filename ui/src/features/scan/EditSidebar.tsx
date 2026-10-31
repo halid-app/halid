@@ -258,9 +258,9 @@ function SidebarFrame() {
 }
 
 /**
- * Edit's sidebar (SPEC §10.2, the v6 handoff): the histogram, the tabs and
- * their controls, and the frame panel pinned at the bottom. Resizable,
- * and hidden with `Ctrl B`.
+ * Edit's sidebar (SPEC §10.2): the histogram, the tabs and their controls,
+ * and the frame panel pinned at the bottom. Resizable, and hidden with
+ * `Ctrl B`.
  */
 export function EditSidebar() {
   const tabs = useSidebarTabs();

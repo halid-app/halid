@@ -137,7 +137,6 @@ export function useSidebarTabs() {
   }, [view, data]);
 }
 
-/** The Preferences sheet's rows. */
 export function usePreferenceRows(): Row[] {
   const controls = useData((d) => d.catalog.controls);
   const values = useData((d) => d.preferenceValues);
@@ -157,7 +156,7 @@ export function usePreferenceRows(): Row[] {
   );
 }
 
-/** The export dialog's settings (v7's Settings ▸): the Export tab's, without its buttons, named by the plan. */
+/** The export dialog's settings: the Export tab's, without its buttons, named by the plan. */
 function dialogRows(
   plan: ExportPlan | null,
   d: Pick<DataState, 'catalog' | 'preferenceValues' | 'exportPresets' | 'presetChanged' | 'preferences'>,

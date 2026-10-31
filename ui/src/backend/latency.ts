@@ -1,6 +1,5 @@
 // Development builds log, per frame, the time from a correction keypress
-// until its new image is on screen (#13): the baseline for #16. Production
-// builds do nothing.
+// until its new image is on screen. Production builds do nothing.
 import type { FrameId } from './contract.gen';
 
 const pressed = new Map<FrameId, number>();

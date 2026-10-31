@@ -1,4 +1,4 @@
-// A frame's state as its badge writes it (hard rule 4): one the analysis
+// A frame's state as its badge writes it: one the analysis
 // skipped says what it found (FR-LAB-19).
 import { describe, expect, it } from 'vitest';
 import { acceptedText, stateLabel } from './states';

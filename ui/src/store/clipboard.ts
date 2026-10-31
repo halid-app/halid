@@ -29,7 +29,6 @@ export interface ClipboardActions {
   togglePasteGroup(group: PasteGroup): void;
 }
 
-/** What copy and paste need from the app store they live in. */
 export interface ClipboardHost
   extends
     SliceHost<ClipboardState & SelectionState & { active: number }, Partial<ClipboardState>>,
@@ -61,7 +60,6 @@ export function clipboardActions(host: ClipboardHost): ClipboardActions {
         host.toast('Nothing chosen to paste');
         return;
       }
-      // Onto every selected frame (FR-ROLL-03).
       const frames = selectedFrames(host.state());
       if (!frame || !(await host.send({ type: 'paste', frames, groups: chosen }))) return;
       host.close();

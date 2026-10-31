@@ -30,7 +30,6 @@ interface LibraryDialogProps {
   activeId: string | undefined;
   /** The list's rows (LibraryRow). */
   rows: readonly ReactNode[];
-  /** What the list shows while it has none. */
   empty?: ReactNode;
   /** The chosen item's pane (LibraryDetail), beside the list. */
   detail?: ReactNode;

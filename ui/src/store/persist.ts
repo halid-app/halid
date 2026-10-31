@@ -1,6 +1,6 @@
 // What the UI remembers between sessions on its own, per window: the Edit
-// sidebar's width and whether it is hidden (the handoff's `fc.sbW` and
-// `fc.sbHidden`). Settings are the backend's; these are only the layout.
+// sidebar's width and whether it is hidden. Settings are the backend's;
+// these are only the layout.
 // Storage can be missing or refuse (a private window): then nothing is
 // remembered and the defaults apply.
 

@@ -7,7 +7,7 @@ export const DRIVER: 'embedded' | 'external' = process.platform === 'win32' ? 'e
 /**
  * The app's arguments. In the background, macOS naps an app: its timers
  * are put off, and its threads run at background priority, three or four
- * times slower (#84). The tests' window is rarely in front, so the app
+ * times slower. The tests' window is rarely in front, so the app
  * runs as if it were (`NSAppSleepDisabled`, read from its arguments).
  */
 export const APP_ARGS = process.platform === 'darwin' ? ['-NSAppSleepDisabled', 'YES'] : [];

@@ -401,7 +401,6 @@ impl VariantLook {
             film: self.film_type,
             base: self.base.rgb?,
             levels: edit.fine_tune.apply(self.levels_for(edit, auto_frame_levels)?),
-            // The recipe under the frame's own steps: step 0 includes it (FR-ADJ-06).
             lab: self.recipe.as_ref().map_or(edit.lab, |r| edit.lab.over(r.steps, self.film_type)),
             lab_config,
             print: PrintCurve::default(),

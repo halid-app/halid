@@ -1,4 +1,4 @@
-//! The native menu (#9). Only macOS has one; Windows and Linux get no menu
+//! The native menu. Only macOS has one; Windows and Linux get no menu
 //! bar, so every key reaches the UI's key map.
 //!
 //! What the menu holds is data, in `app/menu.json`. The UI's key-map tests
@@ -17,7 +17,6 @@ use tauri::{AppHandle, Runtime};
 
 const MENU_JSON: &str = include_str!("../menu.json");
 
-/// An item the menu may hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Item {
@@ -97,7 +96,6 @@ impl Item {
         })
     }
 
-    /// Whether the UI runs it, not macOS or the app.
     fn is_ui(self) -> bool {
         self.ui_label("").is_some()
     }

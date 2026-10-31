@@ -10,7 +10,6 @@ import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
 import { d, focusControl, focused, frame, openEdit, press, s, settle, variant } from '../../test/edit';
 
-/** The open sampler. */
 const sampler = () => s().mode as SamplingMode;
 
 describe('the sidebar’s controls', () => {

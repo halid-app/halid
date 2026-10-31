@@ -5,9 +5,9 @@ import { useData } from '../../store/data';
 import { KeyCap, ProgressBar } from '../../ui';
 
 /**
- * The exports, at the right end of the key-hint line (v7's
- * ExportIndicator; never over a photo): EXPORTING 12/36, its bar and
- * what waits; or EXPORTS 2 finished · 1 failed. It opens the queue.
+ * The exports, at the right end of the key-hint line (never over a
+ * photo): EXPORTING 12/36, its bar and what waits; or EXPORTS 2 finished ·
+ * 1 failed. It opens the queue.
  */
 export function ExportIndicator() {
   const jobs = useData((d) => d.exports);

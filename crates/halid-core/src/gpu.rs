@@ -29,7 +29,7 @@ use crate::print::PrintCurve;
 use crate::render::{render_encoded, OutputTransform};
 
 /// The formats' version: the renderer refuses any other. 2: colour
-/// densities carry four channels (#84).
+/// densities carry four channels.
 pub const VERSION: u32 = 2;
 const DENSITY_MAGIC: &[u8; 4] = b"FCDN";
 const LOOK_MAGIC: &[u8; 4] = b"FCLK";

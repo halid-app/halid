@@ -13,7 +13,7 @@
 //! detection is named by what it knew of the roll (its format, and its
 //! frame size) and by the detection's version.
 //!
-//! The cache keeps to a budget on disk (#172): [`Cache::trim`] deletes
+//! The cache keeps to a budget on disk: [`Cache::trim`] deletes
 //! entries another version made, then the least recently used, by when
 //! their `meta.json` was last touched. A frame keeps its latest few
 //! thumbnails, and a scan removed from the library leaves nothing behind
@@ -60,7 +60,6 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> CacheError + '_ {
     move |error| CacheError::Io { path: path.to_owned(), error }
 }
 
-/// Write a file atomically, replacing what was there.
 fn write(path: &Path, bytes: &[u8]) -> Result<(), CacheError> {
     halid_io::atomic::write_atomic(path, halid_io::Overwrite::Replace, |w| std::io::Write::write_all(w, bytes)).map_err(io(path))
 }

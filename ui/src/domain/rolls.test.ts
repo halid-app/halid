@@ -23,14 +23,18 @@ describe('libraryRowInfo', () => {
     return libraryRowInfo(list, list[i], i, 'shot', fmt(list[i].format).label, shotText(list[i].shot));
   };
 
-  it('groups rolls shot on the same day under one heading', () => {
-    expect(info('hp2').dayHeading).toBe('3 JUL 2026 · 2 ROLLS');
-    expect(info('hp').dayHeading).toBeNull();
+  it('keeps rolls shot on the same day close', () => {
+    const list = libraryRolls();
+    const [first, second] = ['hp2', 'hp'].sort(
+      (a, b) => list.findIndex((r) => r.id === a) - list.findIndex((r) => r.id === b),
+    );
+    expect([info(first).tight, info(second).tight]).toEqual([false, true]);
+    expect(info('pt').tight).toBe(false);
     expect(info('hp2').seqText).toBe('2/2');
   });
 
-  it('names the camera only when same-day cameras differ, and drops the date when grouped', () => {
-    expect(info('hp').meta).toBe('Ilford HP5 Plus · 120 · 6×6 · Hasselblad 500C/M · 1 scan');
+  it('names the camera only when same-day cameras differ', () => {
+    expect(info('hp').meta).toBe('Ilford HP5 Plus · 120 · 6×6 · 3 Jul 2026 · Hasselblad 500C/M · 1 scan');
     expect(info('pt').meta).toBe('Kodak Portra 400 · 35mm · 12–19 Aug 2026 · 2 scans');
   });
 });

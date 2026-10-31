@@ -1,15 +1,13 @@
 // The mock's captures: each RAW file a photo of the frame on its strip in a
-// holder, laid out as the handoff's prototype draws them (a 35mm strip with
-// sprocket holes and edge print, or a 120 strip with a plain edge), in the
-// handoff's capture colours. The mock's previews draw it; its "detection"
-// finds the frame on it, and its base eyedropper says what a region lies on.
+// holder (a 35mm strip with sprocket holes and edge print, or a 120 strip
+// with a plain edge). The mock's previews draw it; its "detection" finds the
+// frame on it, and its base eyedropper says what a region lies on.
 import type { Crop, Surface } from '../backend/contract.gen';
 import type { Quad } from '../domain/region';
 import tokens from '../styles/design-tokens.json';
 
 /** Where things lie on a capture, normalised to it. */
 export interface MockCapture {
-  /** The frame. */
   frame: Crop;
   /** The film strip's top and bottom. */
   strip: [number, number];
@@ -55,7 +53,6 @@ export function mockCorners({ frame: f }: MockCapture, unsure: boolean): Quad {
 
 const inside = (r: Crop, [x, y]: [number, number]) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
-/** The neighbouring frames on the strip. */
 const neighbours = (c: MockCapture): Crop[] => [
   { ...c.frame, x: c.frame.x - c.gap - c.frame.w },
   { ...c.frame, x: c.frame.x + c.frame.w + c.gap },

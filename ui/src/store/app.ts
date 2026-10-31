@@ -2,15 +2,11 @@
 // pickers, the palette and the library query being typed are the UI's own.
 // Everything about rolls, scans and frames is the backend's (SPEC §9.3):
 // actions send it commands, and the data comes back through `useData`.
-// The behaviour follows the Claude Design prototype (v3, and v6 for Edit).
 //
 // One store, in slices: this file assembles them and keeps what they share
 // (the cursor and the frame actions, Review and Edit's view and Edit's
-// sidebar). The slices are navigation, the overlays, copy and paste,
-// export, import, the pickers, the library, the roll page and the palette,
-// beside Edit's modes, zoom, the setups, the named libraries (recipes,
-// export presets) and relink. Each slice's reactions to the stores are its
-// own (`watchX`), started here.
+// sidebar). Each slice's reactions to the stores are its own (`watchX`),
+// started here.
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
@@ -203,7 +199,6 @@ const RUN_MS = 1000;
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
 
-/** The active frame's ID. */
 export const activeFrame = (s: Pick<AppState, 'active'>) => frameAt(data(), s.active);
 
 export const reviewCount = (s: Pick<AppState, 'reviewMode'>) => {
@@ -354,7 +349,6 @@ export const useApp = create<Store>()((set, get) => {
       });
       lastStep = frame ? { frame, control: k, at: now } : null;
     },
-    // Accept and skip act on the active frame in place; moving is always its own key.
     accept() {
       void decided({ type: 'accept' }, true);
     },
@@ -643,7 +637,6 @@ export const useApp = create<Store>()((set, get) => {
   };
 });
 
-// Each slice's reactions to the stores.
 watchNav(useApp);
 watchRemap(useApp);
 watchMode(useApp);

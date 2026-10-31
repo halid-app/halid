@@ -1,7 +1,4 @@
-// The Preferences sheet as rows (FR-DATA-06; the handoff's v6 Preferences):
-// the correction keys, the way to Keys (FR-KEY-06), what + does, the step
-// sizes, preview rendering and the GPU's self-test, what before/after
-// shows, and the theme and the UI's scale (NFR-ACC-01).
+// The Preferences sheet as rows (FR-DATA-06).
 import type { BeforeShows, Control, LabControl, Op, PreviewMode } from '../backend/contract.gen';
 import { BEFORE_BADGE } from '../domain/controls';
 import { selfTestFailed, selfTestText } from '../domain/preview';

@@ -12,7 +12,6 @@ const handle = (command: 'frame.copySettings' | 'frame.paste') => (e: Event) => 
   if (runCommand(command)) e.preventDefault();
 };
 
-/** Wire Copy and Paste to the window; returns the cleanup. */
 export function listenForClipboard(target: Window = window) {
   const copy = handle('frame.copySettings');
   const paste = handle('frame.paste');

@@ -57,7 +57,7 @@ use renders::{Done, Renders};
 /// JPEG quality of previews (§9.4).
 pub const JPEG_QUALITY: u8 = 90;
 /// Stage-5 buffers kept in memory: the current strip and the next, and a
-/// detail frame or two (§9.4).
+/// few detail frames (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
@@ -89,17 +89,15 @@ pub enum Size {
 /// A frame of a variant.
 pub type FrameKey = (ScanId, VariantId, FrameId);
 
-/// Why pick neutral couldn't sample a frame.
+/// Why a sampler couldn't sample a frame.
 #[derive(Debug, thiserror::Error)]
 pub enum SampleError {
     /// The roll's film base or levels aren't known yet: its analysis is
     /// still running (FR-IMP-04).
     #[error("not analysed yet")]
     NotAnalysed,
-    /// The frame couldn't be read.
     #[error("{0:?}")]
     Unreadable(FileProblem),
-    /// The region holds no pixels to sample.
     #[error("the region has no pixels to sample")]
     EmptyRegion,
 }
@@ -140,12 +138,12 @@ struct Queue {
     /// Tasks taken from `tasks` and under way: with none queued, the
     /// previews are idle ([`Previews::wait_idle`]).
     working: usize,
-    /// Whether the engine's activity has been told there's work (#201).
+    /// Whether the engine's activity has been told there's work.
     told: ActivitySource,
 }
 
 impl Queue {
-    /// Tell the engine's activity whether there's work now (#201).
+    /// Tell the engine's activity whether there's work now.
     fn settle(&mut self, activity: &Activity) {
         let busy = !self.tasks.is_empty() || self.working > 0;
         self.told.set(busy, activity);
@@ -171,7 +169,7 @@ struct Shared {
     wake: Condvar,
     jobs: Mutex<HashMap<FrameKey, Job>>,
     done: Mutex<Renders>,
-    /// What `done` may keep, in bytes (#198).
+    /// What `done` may keep, in bytes.
     done_budget: AtomicUsize,
     /// The last revision of each frame whose tile couldn't be rendered: a
     /// request for it needn't wait (NFR-REL-03).
@@ -185,7 +183,7 @@ struct Shared {
     files: Mutex<HashMap<(ScanId, FrameId), PathBuf>>,
     /// Each variant's latest analysis asked for, as the core keeps its
     /// revision: one under way that a newer has superseded stops, since the
-    /// core drops what it would find (#246).
+    /// core drops what it would find.
     analyses: Mutex<HashMap<(ScanId, VariantId), u64>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
@@ -198,7 +196,7 @@ struct Shared {
     views: InFlight,
     /// What a view asked for that is being worked out now (a detail, a
     /// before or a mode's view, the GPU's density and look): the workers'
-    /// next tasks wait for it a moment, so a correction's comes first (#84).
+    /// next tasks wait for it a moment, so a correction's comes first.
     computing: InFlight,
     /// Full-resolution regions render one at a time, on threads of their
     /// own: on the shared pool, a region's parallel work would hold up the
@@ -207,7 +205,7 @@ struct Shared {
     region_pool: rayon::ThreadPool,
     /// Signalled when the last task under way ends with none queued.
     rested: Condvar,
-    /// Whether the engine has work under way, the exports' too (#201).
+    /// Whether the engine has work under way, the exports' too.
     activity: Arc<Activity>,
     tuning: Tuning,
     report: Report,
@@ -287,8 +285,8 @@ impl Shared {
     }
 
     /// Whether a newer analysis of `job`'s variant has been asked for since
-    /// it was: a change made while it ran. The core drops what it finds
-    /// (#246), so it reads and reports no more; the newer one does it all.
+    /// it was: a change made while it ran. The core drops what it finds,
+    /// so it reads and reports no more; the newer one does it all.
     fn superseded(&self, job: &AnalyseJob) -> bool {
         self.analyses.lock().unwrap().get(&(job.scan.clone(), job.variant.clone())).is_some_and(|&latest| latest > job.rev)
     }
@@ -351,7 +349,7 @@ impl Previews {
                 std::thread::Builder::new().name(format!("fc-previews-{i}")).spawn(move || work(&shared)).expect("can spawn a worker")
             })
             .collect();
-        // The cache to its budget, from the start (#172).
+        // The cache to its budget, from the start.
         let trimming = shared.clone();
         workers.push(std::thread::Builder::new().name("fc-cache-trim".into()).spawn(move || trim(&trimming)).expect("can spawn the trim"));
         Self { shared, workers: Mutex::new(workers) }
@@ -364,7 +362,7 @@ impl Previews {
     }
 
     /// A scan removed from the library: its previews go, from memory and
-    /// from the cache (#172). Its RAW files are `files` in `folder`, or,
+    /// from the cache. Its RAW files are `files` in `folder`, or,
     /// when they aren't known, those the folder holds now.
     pub fn forget(&self, scan: &ScanId, folder: &Path, files: &[String]) {
         let s = &self.shared;
@@ -379,13 +377,13 @@ impl Previews {
         s.failed.lock().unwrap().retain(|(sc, _, _), _| sc != scan);
     }
 
-    /// What the finished renders may keep in memory, in bytes (#198):
+    /// What the finished renders may keep in memory, in bytes:
     /// [`renders::BUDGET`] unless a test sets it smaller.
     pub fn set_render_budget(&self, bytes: usize) {
         self.shared.done_budget.store(bytes, Ordering::Relaxed);
     }
 
-    /// Whether the engine has work under way (#201): what the export runner
+    /// Whether the engine has work under way: what the export runner
     /// tells too.
     pub(crate) fn activity(&self) -> Arc<Activity> {
         self.shared.activity.clone()

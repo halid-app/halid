@@ -26,7 +26,6 @@ impl Core {
         self.scan_entry(scan).map(|(_, e)| e.path.clone())
     }
 
-    /// Whether a scan is offline.
     pub fn is_offline(&self, scan: &ScanId) -> bool {
         self.offline.contains(scan)
     }
@@ -37,7 +36,6 @@ impl Core {
         self.unreadable.get(scan)
     }
 
-    /// Whether the core has a scan's files loaded.
     pub fn is_loaded(&self, scan: &ScanId) -> bool {
         self.docs.contains_key(scan)
     }

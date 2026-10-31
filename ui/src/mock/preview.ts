@@ -1,6 +1,5 @@
-// The prototype's fake pipeline. Until the Rust previews land (SPEC §9.4,
-// #13), photos come from picsum.photos, a frame's look is faked with CSS
-// filters (D brightness, C/M/Y a multiply tint, K contrast), and its
+// The mock's fake pipeline, in place of the real one (SPEC §9.4): photos
+// come from picsum.photos, a frame's look is faked with CSS filters (D brightness, C/M/Y a multiply tint, K contrast), and its
 // histogram is generated. Each frame has a cast: how far its auto result is
 // off, which its Lab steps can cancel.
 import type { FineTune, LabCorrection, RenderStats } from '../backend/contract.gen';
@@ -16,7 +15,7 @@ export interface PixelKeys {
 export interface MockPixels {
   cast: LabCorrection;
   seed: number;
-  /** Shot at night: dark, as the handoff draws CineStill 22. */
+  /** Shot at night: dark. */
   night: boolean;
 }
 
@@ -66,7 +65,7 @@ export function look(cast: LabCorrection, lab: LabCorrection | null, bw: boolean
   return { filter: `brightness(${br.toFixed(3)}) contrast(${ct.toFixed(3)})${sat}`, tint };
 }
 
-/** The plain inversion a before can show (FR-VIEW-01): flat, cool and pale, as the prototype draws it. */
+/** The plain inversion a before can show (FR-VIEW-01): flat, cool and pale. */
 export const plainInversion = (bw: boolean) => ({
   filter: `brightness(1.12) contrast(0.6) saturate(0.6)${bw ? ' grayscale(1)' : ''}`,
   tint: bw ? '#ffffff' : 'rgb(150,188,255)',

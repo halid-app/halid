@@ -48,8 +48,8 @@ function RangeControl({ c }: { c: ControlModel }) {
 }
 
 /**
- * A number in pixels, typed or stepped (v7's long edge): no slider over a
- * range that wide. ↑ ↓ step it (⇧ coarse), ↵ types a value, ⌫ resets.
+ * A number in pixels, typed or stepped: no slider over a range that wide.
+ * ↑ ↓ step it (⇧ coarse), ↵ types a value, ⌫ resets.
  */
 function NumberControl({ c }: { c: ControlModel }) {
   if (c.kind.type !== 'range') return null;
@@ -109,8 +109,8 @@ function ChoiceControl({ c }: { c: ControlModel }) {
 }
 
 /**
- * One control's row (the handoff's `DeckControl`): its label, with its tip,
- * keys and ALL tag, then the control. Rows wrap when the panel is narrow.
+ * One control's row: its label, with its tip, keys and ALL tag, then the
+ * control. Rows wrap when the panel is narrow.
  */
 export function DeckControl({ control: c, labelWidth }: { control: ControlModel; labelWidth: number }) {
   return (

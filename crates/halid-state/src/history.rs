@@ -79,9 +79,7 @@ const DEPTH: usize = 500;
 /// What an undo or redo restores.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    /// Frames' settings.
     Frames(Vec<(FrameId, FrameEdit)>),
-    /// The variant's own settings.
     Variant(VariantLook),
 }
 
@@ -125,7 +123,6 @@ impl History {
         }
     }
 
-    /// Record a change to the variant's own settings.
     pub fn record_variant(&mut self, before: VariantLook, after: VariantLook) {
         self.next_batch += 1;
         self.variant.push(Entry { batch: self.next_batch, before, after });

@@ -16,7 +16,6 @@ interface FilmStripProps {
    * `review`: Review strips, on the film base edge to edge.
    */
   variant?: 'thumb' | 'review';
-  /** The photo of frame `i`. */
   frame: (i: number) => ReactNode;
   /** Its print along the edge: an `EdgeLabel`. */
   label: (i: number) => ReactNode;

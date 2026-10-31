@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { RadioDot } from './Text';
 
-/** What a card says. */
 interface RadioCardText {
   title: ReactNode;
   sub?: ReactNode;

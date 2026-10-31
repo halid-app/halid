@@ -21,7 +21,6 @@ export interface SuggestActions {
   takeSuggestion(item?: string): void;
 }
 
-/** What the suggestions need from the app store they live in. */
 export type SuggestHost = SliceHost<SuggestState>;
 
 export function suggestActions(host: SuggestHost): SuggestActions {

@@ -123,13 +123,10 @@ export function chordFromEvent(e: KeyboardEvent): Chord | null {
 export const sameChord = (a: Chord, b: Chord) =>
   a.code === b.code && a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt;
 
-/** The flag a modifier sets on a chord. */
 const FLAG = { Ctrl: 'ctrl', Shift: 'shift', Alt: 'alt' } as const satisfies Record<Modifier, keyof Chord>;
 
-/** `c` with `m` held too. */
 export const withModifier = (c: Chord, m: Modifier): Chord => ({ ...c, [FLAG[m]]: true });
 
-/** Whether `c` is pressed with `m` held. */
 export const holds = (c: Chord, m: Modifier) => c[FLAG[m]];
 
 // ---- display ----------------------------------------------------------------
@@ -142,7 +139,6 @@ const SHIFTED_CAPS = new Map([...SHIFTED].map(([symbol, code]) => [code, symbol]
 /** A modifier on its own, as the platform writes it: "⇧" for "hold Shift for ×4", "Ctrl" or "⌘". */
 export const modifierCap = (m: Modifier) => (isMac() ? MAC_CAPS : MODIFIER_CAPS)[m];
 
-/** Is this chord on the numeric keypad? */
 export const isKeypad = (c: Chord) => c.code.startsWith('Numpad');
 
 /** Is this chord a plain letter (a vi-style key), rather than a named key? */

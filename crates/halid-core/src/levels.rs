@@ -53,7 +53,7 @@ pub const MIN_LEVEL_RANGE: f32 = 0.05;
 /// as "thinner than base" (negative D) and must not clip the percentiles.
 pub const HIST_D_MIN: f32 = -4.0;
 pub const HIST_D_MAX: f32 = 6.0;
-/// 0.0006 density per bin, far below one colour step (0.025).
+/// 0.0006 density per bin, far below one colour step.
 pub const HIST_BINS: usize = 16_384;
 
 /// How statistics select pixels (FR-LVL-05).

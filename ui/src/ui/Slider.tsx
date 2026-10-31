@@ -23,9 +23,9 @@ interface SliderProps {
 const at = (v: number, min: number, max: number) => `${((Math.max(min, Math.min(max, v)) - min) / (max - min)) * 100}%`;
 
 /**
- * A control's slider (the handoff's `Slider`): a 2px track, the default
- * ticked, a fill from the default to the value and a 5×14 thumb. Click or
- * drag to set it, double-click to reset it; the keys come from the key map.
+ * A control's slider: a 2px track, the default ticked, a fill from the
+ * default to the value and a 5×14 thumb. Click or drag to set it,
+ * double-click to reset it; the keys come from the key map.
  */
 export function Slider({
   id,

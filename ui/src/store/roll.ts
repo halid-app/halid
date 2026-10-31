@@ -1,7 +1,7 @@
 // The roll page (§6.11, §6.12), a slice of the app store: its metadata, its
 // scans and variants as rows, the selected variant's own settings
 // (FR-LIB-13), renaming in place, the pick, removing a scan or the roll,
-// which never deletes files, and starting a damaged scan over (#224).
+// which never deletes files, and starting a damaged scan over.
 import { backend } from '../backend';
 import type {
   Control,
@@ -33,7 +33,7 @@ export interface RollState {
   /** The roll page's Single day / Range switch, until the dates say. */
   shotMode: 'single' | 'range' | null;
   formFocus: boolean;
-  /** The damaged scan "Start over" asks about (#224). */
+  /** The damaged scan "Start over" asks about. */
   startingOver: ScanId | null;
 }
 
@@ -74,7 +74,7 @@ export interface RollActions {
   /** Remove the selected scan from the library (⇧⌫): asks first. */
   askRemoveScan(): void;
   removeScan(): Promise<void>;
-  /** Start over a scan whose settings are damaged with no good copy (#224): asks first. */
+  /** Start over a scan whose settings are damaged with no good copy: asks first. */
   askStartOver(scan: ScanId): void;
   startOver(): Promise<void>;
   /** Show a scan's settings that can't be read in the file manager. */
@@ -84,7 +84,6 @@ export interface RollActions {
   setFormFocus(on: boolean): void;
 }
 
-/** What the roll page needs from the app store it lives in. */
 export interface RollHost
   extends
     SliceHost<RollState & { rollId: RollId | null }, Partial<RollState>>,

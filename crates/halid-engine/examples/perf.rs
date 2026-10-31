@@ -1,4 +1,4 @@
-//! M1's performance targets (§11, #16), measured on the engine with real
+//! M1's performance targets (§11), measured on the engine with real
 //! RAW files: a roll of 36 copies of one RAW file.
 //!
 //! ```text
@@ -14,7 +14,7 @@
 //!   and to the detail's (NFR-PERF-01, -02);
 //! - every other kind of change in Edit, 40 of each, to the detail's JPEG
 //!   (NFR-PERF-02): a level lock, the fine-tune, a crop commit, straighten,
-//!   perspective and a paste (M2, #48);
+//!   perspective and a paste;
 //! - the next strip's tiles (NFR-PERF-03).
 //!
 //! The webview's decode and paint come on top: the app's probe measures

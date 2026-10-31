@@ -3,7 +3,7 @@ import { middleCut } from '../../domain/template';
 import { useData } from '../../store/data';
 import { cancel, ConfirmDialog, ConfirmNote } from './ConfirmDialog';
 
-/** Quitting while an export runs (§10.6, v7's QuitWhileExporting): what stops, and what stays. */
+/** Quitting while an export runs (§10.6): what stops, and what stays. */
 export function QuitDialog() {
   const jobs = useData((d) => d.exports);
   const q = quitText(jobs);

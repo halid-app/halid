@@ -7,8 +7,8 @@ interface FrameNotesProps {
   frame: Pick<FrameView, 'missing' | 'problem' | 'edit'>;
   /**
    * CHECK CROP too, when detection was unsure of its corners. Review's bar
-   * leaves it out: the frame's caption just above says so, as the handoff
-   * has it (in Overview, Strip and Single's captions, and Edit's frame panel).
+   * leaves it out: the frame's caption just above says so (in Overview,
+   * Strip and Single's captions, and Edit's frame panel).
    */
   crop?: boolean;
 }

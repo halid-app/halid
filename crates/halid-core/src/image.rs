@@ -165,7 +165,6 @@ impl PixelRect {
         Self { x, y, w, h }
     }
 
-    /// Clip the rectangle to an image of the given size.
     pub fn clamp_to(self, width: usize, height: usize) -> Self {
         let x = self.x.min(width);
         let y = self.y.min(height);

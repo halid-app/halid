@@ -1,18 +1,39 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Button, KeyHintLine, ScreenLayout } from '../ui';
 import { EmptyLibrary } from '../features/library/EmptyLibrary';
 import { FilterBar } from '../features/library/FilterBar';
 import { LibraryRollRow } from '../features/library/LibraryRollRow';
+import { MonthHeading } from '../features/library/MonthHeading';
+import { MonthRail } from '../features/library/MonthRail';
 import { SleevePage } from '../features/library/SleevePage';
 import { TopBar } from '../features/library/TopBar';
 import { VirtualScroller } from '../features/library/VirtualScroller';
 import { shotText } from '../domain/dates';
 import { fmt } from '../domain/formats';
-import { bandOf, scrollToShow, SLEEVES, sleevesLayout, stripsLayout } from '../domain/libraryLayout';
+import {
+  rollSpan,
+  rowMonths,
+  scrollToShow,
+  scrollToTop,
+  SLEEVES,
+  sleevesLayout,
+  stripsLayout,
+} from '../domain/libraryLayout';
+import { libraryMonths, wantsRail, type Month } from '../domain/months';
 import { isOffline, libraryRowInfo, scansOf, summaryFrames, variantOf, type LibraryRoll } from '../domain/rolls';
 import type { LibView } from '../domain/types';
 import { resolveHints, show, type HintSpec } from '../keys/hints';
 import { SCREEN_SCOPES } from '../keys/scopes';
+import { cn } from '../lib/cn';
 import { useInnerSize } from '../lib/size';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
@@ -29,6 +50,7 @@ export function LibraryPage() {
   const offline = useData((d) => d.offline);
   const libView = useApp((s) => s.libView);
   const libSel = useApp((s) => s.libSel);
+  const jumps = useApp((s) => s.libJumps);
   const sort = useApp((s) => s.query.sort);
   const clearFilters = useApp.getState().clearFilters;
   const sel = Math.min(libSel, Math.max(0, list.length - 1));
@@ -50,6 +72,8 @@ export function LibraryPage() {
       }),
     [list, sort, setups, flats, offline],
   );
+  const months = useMemo(() => libraryMonths(list, sort), [list, sort]);
+  const railed = wantsRail(months, list.length);
 
   // Only the rolls near the screen are drawn: the layout places every one.
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -64,10 +88,11 @@ export function LibraryPage() {
     () =>
       libView === 'strips'
         ? stripsLayout(
-            rows.map((r) => ({ format: r.format, dayHeading: !!r.info.dayHeading, grouped: r.info.grouped })),
+            rows.map((r) => ({ format: r.format, tight: r.info.tight })),
+            months,
           )
-        : sleevesLayout(rows.length, size.width),
-    [libView, rows, size.width],
+        : sleevesLayout(rows.length, size.width, months),
+    [libView, rows, months, size.width],
   );
   // Each strip scrolls sideways (FR-LIB-07) without being a scroller of its
   // own: in WebKit, every one of those costs a layer as it scrolls into view
@@ -91,19 +116,29 @@ export function LibraryPage() {
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scrolledTo[libView];
   }, [element, libView]);
-  // At the layout and height as they are: a resize alone doesn't move it.
+  // At the layout and height as they are: a resize alone doesn't move it. A
+  // jump to a month puts it at the top.
+  const jumped = useRef(jumps);
   const showSelection = useEffectEvent(() => {
     const el = scroller.current;
     if (!el) return;
-    const to = scrollToShow(layout, bandOf(layout, sel), el.scrollTop, size.height);
+    const span = rollSpan(layout, sel);
+    const to =
+      jumps !== jumped.current
+        ? scrollToTop(layout, span[0], size.height)
+        : scrollToShow(layout, span, el.scrollTop, size.height);
+    jumped.current = jumps;
     if (to !== null) el.scrollTop = to;
   });
-  useLayoutEffect(() => showSelection(), [element, sel, libView, layout.columns]);
+  useLayoutEffect(() => showSelection(), [element, sel, jumps, libView, layout.columns]);
   const totalFrames = rows.reduce((t, x) => t + x.frames.length, 0);
   const hints: HintSpec[] = [
     { keys: ['library.down', 'library.up'], family: 'letter', label: 'roll' },
     { keys: ['library.left', 'library.right'], family: 'letter', label: libView === 'sleeve' ? 'page' : 'scroll' },
     { keys: ['library.first', 'library.last'], label: 'top / end' },
+    ...(months && months.length > 1
+      ? [{ keys: ['library.previousMonth', 'library.nextMonth'], label: 'month' } as const]
+      : []),
     show('library.openRoll', 'roll page'),
     show('library.openScan', 'scan'),
     show('library.openSleeve', 'sleeve'),
@@ -132,35 +167,97 @@ export function LibraryPage() {
           <Button onClick={clearFilters}>Clear filters and search</Button>
         </div>
       ) : (
-        <VirtualScroller
-          ref={attach}
-          name="lib"
-          data-screen-label={libView === 'sleeve' ? 'Library sleeves' : undefined}
-          className="flex-1"
-          layout={layout}
-          height={size.height}
-          onScroll={(top) => (scrolledTo[libView] = top)}
-          band={(b, still) =>
-            libView === 'strips' ? (
-              <LibraryRollRow key={rows[b].roll.id} row={rows[b]} idx={b} selected={b === sel} still={still} />
-            ) : (
-              <div
-                className="grid h-full"
-                style={{
-                  gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`,
-                  columnGap: SLEEVES.gapX,
-                  padding: `0 ${SLEEVES.padX}px`,
-                }}
-              >
-                {rows.slice(b * layout.columns, (b + 1) * layout.columns).map((row, j) => {
-                  const i = b * layout.columns + j;
-                  return <SleevePage key={row.roll.id} row={row} idx={i} selected={i === sel} still={still} />;
-                })}
-              </div>
-            )
-          }
-        />
+        <div className="flex min-h-0 flex-1">
+          <VirtualScroller
+            ref={attach}
+            name="lib"
+            data-screen-label={libView === 'sleeve' ? 'Library sleeves' : undefined}
+            // With the rail, it is the scroll bar.
+            className={cn('min-w-0 flex-1', railed && '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden')}
+            layout={layout}
+            height={size.height}
+            onScroll={(top) => (scrolledTo[libView] = top)}
+            band={(b, still) => {
+              const { month, first, count } = layout.bands[b];
+              if (month !== null)
+                return (
+                  <MonthHeading
+                    month={months![month]}
+                    className={libView === 'strips' ? 'pt-[22px] pr-6 pl-9' : 'px-6'}
+                  />
+                );
+              return libView === 'strips' ? (
+                <LibraryRollRow
+                  key={rows[first].roll.id}
+                  row={rows[first]}
+                  idx={first}
+                  selected={first === sel}
+                  still={still}
+                />
+              ) : (
+                <SleeveRow
+                  months={months}
+                  first={first}
+                  count={count}
+                  columns={layout.columns}
+                  page={(row, i) => (
+                    <SleevePage key={row.roll.id} row={row} idx={i} selected={i === sel} still={still} />
+                  )}
+                  rows={rows}
+                />
+              );
+            }}
+          />
+          {railed && (
+            <MonthRail
+              months={months!}
+              layout={layout}
+              scroller={element}
+              height={size.height}
+              onGo={(m) => useApp.getState().setLibSel(months![m].first, true)}
+            />
+          )}
+        </div>
       )}
     </ScreenLayout>
+  );
+}
+
+/** A row of sleeve pages, with the months that start in it named over their pages (FR-LIB-14). */
+function SleeveRow({
+  months,
+  first,
+  count,
+  columns,
+  rows,
+  page,
+}: {
+  months: readonly Month[] | null;
+  first: number;
+  count: number;
+  columns: number;
+  rows: readonly LibraryRoll[];
+  page: (row: LibraryRoll, i: number) => ReactNode;
+}) {
+  const grid = { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, columnGap: SLEEVES.gapX };
+  const named = rowMonths(months, first, count).filter((m) => m.starts);
+  return (
+    <div className="flex h-full flex-col" style={{ padding: `0 ${SLEEVES.padX}px` }}>
+      {named.length > 0 && (
+        <div className="grid flex-none" style={{ ...grid, height: SLEEVES.label }}>
+          {named.map((m) => (
+            <MonthHeading
+              key={m.month}
+              month={months![m.month]}
+              className="pb-3"
+              style={{ gridColumn: `${m.from + 1} / ${m.to + 1}` }}
+            />
+          ))}
+        </div>
+      )}
+      <div className="grid min-h-0 flex-1" style={grid}>
+        {rows.slice(first, first + count).map((row, j) => page(row, first + j))}
+      </div>
+    </div>
   );
 }

@@ -17,7 +17,6 @@ export interface PaletteActions {
   setPaletteHi(hi: number): void;
 }
 
-/** What the palette needs from the app store it lives in. */
 export interface PaletteHost
   extends SliceHost<PaletteState>, Pick<OverlayHost<never, Partial<PaletteState>>, 'close'> {}
 

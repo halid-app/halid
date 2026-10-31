@@ -12,10 +12,10 @@ interface RegionToolProps {
 }
 
 /**
- * The samplers' rectangle over a view (the handoff's `RegionTool`): drag to
- * draw one, drag inside it to move it, click to put it there. Neutral white
- * with a dark outline: nothing on a photo is orange. It fills the view it
- * sits in, and works in that view's normalised coordinates.
+ * The samplers' rectangle over a view: drag to draw one, drag inside it to
+ * move it, click to put it there. Neutral white with a dark outline:
+ * nothing on a photo is orange. It fills the view it sits in, and works in
+ * that view's normalised coordinates.
  */
 export function RegionTool({ region, onSet }: RegionToolProps) {
   const box = useRef<HTMLDivElement>(null);

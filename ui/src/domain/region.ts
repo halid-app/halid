@@ -68,7 +68,6 @@ export function resized(r: Crop, edge: Edge, by: number): Crop {
   }
 }
 
-/** The next zoom step in or out. */
 export function zoomed(zoom: number, inwards: boolean): number {
   const at = ZOOMS.findIndex((z) => z >= zoom);
   const i = clamp((at < 0 ? ZOOMS.length - 1 : at) + (inwards ? 1 : -1), 0, ZOOMS.length - 1);

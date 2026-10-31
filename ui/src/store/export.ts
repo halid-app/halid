@@ -1,4 +1,4 @@
-// Export (§6.9, v7), a slice of the app store: the dialog with the core's
+// Export (§6.9), a slice of the app store: the dialog with the core's
 // plan (FR-LAB-12), the file name field (FR-EXP-04), the queue (FR-EXP-05),
 // a finished export's toast, and quitting while an export runs.
 import { backend } from '../backend';
@@ -25,16 +25,16 @@ import type { SliceHost } from './slice';
 export interface ExportState {
   /** What the export dialog shows: the core's plan (FR-LAB-12). */
   exportPlan: ExportPlan | null;
-  /** The export dialog's settings are open (v7's Settings ▸, `S`). */
+  /** The export dialog's settings are open (Settings ▸, `S`). */
   exportSettingsOpen: boolean;
   /** The export queue's chosen job, by its place in the list. */
   queueSel: number;
-  /** A finished export's toast (v7's ExportToast): the job as it ended. */
+  /** A finished export's toast (ExportToast): the job as it ended. */
   exportToast: JobView | null;
   /** The Export tab's preview of the frame on show: its file name, and where it goes. */
   namePreview: NamePreview | null;
   /**
-   * The file name field being typed in (v7's TemplateField): its text and
+   * The file name field being typed in (TemplateField): its text and
    * caret, the token list's choice, and whether Esc closed the list.
    */
   templateEdit: { text: string; caret: number; hi: number; closed: boolean };
@@ -95,13 +95,12 @@ export interface ExportActions {
   revealJob(job?: number): Promise<void>;
   clearJobs(): Promise<void>;
   showExportToast(job: JobView): void;
-  /** Quit: while an export runs, ask first (v7's QuitWhileExporting). */
+  /** Quit: while an export runs, ask first (QuitWhileExporting). */
   askQuit(): void;
   /** Cancel every export, then quit. */
   confirmQuit(): Promise<void>;
 }
 
-/** What export needs from the app store it lives in. */
 export interface ExportHost
   extends
     SliceHost<ExportState & { overlay: Overlay }, Partial<ExportState>>,
@@ -119,7 +118,7 @@ export interface ExportHost
   selected(): FrameId[];
 }
 
-/** How long a finished export's toast stays (v7). */
+/** How long a finished export's toast stays. */
 const EXPORT_TOAST_MS = 9000;
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -131,9 +130,8 @@ const exporting = (jobs: readonly JobView[]) => jobs.some(isActive);
 
 const data = () => useData.getState();
 
-/** Export's reactions to the stores. */
 export function watchExport(app: typeof useApp) {
-  // A job that has just finished says so (v7's ExportToast); a cancelled one,
+  // A job that has just finished says so (ExportToast); a cancelled one,
   // in a plain toast.
   useData.subscribe((d, prev) => {
     if (d.exports === prev.exports) return;
@@ -210,7 +208,7 @@ export function exportActions(host: ExportHost): ExportActions {
       // Once it's drawn.
       setTimeout(() => focusControl('exportTemplate'), 0);
     } else if (block.type === 'noFolder' || block.type === 'notWritable') {
-      // The plan follows the preference (store/app.ts).
+      // The plan follows the preference.
       await chooseExportFolder();
     }
   };
@@ -272,7 +270,7 @@ export function exportActions(host: ExportHost): ExportActions {
     async doExport(all) {
       const plan = host.state().exportPlan;
       if (!plan) return;
-      // Blocked, ↵ and A do what its button says (v7's ExportBlocked).
+      // Blocked, ↵ and A do what its button says (ExportBlocked).
       if (plan.blocked) return exportBlockAction();
       const offer = all ? plan.offers.find((o) => o.offer.type === 'all') : plan.offers[0];
       // A scan without frames offers nothing.

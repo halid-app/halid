@@ -2,7 +2,7 @@
 // state a frame is in is the backend's to decide (halid-state).
 import type { Blank, FrameEdit, FrameState } from '../backend/contract.gen';
 
-/** Written out as text, never as a colour alone (hard rule 4). */
+/** Written out as text, never as a colour alone. */
 export const STATE_LABELS = {
   auto: 'AUTO',
   corrected: 'CORRECTED',

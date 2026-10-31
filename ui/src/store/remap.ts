@@ -58,7 +58,6 @@ export interface RemapActions {
   importKeys(): Promise<void>;
 }
 
-/** What the Keys dialog needs from the app store it lives in. */
 export interface RemapHost extends SliceHost<RemapState>, OverlayHost<'keymap', Partial<RemapState>> {}
 
 const overrides = () => useData.getState().keymap;
@@ -66,7 +65,6 @@ const overrides = () => useData.getState().keymap;
 /** The rows the dialog lists now. */
 const remapRows = (q: string): KeyRow[] => keyGroups(preferences().keys, overrides(), q).flatMap((g) => g.rows);
 
-// Waiting for a key ends when the dialog closes or another row is chosen.
 let waiting: (() => void) | null = null;
 const stopWaiting = () => {
   waiting?.();

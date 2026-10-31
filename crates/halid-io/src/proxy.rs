@@ -7,7 +7,7 @@
 //! 0.05% relative precision at any level, which is what densities need,
 //! dense negatives included), and the mask, a bit per pixel. Uncompressed:
 //! the samples carry the sensor's noise, so zlib saved 18% and took longer
-//! than everything else in making a proxy (#16).
+//! than everything else in making a proxy.
 
 use std::io::{self, Write};
 use std::path::Path;
@@ -44,7 +44,6 @@ pub fn to_half(v: f32) -> u16 {
     round(((e as u32) << 10) | (man >> 13), man & 0x1fff, 0x1000) as u16
 }
 
-/// binary16 to `f32`.
 pub fn from_half(h: u16) -> f32 {
     let sign = ((h & 0x8000) as u32) << 16;
     let exp = ((h >> 10) & 0x1f) as u32;

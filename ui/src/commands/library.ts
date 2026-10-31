@@ -1,6 +1,7 @@
 // Library and sleeve-page commands.
 import type { Filters, RollId, Sort } from '../backend/contract.gen';
 import { sleeveColumns } from '../domain/libraryLayout';
+import { libraryMonths, monthOf } from '../domain/months';
 import type { LibView } from '../domain/types';
 import { clampIndex } from '../lib/lists';
 import { useApp } from '../store/app';
@@ -14,9 +15,22 @@ const hasRolls = () => list().length > 0;
 const selected = () => list()[Math.min(s().libSel, list().length - 1)];
 const select = (i: number) => s().setLibSel(clampIndex(i, list().length));
 
+const months = () => libraryMonths(list(), s().query.sort);
+const hasMonths = () => (months()?.length ?? 0) > 1;
+const jump = (i: number) => s().setLibSel(i, true);
+
 /** j/k move by roll, or by grid row in the sleeves view. */
 const vertical = (direction: 1 | -1) =>
   select(s().libSel + direction * (s().libView === 'sleeve' ? sleeveColumns(s().libWidth) : 1));
+
+/** [ and ]: the next month's first roll, or back to this month's first, then the one before. */
+const monthStep = (direction: 1 | -1) => {
+  const ms = months();
+  if (!ms) return;
+  const m = monthOf(ms, s().libSel);
+  const back = direction < 0 && ms[m].first < s().libSel ? m : m + direction;
+  if (ms[back]) jump(ms[back].first);
+};
 
 /** h/l: the previous or next page in sleeves; in strips, scroll the selected roll's strip. */
 const horizontal = (direction: 1 | -1) => {
@@ -56,6 +70,16 @@ export const libraryCommands = defineCommands({
   'library.up': { title: 'Previous roll', enabled: hasRolls, run: () => vertical(-1) },
   'library.left': { title: 'Scroll strip left / previous page', enabled: hasRolls, run: () => horizontal(-1) },
   'library.right': { title: 'Scroll strip right / next page', enabled: hasRolls, run: () => horizontal(1) },
+  'library.previousMonth': { title: 'Previous month', enabled: hasMonths, run: () => monthStep(-1) },
+  'library.nextMonth': { title: 'Next month', enabled: hasMonths, run: () => monthStep(1) },
+  'library.goToMonth': {
+    title: 'Go to month',
+    run: (a: { month: string }) => {
+      toLibrary();
+      const m = months()?.find((x) => x.key === a.month);
+      if (m) jump(m.first);
+    },
+  },
   'library.first': { title: 'First roll', enabled: hasRolls, run: () => select(0) },
   'library.last': { title: 'Last roll', enabled: hasRolls, run: () => select(Number.MAX_SAFE_INTEGER) },
   'library.toggleView': {

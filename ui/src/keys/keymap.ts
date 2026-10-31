@@ -295,6 +295,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'Right', 'library.right'),
   bind('library', 'g g', 'library.first'),
   bind('library', 'Shift+g', 'library.last'),
+  bind('library', '[', 'library.previousMonth'),
+  bind('library', ']', 'library.nextMonth'),
   bind('library', 'Enter', 'library.openRoll'),
   bind('library', 'o', 'library.openScan'),
   bind('library', 'Space', 'library.openSleeve'),
@@ -486,7 +488,6 @@ function preset(rows: CorrectionRows, frameKeys: Binding[], overrides: readonly 
   ];
 }
 
-/** A preset's key map, with the user's overrides of it. */
 export function keymapFor(name: KeyPreset, overrides: readonly KeyOverride[] = []): readonly Binding[] {
   const own = usable(overrides, name);
   return name === 'letters'

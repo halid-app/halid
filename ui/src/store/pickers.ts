@@ -76,7 +76,6 @@ export interface PickerActions {
   setDates(target: PickerTarget, from: string, to: string): void;
 }
 
-/** What the pickers need from the app store they live in. */
 export interface PickerHost extends SliceHost<PickerState & { imp: ImportState }, Partial<PickerState>> {
   /** The roll on show. */
   roll(): RollEntry | undefined;

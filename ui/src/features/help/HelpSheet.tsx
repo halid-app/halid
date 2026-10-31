@@ -16,9 +16,8 @@ const HINTS: HintSpec[] = [
 ];
 
 /**
- * Help and About (`F1`, FR-HELP-03): the version and the licence, then the
- * flat-field guide, the shortcuts, the welcome, Copy diagnostics, Report a
- * problem and the licences, each a command. ↑ ↓ choose, ↵ opens.
+ * Help and About (`F1`, FR-HELP-03): the version and the licence, then its
+ * entries, each a command. ↑ ↓ choose, ↵ opens.
  */
 export function HelpSheet() {
   const open = useApp((s) => s.overlay === 'help');

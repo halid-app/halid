@@ -1,4 +1,4 @@
-//! Data model (§9.6), schema v2.
+//! Data model (§9.6).
 //!
 //! * A **roll** is the physical film: [`RollMeta`].
 //! * A **scan** is one folder of RAW files, one frame per file: [`Scan`].

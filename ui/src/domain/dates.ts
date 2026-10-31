@@ -1,5 +1,5 @@
 // Dates are stored as ISO dates (`2026-08-12`) and shown and typed as
-// "12 Aug 2026" (handoff: date picker).
+// "12 Aug 2026".
 import { addDays, addMonths, format, isSameDay, startOfMonth, startOfWeek } from 'date-fns';
 import type { IsoDate, IsoDateTime, ShotDates } from '../backend/contract.gen';
 
@@ -27,6 +27,9 @@ const fromIso = (iso: IsoDate) => {
 
 /** "2026-08-12" → "12 Aug 2026"; nothing → "". */
 export const showDay = (iso: IsoDate | null | undefined) => (iso ? formatDay(fromIso(iso)) : '');
+
+/** "2026-08-12" → "Aug 2026". */
+export const showMonth = (iso: IsoDate) => format(fromIso(iso), 'MMM yyyy');
 
 /** "22 Sep 2026" → "2026-09-22"; null when it isn't a date. */
 export const toIso = (text: string): IsoDate | null => {

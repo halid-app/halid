@@ -44,7 +44,6 @@ export interface ZoomActions {
   pinchAt(factor: number, point: [number, number]): void;
 }
 
-/** What the zoom needs from the app store it lives in. */
 export type ZoomHost = SliceHost<
   ZoomState & { sidebar: { width: number; hidden: boolean }; mode: unknown; active: number },
   Partial<ZoomState>

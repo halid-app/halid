@@ -43,7 +43,6 @@ interface NamedLibraryProps {
   about: string;
   /** "Delete recipe…". */
   deleteLabel: string;
-  /** What the list shows while it's empty. */
   empty: ReactNode;
 }
 

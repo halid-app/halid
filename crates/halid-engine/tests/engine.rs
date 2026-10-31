@@ -1,4 +1,4 @@
-//! The engine against real files (#7): what's saved comes back, a killed
+//! The engine against real files: what's saved comes back, a killed
 //! engine keeps its last autosave, M0 folders migrate, read-only folders
 //! save to the data directory, and scan folders carry their roll.
 
@@ -400,7 +400,7 @@ fn an_m0_folder_migrates_without_losing_state() {
     assert!(!folder.join(".filmconv").exists(), "moved to the new name");
 }
 
-/// A scan saved before the rename (#155): its `.filmconv` is read, and its
+/// A scan saved before the rename: its `.filmconv` is read, and its
 /// next save moves it to `.halid`, with everything in it.
 #[test]
 fn a_scan_saved_under_the_old_name_keeps_its_state() {
@@ -500,7 +500,7 @@ fn a_missing_folder_is_offline_and_comes_back() {
     assert!(app.send(Command::OpenScan { scan, variant: VariantId::first() }).is_ok());
 }
 
-// ---- offline scans and "Locate…" (FR-LIB-11, #47) -------------------------------
+// ---- offline scans and "Locate…" (FR-LIB-11) -------------------------------
 
 impl App {
     fn offline(&self) -> Vec<ScanId> {
@@ -828,7 +828,7 @@ fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan }));
 }
 
-// ---- saved state that can't be read (NFR-REL-02, #169) ----------------------------
+// ---- saved state that can't be read (NFR-REL-02) ----------------------------
 
 /// Every file under `dir`, with its bytes: what nothing may change.
 fn contents(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
@@ -936,7 +936,7 @@ fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
     assert_eq!(contents(&folder), before);
 }
 
-/// "Start over" (#224): a scan whose saved state is damaged with no good
+/// "Start over": a scan whose saved state is damaged with no good
 /// copy has it set aside, nothing deleted, and opens anew in its roll.
 #[test]
 fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
@@ -976,7 +976,7 @@ fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
     assert!(matches!(app.send(ShellCommand::StartOver { scan: scan.clone() }), Err(CommandError::NotDamaged { .. })));
 }
 
-/// Importing a folder that has settings (#228): listing it says whose, and
+/// Importing a folder that has settings: listing it says whose, and
 /// changes nothing. Start over sets them aside as `.halid.previous` and
 /// imports the folder as new; a library scan's folder can't be.
 #[test]
@@ -1008,7 +1008,7 @@ fn a_folder_with_settings_says_whose_and_can_start_over() {
     assert_eq!(contents(&folder), before);
 }
 
-/// A folder whose settings are damaged with no good copy (#224, #228) is
+/// A folder whose settings are damaged with no good copy is
 /// refused as it is, and imported as new with Start over: they go aside as
 /// `.halid.damaged`.
 #[test]

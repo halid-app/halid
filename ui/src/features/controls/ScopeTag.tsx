@@ -1,4 +1,4 @@
-/** `ALL`: the control changes every frame of the scan's variant (the handoff's `ScopeTag`). */
+/** `ALL`: the control changes every frame of the scan's variant. */
 export function ScopeTag() {
   return (
     <span

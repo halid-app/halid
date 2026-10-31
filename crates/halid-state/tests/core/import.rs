@@ -280,7 +280,7 @@ fn damage() -> StateProblem {
 /// A library as the app starts from it: its scan was read before, scanned
 /// on a date with its own copy of setup `rig`, whose flat-field is among
 /// its RAW files, and its variant `warm` is the roll's pick. Its saved
-/// state is now damaged, with no good copy (#224). The recipe `cool` was
+/// state is now damaged, with no good copy. The recipe `cool` was
 /// last used with the roll's stock.
 fn damaged() -> Core {
     let mut core = unloaded();
@@ -301,7 +301,7 @@ fn damaged() -> Core {
     core
 }
 
-/// "Start over" (#224): a damaged scan is made anew from its folder's RAW
+/// "Start over": a damaged scan is made anew from its folder's RAW
 /// files, as the same scan of the same roll, keeping what the library knows
 /// of it; its frames start from auto, as an import of its stock would.
 #[test]
@@ -328,8 +328,8 @@ fn a_damaged_scan_starts_over_in_its_roll() {
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
 }
 
-/// An import may set aside the settings a folder has and import it as new
-/// (#228), unless they are a library scan's, or not the app's to move.
+/// An import may set aside the settings a folder has and import it as new,
+/// unless they are a library scan's, or not the app's to move.
 #[test]
 fn an_import_sets_aside_only_settings_it_may() {
     let core = opened(1);

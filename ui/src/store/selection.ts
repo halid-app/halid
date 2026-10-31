@@ -40,7 +40,6 @@ export interface SelectionActions {
   applyGeometry(to: 'selection' | 'roll'): Promise<void>;
 }
 
-/** What the selection needs from the app store it lives in. */
 export interface SelectionHost extends SliceHost<SelectionState & { active: number }, Partial<SelectionState>> {
   /** Make frame `i` the active one, as a move does, the selection kept. */
   cursor(i: number): void;

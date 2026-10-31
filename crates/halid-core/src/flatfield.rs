@@ -310,8 +310,7 @@ pub fn validate_exposure(flat: &FlatField) -> Vec<FlatWarning> {
 /// dimensions are identical then. The RAW orientation tag can't close that
 /// gap reliably: rawler reports it only for DNG, and on a copy stand
 /// pointing down the camera's orientation sensor is arbitrary. Detecting it
-/// would need content (the falloff pattern of the roll itself), which is
-/// left for the scan-setup work in M2.
+/// would need content (the falloff pattern of the roll itself).
 pub fn validate_flat(flat: &FlatField, flat_info: &SourceInfo, roll_info: &SourceInfo) -> Vec<FlatWarning> {
     let mut out = validate_exposure(flat);
     let norm = |s: &str| s.trim().to_ascii_lowercase();

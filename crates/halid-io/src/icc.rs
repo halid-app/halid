@@ -45,14 +45,11 @@ fn build(primaries: &Primaries, channels: Channels, curve: &ToneCurve, descripti
     let mut copyright = MLU::new(1);
     copyright.set_text("No copyright, use freely", Locale::none());
     profile.write_tag(TagSignature::CopyrightTag, Tag::MLU(&copyright));
-    // ICC v2 for the widest compatibility with viewers and print services;
     // Little CMS converts the tags (parametric curves become tables).
     profile.set_version(ICC_VERSION);
     Ok(profile)
 }
 
-/// Version of the embedded profiles.
-///
 /// SPEC: FR-EXP-02 does not say which ICC version to embed. We write v2.4,
 /// which every colour-managed application reads; v4 is still unsupported in
 /// some older viewers.
@@ -66,7 +63,6 @@ pub fn description(space: OutputSpace, channels: Channels) -> String {
     }
 }
 
-/// The lcms2 profile for an export space, in RGB or grey.
 pub fn profile(space: OutputSpace, channels: Channels) -> Result<Profile, IccError> {
     build(space.primaries(), channels, &trc(space)?, &description(space, channels))
 }

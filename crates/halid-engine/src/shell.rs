@@ -121,7 +121,7 @@ impl Shell {
 
     /// Import a folder: its RAW files, and the state it carries.
     fn import_scan(&mut self, path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool) -> Response {
-        // "Start over" (#228): what the folder has is set aside
+        // "Start over": what the folder has is set aside
         // first, nothing deleted, once the core says it may be.
         if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
             if let Err(e) = self.core.importing_over(&settings) {
@@ -211,7 +211,7 @@ impl Shell {
         response
     }
 
-    /// "Start over" (#224): a damaged scan's state set aside, nothing
+    /// "Start over": a damaged scan's state set aside, nothing
     /// deleted, and the scan made anew from its folder's RAW files. The
     /// core says first whether it can be.
     fn start_over(&mut self, scan: ScanId) -> Response {
@@ -274,7 +274,7 @@ impl Shell {
     }
 
     /// Set a scan folder's state aside as `<name>.<suffix>`, to start it
-    /// over (#224, #228): what the user is told when it can't be.
+    /// over: what the user is told when it can't be.
     fn set_aside(&self, folder: &std::path::Path, suffix: &str) -> Result<(), CommandError> {
         match files::set_aside(&self.dirs, folder, suffix) {
             Ok(moved) => {
@@ -516,7 +516,6 @@ fn save_problem(e: &StoreError) -> SaveProblem {
     }
 }
 
-/// The scan a document belongs to.
 fn scan_of(doc: &DocRef) -> Option<&ScanId> {
     match doc {
         DocRef::Scan { scan } | DocRef::Variant { scan, .. } => Some(scan),

@@ -1,8 +1,8 @@
 // Keys for the focused control in Edit's sidebar and the Preferences sheet
-// (FR-KEY-05, -07; the handoff's v4 deck controls, v6's toggles): ↑ ↓
-// adjust (⇧ coarse), ↵ or Space picks the next option and ⇧↵ the previous,
-// ↵ on a slider types a value, ⌫ resets, Tab moves on, Esc goes back to the
-// image. What a control is and does comes from its model (controls/).
+// (FR-KEY-05, -07): ↑ ↓ adjust (⇧ coarse), ↵ or Space picks the next option
+// and ⇧↵ the previous, ↵ on a slider types a value, ⌫ resets, Tab moves on,
+// Esc goes back to the image. What a control is and does comes from its
+// model (controls/).
 import type { Direction, Op } from '../backend/contract.gen';
 import { liveControl } from '../controls/live';
 import type { ControlModel } from '../controls/model';
@@ -31,7 +31,7 @@ const usable = () => {
 
 const isChoice = (c: ControlModel | undefined) => c?.kind.type === 'choice' || c?.kind.type === 'toggle';
 
-/** ↵ and Esc belong to an open sampler, even with a control focused. */
+/** ↵ and Esc belong to an open mode, even with a control focused. */
 const free = () => !s().mode;
 
 const nudge = (direction: Direction, coarse = false): Op => ({ type: 'nudge', direction, coarse });

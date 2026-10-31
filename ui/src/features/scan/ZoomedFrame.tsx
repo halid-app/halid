@@ -73,7 +73,6 @@ function ZoomControl({ zoom, text, load }: ZoomControlProps) {
 interface ZoomedFrameProps {
   frame: FrameView;
   frameRef: FrameRef;
-  /** The light table's size. */
   table: Size;
   /** The output's shape before a render has said its size. */
   aspect: number;

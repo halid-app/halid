@@ -1,6 +1,6 @@
 // What the UI says about scan setups and their flat-fields (FR-LENS-02,
-// -03), in the handoff's words: the library's rows and badges, a flat's
-// problems, and the confirmations. The rules are the backend's.
+// -03): the library's rows and badges, a flat's problems, and the
+// confirmations. The rules are the backend's.
 import type { FlatState, FlatWarning, ScanSetup, SetupView } from '../backend/contract.gen';
 import { showDay } from './dates';
 
@@ -102,5 +102,4 @@ export const setupOption = (s: SetupView, flats: Flats) => {
   return status === 'OK' ? s.name : `${s.name} · flat ${status.toLowerCase()}`;
 };
 
-/** A file's name, from its path. */
 export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
