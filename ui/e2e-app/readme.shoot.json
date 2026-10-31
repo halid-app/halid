@@ -1,0 +1,76 @@
+{
+  "setup": { "name": "Copy stand", "mirrored": true },
+  "rolls": [
+    {
+      "folder": "BW fotos",
+      "name": "Rotterdam",
+      "stock": "foma-fomapan-400-action",
+      "turns": {
+        "_1122427.RW2": 1,
+        "_1122428.RW2": 1,
+        "_1122434.RW2": 1,
+        "_1122437.RW2": 1,
+        "_1122441.RW2": 1,
+        "_1122443.RW2": 1,
+        "_1122455.RW2": 1
+      }
+    },
+    {
+      "folder": "colour",
+      "name": "Hong Kong",
+      "stock": "cinestill-400d",
+      "leaveOut": ["_1122264.RW2", "_1122266.RW2"],
+      "turns": {
+        "_1122242.RW2": 2,
+        "_1122243.RW2": 2,
+        "_1122244.RW2": 2,
+        "_1122245.RW2": 2,
+        "_1122246.RW2": 2,
+        "_1122247.RW2": 1,
+        "_1122248.RW2": 2,
+        "_1122249.RW2": 3,
+        "_1122250.RW2": 3,
+        "_1122251.RW2": 2,
+        "_1122252.RW2": 3,
+        "_1122253.RW2": 2,
+        "_1122254.RW2": 3,
+        "_1122256.RW2": 2,
+        "_1122257.RW2": 2,
+        "_1122258.RW2": 2,
+        "_1122259.RW2": 2,
+        "_1122260.RW2": 2,
+        "_1122262.RW2": 2,
+        "_1122267.RW2": 2,
+        "_1122268.RW2": 2
+      }
+    }
+  ],
+  "loop": {
+    "name": "walkthrough",
+    "width": 1320,
+    "roll": "Hong Kong",
+    "frame": "_1122242.RW2",
+    "steps": [
+      { "keys": [], "caption": "A roll, converted on import", "hold": 2400 },
+      { "keys": ["Shift+Enter"], "label": "⇧ ↵", "caption": "accept the strip", "hold": 1100 },
+      { "keys": ["Shift+Enter"], "label": "⇧ ↵", "caption": "and the next", "hold": 1100 },
+      { "keys": ["ArrowRight"], "label": "→", "caption": "next frame", "hold": 450 },
+      { "keys": ["ArrowRight"], "label": "→", "caption": "next frame", "hold": 450 },
+      { "keys": ["ArrowRight"], "label": "→", "caption": "next frame", "hold": 900 },
+      { "keys": ["KeyZ"], "label": "Z", "caption": "edit it", "hold": 1300 },
+      { "keys": ["KeyS"], "label": "S", "caption": "lighter", "hold": 500 },
+      { "keys": ["KeyS"], "label": "S", "caption": "lighter", "hold": 500 },
+      { "keys": ["KeyS"], "label": "S", "caption": "lighter", "hold": 1000 },
+      { "keys": ["KeyU"], "label": "U", "caption": "more cyan", "hold": 500 },
+      { "keys": ["KeyU"], "label": "U", "caption": "more cyan", "hold": 1200 },
+      { "keys": ["Space"], "label": "Space", "caption": "accept", "hold": 1100 },
+      { "keys": ["KeyZ"], "label": "Z", "caption": "back to the roll", "hold": 1500 },
+      { "keys": ["Ctrl+KeyE"], "label": "⌘ E", "caption": "export", "hold": 2600 }
+    ]
+  },
+  "stills": [
+    { "name": "review", "width": 1760, "view": "review", "roll": "Hong Kong", "frame": "_1122257.RW2", "strip": 0 },
+    { "name": "edit", "width": 860, "view": "edit", "roll": "Hong Kong", "frame": "_1122248.RW2" },
+    { "name": "library", "width": 860, "view": "library", "keys": ["KeyV"], "window": [960, 620] }
+  ]
+}

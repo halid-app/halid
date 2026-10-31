@@ -7,10 +7,14 @@
     // The real-app tests: their WebdriverIO configs and specs.
     "e2e-app/wdio*.conf.ts",
     "e2e-app/*.e2e.ts",
-    "e2e-app/*.perf.ts"
+    "e2e-app/*.perf.ts",
+    // The README's pictures, taken by hand (docs/building.md).
+    "e2e-app/*.shots.ts",
   ],
   // Named only as strings in the WebdriverIO configs: `runner: 'local'`, `reporters: ['spec']`.
   "ignoreDependencies": ["@wdio/local-runner", "@wdio/spec-reporter"],
+  // libwebp's tools, installed by hand to make the README's pictures (docs/building.md).
+  "ignoreBinaries": ["cwebp", "img2webp"],
   // A type a module exports and uses itself is part of what it says.
-  "ignoreExportsUsedInFile": { "interface": true, "type": true }
+  "ignoreExportsUsedInFile": { "interface": true, "type": true },
 }

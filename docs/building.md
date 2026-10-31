@@ -59,6 +59,23 @@ cargo build --release -p halid-cli && cd ui && npm run app:build:e2e && npm run 
 [performance.md](performance.md) has M1's measurements against
 SPEC §11.
 
+## The README's pictures
+
+The screenshots and the walkthrough in the README (`docs/images/`) come from the real app, on two rolls of real
+negatives that aren't in the repository. `ui/e2e-app/readme.shoot.json` names them: the folders, how each frame is
+turned, what each still shows and the walkthrough's keys. To take them again, after a change to how the app looks:
+
+```sh
+cd ui && npm run app:build:e2e
+HALID_SHOTS_PHOTOS=<folder holding the rolls> npm run readme:shots
+```
+
+It imports a copy of each roll into a library of its own, with the flat-field the import finds in the folder, plays
+the walkthrough and takes the stills (`e2e-app/readme.shots.ts`), then frames them and writes WebP
+(`scripts/readme-media.mjs`, which needs libwebp's `cwebp` and `img2webp`: `brew install webp`). Your own photos never
+leave your disk unless you commit the pictures; leave out of the shoot file any frame with someone in it who didn't
+ask to be in a README.
+
 ## Releases and updates
 
 Releases are made with [Knope](https://knope.tech) (`knope.toml`):

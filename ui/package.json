@@ -23,6 +23,7 @@
     "e2e:app:library": "wdio run e2e-app/wdio.library.conf.ts",
     "e2e:app:edit": "wdio run e2e-app/wdio.edit.conf.ts",
     "e2e:app:export": "wdio run e2e-app/wdio.export.conf.ts",
+    "readme:shots": "wdio run e2e-app/wdio.readme.conf.ts && node scripts/readme-media.mjs",
     "typecheck": "tsc -p . && tsc -p e2e-app",
     "pretest": "npm run wasm",
     "test": "vitest run",
