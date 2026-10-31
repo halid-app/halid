@@ -47,11 +47,20 @@ describe('the palette uses the same filters', () => {
     expect(filterPalette(all(), 'scan', 'library')[0].label).toMatch(/^Scan/);
   });
 
+  it('goes to any of the library’s months, sorted by a date (FR-LIB-14)', () => {
+    expect(filterPalette(all(), 'go to jul', 'library').map((c) => [c.label, c.args])).toEqual([
+      ['Go to Jul 2026', { month: '2026-07' }],
+    ]);
+  });
+
   it('undo is the frame’s in Review and Edit, the library’s elsewhere', () => {
     const undo = (screen: 'library' | 'scan') =>
-      paletteItems(paletteContext({ rollId: null, screen, mode: null, sleeveOpen: null }, useData.getState())).find(
-        (c) => c.label === 'Undo',
-      )?.command;
+      paletteItems(
+        paletteContext(
+          { rollId: null, screen, mode: null, sleeveOpen: null, query: DEFAULT_QUERY },
+          useData.getState(),
+        ),
+      ).find((c) => c.label === 'Undo')?.command;
     expect([undo('library'), undo('scan')]).toEqual(['library.undo', 'frame.undo']);
   });
 });

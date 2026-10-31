@@ -295,6 +295,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('library', 'Right', 'library.right'),
   bind('library', 'g g', 'library.first'),
   bind('library', 'Shift+g', 'library.last'),
+  bind('library', '[', 'library.previousMonth'),
+  bind('library', ']', 'library.nextMonth'),
   bind('library', 'Enter', 'library.openRoll'),
   bind('library', 'o', 'library.openScan'),
   bind('library', 'Space', 'library.openSleeve'),

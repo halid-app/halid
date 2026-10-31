@@ -28,6 +28,9 @@ const fromIso = (iso: IsoDate) => {
 /** "2026-08-12" → "12 Aug 2026"; nothing → "". */
 export const showDay = (iso: IsoDate | null | undefined) => (iso ? formatDay(fromIso(iso)) : '');
 
+/** "2026-08-12" → "Aug 2026". */
+export const showMonth = (iso: IsoDate) => format(fromIso(iso), 'MMM yyyy');
+
 /** "22 Sep 2026" → "2026-09-22"; null when it isn't a date. */
 export const toIso = (text: string): IsoDate | null => {
   const d = parseDay(text);

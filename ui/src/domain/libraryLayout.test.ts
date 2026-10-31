@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { FormatSpec } from './formats';
+import type { Month } from './months';
 import {
   bandOf,
   bandsNear,
+  rollSpan,
+  rowMonths,
   scrollToShow,
+  scrollToTop,
   sleeveColumns,
   sleeveRows,
   sleevesLayout,
@@ -20,24 +24,41 @@ const format = (sp: boolean): FormatSpec => ({
   label: '',
   short: '',
 });
-const row = (sp: boolean, dayHeading = false, grouped = false): StripRow => ({
-  format: format(sp),
-  dayHeading,
-  grouped,
-});
+const row = (sp: boolean, tight = false): StripRow => ({ format: format(sp), tight });
+const month = (first: number, count: number): Month => ({ key: '', label: '', first, count });
 
 describe('the strips view', () => {
+  // As Chrome lays out the sample library (1440 × 900): 35mm, 35mm, a day of two 120 rolls, 35mm.
+  const rows = [row(true), row(true), row(false), row(false, true), row(true)];
+
   it('places each roll under the last, as the rows draw themselves', () => {
-    // As Chrome lays out the sample library (1440 × 900): 35mm, a day of two 120 rolls, 35mm.
-    const layout = stripsLayout([row(true), row(true), row(false, true, true), row(false, false, true), row(true)]);
+    const layout = stripsLayout(rows);
     expect(layout.bands.map((b) => [b.top, b.height])).toEqual([
       [8, 186],
       [194, 186],
-      [380, 236], // the day's heading (35), then 201
-      [616, 191],
-      [807, 186],
+      [380, 201],
+      [581, 191], // shot the same day: closer
+      [772, 186],
     ]);
-    expect(layout.total).toBe(807 + 186 + 40);
+    expect(layout.total).toBe(772 + 186 + 40);
+  });
+
+  it('puts each month’s heading over its first roll', () => {
+    const layout = stripsLayout(rows, [month(0, 1), month(1, 1), month(2, 2), month(4, 1)]);
+    expect(layout.bands.map((b) => [b.top, b.height, b.month])).toEqual([
+      [8, 35, 0],
+      [43, 186, null],
+      [229, 35, 1],
+      [264, 186, null],
+      [450, 35, 2],
+      [485, 201, null],
+      [686, 191, null],
+      [877, 35, 3],
+      [912, 186, null],
+    ]);
+    expect(layout.rollBand).toEqual([1, 3, 5, 6, 8]);
+    expect(rollSpan(layout, 2)).toEqual([4, 5]);
+    expect(rollSpan(layout, 3)).toEqual([6, 6]);
   });
 });
 
@@ -59,6 +80,27 @@ describe('the sleeves view', () => {
     expect(layout.bands[1].top).toBeCloseTo(28 + 398.1 + 32, 1);
     expect(bandOf(layout, 6)).toBe(2);
     expect(sleevesLayout(0, 1440).bands).toEqual([]);
+  });
+
+  it('names the months that start in a row over their pages, with room for it', () => {
+    // Three across: a month of four rolls, then one of three.
+    const months = [month(0, 4), month(4, 3)];
+    const layout = sleevesLayout(7, 1440, months);
+    const plain = sleevesLayout(7, 1440).bands;
+    expect(layout.bands.map((b) => [b.first, b.count])).toEqual([
+      [0, 3],
+      [3, 3],
+      [6, 1],
+    ]);
+    expect(layout.bands[0].height).toBeCloseTo(plain[0].height + 30, 5);
+    expect(layout.bands[1].height).toBeCloseTo(plain[1].height + 30, 5);
+    expect(layout.bands[2].height).toBeCloseTo(plain[2].height, 5);
+    expect(rowMonths(months, 0, 3)).toEqual([{ month: 0, from: 0, to: 3, starts: true }]);
+    expect(rowMonths(months, 3, 3)).toEqual([
+      { month: 0, from: 0, to: 1, starts: false },
+      { month: 1, from: 1, to: 3, starts: true },
+    ]);
+    expect(rowMonths(null, 0, 3)).toEqual([]);
   });
 
   it('cuts a roll’s frames into a page’s rows, the last padded to keep its width', () => {
@@ -92,10 +134,16 @@ describe('what to draw, and where to scroll', () => {
 
   it('scrolls only as far as the selection needs, and to the very ends for the first and last', () => {
     const b = layout.bands[10];
-    expect(scrollToShow(layout, 10, b.top - 100, 800)).toBeNull();
-    expect(scrollToShow(layout, 10, b.top + 50, 800)).toBe(b.top - 8);
-    expect(scrollToShow(layout, 10, 0, 800)).toBe(b.top + b.height + 8 - 800);
-    expect(scrollToShow(layout, 0, 500, 800)).toBe(0);
-    expect(scrollToShow(layout, 499, 0, 800)).toBe(layout.total - 800);
+    expect(scrollToShow(layout, [10, 10], b.top - 100, 800)).toBeNull();
+    expect(scrollToShow(layout, [10, 10], b.top + 50, 800)).toBe(b.top - 8);
+    expect(scrollToShow(layout, [10, 10], 0, 800)).toBe(b.top + b.height + 8 - 800);
+    expect(scrollToShow(layout, [0, 0], 500, 800)).toBe(0);
+    expect(scrollToShow(layout, [499, 499], 0, 800)).toBe(layout.total - 800);
+  });
+
+  it('puts a band at the top, as far as the list goes', () => {
+    expect(scrollToTop(layout, 10, 800)).toBe(layout.bands[10].top - 8);
+    expect(scrollToTop(layout, 0, 800)).toBe(0);
+    expect(scrollToTop(layout, 499, 800)).toBe(layout.total - 800);
   });
 });

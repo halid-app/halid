@@ -298,6 +298,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['h', 'l'], 'Left / right (same as ← →)'],
       [['g', 'g'], 'First roll'],
       [['G'], 'Last roll'],
+      [['[', ']'], 'Previous / next month (library, by date)'],
       [['/'], 'Search'],
       [['↵'], 'Roll page (library)'],
       [['o'], 'Open scanning'],
