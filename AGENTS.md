@@ -23,6 +23,18 @@ work; a React UI in a Tauri shell shows it.
   Before writing code, name its shape: the layers, where the truth lives, what
   is data and what is behaviour, and why that's the clean one. When a shortcut
   tempts, take the clean path and name the trade-off in the PR.
+- **Don't hold back from a hard change that really adds value.** A new layer,
+  a large refactor, redoing something that works but is shaped wrong: when it
+  makes the code clearly better, its size is no reason to settle for a patch.
+  Inside your piece, take it on and say what it cost; outside it, file an
+  issue that makes the case. Value is the test: a hard change that only moves
+  things around isn't worth making.
+- **Look for a package before writing your own.** For any problem a library
+  might solve, search for what exists (npm, crates.io, CLI tools) and weigh
+  whether it really fits. Say what you found and what it would add, or why it
+  doesn't fit. Then **ask before installing or adding it**, every time, and
+  wait for a yes; meanwhile build the rest, and say in the PR what waits on
+  the answer. A new crate must pass `cargo deny check`.
 - **One source of truth; derive the rest.** Knowledge written twice drifts.
   Here, for example:
   - every setting is declared once, in `halid-state`'s controls registry, and
@@ -170,9 +182,6 @@ them:
 - **A change users notice adds a change file** (`.changeset/<slug>.md`, see
   CONTRIBUTING's "The changelog") in the same commit. Otherwise the PR gets
   the `no changelog` label.
-- **Ask before adding or installing any package:** an npm package, a crate, a
-  CLI tool. Do look for one when it would really help, and say what it would
-  add; then wait for a yes. A new crate must pass `cargo deny check`.
 - **A refactor proves it changed nothing.** One commit per item, each building
   on its own. Compare the outputs with the base's: exported pixels and decoded
   RAWs bit-identical, the UI's screenshots (`ui/scripts/shots.mjs`,
