@@ -16,7 +16,8 @@
 //! 3. rectangle  four edges, each from the evidence along it: a step from
 //!               thinner film outside to denser inside, or the film starting
 //!               there; the format's aspect is the prior, and the scan's
-//!               frame size once its other frames have told it
+//!               frame size, and which way round, once its other frames
+//!               have told it
 //! 4. refine     each edge at detail size: its step found along it, and a
 //!               robust line through those; the corners where lines meet
 //! ```
@@ -31,9 +32,9 @@
 //! border, which can't cut the picture.
 //!
 //! One setup photographs a whole scan, so its frames are all the same size
-//! on their captures ([`roll_size`]). A frame whose edges are hard to see (a
-//! night frame) is found again with that size ([`Detection::needs_size`]):
-//! its clear edges then place the faint ones.
+//! on their captures, and the same way round ([`roll_size`]). A frame whose
+//! edges are hard to see (a night frame) is found again with that size
+//! ([`Detection::needs_size`]): its clear edges then place the faint ones.
 //!
 //! The base is sampled from the film just outside the frame: the most
 //! common density there is the base's, whatever edge print, light or
@@ -134,9 +135,10 @@ pub struct Prior {
     /// The format's aspect, width over height of a frame in a horizontal
     /// strip (FR-LIB-04). A frame may lie either way on its capture.
     pub aspect: Option<f32>,
-    /// The frame's size on the capture, long side and short, in
-    /// full-resolution pixels: the same for every frame of a scan, for one
-    /// setup photographs them all (see [`roll_size`]).
+    /// The frame's size on the capture, across it and down, in
+    /// full-resolution pixels: the same for every frame of a scan, and the
+    /// same way round, for one setup photographs them all (see
+    /// [`roll_size`]).
     pub size: Option<[f32; 2]>,
 }
 
@@ -159,14 +161,14 @@ pub struct Detection {
 }
 
 impl Detection {
-    /// The frame's size, long side and short, edge to edge (its corners'
-    /// inset added back), in full-resolution pixels.
+    /// The frame's size across the capture and down, edge to edge (its
+    /// corners' inset added back), in full-resolution pixels.
     pub fn size(&self) -> Option<[f32; 2]> {
         let c = self.corners?.points;
         let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
         let (w, h) = ((len(c[0], c[1]) + len(c[3], c[2])) / 2.0, (len(c[0], c[3]) + len(c[1], c[2])) / 2.0);
-        let short = w.min(h) / (1.0 - 2.0 * INSET);
-        Some([w.max(h) + 2.0 * INSET * short, short])
+        let inset = 2.0 * INSET * w.min(h) / (1.0 - 2.0 * INSET);
+        Some([w + inset, h + inset])
     }
 
     /// Whether the frame is to be found again with its roll's frame size:
@@ -179,18 +181,22 @@ impl Detection {
     }
 }
 
-/// A scan's frame size, from its sure detections: the median of their
-/// sides, to the pixel, once at least two agree on it.
+/// A scan's frame size across the capture and down, from its sure
+/// detections, once at least two agree on it: the median of their long
+/// sides and of their short, to the pixel, the way round most of them lie.
+/// Each holds where a sure detection or two is wrong.
 pub fn roll_size<'a>(detections: impl IntoIterator<Item = &'a Detection>) -> Option<[f32; 2]> {
     let sizes: Vec<[f32; 2]> = detections.into_iter().filter(|d| d.corners.is_some_and(|c| c.origin == CornerOrigin::Detected)).filter_map(Detection::size).collect();
     if sizes.len() < 2 {
         return None;
     }
-    let median = |i: usize| crate::image::median_in_place(&mut sizes.iter().map(|s| s[i]).collect::<Vec<_>>()).map(f32::round);
-    Some([median(0)?, median(1)?])
+    let median = |side: fn(f32, f32) -> f32| crate::image::median_in_place(&mut sizes.iter().map(|s| side(s[0], s[1])).collect::<Vec<_>>()).map(f32::round);
+    let (long, short) = (median(f32::max)?, median(f32::min)?);
+    let across = 2 * sizes.iter().filter(|s| s[0] >= s[1]).count() >= sizes.len();
+    Some(if across { [long, short] } else { [short, long] })
 }
 
-/// How far a frame's size (long, short) is from another's, as the larger
+/// How far a frame's size (across, down) is from another's, as the larger
 /// of the log ratios of their sides.
 fn size_error(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] / b[0]).ln().abs().max((a[1] / b[1]).ln().abs())
@@ -581,18 +587,20 @@ impl Plane {
         // With the frame's size known, each side's best edges say where the
         // opposite one is, however faint.
         let size = prior.size.map(|s| s.map(|v| v * self.scale));
-        if let Some([long, short]) = size {
-            let implied = |from: &[Candidate], ev: &Evidence, to: &[Candidate], band, inside: i8| -> Vec<Candidate> {
+        if let Some([across, down]) = size {
+            // The frame `d` across from each of `from`'s best edges.
+            let implied = |from: &[Candidate], ev: &Evidence, to: &[Candidate], band, inside: i8, d: f32| -> Vec<Candidate> {
                 from.iter()
                     .take(3)
-                    .flat_map(|c| [long, short].map(|d| c.e as f32 - inside as f32 * d))
+                    .map(|c| c.e as f32 - inside as f32 * d)
                     .filter(|&e| e >= 0.0 && e <= ev.across as f32)
                     .map(|e| e.round() as usize)
                     .filter(|&e| !to.iter().any(|c| c.e.abs_diff(e) <= 2))
                     .map(|e| ev.candidate(e, band, inside))
                     .collect()
             };
-            let (l, rt, t, b) = (implied(&right, &vertical, &left, rows, 1), implied(&left, &vertical, &right, rows, -1), implied(&bottom, &horizontal, &top, cols, 1), implied(&top, &horizontal, &bottom, cols, -1));
+            let (l, rt) = (implied(&right, &vertical, &left, rows, 1, across), implied(&left, &vertical, &right, rows, -1, across));
+            let (t, b) = (implied(&bottom, &horizontal, &top, cols, 1, down), implied(&top, &horizontal, &bottom, cols, -1, down));
             left.extend(l);
             right.extend(rt);
             top.extend(t);
@@ -680,10 +688,9 @@ impl Shown {
         fit(format).min(fit(1.0 / format))
     }
 
-    /// How far it is from a frame size (long side and short), either way up.
-    fn size_error(&self, [long, short]: [f32; 2]) -> f32 {
-        let fit = |w: f32, h: f32| Self::side_error(self.w, w, self.cut_w).max(Self::side_error(self.h, h, self.cut_h));
-        fit(long, short).min(fit(short, long))
+    /// How far it is from a frame size, across and down.
+    fn size_error(&self, [w, h]: [f32; 2]) -> f32 {
+        Self::side_error(self.w, w, self.cut_w).max(Self::side_error(self.h, h, self.cut_h))
     }
 }
 
@@ -1411,6 +1418,19 @@ mod tests {
         assert_eq!(d.corners.expect("still corners: the film").origin, CornerOrigin::Unsure);
         let base = d.base.expect("a base");
         assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.01), "{base:?} vs {:?}", truth.base);
+    }
+
+    #[test]
+    fn a_rolls_frame_size_lies_the_way_most_of_its_frames_do() {
+        let sure = |w: f32, h: f32| Detection { corners: Some(Corners { points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], origin: CornerOrigin::Detected }), base: None };
+        // Four sure frames, two of them wrong: one with the holes in, one the
+        // other way round (a dark frame's window taken for it). Medians across
+        // and down would make the frames too tall; the long and short sides'
+        // hold, and the roll lies the way most of its frames do.
+        let [across, down] = roll_size(&[sure(4860.0, 3200.0), sure(4900.0, 3180.0), sure(5130.0, 3640.0), sure(2490.0, 3640.0)]).unwrap();
+        assert!((across / 4900.0 - 1.0).abs() < 0.01 && (down / 3210.0 - 1.0).abs() < 0.01, "{across} × {down}");
+        let [across, down] = roll_size(&[sure(3200.0, 4860.0), sure(3180.0, 4900.0), sure(3640.0, 5130.0), sure(3640.0, 2490.0)]).unwrap();
+        assert!((across / 3210.0 - 1.0).abs() < 0.01 && (down / 4900.0 - 1.0).abs() < 0.01, "down the capture: {across} × {down}");
     }
 
     #[test]
