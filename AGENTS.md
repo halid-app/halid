@@ -1,0 +1,241 @@
+# Working on Halid
+
+This file is for coding agents, and for anyone briefing one. It says how this
+code base is meant to be thought about, and where the traps are. It doesn't
+repeat the documents that hold the facts; read them where your change touches
+them:
+
+- [SPEC.md](SPEC.md): what the app does and why. Code, issues and PRs refer to
+  it by requirement ID (`FR-GEO-03`, `NFR-REL-02`) and section (`§9.3`).
+- [CONTRIBUTING.md](CONTRIBUTING.md): issues, branches, pull requests, commit
+  messages, change files, the tests.
+- [docs/building.md](docs/building.md): building, the workspace, the real-app
+  tests and the benchmarks.
+- [ui/README.md](ui/README.md): the UI's stack, scripts and folder layout.
+
+Halid turns camera-scanned film negatives into positives, a whole roll at a
+time, from the keyboard, the way a lab operator runs a scanner. Rust does the
+work; a React UI in a Tauri shell shows it.
+
+## How to think about a change
+
+- **Be curious.** Find out why something is the way it is before you change
+  it: the code around it, its history (`git log -S`, `git blame`, the PR that
+  made it) and the spec. Don't stop at the first answer that works: try it,
+  measure it, and look at how others solved it, in this code base, in
+  libraries, and in the craft itself (film, lab scanners, colour science).
+  Chase what looks odd, such as a number that doesn't add up or a test that
+  passes too easily: it is often the real problem. Ask the maintainer what
+  would change the work, and leave what you learned where the next one will
+  find it: the PR, an issue, a comment that says why.
+- **Design first, and pick the cleanest design, even when it's harder.**
+  Before writing code, name its shape: the layers, where the truth lives, what
+  is data and what is behaviour, and why that's the clean one. When a shortcut
+  tempts, take the clean path and name the trade-off in the PR.
+- **Don't hold back from a hard change that really adds value.** A new layer,
+  a large refactor, redoing something that works but is shaped wrong: when it
+  makes the code clearly better, its size is no reason to settle for a patch.
+  Inside your piece, take it on and say what it cost; outside it, file an
+  issue that makes the case. Value is the test: a hard change that only moves
+  things around isn't worth making.
+- **Look for a package before writing your own.** For any problem a library
+  might solve, search for what exists (npm, crates.io, CLI tools) and weigh
+  whether it really fits. Say what you found and what it would add, or why it
+  doesn't fit. Then **ask before installing or adding it**, every time, and
+  wait for a yes; meanwhile build the rest, and say in the PR what waits on
+  the answer. A new crate must pass `cargo deny check`.
+- **One source of truth; derive the rest.** Knowledge written twice drifts.
+  Here, for example:
+  - every setting is declared once, in `halid-state`'s controls registry, and
+    Edit's sidebar, the roll page and Preferences are built from it;
+  - every user action is a command with an id (`frame.accept`). Keys, the
+    palette, menus and buttons all run it, and key hints come from the key
+    map, so a key and its button can't drift apart;
+  - the UI's types are generated from Rust (`contract.gen.ts`), and its
+    design tokens from `design-tokens.json`;
+  - the browser build runs the real rules: `halid-state` compiled to
+    WebAssembly, not a copy of them in TypeScript.
+- **Data, not branches.** A table saying what each case is beats a chain of
+  ifs deciding it: the key maps, the overlays (`store/overlays.ts`), the
+  import's steps (`IMPORT_STEPS`), `SURROUNDS`. A new case should be a new
+  row.
+- **Let the compiler and the linter hold the rules.** Exhaustive `match`es
+  rather than `unreachable!`; types that can't hold a wrong state (a RAW
+  `Layout` carries its `Mosaic`); a rename that makes every old use a type
+  error; lint rules for the UI's layers. A rule kept only in a comment gets
+  broken.
+- **The spec follows the code.** A change of behaviour updates SPEC.md in the
+  same PR. A requirement ID is never reused: a dropped one is retired.
+- **Stay inside your piece.** What you find outside it (a bug, a slow path, a
+  flaky test, a clean-up) becomes an issue, named in your PR. It doesn't widen
+  the PR.
+
+## The structure, and why
+
+### Pure in the middle, I/O at the edge
+
+The app's rules are a pure state machine, so they're tested without files, run
+in a browser, and behave the same everywhere. Everything that touches the world
+is a thin shell around them.
+
+| | |
+|---|---|
+| `halid-core` | the pipeline (§8) and the data model (§9.6): pure computation, no I/O, no UI |
+| `halid-raw` | RAW decoding through rawler, whose LGPL-2.1 licence keeps it in this one crate |
+| `halid-io` | files: writers, ICC profiles, the scan and library files, migrations, atomic writes |
+| `halid-state` | the rules: one input (a command from the UI, or a fact from the shell) in; a reply, one batch of events and the side effects out. No I/O, so it builds to WebAssembly |
+| `halid-engine` | the shell: runs `halid-state` on its own thread, carries out its effects, reports what it found as facts |
+| `halid-wasm` | `halid-state` for the UI's mock backend |
+| `halid-cli` | headless conversion and the golden-image harness |
+| `app/` | the Tauri shell: commands in, event batches out, previews over `fc://` |
+| `ui/` | the React UI |
+
+What follows from it:
+
+- **A rule goes in `halid-state`.** The engine does the I/O and turns what it
+  found into facts; the core decides. The UI sends commands and renders
+  events: it never computes a correction and does no geometry maths (the core
+  sends overlays in normalised coordinates).
+- **An effect carries everything the shell needs,** so the shell keeps no copy
+  of the state. An `Effect` nobody handles fails to compile, in the engine and
+  in the mock.
+- **One ordered stream.** Each input gives one numbered batch of events, which
+  the UI applies as one change; a command's `await` resolves once its batch is
+  applied.
+- **Stale work is dropped by revision.** Renders and analyses carry one, and
+  the core ignores a report older than the latest it asked for.
+- **Derived data isn't history.** Detections and roll levels are worked out
+  again, never undone.
+- **The contract is generated.** Change a type that reaches the UI, or its doc
+  comment, and regenerate `ui/src/backend/contract.gen.ts` (below). Never edit
+  it by hand.
+
+### The UI
+
+The folders are in [ui/README.md](ui/README.md#layout). The thinking behind
+them:
+
+- `store/data.ts` is the backend's data and changes only through its events.
+  `store/app.ts` is the UI's own state, in slices that each get one
+  `SliceHost`.
+- `src/ui` is the design system: plain (state and actions come in as props)
+  and shared by more than one area. A lint rule keeps it off the store, the
+  commands, the backend, the features and the pages.
+- Everything else lives in `features/<area>/`, **beside its only user**. A
+  component moves to `src/ui` when a second area needs it, not before. (Atomic
+  design's layers were tried and dropped: they sorted components by size, not
+  by where they're used.)
+- `src/mock` is reached only through `src/backend/mock` (a lint rule): the UI
+  sees the backend's interface, never its data.
+- Components keep the design handoff's `data-component` names. The e2e tests
+  and the prototype comparison select by them.
+- Keyboard first: the global dispatcher (`src/keys`) owns the keys, matched by
+  `e.code` through the active key map. Elements don't take key handlers of
+  their own.
+- Only the design's tokens exist as Tailwind utilities (`bg-app`,
+  `text-fg-muted`); Tailwind's default palette is removed.
+
+## Code style
+
+- **Write like the code around it:** its names, its idioms, its comment
+  density.
+- **Rust:** clippy is clean with `-D warnings`. The libraries' errors are
+  `thiserror` enums; `anyhow` stays in the CLI. The workspace isn't formatted
+  with `cargo fmt` and its lines are long: don't reformat lines you aren't
+  changing.
+- **TypeScript:** Prettier (`npm run format` in `ui/`). A commit that only
+  reformats goes in `.git-blame-ignore-revs`.
+- **Names** come from the spec's glossary (§15): roll, scan, variant, frame,
+  capture, flat-field, pick, recipe, strip, sleeve, the Lab steps. The same
+  word in the code, the UI and the docs.
+- **Comments say what the code can't.**
+  - Keep: the why; units, ranges and coordinate spaces; SPEC references
+    (`FR-GEO-03`, `§8`); directives (`SAFETY:`, lint); module docs; the CLI's
+    `--help` text; the issue number in a test that pins down a bug.
+  - Don't write: a restatement of the name or the code below it; the same
+    thing twice; history outside tests (issue and PR numbers, "the
+    prototype", "used to"); lists of a file's contents, which go stale.
+  - Correct a wrong comment when you see one. The density here is deliberate
+    and mostly earned: don't sweep comments out, and don't pad them in.
+- **Prose** (docs, PR descriptions, issues, UI text, change files): plain words
+  and short sentences, British spelling (colour, behaviour, licence). Say what
+  changes for the person first, then how. The README is for photographers and
+  may sell; technical detail belongs in `docs/`, CONTRIBUTING and the SPEC.
+  Check every claim against the app, and promise no speed you haven't
+  measured.
+
+## How work is delivered
+
+- **One piece per branch, worktree and pull request.** Branches are
+  `<milestone>/<piece>` (`m4/library-months`). Work in a worktree of your own
+  (`git worktree add <path> -b m4/<piece> origin/main`), not in a checkout
+  someone else is using. A piece that builds on an unmerged one is stacked:
+  its PR targets that branch.
+- **Finish with a pull request.** Commit, push and open it: the maintainer
+  reviews pull requests, not working trees. Check `git diff --cached
+  --name-only` before every commit.
+- **Decide, and say so.** Where the issue leaves a choice open, take the
+  sensible default and list it under *Calls made* rather than stopping to
+  ask. Ask about what only the maintainer can decide: a new package, the
+  licence, accounts and secrets, merging.
+- **Never merge, never push to `main`, never force-push a pushed branch:** add
+  a fix commit instead. `main` changes only by a merge commit on GitHub, when
+  the maintainer says so. A hook refuses pushes to `main`.
+- **Commit messages** are Conventional Commits, with CONTRIBUTING.md's types
+  and scopes. The `commit-msg` hook checks them (`sh .githooks/install` once
+  per clone). No AI co-author lines.
+- **The PR description** follows the template: *What changes*, *Calls made*
+  (the choices a reviewer might make differently), *Tests* (what ran, with
+  its numbers, and what didn't, with why), *Changelog*. Add *Found, not
+  fixed* with the issues you filed.
+- **A change users notice adds a change file** (`.changeset/<slug>.md`, see
+  CONTRIBUTING's "The changelog") in the same commit. Otherwise the PR gets
+  the `no changelog` label.
+- **A refactor proves it changed nothing.** One commit per item, each building
+  on its own. Compare the outputs with the base's: exported pixels and decoded
+  RAWs bit-identical, the UI's screenshots (`ui/scripts/shots.mjs`,
+  `scenarios.mjs`) at 0.00%, `halid --help` byte-identical. Put the numbers in
+  the PR.
+
+## Before you push
+
+```sh
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo test -p halid-state --features ts --test contract   # not part of --workspace; CI runs it
+cd ui && npm run wasm && npm run check && npm run knip
+cd ui && npm run e2e                                       # read "Ports" below first
+```
+
+Run what your change touches. A Rust type or doc comment that reaches the UI
+changes the contract: regenerate it with
+`FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract`
+and commit the result. The real-app tests and the benchmarks are in
+[docs/building.md](docs/building.md#tests-and-benchmarks).
+
+## Traps
+
+- **Real photos and the real library.** Import writes a scan's state
+  (`.halid/`) next to its RAW files, so never point the app, a test or the CLI
+  at someone's scans in place: work on a copy. The app keeps its library in
+  the user's data directory: set `HALID_DIR` to a scratch directory to stay
+  off it, and run cargo tests that reach `halid_io::dirs` with a scratch
+  `HOME` (and `CARGO_HOME`, `RUSTUP_HOME` set to the real ones). A lookup only
+  reads; moving files happens at app start, never as a side effect.
+- **Ports.** Vite's dev server is pinned to 5173, and the maintainer's is
+  often running there: never stop a server you didn't start. Playwright reuses
+  whatever answers on 5173, so `npm run e2e` from a worktree would quietly
+  test another checkout. Start yours with `npm run dev -- --port 5174`, run
+  Playwright with a scratch config pointed at it (`baseURL`, `webServer.url`,
+  `reuseExistingServer: false`), then delete the config. The prototype scripts
+  take `APP_URL`.
+- **One target directory per worktree.** Cargo names a workspace's path crates
+  by their relative path, so two worktrees sharing a `CARGO_TARGET_DIR` can
+  build each other's `halid-state`, and the mock's WebAssembly with it. Two
+  Vite servers each need their own `cacheDir` too.
+- **Windows.** The tests run there as well (CI, on `main`): no trailing spaces
+  or dots in folder names, and compare paths inside saved JSON in their JSON
+  form, backslashes escaped.
+- **Licences.** The code is MIT OR Apache-2.0, and `deny.toml` lists the
+  licences a dependency may have. rawler (LGPL-2.1) is the one exception, and
+  stays inside `halid-raw`.
