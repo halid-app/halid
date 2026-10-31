@@ -1,4 +1,4 @@
-// The one tooltip on show (the handoff's `InfoTipPopover`): a label's
+// The one tooltip on show (`InfoTipPopover`): a label's
 // explanation, while the pointer is on it.
 import { create } from 'zustand';
 

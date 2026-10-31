@@ -37,8 +37,8 @@ impl Core {
         })
     }
 
-    /// A frame's file name, as the file name field shows it (v7's
-    /// TemplateField), with where it goes.
+    /// A frame's file name, as the file name field shows it, with where it
+    /// goes.
     pub(super) fn name_preview(&self, scan: &ScanId, variant: &VariantId, frame: &FrameId) -> Option<NamePreview> {
         let naming = self.naming(scan, variant, frame, 1)?;
         let export = &self.prefs.export;
@@ -81,7 +81,7 @@ impl Core {
         Ok(template::without_clashes(names).into_iter().map(|n| format!("{n}.{}", export.format.extension())).collect())
     }
 
-    /// What exporting the whole roll, or one frame, would do (`plan_export`):
+    /// What exporting the whole roll, or some of its frames, would do (`plan_export`):
     /// the guard's offers (FR-LAB-12), the destination and the file names,
     /// or what stops it.
     pub(super) fn plan_export(&self, scan: &ScanId, variant: &VariantId, scope: &ExportScope) -> Result<ExportPlan> {

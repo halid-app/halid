@@ -19,6 +19,7 @@ const KEYS: Record<string, string> = {
   Backspace: 'Backspace',
   Equal: '=',
   BracketLeft: '[',
+  BracketRight: ']',
   ArrowUp: 'ArrowUp',
   ArrowDown: 'ArrowDown',
   ArrowLeft: 'ArrowLeft',
@@ -463,6 +464,21 @@ describe('Library', () => {
     pressKey('g', 'KeyG');
     pressKey('g', 'KeyG');
     expect(s().libSel).toBe(0);
+  });
+
+  it('[ and ] go to the month before and after, by its first roll, which goes to the top (FR-LIB-14)', async () => {
+    const jumps = s().libJumps;
+    await press('BracketRight');
+    await press('BracketRight');
+    expect(s().libSel).toBe(2);
+    await press('BracketRight');
+    expect(s().libSel).toBe(4);
+    s().setLibSel(3);
+    await press('BracketLeft');
+    expect(s().libSel).toBe(2);
+    await press('BracketLeft');
+    expect(s().libSel).toBe(1);
+    expect(s().libJumps).toBe(jumps + 5);
   });
 
   it('↵ opens the roll page, o opens scanning where it was left, Space the sleeve', async () => {

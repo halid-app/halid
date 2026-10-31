@@ -1,6 +1,6 @@
-// Edit's sidebar tabs as rows (SPEC §10.2, the v6 handoff): what each tab
-// holds, from the active frame, its variant and the view. Lab is drawn by
-// its own component (the steps); every other tab is rows.
+// Edit's sidebar tabs as rows (SPEC §10.2): what each tab holds, from the
+// active frame, its variant and the view. Lab is drawn by its own component
+// (the steps); every other tab is rows.
 import type {
   Control,
   CornerOrigin,
@@ -19,7 +19,6 @@ import { exportRows, type ExportActions, type ExportInput } from './export';
 import { settingControl, viewToggle, type Specs } from './model';
 import { controlRow, diffText, changedIn, group, note, settingRows, type Row } from './rows';
 
-/** What the rows are made from. */
 export interface SidebarInput {
   specs: Specs;
   frame: FrameView;
@@ -40,7 +39,6 @@ export interface SidebarInput {
   presets: ExportInput['presets'];
 }
 
-/** What the rows do. */
 export interface SidebarActions {
   control(control: Control, op: Op, drag?: boolean): void;
   setClipping(on: boolean): void;
@@ -260,5 +258,4 @@ export function sidebarTabs(tabs: readonly DetailTab[], input: SidebarInput, act
   });
 }
 
-/** One tab's rows. */
 export const sidebarRows = (tab: DetailTab, input: SidebarInput, act: SidebarActions) => rowsOf(tab, input, act);

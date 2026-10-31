@@ -51,7 +51,7 @@ use crate::Tuning;
 /// The memory a frame takes while it's written, per sensor pixel: the RAW,
 /// the demosaiced f32 RGB, the resampled frame and its density, and the
 /// encoded file (§9.5). Measured on the engine: a 24 MP frame adds about
-/// 1.05 GB to the app's footprint (#116, docs/performance.md).
+/// 1.05 GB to the app's footprint (docs/performance.md).
 pub const BYTES_PER_PIXEL: usize = 44;
 
 /// What exports may have in memory at once: with the previews' caches, the
@@ -209,7 +209,6 @@ fn file_name(path: &Path) -> String {
 #[cfg(test)]
 static PANIC_NEXT: AtomicBool = AtomicBool::new(false);
 
-/// A job being written.
 struct Running {
     job: ExportJob,
     cancel: AtomicBool,
@@ -217,7 +216,7 @@ struct Running {
 
 /// A job on the runner's list, which it stays on until its last frame has
 /// ended: a cancel reaches the frames being written, and the runner is
-/// busy until they're done (#251).
+/// busy until they're done.
 struct Listed {
     running: Arc<Running>,
     /// The next frame to start.
@@ -237,13 +236,13 @@ impl Listed {
 struct State {
     /// The jobs not done, in the order they came.
     jobs: VecDeque<Listed>,
-    /// Whether the engine's activity has been told there's work (#201).
+    /// Whether the engine's activity has been told there's work.
     told: ActivitySource,
 }
 
 impl State {
     /// Drop the jobs that are done, with nothing to start and nothing in
-    /// hand, and tell the engine's activity whether there's work now (#201).
+    /// hand, and tell the engine's activity whether there's work now.
     fn settle(&mut self, activity: &Activity) {
         self.jobs.retain(|l| l.in_hand > 0 || l.startable());
         self.told.set(!self.jobs.is_empty(), activity);

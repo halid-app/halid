@@ -38,5 +38,28 @@ export default tseslint.config(
       ],
     },
   },
+  // The design system (src/ui) is plain: what it shows comes in as props.
+  {
+    files: ['src/ui/**/*.{ts,tsx}'],
+    ignores: ['src/ui/**/*.test.tsx'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['../store', '../store/*', '../commands', '../commands/*', '../backend', '../backend/*'],
+              allowTypeImports: true,
+              message: 'src/ui is plain: it takes state and actions as props (types are fine).',
+            },
+            {
+              group: ['../features/*', '../pages/*', '../App'],
+              message: 'src/ui sits under the features and pages, never on them.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   { files: ['scripts/**/*.mjs'], languageOptions: { globals: globals.node } },
 );

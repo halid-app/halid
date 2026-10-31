@@ -1,15 +1,12 @@
-import { KeyHintLine } from '../components/molecules';
-import {
-  EditSidebar,
-  LightTable,
-  ModeBar,
-  ReviewBar,
-  ReviewFocus,
-  ReviewGrid,
-  ScanHeader,
-} from '../components/organisms';
-import { scanHints } from '../components/organisms/scanHints';
-import { ScreenLayout } from '../components/templates/ScreenLayout';
+import { KeyHintLine, ScreenLayout } from '../ui';
+import { EditSidebar } from '../features/scan/EditSidebar';
+import { LightTable } from '../features/scan/LightTable';
+import { ModeBar } from '../features/scan/ModeBar';
+import { ReviewBar } from '../features/scan/ReviewBar';
+import { ReviewFocus } from '../features/scan/ReviewFocus';
+import { ReviewGrid } from '../features/scan/ReviewGrid';
+import { ScanHeader } from '../features/scan/ScanHeader';
+import { scanHints } from '../features/scan/scanHints';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 

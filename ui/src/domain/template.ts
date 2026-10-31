@@ -1,4 +1,4 @@
-// Editing the file name template (FR-EXP-04; v7's TemplateField): where the
+// Editing the file name template (FR-EXP-04; TemplateField): where the
 // token list opens, and what inserting a token does to the text. The
 // template's grammar and errors are the core's (`name_preview`); this only
 // edits text.

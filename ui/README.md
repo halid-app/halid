@@ -55,11 +55,21 @@ src/
 ├── hooks/       small React hooks: a field's draft, the window's size
 ├── lib/         helpers without React: class names, drags, paths, search, settling values, sizes, the trackpad
 ├── test/        driving the app by keyboard in tests, on the mock backend
-├── components/  atomic design, named after the prototype's data-component attributes
-│   ├── atoms/        Badge, Button, KeyCap, StateBadge, MeterMark, Segmented, fields, Frame, SprocketBand …
-│   ├── molecules/    KeyHintLine, StepReadout(Large), EdgePrint, Histogram, ExposureReadout, RollNavigator, StockPicker …
-│   ├── organisms/    FilmStrip, LibraryRollRow, SleevePage, ScanHeader, ReviewGrid/Focus/Bar, EditDeck, dialogs …
-│   └── templates/    ScreenLayout
+├── ui/          the design system: Button, Badge, fields, Segmented, Slider, KeyCap, Frame, the film strip, hint
+│                lines, ScreenLayout … Plain: what it shows comes in as props, never from the store, the commands
+│                or the backend (a lint rule says so). What more than one area uses, and only that
+├── features/    everything else, by area, each component beside the one that uses it. Components keep the
+│                names of the prototype's data-component attributes, in both ui/ and features/
+│   ├── app/          what every screen shares: the dialog shells (sheets, libraries, confirmations), the
+│   │                 command palette, toasts, tips, the error boundary, the page header
+│   ├── library/      the library: top bar, filters, roll rows, sleeves, thumbnails
+│   ├── roll/         the roll page: its details, the scan list, the stock and date pickers
+│   ├── import/       the import wizard and the scan-setup library
+│   ├── scan/         Review and Edit: the light table, strips, rails, overlays, Edit's sidebar, the recipes
+│   ├── export/       the export dialog, its queue and toasts, the presets
+│   ├── controls/     the controls registry's rows (src/controls) as fields and sliders
+│   ├── help/         Help, the shortcut sheet, the welcome, what's new, the licences, the flat-field guide
+│   └── preferences/  Preferences and the key map
 ├── pages/       LibraryPage, RollPage, ImportPage, ScanPage (Review and Edit)
 └── styles/      design-tokens.json (from the handoff), generated tokens.css (a Tailwind @theme), index.css
 ```
@@ -96,6 +106,8 @@ Each script takes `APP_URL` to point at another dev server than 5173 (another wo
   own history; a strip accept undoes as one change from any frame it changed. Elsewhere they bring back a deleted
   variant. The prototype had one undo for everything.
 - **A scan reopens where it was left** (FR-DATA-04), not at its first open frame.
+- **Month headings** (FR-LIB-14) over the rolls in both views, sorted by a date, instead of the prototype's day
+  heading over rolls shot on the same day; those still sit closer together. A long library has a month rail.
 - **An offline roll can't be opened** until its drive is found: its RAW files and settings are on the drive. Its
   thumbnails and metadata stay in the library, and "Locate…" looks for the folder again.
 - **`Ctrl D` duplicates** the selected variant (FR-VER-02); a variant from auto is in the command palette.

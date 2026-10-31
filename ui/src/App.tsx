@@ -1,32 +1,32 @@
 import { Fragment, useEffect } from 'react';
-import { ExportIndicator, ExportToast, InfoTipPopover, Toast } from './components/molecules';
-import {
-  CommandPalette,
-  ConfirmSetupDialog,
-  DeleteVariantDialog,
-  ExportDialog,
-  ExportQueue,
-  FlatFieldGuide,
-  HelpSheet,
-  KeymapDialog,
-  LicencesDialog,
-  WhatsNewDialog,
-  PreferencesSheet,
-  SetupLibrary,
-  RecipeLibrary,
-  PresetLibrary,
-  RemoveDialog,
-  PasteDialog,
-  QuitDialog,
-  UpdateDialog,
-  RelinkErrorDialog,
-  RelinkNoticeDialog,
-  RemoveScanDialog,
-  StartOverDialog,
-  ShortcutSheet,
-  WelcomeDialog,
-  SleeveOverlay,
-} from './components/organisms';
+import { CommandPalette } from './features/app/CommandPalette';
+import { InfoTipPopover } from './features/app/LabelTip';
+import { QuitDialog } from './features/app/QuitDialog';
+import { Toast } from './features/app/Toast';
+import { ExportDialog } from './features/export/ExportDialog';
+import { ExportIndicator } from './features/export/ExportIndicator';
+import { ExportQueue } from './features/export/ExportQueue';
+import { ExportToast } from './features/export/ExportToast';
+import { PresetLibrary } from './features/export/PresetLibrary';
+import { FlatFieldGuide } from './features/help/FlatFieldGuide';
+import { HelpSheet } from './features/help/HelpSheet';
+import { LicencesDialog } from './features/help/LicencesDialog';
+import { ShortcutSheet } from './features/help/ShortcutSheet';
+import { UpdateDialog } from './features/help/UpdateDialog';
+import { WelcomeDialog } from './features/help/WelcomeDialog';
+import { WhatsNewDialog } from './features/help/WhatsNewDialog';
+import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
+import { SetupLibrary } from './features/import/SetupLibrary';
+import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/RelinkDialogs';
+import { RemoveDialog } from './features/library/RemoveDialog';
+import { SleeveOverlay } from './features/library/SleeveOverlay';
+import { KeymapDialog } from './features/preferences/KeymapDialog';
+import { PreferencesSheet } from './features/preferences/PreferencesSheet';
+import { DeleteVariantDialog } from './features/roll/DeleteVariantDialog';
+import { RemoveScanDialog } from './features/roll/RemoveScanDialog';
+import { StartOverDialog } from './features/roll/StartOverDialog';
+import { PasteDialog } from './features/scan/PasteDialog';
+import { RecipeLibrary } from './features/scan/RecipeLibrary';
 import { listenForClipboard } from './keys/clipboard';
 import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';

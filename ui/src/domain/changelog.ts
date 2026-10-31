@@ -4,7 +4,6 @@
 // version's Markdown is rendered by ChangelogText.
 import { REPO } from './help';
 
-/** A version's part of the changelog. */
 export interface ChangelogVersion {
   version: string;
   /** ISO date, when the heading has one. */

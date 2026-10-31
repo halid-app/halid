@@ -22,7 +22,7 @@ pub(crate) struct Frames {
     pub(crate) cache: Cache,
     linear: Mutex<Lru<(String, Size), Arc<LinearFrame>>>,
     /// Frame statistics, by proxy and by what they depend on: each geometry
-    /// a frame has had makes one, so only the latest are kept (#172).
+    /// a frame has had makes one, so only the latest are kept.
     stats: Mutex<Lru<(String, String), FrameStats>>,
     /// The flat-fields in use: a few scan setups' at most.
     flats: Mutex<Lru<PathBuf, Arc<Flat>>>,

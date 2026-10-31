@@ -10,7 +10,7 @@ import { actionOf, KEYMAPS, LETTERS } from './keymap';
 import { clashes } from './remap';
 import { SCREEN_SCOPES } from './scopes';
 import { shortcutSheet } from './sheet';
-import { scanHints } from '../components/organisms/scanHints';
+import { scanHints } from '../features/scan/scanHints';
 import { REVEAL } from '../domain/exportJobs';
 import { preferences, useData } from '../store/data';
 import type { Preferences } from '../backend/contract.gen';
@@ -298,6 +298,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['h', 'l'], 'Left / right (same as ← →)'],
       [['g', 'g'], 'First roll'],
       [['G'], 'Last roll'],
+      [['[', ']'], 'Previous / next month (library, by date)'],
       [['/'], 'Search'],
       [['↵'], 'Roll page (library)'],
       [['o'], 'Open scanning'],

@@ -1,4 +1,4 @@
-// A bundle's smoke check (#117): its app starts on a scratch library and
+// A bundle's smoke check: its app starts on a scratch library and
 // stays up, then quits. A release build has no WebDriver server, so what the
 // window does (the library, an import, an export) is the real-app tests'
 // (the `e2e` build of the same sources, ui/e2e-app).

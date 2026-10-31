@@ -131,9 +131,7 @@ impl Core {
     }
 
     /// A folder moved from `from` to `to`, and the flat-field files in it
-    /// with it: the scans' copies of their setups, the library's copies of
-    /// those and the library's setups follow, and the scans render with
-    /// them again.
+    /// with it.
     fn flats_follow(&mut self, from: &Path, to: &Path, tx: &mut Tx) {
         self.flats_moved(|f| f.strip_prefix(from).ok().map(|rest| to.join(rest)), tx);
     }

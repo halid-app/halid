@@ -5,19 +5,17 @@ import type { Backend } from './client';
 
 let current: Backend | null = null;
 
-/** The running backend. */
 export function backend(): Backend {
   if (!current) throw new Error('the backend has not started');
   return current;
 }
 
-/** Running inside the Tauri window. */
 const inTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /**
  * The backend for where the app runs. Each is loaded only where it's used,
  * and the desktop app's builds (`--mode app`, `--mode e2e`) leave the mock
- * and its WebAssembly core out altogether (#167): the modes are constants
+ * and its WebAssembly core out altogether: the modes are constants
  * there, so what follows their return is dropped.
  */
 const forHere = async (): Promise<Backend> => {

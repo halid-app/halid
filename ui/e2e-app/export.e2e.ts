@@ -1,4 +1,4 @@
-// Export end to end on the real app (#119, §6.9, §10.6): keys, core, runner,
+// Export end to end on the real app (§6.9, §10.6): keys, core, runner,
 // files. On the 36-frame fixture: the accepted frames exported and checked on
 // disk (their names, the offers' counts, 16-bit TIFFs with their profile, no
 // skipped frame), a second export keeping both, a cancel partway leaving

@@ -70,8 +70,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     // Each frame read, and found on its capture: its first look. A frame
     // whose proxies aren't cached yet is decoded under the decodes' memory
     // budget (budget.rs), and only its proxies' key and meta are kept: the
-    // images are in the disk cache, and a roll's worth of them in memory is
-    // what #133 measured (NFR-MEM-01).
+    // images are in the disk cache (NFR-MEM-01).
     let made: Vec<Option<(Read, Detection)>> = on_threads(&job.frames, |f| {
         if s.superseded(job) {
             return None;

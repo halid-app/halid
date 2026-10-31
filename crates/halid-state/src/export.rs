@@ -12,16 +12,16 @@ use ts_rs::TS;
 
 use crate::template::{NamePreview, TemplateError};
 
-/// What an export covers (FR-EXP-03): the whole roll, or one frame (the
-/// selection, until several frames can be selected, FR-ROLL-03).
+/// What an export covers (FR-EXP-03): the whole roll, one frame, or
+/// several (the selection, FR-ROLL-03).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ExportScope {
     Roll,
     Frame { frame: FrameId },
-    /// These frames, whatever their state: `halid convert`'s, every frame
-    /// that isn't skipped (it can't accept frames).
+    /// These frames, whatever their state: the selection, or `halid convert`'s,
+    /// every frame that isn't skipped (it can't accept frames).
     Frames { frames: Vec<FrameId> },
 }
 
@@ -32,7 +32,7 @@ pub enum ExportScope {
 pub enum ExportOffer {
     /// The accepted frames.
     Accepted,
-    /// Every frame, skipped ones included (#137).
+    /// Every frame, skipped ones included.
     All,
     /// This frame, even a skipped one.
     Frame { frame: FrameId },
@@ -88,7 +88,6 @@ pub struct ExportPlan {
     pub variant_name: String,
     /// Whether it is the roll's pick (FR-VER-03).
     pub pick: bool,
-    /// What it covers: the whole roll, or one frame.
     pub scope: ExportScope,
     /// The frames by state, as frame numbers, in order.
     pub accepted: Vec<u32>,
@@ -122,7 +121,7 @@ pub struct ExportPlan {
 /// - One frame: always it, skipped or not.
 /// - Chosen frames: those of them the roll has.
 ///
-/// Skipped frames are exported only by "all" or by themselves (#137).
+/// Skipped frames are exported only by "all" or by themselves.
 pub fn offers(states: &[(FrameId, FrameState)], scope: &ExportScope) -> (Vec<Offer>, Option<ExportNote>) {
     match scope {
         ExportScope::Frame { frame } => return (vec![Offer { offer: ExportOffer::Frame { frame: frame.clone() }, count: 1 }], None),

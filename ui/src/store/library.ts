@@ -10,6 +10,8 @@ import type { SliceHost } from './slice';
 export interface LibraryState {
   libView: LibView;
   libSel: number;
+  /** Counts the jumps to a roll (a month's first): each puts it at the top of the view. */
+  libJumps: number;
   /** The library list's inner width: how many sleeve pages fit across. */
   libWidth: number;
   sleeveOpen: RollId | null;
@@ -20,16 +22,16 @@ export interface LibraryState {
 export const initialLibrary = (): LibraryState => ({
   libView: 'strips',
   libSel: 0,
+  libJumps: 0,
   libWidth: typeof window === 'undefined' ? 1440 : window.innerWidth,
   sleeveOpen: null,
   query: DEFAULT_QUERY,
 });
 
-/** The rolls the library shows, in order: the backend's answer to the query. */
-
 export interface LibraryActions {
   setLibView(v: LibView): void;
-  setLibSel(i: number): void;
+  /** With `jump`, the roll goes to the top of the view, not just into it. */
+  setLibSel(i: number, jump?: boolean): void;
   setLibWidth(width: number): void;
   setSort(s: Sort): void;
   setSearch(q: string): void;
@@ -41,7 +43,6 @@ export interface LibraryActions {
   libraryRedo(): Promise<void>;
 }
 
-/** What the library needs from the app store it lives in. */
 export type LibraryHost = SliceHost<LibraryState & { screen: Screen }, Partial<LibraryState> & { rowSel?: VariantRef }>;
 
 export function libraryActions(host: LibraryHost): LibraryActions {
@@ -55,8 +56,8 @@ export function libraryActions(host: LibraryHost): LibraryActions {
     setLibView(libView) {
       host.set({ libView });
     },
-    setLibSel(libSel) {
-      host.set({ libSel });
+    setLibSel(libSel, jump = false) {
+      host.set(jump ? { libSel, libJumps: host.state().libJumps + 1 } : { libSel });
     },
     setLibWidth(libWidth) {
       if (libWidth !== host.state().libWidth) host.set({ libWidth });

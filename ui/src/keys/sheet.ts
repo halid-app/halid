@@ -1,6 +1,6 @@
 // The shortcut sheet (`?`) as data: every row names commands, and its key
-// caps come from the key map. The groups and wording follow the handoff; a
-// row it words as its command's title takes the title from the command.
+// caps come from the key map. A row worded as its command's title takes the
+// title from the command.
 import { commandTitle, type CommandId, type CommandRef } from '../commands';
 import { resizes } from '../commands/mode';
 import type { LabControl } from '../backend/contract.gen';
@@ -141,6 +141,7 @@ export function shortcutSheet(): SheetGroup[] {
         }),
         titled('library.first'),
         titled('library.last'),
+        row(['library.previousMonth', 'library.nextMonth'], 'Previous / next month (library, by date)'),
         primary('library.search', 'Search'),
         row(['library.openRoll'], 'Roll page (library)'),
         titled('library.openScan'),

@@ -1,4 +1,4 @@
-// The bundles' third-party notices (#117): every Rust crate the desktop app
+// The bundles' third-party notices: every Rust crate the desktop app
 // links, on any platform, and every npm package the UI ships, each with its
 // licence and the licence files its source carries. Written at bundle time
 // (`npm run app:build`), not kept in the repository.

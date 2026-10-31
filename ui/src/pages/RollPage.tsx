@@ -1,15 +1,9 @@
 import { runCommand } from '../commands';
-import { Badge, Button, SectionLabel } from '../components/atoms';
-import { KeyHintLine } from '../components/molecules';
-import {
-  OfflineBanner,
-  PageHeader,
-  RollMetadataForm,
-  ScanList,
-  ThumbStrip,
-  UnreadableBanner,
-} from '../components/organisms';
-import { ScreenLayout } from '../components/templates/ScreenLayout';
+import { Badge, Button, SectionLabel, KeyHintLine, ScreenLayout } from '../ui';
+import { ThumbStrip } from '../features/library/Thumbs';
+import { OfflineBanner, PageHeader, UnreadableBanner } from '../features/app/PageHeader';
+import { RollMetadataForm } from '../features/roll/RollMetadataForm';
+import { ScanList } from '../features/roll/ScanList';
 import { fmt } from '../domain/formats';
 import { isOffline, variantOf, type FrameSummary } from '../domain/rolls';
 import { STATE_LABELS } from '../domain/states';

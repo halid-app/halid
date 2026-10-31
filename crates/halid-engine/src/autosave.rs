@@ -46,7 +46,6 @@ impl Autosave {
         self.failed.remove(doc);
     }
 
-    /// When the next save is due.
     pub fn next_due(&self) -> Option<Instant> {
         self.pending.values().min().copied()
     }

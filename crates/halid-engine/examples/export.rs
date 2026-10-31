@@ -1,4 +1,4 @@
-//! M3's export targets (§11, #116), measured on the engine: a roll of
+//! M3's export targets (§11), measured on the engine: a roll of
 //! copies of one RAW file, or of a folder's RAW files, exported whole at
 //! full resolution as the app does (16-bit TIFF, Deflate, Adobe RGB).
 //!
@@ -10,7 +10,7 @@
 //!   --workers N       frames written at once      (default: a frame per four cores)
 //!   --threads N       threads they share          (default: all but two cores)
 //!   --budget-mb N     memory they may take        (default: 1536)
-//!   --import          stop after the import: the run's peak memory is its (#133)
+//!   --import          stop after the import: the run's peak memory is its
 //!   --dir PATH        keep the roll and the preview cache there: a second run's
 //!                     import reads its proxies from the cache, so its peak is the export's
 //! ```
@@ -206,7 +206,6 @@ fn main() {
     engine.shutdown();
 }
 
-/// The job's latest view.
 fn last_view(events: &Seen, job: JobId) -> Option<JobView> {
     events.iter().rev().find_map(|(_, e)| match e {
         Event::Exports { jobs } => jobs.iter().find(|j| j.job == job).cloned(),

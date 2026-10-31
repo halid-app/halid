@@ -165,7 +165,6 @@ pub enum Scope {
     Variant,
     /// The frame's own.
     Frame,
-    /// The user's preferences.
     Preferences,
 }
 
@@ -229,7 +228,6 @@ pub enum ControlKind {
     Range { min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit },
     /// One of `choices`, nudged to the next or the one before.
     Choice { choices: Vec<String>, default: String },
-    /// On or off.
     Toggle { default: bool },
     /// Text, at most `max_length` characters.
     Text { default: String, max_length: u32 },
@@ -373,7 +371,6 @@ struct Declaration {
 }
 
 impl Declaration {
-    /// It applies only while `control` has one of these values.
     fn when(self, control: Control, is: &'static [&'static str]) -> Self {
         Declaration { applies: Some((control, is)), ..self }
     }
@@ -384,12 +381,10 @@ fn frame(group: Option<PasteGroup>, kind: Kind, (get, put): (Get<FrameEdit>, Put
     Declaration { kind, access: Access::Frame(get, put, group), applies: None }
 }
 
-/// A variant's setting.
 fn variant(kind: Kind, (get, put): (Get<VariantLook>, Put<VariantLook>)) -> Declaration {
     Declaration { kind, access: Access::Variant(get, put), applies: None }
 }
 
-/// A preference.
 fn pref(kind: Kind, (get, put): (Get<Preferences>, Put<Preferences>)) -> Declaration {
     Declaration { kind, access: Access::Preferences(get, put), applies: None }
 }
@@ -414,7 +409,6 @@ const fn range(min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: U
 
 /// A fine-tune point's range: a density offset.
 const POINT: Kind = range(-0.5, 0.5, 0.01, 0.1, 0.0, Unit::Density);
-/// A clip point's range.
 const CLIP: Kind = range(0.0, 5.0, 0.05, 0.5, 0.1, Unit::Percent);
 
 /// A JPEG's quality.
@@ -707,7 +701,6 @@ impl Scoped for Preferences {
     }
 }
 
-/// One scope's settings, by control, as the UI shows them.
 pub(crate) fn values<S: Scoped>(settings: &S, rules: &S::Rules) -> Values {
     Control::ALL.into_iter().filter_map(|c| Some((c, value(c, settings, rules)?))).collect()
 }

@@ -24,7 +24,7 @@ export type Row =
   /** A readout or an explanation; `wrap` for sentences. */
   | { type: 'note'; key: string; label: string; text: string; tone: NoteTone; wrap?: boolean }
   | { type: 'buttons'; key: string; buttons: RowButton[] }
-  /** The file name template's field, its tokens and what it gives the frame on show (v7's TemplateField). */
+  /** The file name template's field, its tokens and what it gives the frame on show (TemplateField). */
   | {
       type: 'template';
       key: string;
@@ -71,7 +71,6 @@ export const note = (key: string, label: string, text: string, tone: NoteTone = 
   wrap,
 });
 
-/** The controls among rows. */
 export const controlsIn = (rows: readonly Row[]): ControlModel[] =>
   rows.flatMap((r) => (r.type === 'control' ? [r.control] : []));
 

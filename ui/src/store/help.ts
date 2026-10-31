@@ -1,8 +1,7 @@
-// Help (§6.13), a slice of the app store: the Help list and its pages (the
-// flat-field guide, the welcome, the licences, what's new), each going back to
-// where it was opened; the welcome on a first start, and what's new after an
-// update; and Report a problem. Help's
-// entries are commands (domain/help.ts), which `help.run` runs.
+// Help (§6.13), a slice of the app store: the Help list and its pages, each
+// going back to where it was opened; the welcome on a first start, and
+// what's new after an update; and Report a problem. Help's entries are
+// commands (domain/help.ts), which `help.run` runs.
 import { backend } from '../backend';
 import type { Preferences } from '../backend/contract.gen';
 import { compareVersions } from '../domain/changelog';
@@ -55,7 +54,6 @@ export interface HelpActions {
   whatsNewIfUpdated(version: string): void;
 }
 
-/** What Help needs from the app store it lives in. */
 export interface HelpHost
   extends
     SliceHost<HelpState & { overlay: Overlay }, Partial<HelpState>>,

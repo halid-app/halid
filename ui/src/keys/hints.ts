@@ -8,7 +8,6 @@ import type { Scope } from './scopes';
 
 export type HintSpec = {
   label: string;
-  /** Run when the hint is clicked. */
   run?: CommandRef;
 } & (
   | {
@@ -37,7 +36,6 @@ export const show = (command: CommandRef, label: string): HintSpec => ({ keys: [
 /** A hint showing a command's keys that runs the command when clicked. */
 export const act = (command: CommandRef, label: string): HintSpec => ({ keys: [command], label, run: command });
 
-/** Resolve hint specs against the scopes a page has live. */
 export const resolveHints = (specs: readonly HintSpec[], scopes: readonly Scope[]): KeyHint[] =>
   specs.map((h) => {
     const run = h.run;

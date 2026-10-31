@@ -5,6 +5,7 @@
 // groups relevant to the page show.
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
+import { libraryMonths, type Month } from '../domain/months';
 import { isOffline } from '../domain/rolls';
 import { SURROUND_KEYS, type Screen } from '../domain/types';
 import { resolve } from '../keys/dispatcher';
@@ -13,7 +14,7 @@ import { stateScopes, type Scope } from '../keys/scopes';
 import { clampIndex } from '../lib/lists';
 import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
-import { preferences, useData, type DataState } from '../store/data';
+import { libraryRolls, preferences, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
 import { commandTitle, releaseOf, type ArgsOf, type CommandId } from './index';
 
@@ -81,6 +82,8 @@ export interface PaletteContext {
   offline: boolean;
   /** The values the library's filters can take. */
   values: FilterValues;
+  /** The library's months, as it's listed and sorted; null when it isn't sorted by a date. */
+  months: Month[] | null;
   screen: Screen;
   /** The scopes a key pressed here would look in: the page's, or a mode's, and `global`. */
   scopes: readonly Scope[];
@@ -113,7 +116,7 @@ function keyed(scopes: readonly Scope[]): PaletteItem[] {
 }
 
 /** The entries listed by hand: what has no key, or reads better than its command's title. */
-function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteContext): PaletteItem[] {
+function listed({ rolls, roll: r, offline, values, months, screen, prefs }: PaletteContext): PaletteItem[] {
   // Undo is the frame's in Review and Edit, the library's elsewhere (FR-LAB-11).
   const onScan = screen === 'scan' || screen === 'detail';
   return [
@@ -144,6 +147,9 @@ function listed({ rolls, roll: r, offline, values, screen, prefs }: PaletteConte
       item('Roll', 'sleeve.open', { label: `Sleeve page ${x.name}`, args: { id: x.id } }),
     ]),
     item('Library', 'library.search', { label: 'Search…' }),
+    ...(months ?? []).flatMap((m) =>
+      m.key ? [item('Library', 'library.goToMonth', { label: `Go to ${m.label}`, args: { month: m.key } })] : [],
+    ),
     item('Library', 'library.setView', {
       label: 'View strips',
       args: { view: 'strips' },
@@ -234,9 +240,8 @@ export function filterPalette(all: PaletteItem[], q: string, screen: Screen): Pa
 
 type PaletteData = Pick<DataState, 'rolls' | 'order' | 'offline' | 'view' | 'preferences'>;
 
-type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen'>;
+type PaletteFor = Pick<AppState, 'rollId' | 'screen' | 'mode' | 'sleeveOpen' | 'query'>;
 
-/** The palette's context, from the stores. */
 export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
   const roll = (st.rollId ? d.rolls[st.rollId] : undefined) ?? d.rolls[d.order[0]];
   return {
@@ -244,6 +249,7 @@ export function paletteContext(st: PaletteFor, d: PaletteData): PaletteContext {
     roll,
     offline: !!roll && isOffline(roll, d.offline),
     values: d.view?.values ?? { stocks: [], cameras: [], years: [] },
+    months: libraryMonths(libraryRolls(d), st.query.sort),
     screen: st.screen,
     // The palette takes the place of any overlay: the page's, or its mode's.
     scopes: stateScopes({ ...st, overlay: null }),

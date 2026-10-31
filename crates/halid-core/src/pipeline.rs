@@ -418,7 +418,7 @@ mod tests {
         let good = run(f.base);
         let off = run([f.base[0] * 1.3, f.base[1] * 0.8, f.base[2] * 1.1]);
         // Mathematically identical; numerically the percentiles differ by up
-        // to one histogram bin (0.0005 density), far below one Lab step.
+        // to one histogram bin (0.0006 density), far below one Lab step.
         let lab = |px: &[u16]| color::encoded_to_lab(OutputSpace::Srgb, [0, 1, 2].map(|c| px[c] as f32 / 65535.0));
         let max_de = good
             .as_chunks::<3>()

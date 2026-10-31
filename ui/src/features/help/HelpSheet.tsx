@@ -1,0 +1,85 @@
+import { commandTitle, runCommand } from '../../commands';
+import { HELP_ENTRIES } from '../../domain/help';
+import { useAppInfo } from '../../hooks/useAppInfo';
+import { keyLabel } from '../../keys/describe';
+import { show, type HintSpec } from '../../keys/hints';
+import { cn } from '../../lib/cn';
+import { useApp } from '../../store/app';
+import { IDS } from '../../store/dom';
+import { KeyCap, SelectionMarker } from '../../ui';
+import { SheetDialog } from '../app/SheetDialog';
+
+const HINTS: HintSpec[] = [
+  { keys: ['help.previous', 'help.next'], each: true, label: 'choose' },
+  show('help.run', 'open'),
+  show('dialog.close', 'close'),
+];
+
+/**
+ * Help and About (`F1`, FR-HELP-03): the version and the licence, then its
+ * entries, each a command. ↑ ↓ choose, ↵ opens.
+ */
+export function HelpSheet() {
+  const open = useApp((s) => s.overlay === 'help');
+  const hi = useApp((s) => s.helpHi);
+  const info = useAppInfo(open);
+  return (
+    <SheetDialog
+      overlay="help"
+      title="Help"
+      heading="Halid"
+      aside={
+        <span data-part="version" className="font-mono text-small text-fg-tertiary">
+          {info ? `${info.version} · ${info.os}` : ''}
+        </span>
+      }
+      hints={HINTS}
+      component="HelpSheet"
+      screenLabel="Help"
+      className="w-[560px]"
+    >
+      <div className="flex-none px-[22px] pt-3 text-small leading-normal text-fg-secondary">
+        Free software under the MIT or Apache 2.0 licence. Everything runs on this computer: nothing is sent unless you
+        send it.
+      </div>
+      <div
+        id={IDS.dialogPrimary.help}
+        tabIndex={-1}
+        role="listbox"
+        aria-label="Help"
+        aria-activedescendant={`help-${hi}`}
+        className="min-h-0 overflow-auto px-[22px] pt-3 pb-4 outline-none"
+      >
+        {HELP_ENTRIES.map((e, i) => {
+          const keys = keyLabel(e.command);
+          return (
+            <div
+              key={e.command}
+              id={`help-${i}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === hi}
+              aria-current={i === hi || undefined}
+              data-command={e.command}
+              onClick={() => {
+                useApp.getState().chooseHelp(i);
+                runCommand('help.run');
+              }}
+              className={cn(
+                'grid cursor-pointer grid-cols-[12px_minmax(0,1fr)_auto] items-center gap-x-2.5 border-b border-line-subtle py-2 pr-1',
+                i === hi && 'bg-job-selected',
+              )}
+            >
+              <SelectionMarker on={i === hi} />
+              <span className="min-w-0">
+                <span className="block text-[13px] text-fg">{commandTitle(e.command)}</span>
+                <span className="block truncate text-small text-fg-tertiary">{e.note}</span>
+              </span>
+              {keys && <KeyCap size="md">{keys}</KeyCap>}
+            </div>
+          );
+        })}
+      </div>
+    </SheetDialog>
+  );
+}

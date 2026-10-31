@@ -43,7 +43,7 @@ impl Dirs {
     }
 
     /// [`Dirs::user`], for the app's start: its directories that still have
-    /// their old name are moved to the new one first (#155). Under
+    /// their old name are moved to the new one first. Under
     /// `HALID_DIR` nothing moves.
     pub fn user_at_start() -> Option<Self> {
         if std::env::var_os(DIR_VAR).filter(|v| !v.is_empty()).is_none() {
@@ -159,14 +159,14 @@ pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan
     }
 }
 
-/// Start a scan over (#224, #228): its state moved aside as
+/// Start a scan over: its state moved aside as
 /// `<name>.<suffix>`, nothing deleted. Returns where it went.
 pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
     dirs.scan(folder).set_aside(suffix)
 }
 
 /// The settings a folder to import already has, read without changing
-/// anything (FR-LIB-12, #228).
+/// anything (FR-LIB-12).
 pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
     match dirs.scan(folder).peek_scan() {
         Ok(None) => None,

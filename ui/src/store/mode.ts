@@ -135,11 +135,7 @@ export interface ModeHost extends SliceHost<
 
 const view = (id: string | undefined): FrameView | undefined => (id ? useData.getState().frames[id] : undefined);
 
-/** A mode's reactions to the stores. */
 export function watchMode(app: typeof useApp) {
-  // The crop box sits on its frame's geometry: when that changes under it,
-  // whatever changed it (a straighten, a turn, new corners, an undo), the box
-  // is fitted to the picture again.
   useData.subscribe((d, prev) => {
     const id = frameAt(d, app.getState().active);
     const [before, after] = id ? [prev.frames[id]?.edit.geometry, d.frames[id]?.edit.geometry] : [];

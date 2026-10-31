@@ -2,7 +2,7 @@
 // stopped, the UI hit an error it can't draw past, or the start failed. It
 // says what happened, that saved work is safe, and what to do; and offers
 // what a bug report needs.
-import { Button } from '../components/atoms';
+import { Button } from '../ui';
 import type { Failure } from '../store/failure';
 
 export type Fatal = Failure | { kind: 'start'; message: string };
@@ -50,18 +50,18 @@ export function FailurePage({
         )}
         <div className="flex gap-2 pt-1.5">
           {failure.kind === 'crashed' ? (
-            <Button variant="primary" size="lg" onClick={() => location.reload()}>
+            <Button variant="primary" size="30" onClick={() => location.reload()}>
               Reload
             </Button>
           ) : (
             quit && (
-              <Button variant="primary" size="lg" onClick={quit}>
+              <Button variant="primary" size="30" onClick={quit}>
                 Quit
               </Button>
             )
           )}
           {copyDiagnostics && (
-            <Button variant="outline" size="lg" onClick={copyDiagnostics}>
+            <Button variant="outline" size="30" onClick={copyDiagnostics}>
               Copy diagnostics
             </Button>
           )}

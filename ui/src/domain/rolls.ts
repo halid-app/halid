@@ -58,7 +58,6 @@ export function scansOf(roll: RollEntry, setups: readonly SetupView[], flats: Fl
     .reverse();
 }
 
-/** The roll that holds a scan, and the scan's entry in it. */
 export function findScan(
   rolls: Readonly<Record<string, RollEntry>> | readonly RollEntry[],
   scan: ScanId | null | undefined,
@@ -77,7 +76,6 @@ export function variantOf(scans: readonly ScanInfo[], ref: Pick | null | undefin
   return { scan, variant };
 }
 
-/** Whether two picks name the same variant of the same scan. */
 export const sameVariant = (a: Pick | null | undefined, b: Pick | null | undefined) =>
   !!a && !!b && a.scan === b.scan && a.variant === b.variant;
 
@@ -140,10 +138,8 @@ const sameDayRolls = (list: readonly RollEntry[], r: RollEntry) =>
   r.shot.start ? list.filter((x) => x.shot.start === r.shot.start).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)) : [r];
 
 export interface RowInfo {
-  /** Sorting by shot date and another roll shares this day. */
-  grouped: boolean;
-  /** First roll of its day group: print the day heading above it. */
-  dayHeading: string | null;
+  /** Sorting by shot date, shot the same day as the roll above it. */
+  tight: boolean;
   meta: string;
   /** "1/2" among rolls shot the same day; empty otherwise. */
   seqText: string;
@@ -160,7 +156,7 @@ export interface LibraryRoll {
   info: RowInfo;
 }
 
-/** Header text for a library row or sleeve label (handoff: Library strips view). */
+/** Header text for a library row or sleeve label. */
 export function libraryRowInfo(
   list: readonly RollEntry[],
   r: RollEntry,
@@ -170,22 +166,19 @@ export function libraryRowInfo(
   shot: string,
 ): RowInfo {
   const day = sameDayRolls(list, r);
-  const grouped = sort === 'shot' && day.length > 1;
   // Name the camera only when rolls on the same day came from different cameras.
   const showCamera = day.length > 1 && new Set(day.map((x) => x.camera)).size > 1;
   const meta = [
     r.stock?.name,
     formatLabel,
-    grouped ? null : shot,
+    shot,
     showCamera ? r.camera : null,
     `${r.scans.length} scan${r.scans.length > 1 ? 's' : ''}`,
   ]
     .filter(Boolean)
     .join(' · ');
-  const first = grouped && (i === 0 || list[i - 1].shot.start !== r.shot.start);
   return {
-    grouped,
-    dayHeading: first ? `${showDay(r.shot.start).toUpperCase()} · ${day.length} ROLLS` : null,
+    tight: sort === 'shot' && i > 0 && !!r.shot.start && list[i - 1].shot.start === r.shot.start,
     meta,
     seqText: day.length > 1 ? `${day.indexOf(r) + 1}/${day.length}` : '',
   };

@@ -1,4 +1,4 @@
-//! Previews on synthetic negatives (#13): renders coalesce, an analysis
+//! Previews on synthetic negatives: renders coalesce, an analysis
 //! sets the base and levels, and skipping a frame moves the roll levels.
 
 use std::path::{Path, PathBuf};
@@ -261,7 +261,7 @@ fn blank_frames_and_fogged_leader_start_skipped_and_leave_the_base_and_levels_as
     assert_eq!((base, levels), (by_hand, by_hand_levels), "as if skipped by hand");
 }
 
-/// The renders' facts until frame `index` has rendered at `rev`.
+/// The statistics of the render at `rev`, once it has come.
 fn rendered(lab: &Lab, rev: u64) -> halid_state::RenderStats {
     let facts = collect(lab, |f| matches!(f, Fact::Rendered { rev: r, .. } if *r == rev));
     facts.into_iter().find_map(|f| if let Fact::Rendered { rev: r, stats, .. } = f { (r == rev).then_some(stats) } else { None }).expect("rendered")

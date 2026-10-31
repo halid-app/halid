@@ -1,8 +1,8 @@
-// The export settings as rows (§6.9, v7's ExportSettings): Edit's Export
-// tab, and the export dialog's Settings (#115). The settings are the
-// user's, declared in the registry; which apply (a TIFF's compression, a
-// JPEG's quality, the long edge, the folder) is the registry's `applies`.
-// A preset (FR-EXP-08) sets them all, and is saved from them.
+// The export settings as rows (§6.9): Edit's Export tab, and the export
+// dialog's Settings. The settings are the user's, declared in the registry;
+// which apply (a TIFF's compression, a JPEG's quality, the long edge, the
+// folder) is the registry's `applies`. A preset (FR-EXP-08) sets them all,
+// and is saved from them.
 import type { Control, ExportPreset, NamePreview, Op, TokenSpec } from '../backend/contract.gen';
 import { CONTROLS, tipOf } from '../domain/controls';
 import { keyLabel } from '../keys/describe';

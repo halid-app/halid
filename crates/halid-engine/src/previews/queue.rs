@@ -20,7 +20,7 @@ const YIELD: Duration = Duration::from_millis(250);
 
 pub(super) fn work(s: &Shared) {
     loop {
-        // A correction's detail, density or look first (#84).
+        // A correction's detail, density or look first.
         s.yield_to_views(YIELD);
         let task = {
             let mut queue = s.queue.lock().unwrap();
@@ -97,7 +97,7 @@ pub(super) fn flat_state(s: &Shared, path: &Path) -> FlatState {
     }
 }
 
-/// The cache to its budget on disk (#172).
+/// The cache to its budget on disk.
 pub(super) fn trim(s: &Shared) {
     let freed = s.frames.cache.trim(DISK_BUDGET);
     if freed > 0 {

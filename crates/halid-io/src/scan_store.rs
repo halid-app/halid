@@ -3,7 +3,7 @@
 //! * The state lives in `<scan>/.halid/`: `scan.json`, and one
 //!   `variants/<id>.json` per variant. The folder is hidden, with the
 //!   hidden attribute on Windows.
-//! * Until M4 it was `<scan>/.filmconv/` (#155). A scan that only has that
+//! * Until M4 it was `<scan>/.filmconv/`. A scan that only has that
 //!   one is read from it, and its next save moves it to `.halid/`, so a
 //!   scan only ever has one.
 //! * If the folder is read-only, the same files go to
@@ -109,7 +109,7 @@ impl ScanStore {
         &self.folder
     }
 
-    /// `<scan>/.halid`, which was `.filmconv` until M4 (#155).
+    /// `<scan>/.halid`, which was `.filmconv` until M4.
     fn state_dirs(&self) -> Renamed {
         Renamed::new(&self.folder, STATE_DIR, OLD_STATE_DIR)
     }
@@ -157,7 +157,7 @@ impl ScanStore {
     }
 
     /// The folder's `scan.json` as [`ScanStore::load_scan`] would read it,
-    /// without writing anything (#228): from its `.bak` when it is damaged,
+    /// without writing anything: from its `.bak` when it is damaged,
     /// and an M0 folder's `roll.json` split in memory, its IDs made up.
     /// `Ok(None)` when it has no state.
     pub fn peek_scan(&self) -> Result<Option<ScanFile>, StoreError> {
@@ -330,7 +330,7 @@ impl ScanStore {
         }
     }
 
-    /// Start the scan over (#224, #228): every place its state is kept, the
+    /// Start the scan over: every place its state is kept, the
     /// folder's and the fallbacks, moved aside as `<name>.<suffix>` (its
     /// `.halid` as `.halid.damaged`, say), so the folder reads as having
     /// none. Nothing is deleted. Returns where each went. When one can't be

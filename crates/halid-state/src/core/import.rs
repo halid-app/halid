@@ -2,7 +2,7 @@
 //! shell read them. A folder that carries its own state is adopted: the
 //! scan keeps its ID, frames and variants (FR-LIB-12). A scan whose state
 //! is damaged with no good copy can start over: made anew like an import,
-//! keeping its ID and roll (#224). An import's progress is counted by
+//! keeping its ID and roll. An import's progress is counted by
 //! stage, as its frames are read, found and rendered (FR-IMP-04).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,7 +88,7 @@ impl Core {
     }
 
     /// Whether `scan` can start over from `files`, its folder's RAW files
-    /// now (#224): its folder, or why not. Only a scan whose saved state is
+    /// now: its folder, or why not. Only a scan whose saved state is
     /// damaged with no good copy can; one saved by a newer version needs
     /// that version, and one that can't be read needs its permissions.
     pub fn starting_over(&self, scan: &ScanId, files: &[RawFile]) -> Result<PathBuf> {
@@ -104,7 +104,7 @@ impl Core {
     }
 
     /// Whether an import may set aside the settings a folder has and import
-    /// it as new (#228): not those of a scan the library has, which is the
+    /// it as new: not those of a scan the library has, which is the
     /// one to work on, nor ones saved by a newer version or that can't be
     /// read, which aren't the app's to move.
     pub fn importing_over(&self, settings: &FolderSettings) -> Result<()> {
@@ -118,7 +118,7 @@ impl Core {
         }
     }
 
-    /// A damaged scan made anew (#224), its saved state set aside: the same
+    /// A damaged scan made anew, its saved state set aside: the same
     /// scan of the same roll, from its folder's RAW files, with the scan
     /// date and setup the library's summary of it keeps. Its frames start
     /// from auto, with the recipe last used with the roll's stock, as an
@@ -215,7 +215,7 @@ impl Core {
     }
 
     /// A roll's pick names a variant its scan has (FR-VER-03). One naming a
-    /// variant the folder no longer holds (#189) moves to the scan's first,
+    /// variant the folder no longer holds moves to the scan's first,
     /// as deleting the picked variant would have moved it.
     fn pick_one_there(&mut self, scan: &ScanId, tx: &mut Tx) {
         let Some(docs) = self.docs.get(scan) else { return };

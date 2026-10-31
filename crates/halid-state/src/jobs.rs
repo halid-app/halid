@@ -198,7 +198,6 @@ pub struct Next {
     pub start: Option<ExportJob>,
 }
 
-/// The export queue.
 #[derive(Clone, Debug, Default)]
 pub struct Queue {
     jobs: Vec<Job>,

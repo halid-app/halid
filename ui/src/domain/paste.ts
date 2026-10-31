@@ -37,7 +37,6 @@ export const PASTE_ALL: PasteGroup[] = PASTE_GROUPS.map((g) => g.group);
 export const copiedText = (index: number, paste: string, choose: string) =>
   `Copied frame ${index}'s settings · ${paste} pastes · ${choose} chooses what`;
 
-/** "Pasted to frame 17: Lab, levels" in the dialog's order. */
 /** A paste's toast: onto a frame, or the frames `first` to `last` of a selection (by number). */
 export const pastedText = (first: number, groups: readonly PasteGroup[], last = first) =>
   `Pasted to ${last > first ? `frames ${first}–${last}` : `frame ${first}`}: ${PASTE_GROUPS.filter((g) =>

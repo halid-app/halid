@@ -8,7 +8,7 @@ const VERSION = 2;
 /**
  * A frame's stage 5 density, rows top first: RGB and a fourth channel
  * that's unused, as an RGBA texture uploads five times faster than an RGB
- * one (#84); or one channel for B&W.
+ * one; or one channel for B&W.
  */
 export interface Density {
   width: number;

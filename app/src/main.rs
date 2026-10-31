@@ -79,7 +79,7 @@ fn changelog<R: Runtime>(app: AppHandle<R>) -> Option<String> {
 }
 
 /// What the UI hears when quitting would stop an export: it asks first
-/// (§10.6, v7's QuitWhileExporting), and quits with `quit`.
+/// (§10.6), and quits with `quit`.
 const QUIT_REQUESTED: &str = "quit-requested";
 
 /// Whether quitting asks the UI first: while an export runs, it's told
@@ -92,7 +92,6 @@ fn asks_first<R: Runtime>(app: &AppHandle<R>) -> bool {
     exporting
 }
 
-/// Quit, or, while an export runs, ask the UI first.
 fn quit_or_ask<R: Runtime>(app: &AppHandle<R>) {
     if !asks_first(app) {
         app.exit(0);
@@ -205,7 +204,7 @@ fn main() {
                     let _ = channel.send(batch);
                 }
             })?;
-            // Not napped while the engine works (#201).
+            // Not napped while the engine works.
             #[cfg(target_os = "macos")]
             {
                 let handle = app.handle().clone();
@@ -234,7 +233,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    /// One version (#117): the bundles take the workspace's, and the UI's
+    /// One version: the bundles take the workspace's, and the UI's
     /// package says the same.
     #[test]
     fn the_ui_has_the_apps_version() {

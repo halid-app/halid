@@ -22,7 +22,6 @@ export interface FailureActions {
   copyDiagnostics(): Promise<void>;
 }
 
-/** What the failures need from the app store they live in. */
 export type FailureHost = Pick<SliceHost<FailureState>, 'set' | 'toast'>;
 
 /** The diagnostics, read from the app and the engine now: the open scan's camera is the engine's to say. */

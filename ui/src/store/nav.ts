@@ -50,7 +50,6 @@ type Opened = Partial<
     Pick<RollState, 'rowSel' | 'shotMode'> & { active: number; before: boolean; imp: ImportState }
 >;
 
-/** What navigation needs from the app store it lives in. */
 export interface NavHost
   extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
   /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */
@@ -115,7 +114,7 @@ export function navActions(host: NavHost): NavActions {
       { offline: OFFLINE.review, notLoaded: OFFLINE.review },
     );
     // A scan whose settings are damaged shows its roll page instead,
-    // where it can start over (#224).
+    // where it can start over.
     if (!reply && data().unreadable[ref.scan]?.type === 'damaged' && host.state().screen !== 'roll') openRoll(id);
     const open = data().open;
     if (!reply || !open) return;

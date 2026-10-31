@@ -3,7 +3,6 @@
 // (FR-HELP-04). The words are the UI's.
 import type { AnalysisProblem, FileProblem, FrameProblem, SaveProblem } from '../backend/contract.gen';
 
-/** What went wrong with a file. */
 export function fileProblemText(p: FileProblem): string {
   switch (p) {
     case 'notFound':
@@ -21,7 +20,6 @@ export function fileProblemText(p: FileProblem): string {
   }
 }
 
-/** Why a document couldn't be saved. */
 export function saveProblemText(p: SaveProblem): string {
   switch (p.type) {
     case 'file':

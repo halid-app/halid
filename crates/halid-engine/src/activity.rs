@@ -1,4 +1,4 @@
-//! Whether the engine has work under way (#201): an analysis or a render in
+//! Whether the engine has work under way: an analysis or a render in
 //! the previews' queue, or an export being written. While it has, the app
 //! keeps the system from napping it: macOS puts a background app's threads
 //! on the efficiency cores, and an export there takes three to five times
@@ -32,7 +32,6 @@ impl Activity {
         inner.hook = Some(Box::new(hook));
     }
 
-    /// Whether any source is busy.
     #[cfg(test)]
     fn busy(&self) -> bool {
         self.inner.lock().unwrap().busy > 0
@@ -64,7 +63,6 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    /// The source is busy now, or not.
     pub(crate) fn set(&mut self, busy: bool, activity: &Activity) {
         if busy != self.busy {
             self.busy = busy;

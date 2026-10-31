@@ -1,8 +1,9 @@
 // The backend's data, as the UI holds it (SPEC §9.3): every roll, the open
-// scan and its frames, indexed by ID. Only `applyBatch` changes it, one
-// batch of events at a time, and it replaces only what an event names, so a
-// frame tile subscribed to its own frame re-renders only when that frame
-// changes (§9.1).
+// scan and its frames, indexed by ID. Past a session's start
+// (`session.ts`), only `applyBatch` changes it, one batch of events at a
+// time, and it replaces only what an event names, so a frame tile
+// subscribed to its own frame re-renders only when that frame changes
+// (§9.1).
 import { create } from 'zustand';
 import type {
   Batch,
@@ -88,7 +89,7 @@ export interface DataState {
   presetChanged: boolean;
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
-  /** The user's preferences: step sizes, the step convention, the key preset. Null until the backend sends them. */
+  /** The user's preferences. Null until the backend sends them. */
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
   preferenceValues: Values;

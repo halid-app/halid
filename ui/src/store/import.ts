@@ -1,5 +1,5 @@
 // The import wizard (FR-IMP-01…07), a slice of the app store: the folder
-// and what it holds, the settings it already has (#228), the roll it makes
+// and what it holds, the settings it already has, the roll it makes
 // or joins, its recipe, the scan setup and its flat-field, and the import's
 // progress once the backend has it.
 import { backend } from '../backend';
@@ -27,7 +27,7 @@ import type { SliceHost } from './slice';
 
 /** The import's choices, each a radio group of a step, in the page's order: what j/k move through. */
 export const IMPORT_CHOICES = {
-  /** A folder with a scan's settings (#228): imported with them, or as new, the settings set aside. */
+  /** A folder with a scan's settings: imported with them, or as new, the settings set aside. */
   existing: ['keep', 'startOver'],
   /** A new roll, or a new scan of a roll the library has. */
   mode: ['new', 'existing'],
@@ -49,7 +49,6 @@ interface ImportStep {
   readonly choice?: Choice;
 }
 
-/** The import's steps, in order. */
 export const IMPORT_STEPS = [
   { id: 'folder', label: 'Folder', choice: 'existing' },
   { id: 'roll', label: 'Roll', choice: 'mode' },
@@ -63,7 +62,6 @@ export type StepId = (typeof IMPORT_STEPS)[number]['id'];
 /** A step's place in the import, from 0. */
 export const stepIndex = (step: StepId) => IMPORT_STEPS.findIndex((s) => s.id === step);
 
-/** The step after `step`. */
 const nextStep = (step: StepId): StepId => IMPORT_STEPS[stepIndex(step) + 1]?.id ?? step;
 
 /** The step Back goes to: none from the first, nor once the import has started. */
@@ -94,16 +92,12 @@ export interface ImportState {
   from: string;
   to: string;
   scanDate: string;
-  /**
-   * A folder with a scan's settings (#228): imported with them, or as new,
-   * the settings set aside.
-   */
   existing: (typeof IMPORT_CHOICES.existing)[number];
   /** What the import made, once the backend has it; `adopted` when it came back with its own settings. */
   imported: { roll: RollId; scan: ScanId; adopted: boolean } | null;
 }
 
-/** What a folder to import already has of Halid's settings (FR-LIB-12, #228), as the folder step tells it. */
+/** What a folder to import already has of Halid's settings (FR-LIB-12), as the folder step tells it. */
 export type FoundSettings =
   | { kind: 'none' }
   /** A scan's, not in the library: imported with them, or as new. */
@@ -191,7 +185,7 @@ export interface ImportNext {
   /** The button's text, and whether its key goes beside it. */
   label: string;
   keyed: boolean;
-  /** A folder with settings that can't be imported (#228): the button is off. */
+  /** A folder with settings that can't be imported: the button is off. */
   blocked: boolean;
 }
 
@@ -211,7 +205,7 @@ export function importNext(imp: ImportState, found: FoundSettings['kind'], finis
   switch (imp.step) {
     case 'folder':
       if (!imp.listing) return says('chooseFolder', 'Choose folder…', { keyed: false });
-      // A folder with settings (#228): imported with them at once, or not at all.
+      // A folder with settings: imported with them at once, or not at all.
       if (found === 'inLibrary' || found === 'blocked') return says(null, 'Continue', { blocked: true });
       if (found === 'saved' && imp.existing === 'keep') return says('adopt', 'Import with its settings');
       return says('nextStep', 'Continue');
@@ -268,7 +262,6 @@ export interface ImportActions {
   impChoose(by: number): void;
 }
 
-/** What the import needs from the app store it lives in. */
 export interface ImportHost extends SliceHost<{ imp: ImportState; screen: Screen }, { imp: ImportState }> {
   /** Import, from the start. */
   goImport(): void;
@@ -319,7 +312,7 @@ export function importActions(host: ImportHost): ImportActions {
     if (!im.listing) return;
     const target: ImportTarget =
       im.mode === 'new' ? { type: 'newRoll', meta: newRoll(im) } : { type: 'existingRoll', roll: im.target };
-    // A folder with settings got this far to start over: they're set aside first (#228).
+    // A folder with settings got this far to start over: they're set aside first.
     const found = foundSettings(im.listing, data().rolls).kind;
     impSet({ step: 'progress' });
     const reply = await host.send({
@@ -339,7 +332,7 @@ export function importActions(host: ImportHost): ImportActions {
   };
 
   /**
-   * The folder imported with its own settings (FR-LIB-12, #228): its scan
+   * The folder imported with its own settings (FR-LIB-12): its scan
    * and its roll come back as they were, so the other steps don't apply.
    */
   const adopt = async () => {

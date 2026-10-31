@@ -1,4 +1,4 @@
-// NFR-PERF-08 on the real app (#46): a library of 500 rolls, made by
+// NFR-PERF-08 on the real app: a library of 500 rolls, made by
 // `halid golden library`, opened and scrolled in both views. Report-only:
 // the numbers go in docs/performance.md.
 //

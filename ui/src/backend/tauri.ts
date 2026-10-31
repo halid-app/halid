@@ -28,14 +28,12 @@ const q = encodeURIComponent;
 
 const embedded = (ref: FrameRef) => url('embedded', ref.scan, ref.frame);
 
-/** A binary route's response. */
 async function bytes(href: string): Promise<ArrayBuffer> {
   const r = await fetch(href);
   if (!r.ok) throw new Error(`${href}: ${r.status}`);
   return r.arrayBuffer();
 }
 
-/** A frame of a variant's route. */
 const frameUrl = (route: string, ref: FrameRef) => url(route, ref.scan, ref.variant, ref.frame);
 
 const previews: Previews = {

@@ -1,5 +1,5 @@
 // Builds halid-state for WebAssembly (crates/halid-wasm) into
-// src/backend/mock/halid_wasm.wasm, where the mock backend loads it (#12).
+// src/backend/mock/halid_wasm.wasm, where the mock backend loads it.
 // `npm run wasm`; dev, test, build and e2e run it first. Needs the Rust
 // toolchain with the wasm32-unknown-unknown target.
 import { execFileSync } from 'node:child_process';

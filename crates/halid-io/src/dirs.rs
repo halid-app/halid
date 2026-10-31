@@ -7,8 +7,8 @@
 //! | cache | proxies and thumbnails | `~/Library/Caches` | `%LOCALAPPDATA%` | `$XDG_CACHE_HOME` or `~/.cache` |
 //! | log | the log file ([`crate::log`]) | `~/Library/Logs` | `%LOCALAPPDATA%` (`halid\logs`) | `$XDG_STATE_HOME` or `~/.local/state` |
 //!
-//! Each is the base above plus `halid`, but the log, which is new in M4. Until M4 it was `film-converter`
-//! (#155): [`move_from_old_name`], which the app runs once at start, moves
+//! Each is the base above plus `halid`, but the log, which is new in M4. Until M4 it was `film-converter`:
+//! [`move_from_old_name`], which the app runs once at start, moves
 //! a directory only the old name has. Finding the directories never moves
 //! anything: one only the old name has is used where it is.
 
@@ -85,8 +85,8 @@ fn renamed(base: &Path) -> Renamed {
     Renamed::new(base, APP, OLD_APP)
 }
 
-/// Move the app's directories that only have their old name to the new one
-/// (#155): what the app does once at start, before it reads them. One that
+/// Move the app's directories that only have their old name to the new one:
+/// what the app does once at start, before it reads them. One that
 /// can't be moved stays where it is, and is used there.
 pub fn move_from_old_name() {
     for base in [data_base(), config_base(), cache_base()].into_iter().flatten() {
@@ -94,7 +94,7 @@ pub fn move_from_old_name() {
     }
 }
 
-/// A directory renamed in M4 (#155): the app's own, and a scan's state
+/// A directory renamed in M4: the app's own, and a scan's state
 /// folder. Finding it never moves it: [`Renamed::current`] is the old one
 /// while only that is there. Only the app's start and a scan's save move
 /// it ([`Renamed::settle`]).

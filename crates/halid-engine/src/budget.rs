@@ -10,8 +10,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 
-/// What the RAW decodes may hold at once, the app's over (NFR-MEM-01,
-/// #133): the analysis's making proxies, and the import's listing of files
+/// What the RAW decodes may hold at once, the app's over (NFR-MEM-01):
+/// the analysis's making proxies, and the import's listing of files
 /// without an embedded preview. An export's frames have a budget of their
 /// own (`export::Sizing`).
 pub(crate) static DECODES: Budget = Budget::new(1 << 30);
@@ -82,7 +82,6 @@ impl Budget {
         self.freed.notify_all();
     }
 
-    /// What is held now.
     #[cfg(test)]
     pub(crate) fn held(&self) -> usize {
         *self.held.lock().unwrap()

@@ -90,7 +90,7 @@ pub enum ShellCommand {
     /// flat-field out of the frames. `recipe` is the name of the one its
     /// first variant starts with (FR-ADJ-06). With `start_over`, what the
     /// folder holds of its own state is set aside first, nothing deleted,
-    /// once the core says it may be ([`crate::Core::importing_over`], #228):
+    /// once the core says it may be ([`crate::Core::importing_over`]):
     /// the folder is imported as new.
     ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
@@ -116,7 +116,7 @@ pub enum ShellCommand {
     /// Copy diagnostics (FR-HELP-05). The reply is [`Reply::ScanCamera`].
     ScanCamera,
     /// Start over a scan whose saved state is damaged with no good copy
-    /// (#224, NFR-REL-02). The shell moves the state aside, nothing deleted,
+    /// (NFR-REL-02). The shell moves the state aside, nothing deleted,
     /// and lists the folder's RAW files again ([`Fact::StartedOver`]): the
     /// core makes the scan anew, in its roll.
     StartOver { scan: ScanId },
@@ -277,7 +277,7 @@ pub enum Command {
     /// each token's value and the name, or what's wrong with the template
     /// (FR-EXP-04; the Export tab's token list and result).
     NamePreview { frame: FrameId },
-    /// What exporting a variant's whole roll, or one of its frames, would
+    /// What exporting a variant's whole roll, or some of its frames, would
     /// do (§6.9): the export guard's offers (FR-LAB-12), the destination
     /// and the file names, or what stops it. It changes nothing; the scan
     /// is read first when it isn't loaded (the library's `Ctrl+E` on a
@@ -648,7 +648,7 @@ pub enum Action {
     ApplyToRemaining,
     /// A setting changed with its control (the registry, [`crate::controls`]):
     /// set, nudged or reset. A variant's setting changes the variant, every
-    /// frame's; a preference is `set_preferences`'.
+    /// frame's; a preference is `set_preference`'s.
     Control {
         control: Control,
         op: Op,
@@ -812,7 +812,6 @@ pub enum FileProblem {
 }
 
 impl FileProblem {
-    /// What an I/O error says went wrong.
     pub fn of(e: &std::io::Error) -> Self {
         match e.kind() {
             std::io::ErrorKind::NotFound => Self::NotFound,
@@ -1005,7 +1004,6 @@ pub enum Reply {
     Recipe { recipe: Recipe },
     /// A new export preset.
     ExportPreset { preset: ExportPreset },
-    /// A variant's own settings.
     Variant { variant: VariantView },
     /// A frame's name by the template.
     NamePreview { preview: NamePreview },
@@ -1033,11 +1031,11 @@ pub struct FolderListing {
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
     /// The settings the folder already has, read without changing anything
-    /// (FR-LIB-12, #228); none when it has none.
+    /// (FR-LIB-12); none when it has none.
     pub settings: Option<FolderSettings>,
 }
 
-/// The settings a folder to import already has (FR-LIB-12, #228).
+/// The settings a folder to import already has (FR-LIB-12).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -1066,7 +1064,6 @@ pub enum CommandError {
     /// The scan's folder is offline: frames can't be edited (FR-LIB-11).
     #[error("scan {scan} is offline")]
     Offline { scan: ScanId },
-    /// No scan is open.
     #[error("no scan is open")]
     NoOpenScan,
     /// C, M, Y and S do nothing on B&W (FR-LAB-13).
@@ -1105,7 +1102,7 @@ pub enum CommandError {
     #[error("{control:?} doesn't take that value")]
     BadValue { control: Control },
     /// A control another scope's command changes (preferences go through
-    /// `set_preferences`).
+    /// `set_preference`).
     #[error("{control:?} is a {scope:?} setting")]
     WrongScope { control: Control, scope: Scope },
     /// A control that does nothing here: the B&W source on C-41.

@@ -10,7 +10,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 import '@fontsource/ibm-plex-mono/600.css';
 import './styles/index.css';
 import { App } from './App';
-import { ErrorBoundary } from './components/organisms';
+import { ErrorBoundary } from './features/app/ErrorBoundary';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
 import { catchFailures } from './store/failure';
