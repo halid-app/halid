@@ -12,11 +12,7 @@
 
 [**Download**](#install) · [How it works](#how-it-works) · [User guide](docs/guide/README.md) · [What's new](CHANGELOG.md)
 
-<!--
-  Screenshot slot (hero): Review, a whole colour roll as film strips, the window about 1600 × 1000.
-  Save it as docs/images/review.png (PNG, 2× for sharpness) and put here:
-  <img src="docs/images/review.png" width="880" alt="Halid showing a roll of colour negatives, converted, as film strips">
--->
+<img src="docs/images/review.webp" width="880" alt="Halid showing a roll of colour negatives from Hong Kong, converted, as film strips">
 
 </div>
 
@@ -84,11 +80,7 @@ No account, no cloud, no tracking. Halid works offline, and only looks for updat
 </tr>
 </table>
 
-<!--
-  Screenshot slots: Edit (one frame large, with its sidebar) and the library (rolls as strips or binder sleeves),
-  side by side here, as docs/images/edit.png and docs/images/library.png:
-  <p align="center"><img src="docs/images/edit.png" width="430" alt="Editing one frame"> <img src="docs/images/library.png" width="430" alt="The library of rolls"></p>
--->
+<p align="center"><img src="docs/images/edit.webp" width="430" alt="One frame large in Edit, with its density and colour steps beside it"> <img src="docs/images/library.webp" width="430" alt="The library: a colour roll and a black-and-white roll as binder sleeves"></p>
 
 ## How it works
 
@@ -98,6 +90,8 @@ No account, no cloud, no tracking. Halid works offline, and only looks for updat
 3. **Go through the roll.** `Enter` accepts a frame. `W` and `S` make it darker or lighter; `U` `J`, `I` `K` and `O` `L`
    add or take away cyan, magenta and yellow.
 4. **Export** (`Ctrl+E`), into a folder next to the RAW files or one you choose.
+
+<p align="center"><img src="docs/images/walkthrough.webp" width="880" alt="Going through a roll from the keyboard: accepting two strips, making a frame lighter and less red, then opening the export"></p>
 
 Halid converts **colour and black-and-white negatives**, from the RAW files of Canon, Nikon, Sony, Fujifilm, Olympus,
 Panasonic, Pentax and DNG cameras ([is my camera supported?](docs/cameras.md)). Slide film isn't supported yet.
