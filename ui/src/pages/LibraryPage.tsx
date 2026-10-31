@@ -193,7 +193,7 @@ export function LibraryPage() {
                 return (
                   <MonthHeading
                     month={months![month]}
-                    className={libView === 'strips' ? 'pt-[22px] pr-6 pl-9' : 'px-6'}
+                    className={libView === 'strips' ? 'pt-[13px] pr-6 pl-9' : 'px-6'}
                   />
                 );
               return libView === 'strips' ? (
@@ -202,6 +202,7 @@ export function LibraryPage() {
                   row={rows[first]}
                   idx={first}
                   selected={first === sel}
+                  headed={layout.bands[b - 1]?.month != null}
                   still={still}
                 />
               ) : (

@@ -33,6 +33,8 @@ pub struct Filters {
     pub status: Option<Status>,
     /// A stock ID.
     pub stock: Option<String>,
+    /// A camera, as the library's rolls name it whatever their case, accents
+    /// or spaces at the ends.
     pub camera: Option<String>,
     /// The year of the first shot date.
     pub year: Option<u16>,
@@ -126,7 +128,7 @@ pub fn view(rolls: &[RollEntry], offline: &dyn Fn(&ScanId) -> bool, query: &Libr
             Some(Status::Offline) => r.scans.iter().any(|s| offline(&s.id)),
         })
         .filter(|r| f.stock.as_ref().is_none_or(|id| r.meta.stock.as_ref().is_some_and(|s| &s.id == id)))
-        .filter(|r| f.camera.as_ref().is_none_or(|c| &r.meta.camera == c))
+        .filter(|r| f.camera.as_ref().is_none_or(|c| fold(r.meta.camera.trim()) == fold(c.trim())))
         .filter(|r| f.year.is_none_or(|y| r.meta.shot.start.is_some_and(|d| d.year() == y)))
         .filter(|r| {
             let fields = [r.meta.name.as_str(), r.meta.stock.as_ref().map_or("", |s| s.name.as_str()), &r.meta.camera, &r.meta.lens, &r.meta.notes];
@@ -157,9 +159,10 @@ fn values(rolls: &[RollEntry]) -> FilterValues {
     let mut stocks: Vec<StockValue> = rolls.iter().filter_map(|r| r.meta.stock.as_ref()).map(|s| StockValue { id: s.id.clone(), name: s.name.clone() }).collect();
     stocks.sort_by_key(|s| (s.name.to_lowercase(), s.id.clone()));
     stocks.dedup_by(|a, b| a.id == b.id);
-    let mut cameras: Vec<String> = rolls.iter().map(|r| r.meta.camera.clone()).filter(|c| !c.is_empty()).collect();
-    cameras.sort_by_key(|c| c.to_lowercase());
-    cameras.dedup();
+    // "Leica M6" and "leica m6 " are one camera, by its first spelling in the library.
+    let mut cameras: Vec<String> = rolls.iter().map(|r| r.meta.camera.trim().to_owned()).filter(|c| !c.is_empty()).collect();
+    cameras.sort_by_cached_key(|c| fold(c));
+    cameras.dedup_by(|a, b| fold(a) == fold(b));
     let mut years: Vec<u16> = rolls.iter().filter_map(|r| r.meta.shot.start).map(|d| d.year()).collect();
     years.sort_unstable_by(|a, b| b.cmp(a));
     years.dedup();
@@ -272,6 +275,17 @@ mod tests {
         assert_eq!(ids(&run(&lib, q("APRES orange"))), ["hp2"], "notes, ignoring case and accents");
         assert!(run(&lib, q("hp5 leica")).rolls.is_empty());
         assert_eq!(run(&lib, q("   ")).rolls.len(), 4);
+    }
+
+    #[test]
+    fn a_camera_is_one_whatever_its_case_or_spaces() {
+        let mut lib = library();
+        lib[1].meta.camera = "nikon fm2 ".into();
+        let v = run(&lib, LibraryQuery::default()).values;
+        assert_eq!(v.cameras.iter().filter(|c| c.to_lowercase() == "nikon fm2").count(), 1);
+        let only = |camera: &str| LibraryQuery { filters: Filters { camera: Some(camera.into()), ..Default::default() }, ..Default::default() };
+        assert_eq!(run(&lib, only("Nikon FM2")).rolls.len(), run(&lib, only("NIKON FM2")).rolls.len());
+        assert!(run(&lib, only("Nikon FM2")).rolls.len() >= 2);
     }
 
     #[test]

@@ -34,27 +34,27 @@ describe('the strips view', () => {
   it('places each roll under the last, as the rows draw themselves', () => {
     const layout = stripsLayout(rows);
     expect(layout.bands.map((b) => [b.top, b.height])).toEqual([
-      [8, 186],
-      [194, 186],
-      [380, 201],
-      [581, 191], // shot the same day: closer
-      [772, 186],
+      [8, 180],
+      [188, 180],
+      [368, 195],
+      [563, 191], // shot the same day: closer
+      [754, 180],
     ]);
-    expect(layout.total).toBe(772 + 186 + 40);
+    expect(layout.total).toBe(754 + 180 + 40);
   });
 
   it('puts each month’s heading over its first roll', () => {
     const layout = stripsLayout(rows, [month(0, 1), month(1, 1), month(2, 2), month(4, 1)]);
     expect(layout.bands.map((b) => [b.top, b.height, b.month])).toEqual([
-      [8, 35, 0],
-      [43, 186, null],
-      [229, 35, 1],
-      [264, 186, null],
-      [450, 35, 2],
-      [485, 201, null],
-      [686, 191, null],
-      [877, 35, 3],
-      [912, 186, null],
+      [8, 26, 0],
+      [34, 178, null], // under its heading: closer
+      [212, 26, 1],
+      [238, 178, null],
+      [416, 26, 2],
+      [442, 193, null],
+      [635, 191, null],
+      [826, 26, 3],
+      [852, 178, null],
     ]);
     expect(layout.rollBand).toEqual([1, 3, 5, 6, 8]);
     expect(rollSpan(layout, 2)).toEqual([4, 5]);

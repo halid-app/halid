@@ -12,9 +12,10 @@ const STRIPS = {
   padTop: 8,
   padBottom: 40,
   /** A month's heading, over its first roll (sorted by a date). */
-  heading: 35,
-  /** Above a roll; less above another roll of the same day. */
-  gap: 18,
+  heading: 26,
+  /** Above a roll; less under its month's heading, and above another roll of the same day. */
+  gap: 12,
+  gapHeaded: 10,
   gapTight: 8,
   /** The roll's name, its details and its progress. */
   header: 28,
@@ -85,12 +86,14 @@ export interface StripRow {
   format: FormatSpec;
   /** Shot the same day as the roll above (sorted by shot date). */
   tight: boolean;
+  /** Just under its month's heading. */
+  headed?: boolean;
 }
 
 /** A roll's row in the strips view, top to bottom. */
-export function stripRowParts({ format, tight }: StripRow) {
+export function stripRowParts({ format, tight, headed = false }: StripRow) {
   return {
-    gap: tight ? STRIPS.gapTight : STRIPS.gap,
+    gap: headed ? STRIPS.gapHeaded : tight ? STRIPS.gapTight : STRIPS.gap,
     header: STRIPS.header,
     lead: format.sp ? 0 : THUMB_STRIP.plainLead,
     strip: thumbStripHeight(format) + STRIPS.underStrip,
@@ -120,8 +123,9 @@ export function stripsLayout(rows: readonly StripRow[], months: readonly Month[]
   const list = stack(STRIPS.padTop);
   let m = 0;
   rows.forEach((row, i) => {
-    if (months?.[m]?.first === i) list.add(STRIPS.heading, m++, i, 0);
-    const p = stripRowParts(row);
+    const headed = months?.[m]?.first === i;
+    if (headed) list.add(STRIPS.heading, m++, i, 0);
+    const p = stripRowParts({ ...row, headed });
     list.add(p.gap + p.header + p.lead + p.strip + p.below, null, i, 1);
   });
   return { bands: list.bands, columns: 1, total: list.top + STRIPS.padBottom, rollBand: list.rollBand };

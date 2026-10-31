@@ -407,7 +407,12 @@ format: FilmSize | null, status: Status | null,
 /**
  * A stock ID.
  */
-stock: string | null, camera: string | null, 
+stock: string | null, 
+/**
+ * A camera, as the library's rolls name it whatever their case, accents
+ * or spaces at the ends.
+ */
+camera: string | null, 
 /**
  * The year of the first shot date.
  */
