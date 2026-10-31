@@ -33,8 +33,31 @@ export function lenses(rolls: readonly RollEntry[], camera: string): string[] {
   return distinct([...withIt, ...all].map((r) => r.lens));
 }
 
-/** What a field offers for what's typed: each that contains it, the typed value itself aside. */
+/** From this many letters typed, a name one letter off is offered too: "Leice" finds "Leica M4-P". */
+const NEAR_FROM = 4;
+
+/** Whether `a` and `b` are at most one letter apart: one changed, added or left out. */
+function oneOff(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  // After the first difference the rest is the same, past the letter changed, added or left out.
+  return a.slice(i + (a.length >= b.length ? 1 : 0)) === b.slice(i + (b.length >= a.length ? 1 : 0));
+}
+
+/**
+ * What a field offers for what's typed: each that contains it, then each one
+ * letter off it so far, the typed value itself aside.
+ */
 export function offered(options: readonly string[], typed: string): string[] {
   const k = key(typed);
-  return options.filter((o) => key(o) !== k && key(o).includes(k)).slice(0, SHOWN);
+  const others = options.filter((o) => key(o) !== k);
+  const containing = others.filter((o) => key(o).includes(k));
+  const near =
+    k.length < NEAR_FROM
+      ? []
+      : others.filter(
+          (o) => !containing.includes(o) && [-1, 0, 1].some((d) => oneOff(key(o).slice(0, k.length + d), k)),
+        );
+  return [...containing, ...near].slice(0, SHOWN);
 }

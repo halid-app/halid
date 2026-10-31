@@ -51,6 +51,16 @@ for (const view of ['strips', 'sleeves'] as const) {
   });
 }
 
+test('a strip fades out at an edge it runs on past (FR-LIB-07)', async ({ page }) => {
+  const edge = (side: string) => roll(page, 0).locator(`[data-part="${side}"]`);
+  await expect(edge('after')).toBeVisible();
+  await expect(edge('before')).toHaveCount(0);
+  await page.keyboard.press('l');
+  await expect(edge('before')).toBeVisible();
+  for (let i = 0; i < 12; i++) await page.keyboard.press('l');
+  await expect(edge('after')).toHaveCount(0);
+});
+
 test('keys bring the selection into view, and it is there again on the way back', async ({ page }) => {
   await page.keyboard.press('Shift+KeyG');
   await expect(roll(page, 499)).toBeInViewport();

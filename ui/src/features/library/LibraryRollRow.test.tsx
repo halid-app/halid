@@ -14,7 +14,8 @@ describe('a roll in the library', () => {
     render(<App />);
     await settle();
     const cs = row('CineStill 400D · Sep 2026');
-    expect(cs.textContent).toContain('CineStill 400D · 35mm · 5–9 Sep 2026 · 1 scan');
+    // The stock is in the name: the details don't say it again.
+    expect(cs.textContent).toContain('CineStill 400D · Sep 202635mm · 5–9 Sep 2026 · 1 scan');
     expect(cs.textContent).toContain('14/36 accepted');
     expect(cs.querySelectorAll('[data-component="Frame"]')).toHaveLength(36);
     // Offline: its cached thumbnails, and Locate….

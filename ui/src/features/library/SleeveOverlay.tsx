@@ -8,14 +8,15 @@ import { keyLabel } from '../../keys/describe';
 import { show, type HintSpec } from '../../keys/hints';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
+import { useData } from '../../store/data';
 import { useLibList, usePick, useRoll } from '../../store/hooks';
 import { Button, ButtonKey, HintText } from '../../ui';
 import { Thumb } from './Thumbs';
 
 const HINTS: HintSpec[] = [
   { keys: ['sleeve.previous', 'sleeve.next'], label: 'page' },
-  show('sleeve.openScan', 'scanning'),
-  show('sleeve.openRoll', 'edit roll'),
+  show('sleeve.openRoll', 'roll page'),
+  show('sleeve.openScan', 'scan'),
   show('sleeve.close', 'close'),
 ];
 
@@ -26,13 +27,19 @@ export function SleeveOverlay() {
   const roll = useRoll(id);
   const pick = usePick(roll);
   const list = useLibList();
+  const catalog = useData((d) => d.catalog.stocks);
   const { w: W, h: H } = useWindowSize();
   const { closeSleeve, openScan } = useApp.getState();
   const info = useMemo(() => {
     if (!roll) return null;
     const i = list.findIndex((r) => r.id === roll.id);
-    return libraryRowInfo(list, roll, Math.max(0, i), sort, fmt(roll.format).label, shotText(roll.shot));
-  }, [list, roll, sort]);
+    return libraryRowInfo(list, roll, Math.max(0, i), {
+      sort,
+      formatLabel: fmt(roll.format).label,
+      shot: shotText(roll.shot),
+      catalog,
+    });
+  }, [list, roll, sort, catalog]);
   if (!id || !roll || !info || !pick.scan || !pick.variant) return null;
 
   const F = fmt(roll.format);
@@ -49,7 +56,12 @@ export function SleeveOverlay() {
       onClick={closeSleeve}
       className="absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-3.5 overflow-auto bg-black/86 p-6"
     >
-      <div data-component="SleeveHeader" className="flex max-w-full items-center gap-4" style={{ width: headerW }}>
+      {/* On a panel of its own: the library shows faintly behind. */}
+      <div
+        data-component="SleeveHeader"
+        className="flex max-w-full items-center gap-4 border border-line-card bg-raised px-3.5 py-2.5"
+        style={{ width: headerW }}
+      >
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <span className="truncate text-heading font-semibold">{roll.name}</span>
           <span className="truncate text-small text-fg-tertiary">{info.meta}</span>
@@ -63,7 +75,7 @@ export function SleeveOverlay() {
               runCommand('sleeve.openRoll');
             }}
           >
-            Edit roll
+            Roll page
             <ButtonKey className="text-fg-tertiary opacity-100">{keyLabel('sleeve.openRoll')}</ButtonKey>
           </Button>
           <Button
@@ -75,7 +87,7 @@ export function SleeveOverlay() {
               runCommand('sleeve.openScan');
             }}
           >
-            Open scanning
+            Open scan
             <ButtonKey>{keyLabel('sleeve.openScan')}</ButtonKey>
           </Button>
         </div>
