@@ -111,8 +111,8 @@ export function shortcutSheet(): SheetGroup[] {
     {
       title: 'SLEEVE PAGE',
       rows: [
-        titled('sleeve.openScan'),
         titled('sleeve.openRoll'),
+        titled('sleeve.openScan'),
         row(['sleeve.previous', 'sleeve.next'], 'Previous / next page', { family: 'named' }),
         titled('sleeve.close'),
       ],

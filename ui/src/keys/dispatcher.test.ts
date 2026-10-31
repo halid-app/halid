@@ -492,11 +492,15 @@ describe('Library', () => {
     expect(s().sleeveOpen).toBe('cs');
   });
 
-  it('in the sleeve, arrows page through rolls and ↵ opens scanning', async () => {
+  it('in the sleeve, arrows page through rolls, ↵ opens the roll page and o scanning, as in the library', async () => {
     await press('Space');
     await press('ArrowRight');
     expect(s().sleeveOpen).toBe('pt');
     await press('Enter');
+    expect([s().screen, s().rollId]).toEqual(['roll', 'pt']);
+    await press('Escape');
+    await press('Space');
+    await press('KeyO');
     expect([s().screen, s().rollId]).toEqual(['scan', 'pt']);
   });
 

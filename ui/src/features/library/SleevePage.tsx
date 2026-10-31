@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { shotText, showDay } from '../../domain/dates';
 import { sleeveRows, SLEEVES } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
 import { acceptedText } from '../../domain/states';
@@ -74,7 +75,12 @@ export const SleevePage = memo(function SleevePage({ row, idx, selected, still =
         <span className={cn('font-semibold whitespace-nowrap', selected ? 'text-fg' : 'text-fg-soft')}>
           {roll.name}
         </span>
-        <span className="font-mono text-[11px] text-fg-muted">{info.seqText}</span>
+        <span
+          className="min-w-0 truncate text-small text-fg-muted"
+          title={info.seqText ? `Roll ${info.seqText} shot on ${showDay(roll.shot.start)}` : undefined}
+        >
+          {[shotText(roll.shot), info.seqText].filter(Boolean).join(' · ')}
+        </span>
         {offline && <Badge size="xs">OFFLINE</Badge>}
         <div className="flex-1" />
         <span className="font-mono text-[11.5px] text-fg-tertiary">{acceptedText(frames.map((f) => f.state))}</span>
