@@ -273,8 +273,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
   {
     t: 'SLEEVE PAGE',
     rows: [
-      [['↵'], 'Open scanning'],
-      [['E'], 'Edit roll page'],
+      [['↵'], 'Open roll page'],
+      [['o'], 'Open scanning'],
       [['←', '→'], 'Previous / next page'],
       [['Esc'], 'Close'],
     ],

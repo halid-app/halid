@@ -97,7 +97,7 @@ export const libraryCommands = defineCommands({
     run: (a: { id: RollId }) => useApp.setState({ screen: 'library', libView: 'sleeve', sleeveOpen: a.id }),
   },
   'sleeve.openScan': { title: 'Open scanning', run: () => void s().openScan(s().sleeveOpen!) },
-  'sleeve.openRoll': { title: 'Edit roll page', run: () => s().openRoll(s().sleeveOpen!) },
+  'sleeve.openRoll': { title: 'Open roll page', run: () => s().openRoll(s().sleeveOpen!) },
   'sleeve.previous': { title: 'Previous page', run: () => sleeveStep(-1) },
   'sleeve.next': { title: 'Next page', run: () => sleeveStep(1) },
   'sleeve.close': { title: 'Close', run: () => s().closeSleeve() },

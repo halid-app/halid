@@ -272,8 +272,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   ...PASTE_GROUPS.map(({ group }, i) => bind('dialog.paste', String(i + 1), 'paste.toggle', { group })),
   bind('dialog.paste', 'Enter', 'paste.confirm'),
 
-  bind('sleeve', 'Enter', 'sleeve.openScan'),
-  bind('sleeve', 'E', 'sleeve.openRoll'),
+  bind('sleeve', 'Enter', 'sleeve.openRoll'),
+  bind('sleeve', 'o', 'sleeve.openScan'),
   bind('sleeve', 'Left', 'sleeve.previous'),
   bind('sleeve', 'Right', 'sleeve.next'),
   bind('sleeve', 'h', 'sleeve.previous'),

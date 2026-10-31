@@ -15,8 +15,8 @@ import { Thumb } from './Thumbs';
 
 const HINTS: HintSpec[] = [
   { keys: ['sleeve.previous', 'sleeve.next'], label: 'page' },
-  show('sleeve.openScan', 'scanning'),
-  show('sleeve.openRoll', 'edit roll'),
+  show('sleeve.openRoll', 'roll page'),
+  show('sleeve.openScan', 'scan'),
   show('sleeve.close', 'close'),
 ];
 
@@ -56,7 +56,12 @@ export function SleeveOverlay() {
       onClick={closeSleeve}
       className="absolute inset-0 z-40 flex flex-col items-center justify-center-safe gap-3.5 overflow-auto bg-black/86 p-6"
     >
-      <div data-component="SleeveHeader" className="flex max-w-full items-center gap-4" style={{ width: headerW }}>
+      {/* On a panel of its own: the library shows faintly behind. */}
+      <div
+        data-component="SleeveHeader"
+        className="flex max-w-full items-center gap-4 border border-line-card bg-raised px-3.5 py-2.5"
+        style={{ width: headerW }}
+      >
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <span className="truncate text-heading font-semibold">{roll.name}</span>
           <span className="truncate text-small text-fg-tertiary">{info.meta}</span>
@@ -70,7 +75,7 @@ export function SleeveOverlay() {
               runCommand('sleeve.openRoll');
             }}
           >
-            Edit roll
+            Roll page
             <ButtonKey className="text-fg-tertiary opacity-100">{keyLabel('sleeve.openRoll')}</ButtonKey>
           </Button>
           <Button
@@ -82,7 +87,7 @@ export function SleeveOverlay() {
               runCommand('sleeve.openScan');
             }}
           >
-            Open scanning
+            Open scan
             <ButtonKey>{keyLabel('sleeve.openScan')}</ButtonKey>
           </Button>
         </div>
