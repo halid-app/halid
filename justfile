@@ -139,7 +139,7 @@ bench raw='':
     cargo bench -p halid-engine --bench preview
     cargo bench -p halid-cli --bench export
 
-# M1's targets (SPEC §11) on a roll of 36 copies of one RAW (docs/performance.md)
+# M1's targets (SPEC §11) on a roll of copies of one RAW, 36 unless frames says otherwise, 3 or more (docs/performance.md)
 [group('measure')]
-perf raw:
-    cargo run --release -p halid-engine --example perf -- {{ quote(join(invocation_directory(), raw)) }}
+perf raw frames='36':
+    cargo run --release -p halid-engine --example perf -- {{ quote(join(invocation_directory(), raw)) }} {{ quote(frames) }}
