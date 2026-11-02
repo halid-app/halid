@@ -207,6 +207,9 @@ cd ui && npm run wasm && npm run check && npm run knip
 cd ui && npm run e2e                                       # read "Ports" below first
 ```
 
+`just check` runs the first four, with `--locked` as CI does; `just` lists
+the [justfile](justfile)'s other recipes.
+
 Run what your change touches. A Rust type or doc comment that reaches the UI
 changes the contract: regenerate it with
 `FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract`

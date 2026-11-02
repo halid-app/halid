@@ -177,6 +177,9 @@ cd ui && npm run knip         # files, exports and dependencies nothing uses
 cd ui && npm run e2e          # keyboard tests in Chrome, on the mock backend
 ```
 
+With [just](docs/building.md#with-just), `just check` runs all of these but
+`cargo deny check` and the e2e tests, which are `just deny` and `just e2e`.
+
 The real-app tests and the benchmarks are listed in
 [docs/building.md](docs/building.md#tests-and-benchmarks). Never point a test at a folder of
 real scans in place: work on a copy, because import writes the scan's state

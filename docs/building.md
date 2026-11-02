@@ -29,6 +29,25 @@ The app keeps its library in the user's data directory. To try it without
 touching that, set `HALID_DIR` to another directory: the library and
 config files go there instead.
 
+### With just
+
+The [justfile](../justfile) gives these commands and the tests short names,
+for [just](https://just.systems) (`brew install just` or `cargo install
+just`; on Windows it runs them with an `sh`, such as Git for Windows'). `just`
+lists them:
+
+```sh
+just setup   # once per clone: the git hooks, the WebAssembly target, npm ci
+just dev     # the app in a native window, with hot reload
+just app     # a release build and installers (just app --bundles app: the app alone)
+just run     # opens that release build
+just check   # before pushing: clippy, the Rust tests, the contract, the UI's checks
+```
+
+`just dev` and `just run` keep the app's files in `target/scratch`, so they
+never touch your own library. `HALID_DIR=<dir> just run` uses another
+directory, and `HALID_DIR= just run`, set to nothing, your own library.
+
 ## The workspace
 
 | Crate | What it does |
