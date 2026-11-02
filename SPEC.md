@@ -462,105 +462,20 @@ This lets one hand do everything, like a dedicated correction keypad.
 
 `Num Enter` accepts. All other keys stay as in the Letters preset: `Backspace` resets the frame and `X` skips it.
 
-### 7.4 Full default map
+### 7.4 The default map
 
-Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**. Edit's modes (crop, the frame's corners, and sampling a region) and the setup library have their own keys, listed after the table.
+Every key is a binding in the key map, `ui/src/keys/keymap.ts`: in a context, a key runs a command. The shortcut overlay (`?`, FR-KEY-03) shows them all for the key map in use, and the command palette (FR-KEY-09) shows each command's. Copy and Paste aren't bindings: they are the clipboard's keys, which on macOS are the native menu's, as Quit is (`app/menu.json`). This section keeps the rules the map follows.
 
-| Action | Keys | Context |
-|---|---|---|
-| D / K / S / C / M / Y ± | See §7.2 (`Shift` for coarse steps) | Edit |
-| Reset frame steps to auto | `Backspace` | Review, Edit |
-| Reset all corrections except geometry (the steps, the levels and their fine-tune) | `Ctrl+Backspace` | Review, Edit |
-| Accept frame | `Enter` | Review, Edit |
-| Toggle accepted | `Space` | Review, Edit |
-| Accept strip and next strip | `Shift+Enter` | Review |
-| Skip / unskip frame | `X` | Review, Edit |
-| Apply previous frame's steps | `=` | Review, Edit |
-| Apply steps to remaining frames that aren't accepted | `Ctrl+Shift+Enter` | Review, Edit |
-| Previous / next frame | `←` / `→` (also `h` / `l` in Review) | Review, Edit |
-| Previous / next strip (Overview), or page of frames (Strip, Single) | `↑` / `↓` or `k` / `j`, or `PageUp` / `PageDown` | Review |
-| Extend the selection by a frame or a strip; to the first or last frame (FR-ROLL-03) | `Shift+←→↑↓`; `Shift+Home` / `Shift+End` | Review |
-| First / last frame | `Home` / `End` | Review, Edit |
-| Switch between Review and Edit | `Z` | Review, Edit |
-| Cycle the Overview, Strip and Single layouts | `V` | Review |
-| Before/after (hold) | `\` | Review, Edit |
-| Cycle the surround: black, dark grey, mid grey (FR-VIEW-06) | `B` | Review, Edit |
-| Rotate 90° left / right | `[` / `]` | Edit |
-| Flip horizontal | `H` | Edit |
-| Crop mode (`Enter` to commit, `Esc` to cancel) | `C` | Edit |
-| Clipping warnings | `P` | Edit |
-| Zoom in / out | `Ctrl+=` / `Ctrl+−` | Edit |
-| Zoom to fit / 100% | `Ctrl+0` / `Ctrl+1` | Edit |
-| Pan when zoomed in | `Alt+←→↑↓` (`Shift` for further) | Edit |
-| Choose the sidebar's tab: Lab, Base, Levels, Frame, Export | `1`–`5` | Edit |
-| Show or hide the sidebar | `Ctrl+B` | Edit |
-| Next / previous control | `Tab` / `Shift+Tab` | Edit, Roll page |
-| Adjust the focused control (`Shift` for coarse steps); next / previous option; reset it | `↑` / `↓`; `Enter` or `Space` / `Shift+Enter`; `Backspace` | Edit, Roll page, and the Preferences sheet |
-| Previous / next roll | `↑` / `↓` or `k` / `j` | Library |
-| First / last roll | `g g` / `Shift+G` | Library |
-| Previous / next month (sorted by a date, FR-LIB-14) | `[` / `]` | Library |
-| Scroll a roll's strip, or move between sleeve pages | `←` / `→` or `h` / `l` | Library |
-| Strips ↔ sleeve view | `V` | Library |
-| Show or hide the filters (FR-LIB-10) | `f` | Library |
-| Search | `/` or `Ctrl+F` | Library |
-| Open the selected roll's page (library), or the selected scan's variant (roll page) | `Enter` | Library, Roll page |
-| Open the selected roll's pick in Review | `o` | Library |
-| Open the selected roll's sleeve page | `Space` | Library |
-| Move through scans and variants | `↑` / `↓` or `k` / `j` | Roll page |
-| Edit the roll's fields | `i` | Roll page |
-| Duplicate variant | `Ctrl+Shift+D` | Roll page, Review, Edit |
-| New variant from auto | `N` | Roll page |
-| Rename the variant | `R` or `F2` | Roll page |
-| Delete the selected variant (it asks first; `Ctrl+Z` brings it back) | `Backspace` | Roll page |
-| Change the scan's setup (opens the setup library) | `U` | Roll page |
-| Remove the scan from the library (no files are deleted) | `Shift+Backspace` | Roll page |
-| Set as the roll's pick | `P` | Roll page |
-| Import a new roll (library) or a new scan of this roll (roll page) | `Ctrl+I` | Library, Roll page |
-| Export (the open variant, or the selected roll's pick) | `Ctrl+E` | All |
-| Export this frame | `Ctrl+Shift+E` | Review, Edit |
-| The export queue | `Ctrl+J` | All |
-| Quit (while an export runs, it asks first) | `Ctrl+Q` (the native menu's Quit on macOS) | All |
-| Scroll half a page down / up; in the library and Review's Overview, the selection moves with it | `Ctrl+D` / `Ctrl+U` | All |
-| Preferences | `Ctrl+,` | All |
-| Back one level (Edit → Review → roll page → library) | `Ctrl+[` | All |
-| Go to the library | `Ctrl+L` | All |
-| Leave a text field, close a picker or overlay, cancel a mode, or leave one frame selected (FR-ROLL-03); otherwise go back to the previous page | `Esc` | All |
-| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` | All |
-| Copy / paste settings (the clipboard's keys: the native menu's Copy and Paste on macOS; text fields keep theirs) | `Ctrl+C` / `Ctrl+V` | Review, Edit |
-| Paste settings, choosing what (`1`–`3` toggle the groups) | `Ctrl+Shift+V` | Review, Edit |
-| Shortcut overlay; in it, search by action or key (FR-KEY-03) | `?`; `/` | All |
-| Command palette (FR-KEY-09) | `:` or `Ctrl+K` | All |
-| Help (FR-HELP-03) | `F1` | All |
+The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`), **Library** (§6.11), **Roll page** (FR-LIB-13) and **All**. Edit's modes (§10.2), the sleeve page, the dialogs, the pickers and a focused control have keys of their own.
 
+- **No key has two meanings within the same context.** In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off.
+- **Moving is the same everywhere.** A list that isn't typed into moves with `↑` / `↓` or `j` / `k`, and a strip or a set of pages with `←` / `→` or `h` / `l`. In Edit, `h`, `j`, `k` and `l` aren't moves: they are the correction block's and the flip's (§7.2).
 - In Review, the correction keys don't change the frame. They only show a reminder that corrections are made in Edit (`Z`, §5.1).
-- In Review and Edit, undo and redo act on the active frame's own history (FR-LAB-11). Elsewhere they act on the library's: a deleted variant comes back (§9.3).
-- `Ctrl+D` / `Ctrl+U` keep the selection while it is still on screen; when it scrolls off, it jumps to the top row (`Ctrl+D`) or the bottom row (`Ctrl+U`). In Review the frame keeps its place in the strip.
-- In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off. No other key has two meanings within the same context.
-
-**Edit's modes**
-
-| Mode | Keys |
-|---|---|
-| Crop (`C`) | Arrows move the box (`Shift` ×10). `Alt+arrow` pushes that edge out and `Alt+Shift+arrow` pulls it in. `,` / `.` straighten by 0.1° (`Shift` 1°). `Backspace` goes back to the detected frame. |
-| Frame corners (Frame tab, Edit corners…) | `Tab` / `Shift+Tab` choose a corner, and arrows move it (`Shift` ×10). `N` shows the negative or the converted image. `Backspace` goes back to the detected corners. |
-| Sampling a region (the base eyedropper, pick neutral) | Arrows move the rectangle, `Alt+arrow` grows it and `Alt+Shift+arrow` shrinks it. `Ctrl+=` / `Ctrl+−` zoom. In the eyedropper, `N` shows the negative or the converted image. |
-
-**The sleeve page:** as in the library, `Enter` opens the roll page and `o` the roll in Review; `←` / `→` (or `h` / `l`) go to the previous or next page, and `Esc` closes it.
-
-**Keys (Preferences, FR-KEY-06):** `↑` / `↓` (or `j` / `k`) choose an action, `Enter` waits for its new key (`Esc` stops waiting), `Backspace` takes it back to the preset's, and `/` searches. `Esc` goes back to Preferences.
-
-**Import:** `Enter` goes on to the next step, `Backspace` goes back one, and `↑` / `↓` (or `j` / `k`) choose.
-
-**The setup library:** `↑` / `↓` (or `j` / `k`) choose a setup, `Enter` edits its name (or picks it, when choosing a scan's setup), `N` makes a new one, `Tab` moves through its fields, and `Esc` closes it.
-
-**The recipes and the export presets (FR-ADJ-06, FR-EXP-08):** `↑` / `↓` (or `j` / `k`) choose one, `Enter` edits its name (`Enter` keeps it, `Esc` puts it back), `Backspace` deletes it (press it twice), and `Esc` closes. In the recipes, `N` makes one from the frame on show and `T` gives the chosen one that frame's steps; in the presets, `N` makes one from the settings in use.
-
-**Exporting** (§10.6):
-- **The export dialog:** `Enter` does what its main button says, `A` exports all, `F` switches between the whole roll and this frame, and `S` opens the settings.
-- **The export queue:** `j` / `k` or `↑` / `↓` choose a job, `Backspace` cancels it (the frames written stay), `Enter` shows its folder in the file manager, `C` clears the finished jobs, and `Esc` closes it.
-- **The file name field:** `{` opens the list of tokens: `↑` / `↓` choose, `Enter` or `Tab` insert, `Esc` closes.
-- `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, or cancels a mode. Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
-- While a text field has focus (on the roll page's metadata form, for example), it receives the keys (FR-KEY-05).
+- In Review and Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history (FR-LAB-11). Elsewhere they act on the library's: a deleted variant comes back (§9.3).
+- **Deleting and removing ask first:** a variant, or a roll or a scan taken out of the library, in a dialog; a recipe or an export preset, with a second `Backspace`.
+- `Ctrl+D` / `Ctrl+U` scroll half a page down or up. In the library and Review's Overview the selection moves with it: it stays while it is still on screen, and when it scrolls off, it jumps to the top row (`Ctrl+D`) or the bottom row (`Ctrl+U`). In Review the frame keeps its place in the strip.
+- `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, cancels a mode, or leaves one frame selected (FR-ROLL-03). Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
+- While a text field has focus (on the roll page's metadata form, for example), it receives the keys, the clipboard's included (FR-KEY-05).
 
 ## 8. Conversion pipeline
 
