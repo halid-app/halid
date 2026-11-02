@@ -1,0 +1,145 @@
+# Halid's commands for building, running, checking and measuring it: `just`
+# lists them. This is the one list: the docs name these recipes rather than
+# copy the commands. The UI's own work is in the npm scripts in ui/, which
+# these call. A path given to a recipe is taken from where you run it.
+
+set positional-arguments
+
+# Where the app keeps its library, config, cache and log when it runs from
+# here: a scratch directory under target/, never the user's own (AGENTS.md,
+# "Traps"). `HALID_DIR=<dir> just …` picks another, and `HALID_DIR= just …`
+# the user's own.
+halid_dir := env('HALID_DIR', justfile_directory() / 'target' / 'scratch')
+
+[private]
+default:
+    @just --list --unsorted
+
+# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target and the UI's packages
+[group('setup')]
+setup:
+    sh .githooks/install
+    rustup target add wasm32-unknown-unknown
+    cd ui && npm ci
+
+# The command line tool, in target/release/halid
+[group('app')]
+build-cli:
+    cargo build --release -p halid-cli
+
+# The app in a window, with hot reload, on the scratch library
+[group('app')]
+[working-directory('ui')]
+dev *args:
+    HALID_DIR={{ quote(halid_dir) }} npm run app:dev -- "$@"
+
+# A release build and its installers, in target/release/bundle/ (`--bundles app`: the app alone)
+[group('app')]
+[working-directory('ui')]
+app *args:
+    npm run app:build -- "$@"
+
+# Opens the release build on the scratch library
+[group('app')]
+[macos]
+run:
+    HALID_DIR={{ quote(halid_dir) }} open -n target/release/bundle/macos/Halid.app
+
+# Opens the release build on the scratch library
+[group('app')]
+[linux]
+[windows]
+run:
+    HALID_DIR={{ quote(halid_dir) }} target/release/halid-app
+
+# The UI in a browser, on the mock backend
+[group('app')]
+[working-directory('ui')]
+web port='5173':
+    npm run dev -- --port {{ port }}
+
+# The command line tool, e.g. `just cli convert <roll> --film c41`
+[group('app')]
+[no-cd]
+cli *args:
+    @cargo run --release --quiet -p halid-cli -- "$@"
+
+# Before pushing: clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
+[group('check')]
+check: clippy test contract check-ui
+
+# Clippy, with warnings as errors
+[group('check')]
+clippy:
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# The Rust tests: unit, synthetic, CLI and golden; arguments go to cargo test, e.g. `just test levels`
+[group('check')]
+test *args:
+    cargo test --workspace --locked "$@"
+
+# The UI's types match the Rust they're generated from (contract.gen.ts), which --workspace doesn't test
+[group('check')]
+contract:
+    cargo test -p halid-state --features ts --test contract --locked
+
+# Generates the UI's types from the Rust again, after a change to a type or its doc comment
+[group('check')]
+contract-update:
+    FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract
+
+# The UI's checks: tokens, format, types, lint, unit tests, and files, exports and dependencies nothing uses
+[group('check')]
+[working-directory('ui')]
+check-ui:
+    npm run wasm
+    npm run check
+    npm run knip
+
+# Formats the UI's code with Prettier
+[group('check')]
+[working-directory('ui')]
+format:
+    npm run format
+
+# The UI's keyboard tests in Chrome, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
+[group('check')]
+[working-directory('ui')]
+e2e *args:
+    npm run e2e -- "$@"
+
+# The real app's tests (SPEC §12), on a test build of the app
+[group('check')]
+e2e-app: build-cli
+    cd ui && npm run app:build:e2e && npm run e2e:app
+
+# The golden images (tests/golden/README.md): the synthetic cases, or e.g. `--manifest tests/golden/manifest.toml`
+[group('check')]
+[no-cd]
+golden *args:
+    cargo run --release -p halid-cli -- golden check "$@"
+
+# Decodes every RAW file in a folder through halid-raw (docs/raw-coverage.md)
+[group('check')]
+raw-samples folder:
+    FC_RAW_SAMPLES={{ quote(join(invocation_directory(), folder)) }} cargo test --release -p halid-raw --test decode real_samples -- --nocapture
+
+# A new dependency: its licence, advisories and source (deny.toml)
+[group('check')]
+deny:
+    cargo deny check
+
+# The benchmarks: the pipeline's stages, a keypress's tile and detail, an import and an export, on a synthetic frame or the RAW named
+[group('measure')]
+[script('sh')]
+bench raw='':
+    set -eu
+    if [ -n "$1" ]; then export FC_BENCH_RAW={{ quote(join(invocation_directory(), raw)) }}; fi
+    cargo bench -p halid-core --bench pipeline
+    cargo bench -p halid-engine --bench preview
+    cargo bench -p halid-cli --bench export
+
+# M1's targets (SPEC §11) on a roll of 36 copies of one RAW (docs/performance.md)
+[group('measure')]
+perf raw:
+    cargo run --release -p halid-engine --example perf -- {{ quote(join(invocation_directory(), raw)) }}
