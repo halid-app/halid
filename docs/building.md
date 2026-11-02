@@ -4,49 +4,33 @@ How to build the app and the `halid` command line tool from source, and run the 
 
 ## Build
 
-Requires Rust 1.90 or newer and a C compiler. `lcms2` links a system
-Little CMS through `pkg-config` when available, and otherwise builds its
-vendored copy.
-
-```sh
-cargo build --release
-```
+Requires Rust 1.90 or newer, a C compiler, and [just](https://just.systems)
+1.44 or newer (`brew install just` or `cargo install just`; Linux
+distributions' packages are often older, and on Windows just needs an `sh`,
+such as Git for Windows'). `lcms2` links a system Little CMS through
+`pkg-config` when available, and otherwise builds its vendored copy.
 
 The desktop app also needs Node 22 and the system webview's development
 files: none on macOS and Windows, and WebKitGTK on Linux (on Debian and
 Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). In a
 browser the UI runs on a mock backend, the core compiled to WebAssembly, so
-Rust also needs that target. Run it from `ui/`:
+Rust also needs that target, which `just setup` adds.
+
+The commands are in the [justfile](../justfile), and `just` lists them. To
+start:
 
 ```sh
-rustup target add wasm32-unknown-unknown
-cd ui && npm ci
-npm run app:dev     # the app in a native window, with hot reload
-npm run app:build   # a release build and installers in target/release/bundle/
+just setup       # once per clone: the git hooks, the WebAssembly target, the UI's packages
+just build-cli   # the halid command line tool, in target/release/halid
+just dev         # the app in a native window, with hot reload
+just app         # a release build and installers in target/release/bundle/
+just run         # opens that release build
 ```
 
-The app keeps its library in the user's data directory. To try it without
-touching that, set `HALID_DIR` to another directory: the library and
-config files go there instead.
-
-### With just
-
-The [justfile](../justfile) gives these commands and the tests short names,
-for [just](https://just.systems) (`brew install just` or `cargo install
-just`; on Windows it runs them with an `sh`, such as Git for Windows'). `just`
-lists them:
-
-```sh
-just setup   # once per clone: the git hooks, the WebAssembly target, npm ci
-just dev     # the app in a native window, with hot reload
-just app     # a release build and installers (just app --bundles app: the app alone)
-just run     # opens that release build
-just check   # before pushing: clippy, the Rust tests, the contract, the UI's checks
-```
-
-`just dev` and `just run` keep the app's files in `target/scratch`, so they
-never touch your own library. `HALID_DIR=<dir> just run` uses another
-directory, and `HALID_DIR= just run`, set to nothing, your own library.
+The app keeps its library in the user's data directory. `just dev` and
+`just run` keep it in `target/scratch` instead, so trying a build never
+touches your own. `HALID_DIR=<dir>` picks another directory, and
+`HALID_DIR=`, set to nothing, your own library.
 
 ## The workspace
 
@@ -63,20 +47,17 @@ directory, and `HALID_DIR= just run`, set to nothing, your own library.
 
 ## Tests and benchmarks
 
-```sh
-cargo test --workspace                           # unit, synthetic, CLI and golden tests
-cargo run --release -p halid-cli -- golden check    # golden cases (see tests/golden/README.md)
-FC_RAW_SAMPLES=<dir> cargo test --release -p halid-raw --test decode real_samples -- --nocapture
-cargo bench -p halid-core --bench pipeline          # tile/detail/24 MP stages 6-10
-cargo bench -p halid-engine --bench preview         # a keypress's tile and detail, an import
-FC_BENCH_RAW=<24MP raw> cargo bench -p halid-cli --bench export
-cargo run --release -p halid-engine --example perf -- <24MP raw>   # M1's targets on a 36-frame roll
-cd ui && npm run e2e         # the UI's keyboard tests in Chrome, on the mock backend
-cargo build --release -p halid-cli && cd ui && npm run app:build:e2e && npm run e2e:app   # the real app (SPEC §12)
-```
+`just` lists the checks and tests under *check*, and the benchmarks under
+*measure*. A few need more than the code:
 
-[performance.md](performance.md) has M1's measurements against
-SPEC §11.
+- `just raw-samples <folder>` decodes every RAW file in a folder, such as
+  the samples in [raw-coverage.md](raw-coverage.md).
+- `just bench <RAW>` and `just perf <RAW>` measure on a real RAW file, best
+  a 24 MP one. Without one, `just bench` uses a synthetic frame.
+- `just e2e` runs the UI's keyboard tests in Chrome, and `just e2e-app` the
+  real app's (SPEC §12), on a test build it makes first.
+
+[performance.md](performance.md) has M1's measurements against SPEC §11.
 
 ## Releases and updates
 

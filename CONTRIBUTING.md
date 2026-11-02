@@ -7,20 +7,14 @@ security problem is reported privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Set up
 
-Build as [docs/building.md](docs/building.md) says, then install the git hooks
-once per clone:
-
-```sh
-sh .githooks/install
-```
-
-It puts two hooks into the clone's shared hooks folder, so every worktree has
-them:
+Build as [docs/building.md](docs/building.md) says. Its `just setup` also
+puts two git hooks into the clone's shared hooks folder, so every worktree
+has them:
 
 - `commit-msg` checks each commit message (below).
 - `pre-push` refuses pushes to `main`.
 
-Run it again whenever `.githooks/` changes.
+Run `just setup` again whenever `.githooks/` changes.
 
 ## Issues, branches and pull requests
 
@@ -165,25 +159,19 @@ Commits made before 2026-10-20 use plain subjects. They aren't reworded.
 
 ## Tests
 
-Before opening a PR, run what your change touches:
+Before opening a PR, run what your change touches. The commands are in the
+[justfile](justfile):
 
 ```sh
-cargo test --workspace
-cargo test -p halid-state --features ts --test contract   # the UI's types match the Rust (contract.gen.ts)
-cargo clippy --workspace --all-targets -- -D warnings
-cargo deny check              # a new dependency: its licence, advisories and source (deny.toml)
-cd ui && npm run check        # tokens, typecheck, lint, unit tests
-cd ui && npm run knip         # files, exports and dependencies nothing uses
-cd ui && npm run e2e          # keyboard tests in Chrome, on the mock backend
+just check   # clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just deny    # a new dependency: its licence, advisories and source (deny.toml)
+just e2e     # keyboard tests in Chrome, on the mock backend
 ```
 
-With [just](docs/building.md#with-just), `just check` runs all of these but
-`cargo deny check` and the e2e tests, which are `just deny` and `just e2e`.
-
-The real-app tests and the benchmarks are listed in
-[docs/building.md](docs/building.md#tests-and-benchmarks). Never point a test at a folder of
-real scans in place: work on a copy, because import writes the scan's state
-next to its RAW files.
+`just` lists each check on its own, and the real-app tests and the
+benchmarks, which [docs/building.md](docs/building.md#tests-and-benchmarks)
+says more about. Never point a test at a folder of real scans in place: work
+on a copy, because import writes the scan's state next to its RAW files.
 
 ## Code style
 
@@ -192,8 +180,8 @@ next to its RAW files.
 - Lines are long, and the Rust isn't formatted with `cargo fmt` as a whole:
   don't reformat Rust lines you aren't changing.
 - The UI is formatted with Prettier (`.prettierrc`, Tailwind's class order
-  included): run `npm run format` in `ui/`, and `npm run check` fails on a
-  file that isn't. Commits that only reformat go in `.git-blame-ignore-revs`.
+  included): run `just format`, and `just check` fails on a file that
+  isn't. Commits that only reformat go in `.git-blame-ignore-revs`.
 - Comments say why. Where the code implements the spec, name the
   requirement (`FR-GEO-03`) or the section (`§8`).
 
