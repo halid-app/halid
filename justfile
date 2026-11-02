@@ -124,10 +124,10 @@ golden *args:
 raw-samples folder:
     FC_RAW_SAMPLES={{ quote(join(invocation_directory(), folder)) }} cargo test --release -p halid-raw --test decode real_samples -- --nocapture
 
-# A new dependency: its licence, advisories and source (deny.toml)
+# A new dependency: its licence, advisories and source (deny.toml), with every feature, as CI checks them
 [group('check')]
 deny:
-    cargo deny check
+    cargo deny --all-features check
 
 # The benchmarks: the pipeline's stages, a keypress's tile and detail, an import and an export, on a synthetic frame or the RAW named
 [group('measure')]
