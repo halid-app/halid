@@ -169,7 +169,8 @@ Before opening a PR, run what your change touches:
 
 ```sh
 cargo test --workspace
-cargo clippy --workspace --all-targets
+cargo test -p halid-state --features ts --test contract   # the UI's types match the Rust (contract.gen.ts)
+cargo clippy --workspace --all-targets -- -D warnings
 cargo deny check              # a new dependency: its licence, advisories and source (deny.toml)
 cd ui && npm run check        # tokens, typecheck, lint, unit tests
 cd ui && npm run knip         # files, exports and dependencies nothing uses
