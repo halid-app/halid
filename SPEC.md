@@ -988,6 +988,9 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
   - **Export:** the export settings (§10.6), and "Export this frame…" (`Ctrl+Shift+E`) and "Export roll…" (`Ctrl+E`).
 - **Controls that change every frame** of the variant carry an "ALL" tag.
 - **Modes.** Crop, the frame's corners and sampling a region take over the light table, with a bar that says what `Enter` and `Esc` do (§7.4).
+  - **Crop** (`C`): the arrows move the box (`Shift` ×10). `Alt+arrow` pushes that edge out and `Alt+Shift+arrow` pulls it in (FR-GEO-07). `,` / `.` straighten by 0.1° (`Shift` 1°). `Backspace` goes back to the detected frame.
+  - **The frame's corners** (the Frame tab's Edit corners…): `Tab` / `Shift+Tab` choose a corner, and the arrows move it (`Shift` ×10). `N` shows the negative or the converted image. `Backspace` goes back to the detected corners.
+  - **Sampling a region** (the base eyedropper, Pick neutral): the arrows move the rectangle, `Alt+arrow` grows it and `Alt+Shift+arrow` shrinks it. `Ctrl+=` / `Ctrl+−` zoom. In the eyedropper, `N` shows the negative or the converted image.
 - **The frame panel** is pinned at the bottom of the sidebar on every tab.
 - **Focus.** `Tab` moves focus into the controls, and `Esc` sends it back to the image.
 
@@ -1036,7 +1039,7 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls, with a line on what each does), and whether its auto levels come from the whole roll or each frame. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so.
 
-- **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't).
+- **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't). `⌫` deletes the selected one, after asking, and `Ctrl+Z` brings it back.
 - **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it.
 - **Switching scans** keeps the frame number (FR-VER-04): opening another scan or variant of the roll opens it on the frame last shown, by way of the roll page too.
 
@@ -1186,12 +1189,17 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 ## 13. Milestones
 
+Done, each with its issues and pull requests on GitHub:
+
+- **[M0: Pipeline](https://github.com/halid-app/halid/milestone/1)** (2026-09-30): the pipeline (§8) and the `halid` command line tool.
+- **[M1: Lab mode](https://github.com/halid-app/halid/milestone/2)** (2026-10-02): the app, with Review and Edit (§5.1), the two key presets, accept, skip, carry-over, undo and autosave.
+- **[M2: Library, detail and lens](https://github.com/halid-app/halid/milestone/3)** (2026-10-07): the library, the roll page, scans and variants, Edit's sidebar, frame detection, crop and rotate, the scan setups, zoom and GPU previews.
+- **[M3: Export and packaging](https://github.com/halid-app/halid/milestone/4)** (2026-10-20): export, with its settings, dialog and queue, colour spaces and ICC, and release builds for all three platforms.
+
+Under way:
+
 | Milestone | Scope | Exit criteria |
 |---|---|---|
-| **M0: Pipeline** (done, [#4](https://github.com/halid-app/halid/pull/4)) | `halid-core`, `halid-raw`, `halid-io`, `halid-cli`: stages 1–10, flat-field, roll-wide levels, Lab steps passed as CLI flags | `halid convert <roll> --film c41 --flat flat.NEF --steps f012:d=2,m=-1` produces TIFFs. Unit, synthetic and golden tests pass. The print-curve defaults are tuned. |
-| **M1: Lab mode** (done, 2026-10-02) | Tauri app on the approved Claude Design direction (§10). Import a scan with roll metadata (stock picker, format, dates). Review and Edit (§5.1), with the header, Review's bottom bar and Edit's deck, the Letters and Numpad presets, accept, skip, carry-over, undo, autosave. The schema v2 data model and the M0 code changes listed in §9.6. | The keyboard and persistence end-to-end tests pass on the real app on all three platforms. NFR-PERF-01/03/04 are met (`docs/performance.md`). M0 folders migrate to schema v2 without losing state. |
-| **M2: Library, detail and lens** (done, 2026-10-07) | The library (strips and sleeve views), the roll page, scans and variants, offline scans and relinking. Edit's sidebar (the S step, the base, the levels, the frame), frame detection, crop and rotate, the scan-setup library, perspective and k1, roll tools, zoom and GPU preview mode, on the approved v6 design. | Every P0 FR in §6.2–6.8, §6.11 and §6.12 is done. NFR-PERF-02 and NFR-PERF-07 are met, and the GPU parity tests pass. NFR-PERF-08 is measured. |
-| **M3: Export and packaging** (done, 2026-10-20) | On the approved v7 design: the export settings, the dialog and the queue; colour spaces and ICC, and greyscale for B&W; file name templates; the export guard; release builds for all three platforms, internal and unsigned | FR-EXP P0s are done. NFR-PLAT-01 and NFR-PERF-05 are met. |
 | **M4: Public beta** | Without a design pass, on the existing design system:<br>• remapping (FR-KEY-06), the shortcut overlay by context and a palette of every command (FR-KEY-03, -09);<br>• onboarding with the flat-field guide, Help and About, and diagnostics (§6.13);<br>• accessibility: a high-contrast theme and UI scaling (NFR-ACC-01).<br><br>Data safety (NFR-REL-02, FR-DATA-07), the rename to Halid, and a review of the whole code base, failures (NFR-REL-03) and the import's memory (NFR-MEM-01) included.<br><br>The P1s chosen for it: blank frames (FR-LAB-19), camera and lens suggestions (FR-LIB-06), selection and sync (FR-ROLL-03, FR-GEO-08), recipes (FR-ADJ-06), export presets and metadata (FR-EXP-07, -08), and opt-in updates (NFR-DIST-02).<br><br>Docs and a bug bash. The first public release: the repository made public, signed macOS builds and an install script, with Windows unsigned until SignPath approves (NFR-DIST-01), and the Homebrew tap (NFR-DIST-03). | All P0s are done and there are no open P0 bugs. The public release meets NFR-DIST-01. The NFR-PERF-06 usability test has been run with at least 5 users. |
 
 ## 14. Open questions
