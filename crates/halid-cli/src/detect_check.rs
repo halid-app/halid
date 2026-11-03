@@ -144,8 +144,6 @@ pub struct Found {
     /// The capture's size, full-resolution pixels.
     pub size: [f32; 2],
     pub detection: Detection,
-    /// A small image of the capture, for a sheet.
-    pub thumb: Option<LinearFrame>,
 }
 
 impl Found {
@@ -153,36 +151,51 @@ impl Found {
     pub fn sure(&self) -> bool {
         self.detection.corners.is_none_or(|c| c.origin == CornerOrigin::Detected)
     }
+
+    /// Its corners as found, or its capture's when it fills it.
+    fn corners(&self) -> Quad {
+        self.detection.corners.map_or([[0.0, 0.0], [self.size[0], 0.0], [self.size[0], self.size[1]], [0.0, self.size[1]]], |c| c.points)
+    }
 }
 
-/// Long edge of a capture on a sheet.
-const THUMB: usize = 480;
+/// A roll's frames as the analysis sees them: decoded at proxy resolution,
+/// flat-fielded, and made into their detail proxies.
+struct Details {
+    files: Vec<PathBuf>,
+    flat: Option<analysis::Flat>,
+}
+
+impl Details {
+    fn of(roll: &Roll) -> Result<Self> {
+        Ok(Self { files: roll.files()?.iter().map(|f| roll.dir.join(f)).collect(), flat: roll.flat.as_deref().map(analysis::load_flat).transpose()? })
+    }
+
+    fn get(&self, i: usize) -> Result<LinearFrame> {
+        let path = &self.files[i];
+        Ok(analysis::detail(&analysis::decode(path, self.flat.as_ref()).with_context(|| format!("decoding {}", path.display()))?.0))
+    }
+}
 
 /// Each frame of `roll` found on its capture as the app's analysis finds
-/// it: decoded at proxy resolution and flat-fielded, found on its detail
-/// proxy, then the roll's second look. With `thumbs`, each keeps a small
-/// image of its capture.
-pub fn find(roll: &Roll, thumbs: bool) -> Result<Vec<Found>> {
-    let flat = roll.flat.as_deref().map(analysis::load_flat).transpose()?;
-    let files: Vec<PathBuf> = roll.files()?.iter().map(|f| roll.dir.join(f)).collect();
+/// it: on its detail proxy, then the roll's second look.
+pub fn find(roll: &Roll) -> Result<Vec<Found>> {
+    let details = Details::of(roll)?;
     let prior = Prior::of(ScanOptics { aspect: roll.format.aspect(), ..Default::default() });
-    let detail = |path: &Path| -> Result<LinearFrame> { Ok(analysis::detail(&analysis::decode(path, flat.as_ref()).with_context(|| format!("decoding {}", path.display()))?.0)) };
-    let mut found: Vec<Found> = files
-        .par_iter()
-        .map(|path| {
-            let d = detail(path)?;
+    let mut found: Vec<Found> = (0..details.files.len())
+        .into_par_iter()
+        .map(|i| {
+            let d = details.get(i)?;
             Ok(Found {
-                file: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                file: details.files[i].file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                 size: [d.image.width as f32 / d.scale, d.image.height as f32 / d.scale],
                 detection: detect::detect(&d, prior),
-                thumb: thumbs.then(|| d.downsample(THUMB)),
             })
         })
         .collect::<Result<_>>()?;
     // The app reads a frame's detail proxy again from its cache; this
     // decodes it again rather than keep the whole roll's in memory.
     let mut detections: Vec<Option<Detection>> = found.iter().map(|f| Some(f.detection.clone())).collect();
-    analysis::look_again(&mut detections, prior, |i, again| detail(&files[i]).ok().map(|d| detect::detect(&d, again)));
+    analysis::look_again(&mut detections, prior, |i, again| details.get(i).ok().map(|d| detect::detect(&d, again)));
     for (f, d) in found.iter_mut().zip(detections) {
         f.detection = d.unwrap_or_default();
     }
@@ -347,86 +360,167 @@ pub fn report(r: &RollResult) -> String {
     out
 }
 
-// ---- the sheet -------------------------------------------------------------------
+// ---- the sheets ------------------------------------------------------------------
 
 const COLUMNS: usize = 6;
 const TRUTH: [u8; 3] = [60, 140, 255];
 const SURE: [u8; 3] = [40, 220, 40];
 const UNSURE: [u8; 3] = [255, 40, 40];
+const BACKGROUND: u8 = 32;
+/// Long edge of a capture on the overview.
+const THUMB: usize = 480;
+/// Detail pixels either side of a corner in its close-up, and how many
+/// sheet pixels each one takes.
+const CLOSE: usize = 40;
+const ENLARGE: usize = 3;
 
-/// A roll's captures as a JPEG contact sheet, in file order, six to a row:
-/// each capture as the negative, numbered as the report numbers it, with
-/// the truth's corners in blue and what was found in green when sure, red
-/// when not.
-pub fn sheet(found: &[Found], truth: &Truth) -> Result<Vec<u8>> {
-    let tiles: Vec<(usize, usize, Vec<u8>)> = found.iter().enumerate().filter_map(|(i, f)| Some(tile(f.thumb.as_ref()?, f, truth, i + 1))).collect();
-    let (tw, th) = tiles.iter().fold((1, 1), |(w, h), t| (w.max(t.0), h.max(t.1)));
-    let (gap, rows) = (4, tiles.len().div_ceil(COLUMNS).max(1));
-    let (w, h) = (COLUMNS * (tw + gap), rows * (th + gap));
-    let mut px = vec![32u8; w * h * 3];
-    for (n, (iw, ih, data)) in tiles.iter().enumerate() {
-        let (ox, oy) = ((n % COLUMNS) * (tw + gap), (n / COLUMNS) * (th + gap));
-        for y in 0..*ih {
-            let at = ((oy + y) * w + ox) * 3;
-            px[at..at + iw * 3].copy_from_slice(&data[y * iw * 3..(y + 1) * iw * 3]);
-        }
-    }
-    Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(w as u32, h as u32), &px, 85, &halid_io::Embedded::default())?)
+/// A roll's two sheets, as JPEGs, each frame decoded again for them:
+///
+/// - the overview, each capture whole;
+/// - the close-ups, each frame's four corners at three times its detail
+///   proxy's size, where a crop can be checked to the pixel.
+///
+/// Both show the negative, in file order, six frames to a row, numbered as
+/// the report numbers them, with the truth's corners in blue and what was
+/// found in green when sure, red when not.
+pub fn sheets(roll: &Roll, found: &[Found], truth: &Truth) -> Result<[Vec<u8>; 2]> {
+    let details = Details::of(roll)?;
+    let tiles: Vec<(Canvas, Canvas)> = found
+        .par_iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let d = details.get(i)?;
+            let thumb = d.downsample(THUMB);
+            let hi = stretch(&thumb.image);
+            let whole = [[0.0, 0.0], [f.size[0], 0.0], [f.size[0], f.size[1]], [0.0, f.size[1]]];
+            let quads: Vec<(Quad, [u8; 3])> = truth.frames.get(&f.file).map(|&t| (t.unwrap_or(whole), TRUTH)).into_iter().chain([(f.corners(), if f.sure() { SURE } else { UNSURE })]).collect();
+            let mut overview = Canvas::negative(&thumb.image, hi, [0, 0], [thumb.image.width, thumb.image.height], 1);
+            for (q, colour) in &quads {
+                overview.quad(q.map(|p| p.map(|v| v * thumb.scale)), *colour);
+            }
+            overview.label(i + 1);
+            // TL, TR above BL, BR, as they lie.
+            let close: Vec<Canvas> = [0, 1, 3, 2]
+                .map(|k| {
+                    let at = f.corners()[k].map(|v| (v * d.scale) as isize - CLOSE as isize);
+                    let mut c = Canvas::negative(&d.image, hi, at, [2 * CLOSE; 2], ENLARGE);
+                    for (q, colour) in &quads {
+                        c.quad(q.map(|p| [0, 1].map(|j| (p[j] * d.scale - at[j] as f32) * ENLARGE as f32)), *colour);
+                    }
+                    c
+                })
+                .into();
+            let mut corners = Canvas::grid(&close, 2, 2);
+            corners.label(i + 1);
+            Ok((overview, corners))
+        })
+        .collect::<Result<_>>()?;
+    let (overviews, close_ups): (Vec<Canvas>, Vec<Canvas>) = tiles.into_iter().unzip();
+    Ok([Canvas::grid(&overviews, COLUMNS, 4).jpeg()?, Canvas::grid(&close_ups, COLUMNS, 8).jpeg()?])
 }
 
-/// One capture on a sheet: the negative, each channel stretched to its
-/// 99.5th percentile, with the frame's corners drawn and its number.
-fn tile(thumb: &LinearFrame, f: &Found, truth: &Truth, number: usize) -> (usize, usize, Vec<u8>) {
-    let img = &thumb.image;
-    let hi: [f32; 3] = std::array::from_fn(|c| {
+/// Each channel's 99.5th percentile: what the negative is stretched to.
+fn stretch(img: &halid_core::RgbImage) -> [f32; 3] {
+    std::array::from_fn(|c| {
         let mut v: Vec<f32> = img.data.iter().map(|p| p[c]).collect();
-        let k = ((v.len() as f32 * 0.995) as usize).min(v.len() - 1);
+        let k = ((v.len() as f32 * 0.995) as usize).min(v.len().saturating_sub(1));
         v.select_nth_unstable_by(k, f32::total_cmp).1.max(1e-6)
-    });
-    let mut px: Vec<u8> = img.data.iter().flat_map(|p| (0..3).map(move |c| ((p[c] / hi[c]).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8)).collect();
-    let whole = [[0.0, 0.0], [f.size[0], 0.0], [f.size[0], f.size[1]], [0.0, f.size[1]]];
-    let mut draw = |quad: Quad, colour: [u8; 3]| {
+    })
+}
+
+/// An 8-bit RGB picture a sheet is drawn on.
+struct Canvas {
+    w: usize,
+    h: usize,
+    px: Vec<u8>,
+}
+
+impl Canvas {
+    fn new(w: usize, h: usize) -> Self {
+        Self { w, h, px: vec![BACKGROUND; w * h * 3] }
+    }
+
+    /// The part of `img` from `at`, `size` pixels, each `enlarge` times
+    /// over, as the negative stretched to `hi`; past its edges, the
+    /// background.
+    fn negative(img: &halid_core::RgbImage, hi: [f32; 3], at: [isize; 2], size: [usize; 2], enlarge: usize) -> Self {
+        let mut c = Self::new(size[0] * enlarge, size[1] * enlarge);
+        for y in 0..c.h {
+            for x in 0..c.w {
+                let (sx, sy) = (at[0] + (x / enlarge) as isize, at[1] + (y / enlarge) as isize);
+                if sx < 0 || sy < 0 || sx as usize >= img.width || sy as usize >= img.height {
+                    continue;
+                }
+                let p = img.data[sy as usize * img.width + sx as usize];
+                let i = (y * c.w + x) * 3;
+                for k in 0..3 {
+                    c.px[i + k] = ((p[k] / hi[k]).clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0) as u8;
+                }
+            }
+        }
+        c
+    }
+
+    /// A frame's edges through `quad`, in its own pixels. A line along the
+    /// canvas's edge, as a whole capture's are, stays on it.
+    fn quad(&mut self, quad: Quad, colour: [u8; 3]) {
         for k in 0..4 {
-            let (a, b) = (quad[k].map(|v| v * thumb.scale), quad[(k + 1) % 4].map(|v| v * thumb.scale));
+            let (a, b) = (quad[k], quad[(k + 1) % 4]);
             let steps = ((b[0] - a[0]).abs().max((b[1] - a[1]).abs()) * 2.0) as usize + 1;
             for s in 0..=steps {
                 let t = s as f32 / steps as f32;
                 let (x, y) = ((a[0] + (b[0] - a[0]) * t).round() as i64, (a[1] + (b[1] - a[1]) * t).round() as i64);
                 for (dx, dy) in [(0, 0), (1, 0), (0, 1)] {
-                    let (x, y) = ((x + dx).clamp(0, img.width as i64 - 1) as usize, (y + dy).clamp(0, img.height as i64 - 1) as usize);
-                    let i = (y * img.width + x) * 3;
-                    px[i..i + 3].copy_from_slice(&colour);
+                    let (x, y) = (x + dx, y + dy);
+                    if x < -1 || y < -1 || x > self.w as i64 || y > self.h as i64 {
+                        continue;
+                    }
+                    let (x, y) = (x.clamp(0, self.w as i64 - 1) as usize, y.clamp(0, self.h as i64 - 1) as usize);
+                    let i = (y * self.w + x) * 3;
+                    self.px[i..i + 3].copy_from_slice(&colour);
                 }
             }
         }
-    };
-    if let Some(&t) = truth.frames.get(&f.file) {
-        draw(t.unwrap_or(whole), TRUTH);
     }
-    draw(f.detection.corners.map_or(whole, |c| c.points), if f.sure() { SURE } else { UNSURE });
-    label(&mut px, img.width, number);
-    (img.width, img.height, px)
+
+    /// `number` in white on black in the top left corner.
+    fn label(&mut self, number: usize) {
+        const CELL: usize = 3;
+        let digits: Vec<u16> = number.to_string().bytes().map(|b| DIGITS[(b - b'0') as usize]).collect();
+        let (w, h) = ((digits.len() * 4 + 1) * CELL, 7 * CELL);
+        for y in 0..h.min(self.h) {
+            for x in 0..w.min(self.w) {
+                let (cx, cy) = (x / CELL, y / CELL);
+                let on = cx % 4 != 0 && (1..6).contains(&cy) && digits.get(cx / 4).is_some_and(|d| (d >> (14 - ((cy - 1) * 3 + cx % 4 - 1))) & 1 == 1);
+                let i = (y * self.w + x) * 3;
+                self.px[i..i + 3].fill(if on { 255 } else { 0 });
+            }
+        }
+    }
+
+    /// `tiles` in rows of `columns`, `gap` pixels apart.
+    fn grid(tiles: &[Canvas], columns: usize, gap: usize) -> Self {
+        let (tw, th) = tiles.iter().fold((1, 1), |(w, h), t| (w.max(t.w), h.max(t.h)));
+        let rows = tiles.len().div_ceil(columns).max(1);
+        let mut c = Self::new(columns * (tw + gap) - gap, rows * (th + gap) - gap);
+        for (n, t) in tiles.iter().enumerate() {
+            let (ox, oy) = ((n % columns) * (tw + gap), (n / columns) * (th + gap));
+            for y in 0..t.h {
+                let at = ((oy + y) * c.w + ox) * 3;
+                c.px[at..at + t.w * 3].copy_from_slice(&t.px[y * t.w * 3..(y + 1) * t.w * 3]);
+            }
+        }
+        c
+    }
+
+    fn jpeg(&self) -> Result<Vec<u8>> {
+        Ok(halid_io::encode_jpeg(halid_io::Layout::rgb(self.w as u32, self.h as u32), &self.px, 85, &halid_io::Embedded::default())?)
+    }
 }
 
 /// The digits 0–9, 3 × 5 cells each, a row of three bits at a time from
 /// the top.
 const DIGITS: [u16; 10] = [0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF];
-
-/// `number` in white on black in the top left corner of an RGB image
-/// `width` pixels wide.
-fn label(px: &mut [u8], width: usize, number: usize) {
-    const CELL: usize = 3;
-    let digits: Vec<u16> = number.to_string().bytes().map(|b| DIGITS[(b - b'0') as usize]).collect();
-    let (w, h) = ((digits.len() * 4 + 1) * CELL, 7 * CELL);
-    for y in 0..h {
-        for x in 0..w.min(width) {
-            let (cx, cy) = (x / CELL, y / CELL);
-            let on = cx % 4 != 0 && (1..6).contains(&cy) && digits.get(cx / 4).is_some_and(|d| (d >> (14 - ((cy - 1) * 3 + cx % 4 - 1))) & 1 == 1);
-            let i = (y * width + x) * 3;
-            px[i..i + 3].fill(if on { 255 } else { 0 });
-        }
-    }
-}
 
 // ---- blessing --------------------------------------------------------------------
 
@@ -491,7 +585,7 @@ mod tests {
 
     fn found(file: &str, points: Option<Quad>, origin: CornerOrigin) -> Found {
         let corners = points.map(|points| Corners { points, origin });
-        Found { file: file.into(), size: SIZE, detection: Detection { corners, base: Some([0.5, 0.3, 0.2]) }, thumb: None }
+        Found { file: file.into(), size: SIZE, detection: Detection { corners, base: Some([0.5, 0.3, 0.2]) } }
     }
 
     fn moved(q: Quad, dx: f32) -> Quad {

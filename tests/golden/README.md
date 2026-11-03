@@ -64,9 +64,12 @@ just golden-detect                      # the synthetic captures, whose truth is
 just golden-detect --manifest ~/scans/detect.toml --sheet /tmp/sheets --json before.json
 ```
 
-`--sheet` draws each roll's captures, numbered as the report numbers them,
-with the truth in blue and what was found in green when sure, red when not.
-`--json` writes every frame's result, to compare two builds.
+`--sheet` draws two sheets for each roll, numbered as the report numbers
+the frames, with the truth in blue and what was found in green when sure,
+red when not: `<roll>.jpg` shows each capture whole, and
+`<roll>-corners.jpg` each frame's four corners close up, at three times the
+detail proxy's size, where a crop can be checked to the pixel. `--json`
+writes every frame's result, to compare two builds.
 
 ### A roll and its truth
 
@@ -85,7 +88,8 @@ truth = "truth/portra400-holder.json"   # written by bless-detect
 To give a roll its truth:
 
 1. Run `just golden-detect --manifest <file> --case <name> --sheet <dir>`,
-   and look at the roll's sheet.
+   and look at the roll's sheets: the overview for crops that are plainly
+   wrong, the close-ups for the edge each corner sits on.
 2. Bless the frames whose crop is right, as found:
    `halid golden bless-detect --manifest <file> --case <name> --frames all --except _1122244.RW2,_1122251.RW2`,
    or name them with `--frames`.

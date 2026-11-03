@@ -371,7 +371,8 @@ enum GoldenCommand {
         #[arg(long)]
         case: Option<String>,
         /// Draw each roll's captures with the truth (blue) and what was found
-        /// (green when sure, red when not) in DIR/<roll>.jpg.
+        /// (green when sure, red when not): whole in DIR/<roll>.jpg, and each
+        /// frame's corners close up in DIR/<roll>-corners.jpg.
         #[arg(long, value_name = "DIR")]
         sheet: Option<PathBuf>,
         /// Write every frame's result as JSON, to compare two builds.
@@ -540,11 +541,13 @@ fn run() -> Result<bool> {
                 }
                 let mut results = Vec::new();
                 for (roll, truth) in &rolls {
-                    let found = detect_check::find(roll, sheet.is_some())?;
+                    let found = detect_check::find(roll)?;
                     let result = detect_check::score(&roll.name, &found, truth, tolerance);
                     println!("{}\n", detect_check::report(&result));
                     if let Some(dir) = &sheet {
-                        std::fs::write(dir.join(format!("{}.jpg", roll.name)), detect_check::sheet(&found, truth)?)?;
+                        let [overview, corners] = detect_check::sheets(roll, &found, truth)?;
+                        std::fs::write(dir.join(format!("{}.jpg", roll.name)), overview)?;
+                        std::fs::write(dir.join(format!("{}-corners.jpg", roll.name)), corners)?;
                     }
                     results.push(result);
                 }
@@ -566,7 +569,7 @@ fn run() -> Result<bool> {
                         truth.frames.extend(placed.into_iter().map(|(file, q)| (file, Some(q))));
                         names
                     }
-                    None => detect_check::bless_found(&detect_check::find(&c.roll, false)?, &mut truth, &frames, &except)?,
+                    None => detect_check::bless_found(&detect_check::find(&c.roll)?, &mut truth, &frames, &except)?,
                 };
                 truth.save(&c.truth)?;
                 println!("{case}: blessed {}; {} now holds {} of its frames", blessed.len(), c.truth.display(), truth.frames.len());
