@@ -230,14 +230,24 @@ impl ScanStore {
     pub fn read_variant(&self, id: &VariantId) -> Result<Option<Loaded<Variant>>, StoreError> {
         let rel = variant_path(id)?;
         let Some(path) = self.locate(&rel)? else { return Ok(None) };
-        let read = versioned::load(&path, |bytes, path| {
-            let file = parse_variant(bytes, path, &|| self.scan_mirrored())?;
-            if &file.variant.meta.id != id {
-                return Err(StoreError::Invalid { path: path.to_path_buf(), message: format!("holds variant '{}', not '{id}'", file.variant.meta.id) });
-            }
-            Ok(file.variant)
-        })?;
-        Ok(read)
+        versioned::load(&path, |bytes, path| self.parse_variant_of(id, bytes, path))
+    }
+
+    /// A variant as [`ScanStore::load_variant`] would read it, without
+    /// writing anything: from its `.bak` when it is damaged.
+    pub fn peek_variant(&self, id: &VariantId) -> Result<Option<Variant>, StoreError> {
+        let rel = variant_path(id)?;
+        let Some(path) = self.locate(&rel)? else { return Ok(None) };
+        versioned::peek(&path, |bytes, path| self.parse_variant_of(id, bytes, path))
+    }
+
+    /// The variant `id` from its file's bytes, migrated.
+    fn parse_variant_of(&self, id: &VariantId, bytes: &[u8], path: &Path) -> Result<Variant, StoreError> {
+        let file = parse_variant(bytes, path, &|| self.scan_mirrored())?;
+        if &file.variant.meta.id != id {
+            return Err(StoreError::Invalid { path: path.to_path_buf(), message: format!("holds variant '{}', not '{id}'", file.variant.meta.id) });
+        }
+        Ok(file.variant)
     }
 
     /// Whether the scan's copy of its setup is mirrored, as its `scan.json`
@@ -536,6 +546,21 @@ mod tests {
         assert!(!peeked.scan.frames.is_empty());
         let names: Vec<_> = std::fs::read_dir(m0.path().join(".filmconv")).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, ["roll.json"], "not migrated");
+    }
+
+    #[test]
+    fn a_peek_at_a_variant_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (file, v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        assert_eq!(store.peek_variant(&VariantId::first()).unwrap(), None);
+        store.save_variant(&v).unwrap();
+        store.save_variant(&v).unwrap();
+        let path = dir.path().join(".halid/variants/default.json");
+        std::fs::write(&path, b"{").unwrap();
+        assert_eq!(store.peek_variant(&VariantId::first()).unwrap(), Some(v), "from its .bak");
+        assert_eq!(std::fs::read(&path).unwrap(), b"{");
     }
 
     /// Starting a scan over (#224) moves its state aside, the fallback's

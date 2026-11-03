@@ -24,3 +24,12 @@ max_de_max = 3.0    # CIEDE2000, worst pixel
 # levels = "roll"                              # roll | frame
 # space = "srgb"                               # srgb | adobergb | prophoto
 # reference = "reference/portra400-d850"       # <frame stem>.tif per frame
+#
+# Frame detection (README.md, "Frame detection"): a roll and its truth.
+#
+# [[detect]]
+# name = "portra400-holder"
+# roll = "fixtures/portra400-holder"          # a scan folder, only read
+# truth = "truth/portra400-holder.json"       # written by bless-detect
+# flat = "fixtures/portra400-flat.RW2"        # default: the scan's saved setup's
+# format = "35mm"                             # default: the scan's saved format

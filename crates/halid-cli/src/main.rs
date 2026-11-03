@@ -19,7 +19,7 @@ use clap::{Args, Parser, Subcommand};
 use halid_cli::choices::{BwChannel, Compression, Film, Format, IfExistsArg, Levels, PerspectiveArg, Space};
 use halid_cli::convert::{self, BaseRegion, ConvertOptions, OutputSize};
 use halid_cli::steps::{self, StepSpec};
-use halid_cli::{golden, synthlib, synthroll};
+use halid_cli::{detect_check, golden, synthlib, synthroll};
 use halid_core::{ClipFractions, LabConfig, PrintCurve, StepConvention};
 use halid_engine::Dirs;
 use halid_state::template::Token;
@@ -356,6 +356,52 @@ enum GoldenCommand {
         #[arg(long)]
         case: Option<String>,
     },
+    /// Check frame detection (FR-GEO-01) on the manifest's `[[detect]]`
+    /// rolls, against the corners a person checked: how many frames it is
+    /// sure of and gets right or wrong, how many it is unsure of, and how
+    /// far their corners are off. Exits non-zero when a frame is sure and
+    /// wrong.
+    Detect {
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// The synthetic capture rolls, whose truth is known.
+        #[arg(long)]
+        synthetic: bool,
+        /// Only this roll.
+        #[arg(long)]
+        case: Option<String>,
+        /// Draw each roll's captures with the truth (blue) and what was found
+        /// (green when sure, red when not) in DIR/<roll>.jpg.
+        #[arg(long, value_name = "DIR")]
+        sheet: Option<PathBuf>,
+        /// Write every frame's result as JSON, to compare two builds.
+        #[arg(long, value_name = "FILE")]
+        json: Option<PathBuf>,
+        /// The corner error a right frame stays within, as a share of its
+        /// short side.
+        #[arg(long, default_value_t = detect_check::TOLERANCE)]
+        tolerance: f32,
+    },
+    /// Write checked corners into a `[[detect]]` roll's truth: the frames
+    /// found right on its sheet, as found (`--frames`), or the corners
+    /// placed by hand in the app on a copy of the roll (`--placed`).
+    BlessDetect {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long)]
+        case: String,
+        /// Frames whose crop is right, by file name, comma-separated, or
+        /// `all`.
+        #[arg(long, value_delimiter = ',', required_unless_present = "placed", conflicts_with = "placed")]
+        frames: Vec<String>,
+        /// Frames to leave out of `--frames all`.
+        #[arg(long, value_delimiter = ',', requires = "frames")]
+        except: Vec<String>,
+        /// A copy of the roll whose crops were put right in the app: its
+        /// corners placed by hand, read from its saved state.
+        #[arg(long, value_name = "SCAN")]
+        placed: Option<PathBuf>,
+    },
 }
 
 fn log(line: &str) {
@@ -476,6 +522,54 @@ fn run() -> Result<bool> {
                 for p in golden::bless(&manifest, case.as_deref(), &log)? {
                     println!("wrote {}", p.display());
                 }
+                Ok(true)
+            }
+            GoldenCommand::Detect { manifest, synthetic, case, sheet, json, tolerance } => {
+                let tmp = tempfile::tempdir()?;
+                let mut rolls = Vec::new();
+                if synthetic || manifest.is_none() {
+                    rolls.extend(detect_check::synthetic(tmp.path(), 1800, 1200, 3)?);
+                }
+                if let Some(m) = &manifest {
+                    for c in detect_check::cases(m, case.as_deref())? {
+                        rolls.push((c.roll, detect_check::Truth::load(&c.truth)?));
+                    }
+                }
+                if let Some(dir) = &sheet {
+                    std::fs::create_dir_all(dir)?;
+                }
+                let mut results = Vec::new();
+                for (roll, truth) in &rolls {
+                    let found = detect_check::find(roll, sheet.is_some())?;
+                    let result = detect_check::score(&roll.name, &found, truth, tolerance);
+                    println!("{}\n", detect_check::report(&result));
+                    if let Some(dir) = &sheet {
+                        std::fs::write(dir.join(format!("{}.jpg", roll.name)), detect_check::sheet(&found, truth)?)?;
+                    }
+                    results.push(result);
+                }
+                if results.len() > 1 {
+                    println!("all: {}", detect_check::Summary::of(results.iter().flat_map(|r| &r.frames)));
+                }
+                if let Some(path) = &json {
+                    std::fs::write(path, serde_json::to_vec_pretty(&results)?)?;
+                }
+                Ok(results.iter().all(|r| r.sure_and_wrong() == 0))
+            }
+            GoldenCommand::BlessDetect { manifest, case, frames, except, placed } => {
+                let c = detect_check::cases(&manifest, Some(&case))?.remove(0);
+                let mut truth = detect_check::Truth::load(&c.truth)?;
+                let blessed: Vec<String> = match placed {
+                    Some(scan) => {
+                        let placed = detect_check::placed(&c.roll, &scan)?;
+                        let names = placed.keys().cloned().collect();
+                        truth.frames.extend(placed.into_iter().map(|(file, q)| (file, Some(q))));
+                        names
+                    }
+                    None => detect_check::bless_found(&detect_check::find(&c.roll, false)?, &mut truth, &frames, &except)?,
+                };
+                truth.save(&c.truth)?;
+                println!("{case}: blessed {}; {} now holds {} of its frames", blessed.len(), c.truth.display(), truth.frames.len());
                 Ok(true)
             }
         },
