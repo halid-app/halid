@@ -4,6 +4,7 @@
 //! cropped by hand.
 
 use halid_cli::convert::{convert, ConvertOptions, OutputSize};
+use halid_cli::detect_check::{self, Verdict};
 use halid_cli::synthroll::{self, CaptureTruth};
 use halid_core::detect::{self, Prior};
 use halid_core::geometry::CornerOrigin;
@@ -33,6 +34,22 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
             assert!(worst <= 2.0, "{name} {}: off by {worst:.2} detail px", t.file);
             assert!(close(found.base.unwrap(), t.base, 0.005), "{name} {}: base {:?} vs {:?}", t.file, found.base, t.base);
         }
+    }
+}
+
+/// The detection check (`golden detect`) on the synthetic captures, three
+/// to a roll and through the roll's second look, as the app finds them:
+/// every frame sure and right. The 6×7 roll is left out until #295: two of
+/// its frames are found to the holder's edge, and the second look moves
+/// the third.
+#[test]
+fn the_detection_check_finds_the_synthetic_captures_sure_and_right() {
+    let d = tempfile::tempdir().unwrap();
+    for (roll, truth) in detect_check::synthetic(d.path(), 1800, 1200, 3).unwrap().into_iter().filter(|(r, _)| r.name != "6x7") {
+        let found = detect_check::find(&roll).unwrap();
+        let result = detect_check::score(&roll.name, &found, &truth, detect_check::TOLERANCE);
+        assert!(result.frames.len() == 3 && result.frames.iter().all(|f| f.sure && f.verdict == Verdict::Right), "{}", detect_check::report(&result));
+        assert!(detect_check::sheets(&roll, &found, &truth).unwrap().iter().all(|j| j.starts_with(&[0xFF, 0xD8])), "two JPEGs");
     }
 }
 

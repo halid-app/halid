@@ -1151,6 +1151,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 - **Synthetic cases:** `halid golden check --synthetic` makes negatives with known densities, vignetting and a matching flat-field (C-41 on Bayer and X-Trans, and B&W), converts them through `convert`, and compares each output with a positive computed from §8's formulas, with a ΔE2000 limit (mean ≤ 1.0, max ≤ 3.0). They run in `cargo test` (#170), and every case reports, not only the first that fails.
 - **Real negatives,** stored in Git LFS: C-41 and B&W, several cameras including X-Trans, and a **ColorChecker shot on film**, converted at fixed settings and compared with outputs reviewed by eye, with the same limits. None are in the repository yet (`tests/golden/README.md`).
 - ColorChecker neutrals are checked for neutrality after auto-neutral, once FR-LVL-07 is built.
+- **Frame detection:** `halid golden detect` runs the analysis's detection path, the roll's second look included, on the rolls a manifest lists, against corners a person checked: the frames whose crop is right on its contact sheet, blessed as found, and corners placed by hand in the app on a copy of the roll. It counts the frames detection is sure of, right and wrong, and those it is unsure of (FR-GEO-01), with their corners' error and the spread of their base samples. A frame sure and wrong fails it. The synthetic capture rolls run through it in `cargo test`, the 6×7 roll once its frames are found right (#295); real rolls stay out of the repository (`tests/golden/README.md`).
 
 ### Export files
 

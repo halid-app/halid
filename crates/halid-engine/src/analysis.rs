@@ -199,10 +199,22 @@ pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> 
 /// The roll's second look (FR-GEO-01): once its sure frames agree on the
 /// frame's size, the frames to find again with it (detection was unsure of
 /// them, or found another size), and the prior to do it with.
-pub fn second_look(detections: &[Option<&Detection>], prior: Prior) -> Option<(Prior, Vec<usize>)> {
+fn second_look(detections: &[Option<&Detection>], prior: Prior) -> Option<(Prior, Vec<usize>)> {
     let size = detect::roll_size(detections.iter().flatten().copied())?;
     let again: Vec<usize> = detections.iter().enumerate().filter(|(_, d)| d.is_some_and(|d| d.needs_size(size))).map(|(i, _)| i).collect();
     (!again.is_empty()).then_some((Prior { size: Some(size), ..prior }, again))
+}
+
+/// The roll's second look, taken: each frame it names found again by
+/// `find` (its index, and the prior with the roll's frame size), in
+/// parallel. A frame `find` can't find keeps its first look.
+pub fn look_again(detections: &mut [Option<Detection>], prior: Prior, find: impl Fn(usize, Prior) -> Option<Detection> + Sync) {
+    use rayon::prelude::*;
+    let Some((again, frames)) = second_look(&detections.iter().map(Option::as_ref).collect::<Vec<_>>(), prior) else { return };
+    let found: Vec<(usize, Detection)> = frames.into_par_iter().filter_map(|i| Some((i, find(i, again)?))).collect();
+    for (i, d) in found {
+        detections[i] = Some(d);
+    }
 }
 
 /// The detail proxy of a frame decoded at proxy resolution, its samples
