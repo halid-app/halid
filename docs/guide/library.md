@@ -39,6 +39,10 @@ Under the details, **Conversion** shows the selected variant's own settings: the
 a B&W frame is made from, whether auto levels come from the whole roll or each frame, and its
 [recipe](several-frames.md#recipes). They're changed in [Edit's sidebar](edit.md), not here.
 
+Two of the roll's details reach its frames. A new **format** gives every frame's crop the format's shape; choose
+the old format again to get the crops back as they were. A **stock** of another process, C-41 to B&W say, moves the
+variants on the old process to the new one. `Ctrl+Z` takes back neither.
+
 ## Drives that come and go
 
 A scan on a drive that isn't connected is **offline**: its roll shows an *Offline* badge and the thumbnails it
