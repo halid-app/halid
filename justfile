@@ -139,6 +139,12 @@ bench raw='':
     cargo bench -p halid-engine --bench preview
     cargo bench -p halid-cli --bench export
 
+# Frame detection against corners a person checked (tests/golden/README.md): the synthetic captures, or e.g. `--manifest <file> --sheet <dir>`
+[group('measure')]
+[no-cd]
+golden-detect *args:
+    cargo run --release -p halid-cli -- golden detect "$@"
+
 # M1's targets (SPEC §11) on a roll of copies of one RAW, 36 unless frames says otherwise, 3 or more (docs/performance.md)
 [group('measure')]
 perf raw frames='36':

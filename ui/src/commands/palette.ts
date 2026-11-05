@@ -1,8 +1,8 @@
-// The command palette (`:` or Ctrl K, FR-KEY-09): every entry runs a command.
-// Every command a key reaches where you are is in it, titled from the
-// registry; the list below adds what has no key or a better name, per-roll
-// and per-value entries from the current library. With no query, only the
-// groups relevant to the page show.
+// The command palette (`:` or Ctrl K, FR-KEY-09): every entry runs a command,
+// and only one that would run now. Every command a key reaches where you are
+// is in it, titled from the registry; the list below adds what has no key or
+// a better name, per-roll and per-value entries from the current library.
+// With no query, only the groups relevant to the page show.
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { libraryMonths, type Month } from '../domain/months';
@@ -16,7 +16,7 @@ import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
 import { libraryRolls, preferences, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
-import { commandTitle, releaseOf, type ArgsOf, type CommandId } from './index';
+import { commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
 
 export interface PaletteItem {
   group: string;
@@ -103,9 +103,9 @@ export interface PaletteContext {
   prefs: Preferences;
 }
 
-/** Every palette entry for the current library and roll. */
+/** Every palette entry for the current library and roll, each one that would run now. */
 export function paletteItems(ctx: PaletteContext): PaletteItem[] {
-  const extras = listed(ctx);
+  const extras = listed(ctx).filter((e) => isEnabled(e.command, e.args));
   const has = (command: CommandId) => extras.some((e) => e.command === command && e.args === undefined);
   return [...extras, ...keyed(ctx.scopes).filter((c) => !has(c.command))];
 }

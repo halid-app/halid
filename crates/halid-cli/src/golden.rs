@@ -188,6 +188,9 @@ pub struct Manifest {
     pub defaults: Defaults,
     #[serde(default, rename = "case")]
     pub cases: Vec<Case>,
+    /// Rolls frame detection is checked on (`golden detect`).
+    #[serde(default, rename = "detect")]
+    pub detect: Vec<crate::detect_check::DetectCase>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

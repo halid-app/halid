@@ -72,6 +72,9 @@ flag, with its default.
 `halid probe <files>` shows what the decoder sees in RAW files.
 `halid golden library --out DIR --rolls 500` writes a library of that many
 rolls to try the app at scale: start it with `HALID_DIR=DIR/app`.
+`halid golden detect` and `halid golden bless-detect` check frame detection
+against crops a person checked: see
+[tests/golden/README.md](../tests/golden/README.md#frame-detection).
 
 To try it without negatives:
 

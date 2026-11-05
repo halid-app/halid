@@ -191,6 +191,9 @@ them:
 - **A change users notice adds a change file** (`.changeset/<slug>.md`, see
   CONTRIBUTING's "The changelog") in the same commit. Otherwise the PR gets
   the `no changelog` label.
+- **A change to frame detection shows its numbers:** `just golden-detect`
+  before and after, on the synthetic captures and on the real rolls of a
+  local manifest when there is one (tests/golden/README.md).
 - **A refactor proves it changed nothing.** One commit per item, each building
   on its own. Compare the outputs with the base's: exported pixels and decoded
   RAWs bit-identical, the UI's screenshots (`ui/scripts/shots.mjs`,

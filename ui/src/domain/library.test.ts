@@ -54,13 +54,12 @@ describe('the palette uses the same filters', () => {
   });
 
   it('undo is the frame’s in Edit, none in Review, the library’s elsewhere', () => {
-    const undo = (screen: 'library' | 'roll' | 'scan' | 'detail') =>
-      paletteItems(
-        paletteContext(
-          { rollId: null, screen, mode: null, sleeveOpen: null, query: DEFAULT_QUERY },
-          useData.getState(),
-        ),
-      ).find((c) => c.label === 'Undo')?.command;
+    const undo = (screen: 'library' | 'roll' | 'scan' | 'detail') => {
+      // The palette offers what would run, on the page the app is on.
+      useApp.setState({ screen });
+      return paletteItems(paletteContext(useApp.getState(), useData.getState())).find((c) => c.label === 'Undo')
+        ?.command;
+    };
     expect([undo('library'), undo('roll'), undo('scan'), undo('detail')]).toEqual([
       'library.undo',
       'library.undo',
