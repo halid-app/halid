@@ -74,6 +74,27 @@ fn a_new_stock_moves_variants_on_its_old_film_type() {
 }
 
 #[test]
+fn a_new_format_renders_every_frame_at_its_aspect_and_changes_no_frames_settings() {
+    // FR-LIB-13: the format reaches the frames without being a change to them.
+    let mut core = opened(2);
+    let rev = changed_frames(&ok(act(&mut core, 1, step(LabControl::D, true))))[0].rev;
+    ok(core.handle(Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.0), capture: [6000, 4000] })));
+    ok(act(&mut core, 1, Action::SetCrop { crop: Crop { x: 0.1, y: 0.1, w: 0.5, h: 0.5 } }));
+    let before = frames(&mut core);
+    let reformat = |core: &mut Core, format| ok(command(core, Command::UpdateRollMeta { roll: ROLL.into(), patch: RollPatch { format: Some(format), ..Default::default() } }));
+    let out = reformat(&mut core, Format::M66);
+    assert_eq!(renders(&out).len(), 2, "every frame, its crop at 1:1");
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "and found again");
+    assert_eq!(frames(&mut core), before, "the crop kept as it was set");
+    // The old format gives back the crops it had.
+    reformat(&mut core, Format::Mm35);
+    assert_eq!(frames(&mut core), before);
+    // A frame's undo takes back its own last change, not the roll's.
+    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    assert_eq!(frames(&mut core)[0].geometry.crop, None);
+}
+
+#[test]
 fn custom_stocks_are_remembered() {
     let mut core = opened(1);
     let custom = Stock::custom("Rollei Retro 80S", Process::Bw, Some(80));
