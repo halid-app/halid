@@ -1,6 +1,7 @@
 //! What the views ask for (§9.4): a frame's render at a size, a region at
 //! full resolution, the clipping masks, and the GPU's density and look.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,8 @@ pub enum Ask {
     Clip { key: FrameKey, end: ClipEnd },
     Thumb { scan: ScanId, frame: FrameId, look: String },
     Embedded { scan: ScanId, frame: FrameId },
+    /// A file's embedded thumbnail, in the folder listed for import ([`Previews::listed`]).
+    Listed { folder: PathBuf, file: String },
 }
 
 impl Ask {
@@ -41,7 +44,7 @@ impl Ask {
             Ask::Preview { size, before, view, .. } => made_ahead(*size, *before, *view),
             Ask::Density { sharp, .. } => sharp.is_some(),
             Ask::Region { .. } | Ask::Thumb { .. } | Ask::Embedded { .. } => true,
-            Ask::Look { .. } | Ask::Clip { .. } => false,
+            Ask::Look { .. } | Ask::Clip { .. } | Ask::Listed { .. } => false,
         }
     }
 }
@@ -66,6 +69,7 @@ impl Previews {
             Ask::Clip { key, end } => self.clip_mask(&key, end),
             Ask::Thumb { scan, frame, look } => self.thumb(scan.as_str(), frame.as_str(), &look, timeout),
             Ask::Embedded { scan, frame } => self.embedded(&scan, &frame, timeout),
+            Ask::Listed { folder, file } => self.listed(&folder, &file),
         }
     }
 
@@ -311,6 +315,7 @@ mod tests {
         assert!(!preview(Size::Tile, Some(BeforeShows::Auto), View::Final).waits());
         assert!(!Ask::Density { key: key(), sharp: None }.waits(), "the detail density, at once");
         assert!(!Ask::Look { key: key(), before: None }.waits());
+        assert!(!Ask::Listed { folder: "/Volumes/SCANS/roll 12".into(), file: "DSC_0001.NEF".into() }.waits(), "made with the folder's listing");
     }
 
     #[test]

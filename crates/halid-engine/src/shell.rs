@@ -72,8 +72,9 @@ impl Shell {
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
             ShellCommand::ScanFolder { path } => match folder::scan(&path) {
-                Ok(mut listing) => {
+                Ok(folder::Listed { mut listing, thumbnails }) => {
                     listing.settings = files::peek_settings(&self.dirs, &path);
+                    self.previews.list_folder(path, thumbnails);
                     self.listed = Some(listing.clone());
                     self.reply(Reply::Folder { listing })
                 }
@@ -137,7 +138,7 @@ impl Shell {
         let names = match summed {
             Some(files) => files,
             None => match folder::scan(&path) {
-                Ok(l) => l.files,
+                Ok(l) => l.listing.files,
                 Err(e) => return self.refuse(e),
             },
         };

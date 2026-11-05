@@ -7,7 +7,8 @@
 //! ```
 //!
 //! It times, from a cold preview cache:
-//! - the folder summary (each file's metadata and embedded thumbnail);
+//! - the folder summary (each file's metadata and embedded thumbnail, the
+//!   thumbnails the folder step shows);
 //! - the 36 embedded previews the import shows at once (NFR-PERF-04);
 //! - the import: every frame read, the roll analysed and every tile
 //!   rendered (NFR-PERF-04);
@@ -69,7 +70,9 @@ fn main() {
 
     let t = Instant::now();
     let Reply::Folder { listing } = shell(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
-    println!("folder summary              {:>8.0} ms  ({} files, camera {:?})", ms(t.elapsed()), listing.files.len(), listing.camera);
+    let elapsed = t.elapsed();
+    let thumbnails = listing.files.iter().filter(|f| engine.previews().listed(&folder, f).is_some()).count();
+    println!("folder summary              {:>8.0} ms  ({} files, {thumbnails} thumbnails, camera {:?})", ms(elapsed), listing.files.len(), listing.camera);
 
     let t0 = Instant::now();
     let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
