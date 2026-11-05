@@ -75,7 +75,8 @@ describe('recipes', () => {
     expect(badge()).toBe('RECIPE · LED panel');
     expect(frame().edit).toMatchObject({ state: 'corrected', lab: { d: 2, m: -1 } });
     expect(frame().steps).toMatchObject({ d: 2, m: -1, k: 0 });
-    // None takes it away: one undo, as a variant's settings are.
+    // None takes it away: one undo in Edit, as a variant's settings are.
+    await press('KeyZ');
     await press('Ctrl+KeyZ');
     expect(badge()).toBeNull();
   });

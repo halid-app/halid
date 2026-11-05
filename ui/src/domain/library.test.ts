@@ -53,14 +53,19 @@ describe('the palette uses the same filters', () => {
     ]);
   });
 
-  it('undo is the frame’s in Review and Edit, the library’s elsewhere', () => {
-    const undo = (screen: 'library' | 'scan') =>
+  it('undo is the frame’s in Edit, none in Review, the library’s elsewhere', () => {
+    const undo = (screen: 'library' | 'roll' | 'scan' | 'detail') =>
       paletteItems(
         paletteContext(
           { rollId: null, screen, mode: null, sleeveOpen: null, query: DEFAULT_QUERY },
           useData.getState(),
         ),
       ).find((c) => c.label === 'Undo')?.command;
-    expect([undo('library'), undo('scan')]).toEqual(['library.undo', 'frame.undo']);
+    expect([undo('library'), undo('roll'), undo('scan'), undo('detail')]).toEqual([
+      'library.undo',
+      'library.undo',
+      undefined,
+      'frame.undo',
+    ]);
   });
 });

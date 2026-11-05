@@ -172,3 +172,31 @@ test('exposure: Overview edge print and captions, and the live Edit readout', as
   await expect(readout).toContainText('Looks dark');
   await expect(readout).toHaveAttribute('title', 'Mean tone below middle grey');
 });
+
+test('undo is Edit’s: in Review, Ctrl Z, ⌫ and = change nothing and say to press Z (FR-LAB-20)', async ({ page }) => {
+  await page.keyboard.press('o'); // CineStill frame 16: CORRECTED D+2 M−1
+  const corrections = (text: string) =>
+    page.locator('[data-component="EdgePrint"] [data-component="StepReadout"]', { hasText: text });
+  const large = page.locator('[data-component="StepReadoutLarge"]');
+  const toast = page.locator('[data-component="Toast"]');
+
+  // A change in Edit: D+3.
+  await page.keyboard.press('z');
+  await page.keyboard.press('KeyW');
+  await expect(large).toContainText('+3');
+
+  // Review: none of them undoes it, resets the frame or copies the previous one's steps.
+  await page.keyboard.press('z');
+  await expect(corrections('D+3 M−1')).toBeVisible();
+  for (const key of ['Control+KeyZ', 'Backspace', 'Equal']) await page.keyboard.press(key);
+  await expect(toast).toHaveText('Review — press Z to edit frame 16');
+  await expect(corrections('D+3 M−1')).toBeVisible();
+
+  // Edit: the same key undoes.
+  await page.keyboard.press('z');
+  await expect(large).toContainText('+3');
+  await page.keyboard.press('Control+KeyZ');
+  await expect(large).not.toContainText('+3');
+  await expect(large).toContainText('+2');
+  await expect(toast).toHaveText('Undo');
+});

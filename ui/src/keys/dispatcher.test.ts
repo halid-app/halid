@@ -144,21 +144,48 @@ describe('Review', () => {
     expect(s().active).toBe(18);
   });
 
-  it("Ctrl ⇧↵ applies the frame's steps to the remaining frames", async () => {
-    await openCineStill();
-    await press('Ctrl+Shift+Enter');
-    const rest = d().open!.frameIds.slice(16);
-    expect(rest.every((id) => d().frames[id].edit.lab.d === 2 && d().frames[id].edit.lab.m === -1)).toBe(true);
-    expect(s().toastMsg).toBe("Applied frame 16's steps to 20 frames");
+  it('changes no frame: undo, redo, ⌫, =, carrying steps on and pasting point to Edit (FR-LAB-20)', async () => {
+    await openCineStill('detail');
+    await press('KeyW'); // D+3, a change to undo
+    await press('KeyZ');
+    expect(s().screen).toBe('scan');
+    const edits = () => d().open!.frameIds.map((id) => d().frames[id].edit);
+    const before = edits();
+    for (const key of [
+      'Ctrl+KeyZ',
+      'Ctrl+Shift+KeyZ',
+      'Backspace',
+      'Ctrl+Backspace',
+      'Equal',
+      'Ctrl+Shift+Enter',
+      'Ctrl+Shift+KeyV',
+    ]) {
+      useApp.setState({ toastMsg: null });
+      await press(key);
+      expect(edits(), key).toEqual(before);
+      expect([s().screen, s().overlay, s().toastMsg], key).toEqual(['scan', null, 'Review — press Z to edit frame 16']);
+    }
+    // In Edit the same key undoes.
+    await press('KeyZ');
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.lab.d).toBe(2);
   });
 
-  it('= copies the previous frame, ⌫ resets to auto', async () => {
-    await openCineStill();
-    s().go(16);
-    await press('Equal');
-    expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
-    await press('Backspace');
-    expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, m: 0 } });
+  it('runs none of the frame’s changes from elsewhere either: the palette, a hint, the clipboard', async () => {
+    await openCineStill('detail');
+    await press('KeyW');
+    useApp.setState({ screen: 'scan' });
+    for (const id of [
+      'frame.undo',
+      'frame.reset',
+      'frame.copyPrevious',
+      'frame.applyToRemaining',
+      'frame.paste',
+    ] as const)
+      expect(runCommand(id), id).toBe(false);
+    expect(runCommand('geometry.toRoll')).toBe(false);
+    await settle();
+    expect(frame().edit.lab.d).toBe(3);
   });
 
   it('↑↓ and j k move by strip; h l by frame; Home/End', async () => {
@@ -292,6 +319,23 @@ describe('Edit', () => {
     expect([s().active, frame(15).edit.state]).toEqual([15, 'corrected']);
   });
 
+  it("Ctrl ⇧↵ applies the frame's steps to the remaining frames", async () => {
+    await openCineStill('detail');
+    await press('Ctrl+Shift+Enter');
+    const rest = d().open!.frameIds.slice(16);
+    expect(rest.every((id) => d().frames[id].edit.lab.d === 2 && d().frames[id].edit.lab.m === -1)).toBe(true);
+    expect(s().toastMsg).toBe("Applied frame 16's steps to 20 frames");
+  });
+
+  it('= copies the previous frame, ⌫ resets to auto', async () => {
+    await openCineStill('detail');
+    s().go(16);
+    await press('Equal');
+    expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
+    await press('Backspace');
+    expect(frame().edit).toMatchObject({ state: 'auto', lab: { d: 0, m: 0 } });
+  });
+
   it('Ctrl Z undoes corrections and states, Ctrl ⇧Z redoes them', async () => {
     await openCineStill('detail');
     await press('KeyW');
@@ -345,9 +389,10 @@ describe('Edit', () => {
     expect([frame(15).edit.lab.d, frame(16).edit.lab.d]).toEqual([2, -1]);
   });
 
-  it('a strip accept undoes as one change, from any frame it changed', async () => {
+  it('a strip accept in Review undoes in Edit as one change, from any frame it changed', async () => {
     await openCineStill();
     await press('Shift+Enter');
+    await press('KeyZ');
     s().go(16); // frame 17: it was at auto
     await press('Ctrl+KeyZ');
     expect(states().slice(12, 18)).toEqual(['accepted', 'accepted', 'accepted', 'corrected', 'auto', 'auto']);

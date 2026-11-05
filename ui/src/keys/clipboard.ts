@@ -1,20 +1,34 @@
 // Copy and Paste are the clipboard's keys, not key-map bindings: on macOS
 // they're the native menu's (app/menu.json), elsewhere the browser's. In
-// Review and Edit they copy and paste a frame's settings (FR-ROLL-01);
-// text fields keep their own.
-import { runCommand } from '../commands';
+// Review and Edit Copy keeps a frame's settings, and in Edit Paste gives
+// them to the frame (FR-ROLL-01). Review changes no frame (FR-LAB-20), so
+// there Paste points to Edit, as the keys that change a frame do. Text
+// fields keep their own.
+import { runRef, type CommandId } from '../commands';
 import { useApp } from '../store/app';
-import { activeScopes } from './scopes';
+import { activeScopes, type Scope } from './scopes';
 
-const handle = (command: 'frame.copySettings' | 'frame.paste') => (e: Event) => {
+type Clipboard = 'copy' | 'paste';
+
+/** What each runs, by the first of its scopes in play, as a key's binding is found. */
+const RUNS: Record<Clipboard, readonly (readonly [Scope, CommandId])[]> = {
+  copy: [['scan', 'frame.copySettings']],
+  paste: [
+    ['edit', 'frame.paste'],
+    ['review', 'review.pointToEdit'],
+  ],
+};
+
+const handle = (which: Clipboard) => (e: Event) => {
   const scopes = activeScopes(document.activeElement, useApp.getState());
-  if (!scopes.includes('scan') || scopes.includes('textInput')) return;
-  if (runCommand(command)) e.preventDefault();
+  if (scopes.includes('textInput')) return;
+  const found = scopes.flatMap((scope) => RUNS[which].filter(([s]) => s === scope))[0];
+  if (found && runRef(found[1])) e.preventDefault();
 };
 
 export function listenForClipboard(target: Window = window) {
-  const copy = handle('frame.copySettings');
-  const paste = handle('frame.paste');
+  const copy = handle('copy');
+  const paste = handle('paste');
   target.addEventListener('copy', copy);
   target.addEventListener('paste', paste);
   return () => {

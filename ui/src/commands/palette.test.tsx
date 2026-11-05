@@ -79,10 +79,8 @@ describe('the command palette has every command a key reaches', () => {
     expect(missing()).toEqual([]);
   });
 
-  it('offers what a key reaches: the frame’s undo in Review, not the library’s it shadows', async () => {
-    await s().openScan('cs', 15);
-    render(<App />);
-    await settle();
+  it('offers what a key reaches: the frame’s undo in Edit, not the library’s it shadows', async () => {
+    await openEdit();
     expect(
       items()
         .filter((i) => i.label === 'Undo')
@@ -90,6 +88,29 @@ describe('the command palette has every command a key reaches', () => {
     ).toEqual(['frame.undo']);
     // Held for as long as it acts: not one to run from a list.
     expect(items().some((i) => i.command === 'view.before')).toBe(false);
+  });
+
+  it('offers no change to a frame in Review: no undo, no paste, no sync (FR-LAB-20)', async () => {
+    await s().openScan('cs', 15);
+    render(<App />);
+    await settle();
+    const edits = [
+      'frame.undo',
+      'frame.redo',
+      'library.undo',
+      'library.redo',
+      'frame.reset',
+      'frame.resetCorrections',
+      'frame.copyPrevious',
+      'frame.applyToRemaining',
+      'frame.pasteChoose',
+      'select.sync',
+      'geometry.toSelection',
+      'geometry.toRoll',
+    ];
+    expect(items().filter((i) => edits.includes(i.command))).toEqual([]);
+    // Accepting and skipping stay (§5.3).
+    expect(items().some((i) => i.command === 'frame.accept')).toBe(true);
   });
 
   it('lists a command once: the entry by hand wins', async () => {

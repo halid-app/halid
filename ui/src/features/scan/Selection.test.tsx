@@ -1,10 +1,12 @@
 // Several frames (FR-ROLL-03, FR-GEO-08) on the rendered app and the mock:
 // Shift extends the selection in Review, Esc or a plain move leaves one
 // frame; a paste, Sync selection, export's "these frames" and the Frame
-// tab's crop and rotation go to every one of them, as one undo.
+// tab's crop and rotation go to every one of them, as one undo. The
+// changes are made in Edit (FR-LAB-20), where the selection comes along.
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
+import { runCommand } from '../../commands';
 import { selectedFrames } from '../../store/selection';
 import { d, press, s, settle } from '../../test/edit';
 
@@ -24,7 +26,7 @@ async function review() {
 }
 
 describe('several frames', () => {
-  it('⇧→ ×3 selects four frames; a paste changes all four, as one undo', async () => {
+  it('⇧→ ×3 selects four frames; in Edit, a paste changes all four, as one undo', async () => {
     await review();
     await act(async () => s().go(19)); // frame 20, at auto
     for (let i = 0; i < 3; i++) await press('Shift+ArrowRight');
@@ -32,7 +34,13 @@ describe('several frames', () => {
     expect(s().active).toBe(22);
     expect(document.querySelector('[data-part="selected"]')?.textContent).toBe('4 SELECTED');
     expect(underlined()).toBe(3);
-    await act(() => s().pasteSettings());
+    await press('KeyZ');
+    expect(selectedFrames(s())).toHaveLength(4);
+    // Edit says so too: the paste goes to them all.
+    expect(document.querySelector('[data-component="SidebarFrame"] [data-part="selected"]')?.textContent).toBe(
+      '4 SELECTED',
+    );
+    await act(async () => void runCommand('frame.paste'));
     await settle();
     expect(steps(19, 22)).toEqual([
       [2, -1],
@@ -75,7 +83,10 @@ describe('several frames', () => {
     await act(async () => s().go(17));
     await press('Shift+ArrowLeft');
     await press('Shift+ArrowLeft');
-    await act(() => s().syncSelection());
+    // Edit's, from the palette: in Review it doesn't run.
+    expect(runCommand('select.sync')).toBe(false);
+    await press('KeyZ');
+    await act(async () => void runCommand('select.sync'));
     await settle();
     expect(steps(15, 17)).toEqual([
       [2, -1],

@@ -41,7 +41,7 @@ const REBINDABLE: readonly Scope[] = [
   ...DIALOG_SCOPES.filter((d) => d !== 'dialog.keymap'),
 ];
 
-/** Bindings the correction block makes that give way to a real one: Review's reminder, a focused control's silence. */
+/** Bindings the key map makes that give way to a real one: Review's reminder to edit in Edit, a focused control's silence. */
 const YIELDING: ReadonlySet<CommandId> = new Set(['review.pointToEdit', 'control.ignore']);
 
 const sameAction = (a: Action | KeyOverride, b: Action | KeyOverride) => actionKey(a) === actionKey(b);

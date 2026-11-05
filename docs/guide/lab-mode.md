@@ -5,8 +5,9 @@ auto-corrected, you correct the ones that are off in fixed steps, accept, and mo
 scan, and `Z` switches between them.
 
 - **Review** shows the roll as film strips, cut as you would cut the negatives for a sleeve. You go through the
-  roll here: accept, skip, carry steps over, and move.
-- **Edit** shows the active frame as large as the window allows, with a sidebar. Corrections are made here.
+  roll here: accept, skip, and move. Review doesn't change a frame: a key that would says to press `Z`.
+- **Edit** shows the active frame as large as the window allows, with a sidebar. Every change to a frame is made
+  here: its corrections, carrying steps over, pasting, and undo.
 
 The active frame is marked on the film's edge, beside its frame number. The header shows the roll and how many
 frames are accepted.
@@ -45,7 +46,8 @@ Press `Z` on a frame that's off. The correction keys, in the default **Letters**
 - `Enter` accepts the frame and goes on to the next; `X` skips it and goes on too.
 - `Backspace` takes the frame's steps back to 0, and `Ctrl+Backspace` every correction of its own but the
   geometry.
-- `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo, frame by frame: each frame has its own history.
+- `Ctrl+Z` and `Ctrl+Shift+Z` undo and redo, frame by frame: each frame has its own history. A strip you
+  accepted in Review is undone here too, from any of its frames.
 
 Changing a frame you'd accepted opens it again (*Corrected*), so *Accepted* always means you signed off on exactly
 what's there. A change to the whole roll, such as the film type or the base, renders every frame again and leaves
@@ -53,7 +55,7 @@ their states alone.
 
 ## Carrying steps over
 
-Runs of the same scene or light usually need the same correction:
+Runs of the same scene or light usually need the same correction. In Edit:
 
 - `=` gives the active frame the **previous** frame's steps.
 - `Ctrl+Shift+Enter` gives the active frame's steps to **every later frame that isn't accepted yet**.
