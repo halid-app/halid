@@ -50,7 +50,7 @@ letter, so the correction block sits in the same place on QWERTY, AZERTY and QWE
 | `Esc` | Leaves a field, closes a dialog, or goes back | everywhere |
 | `Ctrl+[` | Up a level: Edit, Review, the roll page, the library | everywhere |
 
-`?` in the app has the rest. [SPEC.md §7.4](../../SPEC.md#74-full-default-map) is the full map.
+`?` in the app has the rest, with any keys you've changed.
 
 ## Changing a key
 

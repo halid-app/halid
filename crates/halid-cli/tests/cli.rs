@@ -251,7 +251,7 @@ fn saved_levels_ignore_steps() {
     assert_eq!(plain, stepped);
 }
 
-/// §13's migration criterion through the CLI: an M0 folder (schema v1
+/// Migration (FR-DATA-05) through the CLI: an M0 folder (schema v1
 /// roll.json) converts with its saved steps and states, and is migrated to
 /// scan.json plus variants/default.json, keeping roll.json as roll.json.v1.
 #[test]
