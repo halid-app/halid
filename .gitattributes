@@ -1,3 +1,7 @@
+# LF on every system: the contract check, the token check and Prettier compare
+# bytes, and Git for Windows' usual core.autocrlf would fail them all.
+* text=auto eol=lf
+
 # Golden fixtures and references (SPEC §12) live in Git LFS.
 tests/golden/fixtures/** filter=lfs diff=lfs merge=lfs -text
 tests/golden/reference/** filter=lfs diff=lfs merge=lfs -text
