@@ -251,6 +251,7 @@ export interface ImportActions {
   impSet(p: Partial<ImportState>): void;
   /** Sum up a folder to import (FR-IMP-02); its capture time is the scan date (FR-LIB-05). */
   readFolder(path: string): Promise<void>;
+  /** The folder picker, opened beside the folder on show if there is one. */
   chooseFolder(): Promise<void>;
   /** "Choose another file…": a flat-field from anywhere. */
   chooseFlatFile(): Promise<void>;
@@ -287,7 +288,9 @@ export function importActions(host: ImportHost): ImportActions {
   };
 
   const chooseFolder = async () => {
-    const path = await backend().platform.chooseFolder();
+    // Another: the picker opens beside the folder on show, among its neighbours.
+    const near = host.state().imp.listing?.path;
+    const path = await backend().platform.chooseFolder(near ? { near } : undefined);
     if (path) await readFolder(path);
   };
 

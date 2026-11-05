@@ -149,6 +149,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['library.toggleFilters'], 'Filters (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
+        row(['import.chooseFolder'], 'Choose another folder (import)'),
       ],
     },
     {

@@ -216,6 +216,20 @@ export class MockDisk {
     return this.samples.get(path);
   }
 
+  /** The folders about to be imported, in the seed's order. */
+  samplePaths() {
+    return [...this.samples.keys()];
+  }
+
+  /** A folder listed for import, as the mock draws its files: the listing's, and what they look like. */
+  listed(path: string): { listing: FolderListing; pixels: PixelKeys } | undefined {
+    const sample = this.samples.get(path);
+    if (sample) return sample;
+    const listing = this.listing(path);
+    const pixels = this.read(path)?.pixels;
+    return listing && pixels && { listing, pixels };
+  }
+
   write(doc: Doc) {
     switch (doc.type) {
       case 'library':

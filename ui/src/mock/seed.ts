@@ -478,6 +478,18 @@ export function seed(rolls = ROLLS.length): Seed {
         },
         pixels: keys('ek'),
       },
+      // Another roll's, beside it: what "Choose another folder…" finds.
+      {
+        listing: {
+          path: '/Users/eva/Scans/2026-10-04 portra',
+          files: Array.from({ length: 24 }, (_, i) => rawFile(i + 101)),
+          camera: SCAN_CAMERA,
+          captured: { first: '2026-10-04T10:12:40', last: '2026-10-04T10:51:02' },
+          flatField: null,
+          settings: null,
+        },
+        pixels: keys('p4'),
+      },
     ],
     offline: ['/Volumes/ARCHIVE-02'],
     readOnly: ['/Users/eva/Scans/2026-07 hp5 b'],

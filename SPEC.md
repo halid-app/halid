@@ -121,7 +121,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
                                   └──► Export ─► back to the library
 ```
 
-1. **Import** (`Ctrl+I`, or drop a folder on the window). A scan is one folder of RAW files, one frame per file. It becomes either a **new roll** or a **new scan of an existing roll** (FR-VER-01). Attaching a **scan setup**, which carries the flat-field frame, is recommended but not required (FR-IMP-06). The last-used setup is preselected.
+1. **Import** (`Ctrl+I`, or drop a folder on the window). A scan is one folder of RAW files, one frame per file. Its frames show before it's imported, so a wrong folder is caught there (FR-IMP-01). It becomes either a **new roll** or a **new scan of an existing roll** (FR-VER-01). Attaching a **scan setup**, which carries the flat-field frame, is recommended but not required (FR-IMP-06). The last-used setup is preselected.
 2. **Roll metadata.** Pick the film stock from the catalog or type a custom one, and set the format and the shot dates. The scan date is filled in from the RAW files (FR-LIB-03…06). A recipe, if you use one, is chosen here too (FR-ADJ-06).
 3. **Detect frames.** The app finds the image area inside the film rebate and holder. It sets the crop and applies auto-straighten (P1).
 4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
@@ -252,7 +252,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-IMP-01 | Import a scan: one folder of RAW files, one frame per file, sorted by filename, with capture time as the fallback. It is added as a new roll, or as a new scan of an existing roll (FR-VER-01). Imported with `Ctrl+I`, a folder picker, or drag and drop. | P0 |
+| FR-IMP-01 | Import a scan: one folder of RAW files, one frame per file, sorted by filename, with capture time as the fallback. It is added as a new roll, or as a new scan of an existing roll (FR-VER-01). Imported with `Ctrl+I`, a folder picker, or drag and drop. Before anything is written, the import's folder step shows what the folder holds: each file's embedded thumbnail in frame order (the negative as the camera saw it), the flat-field candidate marked, and the files' count, camera and capture times. `F` chooses another folder, the picker opening beside the one on show. The app shows the files itself because the system's picker may not: Windows' folder picker shows no files. | P0 |
 | FR-IMP-02 | Supported formats: CR2, CR3, NEF, ARW, RAF (Bayer and X-Trans), ORF, RW2, PEF, DNG. | P0 |
 | FR-IMP-03 | Thumbnails from the embedded previews appear at once. They are replaced by the converted frames once the roll's film base is known, which takes every frame's proxy (FR-CONV-02). | P0 |
 | FR-IMP-04 | Proxy generation and roll analysis run in the background with progress shown. Frames can be used as soon as they are ready. | P0 |
@@ -606,6 +606,7 @@ halid/
   - `update_roll_meta(roll_id, patch)`
   - `add_custom_stock(name, process, iso)`: saves a custom stock for reuse and returns it, with the ID the core gives it from its name (FR-LIB-03)
   - `scan_folder(path)`: the shell sums up a folder to import (FR-IMP-02), reading each file's metadata and embedded thumbnail, not its image data:
+    - Each file's embedded thumbnail, at most 256 px, kept as a JPEG for the folder step to show (`listed`, §9.4; FR-IMP-01). Only the folder listed last keeps them. A file without one shows none: no thumbnail is made from the RAW data, which would need converting first.
     - Its RAW files in frame order: by file name, unless the camera's file counter wrapped during the roll (`DSC_9999`, then `DSC_0001`). Then the capture times give the name order turned round to start at a later name, and they win (FR-IMP-01).
     - The camera most of the files name, and the first and last capture time (EXIF `DateTimeOriginal`). The first is the scan date (FR-LIB-05).
     - A file that looks like a flat-field: the most even one, if it is even enough. Its luminance, averaged over a grid across the central 80%, is fitted with a smooth (quadratic) falloff; it qualifies when what's left is under 3% of its mean. A frame of film, with its picture, rebate and holder edges, leaves far more. Files without an embedded thumbnail are decoded at proxy size for this.
@@ -727,7 +728,7 @@ halid/
   - Pick neutral takes the region of the final view at detail size, as stage 5's density (before the Lab steps) through the frame's levels: each channel's mean `N`, and its levels span.
   - The base eyedropper takes the region of the capture on the detail proxy (stage 2), and says what it lies on from frame detection's classes: the holder, light (a sprocket hole), or film, which is the picture inside the frame's corners and the rebate outside them. Its base is the region's most common film density, as a rebate's is.
 - **Re-analysis:** a change to a frame's geometry (its corners, perspective, straighten, crop) analyses its variant again: its statistics anew, the other frames' from the cache (statistics are kept by the geometry they were taken with, and a base sampled outside placed corners by the corners), then the roll's levels, and renders of the frames whose levels changed.
-- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space. Each part of a path and each value in a query is percent-encoded. Requests are answered by two small pools of threads: one for those that wait, for something being made (a tile, a thumbnail, an embedded preview) or for the views to be answered first (a region, fit's sharp density); one for those worked out now (a detail, the GPU's density and look, a clipping mask), so a wait never holds up the work.
+- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space. Each part of a path and each value in a query is percent-encoded. Requests are answered by two small pools of threads: one for those that wait, for something being made (a tile, a thumbnail, an embedded preview) or for the views to be answered first (a region, fit's sharp density); one for those worked out now (a detail, the GPU's density and look, a clipping mask, a listed folder's thumbnail), so a wait never holds up the work.
 
   ```
   fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
@@ -735,6 +736,7 @@ halid/
   fc://localhost/clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights
   fc://localhost/thumb/{scan}/{frame}/{look}
   fc://localhost/embedded/{scan}/{frame}
+  fc://localhost/listed/{folder}/{file}
   ```
 
   - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and a before (`\`, FR-VIEW-01), are rendered on request, as are the other views:
@@ -753,6 +755,7 @@ halid/
   - `clip`: where the detail render clips at one end (a channel at 0 or at 1, as the statistics count it), as a PNG mask: opaque where it clips. Edit lays the clipping warnings' patterns through it (FR-VIEW-04).
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
   - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03). An analysis makes them first for the frames it reads for the first time, all of them before any proxy, and a request waits for one being made: an import's grid fills at once (NFR-PERF-04).
+  - `listed`: a file's embedded thumbnail in the folder `scan_folder` listed last, `folder` being its path as one part (FR-IMP-01). They were made with the listing, so nothing waits; any other folder's files aren't served.
 - **Prefetch:** every tile of a scan is rendered when it opens, so the next strip is already there when you move to it (NFR-PERF-03). Edit loads the next frame's detail preview: on the GPU, its density, and at fit its sharp density once the frame on show is sharp.
 
 #### GPU preview mode (FR-VIEW-05)

@@ -551,13 +551,16 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   const first = disk.library[0]?.scans[0];
   if (options.damaged && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
+  // An import's folders: the sample folders in turn, as if the user went there.
+  const folders = disk.samplePaths();
+  let chosen = 0;
   let picks = 0;
   let located = 0;
   return createBackend(shell, shell.previews, {
-    async chooseFolder(locate) {
-      if (!locate) return sample?.listing.path ?? null;
+    async chooseFolder(picker) {
+      if (!picker?.locate) return folders[chosen++ % folders.length] ?? null;
       // "Locate…": places in turn, as if the user went there.
-      const place = locations(disk, locate.lastSeen)[located++ % 4];
+      const place = locations(disk, picker.near)[located++ % 4];
       place.go?.();
       return place.path;
     },

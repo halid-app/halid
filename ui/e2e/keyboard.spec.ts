@@ -91,6 +91,21 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
 });
 
+test('import: the folder step shows what a folder holds, and F chooses another (FR-IMP-01)', async ({ page }) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter'); // choose folder
+  const files = page.locator('[data-component="FolderContents"] [data-component="Frame"]');
+  await expect(files).toHaveCount(37);
+  await expect(files.first()).toHaveAttribute('title', 'DSC_0001.NEF');
+  await expect(page.locator('[data-component="FolderContents"]').getByText('FLAT-FIELD')).toBeVisible();
+  // Not the roll: another folder, its files instead.
+  await page.keyboard.press('KeyF');
+  await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
+  await expect(files).toHaveCount(24);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+});
+
 test('command palette runs a filter', async ({ page }) => {
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('filter b&w');
