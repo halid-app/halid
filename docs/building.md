@@ -4,17 +4,38 @@ How to build the app and the `halid` command line tool from source, and run the 
 
 ## Build
 
-Requires Rust 1.90 or newer, a C compiler, and [just](https://just.systems)
-1.44 or newer (`brew install just` or `cargo install just`; Linux
-distributions' packages are often older, and on Windows just needs an `sh`,
-such as Git for Windows'). `lcms2` links a system Little CMS through
-`pkg-config` when available, and otherwise builds its vendored copy.
+Requires Rust 1.90 or newer installed with [rustup](https://rustup.rs), a C
+compiler, and [just](https://just.systems) 1.44 or newer (`brew install just`
+or `cargo install just`; Linux distributions' packages are often older).
+`lcms2` links a system Little CMS through `pkg-config` when available, and
+otherwise builds its vendored copy.
 
-The desktop app also needs Node 22 and the system webview's development
-files: none on macOS and Windows, and WebKitGTK on Linux (on Debian and
-Ubuntu, `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`). In a
+The desktop app also needs Node 22 (`ui/.nvmrc`) and the system webview's
+development files: none on macOS and Windows, and WebKitGTK on Linux. In a
 browser the UI runs on a mock backend, the core compiled to WebAssembly, so
-Rust also needs that target, which `just setup` adds.
+Rust also needs that target, which `just setup` adds with rustup.
+
+### Windows
+
+- **The C compiler** is Visual Studio's or its Build Tools', with the *Desktop
+  development with C++* workload.
+- **Rust** must come from rustup, not the standalone installer, which can't
+  add the WebAssembly target.
+- **Run `just` from Git Bash,** which comes with
+  [Git for Windows](https://git-scm.com/download/win). The recipes need `sh`,
+  which PowerShell often can't find.
+- **A clone made before the repository forced LF** still has CRLF files, and
+  `just check` fails on them. With no uncommitted work, run this once:
+  `git rm --cached -r . && git reset --hard`.
+
+### Linux
+
+On Debian and Ubuntu, install
+`libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev`. Other
+distributions need the same libraries under their own names. CI runs on Ubuntu
+only.
+
+### Commands
 
 The commands are in the [justfile](../justfile), and `just` lists them. To
 start:
