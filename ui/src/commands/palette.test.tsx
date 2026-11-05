@@ -1,5 +1,6 @@
 // The command palette (FR-KEY-09): every command a key reaches where you are
-// is in it, with its title and its key, as every key is on the shortcut sheet.
+// is in it, with its title and its key, as every key is on the shortcut sheet,
+// and nothing that wouldn't run.
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
@@ -10,7 +11,7 @@ import { activeKeymap } from '../keys/keymap';
 import { stateScopes } from '../keys/scopes';
 import { startSession } from '../store/session';
 import { d, openEdit, press, s, settle } from '../test/edit';
-import { releaseOf } from './index';
+import { isEnabled, releaseOf } from './index';
 import { paletteContext, paletteItems } from './palette';
 
 /** Not the palette's to offer: its own key, Esc's, focus and scrolling. */
@@ -24,6 +25,12 @@ const NOT_OFFERED = new Set([
 ]);
 
 const items = () => paletteItems(paletteContext(s(), d()));
+
+/** The entries listed that wouldn't run if chosen now. */
+const refused = () =>
+  items()
+    .filter((i) => !isEnabled(i.command, i.args))
+    .map((i) => i.label);
 
 /** The commands a key reaches here without arguments, as the dispatcher finds them, that the palette lacks. */
 function missing(): string[] {
@@ -43,17 +50,19 @@ function missing(): string[] {
   ];
 }
 
-describe('the command palette has every command a key reaches', () => {
+describe('the command palette has every command a key reaches, and only what runs', () => {
   it('in Review', async () => {
     await s().openScan('cs', 15);
     render(<App />);
     await settle();
     expect(missing()).toEqual([]);
+    expect(refused()).toEqual([]);
   });
 
   it('in Edit, its geometry and view keys among them, each with its title and key', async () => {
     await openEdit();
     expect(missing()).toEqual([]);
+    expect(refused()).toEqual([]);
     const found = (label: string) => items().find((i) => i.label === label);
     for (const label of ['Accept frame', 'Crop mode', 'Rotate 90° left', 'Flip horizontal', 'Clipping warnings'])
       expect(found(label) && keyLabel(found(label)!.command), label).toBeTruthy();
@@ -63,6 +72,7 @@ describe('the command palette has every command a key reaches', () => {
     await openEdit();
     await press('KeyC');
     expect(missing()).toEqual([]);
+    expect(refused()).toEqual([]);
     expect(items().some((i) => i.command === 'mode.apply')).toBe(true);
   });
 
@@ -70,13 +80,16 @@ describe('the command palette has every command a key reaches', () => {
     render(<App />);
     await settle();
     expect(missing()).toEqual([]);
+    expect(refused()).toEqual([]);
     s().openRoll(s().rollId ?? d().order[0]);
     await settle();
     expect(s().screen).toBe('roll');
     expect(missing()).toEqual([]);
+    expect(refused()).toEqual([]);
     await press('Ctrl+KeyI');
     expect(s().screen).toBe('import');
     expect(missing()).toEqual([]);
+    expect(refused()).toEqual([]);
   });
 
   it('offers what a key reaches: the frame’s undo in Edit, not the library’s it shadows', async () => {
@@ -111,6 +124,22 @@ describe('the command palette has every command a key reaches', () => {
     expect(items().filter((i) => edits.includes(i.command))).toEqual([]);
     // Accepting and skipping stay (§5.3).
     expect(items().some((i) => i.command === 'frame.accept')).toBe(true);
+  });
+
+  it('offers Sync selection and Crop and rotation to the selected frames only with several selected (#298)', async () => {
+    const several = ['select.sync', 'geometry.toSelection'];
+    await openEdit();
+    expect(items().filter((i) => several.includes(i.command))).toEqual([]);
+    await press('KeyZ');
+    await press('Shift+ArrowRight');
+    await press('KeyZ');
+    expect(s().screen).toBe('detail');
+    expect(
+      items()
+        .filter((i) => several.includes(i.command))
+        .map((i) => i.label),
+    ).toEqual(['Sync selection', 'Crop and rotation to the selected frames']);
+    expect(refused()).toEqual([]);
   });
 
   it('lists a command once: the entry by hand wins', async () => {
