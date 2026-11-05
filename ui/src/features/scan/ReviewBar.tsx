@@ -7,7 +7,7 @@ import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { selectedRange } from '../../store/selection';
+import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
 import { Badge, Button, ButtonKey, KeyHintLine } from '../../ui';
 import { StateBadge } from './StateBadge';
@@ -26,7 +26,7 @@ export function ReviewBar() {
   const states = useOpenStates();
   const reviewMode = useApp((s) => s.reviewMode);
   // Several frames (FR-ROLL-03).
-  const selected = useApp((s) => (([lo, hi]) => hi - lo + 1)(selectedRange(s)));
+  const selected = useApp(selectedCount);
   const { hist, verdict } = useActiveHistogram();
   // This roll's export, beside the Export button: no marks on frames.
   const jobs = useData((d) => d.exports);

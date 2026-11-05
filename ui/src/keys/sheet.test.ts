@@ -10,13 +10,15 @@ const group = (gs: { title: string; rows: { label: string }[] }[], title: string
   gs.find((g) => g.title === title)?.rows.map((r) => r.label);
 
 describe('the shortcut sheet by context (FR-KEY-03)', () => {
-  it('in Review: moving and accepting first; the corrections, which are Edit’s, after', () => {
+  it('in Review: moving and accepting first; the changes, which are Edit’s, after (FR-LAB-20)', () => {
     const { here, others } = sheetFor(SCREEN_SCOPES.scan);
-    expect(titles(here).slice(0, 3)).toEqual(['CORRECTIONS · EDIT', 'ACCEPT & MOVE', 'VIEW']);
-    // Only ⌫ and = work in Review: the steps are Edit's.
-    expect(group(here, 'CORRECTIONS · EDIT')).toEqual(['Reset frame to auto', "Copy previous frame's steps"]);
-    expect(group(here, 'ACCEPT & MOVE')).toEqual(group(shortcutSheet(), 'ACCEPT & MOVE'));
-    expect(group(others, 'CORRECTIONS · EDIT')?.[0]).toMatch(/^Density/);
+    expect(titles(here).slice(0, 2)).toEqual(['ACCEPT & MOVE', 'VIEW']);
+    // Review changes no frame: the steps, ⌫, =, carrying steps on and undo are all Edit's.
+    expect(group(here, 'CORRECTIONS · EDIT')).toBeUndefined();
+    expect(group(others, 'CORRECTIONS · EDIT')).toEqual(group(shortcutSheet(), 'CORRECTIONS · EDIT'));
+    expect(group(here, 'ACCEPT & MOVE')).not.toContain('Apply steps to remaining frames');
+    expect(group(others, 'ACCEPT & MOVE')).toEqual(['Apply steps to remaining frames']);
+    expect(labels(here)).not.toContain('Undo / redo');
     expect(titles(here)).not.toContain('CROP MODE');
   });
 

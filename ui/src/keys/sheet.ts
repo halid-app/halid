@@ -102,7 +102,7 @@ export function shortcutSheet(): SheetGroup[] {
         titled('nav.library'),
         row(['export.open'], 'Export'),
         row(['import.open'], 'Import'),
-        // The frame's history in Review and Edit, the library's elsewhere: the same keys.
+        // The frame's history in Edit, the library's off the scan: the same keys.
         row(['frame.undo', 'frame.redo'], 'Undo / redo'),
         titled('library.search', { family: 'ctrl' }),
         row(['roll.setPick'], 'Set as pick (roll page)'),

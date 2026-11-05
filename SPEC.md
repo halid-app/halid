@@ -127,7 +127,7 @@ Detect frames ─► Film type (from the stock) ─► Sample film base ─► A
 4. **Film type.** C-41 or B&W, set from the stock's process and changeable.
 5. **Sample the film base.** This happens automatically from the unexposed rebate, once for the whole scan. You can override it with the eyedropper.
 6. **Auto-correct.** Roll-wide auto levels give every frame a consistent starting point, which is step 0.
-7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), carry steps over, and move with the arrow keys. Press `Z` to correct a frame in **Edit** with the Lab step keys, accept it, and go on.
+7. **Review and Edit** (§5.1). Go through the roll in **Review**: accept the frames that look right (`Enter`), skip blanks (`X`), and move with the arrow keys. Press `Z` to change a frame in **Edit**: correct it with the Lab step keys, carry steps over, undo; then accept it, and go on.
 8. **Export** the accepted frames (`Ctrl+E`).
 
 Edit is the **detail view** (§10.2). Besides the Lab steps it has the film base, the levels, the frame's crop and geometry, a histogram, zoom and the before/after view.
@@ -151,8 +151,8 @@ Lab mode is the core of the product. It is modeled on how operators work lab sca
 
 Lab mode has two views of the open scan, and `Z` switches between them:
 
-- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, carry steps over, reset frames, and move. Review doesn't make step corrections: there, the Lab step keys only say to press `Z`.
-- **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Corrections are made here:** the Lab step keys (§5.2) act on the frame, and the accept, skip, carry-over and move keys work as in Review.
+- **Review** (the scanning view, §10.1) is where you work through the roll. You accept and skip frames, select several, and move. **Review changes no frame's settings** (FR-LAB-20): there, the keys that would only say to press `Z`.
+- **Edit** (the detail view, §10.2) shows the active frame as large as the window allows. **Every change to a frame is made here:** the Lab step keys (§5.2), resetting and carrying steps over (§5.3), pasting (FR-ROLL-01), and undo and redo (FR-LAB-11). The accept, skip and move keys work as in Review.
 
 Review shows the scan as **film strips**, cut the way the negatives would be for a binder sleeve. The strip length comes from the roll's format (FR-LIB-04):
 
@@ -185,7 +185,7 @@ Review shows the scan as **film strips**, cut the way the negatives would be for
 - **Edit's sidebar** (§10.2), on the right of the frame, holds:
   - Its tabs. The first, Lab, shows the active frame's six steps in two panels, TONE (D, K, S) and COLOUR (C, M, Y), with non-zero values highlighted. On B&W rolls C, M, Y and S are greyed out. The other tabs hold the base, the levels and the frame's geometry (§10.2).
   - An RGB histogram.
-  - A frame panel, pinned at the bottom: the frame's number and state, the exposure readout, the roll navigator, and the accept, previous, skip and auto buttons.
+  - A frame panel, pinned at the bottom: the frame's number and state, how many frames are selected (FR-ROLL-03), the exposure readout, the roll navigator, and the accept, previous, skip and auto buttons.
 - Both views end in a **key-hint line**, and each hint can be clicked.
 
 ### 5.2 Step corrections
@@ -213,10 +213,10 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 - **In Review**, accepting and skipping act on the active frame **in place**, with the strip in view. Moving has its own keys: `←`/`→` for frames and `↑`/`↓` for strips, so the frame on screen is the one you just decided on.
 - **In Edit**, where frames are corrected one at a time, accepting moves on to the next frame, and so does a skip. Unskipping a skipped frame stays, so it can be worked on, and so does `Space`. The last frame stays where it is.
 - Changing an accepted or skipped frame's steps, or any other setting of its own (its levels or geometry), opens it again: *Corrected*, or *Auto* when its steps and settings are all back at their defaults, until it is accepted again. A change to the whole variant (the film type, base, levels mode or clip points) renders every frame again but leaves their states alone. Accepted always means "an operator signed off on exactly this", so an action that changes nothing, such as `=` on a frame that already has the previous frame's steps, leaves the frame as it was. Frame detection runs on after an import (FR-IMP-04): a frame accepted before its detection came in keeps the geometry it was accepted with, and takes the detection when it is next changed.
-- **Carry-over** handles runs of the same scene or light:
+- **Carry-over** handles runs of the same scene or light, in Edit:
   - `=` applies the **previous** frame's steps to the active frame.
   - `Ctrl+Shift+Enter` applies the active frame's steps to **every remaining frame that isn't accepted**.
-- `Backspace` resets the active frame's steps to auto.
+- In Edit, `Backspace` resets the active frame's steps to auto.
 - `X` marks the active frame as **skipped**, and pressing it again unskips it. Use it for fogged leader, blanks or duplicates. Skipped frames are left out of export and out of roll-wide statistics.
 - **The analysis skips blanks itself** (FR-LAB-19): a blank frame, a fogged leader or a roll's end starts *Skipped*, marked as found by the app: its badge reads BLANK or LEADER. `X` brings it back, and once the operator has changed a frame's skip, the analysis never sets it again. A frame counts as blank when its density inside the crop spreads under 0.15 from 0.1% to 99.9%, in every channel, and its median is within 0.15 of the base (blank) or above 0.6 (fogged leader).
 - When you export, the app lists any frames that aren't accepted and offers: *Export accepted only*, *Export all*, or *Cancel*. *Export all* means every frame, skipped ones included. Exporting the frame on show (`Ctrl+Shift+E`) always exports it, even a skipped one.
@@ -233,9 +233,9 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-06 | In Review, accept (`Enter`) and skip (`X`) change the active frame in place and never move the selection; moving is explicit (`←`/`→`, `↑`/`↓`). In Edit, accept and skip then move to the next frame (unskipping stays). Accept works from any state, including skipped. | P0 |
 | FR-LAB-07 | Editing an accepted frame's steps puts it back to *Corrected* (or *Auto* at step 0). | P0 |
 | FR-LAB-08 | Skipping a frame (`X`) excludes it from export and from roll-wide statistics. | P0 |
-| FR-LAB-09 | Carry-over: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
-| FR-LAB-10 | `Backspace` resets the active frame's steps to auto. | P0 |
-| FR-LAB-11 | Each frame has its own undo/redo history of every change. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. A run of one control's steps on a frame (its key held, or pressed again within a second, either way) is one change, as a slider's drag is; another change ends it. | P0 |
+| FR-LAB-09 | Carry-over, in Edit: apply the previous frame's steps (`=`), or apply the active frame's steps to all remaining frames that aren't accepted (`Ctrl+Shift+Enter`). | P0 |
+| FR-LAB-10 | In Edit, `Backspace` resets the active frame's steps to auto. | P0 |
+| FR-LAB-11 | Each frame has its own undo/redo history of every change, undone and redone in Edit. A change made to several frames at once (accept strip, apply to remaining) is undone on all of them, from any of them or from the frame it was made from. A run of one control's steps on a frame (its key held, or pressed again within a second, either way) is one change, as a slider's drag is; another change ends it. | P0 |
 | FR-LAB-12 | An export guard lists frames that aren't accepted and offers to export accepted only, export all, or cancel. | P0 |
 | FR-LAB-13 | On B&W rolls only D and K are active. The C, M, Y and S keys do nothing, and their readouts are greyed out. | P0 |
 | FR-LAB-14 | Accept strip (`Shift+Enter`) accepts every frame on the current strip and moves to the next strip. | P1 |
@@ -244,6 +244,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-LAB-17 | Hardware controllers (MIDI, Stream Deck and similar) map to the same action IDs as the keyboard. | P2 |
 | FR-LAB-18 | **Pick neutral:** sample a region of the frame that should be grey, and the app sets the C/M/Y steps that make it neutral, keeping the frame's density. It is off on B&W rolls. It replaces FR-ADJ-02's neutral picker. | P0 |
 | FR-LAB-19 | **Blank frames start skipped.** The analysis finds blank frames (almost no density spread, close to the base) and fogged leader (dense and flat, with no picture) from each frame's statistics inside its crop, before the roll's levels and base are pooled, and starts them as *Skipped*, marked as skipped by the app. `X` unskips one like any skip. Once the operator has changed a frame's skip, on a variant, the analysis never changes it again, after a re-analysis or a reopen. A preference turns it off (on by default). | P1 |
+| FR-LAB-20 | **Review changes no frame's settings.** It accepts, skips, selects and moves. Every other change to a frame (the Lab steps, resetting, carrying steps over, pasting, syncing a selection, its geometry) and undo and redo are made in Edit. In Review their keys change nothing and say to press `Z`, Paste does the same, and the command palette doesn't offer them. | P0 |
 
 ## 6. Functional requirements
 
@@ -334,7 +335,7 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 |---|---|---|
 | FR-ROLL-01 | Copy and paste settings between frames (`Ctrl+C` / `Ctrl+V`): the Lab steps, the levels, and straighten, rotate and flip. The crop and the frame's corners are never pasted: each frame sits in its own place on the film. | P0 |
 | FR-ROLL-02 | Paste only chosen groups (`Ctrl+Shift+V`): the Lab steps, the levels, or straighten, rotate and flip. The choice is kept for the next `Ctrl+V`. | P1 |
-| FR-ROLL-03 | **Select several frames** in Review: `Shift+←`/`→` extends the selection from the active frame by a frame, `Shift+↑`/`↓` by a strip, and `Shift+Home`/`End` to the roll's first or last frame. A move without `Shift`, or `Esc`, leaves one frame selected. With several selected, a paste (FR-ROLL-01, -02) goes to every one of them, and *Sync selection* copies the active frame's settings, in the groups a paste takes, to the others; either is one change (FR-LAB-11). Export's selection is this one (FR-EXP-03). | P1 |
+| FR-ROLL-03 | **Select several frames** in Review: `Shift+←`/`→` extends the selection from the active frame by a frame, `Shift+↑`/`↓` by a strip, and `Shift+Home`/`End` to the roll's first or last frame. A move without `Shift`, or `Esc`, leaves one frame selected. With several selected, a paste (FR-ROLL-01, -02) goes to every one of them, and *Sync selection* copies the active frame's settings, in the groups a paste takes, to the others; either is one change (FR-LAB-11). Both are made in Edit (FR-LAB-20): the selection stays when `Z` goes there, and Edit's frame panel says how many are selected. Export's selection is this one (FR-EXP-03). | P1 |
 
 ### 6.8 Viewing
 
@@ -470,8 +471,8 @@ The contexts are **Review** (the scanning view, §5.1), **Edit** (the detail vie
 
 - **No key has two meanings within the same context.** In Edit's modes, `Enter` applies and `Esc` cancels; `Enter` never accepts the frame there, and the correction keys are off.
 - **Moving is the same everywhere.** A list that isn't typed into moves with `↑` / `↓` or `j` / `k`, and a strip or a set of pages with `←` / `→` or `h` / `l`. In Edit, `h`, `j`, `k` and `l` aren't moves: they are the correction block's and the flip's (§7.2).
-- In Review, the correction keys don't change the frame. They only show a reminder that corrections are made in Edit (`Z`, §5.1).
-- In Review and Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history (FR-LAB-11). Elsewhere they act on the library's: a deleted variant comes back (§9.3).
+- **In Review, no key changes a frame** (FR-LAB-20). The correction keys, `Backspace`, `Ctrl+Backspace`, `=`, `Ctrl+Shift+Enter`, `Ctrl+Shift+V`, Paste, and undo and redo only show a reminder that changes are made in Edit (`Z`, §5.1). Copy works in Review and Edit.
+- In Edit, undo and redo (`Ctrl+Z` / `Ctrl+Shift+Z`) act on the active frame's own history (FR-LAB-11); Review has none. Elsewhere they act on the library's: a deleted variant comes back (§9.3).
 - **Deleting and removing ask first:** a variant, or a roll or a scan taken out of the library, in a dialog; a recipe or an export preset, with a second `Backspace`.
 - `Ctrl+D` / `Ctrl+U` scroll half a page down or up. In the library and Review's Overview the selection moves with it: it stays while it is still on screen, and when it scrolls off, it jumps to the top row (`Ctrl+D`) or the bottom row (`Ctrl+U`). In Review the frame keeps its place in the strip.
 - `Esc` works from the inside out. It first leaves a text field, closes a picker, a dialog, the sleeve page or the command palette, cancels a mode, or leaves one frame selected (FR-ROLL-03). Otherwise it goes back to the page you came from, because the app keeps a history of the pages you visit; with nowhere to go back to, it does nothing. `Ctrl+[` steps up one level (Edit → Review → roll page → library), and `Ctrl+L` goes to the library.
@@ -947,13 +948,13 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 |                                            | clip <  > clip  −0.3 EV | ######[#o....]......|
 | [Export]                                   | No clipping             | strip 3 of 6        |
 +--------------------------------------------------------------------------------------------+
-| ← → frame   ↑↓ strip   Enter accept   Space toggle   X skip   = prev   Z edit   V layout   |
+| ← → frame   ↑↓ strip   Enter accept   Space toggle   X skip   Z edit   V layout            |
 +--------------------------------------------------------------------------------------------+
 ```
 
 - `V` cycles to the Strip layout (3 frames on 35mm, 2 on 120) and the Single layout, each as large as the window allows, with the same header and bar.
 - On B&W rolls the corrections show only `D` and `K`.
-- The correction keys don't change frames here. The corrections, and the large readout of the six steps, are in Edit (§10.2).
+- No key changes a frame here (FR-LAB-20). The corrections, carrying steps over, pasting, undo, and the large readout of the six steps are in Edit (§10.2).
 - State badges are text. Abbreviations in the wireframe stand for AUTO, CORRECTED, ACCEPTED and SKIPPED.
 
 ### 10.2 Detail view (Edit, `Z`)

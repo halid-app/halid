@@ -38,10 +38,10 @@ letter, so the correction block sits in the same place on QWERTY, AZERTY and QWE
 | `←` `→` | The previous or next frame | Review, Edit |
 | `↑` `↓` | The previous or next strip | Review |
 | `Z` | Review ⇄ Edit | Review, Edit |
-| `=` | The previous frame's steps | Review, Edit |
-| `Ctrl+Shift+Enter` | This frame's steps on every later frame not accepted yet | Review, Edit |
-| `Backspace` | The frame's steps back to 0 | Review, Edit |
-| `Ctrl+Z`, `Ctrl+Shift+Z` | Undo, redo | everywhere |
+| `=` | The previous frame's steps | Edit |
+| `Ctrl+Shift+Enter` | This frame's steps on every later frame not accepted yet | Edit |
+| `Backspace` | The frame's steps back to 0 | Edit |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | Undo, redo | everywhere but Review |
 | `\` (hold) | Before | Review, Edit |
 | `C` | Crop | Edit |
 | `Ctrl+I` | Import | Library, roll page |
