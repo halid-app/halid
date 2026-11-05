@@ -43,7 +43,7 @@ work; a React UI in a Tauri shell shows it.
   whether it really fits. Say what you found and what it would add, or why it
   doesn't fit. Then **ask before installing or adding it**, every time, and
   wait for a yes; meanwhile build the rest, and say in the PR what waits on
-  the answer. A new crate must pass `cargo deny check`.
+  the answer. A new crate must pass `just deny`.
 - **One source of truth; derive the rest.** Knowledge written twice drifts.
   Here, for example:
   - every setting is declared once, in `halid-state`'s controls registry, and
@@ -143,8 +143,8 @@ them:
   `thiserror` enums; `anyhow` stays in the CLI. The workspace isn't formatted
   with `cargo fmt` and its lines are long: don't reformat lines you aren't
   changing.
-- **TypeScript:** Prettier (`npm run format` in `ui/`). A commit that only
-  reformats goes in `.git-blame-ignore-revs`.
+- **TypeScript:** Prettier (`just format`). A commit that only reformats
+  goes in `.git-blame-ignore-revs`.
 - **Names** come from the spec's glossary (§15): roll, scan, variant, frame,
   capture, flat-field, pick, recipe, strip, sleeve, the Lab steps. The same
   word in the code, the UI and the docs.
@@ -182,8 +182,8 @@ them:
   a fix commit instead. `main` changes only by a merge commit on GitHub, when
   the maintainer says so. A hook refuses pushes to `main`.
 - **Commit messages** are Conventional Commits, with CONTRIBUTING.md's types
-  and scopes. The `commit-msg` hook checks them (`sh .githooks/install` once
-  per clone). No AI co-author lines.
+  and scopes. The `commit-msg` hook checks them (`just setup` installs it
+  once per clone). No AI co-author lines.
 - **The PR description** follows the template: *What changes*, *Calls made*
   (the choices a reviewer might make differently), *Tests* (what ran, with
   its numbers, and what didn't, with why), *Changelog*. Add *Found, not
@@ -199,19 +199,18 @@ them:
 
 ## Before you push
 
+The commands are in the [justfile](justfile):
+
 ```sh
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo test -p halid-state --features ts --test contract   # not part of --workspace; CI runs it
-cd ui && npm run wasm && npm run check && npm run knip
-cd ui && npm run e2e                                       # read "Ports" below first
+just check   # clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just e2e     # read "Ports" below first
 ```
 
-Run what your change touches. A Rust type or doc comment that reaches the UI
-changes the contract: regenerate it with
-`FC_UPDATE_CONTRACT=1 cargo test -p halid-state --features ts --test contract`
-and commit the result. The real-app tests and the benchmarks are in
-[docs/building.md](docs/building.md#tests-and-benchmarks).
+Run what your change touches: `just` lists each check on its own, and the
+real-app tests and the benchmarks
+([docs/building.md](docs/building.md#tests-and-benchmarks)). A Rust type or
+doc comment that reaches the UI changes the contract: regenerate it with
+`just contract-update` and commit the result.
 
 ## Traps
 
@@ -219,14 +218,15 @@ and commit the result. The real-app tests and the benchmarks are in
   (`.halid/`) next to its RAW files, so never point the app, a test or the CLI
   at someone's scans in place: work on a copy. The app keeps its library in
   the user's data directory: set `HALID_DIR` to a scratch directory to stay
-  off it, and run cargo tests that reach `halid_io::dirs` with a scratch
-  `HOME` (and `CARGO_HOME`, `RUSTUP_HOME` set to the real ones). A lookup only
-  reads; moving files happens at app start, never as a side effect.
+  off it (`just dev` and `just run` do), and run cargo tests that reach
+  `halid_io::dirs` with a scratch `HOME` (and `CARGO_HOME`, `RUSTUP_HOME` set
+  to the real ones). A lookup only reads; moving files happens at app start,
+  never as a side effect.
 - **Ports.** Vite's dev server is pinned to 5173, and the maintainer's is
   often running there: never stop a server you didn't start. Playwright reuses
-  whatever answers on 5173, so `npm run e2e` from a worktree would quietly
-  test another checkout. Start yours with `npm run dev -- --port 5174`, run
-  Playwright with a scratch config pointed at it (`baseURL`, `webServer.url`,
+  whatever answers on 5173, so `just e2e` from a worktree would quietly test
+  another checkout. Start yours with `just web 5174`, run Playwright with a
+  scratch config pointed at it (`baseURL`, `webServer.url`,
   `reuseExistingServer: false`), then delete the config. The prototype scripts
   take `APP_URL`.
 - **One target directory per worktree.** Cargo names a workspace's path crates

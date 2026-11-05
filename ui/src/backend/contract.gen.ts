@@ -862,8 +862,8 @@ s: number, };
 /**
  * Per-channel black (`lo`) and white (`hi`) points in negative density.
  *
- * SPEC: §9.6 shows three-element `lo`/`hi` only; B&W rolls store their
- * single channel's value in all three slots, keeping one schema.
+ * Always three: B&W rolls store their single channel's value in all three
+ * slots, keeping one schema.
  */
 export type Levels = { lo: [number, number, number], hi: [number, number, number], };
 

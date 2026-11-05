@@ -1,5 +1,6 @@
 //! M1's performance targets (§11), measured on the engine with real
-//! RAW files: a roll of 36 copies of one RAW file.
+//! RAW files: a roll of copies of one RAW file, 36 unless `frames` says
+//! otherwise (3 or more).
 //!
 //! ```text
 //! cargo run --release -p halid-engine --example perf -- <RAW file> [frames]
@@ -37,6 +38,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let raw = PathBuf::from(args.get(1).expect("usage: perf <RAW file> [frames]"));
     let n: u32 = args.get(2).map_or(36, |a| a.parse().expect("a number of frames"));
+    assert!(n >= 3, "at least 3 frames: Edit's frame and one on each side to paste from");
     let tmp = tempfile::tempdir().unwrap();
     let folder = roll(&raw, &tmp.path().join("roll"), n);
 
@@ -94,8 +96,11 @@ fn main() {
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
     println!("import, analysis and tiles  {:>8.0} ms", ms(t0.elapsed()));
 
-    // Keypresses on frame 7, alternating up and down so the steps stay in range.
-    let frame = FrameId::for_index(7);
+    // Edit's frame: frame 7, the next strip's first, or the last but one on a
+    // shorter roll, so it has a frame on each side to paste from.
+    let edited = 7.min(n - 1);
+    let frame = FrameId::for_index(edited);
+    // Keypresses on it, alternating up and down so the steps stay in range.
     let key = (scan.clone(), VariantId::first(), frame.clone());
     let mut tile = Vec::new();
     let mut detail = Vec::new();
@@ -118,7 +123,7 @@ fn main() {
     println!("keypress → tile JPEG        p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&tile, 50.0), pct(&tile, 95.0), pct(&tile, 100.0));
     println!("keypress → detail JPEG      p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&detail, 50.0), pct(&detail, 95.0), pct(&detail, 100.0));
 
-    // Every other kind of change in Edit, each to frame 7's detail (NFR-PERF-02).
+    // Every other kind of change in Edit, each to its frame's detail (NFR-PERF-02).
     let to_detail = |command: Command| {
         let t = Instant::now();
         events.lock().unwrap().clear();
@@ -128,7 +133,7 @@ fn main() {
             .unwrap()
             .iter()
             .find_map(|(_, e)| if let Event::FramesChanged { frames } = e { frames.iter().find(|f| f.id == frame).map(|f| f.rev) } else { None })
-            .expect("the change reached frame 7");
+            .expect("the change reached Edit's frame");
         previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(10)).expect("its detail");
         ms(t.elapsed())
     };
@@ -136,9 +141,10 @@ fn main() {
     let control = |control: Control, up: bool| {
         act(Action::Control { control, op: Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }, drag: false })
     };
-    // Frames 6 and 8 to paste from: one lighter, one darker.
-    for (f, direction) in [(6, Direction::Increase), (8, Direction::Decrease)] {
-        send(Command::ApplyAction { frame: FrameId::for_index(f), action: Action::Step { control: LabControl::D, direction, coarse: true, run: false } });
+    // Its neighbours to paste from: one lighter, one darker.
+    let (lighter, darker) = (FrameId::for_index(edited - 1), FrameId::for_index(edited + 1));
+    for (f, direction) in [(&lighter, Direction::Increase), (&darker, Direction::Decrease)] {
+        send(Command::ApplyAction { frame: f.clone(), action: Action::Step { control: LabControl::D, direction, coarse: true, run: false } });
     }
     let crop = |i: usize| halid_core::geometry::Crop { x: 0.05 + 0.002 * (i % 2) as f32, y: 0.05, w: 0.8, h: 0.8 };
     let kinds: [(&str, Change); 6] = [
@@ -149,7 +155,7 @@ fn main() {
         ("perspective", &|i| vec![control(Control::Perspective, i % 2 == 0)]),
         ("paste", &|i| {
             vec![
-                Command::CopySettings { frame: FrameId::for_index(if i % 2 == 0 { 6 } else { 8 }) },
+                Command::CopySettings { frame: if i % 2 == 0 { lighter.clone() } else { darker.clone() } },
                 Command::Paste { frames: vec![frame.clone()], groups: None },
             ]
         }),
@@ -168,13 +174,16 @@ fn main() {
         println!("{:<27} p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", format!("{name} → detail JPEG"), pct(&times, 50.0), pct(&times, 95.0), pct(&times, 100.0));
     }
 
-    // The next strip's tiles, rendered at open: served from memory.
+    // The next strip's tiles, rendered at open: served from memory. A roll
+    // of 6 frames or fewer has no next strip.
+    let next: Vec<&FrameId> = frames.iter().skip(6).take(6).collect();
     let t = Instant::now();
-    for f in &frames[6..12.min(frames.len())] {
-        let k = (scan.clone(), VariantId::first(), f.clone());
+    for f in &next {
+        let k = (scan.clone(), VariantId::first(), (*f).clone());
         previews.frame(&k, Size::Tile, 0, None, View::Final, Duration::from_secs(5)).expect("a tile");
     }
-    println!("next strip's 6 tiles        {:>8.1} ms", ms(t.elapsed()));
+    let tiles = if next.len() == 1 { "tile" } else { "tiles" };
+    println!("{:<28}{:>8.1} ms", format!("next strip's {} {tiles}", next.len()), ms(t.elapsed()));
     engine.shutdown();
 }
 

@@ -111,82 +111,10 @@ mod tests {
     use super::*;
     use crate::lab::LabCorrection;
 
-    // The three examples in SPEC §9.6, verbatim.
-    const LIBRARY_EXAMPLE: &str = r#"{
-      "schemaVersion": 1,
-      "rolls": [
-        {
-          "id": "r-81d0e4",
-          "name": "Portra 400 · Aug 2026",
-          "stock": { "id": "kodak-portra-400", "name": "Kodak Portra 400", "process": "c41", "iso": 400 },
-          "format": "35mm",
-          "shot": { "start": "2026-08-12", "end": "2026-08-19" },
-          "camera": "Nikon FM2",
-          "lens": "50mm f/1.8",
-          "notes": "",
-          "scans": [
-            { "id": "s-3f9c2a", "path": "/Volumes/Film/2026/portra-aug/scan-1" },
-            { "id": "s-a41b77", "path": "/Volumes/Film/2026/portra-aug/scan-2" }
-          ],
-          "pick": { "scan": "s-a41b77", "variant": "v-neutral" }
-        }
-      ]
-    }"#;
-
-    const SCAN_EXAMPLE: &str = r#"{
-      "schemaVersion": 4,
-      "scan": {
-        "id": "s-a41b77",
-        "scanDate": "2026-09-02",
-        "scanSetupId": "macro100-1to1-panel",
-        "setup": {
-          "id": "macro100-1to1-panel",
-          "name": "Macro 100 · 1:1 · panel",
-          "flatField": "/Volumes/Film/flats/flat-2026-09.NEF",
-          "lens": "100mm f/2.8 Macro",
-          "magnification": 1.0,
-          "k1": 0.0,
-          "mirrored": false
-        },
-        "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
-      },
-      "roll": {
-        "id": "r-81d0e4",
-        "name": "Portra 400 · Aug 2026",
-        "stock": { "id": "kodak-portra-400", "name": "Kodak Portra 400", "process": "c41", "iso": 400 },
-        "format": "35mm",
-        "shot": { "start": "2026-08-12", "end": "2026-08-19" }
-      }
-    }"#;
-
-    const VARIANT_EXAMPLE: &str = r#"{
-      "schemaVersion": 4,
-      "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
-      "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
-      "levels": {
-        "mode": "roll",
-        "clipLow": 0.001,
-        "clipHigh": 0.001,
-        "roll": { "lo": [0.02, 0.03, 0.05], "hi": [1.21, 1.38, 1.52] }
-      },
-      "strip": { "activeFrame": 14 },
-      "frames": {
-        "f012": {
-          "state": "accepted",
-          "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0, "s": 3 },
-          "levels": null,
-          "fineTune": { "black": [0.0, 0.0, 0.0], "white": [0.0, 0.0, 0.0], "linked": true },
-          "geometry": {
-            "corners": { "points": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]], "origin": "detected" },
-            "perspective": "auto",
-            "straighten": -0.4,
-            "crop": null,
-            "rotate90": 0,
-            "flip": false
-          }
-        }
-      }
-    }"#;
+    // The example files SPEC §9.6 points to.
+    const LIBRARY_EXAMPLE: &str = include_str!("examples/library.json");
+    const SCAN_EXAMPLE: &str = include_str!("examples/scan.json");
+    const VARIANT_EXAMPLE: &str = include_str!("examples/variant.json");
 
     fn round_trips<T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug>(json: &str) -> (T, String) {
         let value: T = serde_json::from_str(json).unwrap();
