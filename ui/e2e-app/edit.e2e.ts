@@ -48,8 +48,8 @@ describe('Edit by keyboard (M2)', function () {
   });
 
   it('raises the low clip point on the Levels tab', async () => {
-    // Tab to the levels, then the low clip point; ↑ once.
-    await press('Digit3', 'Tab', 'Tab', 'ArrowUp', 'Escape');
+    // Tab to the frame's levels, past Auto levels from, to the low clip point; ↑ once.
+    await press('Digit3', 'Tab', 'Tab', 'Tab', 'ArrowUp', 'Escape');
     const saved = await waitForSave(folder, (v) => v.levels.clipLow > 0.001);
     expect(saved.levels.clipLow).toBeCloseTo(0.0015, 6); // 0.1% and a 0.05% step
   });
