@@ -14,12 +14,9 @@ picture, where the Lab keys work again.
 ## 1 · Lab
 
 The six steps ([Lab mode](lab-mode.md)), with *Pick neutral…* and *Reset colour*. Under them, the variant's
-[recipe](several-frames.md#recipes): choose one, or none, and *Save as recipe…* makes one from the frame's steps.
+[recipe](several-frames.md#recipes), if it has one, and *Save as recipe…*.
 
 ## 2 · Base
-
-First, for every frame, the **process**: C-41 or B&W (E-6 isn't supported yet). On B&W, *B&W made from* chooses the
-channel the frame is made from, with a line on what each does.
 
 The film base is the colour of the unexposed film, which Halid takes out. It's sampled for the whole scan from the
 rebate between the frames (**Auto**). If that went wrong, choose **Manual**: the eyedropper samples a patch of
@@ -28,7 +25,7 @@ unexposed film that you draw. A patch on the picture is refused.
 ## 3 · Levels
 
 - **Auto levels** set each frame's black and white points. By default the whole roll shares them, so frames shot in
-  the same light match. Each frame can follow its own instead (*Auto levels from: Each frame*, for every frame), and
+  the same light match. Each frame can follow its own instead (*Auto levels from: Each frame* on the roll page), and
   a frame's levels can be **Locked** where they are now.
 - **Clipping**, for every frame: how much of the darkest and brightest pixels may turn pure black or white.
   *Show on frame* (`P`) marks them.

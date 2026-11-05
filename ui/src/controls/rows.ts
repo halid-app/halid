@@ -16,7 +16,7 @@ export interface RowButton {
 }
 
 export type Row =
-  /** A heading: "2 · AUTO LEVELS · APPLIES TO ALL 36 FRAMES"; `all` for what changes every frame. */
+  /** A heading: "2 · CLIPPING · APPLIES TO ALL 36 FRAMES"; `all` for what changes every frame. */
   | { type: 'group'; key: string; text: string; all: boolean }
   | { type: 'control'; key: string; control: ControlModel }
   /** A sentence across the panel, label column and all: what a panel is for. */

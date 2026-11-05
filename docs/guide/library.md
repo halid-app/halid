@@ -35,9 +35,9 @@ right. `↑` `↓` choose a variant, and `Enter` opens it in Review.
 | `U` | Changes the scan's setup, and renders the scan again with it |
 | `Shift+Backspace` | Removes the scan from the library (its files stay) |
 
-Under the details, **Conversion** shows the selected variant's own settings: the process (C-41 or B&W), the channel
+Under the details, **Conversion** holds the selected variant's own settings: the process (C-41 or B&W), the channel
 a B&W frame is made from, whether auto levels come from the whole roll or each frame, and its
-[recipe](several-frames.md#recipes). They're changed in [Edit's sidebar](edit.md), not here.
+[recipe](several-frames.md#recipes).
 
 Two of the roll's details reach its frames. A new **format** gives every frame's crop the format's shape; choose
 the old format again to get the crops back as they were. A **stock** of another process, C-41 to B&W say, moves the

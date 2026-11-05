@@ -1,41 +1,77 @@
 // The roll page's Conversion section (FR-LIB-13) as rows: the selected
-// variant's own settings, to read: process, the B&W source with a line on
-// what it does, where auto levels come from, and its recipe (FR-ADJ-06).
-// They're changed in Edit's sidebar. An offline scan's are in its folder,
-// out of reach.
-import type { Control, VariantView } from '../backend/contract.gen';
-import { CONTROLS, noteOf, valueText } from '../domain/controls';
-import { applies, type Specs } from './model';
-import { recipeShownRows, type RecipesInput } from './recipe';
-import { group, note, type Row } from './rows';
+// variant's own settings, from the registry: process, the B&W source with
+// a line on what it does, where auto levels come from, and its recipe
+// (FR-ADJ-06). An offline scan's are in its folder, out of reach.
+import type { Control, ControlValue, Op, Recipe, StepConvention, VariantView } from '../backend/contract.gen';
+import { noteOf } from '../domain/controls';
+import { copyState, recipeSteps } from '../domain/recipes';
+import { viewChoice, type Specs } from './model';
+import { controlRow, group, note, settingRows, type Row } from './rows';
+
+/** The recipes to choose from, and choosing one. */
+export interface RecipeInput {
+  recipes: readonly Recipe[];
+  convention: Pick<StepConvention, 'invertDensity' | 'invertColor'>;
+  set(recipe: string | null): void;
+}
+
+/**
+ * The variant's recipe: None or one of the library's, and its copy when
+ * the library no longer has it. Choosing one copies it into the variant;
+ * choosing the same again takes the library's steps as they are now.
+ */
+function recipeRows(view: VariantView, input: RecipeInput): Row[] {
+  const copy = view.recipe ?? null;
+  if (!copy && !input.recipes.length) return [];
+  const state = copy ? copyState(copy, input.recipes) : 'same';
+  const names = [...(copy && state === 'gone' ? [copy.name] : []), ...input.recipes.map((r) => r.name)];
+  const options = [{ value: '', label: 'None' }, ...names.map((n) => ({ value: n, label: n }))];
+  const value = copy?.name ?? '';
+  const words = {
+    label: 'Recipe',
+    tip: 'Standing Lab steps under every frame’s own: each frame still reads step 0. The variant keeps a copy.',
+  };
+  const control = viewChoice('recipe', words, options, value, (to) => {
+    // The copy the library no longer has can't be chosen again.
+    if (to === value && state === 'gone') return;
+    input.set(to || null);
+  });
+  const how = {
+    same: '',
+    changed: ' · the library’s has changed since: choose it again for its steps now',
+    gone: ' · kept: the library no longer has it',
+  }[state];
+  return [
+    controlRow(control),
+    ...(copy
+      ? [note('recipeSteps', '', `${recipeSteps(copy, view.meta.filmType, input.convention)}${how}`, 'tertiary', true)]
+      : []),
+  ];
+}
 
 const heading = (frames: number) => group(`CONVERSION · APPLIES TO ALL ${frames} FRAMES`, true);
 
-export function conversionRows(specs: Specs, view: VariantView, frames: number, recipes: RecipesInput): Row[] {
-  /** A setting as it is, when it applies (the B&W source on B&W), and the line on what its value does. */
-  const shown = (control: Control): Row[] => {
-    const spec = specs[control];
-    if (!spec || !applies(spec, view.controls, specs)) return [];
-    const value = view.controls[control] ?? spec.kind.default;
-    const explained = noteOf(control, value);
-    return [
-      note(control, CONTROLS[control].label, valueText(control, spec.kind, value)),
-      ...(explained ? [note(`${control}Note`, '', explained, 'tertiary', true)] : []),
-    ];
+export function conversionRows(
+  specs: Specs,
+  view: VariantView,
+  frames: number,
+  change: (control: Control, op: Op) => void,
+  recipes: RecipeInput,
+): Row[] {
+  // The heading says they change every frame: no ALL tag on each.
+  const setting = settingRows(specs, () => view.controls, change, { all: false });
+  const explained = (control: Control, value: ControlValue | undefined): Row[] => {
+    const text = noteOf(control, value);
+    return text ? [note(`${control}Note`, '', text, 'tertiary', true)] : [];
   };
+  // The B&W source applies on B&W only (the registry says so), with a line on what it does.
+  const bwSource = setting('bwSource');
   return [
     heading(frames),
-    ...shown('process'),
-    ...shown('bwSource'),
-    ...shown('levelsFrom'),
-    ...recipeShownRows(view, recipes),
-    note(
-      'whereChanged',
-      '',
-      'Changed in Edit: process on the Base tab, auto levels on Levels, the recipe on Lab.',
-      'tertiary',
-      true,
-    ),
+    ...setting('process'),
+    ...(bwSource.length ? [...bwSource, ...explained('bwSource', view.controls.bwSource)] : []),
+    ...setting('levelsFrom'),
+    ...recipeRows(view, recipes),
   ];
 }
 
@@ -43,6 +79,12 @@ export function conversionRows(specs: Specs, view: VariantView, frames: number, 
 export function offlineConversionRows(frames: number): Row[] {
   return [
     heading(frames),
-    note('conversionOffline', '', 'Kept in the scan’s folder — connect its drive to see them.', 'tertiary', true),
+    note(
+      'conversionOffline',
+      '',
+      'Kept in the scan’s folder — connect its drive to see and change them.',
+      'tertiary',
+      true,
+    ),
   ];
 }

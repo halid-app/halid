@@ -30,12 +30,12 @@ little darker. A **recipe** keeps such a correction, as Lab steps, and carries i
 
 - **Make one** from a frame: correct it, then *Save as recipe…* in the Lab tab, or *Save steps as a recipe…* in the
   command palette. Name it, and press `Enter`.
-- **Use it** on a roll: choose it at import, or in Edit's Lab tab, under the steps. At import, the recipe you last
-  used with that stock is chosen for you. The roll page shows it.
+- **Use it** on a roll: choose it at import, or on the roll page, under *Conversion · Recipe*. At import, the recipe
+  you last used with that stock is chosen for you.
 - **It sits under every frame's own steps.** A roll with a recipe starts there, and every frame still reads step 0,
   so the readout still shows only what you changed on that frame. The header names the recipe.
 - **A roll keeps its own copy.** Changing or deleting the recipe later doesn't change a roll that used it. To give a
-  roll the recipe's new steps, choose it again in the Lab tab.
+  roll the recipe's new steps, choose it again on the roll page.
 - **Recipes** (in the command palette) lists them: `Enter` edits a name, `T` gives the chosen one the frame on show's
   steps, and `Backspace`, pressed twice, deletes it.
 

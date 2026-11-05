@@ -5,12 +5,11 @@
 import type { BeforeShows, Control, ControlKind, ControlValue, Scope, Surface, Unit } from '../backend/contract.gen';
 
 /**
- * Where a control sits: one of Edit's sidebar tabs, Preferences, or the
- * export settings (Edit's Export tab and the export dialog's) (SPEC §10.2,
- * §10.5, §10.6). The roll page's Conversion section only shows a variant's
- * (FR-LIB-13).
+ * Where a control sits: one of Edit's sidebar tabs, the roll page's
+ * Conversion section, Preferences, or the export settings (Edit's Export
+ * tab and the export dialog's) (SPEC §10.2, §10.5, §10.6).
  */
-export type Place = 'base' | 'levels' | 'frame' | 'preferences' | 'export';
+export type Place = 'base' | 'levels' | 'frame' | 'conversion' | 'preferences' | 'export';
 
 /** Words that depend on the value: by choice name, or `on` and `off` for a toggle. */
 type ByValue = Readonly<Record<string, string>>;
@@ -43,13 +42,13 @@ const CLIP_TIP = (end: string, to: string) =>
 export const CONTROLS = {
   process: {
     label: 'Process',
-    place: 'base',
+    place: 'conversion',
     choices: { c41: 'C-41', bw: 'B&W' },
     unavailable: { e6: { label: 'E-6 · not supported yet', why: 'E-6 slide film is not supported yet' } },
   },
   bwSource: {
     label: 'B&W made from',
-    place: 'base',
+    place: 'conversion',
     choices: { luminance: 'Luminance', r: 'Red', g: 'Green', b: 'Blue' },
     notes: {
       luminance: 'All three camera channels, weighted like the eye — the most natural grey.',
@@ -68,7 +67,7 @@ export const CONTROLS = {
       manual: 'Measured from a patch of unexposed film you picked. Applies to every frame.',
     },
   },
-  levelsFrom: { label: 'Auto levels from', place: 'levels', choices: { roll: 'Whole roll', frame: 'Each frame' } },
+  levelsFrom: { label: 'Auto levels from', place: 'conversion', choices: { roll: 'Whole roll', frame: 'Each frame' } },
   clipLow: { label: 'Shadows', place: 'levels', short: 'CLIP LO', tip: CLIP_TIP('darkest', 'black') },
   clipHigh: { label: 'Highlights', place: 'levels', short: 'CLIP HI', tip: CLIP_TIP('brightest', 'white') },
   levels: {
@@ -77,7 +76,7 @@ export const CONTROLS = {
     short: 'LV',
     choices: { auto: 'Auto', locked: 'Locked' },
     tip: {
-      auto: 'Found automatically, from the whole roll or from this frame, as Auto levels from says. Lock to freeze them.',
+      auto: 'Found automatically, from the whole roll or from this frame as the roll page says. Lock to freeze them.',
       locked: 'Frozen at the values shown: the roll’s levels changing won’t move them.',
     },
   },

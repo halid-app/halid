@@ -1,9 +1,9 @@
 import { useEffect, type MouseEvent } from 'react';
 import { commandTitle, invocation, runCommand } from '../../commands';
 import { useSidebarTabs } from '../../controls/live';
-import type { Row } from '../../controls/rows';
 import type { SidebarTabView } from '../../controls/sidebar';
 import { stripInfo } from '../../domain/ranges';
+import { recipeSteps } from '../../domain/recipes';
 import { correctionCommand } from '../../domain/steps';
 import type { DetailTab } from '../../domain/types';
 import { keyLabel } from '../../keys/describe';
@@ -108,13 +108,22 @@ function Tabs({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab }) {
 }
 
 /**
- * Under the steps: the variant's recipe, which they sit on, chosen here
- * (FR-ADJ-06), and keeping these steps as one.
+ * Under the steps: the variant's recipe, which they sit on (FR-ADJ-06),
+ * and keeping these steps as one.
  */
-function LabRecipe({ rows }: { rows: readonly Row[] }) {
+function LabRecipe() {
+  const open = useOpen();
+  const steps = useData((d) => preferences(d).steps);
+  const recipe = open?.variant.recipe;
   return (
-    <div data-component="LabRecipe" className="flex min-w-0 flex-col items-start gap-1.5">
-      <DetailControls rows={rows} className="w-full pt-[3px] pr-1 pb-1 pl-[3px]" />
+    <div data-component="LabRecipe" className="flex min-w-0 items-center gap-2 px-0.5">
+      <span className="flex-none font-mono text-[9.5px] font-semibold tracking-[.12em] text-fg-muted">RECIPE</span>
+      <span
+        className="min-w-0 flex-1 truncate text-small text-fg-secondary"
+        title={recipe ? `Under these steps: ${recipeSteps(recipe, open.variant.meta.filmType, steps)}` : undefined}
+      >
+        {recipe ? `${recipe.name} · under these steps` : 'None'}
+      </span>
       <Button
         size="20"
         title={commandTitle('recipes.save')}
@@ -128,7 +137,7 @@ function LabRecipe({ rows }: { rows: readonly Row[] }) {
 }
 
 /** The Lab tab: the steps, with their keys, and the recipe under them. */
-function LabTab({ rows }: { rows: readonly Row[] }) {
+function LabTab() {
   const open = useOpen();
   const frame = useFrame(useActive().id);
   const steps = useData((d) => preferences(d).steps);
@@ -146,7 +155,7 @@ function LabTab({ rows }: { rows: readonly Row[] }) {
         onPickNeutral={() => runCommand('edit.pickNeutral')}
         onResetColour={() => runCommand('edit.resetColour')}
       />
-      <LabRecipe rows={rows} />
+      <LabRecipe />
     </div>
   );
 }
@@ -188,7 +197,7 @@ function SidebarControls({ tabs, tab }: { tabs: SidebarTabView[]; tab: DetailTab
         )}
       </div>
       {tab === 'Lab' ? (
-        <LabTab rows={view?.rows ?? []} />
+        <LabTab />
       ) : (
         <DetailControls rows={view?.rows ?? []} className="min-h-0 flex-1 pt-[3px] pr-1 pb-1 pl-[3px]" />
       )}

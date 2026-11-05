@@ -1,7 +1,6 @@
 // The roll page by keyboard (FR-LIB-13, FR-VER-01 to -04): its Conversion
-// section, shown and changed in Edit, the variant actions and removing a
-// scan, on the rendered app and the mock backend (the real core, as
-// WebAssembly).
+// section, the variant actions and removing a scan, on the rendered app and
+// the mock backend (the real core, as WebAssembly).
 import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../App';
@@ -24,19 +23,27 @@ async function portra() {
 }
 
 describe('the roll page', () => {
-  it('shows the selected variant’s conversion settings, and changes none: they’re Edit’s (FR-LIB-13)', async () => {
+  it('shows the selected variant’s conversion settings, and its keys change them', async () => {
     await portra();
     const section = () => document.querySelector('[data-component="RollConversion"]')?.textContent ?? '';
     expect(section()).toContain('CONVERSION · APPLIES TO ALL 36 FRAMES');
-    expect(section()).toContain('ProcessC-41');
-    expect(section()).toContain('Auto levels fromWhole roll');
+    expect(section()).toContain('E-6 · not supported yet');
     expect(section()).not.toContain('B&W made from');
-    expect(section()).toContain('Changed in Edit');
-    expect(document.querySelector('[data-component="RollConversion"] [data-ctl]')).toBeNull();
+    // Process: ↑ to B&W, and the B&W source shows with what it does.
+    act(() => (document.querySelector('[data-ctl="process"]') as HTMLElement).focus());
+    await press('ArrowUp');
+    expect(s().rollVariant?.meta.filmType).toBe('bw');
+    expect(section()).toContain('B&W made from');
+    expect(section()).toContain('All three camera channels, weighted like the eye — the most natural grey.');
+    // E-6 is shown, not offered.
+    fireEvent.click(document.querySelector('[data-ctl="process"] button[aria-disabled="true"]')!);
+    expect(s().toastMsg).toBe('E-6 slide film is not supported yet');
+    expect(s().rollVariant?.meta.filmType).toBe('bw');
     // Another variant shows its own.
+    await press('Escape');
     await press('KeyJ'); // warm
     expect(s().rollVariant?.meta.name).toBe('warm');
-    expect(section()).toContain('ProcessC-41');
+    expect(section()).not.toContain('B&W made from');
   });
 
   it('an offline scan’s settings stay in its folder', async () => {
@@ -46,8 +53,18 @@ describe('the roll page', () => {
     await press('Enter');
     const section = document.querySelector('[data-component="RollConversion"]')?.textContent;
     expect(section).toContain('CONVERSION · APPLIES TO ALL 36 FRAMES');
-    expect(section).toContain('Kept in the scan’s folder — connect its drive to see them.');
+    expect(section).toContain('Kept in the scan’s folder — connect its drive to see and change them.');
     expect(document.querySelector('[data-component="RollConversion"] [data-ctl]')).toBeNull();
+  });
+
+  it('takes auto levels from the whole roll or each frame (FR-LVL-02)', async () => {
+    await portra();
+    act(() => (document.querySelector('[data-ctl="levelsFrom"]') as HTMLElement).focus());
+    expect(s().rollVariant?.levels.mode).toBe('roll');
+    await press('ArrowDown');
+    expect(s().rollVariant?.levels.mode).toBe('frame');
+    await press('ArrowUp');
+    expect(s().rollVariant?.levels.mode).toBe('roll');
   });
 
   it('Ctrl I imports another folder as a new scan of this roll (FR-VER-01)', async () => {

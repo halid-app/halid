@@ -2,7 +2,7 @@
 // (NFR-KEY-01; FR-KEY-05, -07): the real app on the mock backend (the real
 // core, as WebAssembly), keys pressed on whatever has focus, as a browser
 // sends them.
-import { act, fireEvent } from '@testing-library/react';
+import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
@@ -18,8 +18,6 @@ describe('the sidebar’s controls', () => {
     await press('Tab');
     expect(focused()).toBe('levels');
     await press('Tab');
-    expect(focused()).toBe('levelsFrom');
-    await press('Tab');
     expect(focused()).toBe('clipLow');
     await press('ArrowUp');
     expect(variant().controls.clipLow).toBeCloseTo(0.15);
@@ -31,7 +29,7 @@ describe('the sidebar’s controls', () => {
     expect(variant().controls.clipLow).toBeCloseTo(0.1);
     // ⇧Tab goes back; Tab goes round.
     await press('Shift+Tab');
-    expect(focused()).toBe('levelsFrom');
+    expect(focused()).toBe('levels');
   });
 
   it('↵ and Space pick the next option and ⇧↵ the previous: Lock takes the levels in use', async () => {
@@ -116,35 +114,6 @@ describe('the sidebar’s controls', () => {
     expect(localStorage.getItem('fc.sbHidden')).toBe('1');
     await press('Ctrl+KeyB');
     expect(document.querySelector('[data-component="EditSidebar"]')).not.toBeNull();
-  });
-});
-
-describe('the variant’s conversion, set here, not on the roll page (FR-LIB-13, FR-LAB-20)', () => {
-  const panel = () => document.querySelector('[data-component="SidebarControls"]')?.textContent ?? '';
-
-  it('Base: the process, and on B&W the source with what it does; E-6 is shown, not offered', async () => {
-    await openEdit('Base');
-    expect(panel()).toContain('E-6 · not supported yet');
-    expect(panel()).not.toContain('B&W made from');
-    await focusControl('process');
-    await press('ArrowUp');
-    expect(variant().meta.filmType).toBe('bw');
-    expect(panel()).toContain('B&W made from');
-    expect(panel()).toContain('All three camera channels, weighted like the eye — the most natural grey.');
-    fireEvent.click(document.querySelector('[data-ctl="process"] button[aria-disabled="true"]')!);
-    expect(s().toastMsg).toBe('E-6 slide film is not supported yet');
-    expect(variant().meta.filmType).toBe('bw');
-  });
-
-  it('Levels: auto levels from the whole roll or each frame (FR-LVL-02), one change to undo', async () => {
-    await openEdit('Levels');
-    await focusControl('levelsFrom');
-    expect(variant().levels.mode).toBe('roll');
-    await press('ArrowDown');
-    expect(variant().levels.mode).toBe('frame');
-    await press('Escape'); // back to the image
-    await press('Ctrl+KeyZ');
-    expect(variant().levels.mode).toBe('roll');
   });
 });
 
