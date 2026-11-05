@@ -6,7 +6,7 @@ uses CIEDE2000 with the spec limits: **mean ≤ 1.0 and max ≤ 3.0**.
 ## Synthetic cases (always available)
 
 ```sh
-cargo run --release -p halid-cli -- golden check --synthetic
+just golden
 ```
 
 These generate negatives with a known orange mask, known densities, known
@@ -30,9 +30,9 @@ repository yet, so `manifest.toml` has no cases. To add one:
 3. Add a `[[case]]` to `manifest.toml` (see the commented example).
 4. Convert and **review the output by eye** (and, for the ColorChecker,
    check the neutrals), then write the references:
-   `halid golden bless --manifest tests/golden/manifest.toml --case <name>`.
+   `just cli golden bless --manifest tests/golden/manifest.toml --case <name>`.
    References land in `tests/golden/reference/<name>/<frame>.tif`.
-5. From then on, `halid golden check --manifest tests/golden/manifest.toml`
+5. From then on, `just golden --manifest tests/golden/manifest.toml`
    converts the roll again and compares pixel by pixel.
 
 If the fixtures are un-pulled LFS pointer files, `golden check` reports that

@@ -15,6 +15,9 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 
 ## Scripts
 
+From the repository's root, the [justfile](../justfile) runs these by name (`just dev`, `just check`, `just e2e`). What each
+script does:
+
 | Command | What it does |
 |---|---|
 | `npm run wasm` | Build the mock backend's core (`halid-wasm`) to `src/backend/mock/halid_wasm.wasm`. `dev`, `build`, `test` and `e2e` run it first; it needs Rust with the `wasm32-unknown-unknown` target |
@@ -23,7 +26,7 @@ IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
 | `npm run e2e` | Keyboard end-to-end tests in Chrome, on the mock (Playwright, SPEC §12) |
 | `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
-| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`cargo build --release -p halid-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
+| `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`just build-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
 | `npm run check` | Tokens up to date, Prettier, typecheck, lint, unit tests |
 | `npm run tokens` | Regenerate `src/styles/tokens.css` from `design-tokens.json` |
 | `npm run lint` / `npm run format` | ESLint / Prettier (sorts Tailwind classes) |

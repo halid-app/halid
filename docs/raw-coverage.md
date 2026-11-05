@@ -31,7 +31,7 @@ by decoding 36 CC0 sample files from [raw.pixls.us](https://raw.pixls.us)
 and then through `halid-raw` itself:
 
 ```sh
-FC_RAW_SAMPLES=<folder> cargo test --release -p halid-raw --test decode real_samples -- --nocapture
+just raw-samples <folder>
 ```
 
 `halid-raw` decoded **31 of 36** at proxy (superpixel) and full resolution
