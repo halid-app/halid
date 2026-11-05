@@ -116,11 +116,10 @@ describe('the keyboard test', function () {
   });
 
   it("locks frame 7's levels and fine-tunes its black point in the sidebar, keys only, and saves them", async () => {
-    // Levels: Tab into its controls, Lock (↵), then on to Fine-tune, past Auto levels from, the clip points and
-    // Show on frame.
+    // Levels: Tab into its controls, Lock (↵), then on to Fine-tune.
     await press('Digit3', 'Tab', 'Enter');
     await expect(browser.$('[data-component="TabDiff"]')).toHaveText(expect.stringContaining('LV Locked'));
-    await press('Tab', 'Tab', 'Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab');
+    await press('Tab', 'Tab', 'Tab', 'Tab', 'Space', 'Tab', 'Tab');
     // The black point, two steps up, all channels linked; Esc back to the image.
     await press('ArrowUp', 'ArrowUp', 'Escape');
     const saved = await waitForSave(folder, (v) => !!v.frames.f007?.levels && v.frames.f007.fineTune?.black[0] > 0.015);
