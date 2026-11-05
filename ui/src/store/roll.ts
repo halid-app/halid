@@ -1,12 +1,10 @@
 // The roll page (§6.11, §6.12), a slice of the app store: its metadata, its
-// scans and variants as rows, the selected variant's own settings
+// scans and variants as rows, the selected variant's own settings to show
 // (FR-LIB-13), renaming in place, the pick, removing a scan or the roll,
 // which never deletes files, and starting a damaged scan over.
 import { backend } from '../backend';
 import type {
-  Control,
   Format,
-  Op,
   Pick as VariantRef,
   RollEntry,
   RollId,
@@ -60,12 +58,8 @@ export interface RollActions {
   newVariant(from: 'duplicate' | 'auto'): Promise<void>;
   askDelVar(): void;
   delVar(): Promise<void>;
-  /** The selected variant's settings, read again: when the selection changes. */
+  /** The selected variant's settings, read again: when the selection changes. They're shown, and changed in Edit. */
   loadRollVariant(): Promise<void>;
-  /** One of the selected variant's own settings, changed from the roll page. */
-  rollControl(control: Control, op: Op): Promise<void>;
-  /** The selected variant's recipe, by name, or none (FR-ADJ-06). */
-  rollRecipe(recipe: string | null): Promise<void>;
   /** Rename the selected variant in place (R, F2). */
   startRename(): void;
   setRenameText(text: string): void;
@@ -188,18 +182,6 @@ export function rollActions(host: RollHost): RollActions {
         : null;
       if (sameVariant(host.state().rowSel, sel))
         host.set({ rollVariant: reply?.type === 'variant' ? reply.variant : null });
-    },
-    async rollControl(control, op) {
-      const sel = host.state().rowSel;
-      if (!sel) return;
-      const reply = await host.send({ type: 'variantControl', ...sel, control, op });
-      if (reply?.type === 'variant' && sameVariant(host.state().rowSel, sel)) host.set({ rollVariant: reply.variant });
-    },
-    async rollRecipe(recipe) {
-      const sel = host.state().rowSel;
-      if (!sel) return;
-      const reply = await host.send({ type: 'setVariantRecipe', ...sel, recipe });
-      if (reply?.type === 'variant' && sameVariant(host.state().rowSel, sel)) host.set({ rollVariant: reply.variant });
     },
     startRename() {
       const sel = host.state().rowSel;

@@ -2,15 +2,7 @@
 // read once for the keys (commands/controls.ts), from the same functions.
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type {
-  Control,
-  ControlSpec,
-  ExportPlan,
-  Op,
-  Pick as VariantRef,
-  Preferences,
-  VariantView,
-} from '../backend/contract.gen';
+import type { ControlSpec, ExportPlan, Pick as VariantRef, Preferences, VariantView } from '../backend/contract.gen';
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
@@ -46,6 +38,7 @@ const ACTIONS: SidebarActions = {
   detectAgain: () => void app().detectAgain(),
   resetCrop: () => app().resetCrop(),
   geometryTo: (to) => void app().applyGeometry(to),
+  setRecipe: (recipe) => void app().setVariantRecipe(recipe),
   export: EXPORT_ACTIONS,
 };
 
@@ -108,15 +101,18 @@ const dataPart = (d: DataState, active: number) => {
     exportPresets: d.exportPresets,
     presetChanged: d.presetChanged,
     exportPreset: d.preferences?.exportPreset ?? null,
+    recipeList: d.recipes,
+    convention: d.preferences?.steps,
   };
 };
 
 function inputOf(view: ViewPart, data: ReturnType<typeof dataPart>): SidebarInput | null {
-  const { frame, variant, exportPresets, presetChanged, exportPreset, ...rest } = data;
-  if (!frame || !variant) return null;
+  const { frame, variant, exportPresets, presetChanged, exportPreset, recipeList, convention, ...rest } = data;
+  if (!frame || !variant || !convention) return null;
   return {
     ...rest,
     presets: { list: exportPresets, chosen: exportPreset, changed: presetChanged },
+    recipes: { list: recipeList, convention },
     frame,
     variant,
     clipping: view.clipping,
@@ -185,10 +181,7 @@ export function useExportDialogRows(): Row[] {
   );
 }
 
-const rollControl = (control: Control, op: Op) => void app().rollControl(control, op);
-const rollRecipe = (recipe: string | null) => void app().rollRecipe(recipe);
-
-/** The roll page's Conversion section: the selected variant's own settings. */
+/** The roll page's Conversion section: the selected variant's own settings, to read. */
 function rollRows(
   sel: VariantRef | null,
   view: VariantView | null,
@@ -202,8 +195,7 @@ function rollRows(
   const frames = entry?.summary?.frames.length ?? 0;
   if (d.offline[sel.scan]) return offlineConversionRows(frames);
   if (!view || !d.preferences) return [];
-  const recipes = { recipes: d.recipes, convention: d.preferences.steps, set: rollRecipe };
-  return conversionRows(specsOf(controls), view, frames, rollControl, recipes);
+  return conversionRows(specsOf(controls), view, frames, { list: d.recipes, convention: d.preferences.steps });
 }
 
 export function useConversionRows(): Row[] {

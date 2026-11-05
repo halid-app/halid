@@ -35,9 +35,9 @@ right. `↑` `↓` choose a variant, and `Enter` opens it in Review.
 | `U` | Changes the scan's setup, and renders the scan again with it |
 | `Shift+Backspace` | Removes the scan from the library (its files stay) |
 
-Under the details, **Conversion** holds the selected variant's own settings: the process (C-41 or B&W), the channel
+Under the details, **Conversion** shows the selected variant's own settings: the process (C-41 or B&W), the channel
 a B&W frame is made from, whether auto levels come from the whole roll or each frame, and its
-[recipe](several-frames.md#recipes).
+[recipe](several-frames.md#recipes). They're changed in [Edit's sidebar](edit.md), not here.
 
 ## Drives that come and go
 

@@ -297,7 +297,7 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 | FR-CONV-02 | The film base is sampled automatically from the unexposed rebate of each frame. The roll base is the per-channel median of those samples. | P0 |
 | FR-CONV-03 | A manual base eyedropper samples a region, not a single pixel, and can be used on any frame, the leader included. The film base shows only outside the crop, so sampling uncrops the view to the whole capture, shown as the negative, and a sample is used only from the rebate. | P0 |
 | FR-CONV-04 | A frame can override the roll base, for example for a frame from a different roll. | P1 |
-| FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set on the roll page. | P1 |
+| FR-CONV-05 | B&W source channel: luminance (the default), R, G or B, set in Edit's Base tab. | P1 |
 
 ### 6.5 Auto levels
 
@@ -306,7 +306,7 @@ Auto levels set each channel's black and white points in density, which also can
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. **Outlier frames are left out of the pool:** a frame whose own black point lies far below the roll's median, or whose white point lies far above it, is left out of that end's pool, so one snow scene or night shot doesn't move the roll's levels. It is still rendered with the roll's levels. There is no setting for it. | P0 |
-| FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set on the roll page. | P0 |
+| FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set in Edit's Levels tab. | P0 |
 | FR-LVL-03 | **Per-frame lock:** a frame's levels are Auto or Locked. Locking freezes the levels in use, so later recalculations don't change them. | P0 |
 | FR-LVL-04 | Adjustable clip percentages, defaulting to 0.1% at the low end and 0.1% at the high end, from 0 to 5%. They are set for all frames in Edit's Levels tab. | P0 |
 | FR-LVL-05 | Statistics sample only the pixels inside the crop. They mask out the rebate, sprocket holes, clipped pixels, and any edge falloff left when there is no flat-field. | P0 |
@@ -326,7 +326,7 @@ The app is a converter, not an editor (§2): the Lab steps are its only tone and
 | FR-ADJ-03 | Per-channel black and white point offsets on top of auto levels, linked or separate: "by hand" in Edit's Levels tab, off by default. | P0 |
 | FR-ADJ-04 | *Retired in v0.6.* Contrast and tone-curve presets, and saturation. They are the K and S steps. | — |
 | FR-ADJ-05 | *Retired in v0.6.* "Look" profiles (Neutral, Soft, Punchy). Looks belong in an editor (§2). | — |
-| FR-ADJ-06 | **Recipes:** a named offset of the six Lab steps, carried from roll to roll, for a setup, light or stock that always needs the same correction.<br>• They form a small library of their own, like the scan setups (FR-LENS-02). At import, the recipe last used with the chosen stock is preselected, or none.<br>• The variant keeps a copy, as a scan keeps its setup's: editing or deleting a recipe never changes a roll that used it.<br>• It adds to the steps in stage 6 (§8), under the frame's own: step 0 includes it, the readout shows only the frame's own steps, and the header names the recipe (§5.1).<br>• Changing a variant's recipe changes the whole variant (§5.3): every frame renders again and keeps its state.<br>• On B&W, only its D and K apply (FR-LAB-13).<br>• The open frame's steps can be saved as a new recipe (Edit's Lab tab, the palette). The recipes dialog renames one, gives it a frame's steps, or deletes it.<br>• The roll page's Conversion section chooses a variant's recipe, or none. Choosing the same one again takes the library's steps as they are now; until then the variant says the library's has changed.<br>• Pick neutral (FR-LAB-18) sets the frame's own C/M/Y to make up what the recipe leaves. The plain-inversion before (FR-VIEW-01) has no recipe; the auto before has it. | P1 |
+| FR-ADJ-06 | **Recipes:** a named offset of the six Lab steps, carried from roll to roll, for a setup, light or stock that always needs the same correction.<br>• They form a small library of their own, like the scan setups (FR-LENS-02). At import, the recipe last used with the chosen stock is preselected, or none.<br>• The variant keeps a copy, as a scan keeps its setup's: editing or deleting a recipe never changes a roll that used it.<br>• It adds to the steps in stage 6 (§8), under the frame's own: step 0 includes it, the readout shows only the frame's own steps, and the header names the recipe (§5.1).<br>• Changing a variant's recipe changes the whole variant (§5.3): every frame renders again and keeps its state.<br>• On B&W, only its D and K apply (FR-LAB-13).<br>• The open frame's steps can be saved as a new recipe (Edit's Lab tab, the palette). The recipes dialog renames one, gives it a frame's steps, or deletes it.<br>• Edit's Lab tab chooses the variant's recipe, or none, and the roll page shows it. Choosing the same one again takes the library's steps as they are now; until then the variant says the library's has changed.<br>• Pick neutral (FR-LAB-18) sets the frame's own C/M/Y to make up what the recipe leaves. The plain-inversion before (FR-VIEW-01) has no recipe; the auto before has it. | P1 |
 | FR-ADJ-07 | *Retired in v0.6.* An editable point tone curve. Curves belong in an editor (§2). | — |
 
 ### 6.7 Roll tools
@@ -395,7 +395,7 @@ The app opens to the library: every roll the user has imported, with its metadat
 | FR-LIB-10 | Filter by stock, process and format (and status, camera and shot year), and search by name, stock, camera, lens and notes. A camera is one whatever its case, accents or spaces at the ends. The filters' row shows when asked for (`f`, or the Filter button, which counts the filters on) and while a filter is on. An empty library shows only Import: nothing to view, sort, search or filter yet. | P1 |
 | FR-LIB-11 | **Offline scans.** When a scan's folder is missing (for example, a disconnected drive), the roll shows an *Offline* badge and its cached thumbnails, and its metadata can still be edited. "Locate…" relinks a moved folder. A scan back online, found again or relinked, is analysed again: frames that couldn't be read while it was gone are read then. | P0 |
 | FR-LIB-12 | **Portability.** Every scan folder carries its roll's ID and a copy of the roll's metadata, so adding folders to a new or rebuilt library restores the rolls and groups their scans. | P0 |
-| FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings (process, the B&W source channel, and auto levels from the whole roll or each frame), its scans and their variants, and the actions from §6.12. | P0 |
+| FR-LIB-13 | **Roll page:** the roll's metadata form, the selected variant's conversion settings to read (process, the B&W source channel, auto levels from the whole roll or each frame, and the recipe), its scans and their variants, and the actions from §6.12. The conversion settings are changed in Edit, as every change to a variant's frames is (FR-LAB-20). | P0 |
 | FR-LIB-14 | **Months.** Sorted by shot date or scan date, the rolls sit under a heading for each month ("AUG 2026 · 3 ROLLS"), newest first, in both views, with the rolls without that date last. Rolls shot on the same day sit closer together. `[` and `]` go to the month before and after, and the command palette has "Go to Aug 2026" for every month. A long library (more than ten rolls over two months or more) has a rail down its right edge: the years, a mark for each month and where the view is. Pointing at it names the month, and a click or a drag goes there. A month gone to starts at the top of the view. | P1 |
 
 ### 6.12 Scans and variants
@@ -496,7 +496,7 @@ Contexts: **Review** (the scanning view, §5.1), **Edit** (the detail view, `Z`)
 | Choose the sidebar's tab: Lab, Base, Levels, Frame, Export | `1`–`5` | Edit |
 | Show or hide the sidebar | `Ctrl+B` | Edit |
 | Next / previous control | `Tab` / `Shift+Tab` | Edit, Roll page |
-| Adjust the focused control (`Shift` for coarse steps); next / previous option; reset it | `↑` / `↓`; `Enter` or `Space` / `Shift+Enter`; `Backspace` | Edit, Roll page, and the Preferences sheet |
+| Adjust the focused control (`Shift` for coarse steps); next / previous option; reset it | `↑` / `↓`; `Enter` or `Space` / `Shift+Enter`; `Backspace` | Edit and the Preferences sheet |
 | Previous / next roll | `↑` / `↓` or `k` / `j` | Library |
 | First / last roll | `g g` / `Shift+G` | Library |
 | Previous / next month (sorted by a date, FR-LIB-14) | `[` / `]` | Library |
@@ -718,10 +718,10 @@ halid/
   - `start_over(scan_id)`: "Start over…" for a library scan whose saved state is damaged with no usable `.bak` (NFR-REL-02, #224). The core says first whether it can: not for state saved by a newer version (updating the app opens it), one that can't be read (its permissions), an offline scan, or a folder with no frames. The shell then moves every place the scan's state is kept aside, nothing deleted: `.halid` (or `.filmconv`) becomes `.halid.damaged` beside the RAWs, numbered if one is there, and the data directory's fallback the same. If one can't be moved, those moved go back and the command is refused. The core makes the scan anew from the folder's RAW files: the same scan ID in the same roll, the scan date and setup the library's summary keeps, and one variant, `default`, every frame from auto, with the recipe last used with the roll's stock. The roll's pick moves to it.
   - `create_variant(scan_id, from)`: `from` is a variant to duplicate, or `auto`. Unnamed, a duplicate is named after its source ("warm copy", then "warm copy 2"), and one from auto by its place ("variant 3").
   - `rename_variant`, `delete_variant`, and `library_undo` / `library_redo` for a deleted variant (the roll page's `Ctrl+Z`)
-  - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: the roll page's Conversion section reads and changes the selected variant's own settings, open or not, through the settings registry below. A change is one step to undo, as Edit's are. An offline scan's are out of reach.
+  - `get_variant(scan_id, variant_id)` and `variant_control(scan_id, variant_id, control, op)`: read and change a variant's own settings, open or not, through the settings registry below. The roll page's Conversion section reads them; the CLI changes them (`halid convert`). A change is one step to undo, as Edit's are. An offline scan's are out of reach.
   - `set_pick(roll_id, scan_id, variant_id)`
   - `remove_from_library(roll_id | scan_id)`, which never deletes files. A removed scan that held the pick hands it to the first variant of the roll's first scan left; the UI removes a roll's only scan by removing the roll.
-- **The settings registry:** every setting besides the Lab steps is declared once, in `halid-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section and Preferences from them; their labels, units' words and places are one table in the UI.
+- **The settings registry:** every setting besides the Lab steps is declared once, in `halid-state`, with its scope, its paste group, and its range (minimum, maximum, step, coarse step, default, unit), its choices and default, or, for text, its default and maximum length. The catalog carries the declarations, and the UI builds Edit's sidebar, the roll page's Conversion section (to read) and Preferences from them; their labels, units' words and places are one table in the UI.
   - **The variant's** (every frame shares them): the process (the film type; E-6 isn't converted), the B&W source (B&W only), the base mode, auto levels from the whole roll or each frame, and the clip points.
   - **The frame's:** its levels, auto or locked at those its last render used; the fine-tune's black and white points per channel and whether they're linked (always on B&W); perspective, straighten, rotate and flip.
   - **The user's:** the preferences above, and the export settings: the format, TIFF compression, JPEG quality, colour space, size and long edge, destination and folder, the file name template, and what to do with a file that exists (FR-EXP-01…06, -10). One that doesn't apply, such as the compression of a JPEG, is inactive. The template keeps what is typed; its errors are reported where it's used.
@@ -1169,9 +1169,9 @@ Review in its Overview layout, showing one of the scan's strips, cut as it would
 - **The sidebar** sits to the right of the light table. It is 380 px wide by default, can be dragged between 320 and 560 px, and `Ctrl+B` hides it.
 - **Top to bottom:** the histogram (on the Levels tab, the density with the black and white points drawn on it); the tabs, with a dot on each that has changes and, under them, the open tab's changes in short ("LV Locked  BK +0.03"); the tab's controls; and the frame panel.
 - **Tabs,** on keys `1`–`5`:
-  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour. The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
-  - **Base:** Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
-  - **Levels:** this frame's auto levels, Auto or Locked; the clip points for all frames; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
+  - **Lab:** the six steps, in a TONE panel (D, K, S) and a COLOUR panel (C, M, Y) with Pick neutral (FR-LAB-18) and Reset colour; under them, the variant's recipe, chosen here, and Save as recipe… (FR-ADJ-06). The Lab keys (§7.2) work here: Edit is where corrections are made (§5.1).
+  - **Base:** for all frames, the process (C-41 or B&W, E-6 shown, not offered; FR-IMP-05) and on B&W the source channel (FR-CONV-05); then Auto or Manual, the base's density, and the eyedropper (FR-CONV-03).
+  - **Levels:** this frame's auto levels, Auto or Locked; for all frames, auto levels from the whole roll or each frame (FR-LVL-02) and the clip points; and the black and white points by hand (FR-LVL-03, -04, FR-ADJ-03).
   - **Frame:** the corners, detected or placed; perspective; straighten; rotate and flip; and the crop (FR-GEO-01–04, FR-LENS-04).
   - **Export:** the export settings (§10.6), and "Export this frame…" (`Ctrl+Shift+E`) and "Export roll…" (`Ctrl+E`).
 - **Controls that change every frame** of the variant carry an "ALL" tag.
@@ -1222,7 +1222,7 @@ The **sleeve view** (FR-LIB-08): each roll as a binder page, with 6 frames per r
 
 ### 10.4 Roll page (FR-LIB-13)
 
-The Conversion section applies to the selected variant: its process, its B&W source channel (on B&W rolls, with a line on what each does), and whether its auto levels come from the whole roll or each frame. E-6 is shown, not offered. An offline scan's settings are in its folder: the section says so.
+The Conversion section shows the selected variant's settings, to read: its process, its B&W source channel (on B&W rolls, with a line on what it does), whether its auto levels come from the whole roll or each frame, and its recipe. They're changed in Edit (§10.2), and the section says where. An offline scan's settings are in its folder: the section says so.
 
 - **Variants:** `N` adds one from auto, `Ctrl+⇧+D` duplicates the selected one (in Review, the one on show, and goes on with the copy), and `R` or `F2` renames it in place (`↵` keeps the name, `Esc` doesn't).
 - **Remove scan…** (`⇧⌫`) asks first: nothing is deleted, and if the scan holds the pick, the dialog names the variant that takes it.
@@ -1240,8 +1240,10 @@ The Conversion section applies to the selected variant: its process, its B&W sou
 | Notes       [..........................]     |      default           36/36 accepted       |
 |                                              |  [New scan]  [New variant]  [Set as pick]   |
 | CONVERSION · ALL FRAMES (selected variant)   |  [Change setup]  [Remove scan]              |
-| Process     [C-41] B&W  E-6                  |                                             |
-| Auto levels [Whole roll] Each frame          |                                             |
+| Process     C-41                             |                                             |
+| Auto levels Whole roll                       |                                             |
+| Recipe      None                             |                                             |
+| Changed in Edit: Base, Levels and Lab tabs   |                                             |
 +----------------------------------------------+---------------------------------------------+
 | The pick, as a strip or a sleeve page                                                      |
 +--------------------------------------------------------------------------------------------+

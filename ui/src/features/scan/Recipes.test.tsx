@@ -1,7 +1,7 @@
 // Recipes (FR-ADJ-06) on the rendered app and the mock (the real core, as
-// WebAssembly): a frame's steps saved as one, chosen on the roll page and
-// at import, shown in the header, and kept as a copy by the variant when
-// the library's changes or goes.
+// WebAssembly): a frame's steps saved as one, chosen in Edit's Lab tab and
+// at import, shown in the header and on the roll page, and kept as a copy
+// by the variant when the library's changes or goes.
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../App';
@@ -51,34 +51,37 @@ describe('recipes', () => {
     expect(variant().recipe).toBeNull();
   });
 
-  it('chosen on the roll page, every frame keeps its own steps and state, and the header names it', async () => {
+  it('chosen in Edit’s Lab tab: every frame keeps its own steps and state, and the header names it', async () => {
     await recipe('LED panel');
-    s().openRoll('cs');
-    render(<App />);
-    await settle();
-    expect(s().rowSel).toEqual(cs());
+    await openEdit('Lab'); // CineStill frame 16: D+2 M−1
+    const lab = () => document.querySelector('[data-component="LabRecipe"]')?.textContent ?? '';
     const row = () => screen.getByRole('group', { name: 'Recipe' });
     fireEvent.click(within(row()).getByRole('button', { name: 'LED panel' }));
     await settle();
-    expect(s().rollVariant?.recipe).toEqual({ name: 'LED panel', steps: LED });
+    expect(variant().recipe).toEqual({ name: 'LED panel', steps: LED });
     expect(d().recipeByStock).toEqual({ 'cinestill-400d': 'LED panel' });
-    expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain('D+1 M−2 K+3');
-    // The library's changes: the variant keeps its copy, and says so.
-    await act(() => backend().call({ type: 'updateRecipe', recipe: 'LED panel', patch: { steps: { ...LED, y: 2 } } }));
-    await settle();
-    expect(s().rollVariant?.recipe?.steps).toEqual(LED);
-    expect(document.querySelector('[data-component="RollConversion"]')?.textContent).toContain(
-      'the library’s has changed since',
-    );
-    await act(() => s().openScan('cs', 15));
-    await settle();
     expect(badge()).toBe('RECIPE · LED panel');
     expect(frame().edit).toMatchObject({ state: 'corrected', lab: { d: 2, m: -1 } });
     expect(frame().steps).toMatchObject({ d: 2, m: -1, k: 0 });
-    // None takes it away: one undo in Edit, as a variant's settings are.
-    await press('KeyZ');
+    expect(lab()).toContain('D+1 M−2 K+3');
+    // One change to undo, as a variant's settings are.
     await press('Ctrl+KeyZ');
     expect(badge()).toBeNull();
+    await press('Ctrl+Shift+KeyZ');
+    expect(badge()).toBe('RECIPE · LED panel');
+    // The library's changes: the variant keeps its copy, and says so.
+    await act(() => backend().call({ type: 'updateRecipe', recipe: 'LED panel', patch: { steps: { ...LED, y: 2 } } }));
+    await settle();
+    expect(variant().recipe?.steps).toEqual(LED);
+    expect(lab()).toContain('the library’s has changed since: choose it again for its steps now');
+    // The roll page shows it, and says where it's changed.
+    await act(async () => s().openRoll('cs'));
+    await settle();
+    expect(s().rowSel).toEqual(cs());
+    const section = document.querySelector('[data-component="RollConversion"]');
+    expect(section?.textContent).toContain('RecipeLED panel');
+    expect(section?.textContent).toContain('choose it again in Edit for its steps now');
+    expect(section?.querySelector('[data-ctl]')).toBeNull();
   });
 
   it('an import starts with the recipe last used with its stock; one chosen wins', async () => {

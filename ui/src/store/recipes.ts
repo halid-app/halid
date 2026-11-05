@@ -1,7 +1,8 @@
 // Recipes (FR-ADJ-06), a slice of the app store: saving the active frame's
-// steps as a recipe, and giving one a frame's steps. The library itself is
-// a named list (store/named.ts); the rules are the backend's, and each
-// variant keeps its own copy of its recipe.
+// steps as a recipe, giving one a frame's steps, and choosing the open
+// variant's (Edit's Lab tab). The library itself is a named list
+// (store/named.ts); the rules are the backend's, and each variant keeps its
+// own copy of its recipe.
 import type { FrameView } from '../backend/contract.gen';
 import { useData } from './data';
 import { editName, type NamedKind, type NamedState } from './named';
@@ -15,6 +16,8 @@ export interface RecipeActions {
   saveRecipe(): Promise<void>;
   /** The active frame's own steps into the selected recipe. Variants keep their copies. */
   takeFrameSteps(): Promise<void>;
+  /** A copy of a recipe into the open variant, or none: every frame renders again and keeps its state. */
+  setVariantRecipe(recipe: string | null): Promise<void>;
 }
 
 export interface RecipeHost extends SliceHost<NamedState> {
@@ -40,6 +43,11 @@ export function recipeActions(host: RecipeHost): RecipeActions {
       if (!recipe || !frame) return;
       if (await host.send({ type: 'updateRecipe', recipe: recipe.name, patch: { steps: frame.edit.lab } }))
         host.toast(`“${recipe.name}” takes frame ${frame.index}’s steps — rolls that use it keep theirs`);
+    },
+    async setVariantRecipe(recipe) {
+      const open = useData.getState().open;
+      if (open)
+        await host.send({ type: 'setVariantRecipe', scan: open.scan.id, variant: open.variant.meta.id, recipe });
     },
   };
 }

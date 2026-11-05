@@ -1,6 +1,7 @@
 // Edit's sidebar tabs as rows (SPEC §10.2): what each tab holds, from the
-// active frame, its variant and the view. Lab is drawn by its own component
-// (the steps); every other tab is rows.
+// active frame, its variant and the view. Lab's steps are drawn by its own
+// component, with the recipe's rows under them; every other tab is rows.
+// The variant's settings are changed here; the roll page only shows them (FR-LIB-13).
 import type {
   Control,
   CornerOrigin,
@@ -10,6 +11,7 @@ import type {
   TokenSpec,
   VariantView,
 } from '../backend/contract.gen';
+import { noteOf } from '../domain/controls';
 import { baseText, levelsText } from '../domain/density';
 import type { DetailTab } from '../domain/types';
 import { keyLabel, keysText } from '../keys/describe';
@@ -17,6 +19,7 @@ import type { Values } from '../store/data';
 import type { EditMode, ModeKind } from '../store/mode';
 import { exportRows, type ExportActions, type ExportInput } from './export';
 import { settingControl, viewToggle, type Specs } from './model';
+import { recipeChoiceRows, type RecipesInput } from './recipe';
 import { controlRow, diffText, changedIn, group, note, settingRows, type Row } from './rows';
 
 export interface SidebarInput {
@@ -37,6 +40,8 @@ export interface SidebarInput {
   selected: number;
   /** The export presets (FR-EXP-08). */
   presets: ExportInput['presets'];
+  /** The recipe library, for the variant's recipe (FR-ADJ-06). */
+  recipes: RecipesInput;
 }
 
 export interface SidebarActions {
@@ -49,6 +54,8 @@ export interface SidebarActions {
   resetCrop(): void;
   /** The frame's crop and rotation to the selection, or to every frame (FR-GEO-08). */
   geometryTo(to: 'selection' | 'roll'): void;
+  /** The variant's recipe, or none (FR-ADJ-06). */
+  setRecipe(recipe: string | null): void;
   /** The Export tab's: the export settings'. */
   export: ExportActions;
 }
@@ -74,8 +81,9 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
   );
 
   switch (tab) {
+    // The steps are the tab's own component; under them, the recipe they sit on.
     case 'Lab':
-      return [];
+      return recipeChoiceRows(variant, input.recipes, act.setRecipe);
 
     case 'Base': {
       const { base } = variant;
@@ -91,8 +99,14 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
         if (sampling) act.cancelMode();
         act.control('baseMode', op);
       };
+      // The B&W source applies on B&W only (the registry says so), with a line on what it does.
+      const bwSource = setting('bwSource');
+      const explained = noteOf('bwSource', variant.controls.bwSource);
       return [
         group(allFrames(input.frames), true),
+        ...setting('process'),
+        ...bwSource,
+        ...(bwSource.length && explained ? [note('bwSourceNote', '', explained, 'tertiary', true)] : []),
         ...(spec ? [controlRow(settingControl(spec, shown, baseMode))] : []),
         ...(sampling
           ? [
@@ -143,7 +157,8 @@ function rowsOf(tab: DetailTab, input: SidebarInput, act: SidebarActions): Row[]
           levelsText(locked ?? frame.stats?.levels),
           locked ? 'accent' : 'soft',
         ),
-        group(`2 · CLIPPING · ${allFrames(input.frames)}`, true),
+        group(`2 · AUTO LEVELS · ${allFrames(input.frames)}`, true),
+        ...setting('levelsFrom'),
         ...setting('clipLow'),
         ...setting('clipHigh'),
         controlRow(
