@@ -14,7 +14,7 @@ import type {
 import { DETAIL_TABS } from '../domain/types';
 import { useApp, type AppState } from '../store/app';
 import { useData, type DataState } from '../store/data';
-import { selectedRange } from '../store/selection';
+import { selectedCount } from '../store/selection';
 import { specsByControl, type ControlModel, type Specs } from './model';
 import { conversionRows, offlineConversionRows } from './conversion';
 import { exportRows, type ExportActions, type ExportInput } from './export';
@@ -90,7 +90,7 @@ const viewPart = (s: AppState): ViewPart => ({
   fineTune: s.fineTune,
   mode: s.mode,
   namePreview: s.namePreview,
-  selected: (([lo, hi]) => hi - lo + 1)(selectedRange(s)),
+  selected: selectedCount(s),
 });
 
 /** The open scan's part: the active frame (clamped to the scan) and its variant. */
