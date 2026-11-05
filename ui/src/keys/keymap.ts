@@ -109,13 +109,29 @@ const correctionsOnControls = (rows: CorrectionRows): Binding[] =>
   blockKeys(rows).map((k) => quiet(bind('controls', k, 'control.ignore')));
 
 /**
- * In Review the same keys don't edit: they say where editing happens. Keys
- * Review already uses to move (`j`, `k`, `l`) keep moving.
+ * In Review the keys that change a frame don't: they say where changes are
+ * made (FR-LAB-20). Keys Review already uses to move (`j`, `k`, `l`) keep
+ * moving.
  */
-const correctionsInReview = (rows: CorrectionRows, review: readonly Binding[]): Binding[] =>
-  blockKeys(rows)
+const pointingToEdit = (keys: readonly KeySequence[], review: readonly Binding[]): Binding[] =>
+  keys
     .map((k) => quiet(bind('review', k, 'review.pointToEdit')))
     .filter((b) => !review.some((r) => r.keys.length === 1 && sameChord(r.keys[0], b.keys[0])));
+
+/**
+ * The frame's changes besides the correction block, Edit's alone: Review
+ * changes no frame (FR-LAB-20), so in Review their keys point to Edit too.
+ */
+const FRAME_EDITS: readonly Binding[] = [
+  bind('edit', 'Ctrl+Shift+Enter', 'frame.applyToRemaining'),
+  bind('edit', '=', 'frame.copyPrevious'),
+  bind('edit', 'Backspace', 'frame.reset'),
+  bind('edit', 'Ctrl+Backspace', 'frame.resetCorrections'),
+  bind('edit', 'Ctrl+Shift+V', 'frame.pasteChoose'),
+  // The frame's own history (FR-LAB-11). The library and the roll page undo theirs.
+  bind('edit', 'Ctrl+Z', 'frame.undo'),
+  bind('edit', 'Ctrl+Shift+Z', 'frame.redo'),
+];
 
 /** Review's own keys: moving by frame and strip, accepting a strip, its layouts. */
 const REVIEW: readonly Binding[] = [
@@ -342,20 +358,13 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('scan', 'End', 'frame.last'),
   bind('scan', 'Enter', 'frame.accept'),
   bind('scan', 'Space', 'frame.toggleAccept'),
-  bind('scan', 'Ctrl+Shift+Enter', 'frame.applyToRemaining'),
   bind('scan', 'Ctrl+Shift+D', 'variant.duplicateOpen'),
   bind('scan', 'X', 'frame.skip'),
-  bind('scan', '=', 'frame.copyPrevious'),
-  bind('scan', 'Backspace', 'frame.reset'),
-  bind('scan', 'Ctrl+Backspace', 'frame.resetCorrections'),
-  bind('scan', 'Ctrl+Shift+V', 'frame.pasteChoose'),
   bind('scan', 'Z', 'view.toggleEdit'),
   bind('scan', 'B', 'view.cycleSurround'),
   bind('scan', '\\', 'view.before'),
-  // Undo and redo are per frame in Review and Edit (FR-LAB-11), the library's elsewhere.
-  bind('scan', 'Ctrl+Z', 'frame.undo'),
-  bind('scan', 'Ctrl+Shift+Z', 'frame.redo'),
 
+  ...FRAME_EDITS,
   quiet(bind('edit', 'Shift+Enter', 'frame.accept')),
   ...DETAIL_TABS.map((tab, i) => bind('edit', String(i + 1), 'edit.tab', { tab })),
   bind('edit', 'Tab', 'edit.focusControls'),
@@ -475,16 +484,18 @@ const rowsWith = (rows: CorrectionRows, overrides: readonly Override[]): Correct
 /**
  * A preset, with the user's overrides applied to its own rows before what
  * they make is made: one correction key is four bindings (plain and coarse
- * in Edit, ignored on a focused control, Review's reminder).
+ * in Edit, ignored on a focused control, Review's reminder), and each of
+ * the frame's other changes has Review's reminder on its keys in Edit.
  */
 function preset(rows: CorrectionRows, frameKeys: Binding[], overrides: readonly Override[] = []): readonly Binding[] {
   const block = rowsWith(rows, overrides);
   const review = applied(REVIEW, overrides);
+  const edits = [...blockKeys(block), ...applied(FRAME_EDITS, overrides).map((b) => b.keys)];
   return [
     ...applied(source(frameKeys), overrides),
     ...correctionsOnControls(block),
     ...review,
-    ...correctionsInReview(block, review),
+    ...pointingToEdit(edits, review),
     ...corrections(block),
   ];
 }

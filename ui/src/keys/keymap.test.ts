@@ -20,16 +20,22 @@ const prefer = (change: (p: Preferences) => Preferences) => useData.setState({ p
 
 const keysOf = (hints: { k: string }[]) => hints.map((h) => h.k);
 
-/** Keys an inner place takes from everywhere: Esc (Review's only while frames are selected), Ctrl I, Ctrl Z, Tab. */
+/**
+ * Keys an inner place takes from everywhere: Esc (Review's only while frames
+ * are selected), Ctrl I, Ctrl Z (Edit's frame's, and in Review a reminder
+ * that changes are Edit's, never the library's), Tab.
+ */
 const SHADOWING = [
   'dialog dialog.close | global nav.back',
   'edit edit.focusControls | global focus.next',
   'edit edit.focusControlsLast | global focus.previous',
+  'edit frame.redo | global library.redo',
+  'edit frame.undo | global library.undo',
   'global focus.next | mode mode.nextCorner',
   'global focus.previous | mode mode.previousCorner',
   'global import.open | roll roll.newScan',
-  'global library.redo | scan frame.redo',
-  'global library.undo | scan frame.undo',
+  'global library.redo | review review.pointToEdit',
+  'global library.undo | review review.pointToEdit',
   'global nav.back | mode mode.cancel',
   'global nav.back | review select.clear',
   'global nav.back | sleeve sleeve.close',
@@ -82,8 +88,6 @@ describe('hint lines match the handoff', () => {
       'Space',
       '⇧↵',
       'X',
-      '=',
-      '⌫',
       'Z',
       'V',
       'B',
@@ -213,7 +217,7 @@ describe('Numpad hint lines', () => {
       'Space',
       'Tab',
     ]);
-    expect(keysOf(scanHints(false, 'grid')).slice(2, 8)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', '=', '⌫']);
+    expect(keysOf(scanHints(false, 'grid')).slice(2, 7)).toEqual(['Num Enter ↵', 'Space', '⇧↵', 'X', 'Z']);
   });
 });
 

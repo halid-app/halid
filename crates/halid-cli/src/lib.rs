@@ -3,6 +3,7 @@
 
 pub mod choices;
 pub mod convert;
+pub mod detect_check;
 pub mod golden;
 pub mod steps;
 pub mod synthlib;

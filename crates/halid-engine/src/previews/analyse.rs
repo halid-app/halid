@@ -89,18 +89,7 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     });
     // The roll's second look, with the frame size its sure frames agree on.
     let mut detections: Vec<Option<Detection>> = made.iter().map(|m| m.as_ref().map(|(_, d)| d.clone())).collect();
-    if let Some((again, frames)) = analysis::second_look(&detections.iter().map(Option::as_ref).collect::<Vec<_>>(), prior) {
-        let found: Vec<(usize, Detection)> = frames
-            .into_par_iter()
-            .filter_map(|i| {
-                let (p, _) = made[i].as_ref()?;
-                Some((i, detection(s, &p.key, None, again)))
-            })
-            .collect();
-        for (i, d) in found {
-            detections[i] = Some(d);
-        }
-    }
+    analysis::look_again(&mut detections, prior, |i, again| made[i].as_ref().map(|(p, _)| detection(s, &p.key, None, again)));
     // Superseded while it read: it says nothing, and leaves the statistics.
     if s.superseded(job) {
         return None;

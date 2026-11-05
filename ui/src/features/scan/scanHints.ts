@@ -85,8 +85,6 @@ const review = (mode: ReviewMode): HintSpec[] => [
   act('frame.toggleAccept', 'toggle accept'),
   act('strip.accept', 'accept strip'),
   act('frame.skip', 'skip'),
-  act('frame.copyPrevious', 'copy prev'),
-  act('frame.reset', 'auto'),
   act('view.toggleEdit', 'edit'),
   act('review.cycleLayout', 'layout'),
   act('view.cycleSurround', 'surround'),

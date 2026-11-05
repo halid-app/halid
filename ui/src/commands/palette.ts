@@ -1,8 +1,8 @@
-// The command palette (`:` or Ctrl K, FR-KEY-09): every entry runs a command.
-// Every command a key reaches where you are is in it, titled from the
-// registry; the list below adds what has no key or a better name, per-roll
-// and per-value entries from the current library. With no query, only the
-// groups relevant to the page show.
+// The command palette (`:` or Ctrl K, FR-KEY-09): every entry runs a command,
+// and only one that would run now. Every command a key reaches where you are
+// is in it, titled from the registry; the list below adds what has no key or
+// a better name, per-roll and per-value entries from the current library.
+// With no query, only the groups relevant to the page show.
 import type { FilterValues, Preferences, RollEntry } from '../backend/contract.gen';
 import { FILTER_KEYS, FILTERS, filterOptions, SORT_KEYS, SORTS } from '../domain/library';
 import { libraryMonths, type Month } from '../domain/months';
@@ -16,7 +16,7 @@ import { rankings, searchWords } from '../lib/search';
 import { useApp, type AppState } from '../store/app';
 import { libraryRolls, preferences, useData, type DataState } from '../store/data';
 import { defineCommands } from './define';
-import { commandTitle, releaseOf, type ArgsOf, type CommandId } from './index';
+import { commandTitle, isEnabled, releaseOf, type ArgsOf, type CommandId } from './index';
 
 export interface PaletteItem {
   group: string;
@@ -73,6 +73,19 @@ const NOT_OFFERED: ReadonlySet<CommandId> = new Set([
 
 const SURROUNDS = SURROUND_KEYS;
 
+/**
+ * Whose history Undo and Redo go back through, by page: the frame's in Edit
+ * (FR-LAB-11), the library's off the scan (a deleted variant). Review
+ * changes no frame, so it has none (FR-LAB-20).
+ */
+const UNDO: Record<Screen, readonly [CommandId, CommandId] | null> = {
+  library: ['library.undo', 'library.redo'],
+  roll: ['library.undo', 'library.redo'],
+  import: ['library.undo', 'library.redo'],
+  scan: null,
+  detail: ['frame.undo', 'frame.redo'],
+};
+
 export interface PaletteContext {
   /** Every roll, as the library lists them. */
   rolls: readonly RollEntry[];
@@ -90,9 +103,9 @@ export interface PaletteContext {
   prefs: Preferences;
 }
 
-/** Every palette entry for the current library and roll. */
+/** Every palette entry for the current library and roll, each one that would run now. */
 export function paletteItems(ctx: PaletteContext): PaletteItem[] {
-  const extras = listed(ctx);
+  const extras = listed(ctx).filter((e) => isEnabled(e.command, e.args));
   const has = (command: CommandId) => extras.some((e) => e.command === command && e.args === undefined);
   return [...extras, ...keyed(ctx.scopes).filter((c) => !has(c.command))];
 }
@@ -117,8 +130,8 @@ function keyed(scopes: readonly Scope[]): PaletteItem[] {
 
 /** The entries listed by hand: what has no key, or reads better than its command's title. */
 function listed({ rolls, roll: r, offline, values, months, screen, prefs }: PaletteContext): PaletteItem[] {
-  // Undo is the frame's in Review and Edit, the library's elsewhere (FR-LAB-11).
   const onScan = screen === 'scan' || screen === 'detail';
+  const undo = UNDO[screen];
   return [
     item('Go', 'nav.library'),
     item('Go', 'import.open'),
@@ -187,12 +200,12 @@ function listed({ rolls, roll: r, offline, values, months, screen, prefs }: Pale
     item('View', 'review.open', { label: 'Review roll', hintFrom: 'view.toggleEdit' }),
     item('View', 'edit.open', { label: 'Edit frame', hintFrom: 'view.toggleEdit' }),
     item('View', 'shortcuts.toggle', { label: 'Shortcut sheet' }),
-    // Several frames (FR-ROLL-03, FR-GEO-08).
-    ...(screen === 'scan' || screen === 'detail'
-      ? [item('Frame', 'select.sync'), item('Frame', 'geometry.toSelection'), item('Frame', 'geometry.toRoll')]
-      : []),
     ...(screen === 'detail'
       ? [
+          // Several frames (FR-ROLL-03, FR-GEO-08): selected in Review, changed here.
+          item('Frame', 'select.sync'),
+          item('Frame', 'geometry.toSelection'),
+          item('Frame', 'geometry.toRoll'),
           item('Frame', 'edit.pickNeutral'),
           item('Frame', 'edit.sampleBase'),
           item('Frame', 'edit.resetColour'),
@@ -213,8 +226,7 @@ function listed({ rolls, roll: r, offline, values, months, screen, prefs }: Pale
       label: prefs.steps.invertColor ? 'Colour keys: +C adds cyan' : 'Colour keys: +C removes cyan',
     }),
     // The command is chosen here: its title would be the frame's or the library's.
-    item('Edit', onScan ? 'frame.undo' : 'library.undo', { label: 'Undo' }),
-    item('Edit', onScan ? 'frame.redo' : 'library.redo', { label: 'Redo' }),
+    ...(undo ? [item('Edit', undo[0], { label: 'Undo' }), item('Edit', undo[1], { label: 'Redo' })] : []),
     ...(r
       ? [
           item('This roll', 'roll.newScan', { label: `New scan of ${r.name}…` }),

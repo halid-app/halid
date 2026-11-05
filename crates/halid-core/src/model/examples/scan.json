@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 4,
+  "scan": {
+    "id": "s-a41b77",
+    "scanDate": "2026-09-02",
+    "scanSetupId": "macro100-1to1-panel",
+    "setup": {
+      "id": "macro100-1to1-panel",
+      "name": "Macro 100 · 1:1 · panel",
+      "flatField": "/Volumes/Film/flats/flat-2026-09.NEF",
+      "lens": "100mm f/2.8 Macro",
+      "magnification": 1.0,
+      "k1": 0.0,
+      "mirrored": false
+    },
+    "frames": [{ "id": "f012", "file": "DSC_0012.NEF", "index": 12 }]
+  },
+  "roll": {
+    "id": "r-81d0e4",
+    "name": "Portra 400 · Aug 2026",
+    "stock": { "id": "kodak-portra-400", "name": "Kodak Portra 400", "process": "c41", "iso": 400 },
+    "format": "35mm",
+    "shot": { "start": "2026-08-12", "end": "2026-08-19" }
+  }
+}

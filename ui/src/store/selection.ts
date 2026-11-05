@@ -21,6 +21,12 @@ export function selectedRange(s: SelectionState & { active: number }): [number, 
   return [Math.min(a, s.active), Math.max(a, s.active)];
 }
 
+/** How many frames are selected: 1 without a selection. */
+export function selectedCount(s: SelectionState & { active: number }): number {
+  const [lo, hi] = selectedRange(s);
+  return hi - lo + 1;
+}
+
 /** The selected frames of the open scan, in order. */
 export function selectedFrames(s: SelectionState & { active: number }): FrameId[] {
   const [lo, hi] = selectedRange(s);

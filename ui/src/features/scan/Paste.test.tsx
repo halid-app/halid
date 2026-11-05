@@ -1,6 +1,7 @@
 // Copy and paste between frames (FR-ROLL-01, -02) on the rendered app and
-// the mock backend: the clipboard's keys copy and paste a frame's settings
-// in Review and Edit, Ctrl ⇧ V chooses what, and text fields keep theirs.
+// the mock backend: the clipboard's keys copy a frame's settings in Review
+// and Edit and paste them in Edit, Ctrl ⇧ V chooses what, and text fields
+// keep theirs.
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { PASTE_GROUPS } from '../../domain/paste';
@@ -47,6 +48,21 @@ describe('copy and paste', () => {
     await press('ArrowRight');
     await clipboard('paste');
     expect(frame().edit.lab.d).toBe(0);
+  });
+
+  it('copies in Review, but pastes only in Edit: in Review, Paste points to Edit (FR-LAB-20)', async () => {
+    await openEdit('Lab');
+    await press('KeyZ');
+    expect(s().screen).toBe('scan');
+    expect(await clipboard('copy')).toBe(true);
+    expect(d().clipboard?.index).toBe(16);
+    await press('ArrowRight');
+    expect(await clipboard('paste')).toBe(true);
+    expect(frame().edit.lab).toMatchObject({ d: 0, m: 0 });
+    expect(s().toastMsg).toBe('Review — press Z to edit frame 17');
+    await press('KeyZ');
+    await clipboard('paste');
+    expect(frame().edit.lab).toMatchObject({ d: 2, m: -1 });
   });
 
   it('pastes nothing before a copy, and leaves text fields their own Copy and Paste', async () => {

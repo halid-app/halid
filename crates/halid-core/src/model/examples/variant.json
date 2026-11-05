@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 4,
+  "variant": { "id": "v-neutral", "name": "neutral", "filmType": "c41", "bwSource": "luminance" },
+  "base": { "mode": "auto", "rgb": [0.842, 0.463, 0.271] },
+  "levels": {
+    "mode": "roll",
+    "clipLow": 0.001,
+    "clipHigh": 0.001,
+    "roll": { "lo": [0.02, 0.03, 0.05], "hi": [1.21, 1.38, 1.52] }
+  },
+  "strip": { "activeFrame": 14 },
+  "frames": {
+    "f012": {
+      "state": "accepted",
+      "lab": { "d": 2, "c": 0, "m": -1, "y": 1, "k": 0, "s": 3 },
+      "levels": null,
+      "fineTune": { "black": [0.0, 0.0, 0.0], "white": [0.0, 0.0, 0.0], "linked": true },
+      "geometry": {
+        "corners": { "points": [[112, 96], [5890, 101], [5886, 3930], [108, 3925]], "origin": "detected" },
+        "perspective": "auto",
+        "straighten": -0.4,
+        "crop": null,
+        "rotate90": 0,
+        "flip": false
+      }
+    }
+  }
+}

@@ -12,8 +12,9 @@ import { drag } from '../../lib/drag';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { SIDEBAR } from '../../store/persist';
+import { selectedCount } from '../../store/selection';
 import { useActive, useActiveHistogram, useFrame, useOpen, useOpenStates } from '../../store/hooks';
-import { Button } from '../../ui';
+import { Badge, Button } from '../../ui';
 import { StateBadge } from './StateBadge';
 import { ExposureReadout } from './ExposureReadout';
 import { FrameNotes } from './FrameNotes';
@@ -210,6 +211,8 @@ function SidebarFrame() {
   const { index: active, id } = useActive();
   const frame = useFrame(id);
   const states = useOpenStates();
+  // Selected in Review, changed here: a paste or Sync selection goes to them all (FR-ROLL-03).
+  const selected = useApp(selectedCount);
   const { hist, verdict, rendered } = useActiveHistogram();
   if (!open || !frame) return null;
   const per = open.framesPerStrip;
@@ -223,6 +226,11 @@ function SidebarFrame() {
         <span className="font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-muted">FRAME</span>
         <span className="font-mono text-[22px] leading-none font-medium text-fg">{frame.index}</span>
         <StateBadge edit={frame.edit} />
+        {selected > 1 && (
+          <Badge tone="info" data-part="selected">
+            {selected} SELECTED
+          </Badge>
+        )}
         <FrameNotes frame={frame} />
         <div className="flex-1" />
         <span className="font-mono text-[10.5px] font-medium text-fg-muted">
