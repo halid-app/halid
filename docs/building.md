@@ -32,6 +32,10 @@ The app keeps its library in the user's data directory. `just dev` and
 touches your own. `HALID_DIR=<dir>` picks another directory, and
 `HALID_DIR=`, set to nothing, your own library.
 
+Halid opens none of the webview's own right-click menu outside text fields
+(SPEC NFR-PLAT-02). In `just dev` and the browser's dev server, a right-click
+with Alt (Option) held opens it, for Inspect Element.
+
 ## The workspace
 
 | Crate | What it does |
