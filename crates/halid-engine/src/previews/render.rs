@@ -1,7 +1,7 @@
 //! Rendering a frame: its settings, before or after, stages 3–5 at a
 //! size, and the picture as the views and the thumbnails take it.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use halid_core::model::BeforeShows;
 use halid_core::geometry::{Extent, ScanOptics, Stage3};
@@ -10,6 +10,7 @@ use halid_core::{ConversionSettings, FilmType, Geometry, LinearFrame, OutputSpac
 use halid_state::RenderStats;
 
 use crate::analysis::FrameMeta;
+use crate::cache::Lru;
 use crate::frames::{linear, prepare_key, prepare_params, proxies, resolve, Job, RenderError, Resolved};
 use super::{Shared, Size, View, JPEG_QUALITY};
 
@@ -65,6 +66,14 @@ pub(super) struct Sized {
     seed: u32,
 }
 
+/// A view's stage-5 density at its own pixels, by its proxies' key, its
+/// pixels and what stages 3–5 depend on.
+pub(super) type SizedKey = (String, [usize; 2], String);
+
+/// Views' stage-5 densities at their own pixels, kept so a correction
+/// re-runs stages 6–10 only ([`Sized::render_kept`]).
+pub(super) type Densities = Mutex<Lru<SizedKey, Arc<PreparedFrame>>>;
+
 /// The pixels a sized view asks for.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Pixels {
@@ -103,12 +112,29 @@ impl Sized {
         self
     }
 
+    /// What its stage-5 density is kept by, through `settings`.
+    fn density_key(&self, settings: &ConversionSettings) -> SizedKey {
+        (self.key.clone(), self.px, prepare_key(&stage3_of(self.view, settings), settings.base, settings.film, settings.bw_source))
+    }
+
+    /// Stages 6–10 from its stage-5 density, if `kept` has it: a change to
+    /// the look since it was made re-runs only those, as on the GPU (§9.4).
+    pub(super) fn render_kept(&self, kept: &Densities) -> Option<RgbFrame> {
+        let settings = self.settings.as_ref()?;
+        let prepared = kept.lock().unwrap().get(&self.density_key(settings))?;
+        Some(render_frame(&prepared, &self.meta, settings, self.seed).rgb)
+    }
+
     /// Stages 3–10 from `source`, a frame decoded at any scale with the
-    /// pixels this needs.
-    pub(super) fn render(&self, source: &LinearFrame) -> RgbFrame {
+    /// pixels this needs; its stage-5 density kept in `kept`, when given,
+    /// for [`Sized::render_kept`].
+    pub(super) fn render(&self, source: &LinearFrame, kept: Option<&Densities>) -> RgbFrame {
         match &self.settings {
             Some(settings) => {
-                let prepared = source.prepare_sized(&prepare_params(stage3_of(self.view, settings), settings, &self.meta), self.px);
+                let prepared = Arc::new(source.prepare_sized(&prepare_params(stage3_of(self.view, settings), settings, &self.meta), self.px));
+                if let Some(kept) = kept {
+                    kept.lock().unwrap().insert(self.density_key(settings), prepared.clone());
+                }
                 render_frame(&prepared, &self.meta, settings, self.seed).rgb
             }
             None => {

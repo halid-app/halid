@@ -580,6 +580,40 @@ fn a_view_at_its_own_size_is_kept_so_one_fetched_ahead_is_there_at_once() {
     assert!(lab.previews.sized(&key(1), [151, 101], 1, None, View::Final).is_none(), "another size needs the RAW");
 }
 
+/// Frames 1 and 2 of a two-frame roll rendered at `rev`, frame 1 corrected by `d`.
+fn two_frames(lab: &Lab, rev: u64, d: i32) -> VariantLook {
+    let (base, roll) = analyse(lab, &[false, false]);
+    let look = look(base, roll);
+    lab.previews.render("s-1".into(), "default".into(), source(lab), look.clone(), LabConfig::default(), vec![job(1, rev, d), job(2, rev, 0)]);
+    rendered(lab, rev);
+    look
+}
+
+#[test]
+fn a_correction_redraws_a_view_from_the_density_it_kept_as_rendering_it_again_would() {
+    let key = |i: u32| -> FrameKey { ("s-1".into(), "default".into(), FrameId::for_index(i)) };
+    // Corrected before its view was first asked for: rendered from the RAW.
+    let fresh = lab(2);
+    two_frames(&fresh, 1, -40);
+    let expected = fresh.previews.sized(&key(1), [150, 100], 1, None, View::Final).expect("made from the RAW");
+    // Asked for, then corrected with the RAW gone, and frame 2's decode in
+    // the place of frame 1's: drawn from frame 1's density, as it was kept.
+    let lab = lab(2);
+    let look = two_frames(&lab, 1, 0);
+    assert!(lab.previews.sized(&key(1), [150, 100], 1, None, View::Final).is_some_and(|png| png != expected));
+    assert!(lab.previews.sized(&key(2), [150, 100], 1, None, View::Final).is_some());
+    std::fs::rename(&lab.folder, lab.folder.with_file_name("roll moved")).unwrap();
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look.clone(), LabConfig::default(), vec![job(1, 2, -40)]);
+    rendered(&lab, 2);
+    assert!(lab.previews.sized(&key(1), [150, 100], 2, None, View::Final) == Some(expected), "drawn from the density kept");
+    // A new crop is a new density: from the RAW again.
+    let mut turned = job(1, 3, -40);
+    turned.edit.geometry.rotate90 = 1;
+    lab.previews.render("s-1".into(), "default".into(), source(&lab), look, LabConfig::default(), vec![turned]);
+    rendered(&lab, 3);
+    assert!(lab.previews.sized(&key(1), [100, 150], 3, None, View::Final).is_none());
+}
+
 #[test]
 fn a_thumbnail_is_its_long_edge_across_from_the_tile_proxy() {
     let lab = lab(1);

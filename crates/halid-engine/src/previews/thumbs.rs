@@ -98,5 +98,5 @@ pub(super) fn embedded_first(s: &Shared, job: &AnalyseJob) {
 pub(super) fn thumbnail(s: &Shared, job: &Job) -> Result<Vec<u8>, RenderError> {
     let sized = Sized::new(s, job, View::Final, None, Pixels::LongEdge(THUMB_LONG_EDGE))?;
     let tile = linear(&s.frames, &sized.key, Size::Tile)?;
-    Ok(sized.at_most(tile.scale).render(&tile).jpeg()?)
+    Ok(sized.at_most(tile.scale).render(&tile, None).jpeg()?)
 }
