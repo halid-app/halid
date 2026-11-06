@@ -31,8 +31,10 @@ pub const TILE_LONG_EDGE: usize = 1024;
 /// Long edge of a detail proxy, for Edit (§9.4). Proxies shrink by whole
 /// factors, so a detail proxy is between half this and this.
 pub const DETAIL_LONG_EDGE: usize = 2560;
-/// Long edge of a thumbnail (§9.4).
-pub const THUMB_LONG_EDGE: usize = 256;
+/// Long edge of a thumbnail (§9.4): the largest a thumbnail is shown, a 6×9
+/// frame on the roll page at 180 × 120 CSS pixels, on a 2× screen. One size
+/// serves every place, as thumbnails are kept by look for offline scans.
+pub const THUMB_LONG_EDGE: u32 = 360;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {

@@ -8,8 +8,8 @@ import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
 import { runCommand, type CommandId } from '../../commands';
-import { shownOutput, type Size } from '../../domain/shape';
-import { tiles, tileScale, zoomText, zoomView, type Zoom } from '../../domain/zoom';
+import { deviceSpan, shownOutput, type Size } from '../../domain/shape';
+import { frameBox, tiles, tileScale, zoomText, zoomView, type Zoom } from '../../domain/zoom';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
@@ -28,9 +28,6 @@ const app = () => useApp.getState();
 
 /** A tile by where it lies at its scale: the same while the view pans. */
 const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}@${scale}`;
-
-/** Whole CSS pixels from `a` to `b`, so neighbouring tiles meet without a seam. */
-const span = (a: number, b: number) => ({ at: Math.round(a), size: Math.round(b) - Math.round(a) });
 
 interface ZoomControlProps {
   zoom: Zoom;
@@ -105,7 +102,17 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
     drawn,
   );
   const zoom = layout ? stored : 'fit';
-  const view = zoomView(zoom, centre, output, table, window.devicePixelRatio || 1);
+  const dpr = window.devicePixelRatio || 1;
+  const view = zoomView(zoom, centre, output, table, dpr);
+  // The frame's box, and each tile's in it, on whole device pixels: neighbouring tiles meet without a seam, and
+  // each is asked for at exactly the pixels it covers, so it shows one to one (or, zoomed past 100%, at most the
+  // frame's own). Tiles are laid out on the frame's own size at the zoom, not its box's: at 100% a 512 px tile
+  // then covers 512 device pixels, where the box's width can be a pixel off the frame's.
+  const { x, y } = frameBox(view, dpr);
+  const tileBox = (rect: Crop) => ({
+    tx: deviceSpan(rect.x * view.w, (rect.x + rect.w) * view.w, dpr),
+    ty: deviceSpan(rect.y * view.h, (rect.y + rect.h) * view.h, dpr),
+  });
   // The detail's pixels per output pixel.
   const density = layout && detailWidth ? detailWidth / output.w : null;
   const rev = frame.rev;
@@ -134,7 +141,8 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
       ? []
       : tiles(view.visible, output, tiled).map((rect) => {
           const key = tileKey(rect, tiled);
-          const picture: Picture = backend().previews.region(frameRef, rev, rect, tiled, before);
+          const { tx, ty } = tileBox(rect);
+          const picture: Picture = backend().previews.region(frameRef, rev, rect, { w: tx.px, h: ty.px }, before);
           return { key, rect, picture, done: tileShown[key] === picture.src };
         });
   const done = tilePictures.filter((t) => t.done).length;
@@ -184,8 +192,6 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
     });
   };
 
-  const x = span(view.left, view.left + view.w);
-  const y = span(view.top, view.top + view.h);
   return (
     <div
       ref={root}
@@ -224,8 +230,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
           />
         )}
         {standing.map(({ key, rect, src }) => {
-          const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
-          const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
+          const { tx, ty } = tileBox(rect);
           return (
             <Frame
               key={`shown:${key}`}
@@ -239,8 +244,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
           );
         })}
         {tilePictures.map(({ key, rect, picture: p }) => {
-          const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
-          const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
+          const { tx, ty } = tileBox(rect);
           return (
             <Frame
               key={key}

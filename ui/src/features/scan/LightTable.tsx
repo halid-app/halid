@@ -6,7 +6,8 @@ import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
 import { zoomOrigin } from '../../domain/region';
 import { SURROUNDS } from '../../domain/types';
-import { roomOf, zoomView } from '../../domain/zoom';
+import { boxPixels } from '../../domain/shape';
+import { frameBox, roomOf, zoomView } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
@@ -39,9 +40,12 @@ const fit = (aspect: number, room: { w: number; h: number }) => {
   return { w, h: Math.round(w / aspect) };
 };
 
-/** A preview of the frame in one of its views, at detail size. */
-const usePreview = (ref: FrameRef, rev: number, view: PreviewView) =>
-  useMemo(() => backend().previews.frame(ref, rev, 'detail', null, view), [ref, rev, view]);
+/** A preview of the frame in one of its views, at the device pixels of its box `w` × `h` CSS pixels (SPEC §9.4). */
+function usePreview(ref: FrameRef, rev: number, view: PreviewView, w: number, h: number) {
+  const dpr = window.devicePixelRatio || 1;
+  const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)];
+  return useMemo(() => backend().previews.frame(ref, rev, { w: pw, h: ph }, null, view), [ref, rev, view, pw, ph]);
+}
 
 /**
  * The whole capture, for the base eyedropper and the frame's corners: the
@@ -54,11 +58,13 @@ function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef
   const [cw, ch] = layout?.captureSize ?? [3, 2];
   const box = fit(cw / ch, room);
   const negative = mode?.kind === 'base' || mode?.kind === 'corners' ? mode.negative : true;
-  const picture = usePreview(frameRef, frame.rev, negative ? 'negative' : 'capture');
+  // At the box's pixels unzoomed: the base eyedropper's zoom (up to 8×) enlarges it, where the whole capture at
+  // its zoom would be the RAW's full resolution at every step.
+  const picture = usePreview(frameRef, frame.rev, negative ? 'negative' : 'capture', box.w, box.h);
   if (mode?.kind !== 'base' && mode?.kind !== 'corners') return null;
   const zoom = mode.kind === 'base' ? mode.zoom : 1;
-  const [ox, oy] = mode.kind === 'base' ? zoomOrigin(mode.region, zoom) : [0, 0];
   const size = { w: box.w * zoom, h: box.h * zoom };
+  const [ox, oy] = mode.kind === 'base' ? zoomOrigin(mode.region, zoom) : [0, 0];
   return (
     <div data-component="CaptureView" className="relative overflow-hidden" style={{ width: box.w, height: box.h }}>
       <div className="absolute" style={{ ...size, left: -ox * size.w, top: -oy * size.h }}>
@@ -101,12 +107,12 @@ function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef
 function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef }) {
   const mode = useApp((s) => s.mode);
   const room = roomOf(useTableSize());
-  const picture = usePreview(frameRef, frame.rev, 'frame');
   const layout = frame.layout;
-  if (mode?.kind !== 'crop' || !layout) return null;
-  const size = layout.frameSize;
+  const size = layout?.frameSize ?? [3, 2];
   // Room round the box for its handles, and above it for the readout.
   const box = fit(size[0] / size[1], { w: room.w - 32, h: room.h - READOUT });
+  const picture = usePreview(frameRef, frame.rev, 'frame', box.w, box.h);
+  if (mode?.kind !== 'crop' || !layout) return null;
   return (
     <>
       <div
@@ -146,24 +152,23 @@ export function LightTable() {
   const onGpu = useData((d) => d.preview.gpu) && !!backend().previews.gpu;
   const atFit = useApp((s) => s.zoom === 'fit');
   const nextOutput = next?.layout?.outputSize;
+  const dpr = window.devicePixelRatio || 1;
+  const nextView =
+    atFit && nextOutput ? zoomView('fit', [0.5, 0.5], { w: nextOutput[0], h: nextOutput[1] }, table, dpr) : null;
+  // The next frame at fit: the zoom it fits at, and the device pixels it will be shown at (ZoomedFrame's box).
   const nextFit =
-    atFit && nextOutput
-      ? zoomView('fit', [0.5, 0.5], { w: nextOutput[0], h: nextOutput[1] }, table, window.devicePixelRatio || 1).zoom
+    nextView && nextOutput
+      ? { zoom: nextView.zoom, output: nextOutput[0], px: boxPixels(frameBox(nextView, dpr)) }
       : null;
-  // The next frame's output is its fit's: named by the zoom it fits at.
+  const nextFitKey = nextFit && `${nextFit.zoom}|${nextFit.px.w}x${nextFit.px.h}`;
   const fetchNext = useEffectEvent(() => {
     if (!scan || !variant || !next) return;
     const nextRef = { scan, variant, frame: next.id, index: next.index };
-    if (onGpu)
-      return gpuFrame().prefetch(
-        nextRef,
-        next.density,
-        nextFit && nextOutput ? { zoom: nextFit, output: nextOutput[0] } : null,
-      );
+    if (onGpu) return gpuFrame().prefetch(nextRef, next.density, nextFit);
     const src = backend().previews.frame(nextRef, next.rev, 'detail', null).src;
     if (src) new Image().src = src;
   });
-  useEffect(() => fetchNext(), [scan, variant, next, onGpu, nextFit]);
+  useEffect(() => fetchNext(), [scan, variant, next, onGpu, nextFitKey]);
   if (!roll || !frame || !ref) return null;
   const kind = mode?.kind;
   return (

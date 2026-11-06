@@ -11,7 +11,8 @@ import { parentOf } from '../lib/paths';
 import { MIN_PAGE } from '../domain/display';
 import { createBackend, EngineStopped, type AppInfo, type Backend, type UpdateCheck } from './client';
 import type { Batch, Request, Response } from './contract.gen';
-import type { FrameRef, Previews } from './previews';
+import type { FrameRef, PreviewSize, Previews } from './previews';
+import type { Size } from '../domain/shape';
 
 /** A key map's files (FR-KEY-06). */
 const KEYMAP_FILTERS = [{ name: 'Halid key map', extensions: ['json'] }];
@@ -36,19 +37,22 @@ async function bytes(href: string): Promise<ArrayBuffer> {
 
 const frameUrl = (route: string, ref: FrameRef) => url(route, ref.scan, ref.variant, ref.frame);
 
+/** A size as the engine reads it: a proxy's name, or device pixels as `WxH`. */
+const sized = (size: PreviewSize | Size) => (typeof size === 'string' ? size : `${size.w}x${size.h}`);
+
 const previews: Previews = {
   frame: (ref, rev, size, before, view = 'final') => ({
-    src: `${frameUrl('preview', ref)}?size=${size}&rev=${rev}${before ? `&before=${before}` : ''}${view === 'final' ? '' : `&view=${view}`}`,
+    src: `${frameUrl('preview', ref)}?size=${sized(size)}&rev=${rev}${before ? `&before=${before}` : ''}${view === 'final' ? '' : `&view=${view}`}`,
   }),
-  region: (ref, rev, { x, y, w, h }, scale, before) => ({
-    src: `${frameUrl('region', ref)}?rev=${rev}&rect=${[x, y, w, h].map((v) => v.toFixed(5)).join(',')}&scale=${scale}${before ? `&before=${before}` : ''}`,
+  region: (ref, rev, { x, y, w, h }, px, before) => ({
+    src: `${frameUrl('region', ref)}?rev=${rev}&rect=${[x, y, w, h].map((v) => v.toFixed(5)).join(',')}&size=${sized(px)}${before ? `&before=${before}` : ''}`,
   }),
   clipMask: (ref, rev, end) => `${frameUrl('clip', ref)}?rev=${rev}&end=${end}`,
   gpu: {
     density: (ref, key) => bytes(`${frameUrl('density', ref)}?key=${q(key)}`),
     look: (ref, rev, before) => bytes(`${frameUrl('look', ref)}?rev=${rev}${before ? `&before=${before}` : ''}`),
-    sharp: (ref, key, scale, ahead) =>
-      bytes(`${frameUrl('density', ref)}?key=${q(key)}&scale=${scale.toFixed(4)}${ahead ? '&ahead=1' : ''}`),
+    sharp: (ref, key, px, ahead) =>
+      bytes(`${frameUrl('density', ref)}?key=${q(key)}&size=${sized(px)}${ahead ? '&ahead=1' : ''}`),
   },
   thumb: (ref, look) => ({ src: url('thumb', ref.scan, ref.frame, look), fallback: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),

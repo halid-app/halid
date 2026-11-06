@@ -8,13 +8,15 @@ use std::time::{Duration, Instant};
 use halid_core::model::{FrameId, ScanId};
 
 use crate::analysis::{self, THUMB_LONG_EDGE};
-use super::{AnalyseJob, Previews, Shared};
-use super::render::RgbFrame;
+use crate::frames::{linear, Job, RenderError};
+use super::{AnalyseJob, Previews, Shared, Size, View};
+use super::render::{Pixels, RgbFrame, Sized};
 
 impl Previews {
     /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
     /// When a render that makes it is on its way, waits for it, up to
-    /// `timeout`.
+    /// `timeout`; with none coming, one made at the size thumbnails had
+    /// before serves.
     pub fn thumb(&self, scan: &str, frame: &str, look: &str, timeout: Duration) -> Option<Vec<u8>> {
         let s = &self.shared;
         let coming = || s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look);
@@ -25,7 +27,7 @@ impl Previews {
             }
             let now = Instant::now();
             if now >= deadline || !coming() {
-                return None;
+                return s.frames.cache.older_thumb(scan, frame, look);
             }
             let done = s.done.lock().unwrap();
             drop(s.finished.wait_timeout(done, (deadline - now).min(Duration::from_millis(250))).unwrap());
@@ -90,23 +92,11 @@ pub(super) fn embedded_first(s: &Shared, job: &AnalyseJob) {
     });
 }
 
-/// A 256 px thumbnail of a render, box-averaged.
-pub(super) fn thumbnail(rgb: &RgbFrame) -> Option<Vec<u8>> {
-    let k = rgb.width.max(rgb.height).div_ceil(THUMB_LONG_EDGE).max(1);
-    let (w, h) = (rgb.width / k, rgb.height / k);
-    let mut out = Vec::with_capacity(w * h * 3);
-    for by in 0..h {
-        for bx in 0..w {
-            for c in 0..3 {
-                let mut sum = 0u32;
-                for y in by * k..(by + 1) * k {
-                    for x in bx * k..(bx + 1) * k {
-                        sum += rgb.data[(y * rgb.width + x) * 3 + c] as u32;
-                    }
-                }
-                out.push(((sum + (k * k / 2) as u32) / (k * k) as u32) as u8);
-            }
-        }
-    }
-    RgbFrame { width: w, height: h, data: out }.jpeg().ok()
+/// A frame's thumbnail as it renders now: [`THUMB_LONG_EDGE`] across its
+/// long edge, or its tile proxy's pixels if fewer, from that proxy as a view
+/// of that size is (§9.4).
+pub(super) fn thumbnail(s: &Shared, job: &Job) -> Result<Vec<u8>, RenderError> {
+    let sized = Sized::new(s, job, View::Final, None, Pixels::LongEdge(THUMB_LONG_EDGE))?;
+    let tile = linear(&s.frames, &sized.key, Size::Tile)?;
+    Ok(sized.at_most(tile.scale).render(&tile).jpeg()?)
 }

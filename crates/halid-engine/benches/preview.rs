@@ -1,8 +1,8 @@
 //! Previews and import (§9.4, §11):
 //!
 //! * `tile_preview`: a keypress's tile (NFR-PERF-01): stages 6–10 of a
-//!   ~1024 px tile from its cached density, its statistics, and the
-//!   quality-90 JPEG the webview gets. (`halid-core`'s `tile_1024` measures
+//!   ~1024 px tile from its cached density, its statistics, and the PNG the
+//!   webview gets. (`halid-core`'s `tile_1024` measures
 //!   stages 6–10 alone.)
 //! * `detail_preview`: the same for Edit's ~2560 px detail (NFR-PERF-02).
 //! * `import_6_frames`: an import's analysis of six 24 MP frames from a cold
@@ -14,9 +14,14 @@
 //! * `reanalysis_6_frames`: the same roll analysed again after one frame's
 //!   crop changed (FR-LVL-06): its statistics anew, the others' cached.
 //! * `crop_commit`: the detail of a frame whose crop just changed
-//!   (NFR-PERF-02): stages 3–5 at ~2560 px, then 6–10 and its JPEG.
+//!   (NFR-PERF-02): stages 3–5 at ~2560 px, then 6–10 and its PNG.
 //! * `region_100`: a 512 px piece of a 24 MP frame at full resolution, as
 //!   zooming to 100% asks for one (FR-VIEW-03).
+//! * `sized_strip`: that frame as Review's Strip layout shows it on a 2×
+//!   screen, at its own 1140 × 760 pixels, from its detail proxy.
+//! * `sharp_fit`: the whole of that frame at the 2100 × 1400 device pixels
+//!   fit shows it at on a 2× screen, from its decoded superpixels: the GPU's
+//!   sharp density (§9.4).
 //!
 //! `examples/perf.rs` measures a whole 36-frame import on real files.
 
@@ -45,7 +50,7 @@ fn look(base: Option<[f32; 3]>) -> VariantLook {
     }
 }
 
-/// A render and its JPEG, at a size.
+/// A render and its PNG, at a size.
 fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     let film = SyntheticFilm::c41();
     let scene = textured_scene(w, h, 1, 0.5, 0.5);
@@ -66,7 +71,7 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
-            r.rgb.jpeg().unwrap()
+            r.rgb.png().unwrap()
         })
     });
 }
@@ -193,8 +198,9 @@ fn crop_commit(c: &mut Criterion) {
     previews.stop();
 }
 
-/// A frame of a synthetic 24 MP DNG, rendered once and analysed: its key, and the previews.
-fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid_core::model::VariantId, FrameId)) {
+/// A frame of a synthetic 24 MP DNG, rendered once and analysed: its key and
+/// its density's digest, and the previews.
+fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid_core::model::VariantId, FrameId), String) {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("roll");
     std::fs::create_dir_all(&folder).unwrap();
@@ -213,20 +219,26 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
     };
     let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..look(None) };
     let job = halid_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev: 1, edit: FrameEdit::default(), look: "look".into() };
+    let digest = look.density_digest(&job.edit, source.flat.as_deref(), &source.optics);
     previews.render("s-1".into(), "default".into(), source, look, LabConfig::default(), vec![job]);
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
     previews.frame(&key, Size::Detail, 1, None, View::Final, Duration::from_secs(60)).expect("the detail");
-    (dir, previews, key)
+    (dir, previews, key, digest)
 }
 
-/// Zoomed to 100%: a 512×512 piece at full resolution, from the frame's middle.
+/// Zoomed to 100%: a 512×512 piece at full resolution, from the frame's
+/// middle; and fit on a 2× screen, the whole frame at its canvas's pixels.
 fn region(c: &mut Criterion) {
-    let (_dir, previews, key) = rendered();
+    let (_dir, previews, key, digest) = rendered();
     let rect = halid_core::geometry::Crop { x: 0.45, y: 0.43, w: 512.0 / 6000.0, h: 512.0 / 4000.0 };
-    previews.region(&key, rect, 1.0, None, None).expect("a region");
+    previews.region(&key, rect, [512, 512], None, None).expect("a region");
     let mut g = c.benchmark_group("region");
     g.sample_size(20);
-    g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, 1.0, None, None).expect("a region"))));
+    g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, [512, 512], None, None).expect("a region"))));
+    // Review's Strip layout on a 2× screen: a frame at its own 1140 × 760 pixels, from its detail proxy.
+    g.bench_function("sized_strip", |b| b.iter(|| black_box(previews.sized(&key, [1140, 760], 1, None, View::Final).expect("a strip's frame"))));
+    previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density");
+    g.bench_function("sharp_fit", |b| b.iter(|| black_box(previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density"))));
     g.finish();
     previews.stop();
 }

@@ -100,9 +100,11 @@ describe('zoom', () => {
     await detailLoaded(Math.round(output()[0] * 0.43));
     await zoomSettled();
     expect(region).toHaveBeenCalled();
-    const [, rev, rect, scale, before] = region.mock.calls.at(-1)!;
-    expect([rev, scale, before]).toEqual([frame().rev, 1, null]);
+    const [, rev, rect, px, before] = region.mock.calls.at(-1)!;
+    expect([rev, before]).toEqual([frame().rev, null]);
     expect(rect.w * output()[0]).toBeCloseTo(512);
+    // At 100%, a tile's own pixels: 512 across, one to one with the screen.
+    expect(px.w).toBe(512);
     expect(loadText()).toMatch(/^DETAIL 0%$/);
     // Every tile in: the frame at full resolution.
     await tilesLoaded();
@@ -113,7 +115,10 @@ describe('zoom', () => {
     await press('Ctrl+Minus');
     expect(s().zoom).toBe(0.25);
     await zoomSettled();
-    expect(region.mock.calls.at(-1)![3]).toBe(0.25);
+    // At 25%, a quarter of its full-resolution pixels: the screen's.
+    const [, , quarter, shown] = region.mock.calls.at(-1)!;
+    expect(Math.abs(shown.w - quarter.w * output()[0] * 0.25)).toBeLessThanOrEqual(1);
+    expect(Math.abs(shown.h - quarter.h * output()[1] * 0.25)).toBeLessThanOrEqual(1);
     // A detail with twice them is sharp enough: no tiles.
     await detailLoaded(Math.round(output()[0] * 0.6));
     region.mockClear();

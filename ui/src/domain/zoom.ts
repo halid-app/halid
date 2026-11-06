@@ -4,7 +4,7 @@
 // resolution pixel for pixel; a scale counts CSS pixels per output pixel,
 // as the light table lays the frame out (`dpr` screen pixels per CSS pixel).
 import type { Crop } from '../backend/contract.gen';
-import type { Size } from './shape';
+import { deviceSpan, type PixelBox, type Size } from './shape';
 
 /** The zoom steps, 25% to 400%. */
 const ZOOMS = [0.25, 0.5, 1, 2, 4] as const;
@@ -105,9 +105,18 @@ export function zoomView(zoom: Zoom, centre: [number, number], output: Size, tab
 }
 
 /**
+ * Where the frame's output sits in the light table at a view, on whole
+ * device pixels: drawn there, a picture of its pixels shows one to one.
+ */
+export const frameBox = (view: Pick<ZoomView, 'left' | 'top' | 'w' | 'h'>, dpr: number): PixelBox => ({
+  x: deviceSpan(view.left, view.left + view.w, dpr),
+  y: deviceSpan(view.top, view.top + view.h, dpr),
+});
+
+/**
  * How many of the detail preview's pixels a screen pixel needs before it
- * looks sharp: the preview is binned from the RAW (2×2), resampled at that
- * size and a JPEG, so shown near one to one it is soft.
+ * looks sharp: the preview is binned from the RAW (2×2) and resampled at
+ * that size, so shown near one to one it is soft.
  */
 const PREVIEW_OVERSAMPLE = 2;
 

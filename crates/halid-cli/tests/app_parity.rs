@@ -94,7 +94,7 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
 
     // And the app served it.
     let tile = engine.previews().frame(&(scan.clone(), VariantId::first(), frame), Size::Tile, 0, None, View::Final, Duration::from_secs(30));
-    assert!(tile.is_some_and(|jpeg| jpeg.starts_with(&[0xFF, 0xD8])));
+    assert!(tile.is_some_and(|png| png.starts_with(b"\x89PNG")));
 
     // The app's export and the CLI's files: full resolution, 16-bit, in
     // the app's default space, the same samples.
