@@ -364,7 +364,7 @@ export type ExportSize = "full" | "longEdge";
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderRead", path: string, files: Array<RawGlance>, settings: FolderSettings | null, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "startedOver", scan: ScanId, files: Array<RawFile>, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderRead", path: string, files: Array<RawGlance>, settings: FolderSettings | null, beside: Array<Neighbour>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "startedOver", scan: ScanId, files: Array<RawFile>, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
 
 export type FailedFrame = { number: number, name: string, reason: ExportFailure, };
 
@@ -499,7 +499,12 @@ flatField: string | null,
  * The settings the folder already has, read without changing anything
  * (FR-LIB-12); none when it has none.
  */
-settings: FolderSettings | null, };
+settings: FolderSettings | null, 
+/**
+ * The folders beside it, its own among them, to step through
+ * (FR-IMP-01): its parent's folders that hold RAW files, by name.
+ */
+beside: Array<Neighbour>, };
 
 /**
  * The settings a folder to import already has (FR-LIB-12).
@@ -931,6 +936,15 @@ scans: Array<ScanToLoad>,
  * An export's destination to check: [`Fact::DestinationChecked`].
  */
 writable: string | null, };
+
+/**
+ * A folder beside one to import, in the same parent (FR-IMP-01).
+ */
+export type Neighbour = { path: string, 
+/**
+ * How many RAW files it holds.
+ */
+files: number, };
 
 /**
  * An offer and how many frames it writes.

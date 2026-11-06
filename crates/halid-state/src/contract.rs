@@ -469,7 +469,9 @@ pub enum Fact {
     /// A folder to import, as the shell read it ([`ShellCommand::ScanFolder`]):
     /// each RAW file at a glance, and the settings the folder already has.
     /// The core sums it up as a [`FolderListing`].
-    FolderRead { path: PathBuf, files: Vec<RawGlance>, settings: Option<FolderSettings> },
+    /// `beside` is its parent's folders, its own among them, each with how
+    /// many RAW files it holds; none when it has no parent.
+    FolderRead { path: PathBuf, files: Vec<RawGlance>, settings: Option<FolderSettings>, beside: Vec<Neighbour> },
     /// A folder to import, listed by the shell.
     Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4), from a capture of this
@@ -1038,6 +1040,15 @@ pub struct RawGlance {
     pub unevenness: Option<f32>,
 }
 
+/// A folder beside one to import, in the same parent (FR-IMP-01).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct Neighbour {
+    pub path: PathBuf,
+    /// How many RAW files it holds.
+    pub files: u32,
+}
+
 /// A folder about to be imported, summed up from what the shell read of it
 /// (FR-IMP-02, [`crate::folder`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1057,6 +1068,9 @@ pub struct FolderListing {
     /// The settings the folder already has, read without changing anything
     /// (FR-LIB-12); none when it has none.
     pub settings: Option<FolderSettings>,
+    /// The folders beside it, its own among them, to step through
+    /// (FR-IMP-01): its parent's folders that hold RAW files, by name.
+    pub beside: Vec<Neighbour>,
 }
 
 /// The settings a folder to import already has (FR-LIB-12).

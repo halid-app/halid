@@ -73,7 +73,8 @@ impl Shell {
             ShellCommand::ScanFolder { path } => match folder::read(&path) {
                 Ok(read) => {
                     let settings = files::peek_settings(&self.dirs, &path);
-                    let response = self.run(Input::Fact(Fact::FolderRead { path: path.clone(), files: read.files, settings }));
+                    let beside = folder::beside(&path);
+                    let response = self.run(Input::Fact(Fact::FolderRead { path: path.clone(), files: read.files, settings, beside }));
                     if let Outcome::Ok(Reply::Folder { .. }) = &response.outcome {
                         self.previews.list_folder(path, read.thumbnails);
                     }

@@ -78,6 +78,20 @@ fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, Comm
     })
 }
 
+/// Its parent's folders that hold RAW files, by name, to step through
+/// (FR-IMP-01): not one without.
+#[test]
+fn a_folder_lists_the_folders_beside_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scans = tmp.path().join("scans");
+    let lomo = roll(&scans.join("lomo"), false);
+    let ektar = roll(&scans.join("2026-09 Ektar"), true);
+    std::fs::create_dir_all(scans.join("exports")).unwrap();
+    let app = start(tmp.path());
+    let Reply::Folder { listing } = app.ok(ShellCommand::ScanFolder { path: lomo.clone() }) else { panic!() };
+    assert_eq!(listing.beside, [Neighbour { path: ektar, files: 5 }, Neighbour { path: lomo, files: 4 }]);
+}
+
 #[test]
 fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     let tmp = tempfile::tempdir().unwrap();

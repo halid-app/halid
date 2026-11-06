@@ -106,6 +106,21 @@ test('import: the folder step shows what a folder holds, and F chooses another (
   await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
 });
 
+test('import: ← and → step through the folders beside it, each one’s frames showing (FR-IMP-01)', async ({ page }) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter'); // choose folder
+  const beside = page.locator('[data-component="BesideFolders"]');
+  const files = page.locator('[data-component="FolderContents"] [data-component="Frame"]');
+  await expect(beside).toContainText('5 of 6 in Scans');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
+  await expect(files).toHaveCount(24);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(beside).toContainText('4 of 6 in Scans');
+  await expect(page.getByText('IN YOUR LIBRARY', { exact: true })).toBeVisible();
+});
+
 test('command palette runs a filter', async ({ page }) => {
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('filter b&w');

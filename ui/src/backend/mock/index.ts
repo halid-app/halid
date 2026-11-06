@@ -163,7 +163,13 @@ class MockShell implements Transport {
         if (!files) return this.refuse({ type: 'emptyFolder' });
         const response = this.run({
           kind: 'fact',
-          input: { type: 'folderRead', path, files, settings: this.disk.settings(path) },
+          input: {
+            type: 'folderRead',
+            path,
+            files,
+            settings: this.disk.settings(path),
+            beside: this.disk.beside(path),
+          },
         });
         if (response.outcome.status === 'ok' && response.outcome.value.type === 'folder')
           this.listed = response.outcome.value.listing;

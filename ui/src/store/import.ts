@@ -6,6 +6,7 @@ import { backend } from '../backend';
 import type {
   FolderListing,
   ImportTarget,
+  Neighbour,
   Pick as VariantRef,
   RollId,
   RollMeta,
@@ -72,6 +73,8 @@ export const prevStep = (step: StepId): StepId | null =>
 export interface ImportState {
   step: StepId;
   listing: FolderListing | null;
+  /** The folder being read, the latest asked for: what ← and → step on from. */
+  reading: string | null;
   mode: (typeof IMPORT_CHOICES.mode)[number];
   target: RollId;
   flat: FlatChoice;
@@ -148,6 +151,17 @@ const importStock = (imp: ImportState, d: Pick<DataState, 'rolls'>) =>
 export function importRecipe(imp: ImportState, d: Pick<DataState, 'rolls' | 'recipes' | 'recipeByStock'>) {
   if (imp.recipe !== 'stock') return imp.recipe.name;
   return stockRecipe(importStock(imp, d), d);
+}
+
+/**
+ * The folder `by` places from the one on show, or being read, among those
+ * beside it (FR-IMP-01): none past either end, or beside a folder of
+ * another parent.
+ */
+export function besideFolder(imp: ImportState, by: number): Neighbour | null {
+  const l = imp.listing;
+  const i = l ? l.beside.findIndex((f) => f.path === (imp.reading ?? l.path)) : -1;
+  return i < 0 ? null : (l?.beside[i + by] ?? null);
 }
 
 /** The flat-field the import will use, if any. */
@@ -229,6 +243,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
   return {
     step: 'folder',
     listing: null,
+    reading: null,
     mode,
     target: target ?? d.order[0] ?? '',
     flat: 'suggested',
@@ -249,8 +264,14 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
 
 export interface ImportActions {
   impSet(p: Partial<ImportState>): void;
-  /** Sum up a folder to import (FR-IMP-02); its capture time is the scan date (FR-LIB-05). */
+  /**
+   * Sum up a folder to import (FR-IMP-02); its capture time is the scan
+   * date (FR-LIB-05). One at a time: asked for while one is read, only the
+   * latest is read next, and shown.
+   */
   readFolder(path: string): Promise<void>;
+  /** ← and →: the folder `by` places beside the one on show (FR-IMP-01). */
+  stepFolder(by: number): void;
   /** The folder picker, opened beside the folder on show if there is one. */
   chooseFolder(): Promise<void>;
   /** "Choose another file…": a flat-field from anywhere. */
@@ -274,17 +295,41 @@ export interface ImportHost extends SliceHost<{ imp: ImportState; screen: Screen
 export function importActions(host: ImportHost): ImportActions {
   const impSet = (p: Partial<ImportState>) => host.set({ imp: { ...host.state().imp, ...p } });
 
-  const readFolder = async (path: string) => {
-    const reply = await host.send({ type: 'scanFolder', path });
-    if (reply?.type !== 'folder') return;
-    const first = reply.listing.captured?.first;
+  const show = (listing: FolderListing) => {
+    const first = listing.captured?.first;
     impSet({
-      listing: reply.listing,
+      listing,
       scanDate: first ? showTime(first)[0] : '',
       flat: 'suggested',
       flatFile: null,
       existing: 'keep',
     });
+  };
+
+  // A read takes about 0.1 s a roll, more on a slow drive: holding ← or →
+  // mustn't queue them up.
+  let reading: Promise<void> | null = null;
+  const readFolder = (path: string) => {
+    impSet({ reading: path });
+    reading ??= (async () => {
+      try {
+        for (let folder = host.state().imp.reading; folder;) {
+          const reply = await host.send({ type: 'scanFolder', path: folder });
+          // A newer folder asked for meanwhile is read instead; a new import, none.
+          const latest = host.state().imp.reading;
+          if (latest !== folder) {
+            folder = latest;
+            continue;
+          }
+          impSet({ reading: null });
+          if (reply?.type === 'folder') show(reply.listing);
+          folder = null;
+        }
+      } finally {
+        reading = null;
+      }
+    })();
+    return reading;
   };
 
   const chooseFolder = async () => {
@@ -393,6 +438,10 @@ export function importActions(host: ImportHost): ImportActions {
   return {
     impSet,
     readFolder,
+    stepFolder(by) {
+      const to = besideFolder(host.state().imp, by);
+      if (to) void readFolder(to.path);
+    },
     chooseFolder,
     chooseFlatFile,
     async dropFolder(path) {

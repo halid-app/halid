@@ -311,6 +311,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['i'], 'Edit roll fields (roll page)'],
       [['⌫'], 'Previous step (import)'],
       [['F'], 'Choose another folder (import)'],
+      [['←', '→'], 'Previous / next folder beside it (import)'],
     ],
   },
   {

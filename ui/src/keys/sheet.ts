@@ -150,6 +150,9 @@ export function shortcutSheet(): SheetGroup[] {
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
         row(['import.chooseFolder'], 'Choose another folder (import)'),
+        row(['import.previousFolder', 'import.nextFolder'], 'Previous / next folder beside it (import)', {
+          family: 'named',
+        }),
       ],
     },
     {
