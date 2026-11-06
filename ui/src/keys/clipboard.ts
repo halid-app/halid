@@ -3,7 +3,8 @@
 // Review and Edit Copy keeps a frame's settings, and in Edit Paste gives
 // them to the frame (FR-ROLL-01). Review changes no frame (FR-LAB-20), so
 // there Paste points to Edit, as the keys that change a frame do. Text
-// fields keep their own.
+// fields keep their own, and Copy copies text the user selected
+// (CopyableText, NFR-PLAT-02).
 import { runRef, type CommandId } from '../commands';
 import { useApp } from '../store/app';
 import { activeScopes, type Scope } from './scopes';
@@ -19,9 +20,11 @@ const RUNS: Record<Clipboard, readonly (readonly [Scope, CommandId])[]> = {
   ],
 };
 
+const textSelected = () => !(document.getSelection()?.isCollapsed ?? true);
+
 const handle = (which: Clipboard) => (e: Event) => {
   const scopes = activeScopes(document.activeElement, useApp.getState());
-  if (scopes.includes('textInput')) return;
+  if (scopes.includes('textInput') || (which === 'copy' && textSelected())) return;
   const found = scopes.flatMap((scope) => RUNS[which].filter(([s]) => s === scope))[0];
   if (found && runRef(found[1])) e.preventDefault();
 };

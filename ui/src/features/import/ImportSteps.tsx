@@ -23,6 +23,7 @@ import { preferences, useData } from '../../store/data';
 import { errorText, stateProblemText } from '../../store/messages';
 import {
   Button,
+  CopyableText,
   Frame,
   ProgressBar,
   Segmented,
@@ -75,7 +76,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
         <div
           className={`flex h-[34px] flex-1 items-center rounded-control border border-line bg-field px-3 font-mono text-[12.5px] ${l ? 'text-fg' : 'text-fg-faint'}`}
         >
-          {l?.path ?? 'No folder chosen'}
+          {l ? <CopyableText>{l.path}</CopyableText> : 'No folder chosen'}
         </div>
         <Button className="h-[34px] px-3.5" onClick={() => void chooseFolder()}>
           Choose folder…

@@ -15,4 +15,4 @@ export { Segmented } from './Segmented';
 export { Slider } from './Slider';
 export { SprocketBand } from './SprocketBand';
 export { StripFrame } from './StripFrame';
-export { BeforeBadge, Pipe, ProgressBar, SectionLabel, SelectionMarker, VDivider } from './Text';
+export { BeforeBadge, CopyableText, Pipe, ProgressBar, SectionLabel, SelectionMarker, VDivider } from './Text';

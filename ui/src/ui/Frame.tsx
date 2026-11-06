@@ -75,14 +75,11 @@ export const Frame = memo(function Frame({
         ...style,
       }}
     >
-      {picture.backdrop && (
-        <img src={picture.backdrop} alt="" draggable={false} className="absolute inset-0 size-full" />
-      )}
+      {picture.backdrop && <img src={picture.backdrop} alt="" className="absolute inset-0 size-full" />}
       {under && (
         <img
           src={under}
           alt=""
-          draggable={false}
           loading={lazy ? 'lazy' : undefined}
           decoding={lazy ? 'async' : undefined}
           className="absolute inset-0 size-full object-cover"
@@ -95,7 +92,6 @@ export const Frame = memo(function Frame({
         key={under ? picture.src : undefined}
         src={picture.src || undefined}
         alt=""
-        draggable={false}
         loading={lazy ? 'lazy' : undefined}
         decoding={lazy ? 'async' : undefined}
         // A preview that isn't there (yet) leaves the placeholder showing, or brings the fallback.
