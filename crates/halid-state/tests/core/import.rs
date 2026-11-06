@@ -301,6 +301,36 @@ fn damaged() -> Core {
     core
 }
 
+/// RAW files shot at these minutes past two.
+fn shot(files: &[(&str, u8)]) -> Vec<RawFile> {
+    let at = |m: u8| halid_core::model::DateTime::new("2026-09-22".parse().unwrap(), 14, m, 0);
+    files.iter().enumerate().map(|(i, &(n, m))| RawFile { name: n.into(), identity: RawIdentity { size: 1000 + i as u64, captured: at(m) } }).collect()
+}
+
+/// The core puts a new scan's frames in frame order (FR-IMP-01), whatever
+/// order the shell found its files in: by name, unless the camera's
+/// counter wrapped, when the capture times win.
+#[test]
+fn a_new_scans_frames_are_in_frame_order() {
+    let mut core = opened(1);
+    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, None) else { unreachable!() };
+    f.files = shot(&[("DSC_0002.NEF", 4), ("DSC_9999.NEF", 2), ("DSC_0001.NEF", 3), ("DSC_9998.NEF", 1)]);
+    let out = ok(core.handle(Input::Fact(Fact::Import(f))));
+    let saved = scan_files(&core, &out).into_iter().next().unwrap();
+    assert_eq!(saved.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]);
+}
+
+/// A scan started over keeps its import's frame order, its camera's
+/// counter wrapped or not: the shell lists the folder by name.
+#[test]
+fn a_scan_started_over_keeps_its_frame_order() {
+    let mut core = damaged();
+    let files = shot(&[("DSC_0001.NEF", 3), ("DSC_0002.NEF", 4), ("DSC_9998.NEF", 1), ("DSC_9999.NEF", 2)]);
+    let out = ok(core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files })));
+    let [file] = &scan_files(&core, &out)[..] else { panic!("one scan.json written") };
+    assert_eq!(file.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]);
+}
+
 /// "Start over": a damaged scan is made anew from its folder's RAW
 /// files, as the same scan of the same roll, keeping what the library knows
 /// of it; its frames start from auto, as an import of its stock would.

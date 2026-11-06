@@ -10,7 +10,7 @@ use halid_core::flatfield::{unevenness, validate_flat};
 use halid_core::{FlatWarning, RgbImage};
 use halid_io::folder;
 use halid_raw::{DecodeOptions, Preview};
-use halid_state::{CommandError, FileProblem, FolderListing, RawGlance};
+use halid_state::{CommandError, FileProblem, RawGlance};
 
 use crate::analysis;
 use crate::budget::{decode_bytes, on_threads, DECODES};
@@ -35,14 +35,14 @@ pub fn read(path: &Path) -> Result<Read, CommandError> {
     Ok(Read { files, thumbnails })
 }
 
-/// The frames of an import from a summary of the same folder, in its
-/// order: `None` if the folder's RAW files have changed since, and it
-/// needs summing up again.
-pub fn frames_of(listing: FolderListing) -> Option<Vec<String>> {
-    let now = folder::list_raw_files(&listing.path, None).ok()?;
-    let names: std::collections::HashSet<String> = now.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-    let same = names.len() == listing.files.len() && listing.files.iter().all(|f| names.contains(f));
-    same.then_some(listing.files)
+/// The names of a folder's RAW files, to import: one with none is refused.
+pub fn raw_names(path: &Path) -> Result<Vec<String>, CommandError> {
+    let files = folder::list_raw_files(path, None).map_err(|_| CommandError::EmptyFolder)?;
+    let names: Vec<String> = files.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+    if names.is_empty() {
+        return Err(CommandError::EmptyFolder);
+    }
+    Ok(names)
 }
 
 /// The camera a RAW file's metadata names.

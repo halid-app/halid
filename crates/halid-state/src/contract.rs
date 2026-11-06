@@ -754,8 +754,9 @@ pub struct UnreadableScan {
 #[serde(rename_all = "camelCase")]
 pub struct FolderImport {
     pub path: PathBuf,
-    /// Its RAW files, in frame order: the setup's flat-field among them if
-    /// it is in the folder, which the core leaves out of the frames.
+    /// Its RAW files, in any order: the core puts them in frame order
+    /// (FR-IMP-01). The setup's flat-field is among them if it is in the
+    /// folder, and the core leaves it out of the frames.
     pub files: Vec<RawFile>,
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,

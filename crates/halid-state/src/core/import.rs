@@ -327,13 +327,15 @@ impl Importing {
     }
 }
 
-/// A new scan's frames, one per file in order, each with what its file is,
-/// to find it again if it's renamed (FR-DATA-07), and its date. It keeps
-/// its own copy of its setup (FR-LENS-02).
+/// A new scan's frames, one per file in frame order (FR-IMP-01), each with
+/// what its file is, to find it again if it's renamed (FR-DATA-07), and its
+/// date. It keeps its own copy of its setup (FR-LENS-02).
 fn new_scan(id: ScanId, files: &[RawFile], scan_date: Option<Date>, setup: Option<ScanSetup>) -> Scan {
+    let mut files = files.to_vec();
+    crate::folder::in_frame_order(&mut files, |f| &f.name, |f| f.identity.captured);
     let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
     let mut scan = Scan::new(id, &names);
-    scan.reconcile(files);
+    scan.reconcile(&files);
     scan.scan_date = scan_date;
     if let Some(setup) = setup {
         scan.scan_setup_id = Some(setup.id.clone());
