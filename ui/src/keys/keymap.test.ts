@@ -310,6 +310,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['f'], 'Filters (library)'],
       [['i'], 'Edit roll fields (roll page)'],
       [['⌫'], 'Previous step (import)'],
+      [['F'], 'Choose another folder (import)'],
     ],
   },
   {

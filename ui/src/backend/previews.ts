@@ -59,6 +59,12 @@ export interface Previews {
   thumb(ref: FrameRef, look: string): Picture;
   /** A frame's embedded RAW preview, before it is converted (FR-IMP-03). */
   embedded(ref: FrameRef): Picture;
+  /**
+   * A RAW file's embedded thumbnail, in the folder listed for import, by
+   * the listing's path and the file's name: what the folder holds, before
+   * it's imported (FR-IMP-01).
+   */
+  listed(folder: string, file: string): Picture;
   /** What GPU previews draw from (§9.4), where frames have it: the app's, not the mock's. */
   gpu?: GpuSource;
 }

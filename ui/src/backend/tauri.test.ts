@@ -52,6 +52,23 @@ describe('the desktop app backend', () => {
     await expect(b.platform.chooseFolder()).resolves.toBe('/Volumes/SCANS/roll 12');
   });
 
+  it('opens the folder picker beside a folder, and serves a listed folder’s thumbnails', async () => {
+    const { createTauriBackend } = await import('./tauri');
+    const b = await createTauriBackend();
+    await b.platform.chooseFolder({ near: '/Volumes/SCANS/roll 12' });
+    expect(opened.at(-1)).toEqual({
+      directory: true,
+      title: 'Choose a folder of RAW files',
+      defaultPath: '/Volumes/SCANS',
+    });
+    await b.platform.chooseFolder({ near: 'D:\\Scans\\roll 12', locate: 'Portra 400 · Aug 2026' });
+    expect(opened.at(-1)).toEqual({ directory: true, title: 'Locate Portra 400 · Aug 2026', defaultPath: 'D:\\Scans' });
+    // The folder is one part of the path, encoded: the engine serves only the folder it listed.
+    expect(b.previews.listed('D:\\Scans\\roll 12', 'DSC_0001.NEF').src).toBe(
+      'fc://localhost/listed/D%3A%5CScans%5Croll%2012/DSC_0001.NEF',
+    );
+  });
+
   it('picks RAW files of either case, and passes on dropped folders', async () => {
     const { createTauriBackend } = await import('./tauri');
     const b = await createTauriBackend();

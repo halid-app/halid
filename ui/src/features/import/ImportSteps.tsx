@@ -6,6 +6,7 @@ import { showDay, showTime, toIso } from '../../domain/dates';
 import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
+import { keyLabel } from '../../keys/describe';
 import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
@@ -22,6 +23,7 @@ import {
 import { preferences, useData } from '../../store/data';
 import { errorText, stateProblemText } from '../../store/messages';
 import {
+  Badge,
   Button,
   CopyableText,
   Frame,
@@ -58,7 +60,6 @@ const capturedText = ({ first, last }: NonNullable<FolderListing['captured']>) =
 };
 
 export function FolderStep({ imp }: { imp: ImportState }) {
-  const chooseFolder = useApp.getState().chooseFolder;
   const setups = useData((d) => d.setups);
   const l = imp.listing;
   const summary: [string, string][] = l
@@ -78,8 +79,8 @@ export function FolderStep({ imp }: { imp: ImportState }) {
         >
           {l ? <CopyableText>{l.path}</CopyableText> : 'No folder chosen'}
         </div>
-        <Button className="h-[34px] px-3.5" onClick={() => void chooseFolder()}>
-          Choose folder…
+        <Button className="h-[34px] px-3.5" onClick={() => runCommand('import.chooseFolder')}>
+          {`${l ? 'Choose another folder…' : 'Choose folder…'}  ${keyLabel('import.chooseFolder')}`}
         </Button>
       </div>
       {l && (
@@ -93,6 +94,31 @@ export function FolderStep({ imp }: { imp: ImportState }) {
         </div>
       )}
       {l && <FolderSettingsChoice imp={imp} />}
+      {l && <FolderContents listing={l} />}
+    </div>
+  );
+}
+
+/**
+ * What the folder holds (FR-IMP-01): each file's own thumbnail, in frame
+ * order, the negative as the camera saw it. It tells whether this is the
+ * roll before anything is imported, on Windows too, whose folder picker
+ * shows no files.
+ */
+function FolderContents({ listing }: { listing: FolderListing }) {
+  const previews = backend().previews;
+  return (
+    <div data-component="FolderContents" className="grid grid-cols-8 gap-1.5 bg-film-base p-2">
+      {listing.files.map((file) => (
+        <div key={file} className="relative">
+          <Frame picture={previews.listed(listing.path, file)} aspect={1.5} lazy title={file} className="w-auto" />
+          {file === listing.flatField && (
+            <Badge tone="solid" size="xs" className="absolute bottom-1 left-1">
+              FLAT-FIELD
+            </Badge>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

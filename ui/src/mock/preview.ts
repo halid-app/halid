@@ -87,6 +87,13 @@ export function clipMaskUrl(seed: number, fraction: number, end: 'shadows' | 'hi
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
+/** A flat-field frame as the camera saw it: the bare light, falling off a little to the corners. */
+export const FLAT_FIELD_URL = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 100" preserveAspectRatio="none">' +
+    '<radialGradient id="f" r="0.75"><stop offset="0.4" stop-color="#ebe8e3"/><stop offset="1" stop-color="#c4c0ba"/></radialGradient>' +
+    '<rect width="150" height="100" fill="url(#f)"/></svg>',
+)}`;
+
 export function photoUrl(photo: string, index: number, aspect: number, big = false): string {
   const w = big ? 1600 : 720;
   return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}`;

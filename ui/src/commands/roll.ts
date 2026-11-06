@@ -89,6 +89,12 @@ export const rollCommands = defineCommands({
   'relink.importInstead': { title: 'Import as a new scan instead', run: () => s().importInstead() },
 
   'import.next': { title: 'Continue', run: () => void s().impNext() },
+  // Another folder, once its contents show that it's not the roll (FR-IMP-01).
+  'import.chooseFolder': {
+    title: 'Choose a folder…',
+    enabled: () => s().imp.step === 'folder',
+    run: () => void s().chooseFolder(),
+  },
   'import.back': {
     title: 'Previous step',
     enabled: () => !!prevStep(s().imp.step),
