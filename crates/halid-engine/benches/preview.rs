@@ -37,6 +37,7 @@ use halid_core::synth::{textured_scene, SyntheticFilm};
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, LinearFrame, PrepareParams};
 use halid_engine::analysis::FrameMeta;
 use halid_engine::previews::{render_frame, Previews, Size, View};
+use halid_engine::BeforeShows;
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, Source};
 
@@ -235,8 +236,10 @@ fn region(c: &mut Criterion) {
     let mut g = c.benchmark_group("region");
     g.sample_size(20);
     g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, [512, 512], None, None).expect("a region"))));
-    // Review's Strip layout on a 2× screen: a frame at its own 1140 × 760 pixels, from its detail proxy.
-    g.bench_function("sized_strip", |b| b.iter(|| black_box(previews.sized(&key, [1140, 760], 1, None, View::Final).expect("a strip's frame"))));
+    // Review's Strip layout on a 2× screen: a frame at its own 1140 × 760 pixels, from its detail proxy. Asked for
+    // with its before, which isn't kept as the frame is: every run renders it. With no correction, it's the frame.
+    let before = Some(BeforeShows::Auto);
+    g.bench_function("sized_strip", |b| b.iter(|| black_box(previews.sized(&key, [1140, 760], 1, before, View::Final).expect("a strip's frame"))));
     previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density");
     g.bench_function("sharp_fit", |b| b.iter(|| black_box(previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density"))));
     g.finish();
