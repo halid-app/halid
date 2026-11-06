@@ -165,7 +165,7 @@ Before opening a PR, run what your change touches. The commands are in the
 ```sh
 just check   # clippy, the Rust tests, the contract and the UI's checks, as CI runs them
 just deny    # a new dependency: its licence, advisories and source (deny.toml)
-just e2e     # keyboard tests in Chrome, on the mock backend
+just e2e     # keyboard tests in Chrome and WebKit, on the mock backend
 ```
 
 `just` lists each check on its own, and the real-app tests and the

@@ -10,7 +10,7 @@ to WebAssembly (`../crates/halid-wasm`), on sample data.
 ## Stack
 
 React 19 · TypeScript · Vite · Tailwind CSS v4 · zustand · Radix UI (dialogs) · date-fns · class-variance-authority.
-Vitest and Testing Library for unit tests, Playwright (the system Chrome) for end-to-end and design comparison.
+Vitest and Testing Library for unit tests, Playwright (the system Chrome, and its own WebKit) for end-to-end and design comparison.
 IBM Plex is bundled with `@fontsource`: the app runs offline (NFR-PRIV-01).
 
 ## Scripts
@@ -24,7 +24,7 @@ script does:
 | `npm run dev` | Dev server on http://127.0.0.1:5173 |
 | `npm run build` | Typecheck and production build to `dist/` |
 | `npm test` | Unit and keyboard-behaviour tests (Vitest) |
-| `npm run e2e` | Keyboard end-to-end tests in Chrome, on the mock (Playwright, SPEC §12) |
+| `npm run e2e` | Keyboard end-to-end tests in Chrome and WebKit, on the mock (Playwright, SPEC §12) |
 | `npm run app:build:e2e` | The desktop app for the real-app tests: the `e2e` feature (an embedded WebDriver server, except on Windows, which uses `tauri-driver`), in `../target/e2e/release/` |
 | `npm run e2e:app` | The real-app tests (`e2e-app/`, WebdriverIO): six specs on that build (keyboard, GPU previews, Edit, relink, export, persistence), its saved files checked. They need `halid-cli` built (`just build-cli`) for their fixture. `e2e:app:edit`, `:export` and `:library` are the performance tests (`FC_PERF_RAW`) |
 | `npm run check` | Tokens up to date, Prettier, typecheck, lint, unit tests |
