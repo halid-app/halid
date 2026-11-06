@@ -1,15 +1,17 @@
-import { useEffect, useEffectEvent, useMemo } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { backend, type FrameRef, type PreviewView } from '../../backend';
 import type { FrameView } from '../../backend/contract.gen';
 import { runCommand } from '../../commands';
 import { cropReadout } from '../../domain/crop';
 import { fmt } from '../../domain/formats';
+import type { Rect } from '../../domain/loupe';
 import { zoomOrigin } from '../../domain/region';
 import { SURROUNDS } from '../../domain/types';
 import { roomOf, zoomView } from '../../domain/zoom';
 import { gpuFrame } from '../../gpu/frame';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import { keyLabel } from '../../keys/describe';
+import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { useActive, useBefore, useCurRoll, useFrame, useOpen } from '../../store/hooks';
@@ -46,10 +48,12 @@ const usePreview = (ref: FrameRef, rev: number, view: PreviewView) =>
 /**
  * The whole capture, for the base eyedropper and the frame's corners: the
  * negative (or converted, `N`), zoomed on the eyedropper's rectangle.
+ * `controls` are the light table's own, over it, in the table's pixels.
  */
-function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef }) {
+function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef: FrameRef; controls: Rect[] }) {
   const mode = useApp((s) => s.mode);
-  const room = roomOf(useTableSize());
+  const table = useTableSize();
+  const room = roomOf(table);
   const layout = frame.layout;
   const [cw, ch] = layout?.captureSize ?? [3, 2];
   const box = fit(cw / ch, room);
@@ -59,8 +63,15 @@ function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef
   const zoom = mode.kind === 'base' ? mode.zoom : 1;
   const [ox, oy] = mode.kind === 'base' ? zoomOrigin(mode.region, zoom) : [0, 0];
   const size = { w: box.w * zoom, h: box.h * zoom };
+  // The light table centres the capture: from the capture's top left, the table starts here.
+  const [tx, ty] = [(box.w - table.w) / 2, (box.h - table.h) / 2];
   return (
-    <div data-component="CaptureView" className="relative overflow-hidden" style={{ width: box.w, height: box.h }}>
+    <div
+      data-component="CaptureView"
+      // Only the eyedropper's zoom is clipped: the corners' loupe may sit anywhere on the light table.
+      className={cn('relative', mode.kind === 'base' && 'overflow-hidden')}
+      style={{ width: box.w, height: box.h }}
+    >
       <div className="absolute" style={{ ...size, left: -ox * size.w, top: -oy * size.h }}>
         <Frame picture={picture} width={size.w} height={size.h} className="bg-capture-holder" />
         {mode.kind === 'base' ? (
@@ -89,6 +100,8 @@ function CaptureView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef
             selected={mode.selected}
             picture={picture}
             size={size}
+            room={{ x: tx, y: ty, w: table.w, h: table.h }}
+            controls={controls.map((c) => ({ ...c, x: c.x + tx, y: c.y + ty }))}
             onCorner={(i, p) => app().setCorner(i, p)}
           />
         ) : null}
@@ -135,6 +148,13 @@ export function LightTable() {
   const mode = useApp((s) => s.mode);
   const hidden = useApp((s) => s.sidebar.hidden);
   const table = useTableSize();
+  // The SIDEBAR button, where it's drawn over the view: the corners' loupe keeps off it.
+  const sidebarButton = useRef<HTMLButtonElement>(null);
+  const [controls, setControls] = useState<Rect[]>([]);
+  useLayoutEffect(() => {
+    const el = sidebarButton.current;
+    setControls(el?.offsetWidth ? [{ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }] : []);
+  }, [hidden, table]);
   const scan = open?.scan.id;
   const variant = open?.variant.meta.id;
   const ref = useMemo(
@@ -175,6 +195,7 @@ export function LightTable() {
       {before && !kind && <BeforeBadge shows={before} className="absolute top-3 left-4 z-[5]" />}
       {hidden && (
         <button
+          ref={sidebarButton}
           type="button"
           onClick={() => runCommand('edit.toggleSidebar')}
           className="absolute top-3 right-4 z-[5] h-[22px] rounded-control border border-line-strong bg-app px-2 font-mono text-[10px] font-semibold tracking-[.12em] text-fg-tertiary hover:text-fg"
@@ -183,7 +204,7 @@ export function LightTable() {
         </button>
       )}
       {kind === 'base' || kind === 'corners' ? (
-        <CaptureView frame={frame} frameRef={ref} />
+        <CaptureView frame={frame} frameRef={ref} controls={controls} />
       ) : kind === 'crop' ? (
         <CropView frame={frame} frameRef={ref} />
       ) : (

@@ -1,13 +1,13 @@
-import { useRef, type MouseEvent, type ReactNode } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { Picture } from '../../backend';
+import { LOUPE_ZOOM, placeLoupe, type LoupePlace, type LoupeSpot, type Rect } from '../../domain/loupe';
 import type { Quad } from '../../domain/region';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
 import { Frame } from '../../ui';
 
-/** The loupe: 176 px across, at 5×. */
-const LOUPE = 176;
-const ZOOM = 5;
+/** A corner's handle, in CSS pixels. */
+const HANDLE = 10;
 
 /** The frame's outline: white over a dark line, so it shows on any capture. */
 function Outline({ quad }: { quad: Quad }) {
@@ -47,37 +47,35 @@ function CornerHandle({
       data-component="CornerHandle"
       onMouseDown={onDown}
       className={cn(
-        'absolute size-2.5 -translate-1/2 cursor-move border border-on-photo-outline',
+        'absolute -translate-1/2 cursor-move border border-on-photo-outline',
         selected ? 'bg-on-photo' : 'bg-on-photo/40',
       )}
-      style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%` }}
+      style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%`, width: HANDLE, height: HANDLE }}
     />
   );
 }
 
-/** 5× round the selected corner, with a crosshair on it. */
+/** 5× round the selected corner, with a crosshair on it, where `placeLoupe` puts it. */
 function Loupe({
   at,
   size,
+  place,
   children,
-  side,
 }: {
   at: [number, number];
   size: { w: number; h: number };
-  side: 'left' | 'right';
+  place: LoupePlace;
   children: ReactNode;
 }) {
-  const [w, h] = [size.w * ZOOM, size.h * ZOOM];
+  const [w, h] = [size.w * LOUPE_ZOOM, size.h * LOUPE_ZOOM];
+  const { x, y, d } = place;
   return (
     <div
       data-component="Loupe"
-      className="pointer-events-none absolute top-3 z-[2] overflow-hidden rounded-full border border-on-photo outline outline-1 outline-on-photo-outline"
-      style={{ width: LOUPE, height: LOUPE, [side]: 12 }}
+      className="pointer-events-none absolute z-[2] overflow-hidden rounded-full border border-on-photo outline outline-1 outline-on-photo-outline"
+      style={{ left: x, top: y, width: d, height: d }}
     >
-      <div
-        className="absolute"
-        style={{ width: w, height: h, left: LOUPE / 2 - at[0] * w, top: LOUPE / 2 - at[1] * h }}
-      >
+      <div className="absolute" style={{ width: w, height: h, left: d / 2 - at[0] * w, top: d / 2 - at[1] * h }}>
         {children}
       </div>
       <div className="absolute inset-y-0 left-1/2 w-px bg-thirds" />
@@ -92,16 +90,22 @@ interface CornersOverlayProps {
   /** The capture as it's drawn under the overlay, for the loupe. */
   picture: Picture;
   size: { w: number; h: number };
+  /** Where the loupe may sit: the light table round the capture, in the capture's pixels. */
+  room: Rect;
+  /** The light table's own controls over it, which the loupe keeps off, in the same pixels. */
+  controls: readonly Rect[];
   onCorner: (i: number, p: [number, number]) => void;
 }
 
 /**
  * The frame's corners on its capture: the outline and the four handles, no
- * warped preview, and a loupe on the selected corner. Drag a handle to move
- * it.
+ * warped preview, and a loupe on the selected corner, never over a handle.
+ * Drag a handle to move it.
  */
-export function CornersOverlay({ quad, selected, picture, size, onCorner }: CornersOverlayProps) {
+export function CornersOverlay({ quad, selected, picture, size, room, controls, onCorner }: CornersOverlayProps) {
   const view = useRef<HTMLDivElement>(null);
+  // The loupe's spot, kept from one render to the next so it moves only when it must.
+  const [kept, setKept] = useState<LoupeSpot | null>(null);
 
   const start = (e: MouseEvent, i: number) => {
     const el = view.current;
@@ -114,16 +118,26 @@ export function CornersOverlay({ quad, selected, picture, size, onCorner }: Corn
   };
 
   const at = quad[selected];
+  const handles = quad.map(([x, y]) => ({
+    x: x * size.w - HANDLE / 2,
+    y: y * size.h - HANDLE / 2,
+    w: HANDLE,
+    h: HANDLE,
+  }));
+  const place = placeLoupe({ room, handles, selected, controls }, kept);
+  if (place && (place.spot !== kept?.spot || place.size !== kept.size)) setKept({ spot: place.spot, size: place.size });
   return (
     <div ref={view} data-component="CornersOverlay" className="absolute inset-0">
       <Outline quad={quad} />
       {quad.map((p, i) => (
         <CornerHandle key={i} at={p} selected={i === selected} onDown={(e) => start(e, i)} />
       ))}
-      <Loupe at={at} size={size} side={at[0] < 0.5 ? 'right' : 'left'}>
-        <Frame picture={picture} width={size.w * ZOOM} height={size.h * ZOOM} />
-        <Outline quad={quad} />
-      </Loupe>
+      {place && (
+        <Loupe at={at} size={size} place={place}>
+          <Frame picture={picture} width={size.w * LOUPE_ZOOM} height={size.h * LOUPE_ZOOM} />
+          <Outline quad={quad} />
+        </Loupe>
+      )}
     </div>
   );
 }
