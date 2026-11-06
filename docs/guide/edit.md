@@ -41,6 +41,8 @@ says *Check crop*: look at it before you accept it.
   pushes an edge out, `,` and `.` straighten by 0.1°. `Enter` keeps it, `Esc` cancels.
 - **Rotate** with `[` and `]`, **flip** with `H`, and **straighten** by up to ±10°.
 - **Corners:** *Edit corners…* places them by hand, and *Detect frame again* goes back to Halid's.
+- **Undo while you place them:** in crop and on the corners, `Ctrl+Z` takes back your last drag or run of arrow keys,
+  and `Ctrl+Shift+Z` puts it back. `Enter` keeps the result, which `Ctrl+Z` can undo afterwards as one change.
 - **Perspective:** Auto squares the frame up from its corners.
 - **Crop and rotation to** the selected frames or every frame: see [Several frames at
   once](several-frames.md).

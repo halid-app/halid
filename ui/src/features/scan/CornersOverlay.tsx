@@ -94,7 +94,8 @@ interface CornersOverlayProps {
   room: Rect;
   /** The light table's own controls over it, which the loupe keeps off, in the same pixels. */
   controls: readonly Rect[];
-  onCorner: (i: number, p: [number, number]) => void;
+  /** A corner pressed (which selects it), or dragged, with the drag's run: one step to undo. */
+  onCorner: (i: number, p: [number, number], run?: symbol) => void;
 }
 
 /**
@@ -114,7 +115,7 @@ export function CornersOverlay({ quad, selected, picture, size, room, controls, 
     const r = el.getBoundingClientRect();
     const point = (x: number, y: number): [number, number] => [(x - r.left) / r.width, (y - r.top) / r.height];
     onCorner(i, quad[i]);
-    drag((ev) => onCorner(i, point(ev.clientX, ev.clientY)));
+    drag((ev, run) => onCorner(i, point(ev.clientX, ev.clientY), run));
   };
 
   const at = quad[selected];
