@@ -1234,6 +1234,7 @@ Under way:
 | Name | **Halid** (decided 2026-10-19), replacing the working title film-converter. The code, the app and the files it writes are renamed in [#155](https://github.com/halid-app/halid/issues/155), reading the old names they find. |
 | Scan settings | **In a hidden `.halid/` folder beside the RAW files** (decided 2026-10-20, FR-DATA-02), not in a visible one and not in the app's library: they travel with the folder, and the library can be rebuilt from them (FR-LIB-12). |
 | Going public | **At the first public release,** the end of M4 (decided 2026-10-20). The history was cleaned before (#159). |
+| Sharpening | **None, in the preview or the export** (decided 2026-11-06, [#319](https://github.com/halid-app/halid/issues/319)). A view shows an ideal downscale of the export's pixels (§9.4); a camera scan looks softer than a lab scanner's, which sharpens its output, and sharpening is left to the app that edits the file next. |
 
 ### 14.2 Still open
 
