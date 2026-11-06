@@ -71,12 +71,16 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::ScanFolder { path } => match folder::scan(&path) {
-                Ok(folder::Listed { mut listing, thumbnails }) => {
-                    listing.settings = files::peek_settings(&self.dirs, &path);
-                    self.previews.list_folder(path, thumbnails);
-                    self.listed = Some(listing.clone());
-                    self.reply(Reply::Folder { listing })
+            // The shell reads the folder; the core sums it up.
+            ShellCommand::ScanFolder { path } => match folder::read(&path) {
+                Ok(read) => {
+                    let settings = files::peek_settings(&self.dirs, &path);
+                    let response = self.run(Input::Fact(Fact::FolderRead { path: path.clone(), files: read.files, settings }));
+                    if let Outcome::Ok(Reply::Folder { listing }) = &response.outcome {
+                        self.previews.list_folder(path, read.thumbnails);
+                        self.listed = Some(listing.clone());
+                    }
+                    response
                 }
                 Err(e) => self.refuse(e),
             },
@@ -137,8 +141,12 @@ impl Shell {
         let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
         let names = match summed {
             Some(files) => files,
-            None => match folder::scan(&path) {
-                Ok(l) => l.listing.files,
+            None => match folder::read(&path) {
+                Ok(read) => {
+                    let mut files = read.files;
+                    halid_state::folder::in_frame_order(&mut files, |f| &f.name, |f| f.captured);
+                    files.into_iter().map(|f| f.name).collect()
+                }
                 Err(e) => return self.refuse(e),
             },
         };

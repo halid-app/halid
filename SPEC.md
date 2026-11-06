@@ -605,7 +605,7 @@ halid/
   - `suggest_roll_name(stock, shot)`: the default name and same-day order (FR-LIB-06)
   - `update_roll_meta(roll_id, patch)`
   - `add_custom_stock(name, process, iso)`: saves a custom stock for reuse and returns it, with the ID the core gives it from its name (FR-LIB-03)
-  - `scan_folder(path)`: the shell sums up a folder to import (FR-IMP-02), reading each file's metadata and embedded thumbnail, not its image data:
+  - `scan_folder(path)`: the shell reads each RAW file of a folder to import (FR-IMP-02), its metadata and embedded thumbnail, not its image data, and how even it is (below). The core sums the folder up from that, as it does in the browser build:
     - Each file's embedded thumbnail, at most 256 px, kept as a JPEG for the folder step to show (`listed`, §9.4; FR-IMP-01). Only the folder listed last keeps them. A file without one shows none: no thumbnail is made from the RAW data, which would need converting first.
     - Its RAW files in frame order: by file name, unless the camera's file counter wrapped during the roll (`DSC_9999`, then `DSC_0001`). Then the capture times give the name order turned round to start at a later name, and they win (FR-IMP-01).
     - The camera most of the files name, and the first and last capture time (EXIF `DateTimeOriginal`). The first is the scan date (FR-LIB-05).

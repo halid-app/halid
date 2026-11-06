@@ -24,6 +24,33 @@ beforeEach(async () => {
   await press('Ctrl+KeyI');
 });
 
+describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () => {
+  it('list as the app lists them: frame order, camera, capture times, the flat-field', async () => {
+    const listing = async (path: string) => {
+      const reply = await backend().call({ type: 'scanFolder', path });
+      return reply.type === 'folder' ? reply.listing : null;
+    };
+    const names = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => `DSC_${String(from + i).padStart(4, '0')}.NEF`);
+    expect(await listing(EKTAR)).toEqual({
+      path: EKTAR,
+      files: names(1, 37),
+      camera: 'Nikon Z 6II',
+      captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
+      flatField: 'DSC_0001.NEF',
+      settings: null,
+    });
+    expect(await listing(PORTRA)).toEqual({
+      path: PORTRA,
+      files: names(101, 24),
+      camera: 'Nikon Z 6II',
+      captured: { first: '2026-10-04T10:12:40', last: '2026-10-04T10:51:02' },
+      flatField: null,
+      settings: null,
+    });
+  });
+});
+
 describe('the import’s folder step', () => {
   it('shows each file’s own thumbnail in frame order, the flat-field marked', async () => {
     expect(thumbnails()).toEqual([]);

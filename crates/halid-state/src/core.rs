@@ -614,6 +614,7 @@ impl Core {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)
             }
+            Fact::FolderRead { path, files, settings } => crate::folder::listing(path, files, settings).map(|listing| Reply::Folder { listing }),
             Fact::Import(f) => self.import(*f, tx),
             Fact::FlatsChecked { flats } => {
                 self.flats_checked(flats, tx);

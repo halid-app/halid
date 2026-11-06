@@ -7,7 +7,6 @@
 // only an import's reading of its frames takes time, as it does in the app.
 import type {
   Batch,
-  Request,
   CommandError,
   Corners,
   DocRef,
@@ -15,12 +14,14 @@ import type {
   ExportJob,
   FlatCheck,
   FlatWarning,
+  FolderListing,
   FolderState,
   FormatInfo,
   FrameId,
   Input,
   Preferences,
   Reply,
+  Request,
   Response,
   ScanId,
   Surface,
@@ -88,12 +89,18 @@ class MockShell implements Transport {
   /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
   private renderer;
+  /** The folder last listed for import, as the core summed it up: the previews draw its files. */
+  private listed: FolderListing | null = null;
 
   constructor(
     private core: WasmCore,
     private disk: MockDisk,
   ) {
-    this.renderer = mockRenderer(disk, (format) => this.formats.get(JSON.stringify(format)));
+    this.renderer = mockRenderer(
+      disk,
+      (format) => this.formats.get(JSON.stringify(format)),
+      () => this.listed,
+    );
   }
 
   /**
@@ -149,10 +156,18 @@ class MockShell implements Transport {
   async send(command: Request): Promise<Response> {
     switch (command.type) {
       case 'scanFolder': {
-        // A folder to import, or a scan's, with the settings it has.
-        const listing = this.disk.sample(command.path)?.listing ?? this.disk.listing(command.path);
-        if (!listing) return this.refuse({ type: 'emptyFolder' });
-        return this.reply({ type: 'folder', listing });
+        // A folder to import, or a scan's, with the settings it has: the
+        // shell reads it, and the core sums it up.
+        const { path } = command;
+        const files = this.disk.glances(path);
+        if (!files) return this.refuse({ type: 'emptyFolder' });
+        const response = this.run({
+          kind: 'fact',
+          input: { type: 'folderRead', path, files, settings: this.disk.settings(path) },
+        });
+        if (response.outcome.status === 'ok' && response.outcome.value.type === 'folder')
+          this.listed = response.outcome.value.listing;
+        return response;
       }
       case 'importScan': {
         const { path, target, setup, recipe, scanDate, startOver } = command;
@@ -175,7 +190,7 @@ class MockShell implements Transport {
               ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
               : { type: 'fresh' };
         // Every file, the setup's flat-field too: the core leaves it out.
-        const files = sample ? rawFiles(sample.listing.files) : filesOf(folder!.file);
+        const files = sample ? rawFiles(sample.files.map((f) => f.name)) : filesOf(folder!.file);
         return this.run({
           kind: 'fact',
           input: { type: 'import', path, files, target, setup, recipe, scanDate, state },
@@ -572,7 +587,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
       // A browser doesn't say where a dropped folder is: in the mock it's the sample.
       const drop = (e: DragEvent) => {
         e.preventDefault();
-        if (sample) listener(sample.listing.path);
+        if (sample) listener(sample.path);
       };
       window.addEventListener('dragover', over);
       window.addEventListener('drop', drop);
