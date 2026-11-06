@@ -9,11 +9,11 @@ export function changed(frame: FrameId) {
   if (import.meta.env.DEV) pressed.set(frame, performance.now());
 }
 
-/** A new image of this frame was decoded. */
-export function shown(frame: FrameId, size: 'tile' | 'detail') {
+/** A new image of this frame was decoded: its tile, or one at full detail. */
+export function shown(frame: FrameId, size: 'tile' | 'detail' | 'own size') {
   if (!import.meta.env.DEV) return;
   const t = pressed.get(frame);
   if (t === undefined) return;
   console.debug(`[latency] ${frame} ${size}: ${(performance.now() - t).toFixed(1)} ms`);
-  if (size === 'detail') pressed.delete(frame);
+  if (size !== 'tile') pressed.delete(frame);
 }
