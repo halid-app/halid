@@ -9,10 +9,12 @@
 //!    M0 roll.json migrated); --flat, --k1 and --mirrored are its setup
 //! 3. the variant opened: --variant, else the roll's pick, else `default`
 //! 4. the flags as the app's commands: the export settings and step sizes
-//!    as preferences, the variant's settings, each frame's corners, turns,
-//!    straightening, perspective and steps, and the base eyedropper
-//! 5. once the analysis is done, every frame that isn't skipped written by
-//!    the app's export runner, named by the template (FR-EXP-04)
+//!    as preferences and the variant's settings, all before the roll's
+//!    analysis is waited for, so it's analysed once, with them; then each
+//!    frame's corners, turns, straightening, perspective and steps, and the
+//!    base eyedropper
+//! 5. every frame that isn't skipped written by the app's export runner,
+//!    named by the template (FR-EXP-04)
 //! 6. --save: the scan's documents written (§9.6)
 //! ```
 //!
@@ -222,6 +224,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     let variant = run.open(&scan)?;
     run.setup(&scan)?;
     run.variant_settings(&scan, &variant)?;
+    // The analysis the import or the opening asked for gives way to the
+    // one with the setup and the variant's settings (§9.3): the roll is
+    // analysed once, and the frames' edits find their detections.
+    session.wait()?;
     run.frame_edits()?;
     run.base_region()?;
     session.wait()?;
@@ -472,7 +478,6 @@ impl Run<'_> {
             }
             Err(e) => return Err(anyhow!(e)).context("opening the scan"),
         }
-        self.s.wait()?;
         Ok(variant)
     }
 
@@ -500,7 +505,7 @@ impl Run<'_> {
         self.s.send(Command::UpdateSetup { setup: setup.id.clone(), patch })?;
         self.s.send(Command::SetSetupFlat { setup: setup.id.clone(), flat }).context("--flat")?;
         self.s.send(Command::SetScanSetup { scan: scan.clone(), setup: setup.id })?;
-        self.s.wait()
+        Ok(())
     }
 
     /// The variant's own settings (FR-LIB-13).
@@ -527,7 +532,7 @@ impl Run<'_> {
                 Err(e) => return Err(anyhow!(e)).context(flag),
             }
         }
-        self.s.wait()
+        Ok(())
     }
 
     /// Each frame's corners, turns, straightening, perspective and steps.
