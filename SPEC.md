@@ -301,17 +301,17 @@ The operator corrects in **integer steps** on top of the auto result. Step 0 alw
 
 ### 6.5 Auto levels
 
-Auto levels set each channel's black and white points in density, which also cancels the different contrast of each dye layer. The default is **roll-wide**. Per-frame auto levels would stretch a night shot or a snow scene toward middle grey and make frames of the same scene drift apart.
+Auto levels set each channel's black and white points in density. Green's come from its darkest and densest pixels; red's and blue's from where the roll's greys lie, which cancels the different contrast of each dye layer and makes the greys grey (FR-LVL-07). The default is **roll-wide**. Per-frame auto levels would stretch a night shot or a snow scene toward middle grey and make frames of the same scene drift apart.
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped. **Outlier frames are left out of the pool:** a frame whose own black point lies far below the roll's median, or whose white point lies far above it, is left out of that end's pool, so one snow scene or night shot doesn't move the roll's levels. It is still rendered with the roll's levels. There is no setting for it. | P0 |
-| FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set on the roll page. | P0 |
+| FR-LVL-01 | **Roll-wide levels are the default.** Black and white points per channel come from a pooled, subsampled histogram of every frame that isn't skipped, red's and blue's then moved onto the roll's neutral axis (FR-LVL-07). **Outlier frames are left out of the pool:** a frame whose own black point lies far below the roll's median, or whose white point lies far above it, is left out of that end's pool, so one snow scene or night shot doesn't move the roll's levels. It is still rendered with the roll's levels. There is no setting for it. | P0 |
+| FR-LVL-02 | **Per-frame auto levels:** a variant takes its auto levels from the whole roll (FR-LVL-01) or from each frame, set on the roll page. A frame's own neutral axis is found from the roll's (FR-LVL-07). | P0 |
 | FR-LVL-03 | **Per-frame lock:** a frame's levels are Auto or Locked. Locking freezes the levels in use, so later recalculations don't change them. | P0 |
 | FR-LVL-04 | Adjustable clip percentages, defaulting to 0.1% at the low end and 0.1% at the high end, from 0 to 5%. They are set for all frames in Edit's Levels tab. | P0 |
 | FR-LVL-05 | Statistics sample only the pixels inside the crop. They mask out the rebate, sprocket holes, clipped pixels, and any edge falloff left when there is no flat-field. | P0 |
 | FR-LVL-06 | Levels are computed from **uncorrected** density, so the operator's steps are never cancelled out. They are recalculated when skip or crop changes; the steps are kept. | P0 |
-| FR-LVL-07 | **Auto neutral:** grey-world or brightest-neutral estimation, with pick neutral (FR-LAB-18) as the override. | P1 |
+| FR-LVL-07 | **Auto neutral:** a roll's greys come out grey, however colourful the roll, with pick neutral (FR-LAB-18) as the override.<br>• **The neutral axis** is where the roll's near-neutral pixels lie in density: for each green density, the red and blue a grey has. It is a straight line per channel against green, fitted to the frames' pixels (§8, stage 7). Green's black and white points stay its percentiles'; red's and blue's are where the axis meets them, so the roll's tones don't change, only its colour.<br>• **Only pixels that could be neutral count:** a pixel weighs less the further it lies from the axis in colour, and nothing beyond about 15 colour steps, so a red bus or a blue sky can't pull it, however much of the roll it fills.<br>• **An unclear axis is left alone:** too few pixels near it, too few tones with them, or a slope no film has, and each channel keeps its own percentiles.<br>• **A frame's own levels** (FR-LVL-02) find its axis from the roll's, and keep their own percentiles when there is none near it: one frame is often mostly one subject.<br>• **B&W** has one channel, and no axis. | P1 |
 
 ### 6.6 Detail adjustments
 
@@ -530,6 +530,19 @@ flowchart LR
    - Steps are stored in this convention. The sign-inversion settings (FR-LAB-05) don't enter the render: they flip what a key does to `d` and/or to `c, m, y`, and how those steps read.
    - The step sizes do enter it: they are the user's preferences, and new ones render every frame again.
 7. **Levels.** `Lo`/`Hi` are the per-channel clip percentiles of the **uncorrected** `D`, masked as in FR-LVL-05. The roll's are pooled without its outlier frames (FR-LVL-01). The steps shift `N` after normalization and stay out of the statistics, so auto levels never undo the operator.
+   - **Auto neutral** (FR-LVL-07) then moves red's and blue's `Lo`/`Hi` onto the neutral axis, at green's, so a grey has `N_R = N_G = N_B`:
+
+     ```
+     D_R = a_R + b_R·D_G        D_B = a_B + b_B·D_G        (a grey of green density D_G)
+     Lo_c = a_c + b_c·Lo_G      Hi_c = a_c + b_c·Hi_G      (c = R, B)
+     ```
+
+     The axis is fitted to about 4096 pixels of each frame, each frame weighing the same; frames left out of either end's pool as outliers are left out of it too (FR-LVL-01). A pixel weighs by its chroma, its distance from the axis in red and blue together: Tukey's biweight, from full weight on the axis to none at 0.08 density. The pixels fall in 16 bands of green density between `Lo_G` and `Hi_G`; each band's near-neutral pixels make a point, and the least-squares line through the points, each band counting once, is the next axis. The fit is taken 16 times, each from the last one's axis.
+     - **It starts** from the axis the percentiles put greys on. When that finds no clear axis, it starts again from the bands' medians. A frame's own levels start from the roll's axis, and from nowhere else.
+     - **It keeps near its start:** each pixel weighs as well by the biweight of its chroma off the axis the fit started from, to none at 0.24. Without it, a roll of sky and snow walked its fit a little further into the sky with every pass.
+     - **It is clear** when at least a fifth of the pixels' weight is near the axis, at least 8 of the 16 bands have enough near-neutral pixels to place them, and red's and blue's slopes are between 0.5 and 2. Otherwise each channel keeps its percentiles.
+     - **Why a straight line:** on four rolls of four stocks, the fitted ridge keeps within 0.011 to 0.015 `N` of its line from `N` 0.09 up: under 1.5 colour steps on the print. Only below that, where the print is all but black, does the film's toe bend it. A curve fitted per roll followed sky and water instead (§14.1).
+     - **Equivariant:** an error in the base moves a channel's densities and its axis alike, so `N` still doesn't depend on the base.
    - **The levels in use** are the frame's own when locked; else its auto levels, from its statistics inside its crop, when the variant takes them from each frame; else the roll's (FR-LVL-02, -03).
    - **The fine-tune** (FR-ADJ-03) moves them per channel: `Lo` by the black offset, `Hi` by the white. Locking takes the levels in use without it, so it never counts twice.
 8. **Print curve.** A paper-like characteristic curve. `N` is proportional to the negative's log exposure:
@@ -546,7 +559,7 @@ flowchart LR
      - The curve keeps its shape, and its ends move. K+ blocks the shadows and burns out the highlights sooner. K− gives a flatter print, with lighter blacks and greyer whites.
      - It is still a per-channel function of `N`, so it stays in the lookup table.
 9. **Working-space color.** The camera matrix comes from the RAW metadata or the decoder's database. After it comes saturation, from the S step: each channel moves away from the pixel's luminance by the factor `1 + s_S·s`, with `s_S = 0.025` by default, so `s = −40` is greyscale.
-   - Neutral balance comes from the levels, which cancel each dye layer's own response, and from the C/M/Y steps, which pick neutral sets (FR-LAB-18).
+   - Neutral balance comes from the levels, which put the roll's greys at equal `N` in every channel (FR-LVL-07), and from the C/M/Y steps, which pick neutral sets (FR-LAB-18).
    - Film dyes aren't colorimetric, so this matrix is an approximation. The operator's C/M/Y steps handle what's left.
 10. **Output transform.** Convert with a matrix into the export space, apply its transfer function, and dither when writing 8-bit files. ICC transforms and profile embedding use Little CMS.
 
@@ -1143,6 +1156,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
   - `+S` raises chroma at mid-grey, and S at −40 gives greyscale.
   - Steps add up and undo each other: `+n` then `−n` gives back the original output, bit for bit.
   - Auto levels are unchanged by any combination of steps (FR-LVL-06).
+- **Auto neutral** (FR-LVL-07): the fit finds a known axis off the line the percentiles join, from their axis and from out of its reach; keeps to the greys of a roll mostly of one colour, and of a frame mostly sky with the roll's axis to start from; leaves a roll with no greys, or greys at too few tones, to its percentiles; moves with a base error; weighs each frame the same; leaves an outlier frame out (FR-LVL-01); and takes the same pixels from a frame however it is turned or flipped. B&W keeps its percentiles.
   - The sign conventions (FR-LAB-05) flip what a key does and how a step reads, and never a render.
   - On B&W, C/M/Y and S steps don't change the output.
 
@@ -1156,7 +1170,7 @@ Performance targets are measured on an Apple M1-class machine or an equivalent x
 
 - **Synthetic cases:** `halid golden check --synthetic` makes negatives with known densities, vignetting and a matching flat-field (C-41 on Bayer and X-Trans, and B&W), converts them through `convert`, and compares each output with a positive computed from §8's formulas, with a ΔE2000 limit (mean ≤ 1.0, max ≤ 3.0). They run in `cargo test` (#170), and every case reports, not only the first that fails.
 - **Real negatives,** stored in Git LFS: C-41 and B&W, several cameras including X-Trans, and a **ColorChecker shot on film**, converted at fixed settings and compared with outputs reviewed by eye, with the same limits. None are in the repository yet (`tests/golden/README.md`).
-- ColorChecker neutrals are checked for neutrality after auto-neutral, once FR-LVL-07 is built.
+- ColorChecker neutrals are checked for neutrality after auto neutral (FR-LVL-07), once a ColorChecker shot on film is among the fixtures.
 - **Frame detection:** `halid golden detect` runs the analysis's detection path, the roll's second look included, on the rolls a manifest lists, against corners a person checked: the frames whose crop is right on its contact sheet, blessed as found, and corners placed by hand in the app on a copy of the roll. It counts the frames detection is sure of, right and wrong, and those it is unsure of (FR-GEO-01), with their corners' error and the spread of their base samples. A frame sure and wrong fails it. The synthetic capture rolls run through it in `cargo test`, the 6×7 roll once its frames are found right (#295); real rolls stay out of the repository (`tests/golden/README.md`).
 
 ### Export files
@@ -1219,6 +1233,7 @@ Under way:
 | Step sizes | **Measured on the print, at mid-grey** (§5.2, §8): one D step is 0.05 print density (⅙ stop), and one C/M/Y step 0.02 (CC2), on every roll and in every channel. M0 found that a step in the negative's density looked like 0.4 to 0.7 stop, and differently on each roll; testing M2 on a real roll, 0.005 of negative density felt right for colour, which is CC2 on the print. |
 | Sign convention | **Print density:** `+D` darkens and `−D` lightens; `+C` adds cyan, and M and Y work the same way (§5.2). The invert toggles (FR-LAB-05) stay for people coming from labs with the opposite convention. They turn the keys and readouts round; steps are stored in print density. |
 | Outlier frames | **Left out of the roll's levels** (FR-LVL-01), with no setting. Plain pooling failed the §12 stability test: one overexposed snow frame moved the roll's levels by about 12%. A frame that sits outward of the roll's median black or white point, by more than 3 robust standard deviations and by at least one D step (0.05), is left out of that end's pool. This takes rolls of 5 frames or more; smaller rolls are pooled plainly. That brought the shift down to about 0.01% (`docs/m0-notes.md`, conflict 1). The constants were set on one roll, and are tuned on more with the print curve (§8, stage 8). |
+| Auto neutral | **A straight neutral axis per roll** (FR-LVL-07), fitted to its pixels; no setting, and pick neutral (FR-LAB-18) the override (2026-11). Measured on four rolls (CineStill 400D, Portra 400, Ektar 100, Portra 160), the axis found by down-weighting colourful pixels is straight to within 0.011 to 0.015 `N` across the printable range; the bend #283 saw came from the bands' plain medians, which sky, water and neon pull. A curve fitted per roll followed them, so the film's toe, below `N` 0.06 where the print is near black, is left. A per-stock curve, from many rolls of each stock (#291), would be the place for it. The constants (16 bands, a reach of 0.08 density and a trust of 0.24, 16 passes, the clear axis's thresholds) were set on those four rolls and the synthetic ones, and are tuned on more. |
 | What K means | **Contrast about mid-grey** (§5.2, §8): K scales the print curve's slope at mid-grey and leaves mid-grey where it is. Before, it scaled the slope at the logistic's midpoint `N₀` and kept the curve's ends. With the tuned `N₀` = 0.1, near the black end, it mostly moved mid-grey: K+10 lifted it from 18% to 52% reflectance. |
 | Signing | **From the first public release (M4), not M3** (NFR-DIST-01). M3's builds are internal drafts, so they stay unsigned. On macOS, the project's own self-signed certificate, without notarization: there's no Apple Developer account (2026-10-27), so a browser download asks once, and `install.sh` installs without asking. On Windows, the SignPath Foundation's free signing for the open-source build, which needs the repo public and the project approved ([#118](https://github.com/halid-app/halid/issues/118)); the beta doesn't wait for it, so its installer ships unsigned (2026-10-28). Private lab builds need their own certificates. Homebrew doesn't replace signing: Homebrew 5.0 stopped helping apps past Gatekeeper, and casks that aren't notarized leave Homebrew's own tap in September 2026, so the tap has no cask; a CLI formula built from source needs none (NFR-DIST-03). |
 | Frontend framework | **React**, with TypeScript and Vite (§9.1). |
