@@ -38,6 +38,24 @@ export default tseslint.config(
       ],
     },
   },
+  // Keyboard first: the dispatcher in src/keys owns the keys, through the key map.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/keys/**', 'src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXAttribute[name.name=/^onKey(Down|Up|Press)(Capture)?$/]',
+          message: 'No element takes a key handler: bind a command in src/keys/keymap.ts.',
+        },
+        {
+          selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value=/^key(down|up|press)$/]",
+          message: 'Key events are the dispatcher’s (src/keys): bind a command in src/keys/keymap.ts.',
+        },
+      ],
+    },
+  },
   // The design system (src/ui) is plain: what it shows comes in as props.
   {
     files: ['src/ui/**/*.{ts,tsx}'],
