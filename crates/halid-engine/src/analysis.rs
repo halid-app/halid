@@ -94,10 +94,16 @@ pub struct Flat {
 }
 
 pub fn load_flat(path: &Path) -> Result<Flat, AnalysisError> {
+    read_flat(path).map(|(flat, _)| flat)
+}
+
+/// A flat-field file decoded at proxy size (stage 1), and its gain map
+/// from that: its check makes its picture from the same decode.
+pub fn read_flat(path: &Path) -> Result<(Flat, LinearFrame), AnalysisError> {
     let d = halid_raw::decode_file(path, &DecodeOptions::proxy())?;
     let field = FlatField::from_linear(&d.frame.image, Some(&d.frame.clipped), (d.info.width, d.info.height), FlatFieldParams::default())
         .map_err(|error| AnalysisError::Flat { path: path.display().to_string(), error })?;
-    Ok(Flat { field, meta: FrameMeta::of(&d.info) })
+    Ok((Flat { field, meta: FrameMeta::of(&d.info) }, d.frame))
 }
 
 /// A frame at proxy resolution (stages 1–2): the superpixel decode,

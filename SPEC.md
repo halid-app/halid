@@ -615,7 +615,7 @@ halid/
       - **a scan the library has:** it says so, with a way to its roll page, and doesn't import;
       - **damaged with no usable `.bak`:** only *Start over*;
       - **saved by a newer version, or unreadable:** it says why, and doesn't import.
-  - `check_flat(flat, folder?)`: the shell checks a flat-field (FR-LENS-03): its exposure, and against the folder's first frame when there is one: camera, size and orientation. It replies with what is wrong, the brightest channel's peak, and the frames' camera.
+  - `check_flat(flat, folder?)`: the shell checks a flat-field (FR-LENS-03): its exposure, and against the folder's first frame when there is one: camera, size and orientation. It replies with what is wrong, the brightest channel's peak, and the frames' camera. From the same read, it keeps the flat's picture for the import's setup step (`flat`, §9.4; FR-IMP-06).
   - `import_scan(path, target, setup, recipe, scan_date)`: a new roll, or a new scan of an existing roll. `setup` is a name and a flat-field (or none): the core uses the setup of that name, or saves a new one. A flat the import brings becomes that setup's flat from then on (the newest of the rig it stands for); scans made before keep theirs. The scan's copy has the import's flat, or none. The setups are kept with the last used first, and the next import starts from it (FR-IMP-06). A folder whose saved state can't be read is refused, and nothing is written to it (NFR-REL-02): state saved by a newer version of the app, or a damaged file with no usable `.bak`. With `start_over` (#228), what the folder holds is first set aside as `start_over(scan_id)` does, nothing deleted: as `.halid.previous`, or `.halid.damaged` when it's damaged. The core says first whether it may be: not a scan the library has, nor state saved by a newer version or that can't be read. The folder is then imported as new.
   - The scan-setup library (FR-LENS-02): `create_setup(name)`, `update_setup(setup, patch)` (name, lens, magnification, k1, mirrored), `set_setup_flat(setup, flat?)`, checked first with `check_flat`, and `delete_setup(setup)`. Names are unique; a new setup's is numbered ("New setup 2") and it comes last, never used. None of these changes a scan: each keeps its copy.
   - The recipe library (FR-ADJ-06): `create_recipe(name, steps)`, `update_recipe(recipe, patch)` (name, steps) and `delete_recipe(recipe)`, by name. Names are unique; a new recipe's is numbered ("New recipe 2") and it comes last. Renaming or deleting one carries over to the stocks it was last used with. None of these changes a variant: each keeps its copy.
@@ -728,7 +728,7 @@ halid/
   - Pick neutral takes the region of the final view at detail size, as stage 5's density (before the Lab steps) through the frame's levels: each channel's mean `N`, and its levels span.
   - The base eyedropper takes the region of the capture on the detail proxy (stage 2), and says what it lies on from frame detection's classes: the holder, light (a sprocket hole), or film, which is the picture inside the frame's corners and the rebate outside them. Its base is the region's most common film density, as a rebate's is.
 - **Re-analysis:** a change to a frame's geometry (its corners, perspective, straighten, crop) analyses its variant again: its statistics anew, the other frames' from the cache (statistics are kept by the geometry they were taken with, and a base sampled outside placed corners by the corners), then the roll's levels, and renders of the frames whose levels changed.
-- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space. Each part of a path and each value in a query is percent-encoded. Requests are answered by two small pools of threads: one for those that wait, for something being made (a tile, a thumbnail, an embedded preview) or for the views to be answered first (a region, fit's sharp density); one for those worked out now (a detail, the GPU's density and look, a clipping mask, a listed folder's thumbnail), so a wait never holds up the work.
+- **Transport:** a Tauri custom URI scheme, which Windows serves as `http://fc.localhost/…`. Previews are sent as quality-90 JPEGs in the output colour space. Each part of a path and each value in a query is percent-encoded. Requests are answered by two small pools of threads: one for those that wait, for something being made (a tile, a thumbnail, an embedded preview) or for the views to be answered first (a region, fit's sharp density); one for those worked out now (a detail, the GPU's density and look, a clipping mask, a listed folder's thumbnail, a flat-field's picture), so a wait never holds up the work.
 
   ```
   fc://localhost/preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
@@ -737,6 +737,7 @@ halid/
   fc://localhost/thumb/{scan}/{frame}/{look}
   fc://localhost/embedded/{scan}/{frame}
   fc://localhost/listed/{folder}/{file}
+  fc://localhost/flat/{path}
   ```
 
   - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache. A tile waits for its render. A detail preview, and a before (`\`, FR-VIEW-01), are rendered on request, as are the other views:
@@ -756,6 +757,7 @@ halid/
   - `thumb`: a thumbnail by its look, waiting while that look is being rendered.
   - `embedded`: the preview embedded in the RAW file, shown until the frame's own render arrives (FR-IMP-03). An analysis makes them first for the frames it reads for the first time, all of them before any proxy, and a request waits for one being made: an import's grid fills at once (NFR-PERF-04).
   - `listed`: a file's embedded thumbnail in the folder `scan_folder` listed last, `folder` being its path as one part (FR-IMP-01). They were made with the listing, so nothing waits; any other folder's files aren't served.
+  - `flat`: a flat-field file's picture, as `check_flat` made it, `path` being the file's path as one part (FR-IMP-06). It is the light the flat recorded as a positive, at most 512 px: its proxy decode balanced on its brightest light, nothing inverted, as `view=negative` shows a capture. Its falloff and dust show as they are, and so does a picture where there should be none. The last few files checked are served; any other file isn't.
 - **Prefetch:** every tile of a scan is rendered when it opens, so the next strip is already there when you move to it (NFR-PERF-03). Edit loads the next frame's detail preview: on the GPU, its density, and at fit its sharp density once the frame on show is sharp.
 
 #### GPU preview mode (FR-VIEW-05)

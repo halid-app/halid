@@ -95,7 +95,9 @@ pub enum ShellCommand {
     ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
-    /// [`Reply::FlatChecked`].
+    /// [`Reply::FlatChecked`]. The shell keeps the flat's picture from the
+    /// same read, for the import's setup step: `fc://flat` serves it once
+    /// the reply has come (§9.4, FR-IMP-06).
     CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
     /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
     /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
