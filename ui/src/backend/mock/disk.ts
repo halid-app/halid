@@ -37,6 +37,9 @@ export interface ScanFolder {
  * The mock's RAW files as the shell reports them (FR-DATA-07). Its sample
  * files are never renamed, so they need no identity of their own.
  */
+/** When the mock's scan folders' settings were last saved, in seconds since 1970: 24 Sep 2026, 19:40 UTC. */
+const SAVED_AT = 1790278800;
+
 export const rawFiles = (names: string[]): RawFile[] =>
   names.map((name) => ({ name, identity: { size: 0, captured: null } }));
 
@@ -189,6 +192,7 @@ export class MockDisk {
       ? {
           type: 'saved',
           scan: { roll: f.roll.name, scan: f.scan.id, files: f.scan.frames.length, scanned: f.scan.scanDate ?? null },
+          saved: SAVED_AT,
         }
       : null;
   }

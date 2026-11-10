@@ -168,9 +168,13 @@ pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf
 /// The settings a folder to import already has, read without changing
 /// anything (FR-LIB-12).
 pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
-    match dirs.scan(folder).peek_scan() {
+    let store = dirs.scan(folder);
+    match store.peek_scan() {
         Ok(None) => None,
-        Ok(Some(file)) => Some(FolderSettings::Saved { scan: Box::new(ScanBrief::of(&file)) }),
+        Ok(Some(file)) => {
+            let saved = store.last_saved().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
+            Some(FolderSettings::Saved { scan: Box::new(ScanBrief::of(&file)), saved })
+        }
         Err(e) => Some(FolderSettings::Unreadable { problem: state_problem(e) }),
     }
 }

@@ -553,6 +553,7 @@ export const useApp = create<Store>()((set, get) => {
         get().openRoll(roll);
         set({ rowSel: row });
       },
+      newVariant: () => get().newVariant('auto'),
     }),
 
     // ---- export ----------------------------------------------------------------

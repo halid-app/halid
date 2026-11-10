@@ -358,16 +358,57 @@ fn a_damaged_scan_starts_over_in_its_roll() {
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
 }
 
-/// An import may set aside the settings a folder has and import it as new,
-/// unless they are a library scan's, or not the app's to move.
+/// The settings a folder already has, read against the library (FR-IMP-09):
+/// a scan it doesn't have is kept or started over, one it has is the one to
+/// work on, damaged ones can only start over, and ones saved by a newer
+/// version or that can't be read aren't the app's to import or move.
 #[test]
-fn an_import_sets_aside_only_settings_it_may() {
-    let core = opened(1);
-    let saved = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None }) };
+fn a_folders_settings_say_what_importing_it_asks() {
+    let mut core = opened(1);
+    let brief = |scan: &str| Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None });
+    let saved = |scan: &str| FolderSettings::Saved { scan: brief(scan), saved: Some(1_762_800_000) };
+    let listed = |core: &mut Core, settings: FolderSettings| {
+        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, unevenness: None }];
+        match ok(core.handle(Input::Fact(Fact::FolderRead { path: "/scans/old".into(), files, settings: Some(settings) }))).response.outcome {
+            Outcome::Ok(Reply::Folder { listing }) => listing.settings.unwrap(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(listed(&mut core, saved(SCAN)), FoundSettings::InLibrary { roll: ROLL.into(), scan: SCAN.into() });
+    assert_eq!(listed(&mut core, saved("s-00000000beef")), FoundSettings::Saved { scan: brief("s-00000000beef"), saved: Some(1_762_800_000) });
+    assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: damage() }), FoundSettings::Damaged { problem: damage() });
+    assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: newer() }), FoundSettings::Blocked { problem: newer() });
+    // Start over may set aside only what the listing says it may.
     assert_eq!(core.importing_over(&saved(SCAN)), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
     assert_eq!(core.importing_over(&saved("s-00000000beef")), Ok(()));
     assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }), Ok(()));
     assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }), Err(CommandError::UnreadableState { problem: newer() }));
+}
+
+/// A folder that carries its state is never kept nor imported over
+/// without the person's answer (FR-IMP-09): an import that wasn't told is
+/// refused, and nothing changes. Told to keep, it comes back; a folder
+/// without state, told to keep, is imported as new.
+#[test]
+fn an_import_keeps_a_folders_settings_only_when_told() {
+    let mut core = opened(1);
+    let before = library(&mut core);
+    let Input::Fact(Fact::Import(mut asked)) = folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(carried())) else { unreachable!() };
+    for settings in [None, Some(SettingsChoice::StartOver)] {
+        asked.settings = settings;
+        let out = core.handle(Input::Fact(Fact::Import(asked.clone())));
+        assert_eq!(err(&out), &CommandError::SettingsFound, "{settings:?}");
+        assert!(out.effects.is_empty(), "nothing written, nothing analysed: {:?}", out.effects);
+    }
+    assert_eq!(library(&mut core), before);
+    asked.settings = Some(SettingsChoice::Keep);
+    let out = ok(core.handle(Input::Fact(Fact::Import(asked))));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Imported { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into() }));
+    let Input::Fact(Fact::Import(mut fresh)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    fresh.settings = Some(SettingsChoice::Keep);
+    let out = ok(core.handle(Input::Fact(Fact::Import(fresh))));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else { panic!() };
+    assert_eq!(roll, RollId::from(ROLL), "a new scan of the roll it was told");
 }
 
 /// Only a damaged scan starts over: one that reads, one saved by a newer

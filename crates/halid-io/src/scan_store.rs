@@ -22,6 +22,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use halid_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
 
@@ -166,6 +167,18 @@ impl ScanStore {
         }
         let Some((_, v1)) = self.read_v1()? else { return Ok(None) };
         Ok(Some(migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0))
+    }
+
+    /// When the folder's state was last written: the newest of its scan and
+    /// variant files, the folder's and the fallback's. `None` when it has
+    /// none, or the system doesn't say.
+    pub fn last_saved(&self) -> Option<SystemTime> {
+        let dirs = [Some(self.state_dir()), self.fallback.clone()];
+        let files = dirs.into_iter().flatten().flat_map(|dir| {
+            let variants = std::fs::read_dir(dir.join(VARIANTS_DIR)).into_iter().flatten().flatten().map(|e| e.path());
+            std::iter::once(dir.join(SCAN_FILE)).chain(variants.filter(|p| p.extension().is_some_and(|x| x == "json")))
+        });
+        files.filter_map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok()).max()
     }
 
     /// An M0 folder's `roll.json`, the folder's or M0's fallback's, and
@@ -522,6 +535,26 @@ mod tests {
         std::fs::write(&path, b"{").unwrap();
         assert!(matches!(store.load(&mut CountingIds::default()), Err(StoreError::Invalid { .. })));
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
+    }
+
+    /// When a folder's state was last written, for an import to say
+    /// (FR-IMP-09): the newest of its scan and variant files, a `.bak` not
+    /// among them; none without state.
+    #[test]
+    fn the_state_was_last_saved_when_its_newest_file_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        assert_eq!(store.last_saved(), None);
+        let (file, v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        store.save_variant(&v).unwrap();
+        let at = |secs: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let touch = |rel: &str, secs: u64| std::fs::File::options().write(true).open(dir.path().join(".halid").join(rel)).unwrap().set_modified(at(secs)).unwrap();
+        touch("scan.json", 1_700_000_000);
+        touch("variants/default.json", 1_700_000_500);
+        touch("variants/default.json.bak", 1_800_000_000);
+        assert_eq!(store.last_saved(), Some(at(1_700_000_500)));
     }
 
     /// A peek at a folder's scan (#228) reads it as a load would, and

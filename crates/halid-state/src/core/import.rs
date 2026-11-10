@@ -1,9 +1,10 @@
 //! Importing a folder (FR-IMP-01…06), and taking a scan's files as the
-//! shell read them. A folder that carries its own state is adopted: the
-//! scan keeps its ID, frames and variants (FR-LIB-12). A scan whose state
-//! is damaged with no good copy can start over: made anew like an import,
-//! keeping its ID and roll. An import's progress is counted by
-//! stage, as its frames are read, found and rendered (FR-IMP-04).
+//! shell read them. A folder that carries its own state is adopted when the
+//! person keeps it (FR-IMP-09): the scan keeps its ID, frames and variants
+//! (FR-LIB-12). A scan whose state is damaged with no good copy can start
+//! over: made anew like an import, keeping its ID and roll. An import's
+//! progress is counted by stage, as its frames are read, found and rendered
+//! (FR-IMP-04).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -18,16 +19,18 @@ use crate::names;
 
 impl Core {
     pub(super) fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
-        let FolderImport { path, mut files, target, setup, recipe, scan_date, state } = f;
+        let FolderImport { path, mut files, target, setup, recipe, scan_date, state, settings } = f;
         // The setup's flat-field is not a frame, when it is in the folder (FR-IMP-06).
         if let Some(flat) = setup.as_ref().and_then(|s| s.flat.as_deref()) {
             files.retain(|f| path.join(&f.name) != flat);
         }
-        match state {
-            FolderState::Saved { scan } => return self.adopt(path, *scan, &files, tx),
+        match (state, settings) {
+            (FolderState::Saved { scan }, Some(SettingsChoice::Keep)) => return self.adopt(path, *scan, &files, tx),
+            // Never kept nor set aside without the person's answer (FR-IMP-09).
+            (FolderState::Saved { .. }, _) => return Err(CommandError::SettingsFound),
             // Nothing is written over what can't be read (NFR-REL-02).
-            FolderState::Unreadable { problem } => return Err(CommandError::UnreadableState { problem }),
-            FolderState::Fresh => {}
+            (FolderState::Unreadable { problem }, _) => return Err(CommandError::UnreadableState { problem }),
+            (FolderState::Fresh, _) => {}
         }
         if files.is_empty() {
             return Err(CommandError::EmptyFolder);
@@ -103,18 +106,28 @@ impl Core {
         Ok(entry.path.clone())
     }
 
-    /// Whether an import may set aside the settings a folder has and import
-    /// it as new: not those of a scan the library has, which is the
-    /// one to work on, nor ones saved by a newer version or that can't be
-    /// read, which aren't the app's to move.
-    pub fn importing_over(&self, settings: &FolderSettings) -> Result<()> {
+    /// What a folder's settings are to an import, and so what it asks
+    /// (FR-IMP-09): a library scan's are the one to work on, and damaged ones
+    /// can only be set aside; ones saved by a newer version or that can't be
+    /// read aren't the app's to import or move (NFR-REL-02).
+    pub fn found_settings(&self, settings: FolderSettings) -> FoundSettings {
         match settings {
-            FolderSettings::Saved { scan } => match &scan.scan {
-                Some(id) if self.scan_entry(id).is_some() => Err(CommandError::AlreadyInLibrary { scan: id.clone() }),
-                _ => Ok(()),
+            FolderSettings::Saved { scan, saved } => match scan.scan.as_ref().and_then(|id| self.scan_entry(id)) {
+                Some((roll, entry)) => FoundSettings::InLibrary { roll: roll.meta.id.clone(), scan: entry.id.clone() },
+                None => FoundSettings::Saved { scan, saved },
             },
-            FolderSettings::Unreadable { problem: StateProblem::Damaged { .. } } => Ok(()),
-            FolderSettings::Unreadable { problem } => Err(CommandError::UnreadableState { problem: problem.clone() }),
+            FolderSettings::Unreadable { problem: problem @ StateProblem::Damaged { .. } } => FoundSettings::Damaged { problem },
+            FolderSettings::Unreadable { problem } => FoundSettings::Blocked { problem },
+        }
+    }
+
+    /// Whether an import may set aside the settings a folder has and import
+    /// it as new ([`SettingsChoice::StartOver`]), or why not.
+    pub fn importing_over(&self, settings: &FolderSettings) -> Result<()> {
+        match self.found_settings(settings.clone()) {
+            FoundSettings::Saved { .. } | FoundSettings::Damaged { .. } => Ok(()),
+            FoundSettings::InLibrary { scan, .. } => Err(CommandError::AlreadyInLibrary { scan }),
+            FoundSettings::Blocked { problem } => Err(CommandError::UnreadableState { problem }),
         }
     }
 

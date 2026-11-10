@@ -89,11 +89,14 @@ pub enum ShellCommand {
     /// lists the folder and reads any state it carries, and passes the
     /// import on as [`Fact::Import`]; the core leaves the setup's
     /// flat-field out of the frames. `recipe` is the name of the one its
-    /// first variant starts with (FR-ADJ-06). With `start_over`, what the
-    /// folder holds of its own state is set aside first, nothing deleted,
-    /// once the core says it may be ([`crate::Core::importing_over`]):
-    /// the folder is imported as new.
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool },
+    /// first variant starts with (FR-ADJ-06). `settings` is what to do with
+    /// the settings the folder already has, as the person chose
+    /// (FR-IMP-09). With [`SettingsChoice::StartOver`], they're set aside
+    /// first, nothing deleted, once the core says they may be
+    /// ([`crate::Core::importing_over`]), and the folder is imported as new.
+    /// Without an answer, a folder that has settings is refused
+    /// ([`CommandError::SettingsFound`]), and nothing changes.
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, settings: Option<SettingsChoice> },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
     /// [`Reply::FlatChecked`].
@@ -765,6 +768,23 @@ pub struct FolderImport {
     pub scan_date: Option<Date>,
     /// The state the folder already carries.
     pub state: FolderState,
+    /// What to do with it, as the person chose (FR-IMP-09). None: the
+    /// folder had none when it was listed.
+    pub settings: Option<SettingsChoice>,
+}
+
+/// What an import does with the settings a folder already has (FR-IMP-09):
+/// the person's answer when it asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsChoice {
+    /// Imported with them: the scan and its roll come back as they were. A
+    /// folder without any is imported as new.
+    Keep,
+    /// Set aside in the folder, nothing deleted, and the folder imported as
+    /// new.
+    StartOver,
 }
 
 /// What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
@@ -1054,21 +1074,52 @@ pub struct FolderListing {
     /// A file that looks like a flat-field (even and featureless): offered
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
-    /// The settings the folder already has, read without changing anything
-    /// (FR-LIB-12); none when it has none.
-    pub settings: Option<FolderSettings>,
+    /// The settings the folder already has, read without changing anything,
+    /// and what importing it asks (FR-IMP-09); none when it has none.
+    pub settings: Option<FoundSettings>,
 }
 
-/// The settings a folder to import already has (FR-LIB-12).
+/// The settings a folder to import already has, as the shell read them
+/// (FR-LIB-12): the core makes them [`FoundSettings`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FolderSettings {
-    /// A scan's: its roll, its frames and when it was scanned. Imported with
-    /// them, the scan and its roll come back as they were.
-    Saved { scan: Box<ScanBrief> },
+    /// A scan's: its roll, its frames and when it was scanned. `saved` is
+    /// when they were last written, in seconds since 1970 (UTC): the newest
+    /// of their files.
+    Saved {
+        scan: Box<ScanBrief>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        saved: Option<u64>,
+    },
     /// Saved state that can't be read (NFR-REL-02).
     Unreadable { problem: StateProblem },
+}
+
+/// The settings a folder to import already has, and so what importing it
+/// asks (FR-IMP-09): the core's reading of [`FolderSettings`] against the
+/// library.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FoundSettings {
+    /// A scan's, not in the library: kept, the scan and its roll coming
+    /// back as they were, or set aside and the folder imported as new.
+    Saved {
+        scan: Box<ScanBrief>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        saved: Option<u64>,
+    },
+    /// A scan the library has, in `roll`: the one to work on. It isn't
+    /// imported again.
+    InLibrary { roll: RollId, scan: ScanId },
+    /// Damaged with no good copy (NFR-REL-02): only set aside, as
+    /// `.halid.damaged`, and the folder imported as new.
+    Damaged { problem: StateProblem },
+    /// Saved by a newer version, or unreadable: not the app's to import
+    /// or move.
+    Blocked { problem: StateProblem },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1117,6 +1168,11 @@ pub enum CommandError {
     /// A folder to import is a scan the library already has.
     #[error("scan {scan} is already in the library")]
     AlreadyInLibrary { scan: ScanId },
+    /// A folder to import has settings the import wasn't told what to do
+    /// with (FR-IMP-09): it was listed without them. Nothing changed; the
+    /// UI asks.
+    #[error("the folder has settings the import didn't ask about")]
+    SettingsFound,
     /// The scan's files aren't loaded: the shell loads [`crate::Core::needs`]
     /// first.
     #[error("scan {scan} isn't loaded")]

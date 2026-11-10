@@ -13,7 +13,19 @@ const only = onlyArg >= 0 ? args[onlyArg + 1].split(',') : null;
 const out = `.shots/scenarios-${target}`;
 mkdirSync(out, { recursive: true });
 
-// Each scenario starts from a design-review state (scripts/jumps.mjs), then runs steps.
+/** On the import's folder step: the folder picker's third folder, CineStill's. */
+const CINESTILL = [{ key: 'Enter' }, { key: 'KeyF' }, { key: 'KeyF', wait: 600 }];
+/** CineStill's roll removed from the library, from the palette: its folder keeps its settings. */
+const REMOVED = [
+  { key: 'Shift+Semicolon' },
+  { type: 'remove cinestill' },
+  { key: 'Enter' },
+  { key: 'Enter', wait: 600 },
+];
+const ENTER = { key: 'Enter' };
+
+// Each scenario starts from a design-review state (scripts/jumps.mjs), then
+// runs steps. `app`: a scenario only the app has, with no prototype state to compare.
 const SCENARIOS = [
   { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
   { name: 'review-single', jump: '06', steps: [{ key: 'KeyV' }, { key: 'KeyV' }] },
@@ -53,6 +65,30 @@ const SCENARIOS = [
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { wait: 5000 }],
   },
+  // FR-IMP-09, which the prototype hasn't: a folder imported before. The
+  // folder picker's third is CineStill's, with its settings; in the library,
+  // or removed from it first.
+  { name: 'import-settings-library', jump: '05', app: true, steps: [...CINESTILL, { key: 'Enter' }] },
+  { name: 'import-settings-notice', jump: '01', app: true, steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL] },
+  {
+    name: 'import-settings-saved',
+    jump: '01',
+    app: true,
+    steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL, { key: 'Enter' }],
+  },
+  {
+    name: 'import-settings-start-over',
+    jump: '01',
+    app: true,
+    steps: [
+      ...REMOVED,
+      { key: 'Control+KeyI' },
+      ...CINESTILL,
+      { key: 'Enter' },
+      { key: 'KeyS' },
+      ...[1, 2].map(() => ENTER),
+    ],
+  },
 ];
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -61,6 +97,7 @@ page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 200)));
 
 for (const sc of SCENARIOS) {
   if (only && !only.includes(sc.name)) continue;
+  if (sc.app && target !== 'app') continue;
   // A fresh page per scenario so earlier steps never leak into the next.
   await openJump(page, target, sc.jump);
   for (const st of sc.steps) {

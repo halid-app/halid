@@ -11,7 +11,7 @@ use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
-    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SetupDraft, ShellCommand, StateProblem,
+    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem,
 };
 
 use crate::autosave::Autosave;
@@ -85,7 +85,7 @@ impl Shell {
                 Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, start_over } => self.import_scan(path, target, setup, recipe, scan_date, start_over),
+            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, settings } => self.import_scan(path, target, setup, recipe, scan_date, settings),
             // The samplers read the frame's pixels, then the core decides (§9.3).
             ShellCommand::PickNeutral { frame, region, apply } => {
                 self.sampled(frame, |p, job| p.sample_neutral(job, region), |job, frame, n| Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })
@@ -122,30 +122,31 @@ impl Shell {
     }
 
     /// Import a folder: its RAW files, and the state it carries.
-    fn import_scan(&mut self, path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool) -> Response {
-        // "Start over": what the folder has is set aside
-        // first, nothing deleted, once the core says it may be.
-        if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
-            if let Err(e) = self.core.importing_over(&settings) {
-                return self.refuse(e);
-            }
-            let suffix = if matches!(settings, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
-            if let Err(e) = self.set_aside(&path, suffix) {
-                return self.refuse(e);
-            }
-        }
+    fn import_scan(&mut self, path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, settings: Option<SettingsChoice>) -> Response {
         // Every RAW file, the setup's flat-field too: the core leaves it
         // out, and puts the rest in frame order.
         let names = match folder::raw_names(&path) {
             Ok(names) => names,
             Err(e) => return self.refuse(e),
         };
+        // "Start over" (FR-IMP-09): what the folder has is set aside
+        // first, nothing deleted, once the core says it may be.
+        let over = (settings == Some(SettingsChoice::StartOver)).then(|| files::peek_settings(&self.dirs, &path)).flatten();
+        if let Some(found) = over {
+            if let Err(e) = self.core.importing_over(&found) {
+                return self.refuse(e);
+            }
+            let suffix = if matches!(found, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
+            if let Err(e) = self.set_aside(&path, suffix) {
+                return self.refuse(e);
+            }
+        }
         // A folder that carries its state keeps it (FR-LIB-12), an M0
         // one migrated; one whose state can't be read is refused.
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
         unreadable_logged(&read);
         let files = files::identify(&path, &names, read.frames());
-        let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
+        let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state, settings };
         let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
         if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
             self.kept(scan.clone(), read.kept_at);

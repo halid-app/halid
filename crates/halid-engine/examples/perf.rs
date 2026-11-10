@@ -76,7 +76,7 @@ fn main() {
 
     let t0 = Instant::now();
     let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { settings: None, path: folder.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
     let frames: Vec<FrameId> = (1..=n).map(FrameId::for_index).collect();
     // The import's grid asks for every embedded preview at once, a thread each.
     let previews = engine.previews();

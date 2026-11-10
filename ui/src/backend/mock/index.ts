@@ -170,19 +170,20 @@ class MockShell implements Transport {
         return response;
       }
       case 'importScan': {
-        const { path, target, setup, recipe, scanDate, startOver } = command;
+        const { path, target, setup, recipe, scanDate, settings: answer } = command;
         const sample = this.disk.sample(path);
         const folder = sample ? undefined : this.disk.read(path);
         if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
         // A scan's folder carries its state; with Start over it's set aside
-        // first, once the core says it may be.
+        // first, once the core says it may be (FR-IMP-09).
         const settings = this.disk.settings(path);
-        if (startOver && settings) {
+        const over = answer === 'startOver';
+        if (over && settings) {
           const check = this.core.importingOver(settings);
           if (check.status === 'error') return this.refuse(check.value);
           this.disk.setAside(path);
         }
-        const kept = startOver ? null : settings;
+        const kept = over ? null : settings;
         const state: FolderState =
           kept?.type === 'unreadable'
             ? kept
@@ -193,7 +194,7 @@ class MockShell implements Transport {
         const files = sample ? rawFiles(sample.files.map((f) => f.name)) : filesOf(folder!.file);
         return this.run({
           kind: 'fact',
-          input: { type: 'import', path, files, target, setup, recipe, scanDate, state },
+          input: { type: 'import', path, files, target, setup, recipe, scanDate, state, settings: answer },
         });
       }
       case 'checkFlat': {
@@ -566,8 +567,10 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   const first = disk.library[0]?.scans[0];
   if (options.damaged && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
-  // An import's folders: the sample folders in turn, as if the user went there.
-  const folders = disk.samplePaths();
+  // An import's folders, as if the user went there: the sample folders in
+  // turn, then CineStill's, which has its settings (FR-IMP-09).
+  const imported = '/Users/eva/Scans/2026-09 cinestill';
+  const folders = [...disk.samplePaths(), ...(disk.exists(imported) ? [imported] : [])];
   let chosen = 0;
   let picks = 0;
   let located = 0;

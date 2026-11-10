@@ -16,6 +16,7 @@ import { UpdateDialog } from './features/help/UpdateDialog';
 import { WelcomeDialog } from './features/help/WelcomeDialog';
 import { WhatsNewDialog } from './features/help/WhatsNewDialog';
 import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
+import { FolderSettingsDialog } from './features/import/FolderSettings';
 import { SetupLibrary } from './features/import/SetupLibrary';
 import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/RelinkDialogs';
 import { RemoveDialog } from './features/library/RemoveDialog';
@@ -79,6 +80,7 @@ export function App() {
       <RecipeLibrary />
       <PresetLibrary />
       <ConfirmSetupDialog />
+      <FolderSettingsDialog />
       {hasRolls && (
         <>
           <ExportDialog />

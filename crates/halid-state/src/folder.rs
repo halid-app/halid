@@ -8,11 +8,11 @@ use std::path::PathBuf;
 use halid_core::flatfield::FLAT_CANDIDATE_MAX_UNEVENNESS;
 use halid_core::model::DateTime;
 
-use crate::{CaptureWindow, CommandError, FolderListing, FolderSettings, RawGlance};
+use crate::{CaptureWindow, CommandError, FolderListing, FoundSettings, RawGlance};
 
 /// A folder to import, from each of its RAW files at a glance and the
 /// settings it already has. One without RAW files can't be imported.
-pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FolderSettings>) -> Result<FolderListing, CommandError> {
+pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FoundSettings>) -> Result<FolderListing, CommandError> {
     if files.is_empty() {
         return Err(CommandError::EmptyFolder);
     }

@@ -103,7 +103,7 @@ export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "typ
 /**
  * Why a command was refused. The UI words the message.
  */
-export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "nameTaken", name: string, } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, problem: FileProblem, } | { "type": "notWritten", file: string, problem: FileProblem, } | { "type": "emptyRegion" } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "notLoaded", scan: ScanId, } | { "type": "badValue", control: Control, } | { "type": "wrongScope", control: Control, scope: Scope, } | { "type": "inactiveControl", control: Control, } | { "type": "notRendered" } | { "type": "notOnRebate", on: Surface, } | { "type": "nothingCopied" } | { "type": "notAnalysed", scan: ScanId, } | { "type": "noCapture" } | { "type": "notThisScan", expected: ScanBrief, found: ScanBrief, } | { "type": "unreadableState", problem: StateProblem, } | { "type": "noSavedState", scan: ScanId, } | { "type": "notDamaged", scan: ScanId, } | { "type": "exportBlocked", block: ExportBlock, } | { "type": "nothingToExport" };
+export type CommandError = { "type": "notFound", what: Thing, id: string, } | { "type": "offline", scan: ScanId, } | { "type": "noOpenScan" } | { "type": "inactive", control: LabControl, } | { "type": "lastVariant" } | { "type": "emptyName" } | { "type": "nameTaken", name: string, } | { "type": "emptyFolder" } | { "type": "unreadable", file: string, problem: FileProblem, } | { "type": "notWritten", file: string, problem: FileProblem, } | { "type": "emptyRegion" } | { "type": "alreadyInLibrary", scan: ScanId, } | { "type": "settingsFound" } | { "type": "notLoaded", scan: ScanId, } | { "type": "badValue", control: Control, } | { "type": "wrongScope", control: Control, scope: Scope, } | { "type": "inactiveControl", control: Control, } | { "type": "notRendered" } | { "type": "notOnRebate", on: Surface, } | { "type": "nothingCopied" } | { "type": "notAnalysed", scan: ScanId, } | { "type": "noCapture" } | { "type": "notThisScan", expected: ScanBrief, found: ScanBrief, } | { "type": "unreadableState", problem: StateProblem, } | { "type": "noSavedState", scan: ScanId, } | { "type": "notDamaged", scan: ScanId, } | { "type": "exportBlocked", block: ExportBlock, } | { "type": "nothingToExport" };
 
 /**
  * A setting a control changes.
@@ -471,7 +471,12 @@ recipe: string | null, scanDate: IsoDate | null,
 /**
  * The state the folder already carries.
  */
-state: FolderState, };
+state: FolderState, 
+/**
+ * What to do with it, as the person chose (FR-IMP-09). None: the
+ * folder had none when it was listed.
+ */
+settings: SettingsChoice | null, };
 
 /**
  * A folder about to be imported, summed up from what the shell read of it
@@ -496,15 +501,16 @@ captured: CaptureWindow | null,
  */
 flatField: string | null, 
 /**
- * The settings the folder already has, read without changing anything
- * (FR-LIB-12); none when it has none.
+ * The settings the folder already has, read without changing anything,
+ * and what importing it asks (FR-IMP-09); none when it has none.
  */
-settings: FolderSettings | null, };
+settings: FoundSettings | null, };
 
 /**
- * The settings a folder to import already has (FR-LIB-12).
+ * The settings a folder to import already has, as the shell read them
+ * (FR-LIB-12): the core makes them [`FoundSettings`].
  */
-export type FolderSettings = { "type": "saved", scan: ScanBrief, } | { "type": "unreadable", problem: StateProblem, };
+export type FolderSettings = { "type": "saved", scan: ScanBrief, saved: number | null, } | { "type": "unreadable", problem: StateProblem, };
 
 /**
  * What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
@@ -545,6 +551,13 @@ export type FoundFolder = { path: string, files: Array<RawFile>, state: FolderSt
  * Where another offline scan would be, and what's there.
  */
 export type FoundScan = { scan: ScanId, folder: FoundFolder, };
+
+/**
+ * The settings a folder to import already has, and so what importing it
+ * asks (FR-IMP-09): the core's reading of [`FolderSettings`] against the
+ * library.
+ */
+export type FoundSettings = { "type": "saved", scan: ScanBrief, saved: number | null, } | { "type": "inLibrary", roll: RollId, scan: ScanId, } | { "type": "damaged", problem: StateProblem, } | { "type": "blocked", problem: StateProblem, };
 
 /**
  * One frame's settings in a variant (§9.6 `frames`).
@@ -1378,6 +1391,12 @@ export type ScanToLoad = { scan: ScanId, folder: string, };
 export type Scope = "variant" | "frame" | "preferences";
 
 /**
+ * What an import does with the settings a folder already has (FR-IMP-09):
+ * the person's answer when it asked.
+ */
+export type SettingsChoice = "keep" | "startOver";
+
+/**
  * The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
  * reuses the setup with this name and flat-field, or saves a new one.
  */
@@ -1429,7 +1448,7 @@ export type SetupsFile = { schemaVersion: number, setups: Array<ScanSetup>, };
  * pixels. It does the I/O, and turns what it finds into facts for the
  * core, which decides.
  */
-export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, startOver: boolean, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "startOver", scan: ScanId, };
+export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "startOver", scan: ScanId, };
 
 /**
  * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
