@@ -7,7 +7,7 @@
 //! (FR-IMP-04).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use halid_core::model::{
     Date, FilmType, FrameId, Pick, RawFile, Recipe, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
@@ -18,31 +18,23 @@ use crate::contract::*;
 use crate::names;
 
 impl Core {
-    pub(super) fn import(&mut self, f: FolderImport, tx: &mut Tx) -> Result<Reply> {
-        let FolderImport { path, mut files, target, setup, recipe, scan_date, state, settings } = f;
-        // The setup's flat-field is not a frame, when it is in the folder (FR-IMP-06).
-        if let Some(flat) = setup.as_ref().and_then(|s| s.flat.as_deref()) {
-            files.retain(|f| path.join(&f.name) != flat);
-        }
-        match (state, settings) {
-            (FolderState::Saved { scan }, Some(SettingsChoice::Keep)) => return self.adopt(path, *scan, &files, tx),
+    pub(super) fn import(&mut self, mut f: FolderImport, tx: &mut Tx) -> Result<Reply> {
+        match std::mem::replace(&mut f.state, FolderState::Fresh) {
+            FolderState::Saved { scan } if f.settings == Some(SettingsChoice::Keep) => {
+                let files = import_frames(&f);
+                return self.adopt(f.path, *scan, &files, tx);
+            }
             // Never kept nor set aside without the person's answer (FR-IMP-09).
-            (FolderState::Saved { .. }, _) => return Err(CommandError::SettingsFound),
+            FolderState::Saved { .. } => return Err(CommandError::SettingsFound),
             // Nothing is written over what can't be read (NFR-REL-02).
-            (FolderState::Unreadable { problem }, _) => return Err(CommandError::UnreadableState { problem }),
-            (FolderState::Fresh, _) => {}
+            FolderState::Unreadable { problem } => return Err(CommandError::UnreadableState { problem }),
+            FolderState::Fresh => {}
         }
-        if files.is_empty() {
-            return Err(CommandError::EmptyFolder);
-        }
-        let existing = match &target {
-            ImportTarget::ExistingRoll { roll } => Some(self.roll_index(roll)?),
-            ImportTarget::NewRoll { .. } => None,
-        };
-        let copy = self.recipe(recipe.as_deref())?;
+        let NewImport { frames, existing, recipe: copy } = self.new_import(&f)?;
+        let FolderImport { path, target, setup, recipe, scan_date, .. } = f;
         let scan_id = ScanId::generate(self.ids.as_mut());
         let setup = setup.and_then(|d| self.use_setup(d, tx));
-        let scan = new_scan(scan_id.clone(), &files, scan_date, setup);
+        let scan = new_scan(scan_id.clone(), &frames, scan_date, setup);
         let entry = ScanEntry { id: scan_id.clone(), path, summary: None };
         let meta = match (target, existing) {
             (ImportTarget::NewRoll { mut meta }, _) => {
@@ -63,12 +55,28 @@ impl Core {
                 self.rolls[i].scans.push(entry);
                 self.rolls[i].meta.clone()
             }
-            (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked above"),
+            (ImportTarget::ExistingRoll { .. }, None) => unreachable!("checked by new_import"),
         };
         self.recipe_used(meta.stock.as_ref(), recipe.as_deref(), tx);
         let roll = meta.id.clone();
         self.begin(scan, meta, copy, tx);
         Ok(Reply::Imported { roll, scan: scan_id })
+    }
+
+    /// What a folder imported as new is made from, or why it can't be:
+    /// its frames, the roll it joins and the recipe it starts with. It's
+    /// checked before anything changes, and so before start over sets the
+    /// folder's settings aside (#349).
+    fn new_import(&self, f: &FolderImport) -> Result<NewImport> {
+        let frames = import_frames(f);
+        if frames.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
+        let existing = match &f.target {
+            ImportTarget::ExistingRoll { roll } => Some(self.roll_index(roll)?),
+            ImportTarget::NewRoll { .. } => None,
+        };
+        Ok(NewImport { frames, existing, recipe: self.recipe(f.recipe.as_deref())? })
     }
 
     /// A new scan's files, the core's from now on: its first variant,
@@ -100,7 +108,7 @@ impl Core {
         if !matches!(self.unreadable.get(scan), Some(StateProblem::Damaged { .. })) {
             return Err(CommandError::NotDamaged { scan: scan.clone() });
         }
-        if frames_of(&entry.path, files, self.kept_setup(entry.summary.as_ref()).as_ref()).is_empty() {
+        if frames_of(&entry.path, files, flat_of(self.kept_setup(entry.summary.as_ref()).as_ref())).is_empty() {
             return Err(CommandError::EmptyFolder);
         }
         Ok(entry.path.clone())
@@ -122,10 +130,13 @@ impl Core {
     }
 
     /// Whether an import may set aside the settings a folder has and import
-    /// it as new ([`SettingsChoice::StartOver`]), or why not.
-    pub fn importing_over(&self, settings: &FolderSettings) -> Result<()> {
+    /// it as new ([`SettingsChoice::StartOver`]), or why not: they must be
+    /// the app's to move, and `import`, the folder as it will be without
+    /// them, must go ahead. Asked before anything is moved, so a refused
+    /// import leaves the settings where they were (#349).
+    pub fn importing_over(&self, settings: &FolderSettings, import: &FolderImport) -> Result<()> {
         match self.found_settings(settings.clone()) {
-            FoundSettings::Saved { .. } | FoundSettings::Damaged { .. } => Ok(()),
+            FoundSettings::Saved { .. } | FoundSettings::Damaged { .. } => self.new_import(import).map(|_| ()),
             FoundSettings::InLibrary { scan, .. } => Err(CommandError::AlreadyInLibrary { scan }),
             FoundSettings::Blocked { problem } => Err(CommandError::UnreadableState { problem }),
         }
@@ -141,7 +152,7 @@ impl Core {
         let (roll, entry) = self.scan_entry(&scan).expect("checked above");
         let (meta, summary) = (roll.meta.clone(), entry.summary.clone());
         let setup = self.kept_setup(summary.as_ref());
-        let files = frames_of(&folder, &files, setup.as_ref());
+        let files = frames_of(&folder, &files, flat_of(setup.as_ref()));
         let new = new_scan(scan.clone(), &files, summary.and_then(|s| s.scan_date), setup);
         let recipe = meta.stock.as_ref().and_then(|s| self.recipe_by_stock.get(&s.id)).and_then(|name| self.recipe(Some(name)).ok().flatten());
         self.readable(&scan, tx);
@@ -357,11 +368,28 @@ fn new_scan(id: ScanId, files: &[RawFile], scan_date: Option<Date>, setup: Optio
     scan
 }
 
+/// A new scan, as [`Core::new_import`] finds it can be made.
+struct NewImport {
+    frames: Vec<RawFile>,
+    /// The roll it joins, by index; none for a new roll.
+    existing: Option<usize>,
+    recipe: Option<Recipe>,
+}
+
 /// `files` without the setup's flat-field, when it is in the folder: it
 /// is not a frame (FR-IMP-06).
-fn frames_of(folder: &std::path::Path, files: &[RawFile], setup: Option<&ScanSetup>) -> Vec<RawFile> {
-    let flat = setup.and_then(|s| s.flat_field.as_deref());
-    files.iter().filter(|f| flat.is_none_or(|flat| folder.join(&f.name) != std::path::Path::new(flat))).cloned().collect()
+fn frames_of(folder: &Path, files: &[RawFile], flat: Option<&Path>) -> Vec<RawFile> {
+    files.iter().filter(|f| flat.is_none_or(|flat| folder.join(&f.name) != flat)).cloned().collect()
+}
+
+/// An import's frames: its folder's RAW files but its setup's flat-field.
+fn import_frames(f: &FolderImport) -> Vec<RawFile> {
+    frames_of(&f.path, &f.files, f.setup.as_ref().and_then(|s| s.flat.as_deref()))
+}
+
+/// The flat-field a scan's setup names.
+fn flat_of(setup: Option<&ScanSetup>) -> Option<&Path> {
+    setup.and_then(|s| s.flat_field.as_deref()).map(Path::new)
 }
 
 /// A scan's variants in display order: the library's order when it knows

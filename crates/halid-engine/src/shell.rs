@@ -129,16 +129,9 @@ impl Shell {
             Ok(names) => names,
             Err(e) => return self.refuse(e),
         };
-        // "Start over" (FR-IMP-09): what the folder has is set aside
-        // first, nothing deleted, once the core says it may be.
-        let over = (settings == Some(SettingsChoice::StartOver)).then(|| files::peek_settings(&self.dirs, &path)).flatten();
-        if let Some(found) = over {
-            if let Err(e) = self.core.importing_over(&found) {
-                return self.refuse(e);
-            }
-            let suffix = if matches!(found, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
-            if let Err(e) = self.set_aside(&path, suffix) {
-                return self.refuse(e);
+        if settings == Some(SettingsChoice::StartOver) {
+            if let Some(found) = files::peek_settings(&self.dirs, &path) {
+                return self.import_over(found, FolderImport { files: files::identify(&path, &names, &[]), path, target, setup, recipe, scan_date, state: FolderState::Fresh, settings });
             }
         }
         // A folder that carries its state keeps it (FR-LIB-12), an M0
@@ -152,6 +145,25 @@ impl Shell {
             self.kept(scan.clone(), read.kept_at);
         }
         self.restored(read.restored);
+        response
+    }
+
+    /// "Start over" (FR-IMP-09): `import`, the folder as it will be once
+    /// what it has, `found`, is set aside, nothing deleted. The core says
+    /// first whether both may go ahead, so a refused import moves nothing
+    /// (#349).
+    fn import_over(&mut self, found: FolderSettings, import: FolderImport) -> Response {
+        if let Err(e) = self.core.importing_over(&found, &import) {
+            return self.refuse(e);
+        }
+        let suffix = if matches!(found, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
+        if let Err(e) = self.set_aside(&import.path, suffix) {
+            return self.refuse(e);
+        }
+        let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
+        if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
+            self.kept(scan.clone(), None);
+        }
         response
     }
 

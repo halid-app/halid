@@ -379,10 +379,29 @@ fn a_folders_settings_say_what_importing_it_asks() {
     assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: damage() }), FoundSettings::Damaged { problem: damage() });
     assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: newer() }), FoundSettings::Blocked { problem: newer() });
     // Start over may set aside only what the listing says it may.
-    assert_eq!(core.importing_over(&saved(SCAN)), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
-    assert_eq!(core.importing_over(&saved("s-00000000beef")), Ok(()));
-    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }), Ok(()));
-    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }), Err(CommandError::UnreadableState { problem: newer() }));
+    let Input::Fact(Fact::Import(import)) = folder("/scans/old", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    assert_eq!(core.importing_over(&saved(SCAN), &import), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
+    assert_eq!(core.importing_over(&saved("s-00000000beef"), &import), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }, &import), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }, &import), Err(CommandError::UnreadableState { problem: newer() }));
+}
+
+/// Start over asks first whether the import itself would go ahead, so a
+/// refused import never leaves a folder's settings set aside (#349): no
+/// frames once the flat-field is out, a roll that's gone, a recipe that is.
+#[test]
+fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
+    let core = opened(1);
+    let saved = FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Gold".into()), scan: Some("s-00000000beef".into()), files: 1, scanned: None }), saved: None };
+    let Input::Fact(Fact::Import(base)) = folder("/scans/old", ImportTarget::ExistingRoll { roll: ROLL.into() }, 1, None) else { unreachable!() };
+    let refused = |change: &dyn Fn(&mut FolderImport)| {
+        let mut import = (*base).clone();
+        change(&mut import);
+        core.importing_over(&saved, &import).unwrap_err()
+    };
+    assert_eq!(refused(&|i| i.setup = Some(draft("Copy stand", Some("/scans/old/IMG_0001.CR3")))), CommandError::EmptyFolder);
+    assert!(matches!(refused(&|i| i.target = ImportTarget::ExistingRoll { roll: "r-00000000dead".into() }), CommandError::NotFound { what: Thing::Roll, .. }));
+    assert!(matches!(refused(&|i| i.recipe = Some("Gone".into())), CommandError::NotFound { what: Thing::Recipe, .. }));
 }
 
 /// A folder that carries its state is never kept nor imported over

@@ -1065,6 +1065,27 @@ fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() 
     assert_eq!(contents(&newer), before, "never set aside nor written");
 }
 
+/// Start over that the import would refuse moves nothing: the folder's
+/// settings stay where they were (#349).
+#[test]
+fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
+    let lab = Lab::new();
+    let app = lab.start();
+    let (folder, _) = corrected_elsewhere(&lab, "trip");
+    let before = contents(&folder);
+    let refused = app.send(ShellCommand::ImportScan {
+        settings: Some(SettingsChoice::StartOver),
+        path: folder.clone(),
+        target: ImportTarget::ExistingRoll { roll: "r-00000000dead".into() },
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    });
+    assert!(matches!(refused, Err(CommandError::NotFound { what: Thing::Roll, .. })), "{refused:?}");
+    assert_eq!(contents(&folder), before, "nothing set aside");
+    assert!(!folder.join(".halid.previous").exists());
+}
+
 #[test]
 fn locate_refuses_a_folder_whose_state_cant_be_read() {
     let lab = Lab::new();

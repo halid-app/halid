@@ -7,6 +7,7 @@ import type {
   CommandError,
   Doc,
   DocRef,
+  FolderImport,
   FolderSettings,
   Init,
   Input,
@@ -47,8 +48,11 @@ export interface WasmCore {
     scan: ScanId,
     files: RawFile[],
   ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
-  /** Whether an import may set a folder's `settings` aside and import it as new. */
-  importingOver(settings: FolderSettings): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
+  /** Whether an import may set a folder's `settings` aside and import it as `input`, the folder without them. */
+  importingOver(
+    settings: FolderSettings,
+    input: FolderImport,
+  ): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
 }
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -88,6 +92,6 @@ export async function loadCore(): Promise<WasmCore> {
     document: (doc) => call(x.document, doc),
     relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
     startingOver: (scan, files) => call(x.starting_over, { scan, files }),
-    importingOver: (settings) => call(x.importing_over, settings),
+    importingOver: (settings, input) => call(x.importing_over, { settings, import: input }),
   };
 }
