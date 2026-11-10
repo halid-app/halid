@@ -32,7 +32,7 @@ import {
 import { clipboardActions, initialClipboard, type ClipboardActions, type ClipboardState } from './clipboard';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
-import { importActions, initialImport, type ImportActions, type ImportState } from './import';
+import { importActions, initialImport, watchImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libraryActions, type LibraryActions, type LibraryState } from './library';
 import { initialMode, modeActions, watchMode, type ModeActions, type ModeState } from './mode';
 import { initialNav, navActions, resetNav, watchNav, type NavActions, type NavState } from './nav';
@@ -641,6 +641,7 @@ watchNav(useApp);
 watchRemap(useApp);
 watchMode(useApp);
 watchExport(useApp);
+watchImport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {

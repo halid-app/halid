@@ -118,10 +118,7 @@ fn everything_comes_back_after_quitting() {
     let folder = lab.folder("ektar", 6);
     let (roll, scan, warm) = {
         let app = lab.start();
-        let listing = match app.ok(ShellCommand::ScanFolder { path: folder.clone() }) {
-            Reply::Folder { listing } => listing,
-            other => panic!("{other:?}"),
-        };
+        let listing = app.listing(&folder).unwrap();
         assert_eq!(listing.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "DSC_0004.NEF", "DSC_0005.NEF", "DSC_0006.NEF"]);
         let stock = match app.ok(Command::AddCustomStock { name: "Rollei Retro 80S".into(), process: Process::Bw, iso: Some(80) }) {
             Reply::Stock { stock } => stock,
@@ -985,7 +982,7 @@ fn a_folder_with_settings_says_whose_and_can_start_over() {
     let app = lab.start();
     let (folder, scan) = corrected_elsewhere(&lab, "trip");
     let before = contents(&folder);
-    let Reply::Folder { listing } = app.ok(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
+    let listing = app.listing(&folder).unwrap();
     match listing.settings {
         Some(FolderSettings::Saved { scan: brief }) => assert_eq!((brief.scan, brief.files), (Some(scan.clone()), 2)),
         other => panic!("{other:?}"),
@@ -1018,7 +1015,7 @@ fn a_damaged_folder_imports_as_new_with_start_over() {
     let (folder, _) = corrected_elsewhere(&lab, "cut");
     std::fs::write(folder.join(".halid/scan.json"), b"{").unwrap();
     let _ = std::fs::remove_file(folder.join(".halid/scan.json.bak"));
-    let Reply::Folder { listing } = app.ok(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
+    let listing = app.listing(&folder).unwrap();
     assert!(matches!(listing.settings, Some(FolderSettings::Unreadable { problem: StateProblem::Damaged { .. } })), "{:?}", listing.settings);
     let import = |start_over| ShellCommand::ImportScan {
         start_over,

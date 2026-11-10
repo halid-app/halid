@@ -58,10 +58,12 @@ fn a_snapshot_has_everything() {
             Event::LibraryView { .. } => "view",
             Event::ScanOpened { .. } => "scan",
             Event::Exports { .. } => "exports",
+            Event::FolderReading { .. } => "folder reading",
+            Event::FolderListed { .. } => "folder listed",
             _ => "other",
         })
         .collect();
-    assert_eq!(kinds, ["library", "preferences", "keymap", "recipes", "presets", "previews", "scan", "exports", "view"]);
+    assert_eq!(kinds, ["library", "preferences", "keymap", "recipes", "presets", "previews", "scan", "exports", "folder reading", "folder listed", "view"]);
 }
 
 #[test]
