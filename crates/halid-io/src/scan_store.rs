@@ -19,9 +19,12 @@
 //!   written over ([`crate::versioned`], NFR-REL-02).
 //! * An M0 folder (schema v1: `.filmconv/roll.json`) is migrated on first
 //!   load, and its `roll.json` is kept as `roll.json.v1`.
+//! * A flat-field file inside the scan's folder is kept by its path from
+//!   the folder, so it is found wherever the folder goes: moved, or opened
+//!   on another computer. One elsewhere keeps its full path.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use halid_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
 
@@ -143,7 +146,7 @@ impl ScanStore {
             let Some(Loaded { value: file, restored }) = versioned::read(&path, SCAN_MIGRATIONS, SCHEMA_VERSION)? else { return Ok(None) };
             // A migration interrupted after its commit point leaves roll.json behind.
             self.retire_v1();
-            return Ok(Some(LoadedScan { file, path, migrated_from: None, restored: restored.is_some() }));
+            return Ok(Some(LoadedScan { file: self.loaded(file), path, migrated_from: None, restored: restored.is_some() }));
         }
         let Some((v1_path, v1)) = self.read_v1()? else { return Ok(None) };
         let (file, variant) = migrate_v1::split(v1, ids);
@@ -162,7 +165,8 @@ impl ScanStore {
     /// `Ok(None)` when it has no state.
     pub fn peek_scan(&self) -> Result<Option<ScanFile>, StoreError> {
         if let Some(path) = self.locate(Path::new(SCAN_FILE))? {
-            return versioned::peek(&path, |bytes, path| versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION));
+            let file = versioned::peek(&path, |bytes, path| versioned::parse(bytes, path, SCAN_MIGRATIONS, SCHEMA_VERSION))?;
+            return Ok(file.map(|f| self.loaded(f)));
         }
         let Some((_, v1)) = self.read_v1()? else { return Ok(None) };
         Ok(Some(migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0))
@@ -195,7 +199,13 @@ impl ScanStore {
     }
 
     pub fn save_scan(&self, file: &ScanFile) -> Result<PathBuf, StoreError> {
-        self.write(Path::new(SCAN_FILE), &versioned::to_json(file))
+        let saved = with_flat(file.clone(), |flat| saved_flat(flat, &self.folder));
+        self.write(Path::new(SCAN_FILE), &versioned::to_json(&saved))
+    }
+
+    /// A `scan.json` as read, its flat-field where it is.
+    fn loaded(&self, file: ScanFile) -> ScanFile {
+        with_flat(file, |flat| loaded_flat(flat, &self.folder))
     }
 
     /// The scan's variants, by ID, sorted.
@@ -421,6 +431,56 @@ fn newest(candidates: impl Iterator<Item = PathBuf>) -> Result<Option<PathBuf>, 
     Ok(best.map(|(_, p)| p))
 }
 
+/// `file`, its setup's flat-field changed by `change`.
+fn with_flat(mut file: ScanFile, change: impl FnOnce(&str) -> String) -> ScanFile {
+    if let Some(flat) = file.scan.setup.as_mut().and_then(|s| s.flat_field.as_mut()) {
+        *flat = change(flat);
+    }
+    file
+}
+
+/// A flat-field as `scan.json` keeps it: inside `folder`, by its path from
+/// there, its parts joined by `/` whichever computer saves it; elsewhere,
+/// as it is.
+fn saved_flat(flat: &str, folder: &Path) -> String {
+    let parts: Option<Vec<&str>> = Path::new(flat).strip_prefix(folder).ok().and_then(|inside| {
+        inside
+            .components()
+            .map(|c| match c {
+                Component::Normal(part) => part.to_str(),
+                _ => None,
+            })
+            .collect()
+    });
+    match parts {
+        Some(parts) if !parts.is_empty() => parts.join("/"),
+        _ => flat.to_owned(),
+    }
+}
+
+/// A flat-field `scan.json` keeps, where it is: a path from the folder,
+/// joined to `folder`; a full path, as it is.
+fn loaded_flat(saved: &str, folder: &Path) -> String {
+    if saved.is_empty() || is_full_path(saved) {
+        return saved.to_owned();
+    }
+    saved.split('/').fold(folder.to_path_buf(), |path, part| path.join(part)).display().to_string()
+}
+
+/// Whether a saved path is a full one on some computer: `/…` on macOS and
+/// Linux, `C:\…` or `\\server\…` on Windows. [`Path::is_absolute`] knows
+/// only this computer's.
+fn is_full_path(path: &str) -> bool {
+    let b = path.as_bytes();
+    matches!(b.first(), Some(b'/' | b'\\')) || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+}
+
+/// A saved path's file name, whichever computer wrote it: to
+/// [`Path::file_name`] on macOS, a Windows path is one name.
+pub fn saved_file_name(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
 /// Variant IDs become file names, so only plain ones are accepted.
 fn is_safe_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -451,7 +511,7 @@ fn fnv1a64(bytes: &[u8]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use halid_core::model::{CountingIds, FilmType, FrameState, RollId, RollMeta, Scan, VariantMeta};
+    use halid_core::model::{CountingIds, FilmType, FrameState, RollId, RollMeta, Scan, ScanSetup, VariantMeta};
     use halid_core::LabCorrection;
 
     use super::*;
@@ -522,6 +582,50 @@ mod tests {
         std::fs::write(&path, b"{").unwrap();
         assert!(matches!(store.load(&mut CountingIds::default()), Err(StoreError::Invalid { .. })));
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
+    }
+
+    /// A flat-field in the scan's folder goes where the folder goes: moved,
+    /// or opened on another computer (#338). One elsewhere keeps its full
+    /// path, and so does one another computer wrote.
+    #[test]
+    fn a_flat_field_in_the_folder_is_kept_by_its_path_from_there() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("roll");
+        std::fs::create_dir(&folder).unwrap();
+        let (file, _) = sample(&folder);
+        let with = |flat: &str| ScanFile { scan: Scan { setup: Some(ScanSetup { flat_field: Some(flat.to_owned()), ..Default::default() }), ..file.scan.clone() }, ..file.clone() };
+        let flat_of = |f: &ScanFile| f.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).unwrap();
+        let saved = |store: &ScanStore, flat: &str| {
+            store.save_scan(&with(flat)).unwrap();
+            let text = std::fs::read_to_string(store.folder().join(".halid/scan.json")).unwrap();
+            let kept: serde_json::Value = serde_json::from_str(&text).unwrap();
+            (kept["scan"]["setup"]["flatField"].as_str().unwrap().to_owned(), flat_of(&store.load_scan(&mut CountingIds::default()).unwrap().unwrap().file))
+        };
+        let store = ScanStore::new(&folder, None);
+        let path = |p: PathBuf| p.display().to_string();
+        let beside = path(folder.join("flat.dng"));
+        assert_eq!(saved(&store, &beside), ("flat.dng".to_owned(), beside));
+        let nested = path(folder.join("flats").join("flat.dng"));
+        assert_eq!(saved(&store, &nested), ("flats/flat.dng".to_owned(), nested.clone()));
+        // Elsewhere, on this computer or another: as it is.
+        for flat in [path(root.path().join("flat.dng")), r"Z:\Photos\negatives\flat.RW2".to_owned(), "/Volumes/Film/flat.dng".to_owned()] {
+            assert_eq!(saved(&store, &flat), (flat.clone(), flat));
+        }
+        // The folder moved: its flat-field with it, read or peeked at.
+        store.save_scan(&with(&nested)).unwrap();
+        let moved = root.path().join("moved");
+        std::fs::rename(&folder, &moved).unwrap();
+        let store = ScanStore::new(&moved, None);
+        let there = path(moved.join("flats").join("flat.dng"));
+        assert_eq!(flat_of(&store.load_scan(&mut CountingIds::default()).unwrap().unwrap().file), there);
+        assert_eq!(flat_of(&store.peek_scan().unwrap().unwrap()), there);
+    }
+
+    #[test]
+    fn a_saved_paths_file_name_is_found_whichever_computer_wrote_it() {
+        assert_eq!(saved_file_name(r"Z:\Photos\negatives\2\_1122942.RW2"), "_1122942.RW2");
+        assert_eq!(saved_file_name("/Volumes/Photos/negatives/2/_1122942.RW2"), "_1122942.RW2");
+        assert_eq!(saved_file_name("_1122942.RW2"), "_1122942.RW2");
     }
 
     /// A peek at a folder's scan (#228) reads it as a load would, and
