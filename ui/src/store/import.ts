@@ -17,7 +17,7 @@ import type {
 } from '../backend/contract.gen';
 import { showTime, toIso } from '../domain/dates';
 import { stockRecipe } from '../domain/recipes';
-import { findScan } from '../domain/rolls';
+import { rowOf } from '../domain/rolls';
 import type { NamedFormat } from '../domain/formats';
 import type { Screen } from '../domain/types';
 import { cycle } from '../lib/lists';
@@ -126,13 +126,6 @@ export function settingsAnswers(imp: ImportState): readonly SettingsAnswer[] {
 }
 
 const data = () => useData.getState();
-
-/** A scan the library has, on its roll page: its roll's pick, if it's this scan's, or its first variant. */
-function rowOf(roll: RollId, scan: ScanId): VariantRef {
-  const pick = data().rolls[roll]?.pick;
-  if (pick?.scan === scan) return pick;
-  return { scan, variant: findScan(data().rolls, scan)?.entry.summary?.variants[0]?.id ?? 'default' };
-}
 
 /**
  * The frames an import will make, for the form: every RAW file but the
@@ -382,7 +375,7 @@ export function importActions(host: ImportHost): ImportActions {
     if (!imp.imported) return;
     const { roll, scan, adopted } = imp.imported;
     if (adopted) {
-      host.openRoll(roll, rowOf(roll, scan));
+      host.openRoll(roll, rowOf(data().rolls, roll, scan));
       host.toast(`${data().rolls[roll]?.name ?? 'The roll'} is back, with its settings`);
       return;
     }
@@ -399,7 +392,7 @@ export function importActions(host: ImportHost): ImportActions {
   const openFoundRoll = () => {
     const found = foundSettings(host.state().imp);
     if (found?.type !== 'inLibrary') return;
-    host.openRoll(found.roll, rowOf(found.roll, found.scan));
+    host.openRoll(found.roll, rowOf(data().rolls, found.roll, found.scan));
   };
 
   const answers: Record<SettingsAnswer, () => unknown> = {

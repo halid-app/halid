@@ -24,6 +24,7 @@ const OVERLAYS = {
   remove: { primary: 'dlg-remove' },
   removeScan: { primary: 'dlg-rmscan' },
   startOver: { primary: 'dlg-start-over', owns: ['startingOver'] },
+  bringBack: { primary: 'dlg-bring-back', owns: ['bringingBack'] },
   delVar: { primary: 'dlg-delvar' },
   prefs: { primary: 'dlg-prefs' },
   keymap: { primary: 'dlg-keymap', opens: { over: 'prefs' }, owns: ['remap'] },

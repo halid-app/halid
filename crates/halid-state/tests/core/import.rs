@@ -430,6 +430,50 @@ fn an_import_keeps_a_folders_settings_only_when_told() {
     assert_eq!(roll, RollId::from(ROLL), "a new scan of the roll it was told");
 }
 
+/// Earlier settings come back only to a scan that's online, only when they
+/// can be read, and not when they're another library scan's (FR-DATA-08).
+#[test]
+fn earlier_settings_come_back_only_when_they_can() {
+    let mut core = opened(1);
+    let brief = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Gold".into()), scan: Some(scan.into()), files: 2, scanned: None }), saved: None };
+    assert_eq!(core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")), Ok("/scans/portra".into()));
+    assert_eq!(core.bringing_back(&SCAN.into(), &brief(SCAN)), Ok("/scans/portra".into()), "its own, set aside by hand");
+    assert_eq!(core.bringing_back(&SCAN.into(), &FolderSettings::Unreadable { problem: damage() }), Err(CommandError::UnreadableState { problem: damage() }));
+    assert!(matches!(core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2")), Err(CommandError::NotFound { what: Thing::Scan, .. })));
+    ok(core.handle(folder("/old/gold", ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, 0, Some(carried()))));
+    assert_eq!(core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")), Err(CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() }));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert!(matches!(core.bringing_back(&SCAN.into(), &brief("s-00000000beef")), Err(CommandError::Offline { .. })));
+}
+
+/// Earlier settings brought back: the scan they are takes the library's
+/// place of the one in the folder, in its own roll; a roll left with no
+/// scans goes. One that's another library scan's is refused before
+/// anything changes.
+#[test]
+fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
+    let mut core = opened(1);
+    let back = |core: &mut Core, state: ExistingScan| {
+        core.handle(Input::Fact(Fact::BroughtBack { scan: SCAN.into(), path: "/scans/portra".into(), files: raws(["A.NEF", "B.NEF"]), state: Box::new(state), set_aside: Some("previous-2".into()) }))
+    };
+    let mut theirs = carried();
+    theirs.file.scan.id = "s-00000000dead".into();
+    ok(core.handle(folder("/old/dead", ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, 0, Some(theirs.clone()))));
+    let before = library(&mut core);
+    let out = back(&mut core, theirs);
+    assert_eq!(err(&out), &CommandError::AlreadyInLibrary { scan: "s-00000000dead".into() });
+    assert!(out.effects.is_empty());
+    assert_eq!(library(&mut core), before, "nothing changed");
+    let out = ok(back(&mut core, carried()));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::BroughtBack { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into(), set_aside: Some("previous-2".into()) }));
+    let rolls = library(&mut core);
+    assert!(rolls.iter().all(|r| r.meta.id.as_str() != ROLL), "the roll it left, with no scans, goes");
+    let gold = rolls.iter().find(|r| r.meta.id.as_str() == "r-00000000ccc1").unwrap();
+    let entry = gold.scans.iter().find(|e| e.id.as_str() == "s-00000000ccc2").unwrap();
+    assert_eq!(entry.path.to_str(), Some("/scans/portra"));
+    assert_eq!(entry.summary.as_ref().unwrap().variants[0].states, [FrameState::Auto, FrameState::Accepted]);
+}
+
 /// Only a damaged scan starts over: one that reads, one saved by a newer
 /// version, an offline one, or a folder with no frames left is refused, and
 /// nothing changes.

@@ -59,6 +59,17 @@ export const rollCommands = defineCommands({
       }),
   },
   'startOver.confirm': { title: 'Start over', run: () => void s().startOver() },
+  // FR-DATA-08: settings start over set aside, back in the selected scan's place.
+  'roll.bringBack': {
+    title: 'Bring back the scan’s earlier settings…',
+    enabled: () => !!s().rowSel,
+    run: () =>
+      onRollPage(() => {
+        const scan = s().rowSel?.scan;
+        if (scan) void s().askBringBack(scan);
+      }),
+  },
+  'bringBack.confirm': { title: 'Bring back', run: () => void s().bringBack() },
   'roll.revealSettings': {
     title: 'Show the damaged settings in the folder',
     enabled: () => !!damagedScan(),

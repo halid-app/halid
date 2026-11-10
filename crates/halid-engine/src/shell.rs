@@ -11,7 +11,7 @@ use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
     Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
-    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem,
+    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -118,6 +118,11 @@ impl Shell {
             ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::StartOver { scan } => self.start_over(scan),
+            ShellCommand::EarlierSettings { scan } => match self.core.folder(&scan) {
+                Some(folder) => self.reply(Reply::EarlierSettings { earlier: files::earlier_settings(&self.dirs, &folder) }),
+                None => self.refuse(CommandError::NotFound { what: Thing::Scan, id: scan.to_string() }),
+            },
+            ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
     }
 
@@ -237,6 +242,62 @@ impl Shell {
         }
         let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
         self.kept(scan, None);
+        response
+    }
+
+    /// Bring back a scan's earlier settings (FR-DATA-08). They're read whole
+    /// first, and the core says whether they may come back; then what the
+    /// scan has still to save is saved, the two change places, nothing
+    /// deleted, and the core takes the folder's scan as it is now. If it
+    /// can't, they change places again.
+    fn bring_back(&mut self, scan: ScanId, name: String) -> Response {
+        let Some(settings) = self.core.folder(&scan).and_then(|f| files::peek_earlier(&self.dirs, &f, &name)) else {
+            return self.refuse(CommandError::NotFound { what: Thing::EarlierSettings, id: name });
+        };
+        let folder = match self.core.bringing_back(&scan, &settings) {
+            Ok(folder) => folder,
+            Err(e) => return self.refuse(e),
+        };
+        let names = match folder::raw_names(&folder) {
+            Ok(names) => names,
+            Err(e) => return self.refuse(e),
+        };
+        self.save_all();
+        let set_aside = match files::bring_back(&self.dirs, &folder, &name) {
+            Ok(set_aside) => set_aside,
+            Err(e) => {
+                log::warn!("couldn't bring back {}'s settings {name}: {e}", folder.display());
+                return self.refuse(CommandError::NotWritten { problem: files::file_problem(&e), file: folder });
+            }
+        };
+        log::info!("brought back {}'s settings {name}; its own are kept as {set_aside:?}", folder.display());
+        let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
+        unreadable_logged(&read);
+        let files = files::identify(&folder, &names, read.frames());
+        let response = match read.state {
+            FolderState::Saved { scan: state } => {
+                self.run(Input::Fact(Fact::BroughtBack { scan, path: folder.clone(), files, state, set_aside: set_aside.clone() }))
+            }
+            FolderState::Unreadable { problem } => self.refuse(CommandError::UnreadableState { problem }),
+            FolderState::Fresh => self.refuse(CommandError::NotFound { what: Thing::EarlierSettings, id: name.clone() }),
+        };
+        match &response.outcome {
+            Outcome::Ok(Reply::BroughtBack { scan, .. }) => {
+                self.kept(scan.clone(), read.kept_at);
+                self.restored(read.restored);
+            }
+            // The two change places again: the scan's own settings back
+            // where they were, the earlier ones aside as before.
+            _ => {
+                let back = match &set_aside {
+                    Some(own) => files::bring_back(&self.dirs, &folder, own).map(|_| ()),
+                    None => files::set_aside(&self.dirs, &folder, &name).map(|_| ()),
+                };
+                if let Err(e) = back {
+                    log::warn!("couldn't put {}'s settings back as they were: {e}", folder.display());
+                }
+            }
+        }
         response
     }
 

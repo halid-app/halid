@@ -202,6 +202,7 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   'dialog.delVar': 'Delete variant',
   'dialog.removeScan': 'Remove scan',
   'dialog.startOver': 'Start over',
+  'dialog.bringBack': 'Bring back settings',
   'dialog.importSettings': 'A folder with Halid settings',
   'dialog.setups': 'the setup library',
   'dialog.confirmSetup': 'Use this setup',

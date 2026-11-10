@@ -202,6 +202,20 @@ export type Doc = { "type": "library", file: LibraryFile, } | { "type": "customS
 export type DocRef = { "type": "library" } | { "type": "customStocks" } | { "type": "setups" } | { "type": "recipes" } | { "type": "exportPresets" } | { "type": "preferences" } | { "type": "keyMap" } | { "type": "scan", scan: ScanId, } | { "type": "variant", scan: ScanId, variant: VariantId, };
 
 /**
+ * Settings set aside in a scan's folder by start over (FR-DATA-08),
+ * `<.halid>.<name>` beside its own.
+ */
+export type EarlierSettings = { 
+/**
+ * "previous", "previous-2", "damaged"…
+ */
+name: string, 
+/**
+ * What they are, read without changing anything: every file of them.
+ */
+settings: FolderSettings, };
+
+/**
  * A side effect for the shell to carry out.
  */
 export type Effect = { "type": "write", doc: DocRef, } | { "type": "dropPreviews", scan: ScanId, folder: string, files: Array<string>, } | { "type": "deleteVariant", folder: string, scan: ScanId, variant: VariantId, } | { "type": "readScan", scan: ScanId, folder: string, } | { "type": "analyse", scan: ScanId, variant: VariantId, rev: number, source: Source, look: VariantLook, frames: Array<AnalyseFrame>, } | { "type": "render", scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Array<RenderFrame>, } | { "type": "checkFlats", flats: Array<string>, } | { "type": "export", job: ExportJob, } | { "type": "cancelExport", job: number, };
@@ -364,7 +378,7 @@ export type ExportSize = "full" | "longEdge";
 /**
  * The facts the shell reports: results of file I/O and background work.
  */
-export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderRead", path: string, files: Array<RawGlance>, settings: FolderSettings | null, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "startedOver", scan: ScanId, files: Array<RawFile>, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
+export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderRead", path: string, files: Array<RawGlance>, settings: FolderSettings | null, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "startedOver", scan: ScanId, files: Array<RawFile>, } | { "type": "broughtBack", scan: ScanId, path: string, files: Array<RawFile>, state: ExistingScan, setAside: string | null, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
 
 export type FailedFrame = { number: number, name: string, reason: ExportFailure, };
 
@@ -1167,7 +1181,7 @@ export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<For
 /**
  * Its order among the rolls shot that day, when there are others.
  */
-seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "recipe", recipe: Recipe, } | { "type": "exportPreset", preset: ExportPreset, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, } | { "type": "keyMap", overrides: Array<KeyOverride>, };
+seq: number | null, } | { "type": "folder", listing: FolderListing, } | { "type": "stock", stock: Stock, } | { "type": "flatChecked", warnings: Array<FlatWarning>, peak: number, camera: string | null, } | { "type": "scanCamera", camera: string | null, } | { "type": "imported", roll: RollId, scan: ScanId, } | { "type": "earlierSettings", earlier: Array<EarlierSettings>, } | { "type": "broughtBack", roll: RollId, scan: ScanId, setAside: string | null, } | { "type": "relinked", scan: ScanId, others: Array<ScanId>, wroteState: boolean, } | { "type": "neutralPicked", steps: LabCorrection, } | { "type": "baseProbed", on: Surface, base: [number, number, number] | null, } | { "type": "crop", crop: Crop, turn: ViewTurn, } | { "type": "variantCreated", variant: VariantId, } | { "type": "variantRestored", scan: ScanId, variant: VariantId, } | { "type": "variantDeleted", scan: ScanId, variant: VariantId, } | { "type": "nothing" } | { "type": "changed", frames: number, } | { "type": "gpuFixtures", c41: GpuPatch, bw: GpuPatch, } | { "type": "setup", setup: ScanSetup, } | { "type": "recipe", recipe: Recipe, } | { "type": "exportPreset", preset: ExportPreset, } | { "type": "variant", variant: VariantView, } | { "type": "namePreview", preview: NamePreview, } | { "type": "exportPlan", plan: ExportPlan, } | { "type": "exportStarted", job: number, } | { "type": "keyMap", overrides: Array<KeyOverride>, };
 
 /**
  * What the UI asks for (SPEC §9.3): one of the core's commands, or one of
@@ -1448,7 +1462,7 @@ export type SetupsFile = { schemaVersion: number, setups: Array<ScanSetup>, };
  * pixels. It does the I/O, and turns what it finds into facts for the
  * core, which decides.
  */
-export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "startOver", scan: ScanId, };
+export type ShellCommand = { "type": "scanFolder", path: string, } | { "type": "checkScans" } | { "type": "relinkScan", scan: ScanId, path: string, } | { "type": "importScan", path: string, target: ImportTarget, setup: SetupDraft | null, recipe: string | null, scanDate: IsoDate | null, settings: SettingsChoice | null, } | { "type": "checkFlat", flat: string, folder: string | null, } | { "type": "pickNeutral", frame: FrameId, region: Crop, apply: boolean, } | { "type": "sampleBase", frame: FrameId, region: Crop, apply: boolean, } | { "type": "exportKeyMap", path: string, } | { "type": "readKeyMap", path: string, } | { "type": "scanCamera" } | { "type": "startOver", scan: ScanId, } | { "type": "earlierSettings", scan: ScanId, } | { "type": "bringBack", scan: ScanId, name: string, };
 
 /**
  * When the roll was shot (FR-LIB-05): a single day (`start` only) or a
@@ -1558,7 +1572,7 @@ export type TemplateProblem = { "type": "unknownToken", name: string, suggestion
  */
 export type Theme = "auto" | "standard" | "highContrast";
 
-export type Thing = "roll" | "scan" | "variant" | "frame" | "setup" | "recipe" | "exportPreset" | "job";
+export type Thing = "roll" | "scan" | "variant" | "frame" | "setup" | "recipe" | "exportPreset" | "job" | "earlierSettings";
 
 /**
  * A TIFF's compression (FR-EXP-01).

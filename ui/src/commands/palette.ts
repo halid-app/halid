@@ -235,6 +235,7 @@ function listed({ rolls, roll: r, offline, values, months, screen, prefs }: Pale
           item('This roll', 'roll.deleteVariant', { label: 'Delete selected variant…' }),
           item('This roll', 'roll.edit', { label: `Edit ${r.name}`, args: { id: r.id }, hintFrom: 'roll.editFields' }),
           item('This roll', 'roll.remove', { label: `Remove ${r.name} from library…`, args: { id: r.id } }),
+          item('This roll', 'roll.bringBack', { label: 'Bring back the selected scan’s earlier settings…' }),
           ...(offline
             ? [item('This roll', 'roll.locate', { label: `Locate drive for ${r.name}…`, args: { id: r.id } })]
             : []),

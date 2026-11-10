@@ -124,6 +124,16 @@ pub enum ShellCommand {
     /// and lists the folder's RAW files again ([`Fact::StartedOver`]): the
     /// core makes the scan anew, in its roll.
     StartOver { scan: ScanId },
+    /// The earlier settings in a library scan's folder, set aside by start
+    /// over (FR-DATA-08), each read without changing anything. The reply is
+    /// [`Reply::EarlierSettings`].
+    EarlierSettings { scan: ScanId },
+    /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
+    /// the core says they may ([`crate::Core::bringing_back`]): what the scan
+    /// has still to save is saved, its settings are set aside in their
+    /// place, nothing deleted, and the shell reads the folder again
+    /// ([`Fact::BroughtBack`]). The reply is [`Reply::BroughtBack`].
+    BringBack { scan: ScanId, name: String },
 }
 
 /// The core's commands (SPEC §9.3).
@@ -498,6 +508,10 @@ pub enum Fact {
     /// A damaged scan's state was moved aside ([`ShellCommand::StartOver`]):
     /// its folder's RAW files now, to make it anew from.
     StartedOver { scan: ScanId, files: Vec<RawFile> },
+    /// A scan's earlier settings brought back ([`ShellCommand::BringBack`]):
+    /// its folder's RAW files and the state it carries now, the settings it
+    /// had set aside as `set_aside` (if it had any).
+    BroughtBack { scan: ScanId, path: PathBuf, files: Vec<RawFile>, state: Box<ExistingScan>, set_aside: Option<String> },
     /// A variant's analysis at revision `rev`: the film base sampled from
     /// its frames (when its base is automatic) and the roll levels
     /// (FR-CONV-02, FR-LVL-01), and what it found of the frames it was to
@@ -1001,6 +1015,12 @@ pub enum Reply {
     /// The open scan's camera, if a scan is open and its metadata names one.
     ScanCamera { camera: Option<String> },
     Imported { roll: RollId, scan: ScanId },
+    /// A library scan's earlier settings (FR-DATA-08), the newest saved first.
+    EarlierSettings { earlier: Vec<EarlierSettings> },
+    /// Earlier settings brought back: the scan they are, in its roll, in
+    /// the library now; the settings the scan had were set aside as
+    /// `set_aside`, if it had any.
+    BroughtBack { roll: RollId, scan: ScanId, set_aside: Option<String> },
     /// "Locate…" found the scan, and these other offline scans where they
     /// moved with it. `wrote_state`: the folder had its RAW files but not
     /// its saved state, which was written there.
@@ -1095,6 +1115,18 @@ pub enum FolderSettings {
     },
     /// Saved state that can't be read (NFR-REL-02).
     Unreadable { problem: StateProblem },
+}
+
+/// Settings set aside in a scan's folder by start over (FR-DATA-08),
+/// `<.halid>.<name>` beside its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierSettings {
+    /// "previous", "previous-2", "damaged"…
+    pub name: String,
+    /// What they are, read without changing anything: every file of them.
+    pub settings: FolderSettings,
 }
 
 /// The settings a folder to import already has, and so what importing it
@@ -1264,6 +1296,8 @@ pub enum Thing {
     ExportPreset,
     /// An export job.
     Job,
+    /// A scan's earlier settings, set aside by start over (FR-DATA-08).
+    EarlierSettings,
 }
 
 /// Every event an input produced, applied by the UI as one change.

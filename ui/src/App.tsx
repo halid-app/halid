@@ -25,6 +25,7 @@ import { KeymapDialog } from './features/preferences/KeymapDialog';
 import { PreferencesSheet } from './features/preferences/PreferencesSheet';
 import { DeleteVariantDialog } from './features/roll/DeleteVariantDialog';
 import { RemoveScanDialog } from './features/roll/RemoveScanDialog';
+import { BringBackDialog } from './features/roll/BringBackDialog';
 import { StartOverDialog } from './features/roll/StartOverDialog';
 import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
@@ -88,6 +89,7 @@ export function App() {
           <RemoveDialog />
           <RemoveScanDialog />
           <StartOverDialog />
+          <BringBackDialog />
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
           <PasteDialog />

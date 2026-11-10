@@ -23,6 +23,19 @@ const REMOVED = [
   { key: 'Enter', wait: 600 },
 ];
 const ENTER = { key: 'Enter' };
+/** CineStill's folder started over at import, and the new roll's page, from Edit. */
+const STARTED_OVER = [
+  ...REMOVED,
+  { key: 'Control+KeyI' },
+  ...CINESTILL,
+  ENTER,
+  { key: 'KeyS' },
+  ENTER,
+  ENTER,
+  { key: 'Enter', wait: 6000 },
+  { key: 'Enter', wait: 600 },
+  { key: 'Control+BracketLeft', wait: 600 },
+];
 
 // Each scenario starts from a design-review state (scripts/jumps.mjs), then
 // runs steps. `app`: a scenario only the app has, with no prototype state to compare.
@@ -88,6 +101,14 @@ const SCENARIOS = [
       { key: 'KeyS' },
       ...[1, 2].map(() => ENTER),
     ],
+  },
+  // FR-DATA-08: started over at import, then on the new roll's page.
+  { name: 'roll-earlier-settings', jump: '01', app: true, steps: STARTED_OVER },
+  {
+    name: 'roll-bring-back',
+    jump: '01',
+    app: true,
+    steps: [...STARTED_OVER, { key: 'Shift+Semicolon' }, { type: 'bring back' }, ENTER],
   },
 ];
 

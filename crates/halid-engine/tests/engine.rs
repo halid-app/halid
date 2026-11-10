@@ -1086,6 +1086,53 @@ fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
     assert!(!folder.join(".halid.previous").exists());
 }
 
+/// Settings set aside by start over come back (FR-DATA-08): the scan they
+/// are takes the library's place of the one that started over, with its
+/// frames, and that one's settings are set aside in turn, nothing deleted,
+/// so it can come back the same way.
+#[test]
+fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
+    let lab = Lab::new();
+    let app = lab.start();
+    let (folder, old) = corrected_elsewhere(&lab, "trip");
+    let import = ShellCommand::ImportScan {
+        settings: Some(SettingsChoice::StartOver),
+        path: folder.clone(),
+        target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "Started over") },
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    };
+    let Reply::Imported { scan: new, .. } = app.ok(import) else { panic!() };
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let earlier = |scan: &ScanId| match app.ok(ShellCommand::EarlierSettings { scan: scan.clone() }) {
+        Reply::EarlierSettings { earlier } => earlier,
+        other => panic!("{other:?}"),
+    };
+    match &earlier(&new)[..] {
+        [EarlierSettings { name, settings: FolderSettings::Saved { scan: brief, saved: Some(_) } }] => {
+            assert_eq!((name.as_str(), brief.scan.as_ref()), ("previous", Some(&old)));
+        }
+        other => panic!("{other:?}"),
+    }
+    let back = app.ok(ShellCommand::BringBack { scan: new.clone(), name: "previous".into() });
+    let Reply::BroughtBack { roll, scan, set_aside } = back else { panic!("{back:?}") };
+    assert_eq!((&scan, set_aside.as_deref()), (&old, Some("previous-2")));
+    let (rolls, _) = app.library();
+    assert_eq!(rolls.iter().flat_map(|r| r.scans.iter().map(|s| s.id.clone())).collect::<Vec<_>>(), std::slice::from_ref(&old), "in place of the new one");
+    assert!(rolls.iter().all(|r| r.meta.name != "Started over"), "whose roll had no other scan");
+    assert_eq!(rolls[0].meta.id, roll);
+    assert_ne!(app.open(&old, "default").frames[0].edit.lab, halid_core::LabCorrection::default(), "its corrections, as they were");
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    match &earlier(&old)[..] {
+        [EarlierSettings { name, settings: FolderSettings::Saved { scan: brief, .. } }] => assert_eq!((name.as_str(), brief.scan.as_ref()), ("previous-2", Some(&new))),
+        other => panic!("{other:?}"),
+    }
+    let Reply::BroughtBack { scan, set_aside, .. } = app.ok(ShellCommand::BringBack { scan: old.clone(), name: "previous-2".into() }) else { panic!() };
+    assert_eq!((scan, set_aside.as_deref()), (new, Some("previous")));
+    assert!(matches!(app.send(ShellCommand::BringBack { scan: old, name: "previous".into() }), Err(CommandError::NotFound { .. })), "it left the library");
+}
+
 #[test]
 fn locate_refuses_a_folder_whose_state_cant_be_read() {
     let lab = Lab::new();

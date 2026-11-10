@@ -10,7 +10,7 @@
 import { create } from 'zustand';
 import { backend, CommandFailure } from '../backend';
 import * as latency from '../backend/latency';
-import type { Action, Control, LabControl, Op, Pick as VariantRef } from '../backend/contract.gen';
+import type { Action, Control, LabControl, Op, Pick as VariantRef, RollId } from '../backend/contract.gen';
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
@@ -285,6 +285,12 @@ export const useApp = create<Store>()((set, get) => {
   /** What every slice gets (store/slice.ts): the state, the backend, the toast and the overlays. */
   const host = { state: get, set, send, toast: (msg: string) => get().toast(msg), ...overlays };
 
+  /** A roll's page, with `row` selected: where an import or a bring back ends. */
+  const openRollAt = (roll: RollId, row: VariantRef) => {
+    get().openRoll(roll);
+    set({ rowSel: row });
+  };
+
   /** A Lab-mode action on the active frame. */
   const act = (action: Action) => {
     const frame = activeFrame(get());
@@ -533,6 +539,7 @@ export const useApp = create<Store>()((set, get) => {
       ...host,
       roll: () => curRoll(get()),
       openVariant: (roll, ref) => get().openVariant(roll, ref),
+      openRoll: openRollAt,
     }),
 
     ...pickerActions({
@@ -549,10 +556,7 @@ export const useApp = create<Store>()((set, get) => {
       ...host,
       goImport: () => get().goImport(),
       openVariant: (roll, ref, frame) => get().openVariant(roll, ref, frame),
-      openRoll(roll, row) {
-        get().openRoll(roll);
-        set({ rowSel: row });
-      },
+      openRoll: openRollAt,
       newVariant: () => get().newVariant('auto'),
     }),
 

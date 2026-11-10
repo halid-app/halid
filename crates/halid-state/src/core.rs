@@ -610,6 +610,7 @@ impl Core {
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
             Fact::StartedOver { scan, files } => self.started_over(scan, files, tx),
+            Fact::BroughtBack { scan, path, files, state, set_aside } => self.brought_back(scan, path, &files, *state, set_aside, tx),
             Fact::Restored { files } => {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)

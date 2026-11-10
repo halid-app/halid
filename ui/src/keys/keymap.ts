@@ -262,6 +262,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.delVar', 'Enter', 'variant.deleteConfirm'),
   bind('dialog.removeScan', 'Enter', 'removeScan.confirm'),
   bind('dialog.startOver', 'Enter', 'startOver.confirm'),
+  bind('dialog.bringBack', 'Enter', 'bringBack.confirm'),
   bind('dialog.setups', 'Up', 'setups.up'),
   bind('dialog.setups', 'Down', 'setups.down'),
   bind('dialog.setups', 'k', 'setups.up'),

@@ -1,7 +1,8 @@
 // FR-IMP-09 in the browser build: importing a folder Halid has worked on
 // before asks what to do with its settings, before anything changes, and
-// answers from the keyboard. The mock's folder picker offers its two sample
-// folders, then CineStill's, which has its settings.
+// answers from the keyboard; settings set aside by starting over come back
+// (FR-DATA-08). The mock's folder picker offers its two sample folders, then
+// CineStill's, which has its settings.
 import { expect, test, type Page } from '@playwright/test';
 
 let errors: string[] = [];
@@ -34,8 +35,8 @@ async function chooseCineStill(page: Page) {
   await expect(page.getByText('/Users/eva/Scans/2026-09 cinestill')).toBeVisible();
 }
 
-test('a folder imported before asks whether to keep its settings or start over (FR-IMP-09)', async ({ page }) => {
-  // Its roll out of the library: the folder keeps its settings.
+/** CineStill's roll out of the library: its folder keeps its settings. */
+async function removeCineStill(page: Page) {
   await page.keyboard.press('Shift+Semicolon');
   await page.keyboard.type('remove cinestill');
   await page.keyboard.press('Enter');
@@ -44,6 +45,10 @@ test('a folder imported before asks whether to keep its settings or start over (
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
   await expect(page.locator('[data-component="LibraryRollRow"]')).not.toHaveCount(0);
   await expect(page.locator('[data-component="LibraryRollRow"]', { hasText: 'CineStill' })).toHaveCount(0);
+}
+
+test('a folder imported before asks whether to keep its settings or start over (FR-IMP-09)', async ({ page }) => {
+  await removeCineStill(page);
 
   await chooseCineStill(page);
   await expect(page.getByText('This folder was imported before, as CineStill 400D · Sep 2026.')).toBeVisible();
@@ -87,8 +92,38 @@ test('a folder already in the library asks nothing of its settings, and opens it
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toContainText('Already in your library, as CineStill 400D · Sep 2026');
   await expect(page.locator('#dlg-import-settings')).toHaveText('Open its roll page ↵');
-  await expect(dialog(page).getByRole('button', { name: /New variant from auto/ })).toHaveText('New variant from auto N');
+  await expect(dialog(page).getByRole('button', { name: /New variant from auto/ })).toHaveText(
+    'New variant from auto N',
+  );
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
+});
+
+test('settings set aside by starting over come back from the roll page (FR-DATA-08)', async ({ page }) => {
+  await removeCineStill(page);
+  await chooseCineStill(page);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('KeyS');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(step(page)).toContainText('Scan setup');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Open roll/ })).toBeVisible();
+  // The new roll, in Edit; up to its roll page.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-screen-label="Edit frame"], [data-screen-label="Review"]').first()).toBeVisible();
+  await page.keyboard.press('Control+BracketLeft');
+  await expect(page.locator('[data-screen-label="Roll page"]')).toBeVisible();
+  await expect(page.locator('[data-component="EarlierSettings"]')).toContainText('CineStill 400D · Sep 2026');
+  await page.keyboard.press('Shift+Semicolon');
+  await page.keyboard.type('bring back');
+  await page.keyboard.press('Enter');
+  const bringBack = page.locator('[data-component="BringBackDialog"]');
+  await expect(bringBack).toContainText('Bring back Scan 1’s earlier settings?');
+  await expect(page.locator('#dlg-bring-back')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(bringBack).toHaveCount(0);
+  await expect(page.locator('[data-screen-label="Roll page"]')).toContainText('CineStill 400D · Sep 2026');
+  await expect(page.getByText('The earlier settings are back')).toBeVisible();
 });

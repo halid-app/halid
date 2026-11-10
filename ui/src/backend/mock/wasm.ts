@@ -28,6 +28,7 @@ interface Exports {
   relink_candidates(ptr: number, len: number): void;
   starting_over(ptr: number, len: number): void;
   importing_over(ptr: number, len: number): void;
+  bringing_back(ptr: number, len: number): void;
   output_ptr(): number;
   output_len(): number;
 }
@@ -53,6 +54,11 @@ export interface WasmCore {
     settings: FolderSettings,
     input: FolderImport,
   ): { status: 'ok'; value: null } | { status: 'error'; value: CommandError };
+  /** Whether a scan's earlier `settings` can come back (FR-DATA-08): its folder, or why not. */
+  bringingBack(
+    scan: ScanId,
+    settings: FolderSettings,
+  ): { status: 'ok'; value: string } | { status: 'error'; value: CommandError };
 }
 
 let compiled: Promise<WebAssembly.Module> | null = null;
@@ -93,5 +99,6 @@ export async function loadCore(): Promise<WasmCore> {
     relinkCandidates: (scan, path) => call(x.relink_candidates, { scan, path }),
     startingOver: (scan, files) => call(x.starting_over, { scan, files }),
     importingOver: (settings, input) => call(x.importing_over, { settings, import: input }),
+    bringingBack: (scan, settings) => call(x.bringing_back, { scan, settings }),
   };
 }

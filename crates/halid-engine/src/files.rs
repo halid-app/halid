@@ -4,10 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile, ScanFrame, SetupsFile, StocksFile};
+use halid_core::model::{ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile, ScanFile, ScanFrame, SetupsFile, StocksFile};
 use halid_io::library_store::{self, AppFile};
 use halid_io::{ScanStore, StoreError};
-use halid_state::{Doc, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief, StateProblem};
+use halid_state::{Doc, EarlierSettings, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief, StateProblem};
 use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
@@ -168,8 +168,22 @@ pub fn set_aside(dirs: &Dirs, folder: &Path, suffix: &str) -> Result<Vec<PathBuf
 /// The settings a folder to import already has, read without changing
 /// anything (FR-LIB-12).
 pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
-    let store = dirs.scan(folder);
-    match store.peek_scan() {
+    peek(&dirs.scan(folder), false)
+}
+
+/// The settings `store` reads, without changing anything: its scan, and
+/// with `whole`, every variant too, any of which can make them unreadable.
+fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
+    let read = || -> Result<Option<ScanFile>, StoreError> {
+        let Some(file) = store.peek_scan()? else { return Ok(None) };
+        if whole {
+            for id in store.variant_ids()? {
+                store.peek_variant(&id)?;
+            }
+        }
+        Ok(Some(file))
+    };
+    match read() {
         Ok(None) => None,
         Ok(Some(file)) => {
             let saved = store.last_saved().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
@@ -177,6 +191,30 @@ pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
         }
         Err(e) => Some(FolderSettings::Unreadable { problem: state_problem(e) }),
     }
+}
+
+/// The earlier settings in a scan's folder, set aside by start over
+/// (FR-DATA-08), each read whole without changing anything: the newest
+/// saved first, those that can't be read last.
+pub fn earlier_settings(dirs: &Dirs, folder: &Path) -> Vec<EarlierSettings> {
+    let store = dirs.scan(folder);
+    let mut earlier: Vec<EarlierSettings> =
+        store.earlier_names().into_iter().filter_map(|name| Some(EarlierSettings { settings: peek(&store.earlier(&name), true)?, name })).collect();
+    let saved = |e: &EarlierSettings| if let FolderSettings::Saved { saved, .. } = e.settings { saved } else { None };
+    earlier.sort_by_key(|e| std::cmp::Reverse(saved(e)));
+    earlier
+}
+
+/// A scan's earlier settings of `name`, read whole; none when there are none.
+pub fn peek_earlier(dirs: &Dirs, folder: &Path, name: &str) -> Option<FolderSettings> {
+    peek(&dirs.scan(folder).earlier(name), true)
+}
+
+/// Bring back a scan's earlier settings of `name` (FR-DATA-08), its own
+/// set aside in their place, nothing deleted. Returns the name its own were
+/// set aside as, if it had any.
+pub fn bring_back(dirs: &Dirs, folder: &Path, name: &str) -> Result<Option<String>, StoreError> {
+    dirs.scan(folder).bring_back(name)
 }
 
 /// The RAW files in `folder` now, each with what it is ([`identify`]).

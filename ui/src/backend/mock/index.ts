@@ -273,6 +273,29 @@ class MockShell implements Transport {
       // "Start over", as the shell does it: the core says whether it
       // can, the saved state goes aside, and the scan is made anew from its
       // folder's RAW files.
+      // FR-DATA-08: a scan's earlier settings, and bringing them back.
+      case 'earlierSettings': {
+        const path = this.disk.pathOf(command.scan);
+        if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
+        return this.reply({ type: 'earlierSettings', earlier: this.disk.earlierSettings(path) });
+      }
+      case 'bringBack': {
+        const { scan, name } = command;
+        const path = this.disk.pathOf(scan);
+        const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
+        if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
+        const check = this.core.bringingBack(scan, earlier.settings);
+        if (check.status === 'error') return this.refuse(check.value);
+        const setAside = this.disk.bringBack(path, name);
+        const folder = this.disk.read(path);
+        if (setAside === undefined || !folder)
+          return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
+        const state = { file: folder.file, variants: [...folder.variants.values()] };
+        return this.run({
+          kind: 'fact',
+          input: { type: 'broughtBack', scan, path, files: filesOf(folder.file), state, setAside },
+        });
+      }
       case 'startOver': {
         const path = this.disk.pathOf(command.scan);
         const folder = path ? this.disk.read(path) : undefined;
