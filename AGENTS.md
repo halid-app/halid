@@ -220,8 +220,9 @@ them:
     is all of `just check`, run locally before every push: give its
     result under *Tests*, and say that CI didn't run.
 - **A change users notice adds a change file** (`.changeset/<slug>.md`, see
-  CONTRIBUTING's "The changelog") in the same commit. Otherwise the PR gets
-  the `no changelog` label.
+  CONTRIBUTING's "The changelog") in the same commit. Otherwise add the
+  `no changelog` label yourself and say why under *Changelog*; the
+  maintainer takes it off in review if they disagree.
 - **A change to frame detection shows its numbers:** `just golden-detect`
   before and after, on the synthetic captures and on the real rolls of a
   local manifest when there is one (tests/golden/README.md).

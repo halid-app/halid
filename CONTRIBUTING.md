@@ -68,8 +68,9 @@ default: patch
   (`docs/cameras.md`) opens it on GitHub; a link to another site shows as
   text, and images and HTML don't show.
 - **CI checks** that a pull request adds one. A change users won't notice
-  (CI, tests, refactoring, docs for contributors) needs none: a maintainer
-  labels the PR `no changelog`.
+  (CI, tests, refactoring, docs for contributors) needs none: its author
+  adds the `no changelog` label and says why under *Changelog*, and the
+  maintainer takes the label off in review if users would notice after all.
 
 On every merge to `main`, Knope updates the release pull request
 (`chore(release): prepare …`) with the next version and its changelog.
