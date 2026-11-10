@@ -1,7 +1,6 @@
 //! Thumbnails (FR-LIB-11), and the RAW files' own images: their embedded
-//! previews, shown before the frames are converted (FR-IMP-03), their
-//! embedded thumbnails, shown in the folder listed for import (FR-IMP-01),
-//! and the pictures of the flat-fields checked for it (FR-IMP-06).
+//! previews, shown before the frames are converted (FR-IMP-03), and their
+//! embedded thumbnails, shown in the folder listed for import (FR-IMP-01).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -72,18 +71,6 @@ impl Previews {
     pub fn listed(&self, folder: &Path, file: &str) -> Option<Vec<u8>> {
         let listed = self.shared.listed.lock().unwrap();
         listed.as_ref().filter(|l| l.folder == folder)?.thumbnails.get(file).cloned()
-    }
-
-    /// A flat-field file's picture, as a JPEG, made by its check: the
-    /// import's setup step shows it (FR-IMP-06). It takes the place of the
-    /// one its last check made, and the last few files checked are kept.
-    pub fn keep_flat(&self, flat: PathBuf, picture: Vec<u8>) {
-        self.shared.flat_pictures.lock().unwrap().insert(flat, picture);
-    }
-
-    /// A flat-field file's picture, if it's one of those checked last.
-    pub fn flat(&self, flat: &Path) -> Option<Vec<u8>> {
-        self.shared.flat_pictures.lock().unwrap().get(&flat.to_owned())
     }
 }
 

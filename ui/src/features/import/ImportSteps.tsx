@@ -7,7 +7,6 @@ import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
-import { cn } from '../../lib/cn';
 import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
@@ -402,10 +401,7 @@ function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatChe
     <div
       data-component="FlatFieldPicture"
       data-state={state}
-      className={cn(
-        'w-60 flex-none self-start border p-2',
-        outline ? 'border-dashed border-line-sheet' : 'border-transparent bg-film-base',
-      )}
+      className={`w-60 flex-none self-start border p-2 ${outline ? 'border-dashed border-line-sheet' : 'border-transparent bg-film-base'}`}
     >
       <div className="relative aspect-[1.5]">
         {picture && (

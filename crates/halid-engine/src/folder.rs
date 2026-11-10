@@ -1,22 +1,21 @@
 //! A folder about to be imported (FR-IMP-01, -02, -06): its RAW files in
 //! frame order, the camera, the capture window, a flat-field candidate and
 //! the files' embedded thumbnails, and the check of a flat-field frame
-//! against it (FR-LENS-03), with the flat's picture.
+//! against it (FR-LENS-03).
 
 use std::collections::HashMap;
 use std::path::Path;
 
 use halid_core::flatfield::{unevenness, validate_flat, FLAT_CANDIDATE_MAX_UNEVENNESS};
 use halid_core::model::DateTime;
-use halid_core::render::{negative_preview, quantize_u8};
-use halid_core::{FlatWarning, LinearFrame, RgbImage};
+use halid_core::{FlatWarning, RgbImage};
 use halid_io::folder;
 use halid_raw::{DecodeOptions, Preview};
 use halid_state::{CaptureWindow, CommandError, FileProblem, FolderListing};
 
-use crate::analysis::{self, FrameMeta};
+use crate::analysis;
 use crate::budget::{decode_bytes, on_threads, DECODES};
-use crate::previews::{RgbFrame, JPEG_QUALITY};
+use crate::previews::JPEG_QUALITY;
 
 /// What one file adds to the listing.
 struct Seen {
@@ -137,7 +136,7 @@ fn frame_order(captured: &[Option<DateTime>]) -> Vec<usize> {
 
 /// A flat-field frame as checked (FR-LENS-03): what is wrong with it, its
 /// brightest channel's peak, the camera of the frames it was checked
-/// against, and its picture as a JPEG ([`flat_picture`]).
+/// against, and its picture as a JPEG, for the import's setup step.
 pub struct FlatReport {
     pub warnings: Vec<FlatWarning>,
     pub peak: f32,
@@ -155,7 +154,7 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, Comman
     };
     let (f, decoded) = analysis::read_flat(flat).map_err(|e| unreadable(flat, e.problem(), &e))?;
     let peak = f.field.stats.peak.iter().copied().fold(0.0, f32::max);
-    let picture = flat_picture(&decoded, &f.meta);
+    let picture = crate::previews::flat_picture(&decoded, &f.meta);
     let Some(path) = path else { return Ok(FlatReport { warnings: halid_core::flatfield::validate_exposure(&f.field), peak, camera: None, picture }) };
     let files = folder::list_raw_files(path, Some(flat)).map_err(|_| CommandError::EmptyFolder)?;
     let first = files.first().ok_or(CommandError::EmptyFolder)?;
@@ -165,56 +164,9 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, Comman
     Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()), picture })
 }
 
-/// Long edge of a flat-field's picture: sharp at the import's setup step's
-/// size on a 2× screen.
-const FLAT_PICTURE_LONG_EDGE: usize = 512;
-
-/// A flat-field frame's picture, for the import's setup step to show
-/// (FR-IMP-06), as a JPEG: [`flat_positive`].
-fn flat_picture(decoded: &LinearFrame, meta: &FrameMeta) -> Option<Vec<u8>> {
-    let rgb = flat_positive(decoded, meta);
-    RgbFrame { width: rgb.width, height: rgb.height, data: quantize_u8(&rgb, 0) }.jpeg().ok()
-}
-
-/// The light a flat-field frame recorded, as a positive: its decode
-/// balanced on its brightest light, through the camera matrix to sRGB,
-/// nothing inverted, as the capture view shows a negative (§9.4). Its
-/// falloff and dust, or a picture where there should be none, show as
-/// they are. Encoded sRGB in [0, 1].
-fn flat_positive(decoded: &LinearFrame, meta: &FrameMeta) -> RgbImage {
-    let small = decoded.downsample(FLAT_PICTURE_LONG_EDGE);
-    negative_preview(&small.image, &small.clipped, &meta.cam_to_2020)
-}
-
 #[cfg(test)]
 mod tests {
-    use halid_io::dng::{Cfa, Synthetic};
-
     use super::*;
-
-    #[test]
-    fn a_flat_fields_picture_is_the_light_it_recorded_as_a_positive() {
-        // The bare light, warm and falling off to the corners, as a camera records it.
-        let tmp = tempfile::tempdir().unwrap();
-        let path = tmp.path().join("flat.dng");
-        let light = halid_core::synth::SyntheticFilm::flat(192, 128, [0.6, 0.5, 0.35], 0.3);
-        halid_io::dng::write_linear(&path, &light, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
-        let (flat, decoded) = analysis::read_flat(&path).unwrap();
-        let picture = flat_positive(&decoded, &flat.meta);
-        assert_eq!((picture.width, picture.height), (decoded.image.width, decoded.image.height), "small enough to keep whole");
-        // Balanced on its brightest light: the middle is white, whatever the light's colour.
-        let middle = *picture.get(picture.width / 2, picture.height / 2);
-        assert!(middle.iter().all(|&c| c > 0.95), "{middle:?}");
-        // Nothing inverted: the corners the light falls off to are darker, and still light.
-        let corner = *picture.get(0, 0);
-        assert!(corner.iter().all(|&c| (0.5..middle[1] - 0.05).contains(&c)), "{corner:?} against {middle:?}");
-        let jpeg = flat_picture(&decoded, &flat.meta).unwrap();
-        assert_eq!(&jpeg[..2], [0xFF, 0xD8], "a JPEG");
-        // A flat decoded bigger than the setup step shows is made small.
-        let big = LinearFrame::new(RgbImage::from_vec(2592, 1944, vec![[0.5; 3]; 2592 * 1944]), None, 0.5);
-        let small = flat_positive(&big, &flat.meta);
-        assert_eq!((small.width, small.height), (432, 324));
-    }
 
     fn at(minutes: u8) -> Option<DateTime> {
         DateTime::new("2026-09-22".parse().unwrap(), 14, minutes, 0)

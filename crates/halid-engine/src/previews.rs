@@ -23,10 +23,12 @@
 //!
 //! By job: the workers ([`queue`]), the analysis ([`analyse`]), rendering
 //! ([`render`]), the finished renders kept for the views ([`renders`]), what
-//! the views ask for ([`serve`]), the samplers ([`samplers`]), and
-//! thumbnails and embedded previews ([`thumbs`]).
+//! the views ask for ([`serve`]), the samplers ([`samplers`]), thumbnails
+//! and embedded previews ([`thumbs`]), and the flat-fields' pictures
+//! ([`flats`]).
 
 mod analyse;
+mod flats;
 mod queue;
 mod render;
 mod renders;
@@ -37,6 +39,7 @@ mod thumbs;
 /// A frame rendered as the views get it: what the benchmarks time.
 pub use render::{render_frame, Rendered, RgbFrame};
 pub use serve::Ask;
+pub(crate) use flats::flat_picture;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
