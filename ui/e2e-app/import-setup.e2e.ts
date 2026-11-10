@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dropFolder, press, text } from './app';
 
-describe('Import', () => {
+describe('the import’s scan setup step', () => {
   after(async () => {
     await press('Escape');
   });
