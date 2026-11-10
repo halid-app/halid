@@ -6,7 +6,10 @@
 
 ## Calls made
 
-<!-- The choices you made that a reviewer might make differently. -->
+<!-- The choices you made that a reviewer might make differently. Not a choice: following a rule,
+     the commit type, the change file's kind, how many commits. -->
+
+<!-- If the maintainer settled something while you worked, add "## Decided in the session" with it. -->
 
 ## Tests
 

@@ -43,7 +43,11 @@ work; a React UI in a Tauri shell shows it.
   whether it really fits. Say what you found and what it would add, or why it
   doesn't fit. Then **ask before installing or adding it**, every time, and
   wait for a yes; meanwhile build the rest, and say in the PR what waits on
-  the answer. A new crate must pass `just deny`.
+  the answer. When one fits, writing your own instead is the maintainer's
+  call too: ask, don't decide it to save the question. A crate already in
+  `Cargo.lock` through another one is still a new direct dependency to ask
+  about; say that it brings no new code or licence. A new crate must pass
+  `just deny`.
 - **One source of truth; derive the rest.** Knowledge written twice drifts.
   Here, for example:
   - every setting is declared once, in `halid-state`'s controls registry, and
@@ -65,7 +69,9 @@ work; a React UI in a Tauri shell shows it.
   error; lint rules for the UI's layers. A rule kept only in a comment gets
   broken.
 - **The spec follows the code.** A change of behaviour updates SPEC.md in the
-  same PR. A requirement ID is never reused: a dropped one is retired.
+  same PR. A requirement ID is never reused: a dropped one is retired. The
+  spec says what and why; a number the code owns (a tuned threshold, a
+  table of keys) is pointed at, not copied, or the two drift apart.
 - **Stay inside your piece.** What you find outside it (a bug, a slow path, a
   flaky test, a clean-up) becomes an issue, named in your PR. It doesn't widen
   the PR.
@@ -93,9 +99,16 @@ is a thin shell around them.
 What follows from it:
 
 - **A rule goes in `halid-state`.** The engine does the I/O and turns what it
-  found into facts; the core decides. The UI sends commands and renders
-  events: it never computes a correction and does no geometry maths (the core
-  sends overlays in normalised coordinates).
+  found into facts; the core decides. The shell may read the core to carry
+  out an effect, never to decide one: a decision taken in the shell (which
+  name to set a folder's settings aside under, whether a read is stale)
+  isn't in the browser build, so the mock has to copy it. The UI sends
+  commands and renders events: it never computes a correction and does no
+  maths on the picture's geometry, its crop, corners, turns and aspect (the
+  core sends overlays in normalised coordinates). Laying out its own widgets
+  in screen pixels is the UI's, and so is a draft the hand moves (crop
+  mode's box) as long as the core fits it and anything that reaches a
+  frame's history goes through the core.
 - **An effect carries everything the shell needs,** so the shell keeps no copy
   of the state. An `Effect` nobody handles fails to compile, in the engine and
   in the mock.
@@ -131,9 +144,11 @@ them:
   and the prototype comparison select by them.
 - Keyboard first: the global dispatcher (`src/keys`) owns the keys, matched by
   `e.code` through the active key map. Elements don't take key handlers of
-  their own.
+  their own (a lint rule).
 - Only the design's tokens exist as Tailwind utilities (`bg-app`,
-  `text-fg-muted`); Tailwind's default palette is removed.
+  `text-fg-muted`); Tailwind's default palette is removed. Sizes have tokens
+  too (`text-body`, `text-label`, `h-keycap`): where one exists, use it
+  rather than write its value (`text-[13px]`).
 
 ## Code style
 
@@ -154,7 +169,10 @@ them:
     `--help` text; the issue number in a test that pins down a bug.
   - Don't write: a restatement of the name or the code below it; the same
     thing twice; history outside tests (issue and PR numbers, "the
-    prototype", "used to"); lists of a file's contents, which go stale.
+    prototype", "used to"); lists of a file's contents, which go stale. An
+    old form the code still reads is named by its shape or version
+    (`<look>.jpg`, schema v3), not by time ("as they always were", "the
+    size they had before").
   - Correct a wrong comment when you see one. The density here is deliberate
     and mostly earned: don't sweep comments out, and don't pad them in.
 - **Prose** (docs, PR descriptions, issues, UI text, change files): plain words
@@ -170,7 +188,12 @@ them:
   `<milestone>/<piece>` (`m4/library-months`). Work in a worktree of your own
   (`git worktree add <path> -b m4/<piece> origin/main`), not in a checkout
   someone else is using. A piece that builds on an unmerged one is stacked:
-  its PR targets that branch.
+  its PR targets that branch. Each PR in a stack keeps the rules on its own,
+  since it may be merged alone: don't leave a shortcut for the next one to
+  take out.
+- **A piece the maintainer asks for in the session needs no issue first;**
+  its PR says what was asked. Something you found and want to work on gets
+  its issue first, so the case is made before the work.
 - **Finish with a pull request.** Commit, push and open it: the maintainer
   reviews pull requests, not working trees. Check `git diff --cached
   --name-only` before every commit.
@@ -187,7 +210,14 @@ them:
 - **The PR description** follows the template: *What changes*, *Calls made*
   (the choices a reviewer might make differently), *Tests* (what ran, with
   its numbers, and what didn't, with why), *Changelog*. Add *Found, not
-  fixed* with the issues you filed.
+  fixed* with the issues you filed, and *Decided in the session* with what
+  the maintainer settled while you worked: reviews happen in the session,
+  so the PR is the only record of them.
+  - *Calls made* holds real choices only. Following a rule isn't one, nor
+    is the commit type, the change file's kind, the number of commits, or
+    "no package" when none was in question: leave those out.
+  - When CI didn't run (its checks stop at once, or show none), say so
+    under *Tests*, and run all of `just check` yourself.
 - **A change users notice adds a change file** (`.changeset/<slug>.md`, see
   CONTRIBUTING's "The changelog") in the same commit. Otherwise the PR gets
   the `no changelog` label.
@@ -198,7 +228,8 @@ them:
   on its own. Compare the outputs with the base's: exported pixels and decoded
   RAWs bit-identical, the UI's screenshots (`ui/scripts/shots.mjs`,
   `scenarios.mjs`) at 0.00%, `halid --help` byte-identical. Put the numbers in
-  the PR.
+  the PR. A refactor commit inside a larger PR proves it the same way:
+  "the tests still pass" isn't the comparison.
 
 ## Before you push
 

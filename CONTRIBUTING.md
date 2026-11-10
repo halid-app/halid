@@ -127,7 +127,7 @@ several areas.
   characters, with no full stop.
 - Start lower-case, unless the first word is a name such as `K`, `SPEC` or
   `GPU`.
-- End with the issue number in parentheses.
+- End with the issue number in parentheses, when the change has one.
 
 **Breaking changes** take a `!` after the type or scope, and a
 `BREAKING CHANGE:` footer saying what breaks. Examples: a file format that
