@@ -145,6 +145,14 @@ pub struct ConvertOptions {
 }
 
 impl ConvertOptions {
+    /// The folder and `--flat` as the app keeps paths: full, not from where
+    /// the CLI runs. A scan keeps a flat-field in its folder by its path from
+    /// the folder, which only full paths to both show (§9.6).
+    fn with_full_paths(&self) -> Result<Self> {
+        let full = |path: &Path, what: &str| std::path::absolute(path).with_context(|| format!("{what} {}", path.display()));
+        Ok(Self { scan_dir: full(&self.scan_dir, "the folder")?, flat: self.flat.as_deref().map(|f| full(f, "--flat")).transpose()?, ..self.clone() })
+    }
+
     pub fn new(scan_dir: impl Into<PathBuf>, out_dir: impl Into<PathBuf>) -> Self {
         Self {
             scan_dir: scan_dir.into(),
@@ -211,6 +219,7 @@ pub struct ConvertReport {
 /// `log` crate's logger.
 pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<ConvertReport> {
     let t0 = Instant::now();
+    let opts = &opts.with_full_paths()?;
     let files = folder::list_raw_files(&opts.scan_dir, opts.flat.as_deref()).with_context(|| format!("reading roll folder {}", opts.scan_dir.display()))?;
     if files.is_empty() {
         bail!("no RAW files ({}) in {}", folder::RAW_EXTENSIONS.join(", "), opts.scan_dir.display());
@@ -623,15 +632,20 @@ impl Run<'_> {
         log(&format!("roll '{roll}', variant '{}': {} frames, film {:?}, levels {:?}", v.meta.id, open.frames.len(), v.meta.film_type, v.levels.mode));
         let flat = open.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from);
         match flat {
-            Some(flat) => {
-                let Reply::FlatChecked { warnings, peak, camera } = self.s.send(ShellCommand::CheckFlat { flat: flat.clone(), folder: Some(self.opts.scan_dir.clone()) })? else {
-                    bail!("the flat-field wasn't checked")
-                };
-                log(&format!("flat-field: {} ({}, peak {:.0}% of full scale)", flat.display(), camera.unwrap_or_else(|| "camera unknown".into()), 100.0 * peak));
-                for w in warnings {
-                    self.warn(w.to_string());
+            Some(flat) => match self.s.ask(ShellCommand::CheckFlat { flat: flat.clone(), folder: Some(self.opts.scan_dir.clone()) })? {
+                Ok(Reply::FlatChecked { warnings, peak, camera }) => {
+                    log(&format!("flat-field: {} ({}, peak {:.0}% of full scale)", flat.display(), camera.unwrap_or_else(|| "camera unknown".into()), 100.0 * peak));
+                    for w in warnings {
+                        self.warn(w.to_string());
+                    }
                 }
-            }
+                // The scan renders without it, as in the app.
+                Err(CommandError::Unreadable { problem, .. }) => {
+                    self.warn(format!("couldn't read the flat-field {}: {}; converting without it (--flat gives the scan one)", flat.display(), problem_text(problem)));
+                }
+                Ok(_) => bail!("the flat-field wasn't checked"),
+                Err(e) => return Err(anyhow!(e)).context("checking the flat-field"),
+            },
             None => {
                 let notice = "no flat-field frame: continuing without flat-field correction. Vignetting and uneven light \
                               will read as thinner film at the edges; levels statistics mask the edge falloff (FR-LVL-05). \
