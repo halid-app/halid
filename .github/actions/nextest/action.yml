@@ -1,0 +1,28 @@
+name: cargo-nextest
+description: The Rust tests' runner, from nextest's pre-built release for the runner, checked against the SHA-256 sums kept here.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        # A new version: its sums are on its GitHub release, beside each tarball (<tarball>.sha256).
+        VERSION: 0.9.151
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   target=x86_64-unknown-linux-gnu sum=1d4ce302b820c41f4b89c5fb9bce45f0f0c94882c1cf08fc360caf08be6e7df4 ;;
+          macOS-*)     target=universal-apple-darwin   sum=d1d7d025d4bfc9fb154cd76aea3949bd78534829a0589abefa6e5dd4edb135dd ;;
+          Windows-X64) target=x86_64-pc-windows-msvc   sum=e51bdb4b5883df48f335381b287378edb244318fac65ae0adaf6b9e69298246b ;;
+          *) echo "::error::No cargo-nextest tarball listed for $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
+        esac
+        # Relative names: GNU tar takes a Windows path's drive letter for a remote host.
+        cd "$RUNNER_TEMP"
+        tarball="cargo-nextest-$VERSION-$target.tar.gz"
+        curl -fsSL --retry 3 -o "$tarball" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$VERSION/$tarball"
+        got=$( (sha256sum "$tarball" 2>/dev/null || shasum -a 256 "$tarball") | cut -d' ' -f1)
+        if [ "$got" != "$sum" ]; then
+          echo "::error::$tarball has SHA-256 $got, not $sum"
+          exit 1
+        fi
+        tar -xzf "$tarball" -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+        cargo nextest --version

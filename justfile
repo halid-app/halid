@@ -15,11 +15,12 @@ halid_dir := env('HALID_DIR', justfile_directory() / 'target' / 'scratch')
 default:
     @just --list --unsorted
 
-# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target and the UI's packages
+# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target, the tests' runner (cargo-nextest) and the UI's packages
 [group('setup')]
 setup:
     sh .githooks/install
     rustup target add wasm32-unknown-unknown
+    cargo install --locked cargo-nextest
     cd ui && npm ci
 
 # The command line tool, in target/release/halid
@@ -73,10 +74,11 @@ check: clippy test contract check-ui
 clippy:
     cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# The Rust tests: unit, synthetic, CLI and golden; arguments go to cargo test, e.g. `just test levels`
+# The Rust tests: unit, synthetic, CLI and golden, through cargo-nextest; arguments go to it, e.g. `just test levels`
 [group('check')]
 test *args:
-    cargo test --workspace --locked "$@"
+    cargo nextest run --workspace --locked "$@"
+    cargo test --workspace --doc --locked
 
 # The UI's types match the Rust they're generated from (contract.gen.ts), which --workspace doesn't test
 [group('check')]
