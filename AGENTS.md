@@ -216,8 +216,9 @@ them:
   - *Calls made* holds real choices only. Following a rule isn't one, nor
     is the commit type, the change file's kind, the number of commits, or
     "no package" when none was in question: leave those out.
-  - When CI didn't run (its checks stop at once, or show none), say so
-    under *Tests*, and run all of `just check` yourself.
+  - While CI can't run (its checks stop at once, or show none), the gate
+    is all of `just check`, run locally before every push: give its
+    result under *Tests*, and say that CI didn't run.
 - **A change users notice adds a change file** (`.changeset/<slug>.md`, see
   CONTRIBUTING's "The changelog") in the same commit. Otherwise the PR gets
   the `no changelog` label.
