@@ -151,6 +151,8 @@ impl Shell {
         let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
         if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
             self.kept(scan.clone(), read.kept_at);
+            // A folder that carried its state: its flat-field may be beside its RAWs, not where it says.
+            self.find_flats_beside_scans();
         }
         self.restored(read.restored);
         response
@@ -457,10 +459,11 @@ impl Shell {
 
     /// A loaded scan's flat-field file missing from where its setup says,
     /// but beside the scan's RAWs by its name, is located there: its folder
-    /// was moved, or renamed, some way a relink didn't see.
+    /// was moved, or renamed, some way a relink didn't see, or its setup was
+    /// saved on another computer.
     fn find_flats_beside_scans(&mut self) {
         for (scan, flat, folder) in self.core.scan_flats() {
-            let Some(beside) = flat.file_name().map(|name| folder.join(name)) else { continue };
+            let beside = folder.join(halid_io::scan_store::saved_file_name(&flat.to_string_lossy()));
             if !flat.exists() && beside != flat && beside.is_file() {
                 self.run(Input::Command(Command::RelinkFlat { scan, flat: beside }));
             }

@@ -852,6 +852,25 @@ fn a_scan_from_another_computer_keeps_the_flat_field_in_its_folder() {
     renders_with_flat(&app, &scan, &folder.join("_1122942.dng"));
 }
 
+/// A scan saved on another computer by a build before #338 says where its
+/// flat-field was there: on Windows, a path macOS can't take apart.
+/// Imported here, the flat-field is found beside its RAWs by its name, and
+/// saved by its path from the folder.
+#[test]
+fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
+    let here = Lab::new();
+    let folder = scanned_on_another_computer("_1122942.dng", &here);
+    let scan_file = folder.join(".halid/scan.json");
+    let kept = r#""flatField": "_1122942.dng""#;
+    let text = std::fs::read_to_string(&scan_file).unwrap();
+    assert!(text.contains(kept), "{text}");
+    std::fs::write(&scan_file, text.replace(kept, r#""flatField": "Z:\\Photos\\negatives\\2\\_1122942.dng""#)).unwrap();
+    let app = here.start();
+    let (_, scan) = import(&app, &folder, None);
+    renders_with_flat(&app, &scan, &folder.join("_1122942.dng"));
+    saved_with(&scan_file, kept);
+}
+
 /// An even grey flat-field frame, as a small 14-bit RGGB DNG.
 fn write_flat(path: &Path) {
     let (w, h) = (64, 48);
