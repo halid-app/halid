@@ -43,6 +43,19 @@ const SCENARIOS = [
   { name: 'import-folder', jump: '05', steps: [{ key: 'Enter' }] },
   { name: 'import-roll', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'KeyJ' }] },
   { name: 'import-metadata', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  // The flat-field's picture (FR-IMP-06): the folder's own, then a file picked.
+  { name: 'import-setup', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  {
+    name: 'import-setup-file',
+    jump: '05',
+    steps: [
+      { key: 'Enter' },
+      { key: 'Enter' },
+      { key: 'Enter' },
+      { key: 'Enter' },
+      { click: '[role="radio"]', text: 'Choose another file…' },
+    ],
+  },
   {
     name: 'import-setup-none',
     jump: '05',

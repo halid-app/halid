@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
 import type { FlatWarning, FolderListing } from '../../backend/contract.gen';
@@ -7,6 +7,7 @@ import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
+import { cn } from '../../lib/cn';
 import { baseName } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
@@ -351,9 +352,12 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   );
 }
 
+/** A flat-field as the backend checked it (FR-LENS-03): what's wrong with it, or why it can't be read. */
+type FlatChecked = { warnings: FlatWarning[] } | { error: string };
+
 /** The backend's check of a flat-field against the folder's frames (FR-LENS-03): none while it checks another. */
 function useFlatCheck(flat: string | null, folder: string | undefined) {
-  const check = useBackendQuery<{ warnings: FlatWarning[] } | { error: string }>(
+  const check = useBackendQuery<FlatChecked>(
     flat && folder ? { type: 'checkFlat', flat, folder } : null,
     (r) => (r.type === 'flatChecked' ? { warnings: r.warnings } : undefined),
     (error) => ({ error: errorText(error) ?? '' }),
@@ -361,12 +365,72 @@ function useFlatCheck(flat: string | null, folder: string | undefined) {
   return check?.current ? check.value : null;
 }
 
+/**
+ * Where the flat-field's picture has got to: what shows in its place, and
+ * whether it sits on the film base, or in an outline when there's none.
+ */
+const FLAT_PICTURE = {
+  none: { text: 'No flat-field', outline: true },
+  unreadable: { text: 'Can’t be read', outline: true },
+  reading: { text: 'Reading the flat-field…', outline: false },
+  failed: { text: 'No picture', outline: false },
+  shown: { text: null, outline: false },
+} as const;
+
+/**
+ * The chosen flat-field's picture (FR-IMP-06): the light it recorded, as a
+ * positive, so a frame of the roll or a picture shows before it's used. It
+ * comes once the flat's check has, which keeps it for the backend to serve,
+ * and it's always the chosen flat's: while another's loads, none shows.
+ */
+function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatChecked | null }) {
+  const [loaded, setLoaded] = useState<{ flat: string; ok: boolean } | null>(null);
+  const unreadable = !!check && 'error' in check;
+  const picture = flat && check && !unreadable ? flat : null;
+  const done = loaded && loaded.flat === picture ? loaded : null;
+  const state: keyof typeof FLAT_PICTURE = !flat
+    ? 'none'
+    : unreadable
+      ? 'unreadable'
+      : !done
+        ? 'reading'
+        : done.ok
+          ? 'shown'
+          : 'failed';
+  const { text, outline } = FLAT_PICTURE[state];
+  return (
+    <div
+      data-component="FlatFieldPicture"
+      data-state={state}
+      className={cn(
+        'w-60 flex-none self-start border p-2',
+        outline ? 'border-dashed border-line-sheet' : 'border-transparent bg-film-base',
+      )}
+    >
+      <div className="relative aspect-[1.5]">
+        {picture && (
+          <img
+            key={picture}
+            src={backend().previews.flat(picture).src}
+            alt={`The flat-field ${baseName(picture)}`}
+            onLoad={() => setLoaded({ flat: picture, ok: true })}
+            onError={() => setLoaded({ flat: picture, ok: false })}
+            className="absolute inset-0 size-full object-contain"
+          />
+        )}
+        {text && <span className="absolute inset-0 grid place-items-center text-small text-fg-tertiary">{text}</span>}
+      </div>
+    </div>
+  );
+}
+
 export function SetupStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
   const { impSet, chooseFlatFile } = useApp.getState();
   const suggested = suggestedFlat(imp, setups);
-  const check = useFlatCheck(chosenFlat(imp, setups), imp.listing?.path);
+  const flat = chosenFlat(imp, setups);
+  const check = useFlatCheck(flat, imp.listing?.path);
   const problems = check ? ('error' in check ? [check.error] : check.warnings.map(flatWarningText)) : [];
   const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
     suggested: {
@@ -423,13 +487,16 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           Recommended. A shot of the empty light source evens out falloff.
         </span>
       </div>
-      <div className="flex flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
-        <RadioCards
-          layout="inline"
-          options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
-          value={imp.flat}
-          onChange={pick}
-        />
+      <div className="flex gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
+          <RadioCards
+            layout="inline"
+            options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
+            value={imp.flat}
+            onChange={pick}
+          />
+        </div>
+        <FlatFieldPicture flat={flat} check={check} />
       </div>
       {problems.length > 0 && (
         <Notice label="CHECK THE FLAT">

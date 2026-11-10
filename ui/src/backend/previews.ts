@@ -65,6 +65,11 @@ export interface Previews {
    * it's imported (FR-IMP-01).
    */
   listed(folder: string, file: string): Picture;
+  /**
+   * A flat-field file's picture, once `checkFlat` has checked it: the light
+   * it recorded, as a positive, for the import's setup step (FR-IMP-06).
+   */
+  flat(path: string): Picture;
   /** What GPU previews draw from (§9.4), where frames have it: the app's, not the mock's. */
   gpu?: GpuSource;
 }
