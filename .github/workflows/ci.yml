@@ -12,6 +12,7 @@
 #   - The real app (`app/`, an `e2e` build): its six specs (SPEC §12:
 #     keyboard, GPU previews, Edit, relink, export, persistence) through
 #     WebdriverIO, under Xvfb.
+#   - SPEC.md: an issue only in a full link (AGENTS.md).
 # - Pushes to main and manual runs: also the Rust tests, and the real-app
 #   tests, on macOS (Apple Silicon) and Windows.
 #
@@ -48,6 +49,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # As `just spec` runs it.
+      - name: The spec's issue links
+        run: |
+          if grep -nE '(^|[^[])#[0-9]{1,5}([^0-9A-Za-z_-]|$)' SPEC.md; then
+            echo "::error file=SPEC.md::An issue number that isn't a full link. What's built carries none; what isn't links its issue in full (AGENTS.md, \"The spec follows the code\")."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

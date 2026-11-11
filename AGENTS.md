@@ -247,7 +247,7 @@ them:
 The commands are in the [justfile](justfile):
 
 ```sh
-just check   # clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just check   # the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
 just e2e     # read "Ports" below first
 ```
 

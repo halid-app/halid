@@ -164,7 +164,7 @@ Before opening a PR, run what your change touches. The commands are in the
 [justfile](justfile):
 
 ```sh
-just check   # clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just check   # the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
 just deny    # a new dependency: its licence, advisories and source (deny.toml)
 just e2e     # keyboard tests in Chrome, on the mock backend
 ```
