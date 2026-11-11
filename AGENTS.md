@@ -71,7 +71,11 @@ work; a React UI in a Tauri shell shows it.
 - **The spec follows the code.** A change of behaviour updates SPEC.md in the
   same PR. A requirement ID is never reused: a dropped one is retired. The
   spec says what and why; a number the code owns (a tuned threshold, a
-  table of keys) is pointed at, not copied, or the two drift apart.
+  table of keys) is pointed at, not copied, or the two drift apart. It links
+  an issue only for what isn't built yet (E-6 film, #2), and the PR that
+  builds it puts what was built in the link's place. What's built carries
+  no issue number: the commit that wrote the line has it (`git blame`).
+  `just check` refuses one that isn't a full link.
 - **Stay inside your piece.** What you find outside it (a bug, a slow path, a
   flaky test, a clean-up) becomes an issue, named in your PR. It doesn't widen
   the PR.
