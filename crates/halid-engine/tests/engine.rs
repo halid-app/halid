@@ -743,7 +743,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     let app = lab.start();
     let mut meta = RollMeta::new("".into(), "");
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
-    let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()) };
+    let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()), mirrored: None };
     let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
         panic!()
     };
@@ -781,7 +781,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
         let app = lab.start();
         let mut meta = RollMeta::new("".into(), "");
         meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
-        let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")) };
+        let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")), mirrored: None };
         let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
             panic!()
         };

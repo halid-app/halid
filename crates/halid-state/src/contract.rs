@@ -872,6 +872,9 @@ pub enum AnalysisProblem {
 pub struct SetupDraft {
     pub name: String,
     pub flat: Option<PathBuf>,
+    /// Whether the film faced the camera emulsion side, so its captures are
+    /// mirrored (FR-GEO-03). `None` keeps the setup's: a new one isn't.
+    pub mirrored: Option<bool>,
 }
 
 /// A scan folder's own state, found when it is imported: it keeps its scan

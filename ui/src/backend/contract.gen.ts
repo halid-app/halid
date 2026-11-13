@@ -1359,7 +1359,12 @@ export type Scope = "variant" | "frame" | "preferences";
  * The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
  * reuses the setup with this name and flat-field, or saves a new one.
  */
-export type SetupDraft = { name: string, flat: string | null, };
+export type SetupDraft = { name: string, flat: string | null, 
+/**
+ * Whether the film faced the camera emulsion side, so its captures are
+ * mirrored (FR-GEO-03). `None` keeps the setup's: a new one isn't.
+ */
+mirrored: boolean | null, };
 
 /**
  * A scan setup's fields to change; those left out stay. An empty lens, or

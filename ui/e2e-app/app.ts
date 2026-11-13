@@ -61,7 +61,7 @@ async function importCopy(name: string, target: ImportTarget) {
     type: 'importScan',
     path: folder,
     target,
-    setup: { name: 'e2e', flat },
+    setup: { name: 'e2e', flat, mirrored: null },
     recipe: null,
     scanDate: null,
     startOver: false,

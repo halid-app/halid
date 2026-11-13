@@ -1,7 +1,7 @@
 // The import wizard (FR-IMP-01…07), a slice of the app store: the folder
 // and what it holds, the settings it already has, the roll it makes
-// or joins, its recipe, the scan setup and its flat-field, and the import's
-// progress once the backend has it.
+// or joins, its recipe, the scan setup, the film's side to the camera and
+// the flat-field, and the import's progress once the backend has it.
 import { backend } from '../backend';
 import type {
   FolderListing,
@@ -84,6 +84,11 @@ export interface ImportState {
   /** The scan setup's name: the last used setup's to start with. */
   setup: string;
   /**
+   * Whether the film faced the camera emulsion side, so its frames are
+   * flipped back (FR-GEO-03): `null` follows the setup's.
+   */
+  mirrored: boolean | null;
+  /**
    * The recipe its first variant starts with (FR-ADJ-06), by name: the one
    * last used with its stock until one is chosen, `null` for none.
    */
@@ -123,12 +128,15 @@ export function foundSettings(l: FolderListing | null, rolls: DataState['rolls']
 const data = () => useData.getState();
 
 /**
- * The frames an import will make, for the form: every RAW file but the
- * flat-field chosen for it, when that's in the folder. The core decides
- * at import; this only counts what it will.
+ * The files an import will make frames of, for the form: every RAW file
+ * but the flat-field chosen for it, when that's in the folder. The core
+ * decides at import; this only shows what it will.
  */
-export const importFrames = (l: FolderListing | null, flat: string | null) =>
-  l ? l.files.filter((f) => fileIn(l.path, f) !== flat).length : 0;
+export const importFrameFiles = (l: FolderListing | null, flat: string | null) =>
+  l ? l.files.filter((f) => fileIn(l.path, f) !== flat) : [];
+
+/** How many frames an import will make. */
+export const importFrames = (l: FolderListing | null, flat: string | null) => importFrameFiles(l, flat).length;
 
 /**
  * The flat-field the setup step suggests: the folder's own, when one of
@@ -153,6 +161,10 @@ export function importRecipe(imp: ImportState, d: Pick<DataState, 'rolls' | 'rec
 /** The flat-field the import will use, if any. */
 export const chosenFlat = (imp: ImportState, setups: readonly ScanSetup[]) =>
   imp.flat === 'suggested' ? (suggestedFlat(imp, setups)?.path ?? null) : imp.flat === 'file' ? imp.flatFile : null;
+
+/** Whether the import's frames come out flipped back (FR-GEO-03): as chosen, or as the named setup's do. */
+export const chosenMirrored = (imp: ImportState, setups: readonly ScanSetup[]) =>
+  imp.mirrored ?? setups.find((s) => s.name === imp.setup.trim())?.mirrored ?? false;
 
 /** How far the import has got (FR-IMP-04): its frames read, of all of them. */
 export function importProgress(imp: ImportState, imports: DataState['imports']) {
@@ -238,6 +250,7 @@ export const initialImport = (mode: ImportState['mode'] = 'new', target?: RollId
     camera: '',
     lens: '',
     setup: d.setups[0]?.name ?? '',
+    mirrored: null,
     recipe: 'stock',
     from: '',
     to: '',
@@ -255,6 +268,8 @@ export interface ImportActions {
   chooseFolder(): Promise<void>;
   /** "Choose another file…": a flat-field from anywhere. */
   chooseFlatFile(): Promise<void>;
+  /** The film's other side to the camera (FR-GEO-03). */
+  impFlipSide(): void;
   /** A folder dropped on the window starts an import (FR-IMP-01). */
   dropFolder(path: string): Promise<void>;
   impNext(): Promise<void>;
@@ -322,7 +337,7 @@ export function importActions(host: ImportHost): ImportActions {
       type: 'importScan',
       path: im.listing.path,
       target,
-      setup: { name: im.setup, flat: chosenFlat(im, data().setups) },
+      setup: { name: im.setup, flat: chosenFlat(im, data().setups), mirrored: chosenMirrored(im, data().setups) },
       recipe: importRecipe(im, data()),
       scanDate: toIso(im.scanDate),
       startOver: found === 'saved' || found === 'damaged',
@@ -395,6 +410,10 @@ export function importActions(host: ImportHost): ImportActions {
     readFolder,
     chooseFolder,
     chooseFlatFile,
+    impFlipSide() {
+      const im = host.state().imp;
+      impSet({ mirrored: !chosenMirrored(im, data().setups) });
+    },
     async dropFolder(path) {
       const s = host.state();
       if (s.screen === 'import' && s.imp.step === 'progress') {

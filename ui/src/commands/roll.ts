@@ -100,6 +100,12 @@ export const rollCommands = defineCommands({
     enabled: () => !!prevStep(s().imp.step),
     run: () => s().impPrev(),
   },
+  // The film's other side to the camera (FR-GEO-03): its key is a frame's flip's.
+  'import.flipSide': {
+    title: 'Other side of the film to the camera',
+    enabled: () => s().imp.step === 'setup',
+    run: () => s().impFlipSide(),
+  },
   'import.choosePrevious': { title: 'Previous option', enabled: () => choosable(), run: () => s().impChoose(-1) },
   'import.chooseNext': { title: 'Next option', enabled: () => choosable(), run: () => s().impChoose(1) },
 });

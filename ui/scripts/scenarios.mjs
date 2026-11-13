@@ -46,6 +46,11 @@ const SCENARIOS = [
   // The flat-field's picture (FR-IMP-06): the folder's own, then a file picked.
   { name: 'import-setup', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
   {
+    name: 'import-setup-emulsion',
+    jump: '05',
+    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyH', app: true }],
+  },
+  {
     name: 'import-setup-file',
     jump: '05',
     steps: [
