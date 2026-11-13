@@ -170,6 +170,8 @@ export interface Actions
   resetColour(): void;
   /** Detect frame again: the active frame back on the corners detection found. */
   detectAgain(): Promise<void>;
+  /** Flip the whole scan (FR-GEO-03): every frame but those flipped by hand. */
+  flipScan(): Promise<void>;
   /** The crop back to the detected frame's largest. */
   resetCrop(): void;
   /** Fine-tune on, or off: off puts the points back. */
@@ -454,6 +456,21 @@ export const useApp = create<Store>()((set, get) => {
       const index = data().frames[frame]?.index;
       if (reply?.type === 'changed')
         get().toast(reply.frames ? `Frame ${index} detected again` : `Frame ${index} is on its detected corners`);
+    },
+    async flipScan() {
+      const frame = activeFrame(get());
+      const scan = data().open?.scan.id;
+      if (!frame || !scan) return;
+      const reply = await send({ type: 'flipScan', frame });
+      if (reply?.type !== 'changed') return;
+      // The library's setup the scan was made with takes the side too.
+      const setup = findScan(data().rolls, scan)?.entry.summary?.setup;
+      const kept = data().setups.find((s) => s.id === setup?.id);
+      get().toast(
+        kept
+          ? `The whole scan is flipped, and new scans with ${kept.name} start that way`
+          : 'The whole scan is flipped',
+      );
     },
     resetCrop() {
       void act({ type: 'resetCrop' });

@@ -551,6 +551,7 @@ impl Core {
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
+            Command::FlipScan { frame } => self.flip_scan(&frame, tx),
             Command::FitCrop { frame, crop, hold, drawn_in } => self.fit_crop(&frame, crop, hold, drawn_in),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),

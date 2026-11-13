@@ -266,6 +266,12 @@ pub enum Command {
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
     DetectAgain { frames: Vec<FrameId> },
+    /// "Flip the whole scan" (FR-GEO-03), from Edit's frame: the open
+    /// scan's captures mirrored the other way. The frames flipped by hand
+    /// keep how they look and the rest flip, in every variant: one change,
+    /// undone on all. The library's setup the scan was made with takes the
+    /// side too, for the next import.
+    FlipScan { frame: FrameId },
     /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
     /// several frames at once is undone on all of them.
     Undo { frame: FrameId },
@@ -1196,6 +1202,16 @@ pub struct Batch {
     pub events: Vec<Event>,
 }
 
+/// What the core offers the user ([`Event::Suggested`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Suggestion {
+    /// A second frame of the open variant flipped by hand: the scan's
+    /// captures may be mirrored, which `flip_scan` puts right (FR-GEO-03).
+    FlipScan { scan: ScanId },
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -1258,6 +1274,8 @@ pub enum Event {
     /// Files that were damaged came back from their `.bak` (NFR-REL-02):
     /// the last change before the damage may be missing.
     Restored { files: Vec<PathBuf> },
+    /// Something to offer the user, once, as it becomes likely they want it.
+    Suggested { suggestion: Suggestion },
     /// Where previews render: at start-up, and whenever that changes.
     PreviewMode { mode: PreviewMode },
     /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,

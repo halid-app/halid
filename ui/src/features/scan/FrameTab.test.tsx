@@ -8,8 +8,9 @@ import { App } from '../../App';
 import { runCommand } from '../../commands';
 import { aspectOf, MOVED } from '../../domain/crop';
 import type { CornersMode, CropMode } from '../../store/mode';
+import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
-import { focusControl, frame, openEdit, press, s, settle } from '../../test/edit';
+import { d, focusControl, frame, openEdit, press, s, settle } from '../../test/edit';
 
 const cropMode = () => s().mode as CropMode;
 const cornersMode = () => s().mode as CornersMode;
@@ -253,5 +254,28 @@ describe('the Frame tab', () => {
     await focusControl('perspective');
     await press('ArrowUp');
     expect(frame().controls.perspective).toBe('off');
+  });
+});
+
+describe('flipping the whole scan', () => {
+  it('is offered once a second frame is flipped by hand; ⇧H flips the rest, and one undo takes it back', async () => {
+    await openEdit('Frame');
+    // Frames 16 to 18, flipped against their captures or not (FR-GEO-03).
+    const shown = () => [15, 16, 17].map((i) => d().frames[d().open!.frameIds[i]].layout!.turn.flip);
+    await press('KeyH');
+    expect(s().toastMsg ?? '').not.toContain('Two frames flipped');
+    await press('ArrowRight');
+    await press('KeyH');
+    expect(s().toastMsg).toBe(
+      `Two frames flipped. Is the whole roll mirrored? ${keyLabel('edit.flipScan')} flips every frame of the scan.`,
+    );
+    expect(shown()).toEqual([true, true, false]);
+    await press('Shift+KeyH');
+    expect(shown()).toEqual([true, true, true]);
+    // The scan's setup takes the side, for the next import.
+    expect(s().toastMsg).toBe('The whole scan is flipped, and new scans with Copy stand · Valoi start that way');
+    expect(d().setups.find((x) => x.id === 'valoi')!.mirrored).toBe(true);
+    await press('Ctrl+KeyZ');
+    expect(shown()).toEqual([true, true, false]);
   });
 });

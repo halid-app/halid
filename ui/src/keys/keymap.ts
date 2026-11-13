@@ -382,6 +382,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', '[', 'edit.rotateLeft'),
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
+  bind('edit', 'Shift+H', 'edit.flipScan'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
 
   // ---- a mode open in Edit: a sampler, crop mode, the frame's corners -------------------

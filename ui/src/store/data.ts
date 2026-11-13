@@ -231,6 +231,7 @@ function apply(s: DataState, e: Event): DataState {
     // exported is in the queue's counts; `halid convert` reads its file.
     case 'saveFailed':
     case 'restored':
+    case 'suggested':
     case 'frameExported':
       return s;
     case 'clipboard':

@@ -40,6 +40,9 @@ says *Check crop*: look at it before you accept it.
 - **Crop** (`C`, or *Edit crop*): a box at the format's shape, inside the picture. Arrows move it (`Shift` for more), `Alt+arrow`
   pushes an edge out, `,` and `.` straighten by 0.1°. `Enter` keeps it, `Esc` cancels.
 - **Rotate** with `[` and `]`, **flip** with `H`, and **straighten** by up to ±10°.
+- **A roll loaded the other way round** from your scan setup reads backwards on every frame. `Shift+H` flips the whole
+  scan: the frames you flipped yourself stay as they are, `Ctrl+Z` takes it back, and your setup remembers the side
+  for the next roll. Flip a second frame by hand and Halid offers it.
 - **Corners:** *Edit corners…* places them by hand, and *Detect frame again* goes back to Halid's.
 - **Perspective:** Auto squares the frame up from its corners.
 - **Crop and rotation to** the selected frames or every frame: see [Several frames at

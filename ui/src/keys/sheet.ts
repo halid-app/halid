@@ -171,6 +171,7 @@ export function shortcutSheet(): SheetGroup[] {
         titled('edit.crop'),
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
+        titled('edit.flipScan'),
         titled('edit.toggleClipping'),
         row(['view.zoomIn', 'view.zoomOut'], 'Zoom in / out'),
         titled('view.zoomFit'),
