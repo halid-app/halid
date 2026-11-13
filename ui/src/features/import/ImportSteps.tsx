@@ -493,7 +493,15 @@ export function SetupStep({ imp }: { imp: ImportState }) {
     flat === 'file' && !(imp.flatFile && imp.flat !== 'file') ? void chooseFlatFile() : impSet({ flat });
   return (
     <div className="flex flex-col gap-4">
-      <Title>Scan setup</Title>
+      <div className="flex flex-col gap-1.5">
+        <Title>Scan setup</Title>
+        {/* What a setup is, before its parts: it reads as only the flat-field otherwise (FR-IMP-06). */}
+        <p data-part="setup-about" className="max-w-[640px] leading-[1.55] text-pretty text-fg-secondary">
+          The rig you scan with: the light, the lens, and which side of the film faces the camera. Halid corrects every
+          frame for it, flipping the frames the right way round, evening out the light with a flat-field and taking out
+          the lens’s distortion. Set it up once, and the next roll starts from it.
+        </p>
+      </div>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
         {setups.length ? (

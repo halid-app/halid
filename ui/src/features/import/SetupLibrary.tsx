@@ -248,7 +248,7 @@ export function SetupLibrary() {
       overlay="setups"
       when={!!lib}
       title={title}
-      sub="Light, lens and flat-field you scan with"
+      sub="The rig you scan with: light, lens, flat-field and film side"
       action={
         <Button size="28" className="text-small" onClick={() => void app().newSetup()}>
           New setup <ButtonKey>{keyLabel('setups.new')}</ButtonKey>
