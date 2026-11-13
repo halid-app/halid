@@ -582,6 +582,39 @@ describe('Esc and history', () => {
     expect(s().screen).toBe('library');
   });
 
+  it('after an import, Esc goes back to where it was started, never to the import (#371)', async () => {
+    vi.useFakeTimers();
+    const importAll = async () => {
+      await press('Enter'); // choose folder
+      for (let i = 0; i < 4; i++) await press('Enter'); // through to the import
+      await vi.advanceTimersByTimeAsync(READ_MS * 40);
+      await press('Enter'); // open it
+    };
+    // From the library: a new roll, opened in Review.
+    await press('Ctrl+KeyI');
+    await importAll();
+    expect(s().screen).toBe('scan');
+    await press('Escape');
+    expect(s().screen).toBe('library');
+    await press('Escape');
+    expect(s().screen).toBe('library');
+    // From a roll page: a new scan of it, back on its roll page.
+    s().openRoll('pt');
+    await settle();
+    await press('Ctrl+KeyI');
+    expect([s().screen, s().imp.mode]).toEqual(['import', 'existing']);
+    await importAll();
+    expect([s().screen, s().rollId]).toEqual(['roll', 'pt']);
+    await press('Escape');
+    expect(s().screen).toBe('library');
+    // Left with Ctrl [: Esc doesn't open it again.
+    await press('Ctrl+KeyI');
+    await press('Ctrl+BracketLeft');
+    expect(s().screen).toBe('library');
+    await press('Escape');
+    expect(s().screen).toBe('library');
+  });
+
   it('Ctrl [ steps up a level; Ctrl L goes to the library', async () => {
     await openCineStill('detail');
     await press('Ctrl+BracketLeft');

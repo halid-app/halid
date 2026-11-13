@@ -67,11 +67,15 @@ export function resetNav() {
   popping = false;
 }
 
-/** Record every page change, so Esc can return to the page the user came from. */
+/**
+ * Record every page change, so Esc can return to the page the user came
+ * from. The import is a way into a roll, not a page to go back to: leaving
+ * it, Esc goes back to where it was started (§7.4).
+ */
 export function watchNav(app: typeof useApp) {
   app.subscribe((s, prev) => {
     if (s.screen === prev.screen && s.rollId === prev.rollId) return;
-    if (!popping) {
+    if (!popping && prev.screen !== 'import') {
       history.push({ screen: prev.screen, rollId: prev.rollId, view: prev.view });
       if (history.length > 50) history.shift();
     }
@@ -152,7 +156,12 @@ export function navActions(host: NavHost): NavActions {
     openRoll,
     back,
     goPrev() {
-      const prev = history.pop();
+      // Not to the page on show: an import started from a roll page returns to it.
+      const s = host.state();
+      const here = (p: (typeof history)[number]) =>
+        p.screen === s.screen && p.rollId === s.rollId && (p.view === s.view || sameVariant(p.view, s.view));
+      let prev = history.pop();
+      while (prev && here(prev)) prev = history.pop();
       if (!prev) {
         if (host.state().screen !== 'library') {
           back();
