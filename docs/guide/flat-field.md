@@ -28,8 +28,9 @@ strongly recommended. Shoot one for each scanning setup, and use it on every rol
 - A scan keeps the flat it was made with, so a new flat changes nothing already imported. *Change setup…* (`U` on the
   roll page) moves a scan to another setup and renders it again.
 - **Corrected a setup?** Replace its flat, or change its distortion or side, in *Manage setups…*. Each scan made with
-  it asks the next time you open it: `Enter` uses the setup as it is now, `K` keeps the scan as it was. A flat you
-  bring in at import isn't a correction, so older rolls aren't asked about it.
+  it asks the next time you open it: `Enter` uses the setup as it is now, `K` keeps the scan as it was. On the roll
+  page, *Change setup…* on a scan and its own setup picked again does it at once. A flat you bring in at import isn't
+  a correction, so older rolls aren't asked about it.
 
 Add the flat when you import a roll, at its scan setup, or later from the roll page. Without one, Halid still
 converts the roll, and leaves the frames' edges out of its levels.

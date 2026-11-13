@@ -6,7 +6,7 @@
 import { backend } from '../backend';
 import type { FlatWarning, NewerSetup, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
-import { fileName, flatWarningText } from '../domain/setups';
+import { fileName, flatWarningText, setupCopyState } from '../domain/setups';
 import { clampIndex } from '../lib/lists';
 import { focusById, IDS, selectField } from './dom';
 import { useData } from './data';
@@ -35,6 +35,8 @@ export interface PendingSetup {
   scan: ScanId;
   name: string;
   setup: string;
+  /** The setup the scan has, edited since: taken as it is now. */
+  again: boolean;
 }
 
 /** A scan opened whose setup was edited since it was made: use the setup as it is now, or keep the scan's. */
@@ -108,8 +110,12 @@ export function setupActions(host: SetupHost): SetupActions {
       return host.toast(`Setup for this import: ${setup.name}`);
     }
     const { scan, name } = l.pickFor;
-    if (setupOfScan(scan) === id) return host.toast(`${name} already uses this setup`);
-    host.open('confirmSetup', { pendingSetup: { scan, name, setup: id } });
+    // Its own setup again takes the library's edits since, as a recipe does (FR-ADJ-06).
+    const again = setupOfScan(scan) === id;
+    const copy = findScan(useData.getState().rolls, scan)?.entry.summary?.setup;
+    if (again && copy && setupCopyState(copy, setups()) === 'same')
+      return host.toast(`${name} already uses this setup`);
+    host.open('confirmSetup', { pendingSetup: { scan, name, setup: id, again } });
   };
 
   return {
@@ -193,7 +199,7 @@ export function setupActions(host: SetupHost): SetupActions {
       const held = host.scan(p.scan);
       const n = held?.variants ?? 1;
       host.toast(
-        `${p.name} now uses “${setup.name}” — rendering ${held?.frames ?? 0} frames × ${n} variant${n === 1 ? '' : 's'}`,
+        `${p.name} now uses “${setup.name}”${p.again ? ' as it is' : ''} — rendering ${held?.frames ?? 0} frames × ${n} variant${n === 1 ? '' : 's'}`,
       );
     },
     async locateFlat(scan, name) {

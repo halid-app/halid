@@ -141,6 +141,28 @@ describe('a scan’s setup on the roll page', () => {
     expect(d().setups[0].id).toBe('old');
   });
 
+  it('its own setup, mirrored since, is taken as it is now; unchanged, it already has it', async () => {
+    await start();
+    await press('KeyJ'); // Portra
+    await press('Enter'); // its roll page, Scan 2 selected
+    await press('KeyU');
+    expect(s().setupLib?.selected).toBe('led');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mirrored' })).getByRole('button', { name: 'Yes' }));
+    await settle();
+    await press('Enter');
+    const dialog = document.querySelector('[data-component="Dialog"]')!.textContent;
+    expect(dialog).toContain('Render Scan 2 again with “Copy stand · LED panel · 60mm macro 1:1” as it is now?');
+    expect(dialog).toContain('flat-field, distortion and mirror');
+    await press('Enter');
+    expect(copyOf('pt-2').mirrored).toBe(true);
+    expect(s().toastMsg).toBe(
+      'Scan 2 now uses “Copy stand · LED panel · 60mm macro 1:1” as it is — rendering 36 frames × 2 variants',
+    );
+    await press('KeyU');
+    await press('Enter');
+    expect(s().toastMsg).toBe('Scan 2 already uses this setup');
+  });
+
   it('a missing flat-field shows, and Locate… points the scan to where it is', async () => {
     await start();
     await press('KeyJ');
