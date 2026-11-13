@@ -1,9 +1,10 @@
 // The scan-setup library (FR-LENS-02, -03), a slice of the app store: which
 // setup is selected, what it was opened to pick for (an import, or a scan's
-// "Change setup…"), a new flat-field checked before it's used, and a delete
-// waiting for its confirmation. The rules are the backend's.
+// "Change setup…"), a new flat-field checked before it's used, a delete
+// waiting for its confirmation, and an opened scan's question about its
+// setup, edited since. The rules are the backend's.
 import { backend } from '../backend';
-import type { FlatWarning, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
+import type { FlatWarning, NewerSetup, Reply, ScanId, SetupPatch, SetupView } from '../backend/contract.gen';
 import { findScan } from '../domain/rolls';
 import { fileName, flatWarningText } from '../domain/setups';
 import { clampIndex } from '../lib/lists';
@@ -36,12 +37,18 @@ export interface PendingSetup {
   setup: string;
 }
 
+/** A scan opened whose setup was edited since it was made: use the setup as it is now, or keep the scan's. */
+export interface OfferedSetup extends NewerSetup {
+  scan: ScanId;
+}
+
 export interface SetupState {
   setupLib: SetupLibrary | null;
   pendingSetup: PendingSetup | null;
+  newerSetup: OfferedSetup | null;
 }
 
-export const initialSetups = (): SetupState => ({ setupLib: null, pendingSetup: null });
+export const initialSetups = (): SetupState => ({ setupLib: null, pendingSetup: null, newerSetup: null });
 
 export interface SetupActions {
   /** Open the library: to look, or to pick a setup for an import or a scan. */
@@ -63,12 +70,18 @@ export interface SetupActions {
   applySetup(): Promise<void>;
   /** Locate…: a scan's missing flat-field file, where it is now. */
   locateFlat(scan: ScanId, name: string): Promise<void>;
+  /** A scan opened whose setup was edited since: ask (FR-LENS-02). */
+  offerNewerSetup(scan: ScanId, newer: NewerSetup): void;
+  /** ↵: the scan takes its setup as it is now, and renders again. */
+  takeNewerSetup(): Promise<void>;
+  /** K: the scan keeps its own copy, until the setup's next edit. */
+  keepScanSetup(): Promise<void>;
 }
 
 export interface SetupHost
   extends
     SliceHost<SetupState & { imp: { setup: string } }, Partial<SetupState>>,
-    OverlayHost<'setups' | 'confirmSetup', Partial<SetupState>> {
+    OverlayHost<'setups' | 'confirmSetup' | 'newerSetup', Partial<SetupState>> {
   impSet(p: { setup: string }): void;
   /** The folder of a scan, and what it holds: frames and variants. */
   scan(scan: ScanId): { folder: string; frames: number; variants: number } | null;
@@ -156,7 +169,9 @@ export function setupActions(host: SetupHost): SetupActions {
       if (!c || !setup || 'error' in c) return;
       if (await host.send({ type: 'setSetupFlat', setup: setup.id, flat: c.flat })) {
         patchLib({ candidate: null });
-        host.toast(`New flat-field for “${setup.name}” — existing scans keep the flat they were made with`);
+        host.toast(
+          `New flat-field for “${setup.name}” — scans made with it ask whether to use it when they’re next opened`,
+        );
       }
     },
     async deleteSetup() {
@@ -194,6 +209,27 @@ export function setupActions(host: SetupHost): SetupActions {
       }
       if (!(await host.send({ type: 'relinkFlat', scan, flat }))) return;
       host.toast(`Found ${fileName(flat)} — ${name} relinked${problems.length ? `. ${problems[0]}` : ''}`);
+    },
+    offerNewerSetup(scan, newer) {
+      host.open('newerSetup', { newerSetup: { scan, ...newer } });
+    },
+    async takeNewerSetup() {
+      const offer = host.state().newerSetup;
+      if (!offer) return;
+      host.close();
+      if (!(await host.send({ type: 'setScanSetup', scan: offer.scan, setup: offer.setup }))) return;
+      const held = host.scan(offer.scan);
+      const n = held?.variants ?? 1;
+      host.toast(
+        `This scan now uses “${offer.name}” as it is — rendering ${held?.frames ?? 0} frames × ${n} variant${n === 1 ? '' : 's'}`,
+      );
+    },
+    async keepScanSetup() {
+      const offer = host.state().newerSetup;
+      if (!offer) return;
+      host.close();
+      if (!(await host.send({ type: 'keepScanSetup', scan: offer.scan }))) return;
+      host.toast(`This scan keeps the setup it was made with — it asks again if “${offer.name}” is edited again`);
     },
   };
 }

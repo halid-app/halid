@@ -98,7 +98,7 @@ formats: Array<FilmSize>, };
 /**
  * The core's commands (SPEC §9.3).
  */
-export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "setKeyMap", overrides: Array<KeyOverride>, } | { "type": "createSetup", name: string, } | { "type": "updateSetup", setup: string, patch: SetupPatch, } | { "type": "setSetupFlat", setup: string, flat: string | null, } | { "type": "deleteSetup", setup: string, } | { "type": "setScanSetup", scan: ScanId, setup: string, } | { "type": "createRecipe", name: string, steps: LabCorrection, } | { "type": "updateRecipe", recipe: string, patch: RecipePatch, } | { "type": "deleteRecipe", recipe: string, } | { "type": "setVariantRecipe", scan: ScanId, variant: VariantId, recipe: string | null, } | { "type": "createExportPreset", name: string, } | { "type": "renameExportPreset", preset: string, name: string, } | { "type": "saveExportPreset", preset: string, } | { "type": "deleteExportPreset", preset: string, } | { "type": "chooseExportPreset", preset: string | null, } | { "type": "relinkFlat", scan: ScanId, flat: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "getVariant", scan: ScanId, variant: VariantId, } | { "type": "variantControl", scan: ScanId, variant: VariantId, control: Control, op: Op, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
+export type Command = { "type": "snapshot" } | { "type": "getCatalog" } | { "type": "setLibraryQuery", query: LibraryQuery, } | { "type": "suggestRollName", stock: Stock | null, shot: ShotDates, } | { "type": "updateRollMeta", roll: RollId, patch: RollPatch, } | { "type": "addCustomStock", name: string, process: Process, iso?: number, } | { "type": "setPreferences", preferences: Preferences, } | { "type": "setPreference", control: Control, op: Op, } | { "type": "setKeyMap", overrides: Array<KeyOverride>, } | { "type": "createSetup", name: string, } | { "type": "updateSetup", setup: string, patch: SetupPatch, } | { "type": "setSetupFlat", setup: string, flat: string | null, } | { "type": "deleteSetup", setup: string, } | { "type": "setScanSetup", scan: ScanId, setup: string, } | { "type": "keepScanSetup", scan: ScanId, } | { "type": "createRecipe", name: string, steps: LabCorrection, } | { "type": "updateRecipe", recipe: string, patch: RecipePatch, } | { "type": "deleteRecipe", recipe: string, } | { "type": "setVariantRecipe", scan: ScanId, variant: VariantId, recipe: string | null, } | { "type": "createExportPreset", name: string, } | { "type": "renameExportPreset", preset: string, name: string, } | { "type": "saveExportPreset", preset: string, } | { "type": "deleteExportPreset", preset: string, } | { "type": "chooseExportPreset", preset: string | null, } | { "type": "relinkFlat", scan: ScanId, flat: string, } | { "type": "createVariant", scan: ScanId, from: VariantSource, name: string | null, } | { "type": "getVariant", scan: ScanId, variant: VariantId, } | { "type": "variantControl", scan: ScanId, variant: VariantId, control: Control, op: Op, } | { "type": "renameVariant", scan: ScanId, variant: VariantId, name: string, } | { "type": "deleteVariant", scan: ScanId, variant: VariantId, } | { "type": "setPick", roll: RollId, pick: Pick, } | { "type": "removeFromLibrary", target: RemoveTarget, } | { "type": "libraryUndo" } | { "type": "libraryRedo" } | { "type": "openScan", scan: ScanId, variant: VariantId, } | { "type": "closeScan" } | { "type": "applyAction", frame: FrameId, action: Action, } | { "type": "copySettings", frame: FrameId, } | { "type": "paste", frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "sync", from: FrameId, frames: Array<FrameId>, groups?: Array<PasteGroup>, } | { "type": "applyGeometry", from: FrameId, frames: Array<FrameId>, } | { "type": "fitCrop", frame: FrameId, crop?: Crop, hold: CropHold, drawnIn?: ViewTurn, } | { "type": "detectAgain", frames: Array<FrameId>, } | { "type": "flipScan", frame: FrameId, } | { "type": "undo", frame: FrameId, } | { "type": "redo", frame: FrameId, } | { "type": "setActiveFrame", frame: FrameId, } | { "type": "namePreview", frame: FrameId, } | { "type": "planExport", scan: ScanId, variant: VariantId, scope: ExportScope, } | { "type": "export", scan: ScanId, variant: VariantId, offer: ExportOffer, } | { "type": "cancelJob", job: number, } | { "type": "cancelAll" } | { "type": "clearJobs" } | { "type": "gpuFixtures" } | { "type": "reportGpu", report: GpuReport, };
 
 /**
  * Why a command was refused. The UI words the message.
@@ -931,6 +931,17 @@ scans: Array<ScanToLoad>,
 writable: string | null, };
 
 /**
+ * The setup a scan was made with, edited since (FR-LENS-02): what opening
+ * the scan asks about. `SetScanSetup` takes the setup as it is now,
+ * `KeepScanSetup` keeps the scan's copy.
+ */
+export type NewerSetup = { setup: string, name: string, 
+/**
+ * How it renders differently from the scan's copy.
+ */
+changes: Array<SetupChange>, };
+
+/**
  * An offer and how many frames it writes.
  */
 export type Offer = { offer: ExportOffer, count: number, };
@@ -1128,7 +1139,7 @@ points: Levels | null,
  */
 density: Array<Array<number>>, };
 
-export type Reply = { "type": "done" } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, controls: Array<ControlSpec>, tokens: Array<TokenSpec>, } | { "type": "rollName", name: string, 
+export type Reply = { "type": "done" } | { "type": "opened", newerSetup: NewerSetup | null, } | { "type": "catalog", formats: Array<FormatInfo>, stocks: Array<CatalogStock>, rawExtensions: Array<string>, controls: Array<ControlSpec>, tokens: Array<TokenSpec>, } | { "type": "rollName", name: string, 
 /**
  * Its order among the rolls shot that day, when there are others.
  */
@@ -1318,7 +1329,13 @@ k1: number,
  * Its captures are mirror images of the film: film loaded emulsion side
  * to the camera. Every frame is flipped back (FR-GEO-03).
  */
-mirrored: boolean, };
+mirrored: boolean, 
+/**
+ * How many times its flat-field, k1 or mirror was edited: corrected,
+ * not brought by an import (FR-LENS-02). A scan's copy has the count
+ * of the setup it took, or last chose to keep its own over.
+ */
+edits: number, };
 
 /**
  * The open scan, whole.
@@ -1354,6 +1371,11 @@ export type ScanToLoad = { scan: ScanId, folder: string, };
  * Whose setting a control changes.
  */
 export type Scope = "variant" | "frame" | "preferences";
+
+/**
+ * How a setup renders differently from a scan's copy of it.
+ */
+export type SetupChange = { "type": "mirrored", now: boolean, } | { "type": "flatField", now: string | null, } | { "type": "distortion" };
 
 /**
  * The scan setup an import asks for (FR-IMP-06, FR-LENS-02): the core
@@ -1395,7 +1417,13 @@ k1: number,
  * Its captures are mirror images of the film: film loaded emulsion side
  * to the camera. Every frame is flipped back (FR-GEO-03).
  */
-mirrored: boolean, };
+mirrored: boolean, 
+/**
+ * How many times its flat-field, k1 or mirror was edited: corrected,
+ * not brought by an import (FR-LENS-02). A scan's copy has the count
+ * of the setup it took, or last chose to keep its own over.
+ */
+edits: number, };
 
 /**
  * `setups.json` in the app config directory (FR-LENS-02).

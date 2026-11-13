@@ -204,6 +204,7 @@ const SCOPE_NAMES: Partial<Record<Scope, string>> = {
   'dialog.startOver': 'Start over',
   'dialog.setups': 'the setup library',
   'dialog.confirmSetup': 'Use this setup',
+  'dialog.newerSetup': 'A setup edited since',
   'dialog.recipes': 'the recipe library',
   'dialog.presets': 'the export presets',
   'dialog.relinkNotice': 'Relinked',

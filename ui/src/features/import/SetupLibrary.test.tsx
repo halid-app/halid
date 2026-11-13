@@ -98,7 +98,7 @@ describe('the scan-setup library', () => {
     expect(setup('Copy stand · LED').flatField).toBe(PICKED_FLATS[1]);
     expect(copyOf('pt-2').flatField).toBe('/Users/eva/Scans/flats/flat_2026-08.NEF');
     expect(s().toastMsg).toBe(
-      'New flat-field for “Copy stand · LED panel · 60mm macro 1:1” — existing scans keep the flat they were made with',
+      'New flat-field for “Copy stand · LED panel · 60mm macro 1:1” — scans made with it ask whether to use it when they’re next opened',
     );
   });
 

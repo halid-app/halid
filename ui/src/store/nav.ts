@@ -2,7 +2,7 @@
 // variant it shows, and the way back. Esc goes back to the page you came
 // from (§7.4), so every page change is recorded here; `Ctrl [` steps up a
 // level (Edit → Review → roll page → library).
-import type { Pick as VariantRef, RollId } from '../backend/contract.gen';
+import type { NewerSetup, Pick as VariantRef, RollId, ScanId } from '../backend/contract.gen';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import type { Screen } from '../domain/types';
 import { clampIndex } from '../lib/lists';
@@ -54,6 +54,8 @@ export interface NavHost
   extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
   /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */
   reportCursor(): void;
+  /** The scan opened, and its setup was edited since: ask about it (FR-LENS-02). */
+  offerNewerSetup(scan: ScanId, newer: NewerSetup): void;
 }
 
 /** Pages visited, for Esc ("back to the page you came from"). */
@@ -108,6 +110,9 @@ export function navActions(host: NavHost): NavActions {
     // frame, even by way of the roll page.
     const was = openRef();
     const switching = !!was && !sameVariant(was, ref) && !!data().rolls[id]?.scans.some((e) => e.id === was.scan);
+    // Another variant of the scan on show isn't coming to the scan.
+    const screen = host.state().screen;
+    const staying = (screen === 'scan' || screen === 'detail') && was?.scan === ref.scan;
     frame ??= switching ? host.state().active : undefined;
     const reply = await host.send(
       { type: 'openScan', scan: ref.scan, variant: ref.variant },
@@ -129,6 +134,8 @@ export function navActions(host: NavHost): NavActions {
       before: false,
     });
     if (frame !== undefined) host.reportCursor();
+    // Asked once the scan shows: opening it closed what was open before.
+    if (!staying && reply.type === 'opened' && reply.newerSetup) host.offerNewerSetup(ref.scan, reply.newerSetup);
   };
 
   const back = () => {

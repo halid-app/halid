@@ -1,7 +1,7 @@
 // What the UI says about scan setups and their flat-fields (FR-LENS-02,
 // -03): the library's rows and badges, a flat's problems, and the
 // confirmations. The rules are the backend's.
-import type { FlatState, FlatWarning, ScanSetup, SetupView } from '../backend/contract.gen';
+import type { FlatState, FlatWarning, ScanSetup, SetupChange, SetupView } from '../backend/contract.gen';
 import { showDay } from './dates';
 
 /** A flat-field's badge: FLAT · OK, … */
@@ -103,3 +103,15 @@ export const setupOption = (s: SetupView, flats: Flats) => {
 };
 
 export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** How a setup edited since renders a scan differently, a sentence each (FR-LENS-02). */
+const CHANGES: { [T in SetupChange['type']]: (c: Extract<SetupChange, { type: T }>) => string } = {
+  mirrored: (c) =>
+    c.now
+      ? 'Now mirrored: the film faced the camera emulsion side, so every frame is flipped back.'
+      : 'No longer mirrored: frames come out as shot.',
+  flatField: (c) => (c.now ? `A new flat-field: ${fileName(c.now)}.` : 'No flat-field now.'),
+  distortion: () => 'Another lens distortion.',
+};
+
+export const setupChangeText = (c: SetupChange) => (CHANGES[c.type] as (c: SetupChange) => string)(c);
