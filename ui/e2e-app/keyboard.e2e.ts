@@ -86,12 +86,16 @@ describe('the keyboard test', function () {
       dispatch({ type: 'setPreference', control: 'previewRendering', op: { type: 'set', value } });
     await previews('cpu');
     await press('KeyZ'); // Edit, frame 7
+    // The frame on top, loaded: at its own size where that's on show (SPEC §9.4), else its tile and detail.
     const shown = async () =>
-      browser.execute(() =>
-        [...document.querySelectorAll<HTMLImageElement>('[data-component="LightTable"] img')]
-          .filter((im) => im.complete && im.naturalWidth > 0 && im.src.includes('size=tile'))
-          .map((im) => im.src),
-      );
+      browser.execute(() => {
+        const table = document.querySelector('[data-component="LightTable"]')!;
+        const own = [...table.querySelectorAll<HTMLImageElement>('[data-role="own-size"] img')];
+        const top = own.length
+          ? own
+          : [...table.querySelectorAll('img')].filter((im) => /size=(tile|detail)/.test(im.src));
+        return top.filter((im) => im.complete && im.naturalWidth > 0).map((im) => im.src);
+      });
     await browser.waitUntil(async () => (await shown()).length > 0, { timeoutMsg: 'frame 7 was never rendered' });
     let best = Infinity;
     for (let round = 1; round <= ROUNDS && best >= MAX_KEY_MS; round++) {
@@ -102,12 +106,12 @@ describe('the keyboard test', function () {
         await press(i % 2 === 0 ? 'KeyW' : 'KeyS');
         await browser.waitUntil(async () => (await shown()).some((src) => !before.includes(src)), {
           interval: 5,
-          timeoutMsg: 'the new tile never showed',
+          timeoutMsg: 'the correction never showed',
         });
         times.push(Date.now() - t);
       }
       console.log(
-        `keypress to tile on screen, round ${round}: p50 ${percentile(times, 50)} ms, p95 ${percentile(times, 95)} ms`,
+        `keypress to the frame on screen, round ${round}: p50 ${percentile(times, 50)} ms, p95 ${percentile(times, 95)} ms`,
       );
       best = Math.min(best, percentile(times, 95));
     }
