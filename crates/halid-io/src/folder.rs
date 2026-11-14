@@ -14,8 +14,8 @@ pub fn is_raw(path: &Path) -> bool {
 /// roll folder) is left out.
 ///
 /// SPEC: FR-IMP-01's capture-time fallback, for a camera's file counter
-/// that wrapped during the roll, needs the files' metadata: the app's
-/// folder scan applies it (`halid_engine::folder`).
+/// that wrapped during the roll, needs the files' metadata: the core
+/// applies it (`halid_state::folder`).
 pub fn list_raw_files(dir: &Path, exclude: Option<&Path>) -> std::io::Result<Vec<PathBuf>> {
     let exclude = exclude.and_then(|p| p.canonicalize().ok());
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?

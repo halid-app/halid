@@ -69,7 +69,8 @@ impl From<ShellCommand> for Request {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
-    /// List a folder before importing it (FR-IMP-01, -02).
+    /// List a folder before importing it (FR-IMP-01, -02): the shell reads
+    /// its files ([`Fact::FolderRead`]), and the core sums it up.
     ScanFolder { path: PathBuf },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
     /// focus. The shell says which are there, and the RAW files in those
@@ -465,6 +466,10 @@ pub enum Fact {
     /// "Locate…": the folder chosen for `scan`, and the folders the other
     /// offline scans would be at if they moved with it.
     Relink { scan: ScanId, chosen: Box<FoundFolder>, others: Vec<FoundScan> },
+    /// A folder to import, as the shell read it ([`ShellCommand::ScanFolder`]):
+    /// each RAW file at a glance, and the settings the folder already has.
+    /// The core sums it up as a [`FolderListing`].
+    FolderRead { path: PathBuf, files: Vec<RawGlance>, settings: Option<FolderSettings> },
     /// A folder to import, listed by the shell.
     Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4), from a capture of this
@@ -749,8 +754,9 @@ pub struct UnreadableScan {
 #[serde(rename_all = "camelCase")]
 pub struct FolderImport {
     pub path: PathBuf,
-    /// Its RAW files, in frame order: the setup's flat-field among them if
-    /// it is in the folder, which the core leaves out of the frames.
+    /// Its RAW files, in any order: the core puts them in frame order
+    /// (FR-IMP-01). The setup's flat-field is among them if it is in the
+    /// folder, and the core leaves it out of the frames.
     pub files: Vec<RawFile>,
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,
@@ -1015,7 +1021,25 @@ pub enum Reply {
     KeyMap { overrides: Vec<KeyOverride> },
 }
 
-/// A folder about to be imported, as the shell found it (FR-IMP-02).
+/// A RAW file in a folder to import, as the shell read it (FR-IMP-02): its
+/// metadata, not its image data.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RawGlance {
+    pub name: String,
+    /// The camera its metadata names, as "Nikon Z 6II".
+    pub camera: Option<String>,
+    /// EXIF `DateTimeOriginal`: when it was scanned.
+    pub captured: Option<DateTime>,
+    /// How far it is from an even, featureless frame, from its embedded
+    /// thumbnail or else its RAW data at proxy size
+    /// (`halid_core::flatfield::unevenness`); `None` when unknown.
+    pub unevenness: Option<f32>,
+}
+
+/// A folder about to be imported, summed up from what the shell read of it
+/// (FR-IMP-02, [`crate::folder`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]

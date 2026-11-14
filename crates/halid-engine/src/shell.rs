@@ -10,7 +10,7 @@ use std::time::Instant;
 use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
     Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SetupDraft, ShellCommand, StateProblem,
 };
 
@@ -33,8 +33,6 @@ pub struct Shell {
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
-    /// The folder last summed up: its import, unchanged, uses that summary.
-    listed: Option<FolderListing>,
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
@@ -50,7 +48,7 @@ impl Shell {
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
         previews.keep_thumbs_of(&scans);
-        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None, reads: Vec::new() };
+        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, reads: Vec::new() };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -71,12 +69,15 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::ScanFolder { path } => match folder::scan(&path) {
-                Ok(folder::Listed { mut listing, thumbnails }) => {
-                    listing.settings = files::peek_settings(&self.dirs, &path);
-                    self.previews.list_folder(path, thumbnails);
-                    self.listed = Some(listing.clone());
-                    self.reply(Reply::Folder { listing })
+            // The shell reads the folder; the core sums it up.
+            ShellCommand::ScanFolder { path } => match folder::read(&path) {
+                Ok(read) => {
+                    let settings = files::peek_settings(&self.dirs, &path);
+                    let response = self.run(Input::Fact(Fact::FolderRead { path: path.clone(), files: read.files, settings }));
+                    if let Outcome::Ok(Reply::Folder { .. }) = &response.outcome {
+                        self.previews.list_folder(path, read.thumbnails);
+                    }
+                    response
                 }
                 Err(e) => self.refuse(e),
             },
@@ -133,14 +134,11 @@ impl Shell {
                 return self.refuse(e);
             }
         }
-        // Every RAW file, the setup's flat-field too: the core leaves it out.
-        let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
-        let names = match summed {
-            Some(files) => files,
-            None => match folder::scan(&path) {
-                Ok(l) => l.listing.files,
-                Err(e) => return self.refuse(e),
-            },
+        // Every RAW file, the setup's flat-field too: the core leaves it
+        // out, and puts the rest in frame order.
+        let names = match folder::raw_names(&path) {
+            Ok(names) => names,
+            Err(e) => return self.refuse(e),
         };
         // A folder that carries its state keeps it (FR-LIB-12), an M0
         // one migrated; one whose state can't be read is refused.
