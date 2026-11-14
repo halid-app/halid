@@ -139,3 +139,19 @@ fn setup_names_stay_unique_and_new_setups_come_last() {
     let a = setup_views(&mut core).into_iter().find(|s| s.setup.id == a.id).unwrap();
     assert_eq!((a.setup.lens, a.setup.magnification), (None, None));
 }
+
+#[test]
+fn flipping_a_whole_scan_takes_its_side_to_its_setup_and_to_no_other_scan() {
+    let mut core = opened(2);
+    let other = led_scan(&mut core);
+    let id = setup_views(&mut core)[0].setup.id.clone();
+    ok(command(&mut core, Command::SetScanSetup { scan: SCAN.into(), setup: id }));
+    let out = ok(command(&mut core, Command::FlipScan { frame: FrameId::for_index(1) }));
+    assert!(setup_views(&mut core)[0].setup.mirrored, "the next import starts from the side");
+    assert!(writes(&out).contains(&DocRef::Setups));
+    let copy = written(&core, &out).into_iter().find_map(|d| if let Doc::Scan { file, .. } = d { file.scan.setup.clone() } else { None }).unwrap();
+    assert!(copy.mirrored);
+    assert!(sources(&out, &other).is_empty(), "the other scan made with it keeps its copy");
+    let scan = ScanId::from(SCAN);
+    assert!(!sources(&out, &scan).is_empty() && sources(&out, &scan).iter().all(|s| s.optics.mirrored), "the scan renders mirrored");
+}
