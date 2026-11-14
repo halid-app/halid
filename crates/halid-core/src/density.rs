@@ -126,8 +126,8 @@ mod tests {
         // Film base itself → D = 0 in every channel.
         let img = RgbImage::from_vec(2, 1, vec![base, [base[0] * 0.1, base[1] * 0.01, base[2] * 0.5]]);
         let d = rgb_to_density(img, base);
-        for c in 0..3 {
-            assert!(d.data[0][c].abs() < 1e-6);
+        for v in d.data[0] {
+            assert!(v.abs() < 1e-6);
         }
         assert!((d.data[1][0] - 1.0).abs() < 1e-5);
         assert!((d.data[1][1] - 2.0).abs() < 1e-5);
