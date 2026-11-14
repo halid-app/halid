@@ -4,7 +4,8 @@
 // saves documents, lists folders to import and renders frames, the renders
 // with the fake pixels of src/mock. Everything runs at once, so a command's
 // batch, and the renders it asked for, are applied before its call returns;
-// only an import's reading of its frames takes time, as it does in the app.
+// only an import's reading of its frames takes time, as it does in the app,
+// and the reading of a folder to import when `glanceMs` says.
 import type {
   Batch,
   CommandError,
@@ -89,12 +90,14 @@ class MockShell implements Transport {
   /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
   private renderer;
-  /** The folder last listed for import, as the core summed it up: the previews draw its files. */
+  /** The folder listed for import, as the core's events say: the previews draw its files. */
   private listed: FolderListing | null = null;
 
   constructor(
     private core: WasmCore,
     private disk: MockDisk,
+    /** How long reading each file of a folder to import takes, in ms: 0, at once. */
+    private glanceMs = 0,
   ) {
     this.renderer = mockRenderer(
       disk,
@@ -157,23 +160,21 @@ class MockShell implements Transport {
     switch (command.type) {
       case 'scanFolder': {
         // A folder to import, or a scan's, with the settings it has: the
-        // shell reads it, and the core sums it up.
+        // shell lists it, and the core has its files read (`readFolder`)
+        // and sums it up.
         const { path } = command;
         const files = this.disk.glances(path);
         if (!files) return this.refuse({ type: 'emptyFolder' });
-        const response = this.run({
+        return this.run({
           kind: 'fact',
           input: {
-            type: 'folderRead',
+            type: 'folderFound',
             path,
-            files,
+            files: files.map((f) => f.name),
             settings: this.disk.settings(path),
             beside: this.disk.beside(path),
           },
         });
-        if (response.outcome.status === 'ok' && response.outcome.value.type === 'folder')
-          this.listed = response.outcome.value.listing;
-        return response;
       }
       case 'importScan': {
         const { path, target, setup, recipe, scanDate, startOver } = command;
@@ -313,7 +314,7 @@ class MockShell implements Transport {
       else if (e.type === 'scanStatus') {
         if (e.offline) this.offline.add(e.scan);
         else this.offline.delete(e.scan);
-      }
+      } else if (e.type === 'folderListed') this.listed = e.listing;
     }
     for (const listener of this.listeners) listener(out.batch);
     this.carryOut(out.effects);
@@ -335,6 +336,8 @@ class MockShell implements Transport {
     readScan: { phase: 1, run: (e) => this.load(e.scan, e.folder) },
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
+    readFolder: { phase: 3, run: (e) => this.readFolder(e) },
+    stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
     export: { phase: 4, run: (e) => this.exportJob(e.job) },
     cancelExport: { phase: 5, run: (e) => this.cancelExport(e.job) },
     render: { phase: 6, run: (e) => this.render(e) },
@@ -410,6 +413,35 @@ class MockShell implements Transport {
         kind: 'fact',
         input: { type: 'exportFrameEnded', job, frame: running.frame, outcome: { type: 'cancelled' } },
       });
+  }
+
+  /** The folder to import being read: the timer of its next file. */
+  private reading: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * A folder to import, read file by file as the shell reads them, how
+   * many so far reported as it goes: `glanceMs` each, or all at once.
+   */
+  private readFolder(e: Extract<Effect, { type: 'readFolder' }>) {
+    this.stopReadingFolder();
+    const files = (this.disk.glances(e.path) ?? []).filter((f) => e.files.includes(f.name));
+    const read = (n: number) => {
+      if (n) this.run({ kind: 'fact', input: { type: 'folderProgress', rev: e.rev, read: n } });
+      if (n < e.files.length) {
+        if (this.glanceMs) this.reading = setTimeout(() => read(n + 1), this.glanceMs);
+        else read(n + 1);
+        return;
+      }
+      this.reading = null;
+      this.run({ kind: 'fact', input: { type: 'folderRead', rev: e.rev, files } });
+    };
+    read(0);
+  }
+
+  /** Stop reading the folder to import: a new import let it go, or another is read. */
+  private stopReadingFolder() {
+    if (this.reading) clearTimeout(this.reading);
+    this.reading = null;
   }
 
   /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */
@@ -542,9 +574,14 @@ interface MockOptions {
    * sample's newest release, unless `version` says).
    */
   updatedFrom?: string;
+  /**
+   * How long reading each file of a folder to import takes, in ms, as it
+   * does in the app (0.15 s or more for a roll): at once unless given.
+   */
+  glanceMs?: number;
 }
 
-/** What the browser build's URL asks for: `?rolls=500`, `?fresh`, `?damaged`, `?update=0.2.0`, `?updatedFrom=0.1.0`. */
+/** What the browser build's URL asks for: `?rolls=500`, `?fresh`, `?damaged`, `?update=0.2.0`, `?updatedFrom=0.1.0`, `?glanceMs=40`. */
 function urlOptions(): MockOptions {
   if (typeof location === 'undefined') return {};
   const q = new URLSearchParams(location.search);
@@ -554,6 +591,7 @@ function urlOptions(): MockOptions {
     damaged: q.has('damaged'),
     update: q.get('update') || undefined,
     updatedFrom: q.get('updatedFrom') || undefined,
+    glanceMs: Number(q.get('glanceMs')) || undefined,
   };
 }
 
@@ -567,7 +605,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   // The rest are the core's defaults.
   if (updatedFrom) disk.preferences = { lastVersion: updatedFrom } as Preferences;
   inUse = disk;
-  const shell = new MockShell(await loadCore(), disk);
+  const shell = new MockShell(await loadCore(), disk, options.glanceMs);
   shell.start();
   const first = disk.library[0]?.scans[0];
   if (options.damaged && first) disk.damage(first.path);

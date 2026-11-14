@@ -166,6 +166,23 @@ struct Deletions {
     redo: Vec<Deleted>,
 }
 
+/// The folder an import is choosing (FR-IMP-01): the one being read, the
+/// latest asked for, and the one last summed up, shown until another is.
+#[derive(Default)]
+struct ImportFolder {
+    reading: Option<FolderRead>,
+    listing: Option<FolderListing>,
+}
+
+/// A folder being read to import ([`Effect::ReadFolder`]), and what the
+/// shell found of it before: what its listing is summed up with.
+struct FolderRead {
+    rev: u64,
+    view: FolderReading,
+    settings: Option<FolderSettings>,
+    beside: Vec<Neighbour>,
+}
+
 /// An import whose frames are still being read (FR-IMP-04).
 #[derive(Clone, Debug, Default)]
 struct Importing {
@@ -257,6 +274,7 @@ pub struct Core {
     clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
+    folder: ImportFolder,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -321,6 +339,7 @@ impl Core {
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
+            folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
             checking: BTreeSet::new(),
@@ -542,6 +561,10 @@ impl Core {
             Command::RemoveFromLibrary { target } => self.remove(target, tx),
             Command::LibraryUndo => self.library_undo(tx),
             Command::LibraryRedo => self.library_redo(tx),
+            Command::CloseFolder => {
+                self.close_folder(tx);
+                Ok(Reply::Done)
+            }
             Command::OpenScan { scan, variant } => self.open_variant(scan, variant, tx),
             Command::CloseScan => {
                 if self.open.take().is_some() {
@@ -614,7 +637,15 @@ impl Core {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)
             }
-            Fact::FolderRead { path, files, settings, beside } => crate::folder::listing(path, files, settings, beside).map(|listing| Reply::Folder { listing }),
+            Fact::FolderFound { path, files, settings, beside } => self.folder_found(path, files, settings, beside, tx),
+            Fact::FolderProgress { rev, read } => {
+                self.folder_progress(rev, read, tx);
+                Ok(Reply::Done)
+            }
+            Fact::FolderRead { rev, files } => {
+                self.folder_read(rev, files, tx);
+                Ok(Reply::Done)
+            }
             Fact::Import(f) => self.import(*f, tx),
             Fact::FlatsChecked { flats } => {
                 self.flats_checked(flats, tx);

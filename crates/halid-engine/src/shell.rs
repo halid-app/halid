@@ -36,19 +36,20 @@ pub struct Shell {
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
+    folders: folder::Reader,
 }
 
 impl Shell {
     /// Start from the files the app saved, and mark the scans whose
     /// folders are gone offline (FR-LIB-11). A scan's files are read when a
     /// command needs them.
-    pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
+    pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, folders: folder::Reader, on_batch: OnBatch) -> Result<Self, StoreError> {
         let (init, restored) = files::load(&dirs)?;
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
         previews.keep_thumbs_of(&scans);
-        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, reads: Vec::new() };
+        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, reads: Vec::new(), folders };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -69,16 +70,13 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            // The shell reads the folder; the core sums it up.
-            ShellCommand::ScanFolder { path } => match folder::read(&path) {
-                Ok(read) => {
+            // The shell lists the folder; the core has its files read
+            // ([`Effect::ReadFolder`]), then sums it up.
+            ShellCommand::ScanFolder { path } => match folder::names(&path) {
+                Ok(files) => {
                     let settings = files::peek_settings(&self.dirs, &path);
                     let beside = folder::beside(&path);
-                    let response = self.run(Input::Fact(Fact::FolderRead { path: path.clone(), files: read.files, settings, beside }));
-                    if let Outcome::Ok(Reply::Folder { .. }) = &response.outcome {
-                        self.previews.list_folder(path, read.thumbnails);
-                    }
-                    response
+                    self.run(Input::Fact(Fact::FolderFound { path, files, settings, beside }))
                 }
                 Err(e) => self.refuse(e),
             },
@@ -346,6 +344,17 @@ impl Shell {
         self.run(Input::Fact(fact));
     }
 
+    /// A folder to import, read: its thumbnails are served (`listed`,
+    /// §9.4) before the UI hears of its listing. A read the core no longer
+    /// wants is dropped, and the folder on show keeps its thumbnails.
+    pub fn folder_read(&mut self, read: folder::Read) {
+        if self.core.reading_folder() != Some(read.rev) {
+            return;
+        }
+        self.previews.list_folder(read.path, read.thumbnails);
+        self.fact(Fact::FolderRead { rev: read.rev, files: read.files });
+    }
+
     fn run(&mut self, input: Input) -> Response {
         let out = self.core.handle(input);
         // Renders are queued before the UI hears of the change, so a preview
@@ -374,6 +383,8 @@ impl Shell {
                 Effect::Analyse { scan, variant, rev, source, look, frames } => self.previews.analyse(scan, variant, rev, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
+                Effect::ReadFolder { path, rev, files } => self.folders.read(path, rev, files),
+                Effect::StopReadingFolder => self.folders.stop(),
                 Effect::Export { job } => self.exports.run(*job),
                 Effect::CancelExport { job } => self.exports.cancel(job),
             }
