@@ -176,6 +176,8 @@ export function navActions(host: NavHost): NavActions {
     goImport(mode, target) {
       const s = host.state();
       const sel = libraryRolls()[s.libSel]?.id;
+      // A new import starts with no folder: one being read stops.
+      void host.send({ type: 'closeFolder' });
       host.close({
         screen: 'import',
         from: s.screen,

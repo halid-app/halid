@@ -56,6 +56,7 @@ const previews: Previews = {
   },
   thumb: (ref, look) => ({ src: url('thumb', ref.scan, ref.frame, look), fallback: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
+  listed: (folder, file) => ({ src: url('listed', folder, file) }),
 };
 
 export async function createTauriBackend(): Promise<Backend> {
@@ -78,11 +79,11 @@ export async function createTauriBackend(): Promise<Backend> {
     },
     previews,
     {
-      async chooseFolder(locate) {
+      async chooseFolder(picker) {
         const path = await open({
           directory: true,
-          title: locate ? `Locate ${locate.name}` : 'Choose a folder of RAW files',
-          defaultPath: locate && parentOf(locate.lastSeen),
+          title: picker?.locate ? `Locate ${picker.locate}` : 'Choose a folder of RAW files',
+          defaultPath: picker && parentOf(picker.near),
         });
         return typeof path === 'string' ? path : null;
       },

@@ -1,6 +1,7 @@
 //! Previews on synthetic negatives: renders coalesce, an analysis
 //! sets the base and levels, and skipping a frame moves the roll levels.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -9,7 +10,7 @@ use halid_core::model::{BaseMode, BaseSettings, FrameId, LevelsSettings, Variant
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
 use halid_engine::previews::{FrameKey, Previews, Size, View};
-use halid_engine::{BeforeShows, ClipEnd, Crop, SampleError};
+use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, SampleError};
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::{AnalyseFrame, Fact, RenderFrame, Source};
 
@@ -129,6 +130,21 @@ fn a_burst_of_revisions_renders_only_the_latest() {
     assert!(lab.previews.thumb("s-1", "f001", "no-such-look", Duration::from_secs(5)).is_none(), "nothing coming: no wait");
     // A synthetic DNG has no embedded preview.
     assert!(lab.previews.embedded(&"s-1".into(), &FrameId::for_index(1), Duration::ZERO).is_none());
+}
+
+#[test]
+fn a_folder_listed_for_import_shows_its_files_thumbnails_and_no_others() {
+    let lab = lab(0);
+    let (roll_12, roll_13) = (PathBuf::from("/Volumes/SCANS/roll 12"), PathBuf::from("/Volumes/SCANS/roll 13"));
+    let thumbnail = vec![0xFF, 0xD8, 0x12];
+    lab.previews.list_folder(roll_12.clone(), HashMap::from([("DSC_0001.NEF".into(), thumbnail.clone())]));
+    assert_eq!(lab.previews.answer(Ask::Listed { folder: roll_12.clone(), file: "DSC_0001.NEF".into() }, Duration::ZERO), Some(thumbnail.clone()));
+    assert_eq!(lab.previews.listed(&roll_12, "DSC_0002.NEF"), None, "a file without one");
+    assert_eq!(lab.previews.listed(&roll_13, "DSC_0001.NEF"), None, "the same name in a folder not listed");
+    // The folder listed next takes its place.
+    lab.previews.list_folder(roll_13.clone(), HashMap::from([("DSC_0001.NEF".into(), vec![0xFF, 0xD8, 0x13])]));
+    assert_eq!(lab.previews.listed(&roll_12, "DSC_0001.NEF"), None);
+    assert_eq!(lab.previews.listed(&roll_13, "DSC_0001.NEF"), Some(vec![0xFF, 0xD8, 0x13]));
 }
 
 /// A JPEG's size, from its start-of-frame marker.

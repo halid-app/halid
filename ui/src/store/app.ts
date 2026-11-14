@@ -14,6 +14,7 @@ import type { Action, Control, LabControl, Op, Pick as VariantRef } from '../bac
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
+import { continues, type Run } from '../domain/runs';
 import { nextOpen } from '../domain/states';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
@@ -32,7 +33,7 @@ import {
 import { clipboardActions, initialClipboard, type ClipboardActions, type ClipboardState } from './clipboard';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
-import { importActions, initialImport, type ImportActions, type ImportState } from './import';
+import { importActions, initialImport, watchImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libraryActions, type LibraryActions, type LibraryState } from './library';
 import { initialMode, modeActions, watchMode, type ModeActions, type ModeState } from './mode';
 import { initialNav, navActions, resetNav, watchNav, type NavActions, type NavState } from './nav';
@@ -193,9 +194,6 @@ export type Store = AppState & Actions;
 
 const data = () => useData.getState();
 
-/** How soon a Lab step must follow the last on the same control to join its run (one step to undo). */
-const RUN_MS = 1000;
-
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
 
@@ -256,8 +254,8 @@ const initialState = (): AppState => ({
 });
 
 export const useApp = create<Store>()((set, get) => {
-  /** The last Lab step sent, while a run of them can go on. */
-  let lastStep: { frame: string; control: LabControl; at: number } | null = null;
+  /** The last Lab step sent, while a run of them can go on: its frame and control. */
+  let lastStep: Run | null = null;
 
   /**
    * Send a command. Resolves with its reply once the data has caught up, or
@@ -337,9 +335,9 @@ export const useApp = create<Store>()((set, get) => {
       // A run: one control's steps on one frame, its key held or pressed
       // again quickly. The backend makes it one step to undo.
       const frame = activeFrame(get());
+      const id = `${frame} ${k}`;
       const now = Date.now();
-      const run =
-        !!frame && lastStep?.frame === frame && lastStep.control === k && (held || now - lastStep.at < RUN_MS);
+      const run = !!frame && continues(lastStep, id, held, now);
       void act({
         type: 'step',
         control: k,
@@ -347,7 +345,7 @@ export const useApp = create<Store>()((set, get) => {
         coarse,
         ...(run ? { run: true } : {}),
       });
-      lastStep = frame ? { frame, control: k, at: now } : null;
+      lastStep = frame ? { id, at: now } : null;
     },
     accept() {
       void decided({ type: 'accept' }, true);
@@ -641,6 +639,7 @@ watchNav(useApp);
 watchRemap(useApp);
 watchMode(useApp);
 watchExport(useApp);
+watchImport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {

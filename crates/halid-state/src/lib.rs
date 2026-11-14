@@ -11,6 +11,8 @@
 //! * [`history`]: per-frame undo and redo (FR-LAB-11).
 //! * [`query`]: the library's filters, sorts and search (FR-LIB-09, -10).
 //! * [`names`]: default roll names (FR-LIB-06).
+//! * [`folder`]: a folder to import, summed up (FR-IMP-01, -02): its frame
+//!   order, its camera and its flat-field candidate.
 //! * [`export`]: what an export includes (the export guard, FR-LAB-12),
 //!   and what stops it.
 //! * [`jobs`]: the export queue (FR-EXP-05): one job at a time, cancel.
@@ -26,6 +28,7 @@ pub mod contract;
 pub mod controls;
 mod core;
 pub mod export;
+pub mod folder;
 pub mod history;
 pub mod jobs;
 pub mod names;

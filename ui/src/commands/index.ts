@@ -16,6 +16,7 @@ import { rollCommands } from './roll';
 import { setupCommands } from './setups';
 import { modeCommands } from './mode';
 import { viewCommands } from './view';
+import { useApp } from '../store/app';
 
 /**
  * Every command, put together on first use: by then every module has
@@ -64,16 +65,20 @@ const spec = (id: CommandId) => (commands ??= table())[id] as CommandSpec<unknow
 
 const run = (id: string, args?: unknown) => execute(id as CommandId, args);
 
-export const isEnabled = (id: CommandId, args?: unknown) => spec(id).enabled?.(args) ?? true;
+/** Whether a command runs now: not while a failure takes the window, unless it's one the failure offers. */
+export function isEnabled(id: CommandId, args?: unknown) {
+  const cmd = spec(id);
+  if (useApp.getState().failure && !cmd.whileFailed) return false;
+  return cmd.enabled?.(args) ?? true;
+}
 
 /**
  * Run a command. Returns false when it is disabled, or when it asked to let
  * the browser handle the key too ('pass').
  */
 function execute(id: CommandId, args: unknown, repeat = false): boolean {
-  const cmd = spec(id);
-  if (cmd.enabled && !cmd.enabled(args)) return false;
-  return cmd.run(args, { run, repeat }) !== 'pass';
+  if (!isEnabled(id, args)) return false;
+  return spec(id).run(args, { run, repeat }) !== 'pass';
 }
 
 export const runCommand = <C extends CommandId>(id: C, ...args: ArgsTuple<C>) => execute(id, args[0]);

@@ -36,8 +36,9 @@ export function ImportPage() {
   const target = useRoll(imp.target);
   const { back, impSet } = useApp.getState();
   const finished = useData((d) => importProgress(imp, d.imports).finished);
-  const found = useData((d) => foundSettings(imp.listing, d.rolls).kind);
-  const next = importNext(imp, found, finished);
+  const folder = useData((d) => d.importFolder);
+  const found = useData((d) => foundSettings(d.importFolder.listing, d.rolls).kind);
+  const next = importNext(imp, folder, found, finished);
   const title =
     imp.mode === 'existing' && stepIndex(imp.step) > stepIndex('roll') ? `New scan of ${target?.name ?? ''}` : 'Import';
   const Step = STEP_VIEWS[imp.step];

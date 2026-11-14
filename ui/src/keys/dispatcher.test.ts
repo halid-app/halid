@@ -666,7 +666,7 @@ describe('Import', () => {
     await press('Ctrl+KeyI');
     expect(s().screen).toBe('import');
     await press('Enter'); // choose folder
-    expect(s().imp.listing?.files).toHaveLength(37);
+    expect(d().importFolder.listing?.files).toHaveLength(37);
     await press('Enter'); // → Roll
     await press('KeyJ');
     expect(s().imp.mode).toBe('existing');
@@ -720,7 +720,7 @@ describe('Import', () => {
     vi.useFakeTimers();
     await toSetup();
     expect(s().imp.setup).toBe('Copy stand · LED panel · 60mm macro 1:1');
-    expect(suggestedFlat(s().imp, d().setups)).toEqual({ path: `${FOLDER}/DSC_0001.NEF`, from: 'folder' });
+    expect(suggestedFlat(s().imp, d())).toEqual({ path: `${FOLDER}/DSC_0001.NEF`, from: 'folder' });
     await press('Enter'); // start import
     await vi.advanceTimersByTimeAsync(READ_MS * 40);
     await press('Enter');
@@ -754,7 +754,7 @@ describe('Import', () => {
     await settle();
     await settle();
     expect(s().screen).toBe('import');
-    expect(s().imp.listing?.path).toBe(FOLDER);
+    expect(d().importFolder.listing?.path).toBe(FOLDER);
   });
 });
 

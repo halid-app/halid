@@ -301,6 +301,36 @@ fn damaged() -> Core {
     core
 }
 
+/// RAW files shot at these minutes past two.
+fn shot(files: &[(&str, u8)]) -> Vec<RawFile> {
+    let at = |m: u8| halid_core::model::DateTime::new("2026-09-22".parse().unwrap(), 14, m, 0);
+    files.iter().enumerate().map(|(i, &(n, m))| RawFile { name: n.into(), identity: RawIdentity { size: 1000 + i as u64, captured: at(m) } }).collect()
+}
+
+/// The core puts a new scan's frames in frame order (FR-IMP-01), whatever
+/// order the shell found its files in: by name, unless the camera's
+/// counter wrapped, when the capture times win.
+#[test]
+fn a_new_scans_frames_are_in_frame_order() {
+    let mut core = opened(1);
+    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, None) else { unreachable!() };
+    f.files = shot(&[("DSC_0002.NEF", 4), ("DSC_9999.NEF", 2), ("DSC_0001.NEF", 3), ("DSC_9998.NEF", 1)]);
+    let out = ok(core.handle(Input::Fact(Fact::Import(f))));
+    let saved = scan_files(&core, &out).into_iter().next().unwrap();
+    assert_eq!(saved.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]);
+}
+
+/// A scan started over keeps its import's frame order, its camera's
+/// counter wrapped or not: the shell lists the folder by name.
+#[test]
+fn a_scan_started_over_keeps_its_frame_order() {
+    let mut core = damaged();
+    let files = shot(&[("DSC_0001.NEF", 3), ("DSC_0002.NEF", 4), ("DSC_9998.NEF", 1), ("DSC_9999.NEF", 2)]);
+    let out = ok(core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files })));
+    let [file] = &scan_files(&core, &out)[..] else { panic!("one scan.json written") };
+    assert_eq!(file.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]);
+}
+
 /// "Start over": a damaged scan is made anew from its folder's RAW
 /// files, as the same scan of the same roll, keeping what the library knows
 /// of it; its frames start from auto, as an import of its stock would.
@@ -434,4 +464,97 @@ fn a_scan_kept_in_the_data_directory_says_so() {
     assert_eq!(core.kept_at(&SCAN.into()), Some(at.as_path()));
     let again = ok(core.handle(Input::Fact(Fact::KeptAt { scan: SCAN.into(), at: Some(at) })));
     assert!(again.batch.events.is_empty(), "told once");
+}
+
+/// A folder to import, as the shell finds it: its RAW files by name.
+fn found(core: &mut Core, path: &str, files: &[&str]) -> Output {
+    let files = files.iter().map(|f| f.to_string()).collect();
+    core.handle(Input::Fact(Fact::FolderFound { path: path.into(), files, settings: None, beside: vec![] }))
+}
+
+/// The revision of the folder read `out` asks for.
+fn read_rev(out: &Output) -> u64 {
+    out.effects.iter().find_map(|e| if let Effect::ReadFolder { rev, .. } = e { Some(*rev) } else { None }).expect("a read")
+}
+
+fn glances(files: &[&str]) -> Vec<RawGlance> {
+    files.iter().map(|f| RawGlance { name: f.to_string(), camera: Some("Nikon Z 6II".into()), captured: None, unevenness: None }).collect()
+}
+
+fn folder_events(out: &Output) -> Vec<&Event> {
+    out.batch.events.iter().filter(|e| matches!(e, Event::FolderReading { .. } | Event::FolderListed { .. })).collect()
+}
+
+/// #339: the folder step says a folder is being read, and how far it has
+/// got, before its listing comes.
+#[test]
+fn a_folder_to_import_is_read_in_the_background_saying_how_far_it_has_got() {
+    let mut core = opened(1);
+    let out = ok(found(&mut core, "/scans/roll", &["DSC_0002.NEF", "DSC_0001.NEF", "DSC_0003.NEF"]));
+    let rev = read_rev(&out);
+    let reading = |read| Event::FolderReading { reading: Some(FolderReading { path: "/scans/roll".into(), files: 3, read }) };
+    assert_eq!(folder_events(&out), [&reading(0)], "at once, before any file is read");
+    assert!(out.effects.contains(&Effect::ReadFolder { path: "/scans/roll".into(), rev, files: vec!["DSC_0002.NEF".into(), "DSC_0001.NEF".into(), "DSC_0003.NEF".into()] }));
+    let progress = |core: &mut Core, read| ok(core.handle(Input::Fact(Fact::FolderProgress { rev, read })));
+    assert_eq!(folder_events(&progress(&mut core, 2)), [&reading(2)]);
+    assert!(folder_events(&progress(&mut core, 1)).is_empty(), "reported out of order: it never goes back");
+    let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev, files: glances(&["DSC_0003.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]) })));
+    let [Event::FolderListed { listing: Some(listing) }, Event::FolderReading { reading: None }] = folder_events(&out)[..] else { panic!("{:?}", out.batch.events) };
+    assert_eq!(listing.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF"], "in frame order");
+    assert_eq!(listing.camera.as_deref(), Some("Nikon Z 6II"));
+    // A snapshot has it too.
+    let out = command(&mut core, Command::Snapshot);
+    assert!(out.batch.events.contains(&Event::FolderListed { listing: Some(listing.clone()) }));
+    assert!(out.batch.events.contains(&Event::FolderReading { reading: None }));
+}
+
+/// #339: another folder chosen while one is read is read instead, and
+/// what the first reports is dropped by its revision. The listing on show
+/// stays until the new one comes.
+#[test]
+fn a_folder_chosen_while_another_is_read_supersedes_it() {
+    let mut core = opened(1);
+    let first = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF", "a2.NEF"])));
+    let second = read_rev(&ok(found(&mut core, "/scans/b", &["b1.NEF"])));
+    assert!(second > first);
+    assert_eq!(core.reading_folder(), Some(second));
+    assert!(folder_events(&ok(core.handle(Input::Fact(Fact::FolderProgress { rev: first, read: 1 })))).is_empty());
+    assert!(folder_events(&ok(core.handle(Input::Fact(Fact::FolderRead { rev: first, files: glances(&["a1.NEF", "a2.NEF"]) })))).is_empty(), "the first's listing never shows");
+    let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev: second, files: glances(&["b1.NEF"]) })));
+    assert!(matches!(folder_events(&out)[0], Event::FolderListed { listing: Some(l) } if l.path == std::path::Path::new("/scans/b")));
+    assert_eq!(core.reading_folder(), None);
+    // Read again, the next listing replaces this one only once it's read.
+    let third = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF", "a2.NEF"])));
+    let out = command(&mut core, Command::Snapshot);
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::FolderListed { listing: Some(l) } if l.path == std::path::Path::new("/scans/b"))), "still on show");
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::FolderReading { reading: Some(r) } if r.path == std::path::Path::new("/scans/a"))));
+    assert!(third > second);
+}
+
+/// #339: leaving the import, or starting another, lets its folder go: a
+/// read under way stops, and what it reports after is dropped.
+#[test]
+fn closing_the_import_folder_stops_its_read_and_forgets_its_listing() {
+    let mut core = opened(1);
+    let rev = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF"])));
+    ok(core.handle(Input::Fact(Fact::FolderRead { rev, files: glances(&["a1.NEF"]) })));
+    let rev = read_rev(&ok(found(&mut core, "/scans/b", &["b1.NEF"])));
+    let out = ok(command(&mut core, Command::CloseFolder));
+    assert_eq!(folder_events(&out), [&Event::FolderReading { reading: None }, &Event::FolderListed { listing: None }]);
+    assert_eq!(out.effects, [Effect::StopReadingFolder]);
+    let late = ok(core.handle(Input::Fact(Fact::FolderRead { rev, files: glances(&["b1.NEF"]) })));
+    assert!(folder_events(&late).is_empty(), "read after it was let go");
+    let again = ok(command(&mut core, Command::CloseFolder));
+    assert!(again.batch.events.is_empty() && again.effects.is_empty(), "nothing to let go");
+}
+
+/// A folder without RAW files is refused before anything is read: the
+/// pick says so at once, and the folder on show stays.
+#[test]
+fn a_folder_without_raw_files_is_refused_at_once() {
+    let mut core = opened(1);
+    let out = found(&mut core, "/scans/empty", &[]);
+    assert_eq!(err(&out), &CommandError::EmptyFolder);
+    assert!(out.batch.events.is_empty() && out.effects.is_empty());
+    assert_eq!(core.reading_folder(), None);
 }

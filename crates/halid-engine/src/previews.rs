@@ -18,7 +18,8 @@
 //! * **Embedded previews** (FR-IMP-03): what a frame shows until it's
 //!   converted. An analysis makes them first for the frames it reads for
 //!   the first time, before their proxies take the cores, so an import's
-//!   grid fills at once (NFR-PERF-04).
+//!   grid fills at once (NFR-PERF-04). Before that, the folder listed for
+//!   import shows its files' embedded thumbnails (FR-IMP-01).
 //!
 //! By job: the workers ([`queue`]), the analysis ([`analyse`]), rendering
 //! ([`render`]), the finished renders kept for the views ([`renders`]), what
@@ -178,6 +179,13 @@ struct Embedded {
     making: HashSet<(ScanId, FrameId)>,
 }
 
+/// The folder last listed for import, and its files' embedded thumbnails
+/// as JPEGs, by name: what the folder step shows (FR-IMP-01).
+struct ListedFolder {
+    folder: PathBuf,
+    thumbnails: HashMap<String, Vec<u8>>,
+}
+
 /// A proxy's key, and a digest of the corners placed on it.
 type PlacedKey = (String, String);
 
@@ -207,6 +215,7 @@ struct Shared {
     analyses: Mutex<HashMap<(ScanId, VariantId), u64>>,
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
+    listed: Mutex<Option<ListedFolder>>,
     /// The active frame decoded for zoomed views (FR-VIEW-03) and fit's
     /// sharp density, with its halvings ([`decoded`]): one at a time, by its
     /// proxies' key.
@@ -349,6 +358,7 @@ impl Previews {
             analyses: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
+            listed: Mutex::default(),
             decoded: Mutex::default(),
             views: InFlight::default(),
             computing: InFlight::default(),

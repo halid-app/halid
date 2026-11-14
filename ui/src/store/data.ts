@@ -15,6 +15,8 @@ import type {
   Event,
   ExportPreset,
   FlatCheck,
+  FolderListing,
+  FolderReading,
   FormatInfo,
   FrameId,
   FrameState,
@@ -68,6 +70,15 @@ export interface Catalog {
  */
 export type ImportProgress = Omit<Extract<Event, { type: 'importProgress' }>, 'type' | 'scan'>;
 
+/**
+ * The folder the import is choosing (FR-IMP-01): the one being read, with
+ * how far it has got, and the one last summed up, shown until another is.
+ */
+export interface ImportFolder {
+  reading: FolderReading | null;
+  listing: FolderListing | null;
+}
+
 export interface DataState {
   rolls: Record<RollId, RollEntry>;
   /** Every roll, as the library lists them; new rolls first. */
@@ -89,6 +100,7 @@ export interface DataState {
   presetChanged: boolean;
   /** Imports this session, by the scan they made. */
   imports: Record<ScanId, ImportProgress>;
+  importFolder: ImportFolder;
   /** The user's preferences. Null until the backend sends them. */
   preferences: Preferences | null;
   /** The preferences as their controls read them (the Preferences sheet). */
@@ -125,6 +137,7 @@ export const emptyData = (): DataState => ({
   exportPresets: [],
   presetChanged: false,
   imports: {},
+  importFolder: { reading: null, listing: null },
   preferences: null,
   preferenceValues: {},
   keymap: [],
@@ -201,6 +214,10 @@ function apply(s: DataState, e: Event): DataState {
       const { total, read, detected, rendered, failed, check } = e;
       return { ...s, imports: { ...s.imports, [e.scan]: { total, read, detected, rendered, failed, check } } };
     }
+    case 'folderReading':
+      return { ...s, importFolder: { ...s.importFolder, reading: e.reading } };
+    case 'folderListed':
+      return { ...s, importFolder: { ...s.importFolder, listing: e.listing } };
     case 'libraryView':
       return { ...s, view: e.view };
     case 'exports':

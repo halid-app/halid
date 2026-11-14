@@ -9,6 +9,7 @@
 //! /look/{scan}/{variant}/{frame}?rev=n[&before=…]   its look, for GPU previews
 //! /thumb/{scan}/{frame}/{look}        named by its look, so it never changes
 //! /embedded/{scan}/{frame}            the RAW's own preview, before conversion
+//! /listed/{folder}/{file}             its thumbnail, in the folder listed for import
 //! ```
 
 use std::borrow::Cow;
@@ -102,6 +103,8 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         ["clip", _, _, _] => Ask::Clip { key: key(), end: if query("end").as_deref() == Some("shadows") { ClipEnd::Shadows } else { ClipEnd::Highlights } },
         ["thumb", _, _, _] => Ask::Thumb { scan: part(1).into(), frame: part(2).into(), look: part(3).into() },
         ["embedded", _, _] => Ask::Embedded { scan: part(1).into(), frame: part(2).into() },
+        // The folder is a path, encoded as one part.
+        ["listed", _, _] => Ask::Listed { folder: part(1).into(), file: part(2).into() },
         _ => return None,
     })
 }
@@ -156,7 +159,7 @@ fn serve(previews: &Previews, ask: Option<Ask>) -> Response<Vec<u8>> {
         Some(Ask::Preview { .. } | Ask::Region { .. } | Ask::Clip { .. }) => ("image/png", "no-store"),
         // Named by its look, a thumbnail never changes.
         Some(Ask::Thumb { .. }) => ("image/jpeg", "max-age=31536000, immutable"),
-        Some(Ask::Embedded { .. }) | None => ("image/jpeg", "no-store"),
+        Some(Ask::Embedded { .. } | Ask::Listed { .. }) | None => ("image/jpeg", "no-store"),
     };
     let bytes = ask.and_then(|ask| previews.answer(ask, WAIT));
     let response = Response::builder().header("Cache-Control", cache).header("Access-Control-Allow-Origin", "*");
@@ -224,6 +227,8 @@ mod tests {
         assert_eq!(route("/clip/s-0123456789ab/default/f012", Some("rev=1&end=shadows")), Some(Ask::Clip { key: key(), end: ClipEnd::Shadows }));
         assert_eq!(route("/thumb/s-0123456789ab/f012/0f1e2d", None), Some(Ask::Thumb { scan: "s-0123456789ab".into(), frame: "f012".into(), look: "0f1e2d".into() }));
         assert_eq!(route("/embedded/s-0123456789ab/f012", None), Some(Ask::Embedded { scan: "s-0123456789ab".into(), frame: "f012".into() }));
+        assert_eq!(route("/listed/%2FVolumes%2FSCANS%2Froll%2012/DSC_0001.NEF", None), Some(Ask::Listed { folder: "/Volumes/SCANS/roll 12".into(), file: "DSC_0001.NEF".into() }));
+        assert_eq!(route("/listed/D%3A%5CScans%5Croll%2012/_1122907.RW2", None), Some(Ask::Listed { folder: r"D:\Scans\roll 12".into(), file: "_1122907.RW2".into() }), "a Windows path");
     }
 
     #[test]

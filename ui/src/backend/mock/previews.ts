@@ -1,10 +1,19 @@
 // The mock's renders: placeholder photos with a faked look, and generated
 // histograms. They read the frames' settings from the mock disk, as the app's
 // renderer reads them from the engine.
-import type { BeforeShows, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
+import type { BeforeShows, FolderListing, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { captureBackdrop, mockCapture } from '../../mock/capture';
-import { clipMaskUrl, look, mockPixels, photoUrl, plainInversion, stats, type MockPixels } from '../../mock/preview';
+import {
+  clipMaskUrl,
+  FLAT_FIELD_URL,
+  look,
+  mockPixels,
+  photoUrl,
+  plainInversion,
+  stats,
+  type MockPixels,
+} from '../../mock/preview';
 import type { MockDisk, ScanFolder } from './disk';
 
 /** A format as the core's catalog has it. */
@@ -18,6 +27,8 @@ export const captureOf = (formats: Formats, format: FormatInfo['format']) => {
 
 /** A C-41 negative's orange mask, multiplied over the mock's inverted photo. */
 const NEGATIVE_TINT = 'rgb(232,150,92)';
+/** The mock's photo turned back into its negative. */
+const NEGATIVE_FILTER = 'invert(1) contrast(0.8)';
 
 class MockPixelsCache {
   private cache = new Map<string, MockPixels[]>();
@@ -37,7 +48,7 @@ interface Resolved {
   px: MockPixels;
 }
 
-export function mockRenderer(disk: MockDisk, formats: Formats) {
+export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => FolderListing | null) {
   const pixels = new MockPixelsCache();
 
   const resolve = (ref: FrameRef): Resolved | undefined => {
@@ -79,7 +90,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
         stock: roll.stock?.name ?? '',
         index: ref.index,
       });
-      const film = negative ? { filter: 'invert(1) contrast(0.8)', tint: r.bw ? undefined : NEGATIVE_TINT } : p;
+      const film = negative ? { filter: NEGATIVE_FILTER, tint: r.bw ? undefined : NEGATIVE_TINT } : p;
       return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
     // The detail's photo, drawn so the region fills the picture.
@@ -101,6 +112,15 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
       if (!folder) return { src: '' };
       const px = pixels.get(folder.pixels.pixels, folder.file.scan.frames.length, false)[ref.index - 1];
       return px ? { src: photoUrl(folder.pixels.photo, ref.index, 1.5), ...look(px.cast, null, false) } : { src: '' };
+    },
+    // A file's thumbnail before import: the camera's view of the negative.
+    listed(folder, file) {
+      const l = listed();
+      const keys = disk.pixelsOf(folder);
+      const index = l?.path === folder ? l.files.indexOf(file) + 1 : 0;
+      if (!l || !keys || !index) return { src: '' };
+      if (file === l.flatField) return { src: FLAT_FIELD_URL };
+      return { src: photoUrl(keys.photo, index, 1.5), filter: NEGATIVE_FILTER, tint: NEGATIVE_TINT };
     },
   };
 

@@ -49,7 +49,7 @@ export function relinkActions(host: RelinkHost): RelinkActions {
     const r = data().rolls[roll];
     const lastSeen = findScan(data().rolls, scan)?.entry.path;
     if (!r || !lastSeen) return;
-    const path = await backend().platform.chooseFolder({ name: r.name, lastSeen });
+    const path = await backend().platform.chooseFolder({ near: lastSeen, locate: r.name });
     if (path) await relinkTo(roll, scan, path);
   };
 

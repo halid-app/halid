@@ -80,7 +80,7 @@ export function MonthRail({ months, layout, scroller, height, onGo }: MonthRailP
           setPointed(null);
       }}
       onPointerLeave={() => !dragging && setPointed(null)}
-      className="relative w-10 flex-none cursor-pointer border-l border-line-subtle select-none"
+      className="relative w-10 flex-none cursor-pointer border-l border-line-subtle"
     >
       <div
         className="absolute inset-x-1 min-h-1 rounded-[2px] bg-fg/12"
