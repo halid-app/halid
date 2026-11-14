@@ -5,15 +5,16 @@ import type {
   Doc,
   ExportFailure,
   ExportPreset,
-  FolderListing,
   FolderSettings,
   FoundFolder,
   FrameOutcome,
   IfExists,
   KeyMapFile,
   KeyOverride,
+  Neighbour,
   Preferences,
   RawFile,
+  RawGlance,
   RecipesFile,
   RollEntry,
   ScanFile,
@@ -23,8 +24,9 @@ import type {
   Variant,
 } from '../contract.gen';
 import { findScan } from '../../domain/rolls';
+import { parentOf } from '../../lib/paths';
 import type { PixelKeys } from '../../mock/preview';
-import { SETUPS, type Seed } from '../../mock/seed';
+import { SETUPS, type SampleFolder, type Seed } from '../../mock/seed';
 
 /** A scan folder: `scan.json`, its variants, and what its RAW files look like to the mock. */
 export interface ScanFolder {
@@ -59,7 +61,7 @@ export class MockDisk {
   keymapFiles = new Map<string, KeyMapFile>();
   private folders = new Map<string, ScanFolder>();
   /** Folders of RAW files that haven't been imported. */
-  private samples = new Map<string, { listing: FolderListing; pixels: PixelKeys }>();
+  private samples = new Map<string, SampleFolder>();
   /** Copies of scans' RAW files without their saved state. */
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
@@ -77,7 +79,7 @@ export class MockDisk {
         variants: new Map(f.variants.map((v) => [v.variant.id, v])),
         pixels: f.pixels,
       });
-    for (const s of seed.samples) this.samples.set(s.listing.path, s);
+    for (const s of seed.samples) this.samples.set(s.path, s);
     this.disconnected = new Set(seed.offline);
     this.readOnly = seed.readOnly;
     this.exported = new Set(seed.exported);
@@ -193,12 +195,19 @@ export class MockDisk {
       : null;
   }
 
-  /** A scan's folder listed for an import, as the shell lists it: its RAW files and its settings. */
-  listing(path: string): FolderListing | undefined {
-    const f = this.read(path);
-    if (!f) return undefined;
-    const files = f.file.scan.frames.map((x) => x.file);
-    return { path, files, camera: null, captured: null, flatField: null, settings: this.settings(path) };
+  /**
+   * A folder's RAW files as the shell reads them for an import (FR-IMP-02):
+   * a sample's, or a scan folder's, whose files say nothing of themselves.
+   */
+  glances(path: string): RawGlance[] | undefined {
+    const sample = this.samples.get(path);
+    if (sample) return sample.files;
+    return this.read(path)?.file.scan.frames.map((x) => ({
+      name: x.file,
+      camera: null,
+      captured: null,
+      unevenness: null,
+    }));
   }
 
   /** A scan folder's documents, if it can be read now. */
@@ -221,13 +230,25 @@ export class MockDisk {
     return [...this.samples.keys()];
   }
 
-  /** A folder listed for import, as the mock draws its files: the listing's, and what they look like. */
-  listed(path: string): { listing: FolderListing; pixels: PixelKeys } | undefined {
-    const sample = this.samples.get(path);
-    if (sample) return sample;
-    const listing = this.listing(path);
-    const pixels = this.read(path)?.pixels;
-    return listing && pixels && { listing, pixels };
+  /**
+   * The folders beside one to import, its own among them, as the shell
+   * reads them: the sample and scan folders on the disk in the same parent,
+   * each with its RAW files.
+   */
+  beside(path: string): Neighbour[] {
+    const parent = parentOf(path);
+    const counts = new Map<string, number>();
+    for (const [p, s] of this.samples) counts.set(p, s.files.length);
+    for (const p of this.folders.keys()) {
+      const files = this.read(p)?.file.scan.frames.length;
+      if (files !== undefined) counts.set(p, files);
+    }
+    return [...counts].filter(([p]) => parentOf(p) === parent).map(([p, files]) => ({ path: p, files }));
+  }
+
+  /** What a folder's RAW files look like to the mock: a sample's, or a scan folder's. */
+  pixelsOf(path: string): PixelKeys | undefined {
+    return this.samples.get(path)?.pixels ?? this.read(path)?.pixels;
   }
 
   write(doc: Doc) {

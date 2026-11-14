@@ -1,7 +1,7 @@
 // The mock's renders: placeholder photos with a faked look, and generated
 // histograms. They read the frames' settings from the mock disk, as the app's
 // renderer reads them from the engine.
-import type { BeforeShows, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
+import type { BeforeShows, FolderListing, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { captureBackdrop, mockCapture } from '../../mock/capture';
 import {
@@ -48,7 +48,7 @@ interface Resolved {
   px: MockPixels;
 }
 
-export function mockRenderer(disk: MockDisk, formats: Formats) {
+export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => FolderListing | null) {
   const pixels = new MockPixelsCache();
 
   const resolve = (ref: FrameRef): Resolved | undefined => {
@@ -115,11 +115,12 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
     },
     // A file's thumbnail before import: the camera's view of the negative.
     listed(folder, file) {
-      const l = disk.listed(folder);
-      const index = l ? l.listing.files.indexOf(file) + 1 : 0;
-      if (!l || !index) return { src: '' };
-      if (file === l.listing.flatField) return { src: FLAT_FIELD_URL };
-      return { src: photoUrl(l.pixels.photo, index, 1.5), filter: NEGATIVE_FILTER, tint: NEGATIVE_TINT };
+      const l = listed();
+      const keys = disk.pixelsOf(folder);
+      const index = l?.path === folder ? l.files.indexOf(file) + 1 : 0;
+      if (!l || !keys || !index) return { src: '' };
+      if (file === l.flatField) return { src: FLAT_FIELD_URL };
+      return { src: photoUrl(keys.photo, index, 1.5), filter: NEGATIVE_FILTER, tint: NEGATIVE_TINT };
     },
   };
 

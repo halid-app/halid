@@ -10,7 +10,7 @@ import { aspectOf, MOVED } from '../../domain/crop';
 import type { CornersMode, CropMode } from '../../store/mode';
 import { keyLabel } from '../../keys/describe';
 import { useApp } from '../../store/app';
-import { d, focusControl, frame, openEdit, press, s, settle } from '../../test/edit';
+import { d, focusControl, frame, holdClock, openEdit, press, s, settle } from '../../test/edit';
 
 const cropMode = () => s().mode as CropMode;
 const cornersMode = () => s().mode as CornersMode;
@@ -170,6 +170,53 @@ describe('crop mode', () => {
     close(layout().crop, set);
   });
 
+  it('Ctrl+Z undoes in the mode, newest first: the box’s moves, and a run of straightening, which the frame’s undo takes back', async () => {
+    await openEdit('Frame');
+    const clock = holdClock();
+    await press('KeyC');
+    const start = cropMode().draft;
+    for (let i = 0; i < 3; i++) await press('Alt+Shift+ArrowRight');
+    const pulled = cropMode().draft;
+    await press('Shift+ArrowLeft');
+    await settle();
+    const moved = cropMode().draft;
+    expect(moved.x).toBeCloseTo(0, 6);
+    // A second later, a move that can't move, against the picture's edge: not a step.
+    clock.later();
+    await press('ArrowLeft');
+    close(cropMode().draft, moved);
+    // Straightened twice in a run: one change to the frame. The box fits the turned picture again.
+    await press('Period');
+    await press('Period');
+    await settle();
+    expect(frame().controls.straighten).toBeCloseTo(0.2);
+    const straightened = cropMode().draft;
+    expect(straightened.w).toBeLessThan(moved.w);
+
+    await press('Ctrl+KeyZ');
+    expect(frame().controls.straighten).toBeCloseTo(0);
+    close(cropMode().draft, moved);
+    await press('Ctrl+KeyZ');
+    close(cropMode().draft, pulled);
+    await press('Ctrl+KeyZ');
+    close(cropMode().draft, start);
+    await press('Ctrl+KeyZ');
+    close(cropMode().draft, start);
+    expect(s().mode).not.toBeNull();
+
+    for (let i = 0; i < 3; i++) await press('Ctrl+Shift+KeyZ');
+    expect(frame().controls.straighten).toBeCloseTo(0.2);
+    close(cropMode().draft, straightened);
+    // ↵ is one change; Edit's Ctrl+Z takes the crop back, then the straightening.
+    await press('Enter');
+    expect(frame().edit.geometry.crop).not.toBeNull();
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.geometry.crop).toBeNull();
+    expect(frame().controls.straighten).toBeCloseTo(0.2);
+    await press('Ctrl+KeyZ');
+    expect(frame().controls.straighten).toBeCloseTo(0);
+  });
+
   it('`,` `.` straighten; ⌫ goes back to the detected frame; Esc cancels', async () => {
     await openEdit('Frame');
     await press('KeyC');
@@ -228,6 +275,59 @@ describe('the frame’s corners', () => {
     // ⇧: a hundredth of the capture's width, the same in pixels down it.
     expect(layout().corners[1][1]).toBeCloseTo(before[1] - 0.015, 4);
     expect(document.querySelector('[data-component="SidebarFrame"] [data-component="CheckCropNote"]')).toBeNull();
+  });
+
+  it('Ctrl+Z undoes in the mode, newest first: a drag, a run of one key, ⌫; Ctrl+⇧+Z redoes; ↵ is one change', async () => {
+    await openEdit('Frame', 21);
+    holdClock();
+    runCommand('edit.corners');
+    await settle();
+    const start = cornersMode().draft;
+    // A run of one key on the first corner: one step.
+    for (let i = 0; i < 3; i++) await press('ArrowRight');
+    const nudged = cornersMode().draft;
+    expect(nudged[0][0]).toBeGreaterThan(start[0][0]);
+    // The second corner, dragged: one step, however many moves. A press alone only selects.
+    const drag = Symbol('drag');
+    s().setCorner(1, start[1]);
+    expect(cornersMode().draft).toBe(nudged);
+    s().setCorner(1, [0.8, 0.2], drag);
+    s().setCorner(1, [0.75, 0.25], drag);
+    const dragged = cornersMode().draft;
+    // How the capture shows isn't a step.
+    await press('KeyN');
+    await press('Backspace');
+    expect(cornersMode().detected).toBe(true);
+
+    await press('Ctrl+KeyZ');
+    expect(cornersMode()).toMatchObject({ draft: dragged, detected: false, negative: false });
+    expect(s().toastMsg).toBe('Undo');
+    await press('Ctrl+KeyZ');
+    expect(cornersMode()).toMatchObject({ draft: nudged, selected: 1 });
+    await press('Ctrl+KeyZ');
+    expect(cornersMode()).toMatchObject({ draft: start, selected: 0 });
+    // No further back than where the mode opened: the frame's own changes are Edit's.
+    const steps = frame().steps;
+    await press('Ctrl+KeyZ');
+    expect(cornersMode().draft).toEqual(start);
+    expect(frame().steps).toEqual(steps);
+
+    await press('Ctrl+Shift+KeyZ');
+    expect(cornersMode().draft).toEqual(nudged);
+    await press('Ctrl+Shift+KeyZ');
+    expect(cornersMode().draft).toEqual(dragged);
+    // A change by hand ends what could be redone.
+    await press('Tab');
+    await press('ArrowDown');
+    const last = cornersMode().draft;
+    await press('Ctrl+Shift+KeyZ');
+    expect(cornersMode().draft).toBe(last);
+
+    // ↵ places them as one change, which Edit's Ctrl+Z undoes.
+    await press('Enter');
+    expect(frame().edit.geometry.corners?.origin).toBe('placed');
+    await press('Ctrl+KeyZ');
+    expect(frame().edit.geometry.corners?.origin).toBe('unsure');
   });
 
   it('⌫ goes back to the detected corners, and ↵ detects again', async () => {

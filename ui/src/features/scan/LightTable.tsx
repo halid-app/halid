@@ -92,7 +92,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
                 />
               </svg>
             )}
-            <RegionTool region={mode.region} onSet={(r) => app().setRegion(r)} />
+            <RegionTool region={mode.region} onSet={(r, run) => app().setRegion(r, run)} />
           </>
         ) : mode.kind === 'corners' ? (
           <CornersOverlay
@@ -102,7 +102,7 @@ function CaptureView({ frame, frameRef, controls }: { frame: FrameView; frameRef
             size={size}
             room={{ x: tx, y: ty, w: table.w, h: table.h }}
             controls={controls.map((c) => ({ ...c, x: c.x + tx, y: c.y + ty }))}
-            onCorner={(i, p) => app().setCorner(i, p)}
+            onCorner={(i, p, run) => app().setCorner(i, p, run)}
           />
         ) : null}
       </div>
@@ -130,7 +130,7 @@ function CropView({ frame, frameRef }: { frame: FrameView; frameRef: FrameRef })
       </div>
       <div className="relative overflow-hidden" style={{ width: box.w, height: box.h, marginTop: READOUT }}>
         <Frame picture={picture} width={box.w} height={box.h} />
-        <CropOverlay draft={mode.draft} size={size} onSet={(c, hold) => app().setCropDraft(c, hold)} />
+        <CropOverlay draft={mode.draft} size={size} onSet={(c, hold, run) => app().setCropDraft(c, hold, run)} />
       </div>
     </>
   );
