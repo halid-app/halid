@@ -43,6 +43,13 @@ async function setupStep() {
 }
 
 describe('the import’s scan setup step', () => {
+  it('says what a setup is before its parts: not only the flat-field (#373)', async () => {
+    await setupStep();
+    const about = document.querySelector('[data-part="setup-about"]')!.textContent;
+    expect(about).toContain('The rig you scan with: the light, the lens, and which side of the film faces the camera.');
+    expect(about).toContain('the next roll starts from it');
+  });
+
   it('shows a frame of the roll as it will come out from either side of the film, and the import keeps the side', async () => {
     await setupStep();
     const side = () => within(screen.getByRole('radiogroup', { name: 'Film side to the camera' }));
