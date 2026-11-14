@@ -29,6 +29,7 @@ import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
 import { runCommand } from './commands';
 import { listenForClipboard } from './keys/clipboard';
+import { listenForContextMenu } from './keys/contextMenu';
 import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
@@ -46,6 +47,7 @@ export function App() {
   const keys = useData((d) => preferences(d).keys);
   useEffect(() => listenForKeys(), []);
   useEffect(() => listenForClipboard(), []);
+  useEffect(() => listenForContextMenu(), []);
   const failure = useApp((s) => s.failure);
   if (failure)
     return (
