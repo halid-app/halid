@@ -6,9 +6,9 @@
 //! * autosave: each document is written 500 ms after its last change,
 //!   atomically, and everything is saved when a scan closes and on quit
 //!   (FR-DATA-03);
-//! * the commands that are file I/O: summing up a folder to import (its
-//!   frame order, camera, capture window and flat-field candidate),
-//!   checking a flat-field, importing, and looking for an offline folder
+//! * the commands that are file I/O: listing a folder to import, and
+//!   reading its RAW files in the background for the core to sum up;
+//!   checking a flat-field; importing; and looking for an offline folder
 //!   again ([`folder`]);
 //! * previews (§9.4): proxies made at import and cached, the roll's
 //!   analysis, and renders on worker threads ([`previews`]);
@@ -59,6 +59,8 @@ enum Msg {
     Dispatch(Box<Request>, mpsc::Sender<Response>),
     /// A result of background work.
     Fact(Box<Fact>),
+    /// A folder to import, read in the background.
+    FolderRead(Box<folder::Read>),
     /// Save a scan's documents now ([`Saving::WhenAsked`]).
     SaveScan(ScanId, mpsc::Sender<Result<Vec<PathBuf>, StoreError>>),
     /// A document as the core has it.
@@ -152,13 +154,17 @@ impl Engine {
         let (tx, rx) = mpsc::channel::<Msg>();
         let previews = Arc::new(Previews::start_with(dirs.cache.clone(), options.workers, options.tuning, report_to(tx.clone())));
         let exports = Arc::new(export::Exports::start(previews.clone(), options.exports, options.tuning, report_to(tx.clone())));
+        let done = tx.clone();
+        let folders = folder::Reader::new(report_to(tx.clone()), move |read| {
+            let _ = done.send(Msg::FolderRead(Box::new(read)));
+        });
         let (started, ready) = mpsc::channel();
         let shell_previews = previews.clone();
         let shell_exports = exports.clone();
         let thread = std::thread::Builder::new()
             .name("halid-engine".into())
             .spawn(move || {
-                let mut shell = match Shell::start(dirs, options.saving, shell_previews, shell_exports, Box::new(on_batch)) {
+                let mut shell = match Shell::start(dirs, options.saving, shell_previews, shell_exports, folders, Box::new(on_batch)) {
                     Ok(shell) => {
                         let _ = started.send(Ok(()));
                         shell
@@ -295,6 +301,7 @@ fn step(shell: &mut Shell, msg: Result<Msg, RecvTimeoutError>) -> bool {
             let _ = reply.send(shell.dispatch(*command));
         }
         Ok(Msg::Fact(fact)) => shell.fact(*fact),
+        Ok(Msg::FolderRead(read)) => shell.folder_read(*read),
         Ok(Msg::SaveScan(scan, reply)) => {
             let _ = reply.send(shell.save_scan(&scan));
         }

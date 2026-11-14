@@ -52,7 +52,7 @@ describe('the desktop app backend', () => {
     await expect(b.platform.chooseFolder()).resolves.toBe('/Volumes/SCANS/roll 12');
   });
 
-  it('opens the folder picker beside a folder, and serves a listed folder’s thumbnails', async () => {
+  it('opens the folder picker beside a folder, and serves a listed folder’s thumbnails and a flat’s picture', async () => {
     const { createTauriBackend } = await import('./tauri');
     const b = await createTauriBackend();
     await b.platform.chooseFolder({ near: '/Volumes/SCANS/roll 12' });
@@ -66,6 +66,10 @@ describe('the desktop app backend', () => {
     // The folder is one part of the path, encoded: the engine serves only the folder it listed.
     expect(b.previews.listed('D:\\Scans\\roll 12', 'DSC_0001.NEF').src).toBe(
       'fc://localhost/listed/D%3A%5CScans%5Croll%2012/DSC_0001.NEF',
+    );
+    // A flat-field's picture by its path, as one part.
+    expect(b.previews.flat('D:\\Scans\\roll 12\\_1122241.RW2').src).toBe(
+      'fc://localhost/flat/D%3A%5CScans%5Croll%2012%5C_1122241.RW2',
     );
   });
 

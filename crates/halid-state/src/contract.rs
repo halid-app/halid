@@ -69,7 +69,11 @@ impl From<ShellCommand> for Request {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ShellCommand {
-    /// List a folder before importing it (FR-IMP-01, -02).
+    /// List a folder before importing it (FR-IMP-01, -02): the shell finds
+    /// its RAW files ([`Fact::FolderFound`]), and the core has them read in
+    /// the background ([`Effect::ReadFolder`]), saying how far it has got
+    /// ([`Event::FolderReading`]), then sums the folder up
+    /// ([`Event::FolderListed`]). One without RAW files is refused at once.
     ScanFolder { path: PathBuf },
     /// Look for every scan's folder again (FR-LIB-11): when the window gets
     /// focus. The shell says which are there, and the RAW files in those
@@ -88,14 +92,19 @@ pub enum ShellCommand {
     /// lists the folder and reads any state it carries, and passes the
     /// import on as [`Fact::Import`]; the core leaves the setup's
     /// flat-field out of the frames. `recipe` is the name of the one its
-    /// first variant starts with (FR-ADJ-06). With `start_over`, what the
-    /// folder holds of its own state is set aside first, nothing deleted,
-    /// once the core says it may be ([`crate::Core::importing_over`]):
-    /// the folder is imported as new.
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool },
+    /// first variant starts with (FR-ADJ-06). `settings` is what to do with
+    /// the settings the folder already has, as the person chose
+    /// (FR-IMP-09). With [`SettingsChoice::StartOver`], they're set aside
+    /// first, nothing deleted, once the core says they may be
+    /// ([`crate::Core::importing_over`]), and the folder is imported as new.
+    /// Without an answer, a folder that has settings is refused
+    /// ([`CommandError::SettingsFound`]), and nothing changes.
+    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, settings: Option<SettingsChoice> },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
-    /// [`Reply::FlatChecked`].
+    /// [`Reply::FlatChecked`]. The shell keeps the flat's picture from the
+    /// same read, for the import's setup step: `fc://flat` serves it once
+    /// the reply has come (§9.4, FR-IMP-06).
     CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
     /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
     /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
@@ -120,6 +129,16 @@ pub enum ShellCommand {
     /// and lists the folder's RAW files again ([`Fact::StartedOver`]): the
     /// core makes the scan anew, in its roll.
     StartOver { scan: ScanId },
+    /// The earlier settings in a library scan's folder, set aside by start
+    /// over (FR-DATA-08), each read without changing anything. The reply is
+    /// [`Reply::EarlierSettings`].
+    EarlierSettings { scan: ScanId },
+    /// Bring back the scan's earlier settings of `name` (FR-DATA-08), once
+    /// the core says they may ([`crate::Core::bringing_back`]): what the scan
+    /// has still to save is saved, its settings are set aside in their
+    /// place, nothing deleted, and the shell reads the folder again
+    /// ([`Fact::BroughtBack`]). The reply is [`Reply::BroughtBack`].
+    BringBack { scan: ScanId, name: String },
 }
 
 /// The core's commands (SPEC §9.3).
@@ -167,8 +186,12 @@ pub enum Command {
     SetSetupFlat { setup: String, flat: Option<PathBuf> },
     DeleteSetup { setup: String },
     /// "Change setup…": copy a setup into a scan, and render every variant
-    /// of it again.
+    /// of it again. A frame flipped by hand looks as it did when the mirror
+    /// changes (FR-GEO-03).
     SetScanSetup { scan: ScanId, setup: String },
+    /// The scan keeps its copy of its setup over the setup as edited since
+    /// ([`NewerSetup`]): it isn't asked again until the next edit.
+    KeepScanSetup { scan: ScanId },
     /// The recipe library (FR-ADJ-06): a new recipe (its name made unique),
     /// its name or steps, and deleting it, each by its name. Variants keep
     /// their own copies, so none of these changes a variant.
@@ -212,8 +235,12 @@ pub enum Command {
     /// Undo or redo the last deleted variant (the roll page's Ctrl Z).
     LibraryUndo,
     LibraryRedo,
+    /// A new import lets the last one's folder go (FR-IMP-01): a folder
+    /// being read stops, and none is listed. Leaving the import doesn't, so
+    /// a folder being read is there to come back to.
+    CloseFolder,
     /// Open a scan's variant in Review and Edit. A full snapshot arrives as
-    /// [`Event::ScanOpened`].
+    /// [`Event::ScanOpened`]; the reply is [`Reply::Opened`].
     OpenScan { scan: ScanId, variant: VariantId },
     CloseScan,
     /// A Lab-mode action on a frame of the open scan (§5.3).
@@ -266,6 +293,12 @@ pub enum Command {
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
     DetectAgain { frames: Vec<FrameId> },
+    /// "Flip the whole scan" (FR-GEO-03), from Edit's frame: the open
+    /// scan's captures mirrored the other way. The frames flipped by hand
+    /// keep how they look and the rest flip, in every variant: one change,
+    /// undone on all. The library's setup the scan was made with takes the
+    /// side too, for the next import.
+    FlipScan { frame: FrameId },
     /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
     /// several frames at once is undone on all of them.
     Undo { frame: FrameId },
@@ -465,6 +498,26 @@ pub enum Fact {
     /// "Locate…": the folder chosen for `scan`, and the folders the other
     /// offline scans would be at if they moved with it.
     Relink { scan: ScanId, chosen: Box<FoundFolder>, others: Vec<FoundScan> },
+    /// A folder to import, as the shell found it ([`ShellCommand::ScanFolder`]):
+    /// its RAW files by name, the settings it already has, and `beside`, its
+    /// parent's folders, its own among them, each with how many RAW files it
+    /// holds (none when it has no parent). The core has the files read next
+    /// ([`Effect::ReadFolder`]).
+    FolderFound { path: PathBuf, files: Vec<String>, settings: Option<FolderSettings>, beside: Vec<Neighbour> },
+    /// `read` of the files of the folder being read at revision `rev`
+    /// ([`Effect::ReadFolder`]) have been read.
+    FolderProgress {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        read: u32,
+    },
+    /// Every RAW file of the folder read at revision `rev`, at a glance, in
+    /// any order. The core sums the folder up as a [`FolderListing`].
+    FolderRead {
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        files: Vec<RawGlance>,
+    },
     /// A folder to import, listed by the shell.
     Import(Box<FolderImport>),
     /// A frame was rendered at this revision (§9.4), from a capture of this
@@ -490,6 +543,10 @@ pub enum Fact {
     /// A damaged scan's state was moved aside ([`ShellCommand::StartOver`]):
     /// its folder's RAW files now, to make it anew from.
     StartedOver { scan: ScanId, files: Vec<RawFile> },
+    /// A scan's earlier settings brought back ([`ShellCommand::BringBack`]):
+    /// its folder's RAW files and the state it carries now, the settings it
+    /// had set aside as `set_aside` (if it had any).
+    BroughtBack { scan: ScanId, path: PathBuf, files: Vec<RawFile>, state: Box<ExistingScan>, set_aside: Option<String> },
     /// A variant's analysis at revision `rev`: the film base sampled from
     /// its frames (when its base is automatic) and the roll levels
     /// (FR-CONV-02, FR-LVL-01), and what it found of the frames it was to
@@ -749,8 +806,9 @@ pub struct UnreadableScan {
 #[serde(rename_all = "camelCase")]
 pub struct FolderImport {
     pub path: PathBuf,
-    /// Its RAW files, in frame order: the setup's flat-field among them if
-    /// it is in the folder, which the core leaves out of the frames.
+    /// Its RAW files, in any order: the core puts them in frame order
+    /// (FR-IMP-01). The setup's flat-field is among them if it is in the
+    /// folder, and the core leaves it out of the frames.
     pub files: Vec<RawFile>,
     pub target: ImportTarget,
     pub setup: Option<SetupDraft>,
@@ -759,6 +817,23 @@ pub struct FolderImport {
     pub scan_date: Option<Date>,
     /// The state the folder already carries.
     pub state: FolderState,
+    /// What to do with it, as the person chose (FR-IMP-09). None: the
+    /// folder had none when it was listed.
+    pub settings: Option<SettingsChoice>,
+}
+
+/// What an import does with the settings a folder already has (FR-IMP-09):
+/// the person's answer when it asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsChoice {
+    /// Imported with them: the scan and its roll come back as they were. A
+    /// folder without any is imported as new.
+    Keep,
+    /// Set aside in the folder, nothing deleted, and the folder imported as
+    /// new.
+    StartOver,
 }
 
 /// What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
@@ -870,6 +945,9 @@ pub enum AnalysisProblem {
 pub struct SetupDraft {
     pub name: String,
     pub flat: Option<PathBuf>,
+    /// Whether the film faced the camera emulsion side, so its captures are
+    /// mirrored (FR-GEO-03). `None` keeps the setup's: a new one isn't.
+    pub mirrored: Option<bool>,
 }
 
 /// A scan folder's own state, found when it is imported: it keeps its scan
@@ -956,6 +1034,9 @@ pub enum Outcome {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Reply {
     Done,
+    /// A scan opened. `newer_setup`: its setup was edited since it was made,
+    /// which the scan asks about as the user comes to it (FR-LENS-02).
+    Opened { newer_setup: Option<NewerSetup> },
     /// What the app knows about film and files: the formats, the stock
     /// catalog, the RAW file types it imports (FR-IMP-02), every control
     /// the UI builds (the settings registry), and the template's tokens.
@@ -965,7 +1046,6 @@ pub enum Reply {
         /// Its order among the rolls shot that day, when there are others.
         seq: Option<u32>,
     },
-    Folder { listing: FolderListing },
     /// A custom stock, saved.
     Stock { stock: Stock },
     /// What is wrong with a flat-field frame, if anything (FR-LENS-03); its
@@ -975,6 +1055,12 @@ pub enum Reply {
     /// The open scan's camera, if a scan is open and its metadata names one.
     ScanCamera { camera: Option<String> },
     Imported { roll: RollId, scan: ScanId },
+    /// A library scan's earlier settings (FR-DATA-08), the newest saved first.
+    EarlierSettings { earlier: Vec<EarlierSettings> },
+    /// Earlier settings brought back: the scan they are, in its roll, in
+    /// the library now; the settings the scan had were set aside as
+    /// `set_aside`, if it had any.
+    BroughtBack { roll: RollId, scan: ScanId, set_aside: Option<String> },
     /// "Locate…" found the scan, and these other offline scans where they
     /// moved with it. `wrote_state`: the folder had its RAW files but not
     /// its saved state, which was written there.
@@ -1015,7 +1101,45 @@ pub enum Reply {
     KeyMap { overrides: Vec<KeyOverride> },
 }
 
-/// A folder about to be imported, as the shell found it (FR-IMP-02).
+/// A RAW file in a folder to import, as the shell read it (FR-IMP-02): its
+/// metadata, not its image data.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RawGlance {
+    pub name: String,
+    /// The camera its metadata names, as "Nikon Z 6II".
+    pub camera: Option<String>,
+    /// EXIF `DateTimeOriginal`: when it was scanned.
+    pub captured: Option<DateTime>,
+    /// How far it is from an even, featureless frame, from its embedded
+    /// thumbnail or else its RAW data at proxy size
+    /// (`halid_core::flatfield::unevenness`); `None` when unknown.
+    pub unevenness: Option<f32>,
+}
+
+/// A folder beside one to import, in the same parent (FR-IMP-01).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct Neighbour {
+    pub path: PathBuf,
+    /// How many RAW files it holds.
+    pub files: u32,
+}
+
+/// A folder to import while its RAW files are read (FR-IMP-01).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FolderReading {
+    pub path: PathBuf,
+    /// How many RAW files it holds, and how many of them have been read.
+    pub files: u32,
+    pub read: u32,
+}
+
+/// A folder about to be imported, summed up from what the shell read of it
+/// (FR-IMP-02, [`crate::folder`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -1030,21 +1154,67 @@ pub struct FolderListing {
     /// A file that looks like a flat-field (even and featureless): offered
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
-    /// The settings the folder already has, read without changing anything
-    /// (FR-LIB-12); none when it has none.
-    pub settings: Option<FolderSettings>,
+    /// The settings the folder already has, read without changing anything,
+    /// and what importing it asks (FR-IMP-09); none when it has none.
+    pub settings: Option<FoundSettings>,
+    /// The folders beside it, its own among them, to step through
+    /// (FR-IMP-01): its parent's folders that hold RAW files, by name.
+    pub beside: Vec<Neighbour>,
 }
 
-/// The settings a folder to import already has (FR-LIB-12).
+/// The settings a folder to import already has, as the shell read them
+/// (FR-LIB-12): the core makes them [`FoundSettings`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FolderSettings {
-    /// A scan's: its roll, its frames and when it was scanned. Imported with
-    /// them, the scan and its roll come back as they were.
-    Saved { scan: Box<ScanBrief> },
+    /// A scan's: its roll, its frames and when it was scanned. `saved` is
+    /// when they were last written, in seconds since 1970 (UTC): the newest
+    /// of their files.
+    Saved {
+        scan: Box<ScanBrief>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        saved: Option<u64>,
+    },
     /// Saved state that can't be read (NFR-REL-02).
     Unreadable { problem: StateProblem },
+}
+
+/// Settings set aside in a scan's folder by start over (FR-DATA-08),
+/// `<.halid>.<name>` beside its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierSettings {
+    /// "previous", "previous-2", "damaged"…
+    pub name: String,
+    /// What they are, read without changing anything: every file of them.
+    pub settings: FolderSettings,
+}
+
+/// The settings a folder to import already has, and so what importing it
+/// asks (FR-IMP-09): the core's reading of [`FolderSettings`] against the
+/// library.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum FoundSettings {
+    /// A scan's, not in the library: kept, the scan and its roll coming
+    /// back as they were, or set aside and the folder imported as new.
+    Saved {
+        scan: Box<ScanBrief>,
+        #[cfg_attr(feature = "ts", ts(type = "number | null"))]
+        saved: Option<u64>,
+    },
+    /// A scan the library has, in `roll`: the one to work on. It isn't
+    /// imported again.
+    InLibrary { roll: RollId, scan: ScanId },
+    /// Damaged with no good copy (NFR-REL-02): only set aside, as
+    /// `.halid.damaged`, and the folder imported as new.
+    Damaged { problem: StateProblem },
+    /// Saved by a newer version, or unreadable: not the app's to import
+    /// or move.
+    Blocked { problem: StateProblem },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1093,6 +1263,11 @@ pub enum CommandError {
     /// A folder to import is a scan the library already has.
     #[error("scan {scan} is already in the library")]
     AlreadyInLibrary { scan: ScanId },
+    /// A folder to import has settings the import wasn't told what to do
+    /// with (FR-IMP-09): it was listed without them. Nothing changed; the
+    /// UI asks.
+    #[error("the folder has settings the import didn't ask about")]
+    SettingsFound,
     /// The scan's files aren't loaded: the shell loads [`crate::Core::needs`]
     /// first.
     #[error("scan {scan} isn't loaded")]
@@ -1184,6 +1359,8 @@ pub enum Thing {
     ExportPreset,
     /// An export job.
     Job,
+    /// A scan's earlier settings, set aside by start over (FR-DATA-08).
+    EarlierSettings,
 }
 
 /// Every event an input produced, applied by the UI as one change.
@@ -1194,6 +1371,42 @@ pub struct Batch {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub seq: u64,
     pub events: Vec<Event>,
+}
+
+/// What the core offers the user ([`Event::Suggested`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Suggestion {
+    /// A second frame of the open variant flipped by hand: the scan's
+    /// captures may be mirrored, which `flip_scan` puts right (FR-GEO-03).
+    FlipScan { scan: ScanId },
+}
+
+/// The setup a scan was made with, edited since (FR-LENS-02): what opening
+/// the scan asks about. `SetScanSetup` takes the setup as it is now,
+/// `KeepScanSetup` keeps the scan's copy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NewerSetup {
+    pub setup: String,
+    pub name: String,
+    /// How it renders differently from the scan's copy.
+    pub changes: Vec<SetupChange>,
+}
+
+/// How a setup renders differently from a scan's copy of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SetupChange {
+    /// Its captures are mirror images now, or no longer (FR-GEO-03).
+    Mirrored { now: bool },
+    /// Another flat-field file, or none (FR-LENS-03).
+    FlatField { now: Option<String> },
+    /// Another lens distortion (FR-LENS-05).
+    Distortion,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1233,6 +1446,13 @@ pub enum Event {
     /// couldn't be read (`failed`) count in every stage. It is done when
     /// every frame is rendered.
     ImportProgress { scan: ScanId, total: u32, read: u32, detected: u32, rendered: u32, failed: Vec<String>, check: Vec<FrameId> },
+    /// The folder being read to import, and how far it has got (FR-IMP-01):
+    /// from when it's chosen until it's summed up, another is chosen, or
+    /// the import lets it go (none).
+    FolderReading { reading: Option<FolderReading> },
+    /// The folder to import, summed up once it's read (FR-IMP-02): it stays
+    /// until another is, or the import lets it go (none).
+    FolderListed { listing: Option<FolderListing> },
     /// The library query's result.
     LibraryView { view: LibraryView },
     /// A scan was opened: its full state.
@@ -1258,6 +1478,8 @@ pub enum Event {
     /// Files that were damaged came back from their `.bak` (NFR-REL-02):
     /// the last change before the damage may be missing.
     Restored { files: Vec<PathBuf> },
+    /// Something to offer the user, once, as it becomes likely they want it.
+    Suggested { suggestion: Suggestion },
     /// Where previews render: at start-up, and whenever that changes.
     PreviewMode { mode: PreviewMode },
     /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,
@@ -1497,6 +1719,21 @@ pub enum Effect {
     /// Check these flat-field files: are they there, and how are they
     /// exposed? The shell reports [`Fact::FlatsChecked`].
     CheckFlats { flats: Vec<PathBuf> },
+    /// Read each of a folder's RAW files at a glance, to import it
+    /// (FR-IMP-02): its metadata, its embedded thumbnail and how even it is.
+    /// The shell says how many it has read as it goes
+    /// ([`Fact::FolderProgress`]), then reports [`Fact::FolderRead`], each
+    /// with the read's revision `rev`. A newer read, or
+    /// [`Effect::StopReadingFolder`], supersedes it: the shell may stop
+    /// after the files it has started, and the core drops what it reports.
+    ReadFolder {
+        path: PathBuf,
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        rev: u64,
+        files: Vec<String>,
+    },
+    /// Stop reading the folder to import: a new import let it go.
+    StopReadingFolder,
     /// Write an export job's frames (§9.5), when its turn comes. The shell
     /// reports each frame as it starts ([`Fact::ExportFrameStarted`]) and
     /// ends ([`Fact::ExportFrameEnded`]).

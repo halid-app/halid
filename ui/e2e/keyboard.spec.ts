@@ -91,6 +91,35 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
 });
 
+test('import: the scan setup step shows the flat-field’s picture, and follows the pick (FR-IMP-06)', async ({
+  page,
+}) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter'); // choose folder: one with a flat-field among its files
+  await expect(page.locator('[data-component="FolderContents"]').getByText('FLAT-FIELD')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('About this roll')).toBeVisible();
+  await page.keyboard.press('Enter');
+  const picture = page.locator('[data-component="FlatFieldPicture"]');
+  const img = picture.getByRole('img');
+  await expect(img).toHaveAccessibleName('The flat-field DSC_0001.NEF');
+  await expect(picture).toHaveAttribute('data-state', 'shown');
+  // Another file: none until it's picked, then its own picture, portrait as its check says.
+  await page.keyboard.press('KeyJ');
+  await expect(picture).toHaveText('No flat-field');
+  await page.keyboard.press('Enter');
+  await expect(img).toHaveAccessibleName('The flat-field flat_2026-10-02.NEF');
+  await expect(picture).toHaveAttribute('data-state', 'shown');
+  expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth < i.naturalHeight)).toBe(true);
+  await expect(page.locator('[data-component="Notice"]')).toContainText('the flat is portrait');
+  // No flat-field: no picture.
+  await page.keyboard.press('KeyJ');
+  await expect(img).toHaveCount(0);
+  await expect(picture).toHaveText('No flat-field');
+});
+
 test('import: the folder step shows what a folder holds, and F chooses another (FR-IMP-01)', async ({ page }) => {
   await page.keyboard.press('Control+KeyI');
   await page.keyboard.press('Enter'); // choose folder
@@ -102,6 +131,41 @@ test('import: the folder step shows what a folder holds, and F chooses another (
   await page.keyboard.press('KeyF');
   await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
   await expect(files).toHaveCount(24);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+});
+
+test('import: ← and → step through the folders beside it, each one’s frames showing (FR-IMP-01)', async ({ page }) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter'); // choose folder
+  const beside = page.locator('[data-component="BesideFolders"]');
+  const files = page.locator('[data-component="FolderContents"] [data-component="Frame"]');
+  await expect(beside).toContainText('5 of 6 in Scans');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
+  await expect(files).toHaveCount(24);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(beside).toContainText('4 of 6 in Scans');
+  await expect(page.getByText('IN YOUR LIBRARY', { exact: true })).toBeVisible();
+});
+
+test('import: a folder being read says so, and how far it has got (#339)', async ({ page }) => {
+  // Its files take a while to read, as a large roll's do in the app.
+  await page.goto('/?glanceMs=60');
+  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter'); // choose folder
+  const reading = page.locator('[data-component="FolderReading"]');
+  const files = page.locator('[data-component="FolderContents"] [data-component="Frame"]');
+  await expect(reading).toHaveText(/^Reading \d+ of 37 RAW files$/);
+  await expect(page.getByText('/Users/eva/Scans/2026-09-22 ektar')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reading…' })).toBeVisible();
+  await expect(files).toHaveCount(0);
+  await expect(reading).toHaveText(/^Reading [1-9]\d* of 37 RAW files$/);
+  // Read: its frames, and on to the next step.
+  await expect(files).toHaveCount(37);
+  await expect(reading).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
 });

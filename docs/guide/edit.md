@@ -25,8 +25,9 @@ unexposed film that you draw. A patch on the picture is refused.
 ## 3 · Levels
 
 - **Auto levels** set each frame's black and white points. By default the whole roll shares them, so frames shot in
-  the same light match. Each frame can follow its own instead (*Auto levels from: Each frame* on the roll page), and
-  a frame's levels can be **Locked** where they are now.
+  the same light match. They also find the roll's greys, the walls, roads and clouds, and make them grey, even on a
+  roll full of neon signs and warm evening light. Each frame can follow its own instead (*Auto levels from: Each
+  frame* on the roll page), and a frame's levels can be **Locked** where they are now.
 - **Clipping**, for every frame: how much of the darkest and brightest pixels may turn pure black or white.
   *Show on frame* (`P`) marks them.
 - **Fine-tune** moves black and white yourself, on top of auto. It's rarely needed: density and contrast usually do
@@ -40,6 +41,10 @@ says *Check crop*: look at it before you accept it.
 - **Crop** (`C`, or *Edit crop*): a box at the format's shape, inside the picture. Arrows move it (`Shift` for more), `Alt+arrow`
   pushes an edge out, `,` and `.` straighten by 0.1°. `Enter` keeps it, `Esc` cancels.
 - **Rotate** with `[` and `]`, **flip** with `H`, and **straighten** by up to ±10°.
+- **A roll loaded the other way round** from your scan setup reads backwards on every frame. `Shift+H` flips the whole
+  scan: the frames you flipped yourself stay as they are, `Ctrl+Z` takes it back, and your setup remembers the side
+  for the next roll. Flip a second frame by hand and Halid offers it. The other rolls scanned with that setup ask
+  whether to flip too, the next time you open them.
 - **Corners:** *Edit corners…* places them by hand, and *Detect frame again* goes back to Halid's.
 - **Undo while you place them:** in crop and on the corners, `Ctrl+Z` takes back your last drag or run of arrow keys,
   and `Ctrl+Shift+Z` puts it back. `Enter` keeps the result, which `Ctrl+Z` can undo afterwards as one change.

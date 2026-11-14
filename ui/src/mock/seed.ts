@@ -6,10 +6,10 @@ import type {
   ExportFailure,
   FilmType,
   FlatWarning,
-  FolderListing,
   FrameEdit,
   FrameState,
   LabCorrection,
+  RawGlance,
   RollEntry,
   RollMeta,
   ScanFile,
@@ -62,6 +62,7 @@ export const SETUPS: ScanSetup[] = [
     magnification: 1,
     k1: 0.004,
     mirrored: false,
+    edits: 0,
   },
   {
     id: 'valoi',
@@ -71,6 +72,7 @@ export const SETUPS: ScanSetup[] = [
     magnification: 0.9,
     k1: -0.002,
     mirrored: false,
+    edits: 0,
   },
   {
     id: 'old',
@@ -81,6 +83,7 @@ export const SETUPS: ScanSetup[] = [
     k1: 0.011,
     // Film loaded emulsion side to the camera: its scans are flipped back.
     mirrored: true,
+    edits: 0,
   },
 ];
 
@@ -119,10 +122,33 @@ export interface SeedFolder {
   pixels: PixelKeys;
 }
 
-/** A folder of RAW files not imported yet. */
+/** A folder of RAW files not imported yet: what the shell reads of each file (FR-IMP-02). */
 export interface SampleFolder {
-  listing: FolderListing;
+  path: string;
+  files: RawGlance[];
   pixels: PixelKeys;
+}
+
+/** A capture time, "2026-09-22T14:02:11", in seconds since midnight. */
+const seconds = (t: string) =>
+  t
+    .slice(11)
+    .split(':')
+    .reduce((s, part) => s * 60 + Number(part), 0);
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * `n` RAW files numbered from `first`, shot by the scanning camera at even
+ * steps from `from` to `to` (the same day); the one numbered `flat` is an
+ * even, featureless flat-field, and the frames of film are far from it.
+ */
+function sampleFiles(first: number, n: number, from: string, to: string, flat?: number): RawGlance[] {
+  const [start, end] = [seconds(from), seconds(to)];
+  return Array.from({ length: n }, (_, i) => {
+    const t = Math.round(start + ((end - start) * i) / Math.max(1, n - 1));
+    const at = `${from.slice(0, 11)}${pad(Math.floor(t / 3600))}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`;
+    return { name: rawFile(first + i), camera: SCAN_CAMERA, captured: at, unevenness: first + i === flat ? 0.01 : 0.2 };
+  });
 }
 
 export interface Seed {
@@ -468,26 +494,14 @@ export function seed(rolls = ROLLS.length): Seed {
     folders: specs.flatMap((r) => r.scans.map((s) => folder(r, s))),
     samples: [
       {
-        listing: {
-          path: '/Users/eva/Scans/2026-09-22 ektar',
-          files: Array.from({ length: 37 }, (_, i) => rawFile(i + 1)),
-          camera: SCAN_CAMERA,
-          captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
-          flatField: rawFile(1),
-          settings: null,
-        },
+        path: '/Users/eva/Scans/2026-09-22 ektar',
+        files: sampleFiles(1, 37, '2026-09-22T14:02:11', '2026-09-22T15:40:37', 1),
         pixels: keys('ek'),
       },
       // Another roll's, beside it: what "Choose another folder…" finds.
       {
-        listing: {
-          path: '/Users/eva/Scans/2026-10-04 portra',
-          files: Array.from({ length: 24 }, (_, i) => rawFile(i + 101)),
-          camera: SCAN_CAMERA,
-          captured: { first: '2026-10-04T10:12:40', last: '2026-10-04T10:51:02' },
-          flatField: null,
-          settings: null,
-        },
+        path: '/Users/eva/Scans/2026-10-04 portra',
+        files: sampleFiles(101, 24, '2026-10-04T10:12:40', '2026-10-04T10:51:02'),
         pixels: keys('p4'),
       },
     ],

@@ -226,8 +226,9 @@ function SetupDetail({ s, flats }: { s: SetupView; flats: Flats }) {
       <div className="flex flex-col gap-1.5 text-[12.5px] leading-[1.55] text-fg-secondary">
         <span className="font-mono text-small text-fg-soft">{usageText(s)}</span>
         <span>
-          Each scan keeps its own copy of the setup it was made with. Editing or deleting this setup never changes an
-          existing scan — use Change setup… on a scan to render it again.
+          Each scan keeps its own copy of the setup it was made with, so editing or deleting this setup never changes a
+          scan by itself. After a change to its flat-field, distortion or side, each scan made with it asks whether to
+          use it, the next time it’s opened.
         </span>
       </div>
     </LibraryDetail>
@@ -248,7 +249,7 @@ export function SetupLibrary() {
       overlay="setups"
       when={!!lib}
       title={title}
-      sub="Light, lens and flat-field you scan with"
+      sub="The rig you scan with: light, lens, flat-field and film side"
       action={
         <Button size="28" className="text-small" onClick={() => void app().newSetup()}>
           New setup <ButtonKey>{keyLabel('setups.new')}</ButtonKey>

@@ -150,6 +150,9 @@ export function shortcutSheet(): SheetGroup[] {
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
         row(['import.chooseFolder'], 'Choose another folder (import)'),
+        row(['import.previousFolder', 'import.nextFolder'], 'Previous / next folder beside it (import)', {
+          family: 'named',
+        }),
       ],
     },
     {
@@ -171,6 +174,7 @@ export function shortcutSheet(): SheetGroup[] {
         titled('edit.crop'),
         row(['edit.rotateLeft', 'edit.rotateRight'], 'Rotate 90° left / right'),
         row(['edit.flip'], 'Flip horizontally'),
+        titled('edit.flipScan'),
         titled('edit.toggleClipping'),
         row(['view.zoomIn', 'view.zoomOut'], 'Zoom in / out'),
         titled('view.zoomFit'),

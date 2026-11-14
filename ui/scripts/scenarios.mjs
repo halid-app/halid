@@ -13,7 +13,32 @@ const only = onlyArg >= 0 ? args[onlyArg + 1].split(',') : null;
 const out = `.shots/scenarios-${target}`;
 mkdirSync(out, { recursive: true });
 
+/** On the import's folder step: the folder picker's third folder, CineStill's. */
+const CINESTILL = [{ key: 'Enter' }, { key: 'KeyF' }, { key: 'KeyF', wait: 600 }];
+/** CineStill's roll removed from the library, from the palette: its folder keeps its settings. */
+const REMOVED = [
+  { key: 'Shift+Semicolon' },
+  { type: 'remove cinestill' },
+  { key: 'Enter' },
+  { key: 'Enter', wait: 600 },
+];
+const ENTER = { key: 'Enter' };
+/** CineStill's folder started over at import, and the new roll's page, from Edit. */
+const STARTED_OVER = [
+  ...REMOVED,
+  { key: 'Control+KeyI' },
+  ...CINESTILL,
+  ENTER,
+  { key: 'KeyS' },
+  ENTER,
+  ENTER,
+  { key: 'Enter', wait: 6000 },
+  { key: 'Enter', wait: 600 },
+  { key: 'Control+BracketLeft', wait: 600 },
+];
+
 // Each scenario starts from a design-review state (scripts/jumps.mjs), then runs steps.
+// `app`: a scenario only the app has; `query`: the mock's options for it (`?glanceMs=60`).
 const SCENARIOS = [
   { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
   { name: 'review-single', jump: '06', steps: [{ key: 'KeyV' }, { key: 'KeyV' }] },
@@ -43,15 +68,77 @@ const SCENARIOS = [
   { name: 'import-folder', jump: '05', steps: [{ key: 'Enter' }] },
   { name: 'import-roll', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'KeyJ' }] },
   { name: 'import-metadata', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  // The flat-field's picture (FR-IMP-06): the folder's own, then a file picked.
+  { name: 'import-setup', jump: '05', steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }] },
+  {
+    name: 'import-setup-emulsion',
+    jump: '05',
+    steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyS', app: true }],
+  },
+  {
+    name: 'import-setup-file',
+    jump: '05',
+    steps: [
+      { key: 'Enter' },
+      { key: 'Enter' },
+      { key: 'Enter' },
+      { key: 'Enter' },
+      { click: '[role="radio"]', text: 'Choose another file…' },
+    ],
+  },
   {
     name: 'import-setup-none',
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyK' }],
   },
+  // A folder being read, its files a while each (#339); then another while one is on show.
+  { name: 'import-folder-reading', app: true, query: '?glanceMs=60', jump: '05', steps: [{ key: 'Enter', wait: 700 }] },
+  {
+    name: 'import-folder-reading-next',
+    app: true,
+    query: '?glanceMs=60',
+    jump: '05',
+    steps: [
+      { key: 'Enter', wait: 3000 },
+      { key: 'ArrowLeft', wait: 700 },
+    ],
+  },
   {
     name: 'import-progress',
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { wait: 5000 }],
+  },
+  // FR-IMP-09, which the prototype hasn't: a folder imported before. The
+  // folder picker's third is CineStill's, with its settings; in the library,
+  // or removed from it first.
+  { name: 'import-settings-library', jump: '05', app: true, steps: [...CINESTILL, { key: 'Enter' }] },
+  { name: 'import-settings-notice', jump: '01', app: true, steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL] },
+  {
+    name: 'import-settings-saved',
+    jump: '01',
+    app: true,
+    steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL, { key: 'Enter' }],
+  },
+  {
+    name: 'import-settings-start-over',
+    jump: '01',
+    app: true,
+    steps: [
+      ...REMOVED,
+      { key: 'Control+KeyI' },
+      ...CINESTILL,
+      { key: 'Enter' },
+      { key: 'KeyS' },
+      ...[1, 2].map(() => ENTER),
+    ],
+  },
+  // FR-DATA-08: started over at import, then on the new roll's page.
+  { name: 'roll-earlier-settings', jump: '01', app: true, steps: STARTED_OVER },
+  {
+    name: 'roll-bring-back',
+    jump: '01',
+    app: true,
+    steps: [...STARTED_OVER, { key: 'Shift+Semicolon' }, { type: 'bring back' }, ENTER],
   },
 ];
 
@@ -61,8 +148,9 @@ page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 200)));
 
 for (const sc of SCENARIOS) {
   if (only && !only.includes(sc.name)) continue;
+  if (sc.app && target !== 'app') continue;
   // A fresh page per scenario so earlier steps never leak into the next.
-  await openJump(page, target, sc.jump);
+  await openJump(page, target, sc.jump, sc.query);
   for (const st of sc.steps) {
     // `app`: a step only the app needs (the prototype always shows its filters).
     if (st.app && target !== 'app') continue;

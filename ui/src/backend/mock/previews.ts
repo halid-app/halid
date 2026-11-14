@@ -1,12 +1,13 @@
 // The mock's renders: placeholder photos with a faked look, and generated
 // histograms. They read the frames' settings from the mock disk, as the app's
 // renderer reads them from the engine.
-import type { BeforeShows, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
+import type { BeforeShows, FolderListing, FormatInfo, FrameEdit, RenderStats } from '../contract.gen';
 import type { FrameRef, Picture, Previews } from '../previews';
 import { captureBackdrop, mockCapture } from '../../mock/capture';
 import {
   clipMaskUrl,
   FLAT_FIELD_URL,
+  flatPictureUrl,
   look,
   mockPixels,
   photoUrl,
@@ -14,6 +15,7 @@ import {
   stats,
   type MockPixels,
 } from '../../mock/preview';
+import { FLAT_FILES } from '../../mock/seed';
 import type { MockDisk, ScanFolder } from './disk';
 
 /** A format as the core's catalog has it. */
@@ -24,6 +26,12 @@ export const captureOf = (formats: Formats, format: FormatInfo['format']) => {
   const info = formats(format);
   return mockCapture(info?.aspect ?? 1.5, info?.sprockets ?? true);
 };
+
+/** Whether a sample flat-field file is portrait: its check finds it turned from the scans. */
+function portraitFlat(path: string) {
+  const flat = FLAT_FILES[path];
+  return flat !== 'missing' && !!flat?.warnings.some((w) => w.type === 'orientationMismatch' && w.flat[0] < w.flat[1]);
+}
 
 /** A C-41 negative's orange mask, multiplied over the mock's inverted photo. */
 const NEGATIVE_TINT = 'rgb(232,150,92)';
@@ -48,7 +56,7 @@ interface Resolved {
   px: MockPixels;
 }
 
-export function mockRenderer(disk: MockDisk, formats: Formats) {
+export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => FolderListing | null) {
   const pixels = new MockPixelsCache();
 
   const resolve = (ref: FrameRef): Resolved | undefined => {
@@ -113,13 +121,15 @@ export function mockRenderer(disk: MockDisk, formats: Formats) {
       const px = pixels.get(folder.pixels.pixels, folder.file.scan.frames.length, false)[ref.index - 1];
       return px ? { src: photoUrl(folder.pixels.photo, ref.index, 1.5), ...look(px.cast, null, false) } : { src: '' };
     },
+    flat: (path) => ({ src: flatPictureUrl(path, portraitFlat(path)) }),
     // A file's thumbnail before import: the camera's view of the negative.
     listed(folder, file) {
-      const l = disk.listed(folder);
-      const index = l ? l.listing.files.indexOf(file) + 1 : 0;
-      if (!l || !index) return { src: '' };
-      if (file === l.listing.flatField) return { src: FLAT_FIELD_URL };
-      return { src: photoUrl(l.pixels.photo, index, 1.5), filter: NEGATIVE_FILTER, tint: NEGATIVE_TINT };
+      const l = listed();
+      const keys = disk.pixelsOf(folder);
+      const index = l?.path === folder ? l.files.indexOf(file) + 1 : 0;
+      if (!l || !keys || !index) return { src: '' };
+      if (file === l.flatField) return { src: FLAT_FIELD_URL };
+      return { src: photoUrl(keys.photo, index, 1.5), filter: NEGATIVE_FILTER, tint: NEGATIVE_TINT };
     },
   };
 

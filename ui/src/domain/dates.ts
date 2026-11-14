@@ -40,6 +40,9 @@ export const toIso = (text: string): IsoDate | null => {
 /** A capture time's day and minute: ["22 Sep 2026", "14:02"]. */
 export const showTime = (t: IsoDateTime): [string, string] => [showDay(t.slice(0, 10)), t.slice(11, 16)];
 
+/** A moment in seconds since 1970, as a file's time: "10 Nov 2026 · 20:50", in local time. */
+export const showMoment = (secs: number) => format(new Date(secs * 1000), 'd MMM yyyy · HH:mm');
+
 /** "12–19 Aug 2026", "3 Jul 2026", "28 Aug 2026 – 2 Sep 2026" or "no shot date". */
 export function shotText(shot: ShotDates): string {
   if (!shot.start) return 'no shot date';

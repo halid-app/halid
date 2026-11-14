@@ -61,10 +61,10 @@ async function importCopy(name: string, target: ImportTarget) {
     type: 'importScan',
     path: folder,
     target,
-    setup: { name: 'e2e', flat },
+    setup: { name: 'e2e', flat, mirrored: null },
     recipe: null,
     scanDate: null,
-    startOver: false,
+    settings: null,
   });
   if (reply.type !== 'imported') throw new Error(`not imported: ${JSON.stringify(reply)}`);
   await waitForAnalysis(folder);
@@ -84,6 +84,22 @@ async function waitForAnalysis(folder: string) {
     },
     `the analysis of ${path.basename(folder)}`,
     5 * 60_000,
+  );
+}
+
+/**
+ * A folder dropped on the window, as the webview reports a drop: how a test
+ * brings a folder to the import's steps, as WebDriver can't drive the native
+ * folder picker (FR-IMP-01).
+ */
+export async function dropFolder(folder: string) {
+  await browser.execute(
+    (p) =>
+      window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
+        event: 'tauri://drag-drop',
+        payload: { paths: [p], position: { x: 0, y: 0 } },
+      }),
+    folder,
   );
 }
 

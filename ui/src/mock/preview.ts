@@ -94,6 +94,21 @@ export const FLAT_FIELD_URL = `data:image/svg+xml,${encodeURIComponent(
     '<rect width="150" height="100" fill="url(#f)"/></svg>',
 )}`;
 
+/**
+ * A flat-field file's picture, as the app's check makes it (SPEC §9.4's
+ * `flat`): the bare light balanced on its brightest, white in the middle and
+ * falling off to the corners by as much as the file's own lens and light do.
+ */
+export function flatPictureUrl(path: string, portrait: boolean): string {
+  const edge = Math.round(180 + rng(hash(path))() * 36);
+  const [w, h] = portrait ? [400, 600] : [600, 400];
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+      `<radialGradient id="f" r="0.75"><stop offset="0.3" stop-color="#fff"/><stop offset="1" stop-color="rgb(${edge},${edge},${edge})"/></radialGradient>` +
+      `<rect width="${w}" height="${h}" fill="url(#f)"/></svg>`,
+  )}`;
+}
+
 export function photoUrl(photo: string, index: number, aspect: number, big = false): string {
   const w = big ? 1600 : 720;
   return `https://picsum.photos/seed/fc${photo}${index}/${w}/${Math.round(w / aspect)}`;

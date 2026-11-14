@@ -86,7 +86,7 @@ describe('exporting a roll (NFR-PERF-05, FR-EXP-05)', function () {
       setup: null,
       recipe: null,
       scanDate: null,
-      startOver: false,
+      settings: null,
     });
     await toLibrary();
     await press('KeyO');

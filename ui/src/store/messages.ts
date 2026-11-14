@@ -1,6 +1,6 @@
 // What the UI says when the backend refuses a command. The backend says why
 // (a `CommandError`); the words are the UI's.
-import type { CommandError, StateProblem } from '../backend/contract.gen';
+import type { CommandError, StateProblem, Thing } from '../backend/contract.gen';
 import { CONTROLS, SCOPES, SURFACES } from '../domain/controls';
 import { blockText } from '../domain/exportPlan';
 import { fileProblemText } from '../domain/problems';
@@ -27,8 +27,21 @@ export const OFFLINE = {
   export: 'Roll is offline — locate the drive to export',
 } as const;
 
+/** A thing a command named that's gone, as the UI says it. */
+const GONE: Record<Thing, string> = {
+  roll: 'That roll is no longer in the library',
+  scan: 'That scan is no longer in the library',
+  variant: 'That variant is no longer in the library',
+  frame: 'That frame is no longer in the library',
+  setup: 'That scan setup is no longer in the library',
+  recipe: 'That recipe is no longer in the library',
+  exportPreset: 'That export preset is no longer in the library',
+  job: 'That export is no longer in the queue',
+  earlierSettings: 'Those earlier settings are no longer beside the scan',
+};
+
 const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type: T }>) => string } = {
-  notFound: (e) => `That ${e.what} is no longer in the library`,
+  notFound: (e) => GONE[e.what],
   offline: () => OFFLINE.edit,
   noOpenScan: () => 'No scan is open',
   inactive: (e) => `${e.control.toUpperCase()} is inactive on B&W rolls`,
@@ -40,6 +53,7 @@ const DEFAULTS: { [T in CommandError['type']]: (e: Extract<CommandError, { type:
   notWritten: (e) => `Couldn’t write ${baseName(e.file)}: ${fileProblemText(e.problem)}`,
   emptyRegion: () => 'That region has nothing to sample — draw it over the picture',
   alreadyInLibrary: () => 'This scan is already in the library',
+  settingsFound: () => 'This folder has Halid settings now — choose it again to say what to do with them',
   notLoaded: () => OFFLINE.edit,
   badValue: (e) => `${CONTROLS[e.control].label} doesn’t take that value`,
   wrongScope: (e) => `${CONTROLS[e.control].label} is set ${SCOPES[e.scope]}`,

@@ -251,16 +251,19 @@ fn snow_outlier_does_not_shift_the_roll() {
     let (reference, log) = convert("reference", &[]);
     assert!(!log.contains("ignores outlier"), "{log}");
 
-    // Frame 9: snow, 5% of it denser than any highlight on the roll.
-    let (w, h) = (600, 396);
+    // Frame 9: snow, 5% of it denser than any highlight on the roll. One
+    // tone per 4 × 4 block, as in a picture: a tone per pixel would reach
+    // red, green and blue through different photosites, and the proxy's
+    // green, two photosites averaged, would never reach the snow's tail.
+    let (w, h) = (600usize, 396usize);
     let mut rng = halid_core::synth::SplitMix64(5);
-    let scene: Vec<[f32; 3]> = (0..w * h)
+    let blocks: Vec<f32> = (0..w.div_ceil(4) * h.div_ceil(4))
         .map(|_| {
             let r = rng.next_f32();
-            let n = if r < 0.05 { 1.05 + 0.1 * rng.next_f32() } else if r < 0.9 { 0.75 + 0.2 * rng.next_f32() } else { 0.4 + 0.3 * rng.next_f32() };
-            [n; 3]
+            if r < 0.05 { 1.05 + 0.1 * rng.next_f32() } else if r < 0.9 { 0.75 + 0.2 * rng.next_f32() } else { 0.4 + 0.3 * rng.next_f32() }
         })
         .collect();
+    let scene: Vec<[f32; 3]> = (0..w * h).map(|i| [blocks[(i / w / 4) * w.div_ceil(4) + i % w / 4]; 3]).collect();
     let img = roll.synthetic_film.expose(&scene, w, h, spec.exposure, spec.vignetting);
     synthroll::write_dng(&roll.roll_dir.join("DSC_0009.dng"), &img, synthroll::Cfa::Bayer, "snow").unwrap();
 
