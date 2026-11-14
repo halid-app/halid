@@ -5,8 +5,10 @@
 //! records it in the variant's history, gives the frames new revisions,
 //! and asks for their renders.
 
+use std::collections::BTreeSet;
+
 use halid_core::geometry::{CornerOrigin, Crop, CropHold, ViewTurn};
-use halid_core::model::{BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, SkipBy, VariantId, VariantLook};
+use halid_core::model::{BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, ScanSetup, SkipBy, Variant, VariantId, VariantLook};
 use halid_core::LabControl;
 
 use super::{not_found, Core, Record, Result, Tx};
@@ -14,6 +16,16 @@ use crate::actions::{self, Context};
 use crate::contract::*;
 use crate::controls::{self, PasteGroup, Scope};
 use crate::history::Step;
+
+/// How many frames of a variant flipped by hand make the core offer to
+/// flip the whole scan (FR-GEO-03): two, as one is a frame loaded the
+/// other way.
+const FLIPS_TO_OFFER: usize = 2;
+
+/// A variant's frames flipped by hand: against their scan's mirror.
+fn flipped_by_hand(v: &Variant) -> usize {
+    v.frames.values().filter(|e| e.geometry.flip).count()
+}
 
 impl Core {
     /// Open a variant of a loaded scan: its frames render, and are found
@@ -38,7 +50,7 @@ impl Core {
         // was found, which corners placed by hand can go back to.
         tx.analyse(&scan, &variant);
         tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
-        Ok(Reply::Done)
+        Ok(Reply::Opened { newer_setup: self.newer_setup(&scan) })
     }
 
     pub(super) fn scan_snapshot(&mut self) -> Option<ScanSnapshot> {
@@ -266,6 +278,81 @@ impl Core {
         Ok(Reply::Changed { frames: n })
     }
 
+    /// "Flip the whole scan" (FR-GEO-03): the scan's copy of its setup
+    /// mirrored the other way, and the library's setup it was made with
+    /// too, as the side the next import starts from. Every frame's flip, in
+    /// every variant and in their histories, is first put in terms of the
+    /// new mirror, which changes no frame's look; then the frames that
+    /// aren't flipped by hand flip, each variant's in one change made from
+    /// `frame`, which an undo takes back. A frame keeps its state, as with
+    /// "Change setup…".
+    pub(super) fn flip_scan(&mut self, frame: &FrameId, tx: &mut Tx) -> Result<Reply> {
+        let (scan, docs, v) = self.editing()?;
+        docs.frame(frame)?;
+        let (scan, open) = (scan.clone(), v.meta.id.clone());
+        self.turn_frames(&scan, |_| true, tx);
+        let docs = self.docs.get_mut(&scan).expect("open");
+        let copy = docs.file.scan.setup.get_or_insert_with(ScanSetup::default);
+        copy.mirrored = !copy.mirrored;
+        let (mirrored, edits) = (copy.mirrored, copy.edits);
+        let used = docs.file.scan.scan_setup_id.clone();
+        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+        tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+        // An edit of the setup: the other scans made with it ask about it
+        // when they're opened (FR-LENS-02). This one has it, unless it
+        // hadn't the edit before.
+        if let Some(setup) = self.setups.iter_mut().find(|s| Some(&s.id) == used.as_ref() && s.mirrored != mirrored) {
+            setup.mirrored = mirrored;
+            setup.edits += 1;
+            if edits + 1 == setup.edits {
+                self.docs.get_mut(&scan).and_then(|d| d.file.scan.setup.as_mut()).expect("given above").edits = setup.edits;
+            }
+            self.setups_changed(tx);
+        }
+        let mut changed = 0;
+        for variant in &variants {
+            let v = self.docs.get(&scan).and_then(|d| d.variant(variant)).expect("listed above");
+            let changes: Vec<(FrameId, FrameEdit)> = v
+                .frames
+                .iter()
+                .filter(|(_, e)| e.geometry.flip)
+                .map(|(id, e)| {
+                    let mut e = e.clone();
+                    e.geometry.flip = false;
+                    (id.clone(), e)
+                })
+                .collect();
+            let record = v.frame(frame).map_or(Record::Not, |e| Record::From((frame.clone(), e.clone())));
+            let n = self.change_frames(&scan, variant, changes, record, tx);
+            if *variant == open {
+                changed = n;
+            }
+        }
+        // Every frame's look has the scan's optics in it: all render again.
+        self.render_scan_again(&scan, tx);
+        Ok(Reply::Changed { frames: changed })
+    }
+
+    /// Every variant's frames put in the terms of the scan's mirror turned
+    /// the other way (FR-GEO-03): a frame `keep` picks looks as it did, its
+    /// flip and its history turned too; the others turn with the mirror.
+    /// The scan's copy of its setup is the caller's to change.
+    pub(super) fn turn_frames(&mut self, scan: &ScanId, keep: impl Fn(&FrameEdit) -> bool, tx: &mut Tx) {
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let flip = |e: &mut FrameEdit| e.geometry.flip = !e.geometry.flip;
+        for v in &mut docs.variants {
+            let kept: BTreeSet<FrameId> = v.frames.iter().filter(|(_, e)| keep(e)).map(|(id, _)| id.clone()).collect();
+            if kept.is_empty() {
+                continue;
+            }
+            v.frames.iter_mut().filter(|(id, _)| kept.contains(*id)).for_each(|(_, e)| flip(e));
+            if let Some(session) = docs.sessions.get_mut(&v.meta.id) {
+                session.history.rebase(|id| kept.contains(id), flip);
+            }
+            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
+        }
+    }
+
     /// Pick neutral's sample (FR-LAB-18): whole C, M and Y steps that make
     /// it neutral, set or only said.
     pub(super) fn neutral_sampled(&mut self, scan: &ScanId, variant: &VariantId, frame: FrameId, n: [f32; 3], apply: bool, tx: &mut Tx) -> Result<Reply> {
@@ -347,6 +434,11 @@ impl Core {
             reanalyse |= skip || slot.geometry != edit.geometry;
             recorded.push((id, std::mem::replace(slot, edit.clone()), edit));
         }
+        // A second frame flipped by hand: the whole scan may be mirrored.
+        let after = flipped_by_hand(v);
+        let turned = |on: bool| recorded.iter().filter(|(_, b, a)| a.geometry.flip == on && b.geometry.flip != on).count();
+        let before = after + turned(false) - turned(true);
+        let offer = !matches!(record, Record::Not) && before < FLIPS_TO_OFFER && after >= FLIPS_TO_OFFER;
         let session = docs.session(variant).expect("open");
         match &record {
             Record::Not => {}
@@ -356,6 +448,9 @@ impl Core {
         let ids: Vec<FrameId> = recorded.iter().map(|(id, _, _)| id.clone()).collect();
         for id in &ids {
             self.new_rev(scan, variant, id);
+        }
+        if offer && self.is_open(scan, variant) {
+            tx.events.push(Event::Suggested { suggestion: Suggestion::FlipScan { scan: scan.clone() } });
         }
         // The UI shows the open variant's frames only: a pick neutral on
         // another one changes it without a word to the view.

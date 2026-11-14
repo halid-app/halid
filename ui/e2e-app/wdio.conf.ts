@@ -65,6 +65,7 @@ export const config: WebdriverIO.Config = {
     './display.e2e.ts',
     './import-setup.e2e.ts',
     './help.e2e.ts',
+    './import.e2e.ts',
     './persistence.e2e.ts',
   ],
   maxInstances: 1,

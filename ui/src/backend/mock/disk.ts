@@ -3,19 +3,22 @@
 // disconnected. It starts from the sample library in src/mock/seed.ts.
 import type {
   Doc,
+  EarlierSettings,
   ExportFailure,
   ExportPreset,
-  FolderListing,
   FolderSettings,
   FoundFolder,
   FrameOutcome,
   IfExists,
   KeyMapFile,
   KeyOverride,
+  Neighbour,
   Preferences,
   RawFile,
+  RawGlance,
   RecipesFile,
   RollEntry,
+  ScanBrief,
   ScanFile,
   ScanId,
   ScanSetup,
@@ -23,8 +26,9 @@ import type {
   Variant,
 } from '../contract.gen';
 import { findScan } from '../../domain/rolls';
+import { parentOf } from '../../lib/paths';
 import type { PixelKeys } from '../../mock/preview';
-import { SETUPS, type Seed } from '../../mock/seed';
+import { SETUPS, type SampleFolder, type Seed } from '../../mock/seed';
 
 /** A scan folder: `scan.json`, its variants, and what its RAW files look like to the mock. */
 export interface ScanFolder {
@@ -37,6 +41,17 @@ export interface ScanFolder {
  * The mock's RAW files as the shell reports them (FR-DATA-07). Its sample
  * files are never renamed, so they need no identity of their own.
  */
+/** When the mock's scan folders' settings were last saved, in seconds since 1970: 24 Sep 2026, 19:40 UTC. */
+const SAVED_AT = 1790278800;
+
+/** A scan as its saved settings describe it. */
+const brief = (f: ScanFile): ScanBrief => ({
+  roll: f.roll.name,
+  scan: f.scan.id,
+  files: f.scan.frames.length,
+  scanned: f.scan.scanDate ?? null,
+});
+
 export const rawFiles = (names: string[]): RawFile[] =>
   names.map((name) => ({ name, identity: { size: 0, captured: null } }));
 
@@ -59,12 +74,17 @@ export class MockDisk {
   keymapFiles = new Map<string, KeyMapFile>();
   private folders = new Map<string, ScanFolder>();
   /** Folders of RAW files that haven't been imported. */
-  private samples = new Map<string, { listing: FolderListing; pixels: PixelKeys }>();
+  private samples = new Map<string, SampleFolder>();
   /** Copies of scans' RAW files without their saved state. */
   private rawOnly = new Map<string, string[]>();
   private disconnected: Set<string>;
   /** Scan folders whose saved state is damaged, with no good copy. */
   private damaged = new Set<string>();
+  /**
+   * Settings set aside by start over (FR-DATA-08), by folder, then by name
+   * beside its own: "previous", "previous-2", "damaged"… The newest last.
+   */
+  private earlier = new Map<string, Map<string, Pick<ScanFolder, 'file' | 'variants'> | 'damaged'>>();
   private readOnly: string[];
   private exported: Set<string>;
   private failing: Record<string, ExportFailure>;
@@ -77,7 +97,7 @@ export class MockDisk {
         variants: new Map(f.variants.map((v) => [v.variant.id, v])),
         pixels: f.pixels,
       });
-    for (const s of seed.samples) this.samples.set(s.listing.path, s);
+    for (const s of seed.samples) this.samples.set(s.path, s);
     this.disconnected = new Set(seed.offline);
     this.readOnly = seed.readOnly;
     this.exported = new Set(seed.exported);
@@ -174,10 +194,50 @@ export class MockDisk {
     return this.damaged.has(path) ? `${path}/.halid/scan.json` : undefined;
   }
 
-  /** "Start over": the folder's saved state moved aside, so it reads as having none. */
-  setAside(path: string) {
-    this.damaged.delete(path);
-    this.folders.get(path)?.variants.clear();
+  /**
+   * "Start over": the folder's saved state moved aside, nothing deleted, so
+   * it reads as having none: as "previous", or "damaged" when it is,
+   * numbered when the name is taken. Returns the name it got.
+   */
+  setAside(path: string): string | null {
+    const f = this.folders.get(path);
+    const damaged = this.damaged.delete(path);
+    if (!f && !damaged) return null;
+    const kept = this.earlier.get(path) ?? new Map();
+    const suffix = damaged ? 'damaged' : 'previous';
+    let name = suffix;
+    for (let n = 2; kept.has(name); n++) name = `${suffix}-${n}`;
+    kept.set(name, damaged || !f ? 'damaged' : { file: f.file, variants: new Map(f.variants) });
+    this.earlier.set(path, kept);
+    f?.variants.clear();
+    return name;
+  }
+
+  /** The settings set aside in a scan's folder, as the shell reads them: the newest first. */
+  earlierSettings(path: string): EarlierSettings[] {
+    return [...(this.earlier.get(path) ?? [])].reverse().map(([name, kept]) => ({
+      name,
+      settings:
+        kept === 'damaged'
+          ? { type: 'unreadable', problem: { type: 'damaged', file: `${path}/.halid.${name}/scan.json` } }
+          : { type: 'saved', scan: brief(kept.file), saved: SAVED_AT },
+    }));
+  }
+
+  /**
+   * Bring back the settings set aside as `name` (FR-DATA-08): the folder's
+   * own set aside in their place first. Returns the name those got, or
+   * undefined when there are none of that name that can be read.
+   */
+  bringBack(path: string, name: string): string | null | undefined {
+    const back = this.earlier.get(path)?.get(name);
+    const f = this.folders.get(path);
+    if (!back || back === 'damaged' || !f) return undefined;
+    const own = this.setAside(path);
+    this.earlier.get(path)?.delete(name);
+    f.file = back.file;
+    f.variants = back.variants;
+    return own;
   }
 
   /** The settings a scan's folder has, as an import's listing tells them. */
@@ -185,20 +245,22 @@ export class MockDisk {
     const damaged = this.damagedFile(path);
     if (damaged) return { type: 'unreadable', problem: { type: 'damaged', file: damaged } };
     const f = this.read(path)?.file;
-    return f
-      ? {
-          type: 'saved',
-          scan: { roll: f.roll.name, scan: f.scan.id, files: f.scan.frames.length, scanned: f.scan.scanDate ?? null },
-        }
-      : null;
+    return f ? { type: 'saved', scan: brief(f), saved: SAVED_AT } : null;
   }
 
-  /** A scan's folder listed for an import, as the shell lists it: its RAW files and its settings. */
-  listing(path: string): FolderListing | undefined {
-    const f = this.read(path);
-    if (!f) return undefined;
-    const files = f.file.scan.frames.map((x) => x.file);
-    return { path, files, camera: null, captured: null, flatField: null, settings: this.settings(path) };
+  /**
+   * A folder's RAW files as the shell reads them for an import (FR-IMP-02):
+   * a sample's, or a scan folder's, whose files say nothing of themselves.
+   */
+  glances(path: string): RawGlance[] | undefined {
+    const sample = this.samples.get(path);
+    if (sample) return sample.files;
+    return this.read(path)?.file.scan.frames.map((x) => ({
+      name: x.file,
+      camera: null,
+      captured: null,
+      unevenness: null,
+    }));
   }
 
   /** A scan folder's documents, if it can be read now. */
@@ -221,13 +283,25 @@ export class MockDisk {
     return [...this.samples.keys()];
   }
 
-  /** A folder listed for import, as the mock draws its files: the listing's, and what they look like. */
-  listed(path: string): { listing: FolderListing; pixels: PixelKeys } | undefined {
-    const sample = this.samples.get(path);
-    if (sample) return sample;
-    const listing = this.listing(path);
-    const pixels = this.read(path)?.pixels;
-    return listing && pixels && { listing, pixels };
+  /**
+   * The folders beside one to import, its own among them, as the shell
+   * reads them: the sample and scan folders on the disk in the same parent,
+   * each with its RAW files.
+   */
+  beside(path: string): Neighbour[] {
+    const parent = parentOf(path);
+    const counts = new Map<string, number>();
+    for (const [p, s] of this.samples) counts.set(p, s.files.length);
+    for (const p of this.folders.keys()) {
+      const files = this.read(p)?.file.scan.frames.length;
+      if (files !== undefined) counts.set(p, files);
+    }
+    return [...counts].filter(([p]) => parentOf(p) === parent).map(([p, files]) => ({ path: p, files }));
+  }
+
+  /** What a folder's RAW files look like to the mock: a sample's, or a scan folder's. */
+  pixelsOf(path: string): PixelKeys | undefined {
+    return this.samples.get(path)?.pixels ?? this.read(path)?.pixels;
   }
 
   write(doc: Doc) {

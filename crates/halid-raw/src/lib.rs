@@ -39,6 +39,9 @@ use rawler::rawimage::{CFAConfig, RawImage, RawImageData, RawPhotometricInterpre
 
 #[derive(Debug, thiserror::Error)]
 pub enum RawError {
+    /// The file couldn't be opened: it isn't there, say, or may not be read.
+    #[error("could not open {path}: {error}")]
+    Io { path: String, error: std::io::Error },
     #[error("rawler could not decode {path}: {message}")]
     Decode { path: String, message: String },
     #[error("unsupported RAW layout in {path}: {what}")]
@@ -260,9 +263,8 @@ fn with_decoder<T: Send + 'static>(
         + Send
         + 'static,
 ) -> Result<T> {
-    let p = path.to_path_buf();
+    let source = open(path)?;
     guarded(path, move || {
-        let source = rawler::rawsource::RawSource::new(&p).map_err(|e| e.to_string())?;
         let decoder = rawler::get_decoder(&source).map_err(|e| e.to_string())?;
         let params = rawler::decoders::RawDecodeParams::default();
         f(&source, decoder.as_ref(), &params).map_err(|e| e.to_string())
@@ -284,8 +286,14 @@ fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
 }
 
 fn load(path: &Path) -> Result<RawImage> {
-    let p = path.to_path_buf();
-    guarded(path, move || rawler::decode_file(&p).map_err(|e| e.to_string()))
+    let source = open(path)?;
+    guarded(path, move || rawler::decode(&source, &rawler::decoders::RawDecodeParams::default()).map_err(|e| e.to_string()))
+}
+
+/// A RAW file, opened for rawler: one that can't be opened says why, where
+/// rawler would say only that it couldn't decode it.
+fn open(path: &Path) -> Result<rawler::rawsource::RawSource> {
+    rawler::rawsource::RawSource::new(path).map_err(|error| RawError::Io { path: path.display().to_string(), error })
 }
 
 fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {

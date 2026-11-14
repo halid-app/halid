@@ -1,0 +1,73 @@
+# Dependabot proposes dependency updates as pull requests: the crates, the
+# UI's npm packages and the workflows' actions, once a month.
+#
+# - Minor and patch updates come as one pull request per ecosystem. A major
+#   update comes on its own, since it may need code changes.
+# - A release waits a week before it's proposed, to give a bad one time to be
+#   pulled.
+# - Commit subjects follow CONTRIBUTING.md: build(deps) for crates and npm
+#   packages, ci(deps) for actions. The pull requests are labelled
+#   `no changelog`: when an update changes something users notice, take the
+#   label off and add a change file.
+# - Monthly while the repository is private, where each pull request's CI
+#   costs Actions minutes (ci.yml).
+
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # The Tauri CLI fails a build when a Tauri crate and its npm package (the
+    # npm entry's ignore list) differ in major or minor version, and Dependabot
+    # updates each ecosystem in its own pull request. Their patch releases come
+    # here; a minor or major upgrade moves both sides by hand, in one change.
+    ignore:
+      - dependency-name: tauri
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: tauri-plugin-dialog
+        update-types: [version-update:semver-major, version-update:semver-minor]
+    commit-message:
+      prefix: build(deps)
+    labels: [no changelog]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # The other side of the cargo entry's Tauri pairs.
+    ignore:
+      - dependency-name: "@tauri-apps/api"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "@tauri-apps/plugin-dialog"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+    commit-message:
+      prefix: build(deps)
+    labels: [no changelog]
+
+  # The workflows' actions. The local ones in .github/actions use none.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci(deps)
+    labels: [no changelog]

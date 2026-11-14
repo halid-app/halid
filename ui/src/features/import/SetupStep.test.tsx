@@ -63,7 +63,7 @@ describe('the import’s scan setup step', () => {
     });
     expect(chosen()).toContain('Base side');
     // H, as a frame's flip: the other side.
-    await press('KeyH');
+    await press('KeyS');
     expect(chosen()).toContain('Emulsion side');
     // The import: its scan is flipped back, and so are the stand's scans from now on.
     await press('Enter');

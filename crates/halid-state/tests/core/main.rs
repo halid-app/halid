@@ -195,7 +195,10 @@ fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<Existin
     folder_with(path, target, files, saved(existing))
 }
 
+/// A folder to import, as the shell found it. One that carries its state is
+/// kept, as the person would have chosen when the import asked (FR-IMP-09).
 fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState) -> Input {
+    let settings = matches!(state, FolderState::Saved { .. }).then_some(SettingsChoice::Keep);
     Input::Fact(Fact::Import(Box::new(FolderImport {
         path: path.into(),
         files: raws((1..=files).map(|i| format!("IMG_{i:04}.CR3"))),
@@ -204,6 +207,7 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
         recipe: None,
         scan_date: Some("2026-09-22".parse().unwrap()),
         state,
+        settings,
     })))
 }
 
@@ -255,6 +259,15 @@ fn frame_views(core: &mut Core) -> Vec<FrameView> {
 
 fn stats(ev: f32) -> RenderStats {
     RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None, points: None, density: Vec::new() }
+}
+
+/// Whether each frame of the open variant shows flipped: its own flip on
+/// top of the scan's mirror (FR-GEO-03).
+fn shown_flipped(core: &mut Core) -> Vec<bool> {
+    let out = command(core, Command::Snapshot);
+    let snapshot = event_of(&out, |e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).expect("a scan is open");
+    let mirrored = snapshot.scan.setup.as_ref().is_some_and(|s| s.mirrored);
+    snapshot.frames.iter().map(|f| f.edit.geometry.flipped(mirrored)).collect()
 }
 
 fn renders(out: &Output) -> Vec<&RenderFrame> {

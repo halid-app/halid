@@ -18,6 +18,7 @@ import { clampIndex } from '../lib/lists';
 import type { useApp } from './app';
 import { useData } from './data';
 import { focusControl } from './dom';
+import type { FailureState } from './failure';
 import { OFFLINE } from './messages';
 import type { Overlay, OverlayHost } from './overlays';
 import type { SliceHost } from './slice';
@@ -103,7 +104,7 @@ export interface ExportActions {
 
 export interface ExportHost
   extends
-    SliceHost<ExportState & { overlay: Overlay }, Partial<ExportState>>,
+    SliceHost<ExportState & FailureState & { overlay: Overlay }, Partial<ExportState>>,
     OverlayHost<'export' | 'queue' | 'quit', Partial<ExportState>> {
   /**
    * What the dialog exports: the open variant in Review and Edit, else the
@@ -151,6 +152,11 @@ export function watchExport(app: typeof useApp) {
 }
 
 export function exportActions(host: ExportHost): ExportActions {
+  const cancelAndQuit = async () => {
+    // An engine that stopped can't cancel them: quit all the same.
+    await host.send({ type: 'cancelAll' }).catch(() => null);
+    await backend().platform.quit();
+  };
   const setPreference = (control: Control, op: Op) => host.send({ type: 'setPreference', control, op });
   const job = (id: number | undefined) =>
     id === undefined ? data().exports[host.state().queueSel] : data().exports.find((j) => j.job === id);
@@ -260,13 +266,12 @@ export function exportActions(host: ExportHost): ExportActions {
       toastTimer = setTimeout(() => host.set({ exportToast: null }), EXPORT_TOAST_MS);
     },
     askQuit() {
-      if (exporting(data().exports)) host.open('quit');
-      else void backend().platform.quit();
+      if (!exporting(data().exports)) void backend().platform.quit();
+      // The failure page has no room to ask: Quit there stops the exports.
+      else if (host.state().failure) void cancelAndQuit();
+      else host.open('quit');
     },
-    async confirmQuit() {
-      await host.send({ type: 'cancelAll' });
-      await backend().platform.quit();
-    },
+    confirmQuit: cancelAndQuit,
     async doExport(all) {
       const plan = host.state().exportPlan;
       if (!plan) return;

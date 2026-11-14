@@ -16,6 +16,8 @@ import { UpdateDialog } from './features/help/UpdateDialog';
 import { WelcomeDialog } from './features/help/WelcomeDialog';
 import { WhatsNewDialog } from './features/help/WhatsNewDialog';
 import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
+import { FolderSettingsDialog } from './features/import/FolderSettings';
+import { NewerSetupDialog } from './features/import/NewerSetupDialog';
 import { SetupLibrary } from './features/import/SetupLibrary';
 import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/RelinkDialogs';
 import { RemoveDialog } from './features/library/RemoveDialog';
@@ -24,16 +26,18 @@ import { KeymapDialog } from './features/preferences/KeymapDialog';
 import { PreferencesSheet } from './features/preferences/PreferencesSheet';
 import { DeleteVariantDialog } from './features/roll/DeleteVariantDialog';
 import { RemoveScanDialog } from './features/roll/RemoveScanDialog';
+import { BringBackDialog } from './features/roll/BringBackDialog';
 import { StartOverDialog } from './features/roll/StartOverDialog';
 import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
+import { runCommand } from './commands';
 import { listenForClipboard } from './keys/clipboard';
+import { listenForContextMenu } from './keys/contextMenu';
 import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
 import { ScanPage } from './pages/ScanPage';
-import { backend } from './backend';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
 import { preferences, useData } from './store/data';
@@ -46,13 +50,14 @@ export function App() {
   const keys = useData((d) => preferences(d).keys);
   useEffect(() => listenForKeys(), []);
   useEffect(() => listenForClipboard(), []);
+  useEffect(() => listenForContextMenu(), []);
   const failure = useApp((s) => s.failure);
   if (failure)
     return (
       <FailurePage
         failure={failure}
-        copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
-        quit={() => void backend().platform.quit()}
+        copyDiagnostics={() => runCommand('app.copyDiagnostics')}
+        quit={() => runCommand('app.quit')}
       />
     );
 
@@ -79,6 +84,8 @@ export function App() {
       <RecipeLibrary />
       <PresetLibrary />
       <ConfirmSetupDialog />
+      <FolderSettingsDialog />
+      <NewerSetupDialog />
       {hasRolls && (
         <>
           <ExportDialog />
@@ -86,6 +93,7 @@ export function App() {
           <RemoveDialog />
           <RemoveScanDialog />
           <StartOverDialog />
+          <BringBackDialog />
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
           <PasteDialog />

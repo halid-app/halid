@@ -123,6 +123,18 @@ impl History {
         }
     }
 
+    /// The settings of the frames `which` picks, before and after each
+    /// change, put in other terms that change no frame's look: when a
+    /// scan's captures are mirrored the other way, so is each frame's flip
+    /// (FR-GEO-03).
+    pub fn rebase(&mut self, which: impl Fn(&FrameId) -> bool, f: impl Fn(&mut FrameEdit)) {
+        let stacks = self.frames.iter_mut().filter(|(id, _)| which(id)).map(|(_, s)| s);
+        for entry in stacks.flat_map(|s| s.undo.iter_mut().chain(s.redo.iter_mut())) {
+            f(&mut entry.before);
+            f(&mut entry.after);
+        }
+    }
+
     pub fn record_variant(&mut self, before: VariantLook, after: VariantLook) {
         self.next_batch += 1;
         self.variant.push(Entry { batch: self.next_batch, before, after });
@@ -316,6 +328,25 @@ mod tests {
         assert_eq!(frames(h.redo(&id(1))), [(id(1), steps(1))]);
         assert_eq!(h.redo(&id(1)), Some(Step::Variant(look(0.2))));
         assert_eq!(frames(h.redo(&id(2))), [(id(2), steps(2))]);
+    }
+
+    #[test]
+    fn a_rebase_keeps_what_undo_and_redo_restore_in_the_new_terms() {
+        let mut h = History::default();
+        let flipped = |e: &FrameEdit| e.edited(|n| n.geometry.flip = !n.geometry.flip);
+        let (a, b) = (steps(0), steps(1));
+        h.record(None, &[(id(1), a.clone(), flipped(&a))]);
+        h.record(None, &[(id(2), b.clone(), flipped(&b))]);
+        h.undo(&id(2));
+        let flip = |e: &mut FrameEdit| e.geometry.flip = !e.geometry.flip;
+        h.rebase(|_| true, flip);
+        let rebased = |e: &FrameEdit| {
+            let mut e = e.clone();
+            flip(&mut e);
+            e
+        };
+        assert_eq!(frames(h.undo(&id(1))), [(id(1), rebased(&a))]);
+        assert_eq!(frames(h.redo(&id(2))), [(id(2), rebased(&flipped(&b)))]);
     }
 
     #[test]

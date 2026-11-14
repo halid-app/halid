@@ -71,4 +71,6 @@ export const viewCommands = defineCommands({
   'edit.rotateLeft': { title: 'Rotate 90° left', run: () => nudge('rotate', 'decrease') },
   'edit.rotateRight': { title: 'Rotate 90° right', run: () => nudge('rotate', 'increase') },
   'edit.flip': { title: 'Flip horizontal', run: () => nudge('flip', 'increase') },
+  // For a roll loaded the other way (FR-GEO-03): the frames flipped by hand keep how they look.
+  'edit.flipScan': { title: 'Flip the whole scan', run: () => void s().flipScan() },
 });
