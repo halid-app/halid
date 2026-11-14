@@ -34,7 +34,8 @@ next and `Backspace` back.
    last used with this stock is chosen for you.
 4. **Scan setup.** The setup is your rig: the light, the lens and its **flat-field**, a shot of just the light
    through the lens. Halid divides every frame by it, which evens out the corners. Choose the flat Halid found in the
-   folder, another file, or none. Without one the import still goes ahead, and the roll shows a *No flat-field* badge;
+   folder, another file, or none. Its picture shows beside them, so you can see it's bare light and not a frame of the
+   roll. Without one the import still goes ahead, and the roll shows a *No flat-field* badge;
    [how to shoot a flat-field](flat-field.md) says why it helps. The last setup you used is chosen to start with, and
    *Manage setups…* keeps your setups, their flat-fields, lens distortion and whether the captures are mirrored.
 

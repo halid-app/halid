@@ -81,7 +81,13 @@ impl Shell {
                 Err(e) => self.refuse(e),
             },
             ShellCommand::CheckFlat { flat, folder } => match folder::check_flat(&flat, folder.as_deref()) {
-                Ok(r) => self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera }),
+                Ok(r) => {
+                    // Kept before the reply, so the picture is there once the UI hears.
+                    if let Some(picture) = r.picture {
+                        self.previews.keep_flat(flat, picture);
+                    }
+                    self.reply(Reply::FlatChecked { warnings: r.warnings, peak: r.peak, camera: r.camera })
+                }
                 Err(e) => self.refuse(e),
             },
             ShellCommand::ImportScan { path, target, setup, recipe, scan_date, settings } => self.import_scan(path, target, setup, recipe, scan_date, settings),

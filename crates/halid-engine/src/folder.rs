@@ -148,28 +148,31 @@ fn linear(p: &Preview) -> RgbImage {
 }
 
 /// A flat-field frame as checked (FR-LENS-03): what is wrong with it, its
-/// brightest channel's peak, and the camera of the frames it was checked
-/// against.
+/// brightest channel's peak, the camera of the frames it was checked
+/// against, and its picture as a JPEG, for the import's setup step.
 pub struct FlatReport {
     pub warnings: Vec<FlatWarning>,
     pub peak: f32,
     pub camera: Option<String>,
+    pub picture: Option<Vec<u8>>,
 }
 
 /// Check a flat-field frame (FR-LENS-03): its exposure, and with a folder,
-/// the camera and size of the folder's first frame.
+/// the camera and size of the folder's first frame. Its picture is made
+/// from the same decode.
 pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, CommandError> {
     let unreadable = |file: &Path, problem: FileProblem, error: &dyn std::fmt::Display| {
         log::warn!("couldn't read {} to check it: {error}", file.display());
         CommandError::Unreadable { file: file.display().to_string(), problem }
     };
-    let f = analysis::load_flat(flat).map_err(|e| unreadable(flat, e.problem(), &e))?;
+    let (f, decoded) = analysis::read_flat(flat).map_err(|e| unreadable(flat, e.problem(), &e))?;
     let peak = f.field.stats.peak.iter().copied().fold(0.0, f32::max);
-    let Some(path) = path else { return Ok(FlatReport { warnings: halid_core::flatfield::validate_exposure(&f.field), peak, camera: None }) };
+    let picture = crate::previews::flat_picture(&decoded, &f.meta);
+    let Some(path) = path else { return Ok(FlatReport { warnings: halid_core::flatfield::validate_exposure(&f.field), peak, camera: None, picture }) };
     let files = folder::list_raw_files(path, Some(flat)).map_err(|_| CommandError::EmptyFolder)?;
     let first = files.first().ok_or(CommandError::EmptyFolder)?;
     let frame = halid_raw::probe_file(first).map_err(|e| unreadable(first, analysis::raw_problem(&e), &e))?;
     let scans = frame.source_info();
     let camera = format!("{} {}", scans.make, scans.model).trim().to_owned();
-    Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()) })
+    Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()), picture })
 }

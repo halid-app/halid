@@ -19,14 +19,17 @@
 //!   converted. An analysis makes them first for the frames it reads for
 //!   the first time, before their proxies take the cores, so an import's
 //!   grid fills at once (NFR-PERF-04). Before that, the folder listed for
-//!   import shows its files' embedded thumbnails (FR-IMP-01).
+//!   import shows its files' embedded thumbnails (FR-IMP-01), and its
+//!   setup step the flat-fields checked (FR-IMP-06).
 //!
 //! By job: the workers ([`queue`]), the analysis ([`analyse`]), rendering
 //! ([`render`]), the finished renders kept for the views ([`renders`]), what
-//! the views ask for ([`serve`]), the samplers ([`samplers`]), and
-//! thumbnails and embedded previews ([`thumbs`]).
+//! the views ask for ([`serve`]), the samplers ([`samplers`]), thumbnails
+//! and embedded previews ([`thumbs`]), and the flat-fields' pictures
+//! ([`flats`]).
 
 mod analyse;
+mod flats;
 mod queue;
 mod render;
 mod renders;
@@ -37,6 +40,7 @@ mod thumbs;
 /// A frame rendered as the views get it: what the benchmarks time.
 pub use render::{render_frame, Rendered, RgbFrame};
 pub use serve::Ask;
+pub(crate) use flats::flat_picture;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -65,6 +69,8 @@ const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
+/// Flat-field pictures kept: the import's choices of flat, a few at most.
+const FLAT_PICTURES: usize = 4;
 
 /// What a preview shows (§9.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -211,6 +217,9 @@ struct Shared {
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
     listed: Mutex<Option<ListedFolder>>,
+    /// The flat-field files checked last, and their pictures as JPEGs: what
+    /// the import's setup step shows of them (FR-IMP-06).
+    flat_pictures: Mutex<Lru<PathBuf, Vec<u8>>>,
     /// The active frame decoded for zoomed views (FR-VIEW-03) and fit's
     /// sharp density, with its halvings ([`decoded`]): one at a time, by its
     /// proxies' key.
@@ -353,6 +362,7 @@ impl Previews {
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
             listed: Mutex::default(),
+            flat_pictures: Mutex::new(Lru::new(FLAT_PICTURES)),
             decoded: Mutex::default(),
             views: InFlight::default(),
             computing: InFlight::default(),

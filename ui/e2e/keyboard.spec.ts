@@ -91,6 +91,35 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   await expect(page.locator('[data-screen-label="Library"]')).toBeVisible();
 });
 
+test('import: the scan setup step shows the flat-field’s picture, and follows the pick (FR-IMP-06)', async ({
+  page,
+}) => {
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter'); // choose folder: one with a flat-field among its files
+  await expect(page.locator('[data-component="FolderContents"]').getByText('FLAT-FIELD')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('About this roll')).toBeVisible();
+  await page.keyboard.press('Enter');
+  const picture = page.locator('[data-component="FlatFieldPicture"]');
+  const img = picture.getByRole('img');
+  await expect(img).toHaveAccessibleName('The flat-field DSC_0001.NEF');
+  await expect(picture).toHaveAttribute('data-state', 'shown');
+  // Another file: none until it's picked, then its own picture, portrait as its check says.
+  await page.keyboard.press('KeyJ');
+  await expect(picture).toHaveText('No flat-field');
+  await page.keyboard.press('Enter');
+  await expect(img).toHaveAccessibleName('The flat-field flat_2026-10-02.NEF');
+  await expect(picture).toHaveAttribute('data-state', 'shown');
+  expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth < i.naturalHeight)).toBe(true);
+  await expect(page.locator('[data-component="Notice"]')).toContainText('the flat is portrait');
+  // No flat-field: no picture.
+  await page.keyboard.press('KeyJ');
+  await expect(img).toHaveCount(0);
+  await expect(picture).toHaveText('No flat-field');
+});
+
 test('import: the folder step shows what a folder holds, and F chooses another (FR-IMP-01)', async ({ page }) => {
   await page.keyboard.press('Control+KeyI');
   await page.keyboard.press('Enter'); // choose folder

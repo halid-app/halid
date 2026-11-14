@@ -90,7 +90,9 @@ impl OutputTransform {
 /// linear camera RGB, balanced on its brightest light (the light through
 /// sprocket holes, or the film base where none shows), through the camera
 /// matrix to sRGB. Nothing is inverted: the rebate shows as the film's base
-/// colour, the holder as black.
+/// colour, the holder as black. A flat-field's picture is drawn the same
+/// way, from its stage 1: the bare light, white where it's brightest
+/// (FR-IMP-06).
 pub fn negative_preview(img: &RgbImage, clipped: &crate::image::Mask, cam_to_2020: &Mat3) -> RgbImage {
     // Each channel's 99.9th percentile of unclipped pixels, on a subsample.
     let step = (img.data.len() / 200_000).max(1);
