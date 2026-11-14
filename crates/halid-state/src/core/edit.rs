@@ -5,6 +5,8 @@
 //! records it in the variant's history, gives the frames new revisions,
 //! and asks for their renders.
 
+use std::collections::BTreeSet;
+
 use halid_core::geometry::{CornerOrigin, Crop, CropHold, ViewTurn};
 use halid_core::model::{BaseMode, BaseSettings, FilmType, FrameEdit, FrameId, ScanId, ScanSetup, SkipBy, Variant, VariantId, VariantLook};
 use halid_core::LabControl;
@@ -48,7 +50,7 @@ impl Core {
         // was found, which corners placed by hand can go back to.
         tx.analyse(&scan, &variant);
         tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
-        Ok(Reply::Done)
+        Ok(Reply::Opened { newer_setup: self.newer_setup(&scan) })
     }
 
     pub(super) fn scan_snapshot(&mut self) -> Option<ScanSnapshot> {
@@ -288,23 +290,23 @@ impl Core {
         let (scan, docs, v) = self.editing()?;
         docs.frame(frame)?;
         let (scan, open) = (scan.clone(), v.meta.id.clone());
+        self.turn_frames(&scan, |_| true, tx);
         let docs = self.docs.get_mut(&scan).expect("open");
         let copy = docs.file.scan.setup.get_or_insert_with(ScanSetup::default);
         copy.mirrored = !copy.mirrored;
-        let mirrored = copy.mirrored;
-        let flip = |e: &mut FrameEdit| e.geometry.flip = !e.geometry.flip;
-        for v in &mut docs.variants {
-            v.frames.values_mut().for_each(flip);
-        }
-        for session in docs.sessions.values_mut() {
-            session.history.rebase(flip);
-        }
-        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+        let (mirrored, edits) = (copy.mirrored, copy.edits);
         let used = docs.file.scan.scan_setup_id.clone();
+        let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
-        tx.dirty.extend(variants.iter().map(|variant| DocRef::Variant { scan: scan.clone(), variant: variant.clone() }));
+        // An edit of the setup: the other scans made with it ask about it
+        // when they're opened (FR-LENS-02). This one has it, unless it
+        // hadn't the edit before.
         if let Some(setup) = self.setups.iter_mut().find(|s| Some(&s.id) == used.as_ref() && s.mirrored != mirrored) {
             setup.mirrored = mirrored;
+            setup.edits += 1;
+            if edits + 1 == setup.edits {
+                self.docs.get_mut(&scan).and_then(|d| d.file.scan.setup.as_mut()).expect("given above").edits = setup.edits;
+            }
             self.setups_changed(tx);
         }
         let mut changed = 0;
@@ -329,6 +331,26 @@ impl Core {
         // Every frame's look has the scan's optics in it: all render again.
         self.render_scan_again(&scan, tx);
         Ok(Reply::Changed { frames: changed })
+    }
+
+    /// Every variant's frames put in the terms of the scan's mirror turned
+    /// the other way (FR-GEO-03): a frame `keep` picks looks as it did, its
+    /// flip and its history turned too; the others turn with the mirror.
+    /// The scan's copy of its setup is the caller's to change.
+    pub(super) fn turn_frames(&mut self, scan: &ScanId, keep: impl Fn(&FrameEdit) -> bool, tx: &mut Tx) {
+        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let flip = |e: &mut FrameEdit| e.geometry.flip = !e.geometry.flip;
+        for v in &mut docs.variants {
+            let kept: BTreeSet<FrameId> = v.frames.iter().filter(|(_, e)| keep(e)).map(|(id, _)| id.clone()).collect();
+            if kept.is_empty() {
+                continue;
+            }
+            v.frames.iter_mut().filter(|(id, _)| kept.contains(*id)).for_each(|(_, e)| flip(e));
+            if let Some(session) = docs.sessions.get_mut(&v.meta.id) {
+                session.history.rebase(|id| kept.contains(id), flip);
+            }
+            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: v.meta.id.clone() });
+        }
     }
 
     /// Pick neutral's sample (FR-LAB-18): whole C, M and Y steps that make
