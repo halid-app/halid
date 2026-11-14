@@ -13,7 +13,7 @@
 //! | film base | [`base`] |
 //! | 4–5 base normalisation, density | [`density`] |
 //! | 6 Lab steps | [`lab`] |
-//! | 7 levels | [`levels`] |
+//! | 7 levels | [`levels`], [`neutral`] |
 //! | 8 print curve | [`print`](mod@print) |
 //! | 6–8 baked | [`lut`] |
 //! | 9–10 colour, output transform | [`render`], [`color`] |
@@ -34,6 +34,7 @@ pub mod lab;
 pub mod levels;
 pub mod lut;
 pub mod model;
+pub mod neutral;
 pub mod pipeline;
 pub mod print;
 pub mod render;

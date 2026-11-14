@@ -25,8 +25,9 @@ unexposed film that you draw. A patch on the picture is refused.
 ## 3 · Levels
 
 - **Auto levels** set each frame's black and white points. By default the whole roll shares them, so frames shot in
-  the same light match. Each frame can follow its own instead (*Auto levels from: Each frame* on the roll page), and
-  a frame's levels can be **Locked** where they are now.
+  the same light match. They also find the roll's greys, the walls, roads and clouds, and make them grey, even on a
+  roll full of neon signs and warm evening light. Each frame can follow its own instead (*Auto levels from: Each
+  frame* on the roll page), and a frame's levels can be **Locked** where they are now.
 - **Clipping**, for every frame: how much of the darkest and brightest pixels may turn pure black or white.
   *Show on frame* (`P`) marks them.
 - **Fine-tune** moves black and white yourself, on top of auto. It's rarely needed: density and contrast usually do

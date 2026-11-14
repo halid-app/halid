@@ -165,6 +165,13 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
                 log::info!("roll levels: {point} point ignores outlier frame(s) {} (still rendered with the roll levels)", frames(left_out));
             }
         }
+        if let Some(n) = &d.neutral {
+            let (a, used) = (n.axis, if n.is_clear() { "red's and blue's points are on it" } else { "unclear, so each channel's own percentiles" });
+            log::info!(
+                "roll levels: neutral axis red = {:.3} + {:.3}·green, blue = {:.3} + {:.3}·green ({:.0}% of pixels near it, {} bands of tone): {used}",
+                a.offset[0], a.slope[0], a.offset[2], a.slope[2], n.near * 100.0, n.bands
+            );
+        }
     }
     let roll = detailed.map(|r| r.levels);
     Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, base: auto.then_some(base), roll, blanks })

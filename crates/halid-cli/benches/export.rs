@@ -57,7 +57,7 @@ fn export(c: &mut Criterion) {
     let proxy = halid_raw::decode_file(&fx.raw, &DecodeOptions::proxy()).unwrap();
     let base = halid_core::detect::detect(&proxy.frame.downsample(halid_engine::analysis::DETAIL_LONG_EDGE), Default::default()).base.unwrap();
     let params = PrepareParams { stage3: Stage3::cropped(&geometry, ScanOptics::default()), base, film: FilmType::C41, bw_source: BwSource::Luminance, luma: proxy.info.luma_weights() };
-    let levels = frame_levels(&proxy.frame.downsample(1024).prepare(&params).stats(false), ClipFractions::default()).unwrap();
+    let levels = frame_levels(&proxy.frame.downsample(1024).prepare(&params).stats(false), ClipFractions::default(), None).unwrap();
     let settings = halid_core::ConversionSettings {
         film: FilmType::C41,
         base,
