@@ -13,7 +13,9 @@ import { useApp } from '../../store/app';
 import {
   besideFolder,
   chosenFlat,
+  chosenMirrored,
   IMPORT_CHOICES,
+  importFrameFiles,
   importFrames,
   importProgress,
   importRecipe,
@@ -430,6 +432,44 @@ function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatChe
   );
 }
 
+/**
+ * The film's sides to the camera (FR-GEO-03), each with the frames as
+ * they'll come out: as shot, or flipped back.
+ */
+const FILM_SIDES = [
+  { value: false, title: 'Base side', sub: 'The shiny side · frames as shot' },
+  { value: true, title: 'Emulsion side', sub: 'The matte side · frames flipped back' },
+] as const;
+
+/**
+ * A frame of the roll as it will come out, flipped back or not: the one
+ * in the middle, as the first is often the leader, blank or fogged.
+ */
+function FilmSidePicture({
+  listing,
+  flat,
+  flipped,
+}: {
+  listing: FolderListing;
+  flat: string | null;
+  flipped: boolean;
+}) {
+  const files = importFrameFiles(listing, flat);
+  const file = files[Math.floor(files.length / 2)];
+  return (
+    <div data-component="FilmSidePicture" data-flipped={flipped} className="bg-film-base p-1.5">
+      {file && (
+        <Frame
+          picture={backend().previews.listed(listing.path, file)}
+          aspect={1.5}
+          title={file}
+          className={cn('w-full', flipped && '-scale-x-100')}
+        />
+      )}
+    </div>
+  );
+}
+
 export function SetupStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const flats = useData((d) => d.flats);
@@ -438,6 +478,8 @@ export function SetupStep({ imp }: { imp: ImportState }) {
   const suggested = suggestedFlat(imp, { setups, importFolder: folder });
   const flat = chosenFlat(imp, { setups, importFolder: folder });
   const check = useFlatCheck(flat, folder.listing?.path);
+  const mirrored = chosenMirrored(imp, setups);
+  const listing = folder.listing;
   const problems = check ? ('error' in check ? [check.error] : check.warnings.map(flatWarningText)) : [];
   const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
     suggested: {
@@ -461,7 +503,15 @@ export function SetupStep({ imp }: { imp: ImportState }) {
     flat === 'file' && !(imp.flatFile && imp.flat !== 'file') ? void chooseFlatFile() : impSet({ flat });
   return (
     <div className="flex flex-col gap-4">
-      <Title>Scan setup</Title>
+      <div className="flex flex-col gap-1.5">
+        <Title>Scan setup</Title>
+        {/* What a setup is, before its parts: it reads as only the flat-field otherwise (FR-IMP-06). */}
+        <p data-part="setup-about" className="max-w-[640px] leading-[1.55] text-pretty text-fg-secondary">
+          The rig you scan with: the light, the lens, and which side of the film faces the camera. Halid corrects every
+          frame for it, flipping the frames the right way round, evening out the light with a flat-field and taking out
+          the lens’s distortion. Set it up once, and the next roll starts from it.
+        </p>
+      </div>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
         {setups.length ? (
@@ -470,7 +520,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
               data-component="SetupSelect"
               aria-label="Setup"
               value={imp.setup}
-              onChange={(e) => impSet({ setup: e.target.value })}
+              onChange={(e) => impSet({ setup: e.target.value, mirrored: null })}
               className="h-8 min-w-0 flex-1 px-2 text-[13px]"
             >
               {setups.map((s) => (
@@ -488,6 +538,24 @@ export function SetupStep({ imp }: { imp: ImportState }) {
           <TextField value={imp.setup} onChange={(e) => impSet({ setup: e.target.value })} aria-label="Setup" />
         )}
       </FormGrid>
+      <div className="flex items-baseline gap-2.5 pt-1.5">
+        <SectionLabel>FILM SIDE TO THE CAMERA</SectionLabel>
+        <span className="text-small text-fg-tertiary">
+          The frames come out as shown. {keyLabel('import.flipSide')} picks the other side.
+        </span>
+      </div>
+      {listing && (
+        <div className="grid max-w-[560px] grid-cols-2 gap-4" role="radiogroup" aria-label="Film side to the camera">
+          <RadioCards
+            options={FILM_SIDES.map((o) => ({
+              ...o,
+              picture: <FilmSidePicture listing={listing} flat={flat} flipped={o.value} />,
+            }))}
+            value={mirrored}
+            onChange={(v) => impSet({ mirrored: v })}
+          />
+        </div>
+      )}
       <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FLAT-FIELD FRAME</SectionLabel>
         <span className="text-small text-fg-tertiary">

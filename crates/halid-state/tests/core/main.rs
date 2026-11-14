@@ -222,7 +222,7 @@ fn newer() -> StateProblem {
 }
 
 fn draft(name: &str, flat: Option<&str>) -> SetupDraft {
-    SetupDraft { name: name.into(), flat: flat.map(Into::into) }
+    SetupDraft { name: name.into(), flat: flat.map(Into::into), mirrored: None }
 }
 
 fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {

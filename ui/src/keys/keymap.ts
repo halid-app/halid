@@ -356,6 +356,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('import', 'Right', 'import.nextFolder'),
   bind('import', 'h', 'import.previousFolder'),
   bind('import', 'l', 'import.nextFolder'),
+  bind('import', 'S', 'import.flipSide'),
   bind('import', 'Up', 'import.choosePrevious'),
   bind('import', 'Down', 'import.chooseNext'),
   bind('import', 'j', 'import.chooseNext'),

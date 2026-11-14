@@ -261,14 +261,15 @@ impl Core {
 
     /// The setup an import asks for (FR-IMP-06): the setup of that name, its
     /// flat-field replaced by a new one the import brings (the newest of the
-    /// rig it stands for), or a new setup. Either way it becomes the last
+    /// rig it stands for), and its mirror by the side the import says the
+    /// film faced (FR-GEO-03); or a new setup. Either way it becomes the last
     /// used, first in the list. The scan's copy has the import's flat, or
-    /// none. A draft with no name and no flat is no setup.
+    /// none. A draft with no name, no flat and no mirror is no setup.
     pub(super) fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
         let name = match tidy(&draft.name) {
             n if !n.is_empty() => n,
-            _ if flat.is_some() => "Scan setup".to_owned(),
+            _ if flat.is_some() || draft.mirrored == Some(true) => "Scan setup".to_owned(),
             _ => return None,
         };
         let found = self.setups.iter().position(|s| s.name == name);
@@ -279,6 +280,12 @@ impl Core {
         let was = setup.clone();
         if flat.is_some() {
             setup.flat_field = flat.clone();
+        }
+        // The side is the rig's, unlike the flat: a change of it is an edit
+        // that the scans made before ask about (FR-LENS-02).
+        if let Some(mirrored) = draft.mirrored.filter(|&m| m != setup.mirrored) {
+            setup.mirrored = mirrored;
+            setup.edits += u32::from(found.is_some());
         }
         self.setups.insert(0, setup.clone());
         if found != Some(0) || setup != was {

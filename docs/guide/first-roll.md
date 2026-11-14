@@ -32,10 +32,13 @@ next and `Backspace` back.
    **camera** and **lens** are optional: the camera and lens fields offer the ones on your other rolls. The **scan
    date** comes from the files. If you keep [recipes](several-frames.md#recipes), choose one here: the one you
    last used with this stock is chosen for you.
-4. **Scan setup.** The setup is your rig: the light, the lens and its **flat-field**, a shot of just the light
-   through the lens. Halid divides every frame by it, which evens out the corners. Choose the flat Halid found in the
-   folder, another file, or none. Its picture shows beside them, so you can see it's bare light and not a frame of the
-   roll. Without one the import still goes ahead, and the roll shows a *No flat-field* badge;
+4. **Scan setup.** The setup is your rig: the light, the lens, which side of the film faces the camera, and its
+   **flat-field**. Say which side faced the camera: the shiny base side, or the matte emulsion side, whose frames
+   Halid flips back. A frame of the roll shows as it will come out from each, so pick the one that reads the right way
+   round; `S` picks the other. Halid remembers it for the setup. The flat-field is a shot of just the light through
+   the lens: Halid divides every frame by it, which evens out the corners. Choose the flat Halid found in the folder,
+   another file, or none. Its picture shows beside them, so you can see it's bare light and not a frame of the roll.
+   Without one the import still goes ahead, and the roll shows a *No flat-field* badge;
    [how to shoot a flat-field](flat-field.md) says why it helps. The last setup you used is chosen to start with, and
    *Manage setups…* keeps your setups, their flat-fields, lens distortion and whether the captures are mirrored.
 
