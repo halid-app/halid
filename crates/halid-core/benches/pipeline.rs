@@ -101,6 +101,10 @@ fn stages_3_5(c: &mut Criterion) {
     let (geometry, optics) = warped();
     let lin = linear(2560, 1707);
     g.bench_function("warped/2560x1707", |b| b.iter(|| black_box(lin.prepare(&with(FilmType::C41, &geometry, optics)))));
+    // The same, as a view a third smaller asks for it: the Lanczos window a view minifies with (§9.4).
+    g.bench_function("warped_sized/2560x1707_to_1707x1138", |b| {
+        b.iter(|| black_box(lin.prepare_sized(&with(FilmType::C41, &geometry, optics), [1707, 1138])))
+    });
     g.finish();
 }
 

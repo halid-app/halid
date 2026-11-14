@@ -84,7 +84,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
 
   const previews: Previews = {
     frame: (ref, _rev, size, before, view = 'final') => {
-      const p = picture(ref, before, size === 'detail');
+      const p = picture(ref, before, size !== 'tile');
       const r = resolve(ref);
       if (!r || (view !== 'negative' && view !== 'capture')) return p;
       // The whole capture: the photo on its strip in the holder, as the
@@ -102,7 +102,7 @@ export function mockRenderer(disk: MockDisk, formats: Formats, listed: () => Fol
       return { src: p.src, ...film, backdrop, inset: capture.frame };
     },
     // The detail's photo, drawn so the region fills the picture.
-    region: (ref, _rev, rect, _scale, before) => ({
+    region: (ref, _rev, rect, _px, before) => ({
       ...picture(ref, before, true),
       inset: { x: -rect.x / rect.w, y: -rect.y / rect.h, w: 1 / rect.w, h: 1 / rect.h },
     }),

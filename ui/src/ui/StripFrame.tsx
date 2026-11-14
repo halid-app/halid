@@ -3,7 +3,7 @@
 // the format's shape; the picture shows whole in it at its own.
 import { memo, useState, type MouseEventHandler } from 'react';
 import type { Picture } from '../backend';
-import { placed, shownOutput, type Size } from '../domain/shape';
+import { pictureBox, placed, shownOutput, type Size } from '../domain/shape';
 import { cn } from '../lib/cn';
 import { Frame } from './Frame';
 
@@ -42,8 +42,14 @@ export const StripFrame = memo(function StripFrame({
   // The picture on show, in pixels, once it has loaded: its shape.
   const [drawn, setDrawn] = useState<[number, number] | null>(null);
   const place = aspect === undefined ? { w: width, h: height } : { w: aspect, h: 1 };
-  const box = placed(shownOutput(output ?? place, drawn), place);
+  const shape = shownOutput(output ?? place, drawn);
+  // In a place of known pixels, on whole device pixels: a picture asked for at its box shows one to one.
+  const fixed = aspect === undefined ? pictureBox(shape, place, window.devicePixelRatio || 1) : null;
+  const box = placed(shape, place);
   const pct = (v: number) => `${v * 100}%`;
+  const at = fixed
+    ? { left: fixed.x.at, top: fixed.y.at, width: fixed.x.size, height: fixed.y.size }
+    : { left: pct(box.x), top: pct(box.y), width: pct(box.w), height: pct(box.h) };
   return (
     <div
       data-component="StripFrame"
@@ -59,7 +65,7 @@ export const StripFrame = memo(function StripFrame({
         active={active}
         lazy={lazy}
         className="absolute"
-        style={{ left: pct(box.x), top: pct(box.y), width: pct(box.w), height: pct(box.h) }}
+        style={at}
         onShown={(img) => {
           setDrawn([img.naturalWidth, img.naturalHeight]);
           onShown?.(img);

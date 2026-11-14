@@ -50,7 +50,7 @@ pub use halid_io::StoreError;
 use halid_core::model::ScanId;
 use halid_state::{Batch, Doc, DocRef, Fact, Request, Response};
 pub use files::{Dirs, DIR_VAR};
-pub use previews::{Ask, FrameKey, Previews, SampleError, Size, View};
+pub use previews::{Ask, FrameKey, PreviewSize, Previews, SampleError, Size, View};
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
 use shell::Shell;

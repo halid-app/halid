@@ -4,16 +4,17 @@
 //! * **Analysis** (an [`Effect::Analyse`](halid_state::Effect)): every frame's
 //!   proxies, made at import and cached; the roll's base and levels from
 //!   them, reported as [`Fact::Analysed`].
-//! * **Renders** (an `Effect::Render`): stages 3–10 on the tile proxy,
-//!   encoded as a quality-90 JPEG, with its statistics reported as
-//!   [`Fact::Rendered`]; a 256 px thumbnail is kept on disk by its look.
-//!   Each frame has at most one render waiting: a newer revision replaces
-//!   it, so holding a key never builds a backlog (FR-KEY-04).
+//! * **Renders** (an `Effect::Render`): stages 3–10 on the tile proxy, as a
+//!   PNG, with its statistics reported as [`Fact::Rendered`]; a thumbnail is
+//!   kept on disk by its look. Each frame has at most one render waiting: a
+//!   newer revision replaces it, so holding a key never builds a backlog
+//!   (FR-KEY-04).
 //! * **Detail, before and the other views**: rendered when asked for, from
 //!   the detail proxy (Edit), at step 0 (`\`, FR-VIEW-01), or as a
 //!   [`View`]: the frame uncropped (crop mode), or the whole capture,
 //!   converted or as the negative (the frame's corners, the base
-//!   eyedropper).
+//!   eyedropper); and at the exact pixels a view shows it at
+//!   ([`PreviewSize::Pixels`]), from the smallest source that has them.
 //! * **Embedded previews** (FR-IMP-03): what a frame shows until it's
 //!   converted. An analysis makes them first for the frames it reads for
 //!   the first time, before their proxies take the cores, so an import's
@@ -59,7 +60,8 @@ use crate::Tuning;
 use queue::{flat_state, trim, work};
 use renders::{Done, Renders};
 
-/// JPEG quality of previews (§9.4).
+/// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
+/// webview as PNGs, every sample as rendered.
 pub const JPEG_QUALITY: u8 = 90;
 /// Stage-5 buffers kept in memory: the current strip and the next, and a
 /// few detail frames (§9.4).
@@ -85,12 +87,25 @@ pub enum View {
     CaptureConverted,
 }
 
+/// A proxy's size (§9.4): what a frame renders from, and the renders made
+/// at it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Size {
-    /// ~1024 px: Review, and Edit's first render after a change.
+    /// ~1024 px: the statistics and the thumbnail, and what a view shows
+    /// until its own size has come; Edit's first render after a change.
     Tile,
-    /// ~2560 px: Edit.
+    /// ~2560 px: Edit's, and the GPU's density.
     Detail,
+}
+
+/// How large a preview is asked for (§9.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PreviewSize {
+    /// A proxy's own size.
+    Proxy(Size),
+    /// Exactly the pixels a view shows the frame at, across and down: from
+    /// the smallest source that has them, never more than the frame's own.
+    Pixels([u32; 2]),
 }
 
 /// A frame of a variant.

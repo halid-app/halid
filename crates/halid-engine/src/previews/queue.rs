@@ -10,7 +10,7 @@ use halid_state::{Fact, FlatState};
 
 use crate::cache::DISK_BUDGET;
 use crate::frames::{flat, RenderError};
-use super::{Done, FrameKey, Shared, Size, Task, View, Working};
+use super::{Done, FrameKey, PreviewSize, Shared, Size, Task, View, Working};
 use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
@@ -53,14 +53,17 @@ pub(super) fn work(s: &Shared) {
                 match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
                         let f = &job.frame;
-                        if !s.frames.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
-                            if let Some(thumb) = thumbnail(&r.rgb) {
-                                let _ = s.frames.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb);
-                            }
-                        }
-                        store(s, &key, Size::Tile, f.rev, Arc::new(r.jpeg));
+                        store(s, &key, PreviewSize::Proxy(Size::Tile), f.rev, Arc::new(r.png));
                         let fact = Fact::Rendered { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: f.rev, stats: r.stats, capture: r.capture };
                         (s.report)(fact);
+                        // After the tile, which a view may be waiting on; a
+                        // request for the thumbnail waits for it.
+                        if !s.frames.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
+                            match thumbnail(s, &job) {
+                                Ok(thumb) => drop(s.frames.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb)),
+                                Err(e) => log::warn!("couldn't make the thumbnail of {} {}: {e}", key.0, key.2),
+                            }
+                        }
                     }
                     // Waits for the analysis, which renders every frame when it's done.
                     Err(RenderError::NotAnalysed) => {}
@@ -77,9 +80,9 @@ pub(super) fn work(s: &Shared) {
     }
 }
 
-pub(super) fn store(s: &Shared, key: &FrameKey, size: Size, rev: u64, jpeg: Arc<Vec<u8>>) {
+pub(super) fn store(s: &Shared, key: &FrameKey, size: PreviewSize, rev: u64, png: Arc<Vec<u8>>) {
     let budget = s.done_budget.load(Ordering::Relaxed);
-    s.done.lock().unwrap().store((key.clone(), size), Done { rev, jpeg }, budget);
+    s.done.lock().unwrap().store((key.clone(), size), Done { rev, png }, budget);
     s.finished.notify_all();
 }
 

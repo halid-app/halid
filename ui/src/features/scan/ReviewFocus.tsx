@@ -4,7 +4,8 @@ import { useWindowSize } from '../../hooks/useWindowSize';
 import { reviewCount, useApp } from '../../store/app';
 import { useBefore, useCurRoll, useOpen } from '../../store/hooks';
 import { BeforeBadge } from '../../ui';
-import { ReviewStrip } from './ReviewStrip';
+import { useEffect } from 'react';
+import { fetchAhead, ReviewStrip } from './ReviewStrip';
 
 /** Review, Strip and Single layouts: 3 frames (35mm) or 2 (120), or one, as large as the window allows. */
 export function ReviewFocus() {
@@ -16,13 +17,16 @@ export function ReviewFocus() {
   const single = useApp((s) => s.reviewMode === 'single');
   const count = useApp(reviewCount);
   const { w: W, h: H } = useWindowSize();
-  if (!open || !roll) return null;
-  const F = fmt(roll.format);
+  const F = fmt(roll?.format ?? '35mm');
   const start = Math.floor(active / count) * count;
   const gap = single ? 16 : 14;
   const availH = H - 44 - 96 - 64 - 110;
   const fw = Math.max(100, Math.floor(Math.min((W - 120 - gap * (count - 1)) / count, availH * F.ar)));
   const fh = Math.round(fw / F.ar);
+  // The next strip at its own size, ahead of time (SPEC §9.4).
+  const next = open?.frameIds.slice(start + count, start + 2 * count).join(' ') ?? '';
+  useEffect(() => fetchAhead(next ? next.split(' ') : [], fw, fh), [next, fw, fh]);
+  if (!open || !roll) return null;
   return (
     <div
       data-component="ReviewFocus"
@@ -37,7 +41,6 @@ export function ReviewFocus() {
         height={fh}
         gap={gap}
         sprockets={F.sp}
-        big={single}
         layout="focus"
       />
     </div>

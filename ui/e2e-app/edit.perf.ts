@@ -12,10 +12,11 @@ const timed = (steps: readonly string[], mode: 'gpu' | 'cpu') =>
   browser.executeAsync(
     (steps: string[], mode: string, done: (ms: number) => void) => {
       // A frame newer than any on show: closing a mode (crop) redraws the one before first,
-      // and while the mode is open only its view's details are (view=frame), at the frame's revision.
+      // and while the mode is open only its view is (view=frame, at its own size), at the frame's revision.
       const table = document.querySelector('[data-component="LightTable"]')!;
       const revOf = (src: string) => Number(/[?&]rev=(\d+)/.exec(src)?.[1] ?? -1);
-      const all = () => [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=detail'));
+      const all = () =>
+        [...table.querySelectorAll('img')].filter((im) => im.src.includes('size=detail') || im.src.includes('view='));
       const details = () => all().filter((im) => !im.src.includes('view='));
       const before = Math.max(-1, ...all().map((im) => revOf(im.src)));
       const shown = () => details().some((im) => revOf(im.src) > before && im.complete && im.naturalWidth > 0);
@@ -181,37 +182,44 @@ describe('every change in Edit at full detail (NFR-PERF-02)', function () {
       await settle();
     }
     report('cpu', 'step → tile', tiles);
-    // NFR-PERF-03: Review's strip layout, the next strip's frames on screen.
+    // NFR-PERF-03: Review's strip layout, the next strip's frames on screen: converted (their tiles, rendered
+    // ahead), then at their own size (SPEC §9.4: fetched ahead too, from the decoded frame if the proxies are short).
     await press('KeyZ', 'KeyV');
     await expect(browser.$('[data-component="ReviewFocus"]')).toBeExisting();
     await press('KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK', 'KeyK');
     await settle();
     const strips: number[] = [];
+    const sharp: number[] = [];
     for (let i = 0; i < 5; i++) {
-      strips.push(
-        await browser.executeAsync((done: (ms: number) => void) => {
-          const view = document.querySelector('[data-component="ReviewFocus"]')!;
-          const imgs = () => [...view.querySelectorAll('img')];
-          const before = new Set(imgs().map((im) => im.src));
-          const t = performance.now();
-          const check = () => {
-            const now = imgs();
-            if (!now.length || now.some((im) => before.has(im.src) || !im.complete || im.naturalWidth === 0)) return;
-            observer.disconnect();
-            view.removeEventListener('load', check, true);
-            done(performance.now() - t);
-          };
-          const observer = new MutationObserver(check);
-          observer.observe(view, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
-          view.addEventListener('load', check, true);
-          const target = document.activeElement ?? document.body;
-          for (const type of ['keydown', 'keyup'])
-            target.dispatchEvent(new KeyboardEvent(type, { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }));
-        }),
-      );
+      const shown = await browser.executeAsync((done: (ms: { tiles: number; all: number }) => void) => {
+        const view = document.querySelector('[data-component="ReviewFocus"]')!;
+        const imgs = () => [...view.querySelectorAll('img')];
+        const before = new Set(imgs().map((im) => im.src));
+        const t = performance.now();
+        let tiles = 0;
+        const loaded = (ims: HTMLImageElement[]) =>
+          ims.length > 0 && ims.every((im) => !before.has(im.src) && im.complete && im.naturalWidth > 0);
+        const check = () => {
+          const now = imgs();
+          if (!tiles && loaded(now.filter((im) => im.src.includes('size=tile')))) tiles = performance.now() - t;
+          if (!loaded(now)) return;
+          observer.disconnect();
+          view.removeEventListener('load', check, true);
+          done({ tiles, all: performance.now() - t });
+        };
+        const observer = new MutationObserver(check);
+        observer.observe(view, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+        view.addEventListener('load', check, true);
+        const target = document.activeElement ?? document.body;
+        for (const type of ['keydown', 'keyup'])
+          target.dispatchEvent(new KeyboardEvent(type, { key: 'j', code: 'KeyJ', bubbles: true, cancelable: true }));
+      });
+      strips.push(shown.tiles);
+      sharp.push(shown.all);
       await settle();
     }
     report('cpu', 'next strip', strips);
+    report('cpu', 'next strip, own size', sharp);
     await press('KeyV', 'KeyV', 'KeyZ'); // back to Edit
     expect(imported).toBeGreaterThan(0);
   });
