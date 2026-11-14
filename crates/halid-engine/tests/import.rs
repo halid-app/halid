@@ -64,7 +64,7 @@ impl App {
 
     fn import(&self, folder: &Path, target: ImportTarget, flat: Option<PathBuf>) -> (RollId, ScanId) {
         let setup = Some(SetupDraft { name: "Copy stand · LED panel".into(), flat });
-        match self.ok(ShellCommand::ImportScan { start_over: false, path: folder.to_owned(), target, setup, recipe: None, scan_date: Some("2026-09-22".parse().unwrap()) }) {
+        match self.ok(ShellCommand::ImportScan { settings: None, path: folder.to_owned(), target, setup, recipe: None, scan_date: Some("2026-09-22".parse().unwrap()) }) {
             Reply::Imported { roll, scan } => (roll, scan),
             other => panic!("{other:?}"),
         }

@@ -3,6 +3,7 @@
 // disconnected. It starts from the sample library in src/mock/seed.ts.
 import type {
   Doc,
+  EarlierSettings,
   ExportFailure,
   ExportPreset,
   FolderSettings,
@@ -17,6 +18,7 @@ import type {
   RawGlance,
   RecipesFile,
   RollEntry,
+  ScanBrief,
   ScanFile,
   ScanId,
   ScanSetup,
@@ -39,6 +41,17 @@ export interface ScanFolder {
  * The mock's RAW files as the shell reports them (FR-DATA-07). Its sample
  * files are never renamed, so they need no identity of their own.
  */
+/** When the mock's scan folders' settings were last saved, in seconds since 1970: 24 Sep 2026, 19:40 UTC. */
+const SAVED_AT = 1790278800;
+
+/** A scan as its saved settings describe it. */
+const brief = (f: ScanFile): ScanBrief => ({
+  roll: f.roll.name,
+  scan: f.scan.id,
+  files: f.scan.frames.length,
+  scanned: f.scan.scanDate ?? null,
+});
+
 export const rawFiles = (names: string[]): RawFile[] =>
   names.map((name) => ({ name, identity: { size: 0, captured: null } }));
 
@@ -67,6 +80,11 @@ export class MockDisk {
   private disconnected: Set<string>;
   /** Scan folders whose saved state is damaged, with no good copy. */
   private damaged = new Set<string>();
+  /**
+   * Settings set aside by start over (FR-DATA-08), by folder, then by name
+   * beside its own: "previous", "previous-2", "damaged"… The newest last.
+   */
+  private earlier = new Map<string, Map<string, Pick<ScanFolder, 'file' | 'variants'> | 'damaged'>>();
   private readOnly: string[];
   private exported: Set<string>;
   private failing: Record<string, ExportFailure>;
@@ -176,10 +194,50 @@ export class MockDisk {
     return this.damaged.has(path) ? `${path}/.halid/scan.json` : undefined;
   }
 
-  /** "Start over": the folder's saved state moved aside, so it reads as having none. */
-  setAside(path: string) {
-    this.damaged.delete(path);
-    this.folders.get(path)?.variants.clear();
+  /**
+   * "Start over": the folder's saved state moved aside, nothing deleted, so
+   * it reads as having none: as "previous", or "damaged" when it is,
+   * numbered when the name is taken. Returns the name it got.
+   */
+  setAside(path: string): string | null {
+    const f = this.folders.get(path);
+    const damaged = this.damaged.delete(path);
+    if (!f && !damaged) return null;
+    const kept = this.earlier.get(path) ?? new Map();
+    const suffix = damaged ? 'damaged' : 'previous';
+    let name = suffix;
+    for (let n = 2; kept.has(name); n++) name = `${suffix}-${n}`;
+    kept.set(name, damaged || !f ? 'damaged' : { file: f.file, variants: new Map(f.variants) });
+    this.earlier.set(path, kept);
+    f?.variants.clear();
+    return name;
+  }
+
+  /** The settings set aside in a scan's folder, as the shell reads them: the newest first. */
+  earlierSettings(path: string): EarlierSettings[] {
+    return [...(this.earlier.get(path) ?? [])].reverse().map(([name, kept]) => ({
+      name,
+      settings:
+        kept === 'damaged'
+          ? { type: 'unreadable', problem: { type: 'damaged', file: `${path}/.halid.${name}/scan.json` } }
+          : { type: 'saved', scan: brief(kept.file), saved: SAVED_AT },
+    }));
+  }
+
+  /**
+   * Bring back the settings set aside as `name` (FR-DATA-08): the folder's
+   * own set aside in their place first. Returns the name those got, or
+   * undefined when there are none of that name that can be read.
+   */
+  bringBack(path: string, name: string): string | null | undefined {
+    const back = this.earlier.get(path)?.get(name);
+    const f = this.folders.get(path);
+    if (!back || back === 'damaged' || !f) return undefined;
+    const own = this.setAside(path);
+    this.earlier.get(path)?.delete(name);
+    f.file = back.file;
+    f.variants = back.variants;
+    return own;
   }
 
   /** The settings a scan's folder has, as an import's listing tells them. */
@@ -187,12 +245,7 @@ export class MockDisk {
     const damaged = this.damagedFile(path);
     if (damaged) return { type: 'unreadable', problem: { type: 'damaged', file: damaged } };
     const f = this.read(path)?.file;
-    return f
-      ? {
-          type: 'saved',
-          scan: { roll: f.roll.name, scan: f.scan.id, files: f.scan.frames.length, scanned: f.scan.scanDate ?? null },
-        }
-      : null;
+    return f ? { type: 'saved', scan: brief(f), saved: SAVED_AT } : null;
   }
 
   /**

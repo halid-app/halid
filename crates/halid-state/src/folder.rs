@@ -9,12 +9,13 @@ use std::path::PathBuf;
 use halid_core::flatfield::FLAT_CANDIDATE_MAX_UNEVENNESS;
 use halid_core::model::DateTime;
 
-use crate::{CaptureWindow, FolderListing, FolderSettings, Neighbour, RawGlance};
+use crate::{CaptureWindow, FolderListing, FoundSettings, Neighbour, RawGlance};
 
 /// A folder to import, from each of its RAW files at a glance, the
-/// settings it already has and its parent's folders. One without RAW files
-/// was refused before it was read ([`crate::Fact::FolderFound`]).
-pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FolderSettings>, beside: Vec<Neighbour>) -> FolderListing {
+/// settings it already has, as what importing it asks (FR-IMP-09), and its
+/// parent's folders. One without RAW files was refused before it was read
+/// ([`crate::Fact::FolderFound`]).
+pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FoundSettings>, beside: Vec<Neighbour>) -> FolderListing {
     by_name(&mut files, |f| &f.name);
     // The camera most of the files name; on a tie, the one named first.
     let mut counts: HashMap<&str, usize> = HashMap::new();

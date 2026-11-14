@@ -82,7 +82,9 @@ fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     meta.stock = stock;
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
     let target = ImportTarget::NewRoll { meta };
-    match app.ok(ShellCommand::ImportScan { start_over: false, path: folder.to_owned(), target, setup: None, recipe: None, scan_date: None }) {
+    // Keep: a folder with settings comes back with them, as the person
+    // would choose; one without is imported as new.
+    match app.ok(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: folder.to_owned(), target, setup: None, recipe: None, scan_date: None }) {
         Reply::Imported { roll, scan } => (roll, scan),
         other => panic!("{other:?}"),
     }
@@ -242,7 +244,7 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
         let mut meta = RollMeta::new("".into(), "");
         meta.stock = Some(portra);
         let target = ImportTarget::NewRoll { meta };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target, setup: None, recipe: Some("LED panel".into()), scan_date: None }) else {
+        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target, setup: None, recipe: Some("LED panel".into()), scan_date: None }) else {
             panic!()
         };
         app.engine.shutdown();
@@ -308,7 +310,7 @@ fn a_scan_removed_from_the_library_keeps_its_last_change() {
     let (roll, scan) = import(&app, &folder, None);
     // A second scan, so the roll stays.
     let other = lab.folder("portra again", 2);
-    app.ok(ShellCommand::ImportScan { start_over: false, path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, recipe: None, scan_date: None });
+    app.ok(ShellCommand::ImportScan { settings: None, path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, recipe: None, scan_date: None });
     app.open(&scan, "default");
     app.act(1, STEP_D);
     // At once, before its autosave: the core forgets the scan, and the change is written first.
@@ -472,7 +474,7 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
     let (rolls, _) = app.library();
     assert_eq!(rolls[0].meta.notes, "Lisbon");
     assert_eq!(states(&app.open(&same_scan, "default")), [FrameState::Accepted, FrameState::Auto]);
-    assert_eq!(app.send(ShellCommand::ImportScan { start_over: false, path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
+    assert_eq!(app.send(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
 }
 
 #[test]
@@ -741,7 +743,7 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     let mut meta = RollMeta::new("".into(), "");
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
     let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()) };
-    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
+    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
         panic!()
     };
     let moved = lab.root.join("scans").join("fotos");
@@ -780,7 +782,7 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
         let mut meta = RollMeta::new("".into(), "");
         meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
         let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")) };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
+        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
             panic!()
         };
         app.engine.shutdown();
@@ -820,7 +822,7 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
     let mut meta = RollMeta::new("".into(), "");
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
     let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join(flat)) };
-    app.ok(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None });
+    app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None });
     app.engine.shutdown();
     let arrived = here.root.join("Volumes").join("Photos").join("negatives 2");
     std::fs::create_dir_all(arrived.parent().unwrap()).unwrap();
@@ -935,7 +937,7 @@ fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
         std::fs::write(state.join(file), bytes).unwrap();
         let _ = std::fs::remove_file(state.join(format!("{file}.bak")));
         let before = contents(&folder);
-        let refused = app.send(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None });
+        let refused = app.send(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None });
         match (name, refused) {
             ("newer", Err(CommandError::UnreadableState { problem: StateProblem::Newer { file, found: 99, supported } })) => {
                 assert_eq!((file, supported), (state.join("scan.json"), halid_core::model::SCHEMA_VERSION));
@@ -1038,61 +1040,153 @@ fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
     assert!(matches!(app.send(ShellCommand::StartOver { scan: scan.clone() }), Err(CommandError::NotDamaged { .. })));
 }
 
-/// Importing a folder that has settings: listing it says whose, and
-/// changes nothing. Start over sets them aside as `.halid.previous` and
-/// imports the folder as new; a library scan's folder can't be.
+/// Importing a folder that has settings (FR-IMP-09): listing it says whose,
+/// and when they were last saved, and changes nothing. An import that
+/// wasn't told what to do with them is refused, the folder as it was. Start
+/// over sets them aside as `.halid.previous` and imports the folder as new;
+/// a library scan's folder can't be.
 #[test]
-fn a_folder_with_settings_says_whose_and_can_start_over() {
+fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
     let lab = Lab::new();
     let app = lab.start();
     let (folder, scan) = corrected_elsewhere(&lab, "trip");
     let before = contents(&folder);
-    let listing = app.listing(&folder).unwrap();
-    match listing.settings {
-        Some(FolderSettings::Saved { scan: brief }) => assert_eq!((brief.scan, brief.files), (Some(scan.clone()), 2)),
+    let listed = || app.listing(&folder).unwrap().settings;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    match listed() {
+        Some(FoundSettings::Saved { scan: brief, saved: Some(saved) }) => {
+            assert_eq!((brief.scan, brief.files), (Some(scan.clone()), 2));
+            assert!(now.abs_diff(saved) < 600, "saved just now: {saved}, {now}");
+        }
         other => panic!("{other:?}"),
     }
     assert_eq!(contents(&folder), before, "read, not changed");
-    let import = |start_over| ShellCommand::ImportScan {
-        start_over,
+    let import = |settings| ShellCommand::ImportScan {
+        settings,
         path: folder.clone(),
         target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") },
         setup: None,
         recipe: None,
         scan_date: None,
     };
-    let Reply::Imported { scan: new, .. } = app.ok(import(true)) else { panic!() };
+    assert_eq!(app.send(import(None)), Err(CommandError::SettingsFound), "not asked: refused");
+    assert_eq!(contents(&folder), before, "and not changed");
+    assert!(app.library().0.is_empty());
+    let Reply::Imported { roll, scan: new } = app.ok(import(Some(SettingsChoice::StartOver))) else { panic!() };
     assert_ne!(new, scan, "a new scan");
     assert!(std::fs::read_to_string(folder.join(".halid.previous/scan.json")).unwrap().contains(scan.as_str()), "the old settings, kept");
     std::thread::sleep(AUTOSAVE_DELAY * 3);
+    assert_eq!(listed(), Some(FoundSettings::InLibrary { roll, scan: new.clone() }), "the library's now");
     let before = contents(&folder);
-    assert!(matches!(app.send(import(true)), Err(CommandError::AlreadyInLibrary { .. })), "it's the library's now");
+    assert_eq!(app.send(import(None)), Err(CommandError::SettingsFound));
+    for settings in [SettingsChoice::Keep, SettingsChoice::StartOver] {
+        assert_eq!(app.send(import(Some(settings))), Err(CommandError::AlreadyInLibrary { scan: new.clone() }), "{settings:?}");
+    }
     assert_eq!(contents(&folder), before);
 }
 
-/// A folder whose settings are damaged with no good copy is
-/// refused as it is, and imported as new with Start over: they go aside as
-/// `.halid.damaged`.
+/// A folder whose settings are damaged with no good copy is refused as it
+/// is, and imported as new with Start over: they go aside as
+/// `.halid.damaged`. One saved by a newer version is never set aside
+/// (NFR-REL-02).
 #[test]
-fn a_damaged_folder_imports_as_new_with_start_over() {
+fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() {
     let lab = Lab::new();
     let app = lab.start();
-    let (folder, _) = corrected_elsewhere(&lab, "cut");
-    std::fs::write(folder.join(".halid/scan.json"), b"{").unwrap();
-    let _ = std::fs::remove_file(folder.join(".halid/scan.json.bak"));
-    let listing = app.listing(&folder).unwrap();
-    assert!(matches!(listing.settings, Some(FolderSettings::Unreadable { problem: StateProblem::Damaged { .. } })), "{:?}", listing.settings);
-    let import = |start_over| ShellCommand::ImportScan {
-        start_over,
-        path: folder.clone(),
+    let import = |folder: &Path, settings| ShellCommand::ImportScan {
+        settings,
+        path: folder.to_owned(),
         target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") },
         setup: None,
         recipe: None,
         scan_date: None,
     };
-    assert!(matches!(app.send(import(false)), Err(CommandError::UnreadableState { .. })));
-    app.ok(import(true));
-    assert_eq!(std::fs::read(folder.join(".halid.damaged/scan.json")).unwrap(), b"{", "kept as it was");
+    let listed = |folder: &Path| app.listing(folder).unwrap().settings;
+    let (cut, _) = corrected_elsewhere(&lab, "cut");
+    std::fs::write(cut.join(".halid/scan.json"), b"{").unwrap();
+    let _ = std::fs::remove_file(cut.join(".halid/scan.json.bak"));
+    assert!(matches!(listed(&cut), Some(FoundSettings::Damaged { .. })));
+    assert!(matches!(app.send(import(&cut, None)), Err(CommandError::UnreadableState { .. })));
+    assert!(matches!(app.send(import(&cut, Some(SettingsChoice::Keep))), Err(CommandError::UnreadableState { .. })));
+    app.ok(import(&cut, Some(SettingsChoice::StartOver)));
+    assert_eq!(std::fs::read(cut.join(".halid.damaged/scan.json")).unwrap(), b"{", "kept as it was");
+
+    let (newer, _) = corrected_elsewhere(&lab, "newer");
+    std::fs::write(newer.join(".halid/scan.json"), NEWER).unwrap();
+    let before = contents(&newer);
+    assert!(matches!(listed(&newer), Some(FoundSettings::Blocked { problem: StateProblem::Newer { found: 99, .. } })));
+    for settings in [None, Some(SettingsChoice::Keep), Some(SettingsChoice::StartOver)] {
+        assert!(matches!(app.send(import(&newer, settings)), Err(CommandError::UnreadableState { problem: StateProblem::Newer { .. } })), "{settings:?}");
+    }
+    assert_eq!(contents(&newer), before, "never set aside nor written");
+}
+
+/// Start over that the import would refuse moves nothing: the folder's
+/// settings stay where they were (#349).
+#[test]
+fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
+    let lab = Lab::new();
+    let app = lab.start();
+    let (folder, _) = corrected_elsewhere(&lab, "trip");
+    let before = contents(&folder);
+    let refused = app.send(ShellCommand::ImportScan {
+        settings: Some(SettingsChoice::StartOver),
+        path: folder.clone(),
+        target: ImportTarget::ExistingRoll { roll: "r-00000000dead".into() },
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    });
+    assert!(matches!(refused, Err(CommandError::NotFound { what: Thing::Roll, .. })), "{refused:?}");
+    assert_eq!(contents(&folder), before, "nothing set aside");
+    assert!(!folder.join(".halid.previous").exists());
+}
+
+/// Settings set aside by start over come back (FR-DATA-08): the scan they
+/// are takes the library's place of the one that started over, with its
+/// frames, and that one's settings are set aside in turn, nothing deleted,
+/// so it can come back the same way.
+#[test]
+fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
+    let lab = Lab::new();
+    let app = lab.start();
+    let (folder, old) = corrected_elsewhere(&lab, "trip");
+    let import = ShellCommand::ImportScan {
+        settings: Some(SettingsChoice::StartOver),
+        path: folder.clone(),
+        target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "Started over") },
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    };
+    let Reply::Imported { scan: new, .. } = app.ok(import) else { panic!() };
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    let earlier = |scan: &ScanId| match app.ok(ShellCommand::EarlierSettings { scan: scan.clone() }) {
+        Reply::EarlierSettings { earlier } => earlier,
+        other => panic!("{other:?}"),
+    };
+    match &earlier(&new)[..] {
+        [EarlierSettings { name, settings: FolderSettings::Saved { scan: brief, saved: Some(_) } }] => {
+            assert_eq!((name.as_str(), brief.scan.as_ref()), ("previous", Some(&old)));
+        }
+        other => panic!("{other:?}"),
+    }
+    let back = app.ok(ShellCommand::BringBack { scan: new.clone(), name: "previous".into() });
+    let Reply::BroughtBack { roll, scan, set_aside } = back else { panic!("{back:?}") };
+    assert_eq!((&scan, set_aside.as_deref()), (&old, Some("previous-2")));
+    let (rolls, _) = app.library();
+    assert_eq!(rolls.iter().flat_map(|r| r.scans.iter().map(|s| s.id.clone())).collect::<Vec<_>>(), std::slice::from_ref(&old), "in place of the new one");
+    assert!(rolls.iter().all(|r| r.meta.name != "Started over"), "whose roll had no other scan");
+    assert_eq!(rolls[0].meta.id, roll);
+    assert_ne!(app.open(&old, "default").frames[0].edit.lab, halid_core::LabCorrection::default(), "its corrections, as they were");
+    std::thread::sleep(AUTOSAVE_DELAY * 3);
+    match &earlier(&old)[..] {
+        [EarlierSettings { name, settings: FolderSettings::Saved { scan: brief, .. } }] => assert_eq!((name.as_str(), brief.scan.as_ref()), ("previous-2", Some(&new))),
+        other => panic!("{other:?}"),
+    }
+    let Reply::BroughtBack { scan, set_aside, .. } = app.ok(ShellCommand::BringBack { scan: old.clone(), name: "previous-2".into() }) else { panic!() };
+    assert_eq!((scan, set_aside.as_deref()), (new, Some("previous")));
+    assert!(matches!(app.send(ShellCommand::BringBack { scan: old, name: "previous".into() }), Err(CommandError::NotFound { .. })), "it left the library");
 }
 
 #[test]
