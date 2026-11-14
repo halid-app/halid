@@ -215,3 +215,17 @@ fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
     ok(command(&mut core, Command::Undo { frame: f(2) }));
     assert_eq!(shown_flipped(&mut core), [true, false, true]);
 }
+
+#[test]
+fn an_import_that_says_the_other_side_is_an_edit_the_older_scans_ask_about() {
+    let mut core = opened(2);
+    led_scan(&mut core);
+    let id = setup_views(&mut core)[0].setup.id.clone();
+    let scan = ScanId::from(SCAN);
+    ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: id }));
+    // Said again as it is: no edit.
+    import_with(&mut core, Some(SetupDraft { mirrored: Some(false), ..draft("Copy stand · LED panel", None) }));
+    assert_eq!(reopened(&mut core, &scan), None);
+    import_with(&mut core, Some(SetupDraft { mirrored: Some(true), ..draft("Copy stand · LED panel", None) }));
+    assert_eq!(reopened(&mut core, &scan), Some(vec![SetupChange::Mirrored { now: true }]));
+}

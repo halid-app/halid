@@ -15,6 +15,7 @@ import type {
   ExportJob,
   FlatCheck,
   FlatWarning,
+  FolderImport,
   FolderListing,
   FolderState,
   FormatInfo,
@@ -177,31 +178,39 @@ class MockShell implements Transport {
         });
       }
       case 'importScan': {
-        const { path, target, setup, recipe, scanDate, startOver } = command;
+        const { path, target, setup, recipe, scanDate, settings: answer } = command;
         const sample = this.disk.sample(path);
         const folder = sample ? undefined : this.disk.read(path);
         if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
-        // A scan's folder carries its state; with Start over it's set aside
-        // first, once the core says it may be.
-        const settings = this.disk.settings(path);
-        if (startOver && settings) {
-          const check = this.core.importingOver(settings);
-          if (check.status === 'error') return this.refuse(check.value);
-          this.disk.setAside(path);
-        }
-        const kept = startOver ? null : settings;
-        const state: FolderState =
-          kept?.type === 'unreadable'
-            ? kept
-            : kept && folder
-              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
-              : { type: 'fresh' };
         // Every file, the setup's flat-field too: the core leaves it out.
         const files = sample ? rawFiles(sample.files.map((f) => f.name)) : filesOf(folder!.file);
-        return this.run({
-          kind: 'fact',
-          input: { type: 'import', path, files, target, setup, recipe, scanDate, state },
+        const fact = (state: FolderState): FolderImport => ({
+          path,
+          files,
+          target,
+          setup,
+          recipe,
+          scanDate,
+          state,
+          settings: answer,
         });
+        // A scan's folder carries its state; with Start over it's set aside
+        // first, once the core says the import may go ahead without it
+        // (FR-IMP-09).
+        const settings = this.disk.settings(path);
+        if (answer === 'startOver' && settings) {
+          const check = this.core.importingOver(settings, fact({ type: 'fresh' }));
+          if (check.status === 'error') return this.refuse(check.value);
+          this.disk.setAside(path);
+          return this.run({ kind: 'fact', input: { type: 'import', ...fact({ type: 'fresh' }) } });
+        }
+        const state: FolderState =
+          settings?.type === 'unreadable'
+            ? settings
+            : settings && folder
+              ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
+              : { type: 'fresh' };
+        return this.run({ kind: 'fact', input: { type: 'import', ...fact(state) } });
       }
       case 'checkFlat': {
         const flat = flatOn(command.flat, !!command.folder);
@@ -271,6 +280,29 @@ class MockShell implements Transport {
       // "Start over", as the shell does it: the core says whether it
       // can, the saved state goes aside, and the scan is made anew from its
       // folder's RAW files.
+      // FR-DATA-08: a scan's earlier settings, and bringing them back.
+      case 'earlierSettings': {
+        const path = this.disk.pathOf(command.scan);
+        if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
+        return this.reply({ type: 'earlierSettings', earlier: this.disk.earlierSettings(path) });
+      }
+      case 'bringBack': {
+        const { scan, name } = command;
+        const path = this.disk.pathOf(scan);
+        const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
+        if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
+        const check = this.core.bringingBack(scan, earlier.settings);
+        if (check.status === 'error') return this.refuse(check.value);
+        const setAside = this.disk.bringBack(path, name);
+        const folder = this.disk.read(path);
+        if (setAside === undefined || !folder)
+          return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
+        const state = { file: folder.file, variants: [...folder.variants.values()] };
+        return this.run({
+          kind: 'fact',
+          input: { type: 'broughtBack', scan, path, files: filesOf(folder.file), state, setAside },
+        });
+      }
       case 'startOver': {
         const path = this.disk.pathOf(command.scan);
         const folder = path ? this.disk.read(path) : undefined;
@@ -610,8 +642,10 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   const first = disk.library[0]?.scans[0];
   if (options.damaged && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
-  // An import's folders: the sample folders in turn, as if the user went there.
-  const folders = disk.samplePaths();
+  // An import's folders, as if the user went there: the sample folders in
+  // turn, then CineStill's, which has its settings (FR-IMP-09).
+  const imported = '/Users/eva/Scans/2026-09 cinestill';
+  const folders = [...disk.samplePaths(), ...(disk.exists(imported) ? [imported] : [])];
   let chosen = 0;
   let picks = 0;
   let located = 0;

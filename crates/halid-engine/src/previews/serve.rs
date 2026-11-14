@@ -34,6 +34,8 @@ pub enum Ask {
     Embedded { scan: ScanId, frame: FrameId },
     /// A file's embedded thumbnail, in the folder listed for import ([`Previews::listed`]).
     Listed { folder: PathBuf, file: String },
+    /// A flat-field file's picture, as its check made it ([`Previews::flat`]).
+    Flat { path: PathBuf },
 }
 
 impl Ask {
@@ -49,7 +51,7 @@ impl Ask {
             Ask::Preview { size: PreviewSize::Pixels(_), .. } => true,
             Ask::Density { sharp, .. } => sharp.is_some(),
             Ask::Region { .. } | Ask::Thumb { .. } | Ask::Embedded { .. } => true,
-            Ask::Look { .. } | Ask::Clip { .. } | Ask::Listed { .. } => false,
+            Ask::Look { .. } | Ask::Clip { .. } | Ask::Listed { .. } | Ask::Flat { .. } => false,
         }
     }
 }
@@ -76,6 +78,7 @@ impl Previews {
             Ask::Thumb { scan, frame, look } => self.thumb(scan.as_str(), frame.as_str(), &look, timeout),
             Ask::Embedded { scan, frame } => self.embedded(&scan, &frame, timeout),
             Ask::Listed { folder, file } => self.listed(&folder, &file),
+            Ask::Flat { path } => self.flat(&path),
         }
     }
 
@@ -372,6 +375,7 @@ mod tests {
         assert!(!Ask::Density { key: key(), sharp: None }.waits(), "the detail density, at once");
         assert!(!Ask::Look { key: key(), before: None }.waits());
         assert!(!Ask::Listed { folder: "/Volumes/SCANS/roll 12".into(), file: "DSC_0001.NEF".into() }.waits(), "made with the folder's listing");
+        assert!(!Ask::Flat { path: "/Volumes/SCANS/flats/DSC_0100.NEF".into() }.waits(), "made with its check");
     }
 
     #[test]
