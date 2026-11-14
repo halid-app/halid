@@ -87,6 +87,35 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
 }
 
 #[test]
+fn an_import_says_which_side_of_the_film_faced_the_camera() {
+    let mut core = opened(1);
+    let side = |mirrored| Some(SetupDraft { mirrored, ..draft("Copy stand", None) });
+    let mirrored = |core: &Core, out: &Output| scan_files(core, out).first().and_then(|f| f.scan.setup.clone()).map(|s| s.mirrored);
+    let library = |core: &mut Core| {
+        let out = command(core, Command::Snapshot);
+        event_of(&out, |e| if let Event::Library { setups, .. } = e { Some(setups[0].setup.mirrored) } else { None }).unwrap()
+    };
+    // Emulsion side to the camera: the new setup, and the scan's copy, are mirrored (FR-GEO-03).
+    let out = import_with(&mut core, side(Some(true)));
+    assert_eq!(mirrored(&core, &out), Some(true));
+    assert!(library(&mut core));
+    // Not said: the setup's, as a flat not brought keeps the setup's.
+    let out = import_with(&mut core, side(None));
+    assert_eq!(mirrored(&core, &out), Some(true));
+    // The other side: the setup's from now on. The scans made before keep theirs.
+    let out = import_with(&mut core, side(Some(false)));
+    assert_eq!(mirrored(&core, &out), Some(false));
+    assert!(!library(&mut core));
+    assert!(writes(&out).contains(&DocRef::Setups));
+    // A mirror alone is a setup, named for it; not mirrored, with no name or flat, is none.
+    let out = import_with(&mut core, Some(SetupDraft { mirrored: Some(true), ..draft("", None) }));
+    assert_eq!(setup_of(&core, &out).as_deref(), Some("scan-setup"));
+    assert_eq!(mirrored(&core, &out), Some(true));
+    let out = import_with(&mut core, Some(SetupDraft { mirrored: Some(false), ..draft("", None) }));
+    assert_eq!(setup_of(&core, &out), None);
+}
+
+#[test]
 fn a_scan_keeps_a_copy_of_its_setup() {
     let mut core = opened(1);
     let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));

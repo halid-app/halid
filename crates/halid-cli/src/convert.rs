@@ -433,7 +433,7 @@ impl Run<'_> {
         }
         let name = o.scan_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "roll".into());
         let target = ImportTarget::NewRoll { meta: RollMeta::new(RollId::from(""), name) };
-        let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat) });
+        let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat), mirrored: o.mirrored.then_some(true) });
         let from = self.s.mark();
         let imported = self.s.ask(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: o.scan_dir.clone(), target, setup, recipe: None, scan_date: None })?;
         self.restored(from);

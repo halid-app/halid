@@ -1,14 +1,16 @@
 // The import's scan setup step on the rendered app and the mock (FR-IMP-06):
-// the chosen flat-field's picture shows beside the choices once its check
-// has come back, and follows the pick. A check that comes back after
-// another flat was picked shows nothing. jsdom loads no images: a test
-// says when one has.
-import { act, render, screen } from '@testing-library/react';
+// the film's side to the camera, shown on a frame of the roll both ways
+// (FR-GEO-03), and the chosen flat-field's picture, which shows beside the
+// choices once its check has come back, and follows the pick. A check that
+// comes back after another flat was picked shows nothing. jsdom loads no
+// images: a test says when one has.
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { backend } from '../../backend';
 import type { Reply, Request } from '../../backend/contract.gen';
 import { createMockBackend } from '../../backend/mock';
+import { useData } from '../../store/data';
 import { startSession } from '../../store/session';
 import { press, s, settle } from '../../test/edit';
 
@@ -41,6 +43,39 @@ async function setupStep() {
 }
 
 describe('the import’s scan setup step', () => {
+  it('shows a frame of the roll as it will come out from either side of the film, and the import keeps the side', async () => {
+    await setupStep();
+    const side = () => within(screen.getByRole('radiogroup', { name: 'Film side to the camera' }));
+    const chosen = () => side().getByRole('radio', { checked: true }).textContent;
+    const pictures = [...document.querySelectorAll<HTMLElement>('[data-component="FilmSidePicture"]')];
+    expect(pictures.map((p) => p.dataset.flipped)).toEqual(['false', 'true']);
+    // One frame both ways: one from the middle of the roll, not the flat-field.
+    const [shot, flipped] = pictures.map((p) => p.querySelector('[data-component="Frame"]')!);
+    expect(shot.getAttribute('title')).toBe(flipped.getAttribute('title'));
+    expect(shot.getAttribute('title')).toBe('DSC_0020.NEF'); // frame 19 of 36
+    // The setup's side to start with: the LED stand's film faces it base side.
+    expect(chosen()).toContain('Base side');
+    // A setup that captures film mirrored has the emulsion side chosen.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup' }), { target: { value: 'Old light box' } });
+    expect(chosen()).toContain('Emulsion side');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup' }), {
+      target: { value: 'Copy stand · LED panel · 60mm macro 1:1' },
+    });
+    expect(chosen()).toContain('Base side');
+    // H, as a frame's flip: the other side.
+    await press('KeyS');
+    expect(chosen()).toContain('Emulsion side');
+    // The import: its scan is flipped back, and so are the stand's scans from now on.
+    await press('Enter');
+    await settle();
+    const scan = s().imp.imported!.scan;
+    const copy = Object.values(useData.getState().rolls)
+      .flatMap((r) => r.scans)
+      .find((e) => e.id === scan)!.summary!.setup!;
+    expect([copy.id, copy.mirrored]).toEqual(['led', true]);
+    expect(useData.getState().setups.find((x) => x.id === 'led')!.mirrored).toBe(true);
+  });
+
   it('shows the detected flat-field’s picture, and follows the pick', async () => {
     await setupStep();
     expect(img()?.getAttribute('src')).toBe(src(DETECTED));

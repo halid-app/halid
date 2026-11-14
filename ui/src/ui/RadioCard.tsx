@@ -6,6 +6,8 @@ interface RadioCardText {
   title: ReactNode;
   sub?: ReactNode;
   titleClassName?: string;
+  /** What the option looks like, above its text (the film's side at import). */
+  picture?: ReactNode;
 }
 
 interface RadioCardProps extends RadioCardText {
@@ -15,20 +17,10 @@ interface RadioCardProps extends RadioCardText {
   layout?: 'stacked' | 'inline';
 }
 
-function RadioCard({ selected, onSelect, title, sub, layout = 'stacked', titleClassName }: RadioCardProps) {
+function RadioCard({ selected, onSelect, title, sub, layout = 'stacked', titleClassName, picture }: RadioCardProps) {
   const stacked = layout === 'stacked';
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      className={cn(
-        'flex gap-3.5 rounded-control border text-left text-fg',
-        stacked ? 'items-start p-4' : 'items-center px-4 py-3',
-        selected ? 'border-line-emphasis bg-raised' : 'border-selected bg-transparent',
-      )}
-    >
+  const text = (
+    <>
       <RadioDot on={selected} className={stacked ? 'mt-0.5' : undefined} />
       {stacked ? (
         <span className="flex flex-col gap-1">
@@ -40,6 +32,29 @@ function RadioCard({ selected, onSelect, title, sub, layout = 'stacked', titleCl
           <span className={cn('text-body', titleClassName)}>{title}</span>
           {sub && <span className="text-small text-fg-tertiary">{sub}</span>}
         </>
+      )}
+    </>
+  );
+  const row = cn('flex gap-3.5', stacked ? 'items-start' : 'items-center');
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        'flex rounded-control border text-left text-fg',
+        picture ? 'flex-col gap-3 p-3 pb-4' : [row, stacked ? 'p-4' : 'px-4 py-3'],
+        selected ? 'border-line-emphasis bg-raised' : 'border-selected bg-transparent',
+      )}
+    >
+      {picture ? (
+        <>
+          {picture}
+          <span className={cn(row, 'px-1')}>{text}</span>
+        </>
+      ) : (
+        text
       )}
     </button>
   );
@@ -69,6 +84,7 @@ export function RadioCards<T>({ options, value, onChange, layout }: RadioCardsPr
       title={o.title}
       sub={o.sub}
       titleClassName={o.titleClassName}
+      picture={o.picture}
     />
   ));
 }
