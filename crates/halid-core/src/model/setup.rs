@@ -21,9 +21,10 @@ pub struct ScanSetup {
     /// to the camera. Every frame is flipped back (FR-GEO-03).
     #[serde(default)]
     pub mirrored: bool,
-    /// How many times its flat-field, k1 or mirror was edited: corrected,
-    /// not brought by an import (FR-LENS-02). A scan's copy has the count
-    /// of the setup it took, or last chose to keep its own over.
+    /// How many times its flat-field, k1 or mirror was corrected (FR-LENS-02):
+    /// the film side an import picks counts, the new flat-field it brings
+    /// doesn't. A scan's copy has the count of the setup it took, or last
+    /// chose to keep its own over.
     #[serde(default)]
     pub edits: u32,
 }
