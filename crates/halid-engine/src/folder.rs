@@ -10,7 +10,7 @@ use halid_core::flatfield::{unevenness, validate_flat};
 use halid_core::{FlatWarning, RgbImage};
 use halid_io::folder;
 use halid_raw::{DecodeOptions, Preview};
-use halid_state::{CommandError, FileProblem, RawGlance};
+use halid_state::{CommandError, FileProblem, Neighbour, RawGlance};
 
 use crate::analysis;
 use crate::budget::{decode_bytes, on_threads, DECODES};
@@ -33,6 +33,14 @@ pub fn read(path: &Path) -> Result<Read, CommandError> {
     let (files, thumbnails): (Vec<RawGlance>, Vec<Option<Vec<u8>>>) = on_threads(&files, |p| look_at(p)).into_iter().unzip();
     let thumbnails = files.iter().zip(thumbnails).filter_map(|(f, t)| Some((f.name.clone(), t?))).collect();
     Ok(Read { files, thumbnails })
+}
+
+/// The folders beside one to import: its parent's, its own among them,
+/// each with how many RAW files it holds (FR-IMP-01). None at a drive's
+/// root, or when the parent can't be read.
+pub fn beside(path: &Path) -> Vec<Neighbour> {
+    let found = path.parent().and_then(|parent| folder::folders_in(parent).ok()).unwrap_or_default();
+    found.into_iter().map(|(path, n)| Neighbour { path, files: n as u32 }).collect()
 }
 
 /// The names of a folder's RAW files, to import: one with none is refused.

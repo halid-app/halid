@@ -1,15 +1,17 @@
 import { Fragment, type ReactNode } from 'react';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
-import type { FlatWarning, FolderListing } from '../../backend/contract.gen';
+import type { FlatWarning, FolderListing, Neighbour } from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
 import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
 import { useBackendQuery } from '../../hooks/useBackendQuery';
 import { keyLabel } from '../../keys/describe';
-import { baseName } from '../../lib/paths';
+import { cn } from '../../lib/cn';
+import { baseName, parentOf } from '../../lib/paths';
 import { useApp } from '../../store/app';
 import {
+  besideFolder,
   chosenFlat,
   foundSettings,
   IMPORT_CHOICES,
@@ -62,6 +64,8 @@ const capturedText = ({ first, last }: NonNullable<FolderListing['captured']>) =
 export function FolderStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const l = imp.listing;
+  // The folder being read shows at once; its frames, once they're read.
+  const shown = imp.reading ?? l?.path;
   const summary: [string, string][] = l
     ? [
         ['Files', filesText(l)],
@@ -75,14 +79,15 @@ export function FolderStep({ imp }: { imp: ImportState }) {
       <Title>Choose a folder of RAW files</Title>
       <div className="flex gap-2.5">
         <div
-          className={`flex h-[34px] flex-1 items-center rounded-control border border-line bg-field px-3 font-mono text-[12.5px] ${l ? 'text-fg' : 'text-fg-faint'}`}
+          className={`flex h-[34px] flex-1 items-center rounded-control border border-line bg-field px-3 font-mono text-[12.5px] ${shown ? 'text-fg' : 'text-fg-faint'}`}
         >
-          {l ? <CopyableText>{l.path}</CopyableText> : 'No folder chosen'}
+          {shown ? <CopyableText>{shown}</CopyableText> : 'No folder chosen'}
         </div>
         <Button className="h-[34px] px-3.5" onClick={() => runCommand('import.chooseFolder')}>
           {`${l ? 'Choose another folder…' : 'Choose folder…'}  ${keyLabel('import.chooseFolder')}`}
         </Button>
       </div>
+      <BesideFolders imp={imp} />
       {l && (
         <div className="grid grid-cols-[160px_minmax(0,1fr)] gap-x-4 gap-y-2.5 rounded-control border border-line-card p-4 text-[12.5px]">
           {summary.map(([k, v]) => (
@@ -94,7 +99,45 @@ export function FolderStep({ imp }: { imp: ImportState }) {
         </div>
       )}
       {l && <FolderSettingsChoice imp={imp} />}
-      {l && <FolderContents listing={l} />}
+      {l && <FolderContents listing={l} reading={!!imp.reading} />}
+    </div>
+  );
+}
+
+/**
+ * The folders beside this one (FR-IMP-01): ← and → step to the one before
+ * or after it, its frames showing as it's reached, as one goes through a
+ * box of rolls.
+ */
+function BesideFolders({ imp }: { imp: ImportState }) {
+  const l = imp.listing;
+  if (!l || l.beside.length < 2) return null;
+  const at = l.beside.findIndex((f) => f.path === (imp.reading ?? l.path));
+  if (at < 0) return null;
+  const side = (f: Neighbour | null, command: 'import.previousFolder' | 'import.nextFolder') => (
+    <button
+      type="button"
+      disabled={!f}
+      title={f ? `${f.path} · ${f.files} RAW` : undefined}
+      onClick={() => runCommand(command)}
+      className={cn(
+        'min-w-0 flex-1 truncate font-mono text-fg-secondary hover:text-fg focus-visible:focus-ring disabled:invisible',
+        command === 'import.nextFolder' ? 'text-right' : 'text-left',
+      )}
+    >
+      {f &&
+        (command === 'import.previousFolder'
+          ? `${keyLabel(command)}  ${baseName(f.path)}`
+          : `${baseName(f.path)}  ${keyLabel(command)}`)}
+    </button>
+  );
+  return (
+    <div data-component="BesideFolders" className="flex items-center gap-4 text-[12.5px]">
+      {side(besideFolder(imp, -1), 'import.previousFolder')}
+      <span className="flex-none text-fg-tertiary tabular-nums">
+        {at + 1} of {l.beside.length} in {baseName(parentOf(l.path))}
+      </span>
+      {side(besideFolder(imp, 1), 'import.nextFolder')}
     </div>
   );
 }
@@ -105,10 +148,13 @@ export function FolderStep({ imp }: { imp: ImportState }) {
  * roll before anything is imported, on Windows too, whose folder picker
  * shows no files.
  */
-function FolderContents({ listing }: { listing: FolderListing }) {
+function FolderContents({ listing, reading }: { listing: FolderListing; reading: boolean }) {
   const previews = backend().previews;
   return (
-    <div data-component="FolderContents" className="grid grid-cols-8 gap-1.5 bg-film-base p-2">
+    <div
+      data-component="FolderContents"
+      className={cn('grid grid-cols-8 gap-1.5 bg-film-base p-2', reading && 'opacity-40')}
+    >
       {listing.files.map((file) => (
         <div key={file} className="relative">
           <Frame picture={previews.listed(listing.path, file)} aspect={1.5} lazy title={file} className="w-auto" />

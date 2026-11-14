@@ -11,6 +11,7 @@ import type {
   IfExists,
   KeyMapFile,
   KeyOverride,
+  Neighbour,
   Preferences,
   RawFile,
   RawGlance,
@@ -23,6 +24,7 @@ import type {
   Variant,
 } from '../contract.gen';
 import { findScan } from '../../domain/rolls';
+import { parentOf } from '../../lib/paths';
 import type { PixelKeys } from '../../mock/preview';
 import { SETUPS, type SampleFolder, type Seed } from '../../mock/seed';
 
@@ -226,6 +228,22 @@ export class MockDisk {
   /** The folders about to be imported, in the seed's order. */
   samplePaths() {
     return [...this.samples.keys()];
+  }
+
+  /**
+   * The folders beside one to import, its own among them, as the shell
+   * reads them: the sample and scan folders on the disk in the same parent,
+   * each with its RAW files.
+   */
+  beside(path: string): Neighbour[] {
+    const parent = parentOf(path);
+    const counts = new Map<string, number>();
+    for (const [p, s] of this.samples) counts.set(p, s.files.length);
+    for (const p of this.folders.keys()) {
+      const files = this.read(p)?.file.scan.frames.length;
+      if (files !== undefined) counts.set(p, files);
+    }
+    return [...counts].filter(([p]) => parentOf(p) === parent).map(([p, files]) => ({ path: p, files }));
   }
 
   /** What a folder's RAW files look like to the mock: a sample's, or a scan folder's. */

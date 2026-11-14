@@ -2,11 +2,12 @@
 // what the folder holds shows before anything is imported, and F chooses
 // another, the picker opening beside the folder on show. The mock's
 // picker finds its sample folders in turn.
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { backend } from '../../backend';
 import { createMockBackend } from '../../backend/mock';
+import { baseName } from '../../lib/paths';
 import { startSession } from '../../store/session';
 import { press, s, settle } from '../../test/edit';
 
@@ -39,6 +40,7 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
       flatField: 'DSC_0001.NEF',
       settings: null,
+      beside: expect.any(Array),
     });
     expect(await listing(PORTRA)).toEqual({
       path: PORTRA,
@@ -47,6 +49,7 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       captured: { first: '2026-10-04T10:12:40', last: '2026-10-04T10:51:02' },
       flatField: null,
       settings: null,
+      beside: expect.any(Array),
     });
   });
 });
@@ -82,5 +85,65 @@ describe('the import’s folder step', () => {
     await press('KeyF');
     expect(choose).toHaveBeenCalledTimes(2);
     expect(s().imp.listing?.path).toBe(PORTRA);
+  });
+});
+
+describe('the folders beside it (FR-IMP-01)', () => {
+  const names = () => s().imp.listing?.beside.map((f) => baseName(f.path));
+
+  const CINESTILL = '/Users/eva/Scans/2026-09 cinestill';
+  const page = () => document.body.textContent ?? '';
+
+  it('→ and ← (or l and h) step through them, each one’s frames showing', async () => {
+    await press('Enter');
+    // The library's scan folders beside the samples, an offline drive's not.
+    expect(names()).toEqual([
+      '2026-07 hp5 a',
+      '2026-07 hp5 b',
+      '2026-08 portra',
+      '2026-09 cinestill',
+      '2026-09-22 ektar',
+      '2026-10-04 portra',
+    ]);
+    expect(page()).toContain('5 of 6 in Scans');
+    await press('ArrowRight');
+    expect(s().imp.listing?.path).toBe(PORTRA);
+    expect(thumbnails()).toHaveLength(24);
+    // The last one: nowhere further.
+    await press('KeyL');
+    expect(s().imp.listing?.path).toBe(PORTRA);
+    await press('KeyH');
+    await press('ArrowLeft');
+    expect(s().imp.listing?.path).toBe(CINESTILL);
+    expect(page()).toContain('4 of 6 in Scans');
+    expect(page()).toContain('IN YOUR LIBRARY');
+    // Only on the folder step.
+    await act(() => s().impSet({ step: 'roll' }));
+    await press('ArrowRight');
+    expect(s().imp.listing?.path).toBe(CINESTILL);
+  });
+
+  it('reads one folder at a time, and after it only the latest asked for', async () => {
+    await press('Enter');
+    const b = backend();
+    const call = b.call.bind(b);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    const read: string[] = [];
+    vi.spyOn(b, 'call').mockImplementation(async (command) => {
+      if (command.type === 'scanFolder') {
+        read.push(baseName(command.path));
+        if (read.length === 1) await held;
+      }
+      return call(command);
+    });
+    // Holding ←: three folders back, while the first is still being read.
+    for (let i = 0; i < 3; i++) await press('ArrowLeft');
+    expect(s().imp.reading).toBe('/Users/eva/Scans/2026-07 hp5 b');
+    expect(document.querySelector('[data-component="FolderContents"]')?.className).toContain('opacity-40');
+    await act(async () => release());
+    await settle();
+    expect(read).toEqual(['2026-09 cinestill', '2026-07 hp5 b']);
+    expect(s().imp).toMatchObject({ reading: null, listing: { path: '/Users/eva/Scans/2026-07 hp5 b' } });
   });
 });
