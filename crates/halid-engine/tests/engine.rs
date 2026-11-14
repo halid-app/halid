@@ -821,7 +821,7 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
     let app = there.start();
     let mut meta = RollMeta::new("".into(), "");
     meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
-    let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join(flat)) };
+    let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join(flat)), mirrored: None };
     app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None });
     app.engine.shutdown();
     let arrived = here.root.join("Volumes").join("Photos").join("negatives 2");

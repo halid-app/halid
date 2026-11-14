@@ -14,6 +14,7 @@ import type {
   RollId,
   RollMeta,
   ScanId,
+  ScanSetup,
   SettingsChoice,
   Stock,
 } from '../backend/contract.gen';
