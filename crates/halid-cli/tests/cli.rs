@@ -114,6 +114,47 @@ fn files_are_named_by_the_template() {
     assert!(!ok && log.contains("--template: unknown token {rol}: did you mean {roll}? (characters 1–5)"), "{log}");
 }
 
+/// A flat-field in the scan's folder goes with it, to another computer and
+/// its library; one gone is said to be, and the scan converts without it,
+/// as in the app (#338).
+#[test]
+fn a_flat_field_in_the_folder_goes_with_it_and_one_gone_says_so() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(3, 240, 159) }).unwrap();
+    std::fs::rename(&roll.flat, roll.roll_dir.join("flat.dng")).unwrap();
+    // Paths given from where the CLI runs.
+    let (ok, log) = run(halid_cli(d.path()).current_dir(d.path()).args(["convert", "roll", "--flat", "roll/flat.dng", "--save", "--out", "here"]));
+    assert!(ok, "{log}");
+    let saved = std::fs::read_to_string(roll.roll_dir.join(".halid/scan.json")).unwrap();
+    assert!(saved.contains(r#""flatField": "flat.dng""#), "{saved}");
+    // On another computer: another library, the folder at another path.
+    let there = d.path().join("there");
+    let moved = there.join("Volumes").join("roll");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    std::fs::rename(&roll.roll_dir, &moved).unwrap();
+    let (ok, log) = run(halid_cli(&there).arg("convert").arg(&moved).arg("--out").arg(there.join("out")));
+    assert!(ok && log.contains(&format!("flat-field: {} (", moved.join("flat.dng").display())), "{log}");
+    assert_eq!(names(&there.join("out")).len(), 3);
+    // Gone.
+    std::fs::remove_file(moved.join("flat.dng")).unwrap();
+    let (ok, log) = run(halid_cli(&there).arg("convert").arg(&moved).arg("--out").arg(there.join("without")));
+    let said = format!("warning: couldn't read the flat-field {}: it isn't there; converting without it", moved.join("flat.dng").display());
+    assert!(ok && log.contains(&said), "{log}");
+    assert_eq!(names(&there.join("without")).len(), 3);
+}
+
+/// Paths given from where the CLI runs are kept as full ones: a flat-field
+/// outside the scan's folder is found again from anywhere.
+#[test]
+fn paths_from_where_the_cli_runs_are_kept_full() {
+    let d = tempfile::tempdir().unwrap();
+    let roll = synthroll::write_roll(d.path(), &SynthSpec { vignetting: 0.0, ..SynthSpec::c41(3, 240, 159) }).unwrap();
+    let (ok, log) = run(halid_cli(d.path()).current_dir(d.path()).args(["convert", "roll", "--flat", "flat.dng", "--save", "--out", "here"]));
+    assert!(ok, "{log}");
+    let (ok, log) = run(halid_cli(d.path()).current_dir(&roll.roll_dir).args(["convert", ".", "--out", "../there"]));
+    assert!(ok && log.lines().any(|l| l.starts_with("flat-field: ") && l.contains("flat.dng (")), "{log}");
+}
+
 #[test]
 fn works_without_flat_and_writes_jpeg_in_other_spaces() {
     let d = tempfile::tempdir().unwrap();

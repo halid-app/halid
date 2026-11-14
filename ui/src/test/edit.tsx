@@ -3,9 +3,10 @@
 // has focus, as a browser sends them, and the state read once the backend
 // is idle.
 import { act, render } from '@testing-library/react';
-import { expect, vi } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 import { App } from '../App';
 import { backend } from '../backend';
+import { RUN_MS } from '../domain/runs';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 
@@ -87,4 +88,16 @@ export async function focusControl(id: string) {
   await press('Tab');
   for (let i = 0; i < 30 && focused() !== id; i++) await press('Tab');
   expect(focused()).toBe(id);
+}
+
+/**
+ * The clock held still for the rest of the test, so keys pressed one after
+ * another are one run however slowly a busy machine presses them; `later`
+ * moves it on past a run (domain/runs.ts).
+ */
+export function holdClock() {
+  let now = Date.now();
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  onTestFinished(() => vi.mocked(Date.now).mockRestore());
+  return { later: () => void (now += RUN_MS) };
 }

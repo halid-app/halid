@@ -21,5 +21,5 @@ export const helpCommands = defineCommands({
   'welcome.open': { title: 'Welcome', run: () => s().openHelpPage('welcome') },
   'help.licences': { title: 'Third-party licences', run: () => s().openHelpPage('licences') },
   'whatsNew.open': { title: 'What’s new', run: () => s().openHelpPage('whatsNew') },
-  'help.report': { title: 'Report a problem…', run: () => void s().reportProblem() },
+  'help.report': { title: 'Report a problem…', whileFailed: true, run: () => void s().reportProblem() },
 });

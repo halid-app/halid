@@ -278,9 +278,10 @@ doc comment that reaches the UI changes the contract: regenerate it with
   by their relative path, so two worktrees sharing a `CARGO_TARGET_DIR` can
   build each other's `halid-state`, and the mock's WebAssembly with it. Two
   Vite servers each need their own `cacheDir` too.
-- **Windows.** The tests run there as well (CI, on `main`): no trailing spaces
-  or dots in folder names, and compare paths inside saved JSON in their JSON
-  form, backslashes escaped.
+- **Windows.** The tests run there as well (CI: the contract and the UI's checks
+  on pull requests, the Rust tests on `main`): no trailing spaces or dots in
+  folder names, and compare paths inside saved JSON in their JSON form,
+  backslashes escaped.
 - **Licences.** The code is MIT OR Apache-2.0, and `deny.toml` lists the
   licences a dependency may have. rawler (LGPL-2.1) is the one exception, and
   stays inside `halid-raw`.
