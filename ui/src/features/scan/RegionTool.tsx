@@ -8,7 +8,8 @@ const CLICK_PX = 3;
 
 interface RegionToolProps {
   region: Crop;
-  onSet: (region: Crop) => void;
+  /** The rectangle as the hand left it, and the drag's run: one step to undo. */
+  onSet: (region: Crop, run: symbol) => void;
 }
 
 /**
@@ -35,14 +36,14 @@ export function RegionTool({ region, onSet }: RegionToolProps) {
     const origin = { x: e.clientX, y: e.clientY };
     let dragged = false;
     drag(
-      (ev) => {
+      (ev, run) => {
         if (!dragged && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < CLICK_PX) return;
         dragged = true;
         const p = point(ev.clientX, ev.clientY);
-        onSet(inside ? moved(region, p[0] - start[0], p[1] - start[1]) : spanning(start, p));
+        onSet(inside ? moved(region, p[0] - start[0], p[1] - start[1]) : spanning(start, p), run);
       },
-      () => {
-        if (!dragged && !inside) onSet(around(start, region.w, region.h));
+      (_, run) => {
+        if (!dragged && !inside) onSet(around(start, region.w, region.h), run);
       },
     );
   };

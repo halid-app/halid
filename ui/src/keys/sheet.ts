@@ -149,6 +149,10 @@ export function shortcutSheet(): SheetGroup[] {
         row(['library.toggleFilters'], 'Filters (library)'),
         primary('roll.editFields', 'Edit roll fields (roll page)'),
         row(['import.back'], 'Previous step (import)'),
+        row(['import.chooseFolder'], 'Choose another folder (import)'),
+        row(['import.previousFolder', 'import.nextFolder'], 'Previous / next folder beside it (import)', {
+          family: 'named',
+        }),
       ],
     },
     {
@@ -186,6 +190,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(resizes(false), 'Pull that edge in'),
         row(['mode.straighten'], `Straighten −/+ 0.1° (${modifierCap(COARSE)} 1°)`),
         row(['mode.reset'], 'Reset to the detected frame'),
+        row(['mode.undo', 'mode.redo'], 'Undo / redo in the mode'),
         titled('mode.apply'),
         titled('mode.cancel'),
       ],
@@ -199,6 +204,7 @@ export function shortcutSheet(): SheetGroup[] {
         titled('mode.negative'),
         row(['mode.zoomIn', 'mode.zoomOut'], 'Zoom in / out'),
         row(['mode.reset'], 'Back to detected corners'),
+        row(['mode.undo', 'mode.redo'], 'Undo / redo in the mode'),
         row(['mode.apply'], 'Apply · use as film base'),
         titled('mode.cancel'),
       ],

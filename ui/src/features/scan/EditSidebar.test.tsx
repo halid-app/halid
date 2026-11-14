@@ -8,7 +8,7 @@ import { recorded } from '../../backend/mock';
 import { runCommand } from '../../commands';
 import { useApp } from '../../store/app';
 import type { SamplingMode } from '../../store/mode';
-import { d, focusControl, focused, frame, openEdit, press, s, settle, variant } from '../../test/edit';
+import { d, focusControl, focused, frame, holdClock, openEdit, press, s, settle, variant } from '../../test/edit';
 
 const sampler = () => s().mode as SamplingMode;
 
@@ -145,6 +145,26 @@ describe('the samplers', () => {
     expect(s().mode).toBeNull();
     expect(variant().base).toMatchObject({ mode: 'manual', frame: 16 });
     expect(s().toastMsg).toBe('Film base from frame 16’s rebate, for every frame');
+  });
+
+  it('Ctrl+Z undoes the rectangle’s moves, a run at a time; how the capture shows stays', async () => {
+    await openEdit('Base');
+    holdClock();
+    runCommand('edit.sampleBase');
+    await settle();
+    const start = sampler().region;
+    for (let i = 0; i < 2; i++) await press('ArrowRight');
+    const moved = sampler().region;
+    await press('Alt+ArrowDown');
+    await press('KeyN');
+    await press('Ctrl+Equal');
+    await press('Ctrl+KeyZ');
+    expect(sampler()).toMatchObject({ region: moved, negative: false, zoom: 2 });
+    await press('Ctrl+KeyZ');
+    expect(sampler().region).toEqual(start);
+    expect(sampler().probe).toMatchObject({ on: 'rebate' });
+    await press('Ctrl+Shift+KeyZ');
+    expect(sampler().region).toEqual(moved);
   });
 
   it('Esc, or another tab, cancels a sampler', async () => {

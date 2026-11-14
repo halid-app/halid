@@ -2,7 +2,7 @@
 // stopped, the UI hit an error it can't draw past, or the start failed. It
 // says what happened, that saved work is safe, and what to do; and offers
 // what a bug report needs.
-import { Button } from '../ui';
+import { Button, CopyableText } from '../ui';
 import type { Failure } from '../store/failure';
 
 export type Fatal = Failure | { kind: 'start'; message: string };
@@ -46,7 +46,7 @@ export function FailurePage({
         <span className="text-[16px] font-semibold">{words.title}</span>
         <span className="leading-[1.55] text-pretty text-fg-secondary">{words.text}</span>
         {'message' in failure && (
-          <span className="font-mono text-small break-words text-fg-soft">{failure.message}</span>
+          <CopyableText className="font-mono text-small break-words text-fg-soft">{failure.message}</CopyableText>
         )}
         <div className="flex gap-2 pt-1.5">
           {failure.kind === 'crashed' ? (

@@ -14,6 +14,14 @@ export function SectionLabel({
   );
 }
 
+/**
+ * Text the user can select and copy: a full path, an error. The rest of the
+ * app selects nothing (index.css, NFR-PLAT-02), so this is the one way back in.
+ */
+export function CopyableText({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
+  return <span data-component="CopyableText" className={cn('cursor-auto select-text', className)} {...props} />;
+}
+
 /** The ▸ that marks the selected row, roll or step. Transparent when not selected. */
 export function SelectionMarker({ on, className }: { on: boolean; className?: string }) {
   return (

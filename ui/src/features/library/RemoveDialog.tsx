@@ -1,5 +1,6 @@
 import { variantOf } from '../../domain/rolls';
 import { useCurRoll, useScans } from '../../store/hooks';
+import { CopyableText } from '../../ui';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
 /** Remove from library: nothing on disk is deleted. */
@@ -24,7 +25,7 @@ export function RemoveDialog() {
         { label: 'Remove from library', command: 'remove.confirm', variant: 'confirm', primary: true },
       ]}
     >
-      <span className="font-mono text-small text-fg-muted">{path}</span>
+      <CopyableText className="font-mono text-small text-fg-muted">{path}</CopyableText>
     </ConfirmDialog>
   );
 }

@@ -3,7 +3,7 @@ import { briefText, foundText, scanName } from '../../domain/relink';
 import { findScan } from '../../domain/rolls';
 import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
-import { Badge } from '../../ui';
+import { Badge, CopyableText } from '../../ui';
 import { cancel, ConfirmDialog } from '../app/ConfirmDialog';
 
 /** The scans' names, "Roll · Scan N", as the library has them now. */
@@ -79,7 +79,7 @@ export function RelinkErrorDialog() {
           <span className="text-fg-tertiary">Found</span>
           <span>{briefText(refused.found, named)}</span>
           <span className="text-fg-tertiary">Folder</span>
-          <span className="font-mono text-fg-secondary">{relink.path}</span>
+          <CopyableText className="font-mono text-fg-secondary">{relink.path}</CopyableText>
         </div>
       )}
     </ConfirmDialog>

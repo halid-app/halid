@@ -92,13 +92,16 @@ describe('the command palette has every command a key reaches, and only what run
     expect(refused()).toEqual([]);
   });
 
-  it('offers what a key reaches: the frame’s undo in Edit, not the library’s it shadows', async () => {
+  it('offers what a key reaches: the frame’s undo in Edit, the mode’s in a mode, not the library’s they shadow', async () => {
     await openEdit();
-    expect(
+    const undo = () =>
       items()
-        .filter((i) => i.label === 'Undo')
-        .map((i) => i.command),
-    ).toEqual(['frame.undo']);
+        .filter((i) => i.label === 'Undo' || i.label === 'Redo')
+        .map((i) => i.command);
+    expect(undo()).toEqual(['frame.undo', 'frame.redo']);
+    await press('KeyC');
+    expect(undo()).toEqual(['mode.undo', 'mode.redo']);
+    await press('Escape');
     // Held for as long as it acts: not one to run from a list.
     expect(items().some((i) => i.command === 'view.before')).toBe(false);
   });
