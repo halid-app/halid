@@ -13,6 +13,30 @@ const only = onlyArg >= 0 ? args[onlyArg + 1].split(',') : null;
 const out = `.shots/scenarios-${target}`;
 mkdirSync(out, { recursive: true });
 
+/** On the import's folder step: the folder picker's third folder, CineStill's. */
+const CINESTILL = [{ key: 'Enter' }, { key: 'KeyF' }, { key: 'KeyF', wait: 600 }];
+/** CineStill's roll removed from the library, from the palette: its folder keeps its settings. */
+const REMOVED = [
+  { key: 'Shift+Semicolon' },
+  { type: 'remove cinestill' },
+  { key: 'Enter' },
+  { key: 'Enter', wait: 600 },
+];
+const ENTER = { key: 'Enter' };
+/** CineStill's folder started over at import, and the new roll's page, from Edit. */
+const STARTED_OVER = [
+  ...REMOVED,
+  { key: 'Control+KeyI' },
+  ...CINESTILL,
+  ENTER,
+  { key: 'KeyS' },
+  ENTER,
+  ENTER,
+  { key: 'Enter', wait: 6000 },
+  { key: 'Enter', wait: 600 },
+  { key: 'Control+BracketLeft', wait: 600 },
+];
+
 // Each scenario starts from a design-review state (scripts/jumps.mjs), then runs steps.
 // `app`: a scenario only the app has; `query`: the mock's options for it (`?glanceMs=60`).
 const SCENARIOS = [
@@ -78,6 +102,38 @@ const SCENARIOS = [
     name: 'import-progress',
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { wait: 5000 }],
+  },
+  // FR-IMP-09, which the prototype hasn't: a folder imported before. The
+  // folder picker's third is CineStill's, with its settings; in the library,
+  // or removed from it first.
+  { name: 'import-settings-library', jump: '05', app: true, steps: [...CINESTILL, { key: 'Enter' }] },
+  { name: 'import-settings-notice', jump: '01', app: true, steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL] },
+  {
+    name: 'import-settings-saved',
+    jump: '01',
+    app: true,
+    steps: [...REMOVED, { key: 'Control+KeyI' }, ...CINESTILL, { key: 'Enter' }],
+  },
+  {
+    name: 'import-settings-start-over',
+    jump: '01',
+    app: true,
+    steps: [
+      ...REMOVED,
+      { key: 'Control+KeyI' },
+      ...CINESTILL,
+      { key: 'Enter' },
+      { key: 'KeyS' },
+      ...[1, 2].map(() => ENTER),
+    ],
+  },
+  // FR-DATA-08: started over at import, then on the new roll's page.
+  { name: 'roll-earlier-settings', jump: '01', app: true, steps: STARTED_OVER },
+  {
+    name: 'roll-bring-back',
+    jump: '01',
+    app: true,
+    steps: [...STARTED_OVER, { key: 'Shift+Semicolon' }, { type: 'bring back' }, ENTER],
   },
 ];
 

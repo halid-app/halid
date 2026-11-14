@@ -16,13 +16,16 @@ Each scan's settings are kept in a hidden folder in the scan's own folder:
 ```
 
 - Move or copy the whole folder, `.halid` included, and the roll's work goes with it. Importing the folder into
-  another library brings the roll back: the import offers to use its settings, or to start over.
+  another library brings the roll back: the import asks whether to keep its settings, or to start over.
 - Each save keeps the file it replaces as `<name>.bak`. A damaged file comes back from it, and Halid says so.
 - Settings saved by a newer version of Halid, or damaged with no good copy, are never written over: the scan's roll
   page says why it can't open, and **Show in folder** shows them.
 - Settings that are damaged with no good copy can **Start over…** from the roll page. Halid moves them aside into
   `.halid.damaged`, deleting nothing, and reads the RAW files again as a new scan of the same roll: every frame starts
   from auto, and the roll's details stay.
+- Settings that starting over moved aside, at import or from the roll page, are the scan's **earlier settings**. Its
+  card on the roll page lists them, with the roll and when they were last saved, and **Bring back…** puts them back:
+  the settings it has now move aside in their place, deleting nothing, so they can come back the same way.
 - On a read-only drive, a scan's settings go to Halid's data folder instead, and the scan says where.
 
 ## Halid's own folders

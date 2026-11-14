@@ -13,7 +13,6 @@ import { useApp } from '../../store/app';
 import {
   besideFolder,
   chosenFlat,
-  foundSettings,
   IMPORT_CHOICES,
   importFrames,
   importProgress,
@@ -23,7 +22,7 @@ import {
   type ImportState,
 } from '../../store/import';
 import { preferences, useData, type ImportFolder } from '../../store/data';
-import { errorText, stateProblemText } from '../../store/messages';
+import { errorText } from '../../store/messages';
 import {
   Badge,
   Button,
@@ -39,6 +38,7 @@ import {
   RadioCards,
 } from '../../ui';
 import { DateRangeField } from '../roll/DateRangeField';
+import { FolderSettingsNotice, StartOverNotice } from './FolderSettings';
 import { Notice } from './Notice';
 import { StockPicker } from '../roll/StockPicker';
 import { SuggestField } from '../roll/SuggestField';
@@ -104,7 +104,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
               </span>
             ))}
           </div>
-          <FolderSettingsChoice imp={imp} />
+          {l.settings && <FolderSettingsNotice settings={l.settings} />}
           <FolderContents listing={l} />
         </div>
       )}
@@ -192,68 +192,6 @@ function FolderContents({ listing }: { listing: FolderListing }) {
       ))}
     </div>
   );
-}
-
-/** A folder with a scan's settings: what each way of importing it does. */
-const EXISTING = {
-  keep: {
-    title: 'Import with its settings',
-    sub: 'The roll and its work come back as they were: every frame’s corrections and states, and its variants.',
-  },
-  startOver: {
-    title: 'Start over',
-    sub: 'Its settings are set aside in the folder as .halid.previous, nothing deleted, and the folder is imported as new.',
-  },
-} satisfies Record<ImportState['existing'], { title: string; sub: string }>;
-
-/**
- * The settings the folder already has (FR-LIB-12): a scan's, to
- * import with them or start over; one the library has; or ones it can't
- * import as they are.
- */
-function FolderSettingsChoice({ imp }: { imp: ImportState }) {
-  const rolls = useData((d) => d.rolls);
-  const listing = useData((d) => d.importFolder.listing);
-  const found = foundSettings(listing, rolls);
-  const { impSet, openRoll } = useApp.getState();
-  switch (found.kind) {
-    case 'none':
-      return null;
-    case 'inLibrary':
-      return (
-        <div className="flex items-center gap-3">
-          <Notice label="IN YOUR LIBRARY">
-            This folder is already in your library, as {rolls[found.roll]?.name ?? found.brief.roll}.
-          </Notice>
-          <Button className="h-[34px] flex-none px-3.5" onClick={() => openRoll(found.roll)}>
-            Go to its roll page
-          </Button>
-        </div>
-      );
-    case 'blocked':
-      return <Notice label="CAN’T IMPORT">{stateProblemText(found.problem)}.</Notice>;
-    case 'damaged':
-      return (
-        <Notice label="SETTINGS DAMAGED">
-          {stateProblemText(found.problem)}. Importing starts it over: its settings are set aside in the folder as
-          .halid.damaged, nothing deleted, and the folder is imported as new.
-        </Notice>
-      );
-    case 'saved':
-      return (
-        <div className="flex flex-col gap-3.5" role="radiogroup" aria-label="This folder has Halid settings">
-          <SectionLabel>
-            HALID SETTINGS · {found.brief.roll?.toUpperCase()} · {found.brief.files} FRAMES
-            {found.brief.scanned ? ` · SCANNED ${showDay(found.brief.scanned).toUpperCase()}` : ''}
-          </SectionLabel>
-          <RadioCards
-            options={IMPORT_CHOICES.existing.map((value) => ({ value, ...EXISTING[value] }))}
-            value={imp.existing}
-            onChange={(existing) => impSet({ existing })}
-          />
-        </div>
-      );
-  }
 }
 
 /** What the folder is to the library. */
@@ -567,6 +505,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
         </div>
         <FlatFieldPicture flat={flat} check={check} />
       </div>
+      <StartOverNotice imp={imp} />
       {problems.length > 0 && (
         <Notice label="CHECK THE FLAT">
           {problems.map((p) => (

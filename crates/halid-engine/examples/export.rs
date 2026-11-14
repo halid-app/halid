@@ -130,7 +130,7 @@ fn main() {
     // The roll, imported and analysed, its tiles rendered, as before an export.
     let t = Instant::now();
     let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { start_over: false, path: folder.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { settings: None, path: folder.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
     let frames: Vec<FrameId> = (1..=n).map(FrameId::for_index).collect();
     send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
