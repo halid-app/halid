@@ -269,6 +269,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.setups', 'Enter', 'setups.enter'),
   bind('dialog.setups', 'N', 'setups.new'),
   bind('dialog.confirmSetup', 'Enter', 'setup.apply'),
+  bind('dialog.newerSetup', 'Enter', 'setup.takeNewer'),
+  bind('dialog.newerSetup', 'K', 'setup.keepOwn'),
   // The named libraries: j k and ↑ ↓ choose, as in the setup library.
   ...(['dialog.recipes', 'dialog.presets'] as const).flatMap((scope) => [
     bind(scope, 'Up', 'named.up'),

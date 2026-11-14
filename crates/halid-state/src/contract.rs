@@ -171,8 +171,12 @@ pub enum Command {
     SetSetupFlat { setup: String, flat: Option<PathBuf> },
     DeleteSetup { setup: String },
     /// "Change setup…": copy a setup into a scan, and render every variant
-    /// of it again.
+    /// of it again. A frame flipped by hand looks as it did when the mirror
+    /// changes (FR-GEO-03).
     SetScanSetup { scan: ScanId, setup: String },
+    /// The scan keeps its copy of its setup over the setup as edited since
+    /// ([`NewerSetup`]): it isn't asked again until the next edit.
+    KeepScanSetup { scan: ScanId },
     /// The recipe library (FR-ADJ-06): a new recipe (its name made unique),
     /// its name or steps, and deleting it, each by its name. Variants keep
     /// their own copies, so none of these changes a variant.
@@ -221,7 +225,7 @@ pub enum Command {
     /// a folder being read is there to come back to.
     CloseFolder,
     /// Open a scan's variant in Review and Edit. A full snapshot arrives as
-    /// [`Event::ScanOpened`].
+    /// [`Event::ScanOpened`]; the reply is [`Reply::Opened`].
     OpenScan { scan: ScanId, variant: VariantId },
     CloseScan,
     /// A Lab-mode action on a frame of the open scan (§5.3).
@@ -991,6 +995,9 @@ pub enum Outcome {
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Reply {
     Done,
+    /// A scan opened. `newer_setup`: its setup was edited since it was made,
+    /// which the scan asks about as the user comes to it (FR-LENS-02).
+    Opened { newer_setup: Option<NewerSetup> },
     /// What the app knows about film and files: the formats, the stock
     /// catalog, the RAW file types it imports (FR-IMP-02), every control
     /// the UI builds (the settings registry), and the template's tokens.
@@ -1279,6 +1286,32 @@ pub enum Suggestion {
     /// A second frame of the open variant flipped by hand: the scan's
     /// captures may be mirrored, which `flip_scan` puts right (FR-GEO-03).
     FlipScan { scan: ScanId },
+}
+
+/// The setup a scan was made with, edited since (FR-LENS-02): what opening
+/// the scan asks about. `SetScanSetup` takes the setup as it is now,
+/// `KeepScanSetup` keeps the scan's copy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NewerSetup {
+    pub setup: String,
+    pub name: String,
+    /// How it renders differently from the scan's copy.
+    pub changes: Vec<SetupChange>,
+}
+
+/// How a setup renders differently from a scan's copy of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum SetupChange {
+    /// Its captures are mirror images now, or no longer (FR-GEO-03).
+    Mirrored { now: bool },
+    /// Another flat-field file, or none (FR-LENS-03).
+    FlatField { now: Option<String> },
+    /// Another lens distortion (FR-LENS-05).
+    Distortion,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

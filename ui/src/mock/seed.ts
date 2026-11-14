@@ -62,6 +62,7 @@ export const SETUPS: ScanSetup[] = [
     magnification: 1,
     k1: 0.004,
     mirrored: false,
+    edits: 0,
   },
   {
     id: 'valoi',
@@ -71,6 +72,7 @@ export const SETUPS: ScanSetup[] = [
     magnification: 0.9,
     k1: -0.002,
     mirrored: false,
+    edits: 0,
   },
   {
     id: 'old',
@@ -81,6 +83,7 @@ export const SETUPS: ScanSetup[] = [
     k1: 0.011,
     // Film loaded emulsion side to the camera: its scans are flipped back.
     mirrored: true,
+    edits: 0,
   },
 ];
 
