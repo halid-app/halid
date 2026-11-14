@@ -8,7 +8,6 @@ import { keyLabel } from '../keys/describe';
 import { cn } from '../lib/cn';
 import { useApp } from '../store/app';
 import {
-  foundSettings,
   IMPORT_STEPS,
   importNext,
   importProgress,
@@ -37,8 +36,7 @@ export function ImportPage() {
   const { back, impSet } = useApp.getState();
   const finished = useData((d) => importProgress(imp, d.imports).finished);
   const folder = useData((d) => d.importFolder);
-  const found = useData((d) => foundSettings(d.importFolder.listing, d.rolls).kind);
-  const next = importNext(imp, folder, found, finished);
+  const next = importNext(imp, folder, finished);
   const title =
     imp.mode === 'existing' && stepIndex(imp.step) > stepIndex('roll') ? `New scan of ${target?.name ?? ''}` : 'Import';
   const Step = STEP_VIEWS[imp.step];

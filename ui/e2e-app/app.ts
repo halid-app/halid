@@ -64,7 +64,7 @@ async function importCopy(name: string, target: ImportTarget) {
     setup: { name: 'e2e', flat },
     recipe: null,
     scanDate: null,
-    startOver: false,
+    settings: null,
   });
   if (reply.type !== 'imported') throw new Error(`not imported: ${JSON.stringify(reply)}`);
   await waitForAnalysis(folder);
