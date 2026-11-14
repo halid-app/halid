@@ -471,13 +471,6 @@ fn the_samplers_can_look_without_changing_anything() {
 
 /// Whether each frame of the open variant shows flipped against its
 /// capture: its own flip on top of its scan's mirror (FR-GEO-03).
-fn shown_flipped(core: &mut Core) -> Vec<bool> {
-    let out = command(core, Command::Snapshot);
-    let snapshot = event_of(&out, |e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).expect("a scan is open");
-    let mirrored = snapshot.scan.setup.as_ref().is_some_and(|s| s.mirrored);
-    snapshot.frames.iter().map(|f| f.edit.geometry.flipped(mirrored)).collect()
-}
-
 fn offers_flip(out: &Output) -> bool {
     out.batch.events.iter().any(|e| matches!(e, Event::Suggested { suggestion: Suggestion::FlipScan { .. } }))
 }

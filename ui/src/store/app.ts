@@ -335,7 +335,7 @@ export const useApp = create<Store>()((set, get) => {
       toastTimer = setTimeout(() => set({ toastMsg: null }), 2400);
     },
 
-    ...navActions({ ...host, reportCursor }),
+    ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),
 
     // ---- frames --------------------------------------------------------------
 

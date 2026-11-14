@@ -17,6 +17,7 @@ import { WelcomeDialog } from './features/help/WelcomeDialog';
 import { WhatsNewDialog } from './features/help/WhatsNewDialog';
 import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
 import { FolderSettingsDialog } from './features/import/FolderSettings';
+import { NewerSetupDialog } from './features/import/NewerSetupDialog';
 import { SetupLibrary } from './features/import/SetupLibrary';
 import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/RelinkDialogs';
 import { RemoveDialog } from './features/library/RemoveDialog';
@@ -84,6 +85,7 @@ export function App() {
       <PresetLibrary />
       <ConfirmSetupDialog />
       <FolderSettingsDialog />
+      <NewerSetupDialog />
       {hasRolls && (
         <>
           <ExportDialog />

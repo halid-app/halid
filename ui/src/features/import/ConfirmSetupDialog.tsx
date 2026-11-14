@@ -4,7 +4,7 @@ import { useApp } from '../../store/app';
 import { useData } from '../../store/data';
 import { cancel, ConfirmDialog, ConfirmNote } from '../app/ConfirmDialog';
 
-/** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02). */
+/** "Change setup…", confirmed: every variant of the scan renders again (FR-LENS-02), with another setup or its own as edited since. */
 export function ConfirmSetupDialog() {
   const pending = useApp((s) => s.pendingSetup);
   const setup = useData((d) => d.setups.find((s) => s.id === pending?.setup));
@@ -18,15 +18,25 @@ export function ConfirmSetupDialog() {
     <ConfirmDialog
       overlay="confirmSetup"
       when={!!pending && !!setup}
-      title={`Change ${pending?.name} to ${setup?.name}`}
+      title={
+        pending?.again
+          ? `Update ${pending.name} to ${setup?.name} as it is`
+          : `Change ${pending?.name} to ${setup?.name}`
+      }
       heading={
-        <>
-          Change {pending?.name} to “{setup?.name}”?
-        </>
+        pending?.again ? (
+          <>
+            Render {pending.name} again with “{setup?.name}” as it is now?
+          </>
+        ) : (
+          <>
+            Change {pending?.name} to “{setup?.name}”?
+          </>
+        )
       }
       text={
         <>
-          Every variant of {pending?.name} is rendered again with this setup's flat-field and distortion:{' '}
+          Every variant of {pending?.name} is rendered again with this setup's flat-field, distortion and mirror:{' '}
           {variants.map((v) => v.name).join(', ')}. Corrections, accepted states and crops are kept.
         </>
       }

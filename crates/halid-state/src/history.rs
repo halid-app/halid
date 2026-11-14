@@ -123,11 +123,13 @@ impl History {
         }
     }
 
-    /// Every frame's settings, before and after each change, put in other
-    /// terms that change no frame's look: when a scan's captures are
-    /// mirrored the other way, so is each frame's flip (FR-GEO-03).
-    pub fn rebase(&mut self, f: impl Fn(&mut FrameEdit)) {
-        for entry in self.frames.values_mut().flat_map(|s| s.undo.iter_mut().chain(s.redo.iter_mut())) {
+    /// The settings of the frames `which` picks, before and after each
+    /// change, put in other terms that change no frame's look: when a
+    /// scan's captures are mirrored the other way, so is each frame's flip
+    /// (FR-GEO-03).
+    pub fn rebase(&mut self, which: impl Fn(&FrameId) -> bool, f: impl Fn(&mut FrameEdit)) {
+        let stacks = self.frames.iter_mut().filter(|(id, _)| which(id)).map(|(_, s)| s);
+        for entry in stacks.flat_map(|s| s.undo.iter_mut().chain(s.redo.iter_mut())) {
             f(&mut entry.before);
             f(&mut entry.after);
         }
@@ -337,7 +339,7 @@ mod tests {
         h.record(None, &[(id(2), b.clone(), flipped(&b))]);
         h.undo(&id(2));
         let flip = |e: &mut FrameEdit| e.geometry.flip = !e.geometry.flip;
-        h.rebase(flip);
+        h.rebase(|_| true, flip);
         let rebased = |e: &FrameEdit| {
             let mut e = e.clone();
             flip(&mut e);

@@ -36,6 +36,7 @@ const OVERLAYS = {
   setups: { owns: ['setupLib'] },
   confirmSetup: { primary: 'dlg-setup-ok', owns: ['pendingSetup'] },
   importSettings: { primary: 'dlg-import-settings' },
+  newerSetup: { primary: 'dlg-newer-setup', owns: ['newerSetup'] },
   recipes: { owns: ['named'] },
   presets: { owns: ['named'] },
   update: { primary: 'dlg-update' },

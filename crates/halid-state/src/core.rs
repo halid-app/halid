@@ -368,6 +368,7 @@ impl Core {
             | Command::RenameVariant { scan, .. }
             | Command::DeleteVariant { scan, .. }
             | Command::SetScanSetup { scan, .. }
+            | Command::KeepScanSetup { scan }
             | Command::SetVariantRecipe { scan, .. }
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
@@ -483,6 +484,7 @@ impl Core {
             Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
             Command::DeleteSetup { setup } => self.delete_setup(&setup, tx),
             Command::SetScanSetup { scan, setup } => self.set_scan_setup(&scan, &setup, tx),
+            Command::KeepScanSetup { scan } => self.keep_scan_setup(&scan, tx),
             Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
             Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
             Command::UpdateRecipe { recipe, patch } => self.update_recipe(&recipe, patch, tx),
