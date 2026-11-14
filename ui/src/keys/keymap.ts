@@ -262,6 +262,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.delVar', 'Enter', 'variant.deleteConfirm'),
   bind('dialog.removeScan', 'Enter', 'removeScan.confirm'),
   bind('dialog.startOver', 'Enter', 'startOver.confirm'),
+  bind('dialog.bringBack', 'Enter', 'bringBack.confirm'),
   bind('dialog.setups', 'Up', 'setups.up'),
   bind('dialog.setups', 'Down', 'setups.down'),
   bind('dialog.setups', 'k', 'setups.up'),
@@ -269,6 +270,11 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.setups', 'Enter', 'setups.enter'),
   bind('dialog.setups', 'N', 'setups.new'),
   bind('dialog.confirmSetup', 'Enter', 'setup.apply'),
+  bind('dialog.importSettings', 'Enter', 'importSettings.main'),
+  bind('dialog.importSettings', 'S', 'importSettings.startOver'),
+  bind('dialog.importSettings', 'N', 'importSettings.newVariant'),
+  bind('dialog.newerSetup', 'Enter', 'setup.takeNewer'),
+  bind('dialog.newerSetup', 'K', 'setup.keepOwn'),
   // The named libraries: j k and ↑ ↓ choose, as in the setup library.
   ...(['dialog.recipes', 'dialog.presets'] as const).flatMap((scope) => [
     bind(scope, 'Up', 'named.up'),
@@ -350,6 +356,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('import', 'Right', 'import.nextFolder'),
   bind('import', 'h', 'import.previousFolder'),
   bind('import', 'l', 'import.nextFolder'),
+  bind('import', 'S', 'import.flipSide'),
   bind('import', 'Up', 'import.choosePrevious'),
   bind('import', 'Down', 'import.chooseNext'),
   bind('import', 'j', 'import.chooseNext'),

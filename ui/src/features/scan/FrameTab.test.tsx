@@ -121,7 +121,7 @@ describe('crop mode', () => {
   it('on a mirrored scan the view shows the frame flipped back, and the frame’s own flip undoes it', async () => {
     await openEdit('Frame');
     // The scan's setup captures film mirrored (FR-GEO-03).
-    useApp.setState({ pendingSetup: { scan: 'cs-1', name: 'Scan 1', setup: 'old' } });
+    useApp.setState({ pendingSetup: { scan: 'cs-1', name: 'Scan 1', setup: 'old', again: false } });
     await s().applySetup();
     await settle();
     expect(layout().turn).toEqual({ rotate90: 0, flip: true });

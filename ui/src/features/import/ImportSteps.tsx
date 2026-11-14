@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
 import type { FlatWarning, FolderListing, FolderReading, Neighbour } from '../../backend/contract.gen';
@@ -13,8 +13,9 @@ import { useApp } from '../../store/app';
 import {
   besideFolder,
   chosenFlat,
-  foundSettings,
+  chosenMirrored,
   IMPORT_CHOICES,
+  importFrameFiles,
   importFrames,
   importProgress,
   importRecipe,
@@ -23,7 +24,7 @@ import {
   type ImportState,
 } from '../../store/import';
 import { preferences, useData, type ImportFolder } from '../../store/data';
-import { errorText, stateProblemText } from '../../store/messages';
+import { errorText } from '../../store/messages';
 import {
   Badge,
   Button,
@@ -39,6 +40,7 @@ import {
   RadioCards,
 } from '../../ui';
 import { DateRangeField } from '../roll/DateRangeField';
+import { FolderSettingsNotice, StartOverNotice } from './FolderSettings';
 import { Notice } from './Notice';
 import { StockPicker } from '../roll/StockPicker';
 import { SuggestField } from '../roll/SuggestField';
@@ -104,7 +106,7 @@ export function FolderStep({ imp }: { imp: ImportState }) {
               </span>
             ))}
           </div>
-          <FolderSettingsChoice imp={imp} />
+          {l.settings && <FolderSettingsNotice settings={l.settings} />}
           <FolderContents listing={l} />
         </div>
       )}
@@ -192,68 +194,6 @@ function FolderContents({ listing }: { listing: FolderListing }) {
       ))}
     </div>
   );
-}
-
-/** A folder with a scan's settings: what each way of importing it does. */
-const EXISTING = {
-  keep: {
-    title: 'Import with its settings',
-    sub: 'The roll and its work come back as they were: every frame’s corrections and states, and its variants.',
-  },
-  startOver: {
-    title: 'Start over',
-    sub: 'Its settings are set aside in the folder as .halid.previous, nothing deleted, and the folder is imported as new.',
-  },
-} satisfies Record<ImportState['existing'], { title: string; sub: string }>;
-
-/**
- * The settings the folder already has (FR-LIB-12): a scan's, to
- * import with them or start over; one the library has; or ones it can't
- * import as they are.
- */
-function FolderSettingsChoice({ imp }: { imp: ImportState }) {
-  const rolls = useData((d) => d.rolls);
-  const listing = useData((d) => d.importFolder.listing);
-  const found = foundSettings(listing, rolls);
-  const { impSet, openRoll } = useApp.getState();
-  switch (found.kind) {
-    case 'none':
-      return null;
-    case 'inLibrary':
-      return (
-        <div className="flex items-center gap-3">
-          <Notice label="IN YOUR LIBRARY">
-            This folder is already in your library, as {rolls[found.roll]?.name ?? found.brief.roll}.
-          </Notice>
-          <Button className="h-[34px] flex-none px-3.5" onClick={() => openRoll(found.roll)}>
-            Go to its roll page
-          </Button>
-        </div>
-      );
-    case 'blocked':
-      return <Notice label="CAN’T IMPORT">{stateProblemText(found.problem)}.</Notice>;
-    case 'damaged':
-      return (
-        <Notice label="SETTINGS DAMAGED">
-          {stateProblemText(found.problem)}. Importing starts it over: its settings are set aside in the folder as
-          .halid.damaged, nothing deleted, and the folder is imported as new.
-        </Notice>
-      );
-    case 'saved':
-      return (
-        <div className="flex flex-col gap-3.5" role="radiogroup" aria-label="This folder has Halid settings">
-          <SectionLabel>
-            HALID SETTINGS · {found.brief.roll?.toUpperCase()} · {found.brief.files} FRAMES
-            {found.brief.scanned ? ` · SCANNED ${showDay(found.brief.scanned).toUpperCase()}` : ''}
-          </SectionLabel>
-          <RadioCards
-            options={IMPORT_CHOICES.existing.map((value) => ({ value, ...EXISTING[value] }))}
-            value={imp.existing}
-            onChange={(existing) => impSet({ existing })}
-          />
-        </div>
-      );
-  }
 }
 
 /** What the folder is to the library. */
@@ -423,14 +363,111 @@ export function MetadataStep({ imp }: { imp: ImportState }) {
   );
 }
 
+/** A flat-field as the backend checked it (FR-LENS-03): what's wrong with it, or why it can't be read. */
+type FlatChecked = { warnings: FlatWarning[] } | { error: string };
+
 /** The backend's check of a flat-field against the folder's frames (FR-LENS-03): none while it checks another. */
 function useFlatCheck(flat: string | null, folder: string | undefined) {
-  const check = useBackendQuery<{ warnings: FlatWarning[] } | { error: string }>(
+  const check = useBackendQuery<FlatChecked>(
     flat && folder ? { type: 'checkFlat', flat, folder } : null,
     (r) => (r.type === 'flatChecked' ? { warnings: r.warnings } : undefined),
     (error) => ({ error: errorText(error) ?? '' }),
   );
   return check?.current ? check.value : null;
+}
+
+/**
+ * Where the flat-field's picture has got to: what shows in its place, and
+ * whether it sits on the film base, or in an outline when there's none.
+ */
+const FLAT_PICTURE = {
+  none: { text: 'No flat-field', outline: true },
+  unreadable: { text: 'Can’t be read', outline: true },
+  reading: { text: 'Reading the flat-field…', outline: false },
+  failed: { text: 'No picture', outline: false },
+  shown: { text: null, outline: false },
+} as const;
+
+/**
+ * The chosen flat-field's picture (FR-IMP-06): the light it recorded, as a
+ * positive, so a frame of the roll or a picture shows before it's used. It
+ * comes once the flat's check has, which keeps it for the backend to serve,
+ * and it's always the chosen flat's: while another's loads, none shows.
+ */
+function FlatFieldPicture({ flat, check }: { flat: string | null; check: FlatChecked | null }) {
+  const [loaded, setLoaded] = useState<{ flat: string; ok: boolean } | null>(null);
+  const unreadable = !!check && 'error' in check;
+  const picture = flat && check && !unreadable ? flat : null;
+  const done = loaded && loaded.flat === picture ? loaded : null;
+  const state: keyof typeof FLAT_PICTURE = !flat
+    ? 'none'
+    : unreadable
+      ? 'unreadable'
+      : !done
+        ? 'reading'
+        : done.ok
+          ? 'shown'
+          : 'failed';
+  const { text, outline } = FLAT_PICTURE[state];
+  return (
+    <div
+      data-component="FlatFieldPicture"
+      data-state={state}
+      className={`w-60 flex-none self-start border p-2 ${outline ? 'border-dashed border-line-sheet' : 'border-transparent bg-film-base'}`}
+    >
+      <div className="relative aspect-[1.5]">
+        {picture && (
+          <img
+            key={picture}
+            src={backend().previews.flat(picture).src}
+            alt={`The flat-field ${baseName(picture)}`}
+            onLoad={() => setLoaded({ flat: picture, ok: true })}
+            onError={() => setLoaded({ flat: picture, ok: false })}
+            className="absolute inset-0 size-full object-contain"
+          />
+        )}
+        {text && <span className="absolute inset-0 grid place-items-center text-small text-fg-tertiary">{text}</span>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The film's sides to the camera (FR-GEO-03), each with the frames as
+ * they'll come out: as shot, or flipped back.
+ */
+const FILM_SIDES = [
+  { value: false, title: 'Base side', sub: 'The shiny side · frames as shot' },
+  { value: true, title: 'Emulsion side', sub: 'The matte side · frames flipped back' },
+] as const;
+
+/**
+ * A frame of the roll as it will come out, flipped back or not: the one
+ * in the middle, as the first is often the leader, blank or fogged.
+ */
+function FilmSidePicture({
+  listing,
+  flat,
+  flipped,
+}: {
+  listing: FolderListing;
+  flat: string | null;
+  flipped: boolean;
+}) {
+  const files = importFrameFiles(listing, flat);
+  const file = files[Math.floor(files.length / 2)];
+  return (
+    <div data-component="FilmSidePicture" data-flipped={flipped} className="bg-film-base p-1.5">
+      {file && (
+        <Frame
+          picture={backend().previews.listed(listing.path, file)}
+          aspect={1.5}
+          title={file}
+          className={cn('w-full', flipped && '-scale-x-100')}
+        />
+      )}
+    </div>
+  );
 }
 
 export function SetupStep({ imp }: { imp: ImportState }) {
@@ -439,7 +476,10 @@ export function SetupStep({ imp }: { imp: ImportState }) {
   const folder = useData((d) => d.importFolder);
   const { impSet, chooseFlatFile } = useApp.getState();
   const suggested = suggestedFlat(imp, { setups, importFolder: folder });
-  const check = useFlatCheck(chosenFlat(imp, { setups, importFolder: folder }), folder.listing?.path);
+  const flat = chosenFlat(imp, { setups, importFolder: folder });
+  const check = useFlatCheck(flat, folder.listing?.path);
+  const mirrored = chosenMirrored(imp, setups);
+  const listing = folder.listing;
   const problems = check ? ('error' in check ? [check.error] : check.warnings.map(flatWarningText)) : [];
   const flatCards: Record<FlatChoice, { title: string; sub?: string; titleClassName?: string }> = {
     suggested: {
@@ -463,7 +503,15 @@ export function SetupStep({ imp }: { imp: ImportState }) {
     flat === 'file' && !(imp.flatFile && imp.flat !== 'file') ? void chooseFlatFile() : impSet({ flat });
   return (
     <div className="flex flex-col gap-4">
-      <Title>Scan setup</Title>
+      <div className="flex flex-col gap-1.5">
+        <Title>Scan setup</Title>
+        {/* What a setup is, before its parts: it reads as only the flat-field otherwise (FR-IMP-06). */}
+        <p data-part="setup-about" className="max-w-[640px] leading-[1.55] text-pretty text-fg-secondary">
+          The rig you scan with: the light, the lens, and which side of the film faces the camera. Halid corrects every
+          frame for it, flipping the frames the right way round, evening out the light with a flat-field and taking out
+          the lens’s distortion. Set it up once, and the next roll starts from it.
+        </p>
+      </div>
       <FormGrid>
         <FormLabel>Setup</FormLabel>
         {setups.length ? (
@@ -472,7 +520,7 @@ export function SetupStep({ imp }: { imp: ImportState }) {
               data-component="SetupSelect"
               aria-label="Setup"
               value={imp.setup}
-              onChange={(e) => impSet({ setup: e.target.value })}
+              onChange={(e) => impSet({ setup: e.target.value, mirrored: null })}
               className="h-8 min-w-0 flex-1 px-2 text-[13px]"
             >
               {setups.map((s) => (
@@ -491,19 +539,41 @@ export function SetupStep({ imp }: { imp: ImportState }) {
         )}
       </FormGrid>
       <div className="flex items-baseline gap-2.5 pt-1.5">
+        <SectionLabel>FILM SIDE TO THE CAMERA</SectionLabel>
+        <span className="text-small text-fg-tertiary">
+          The frames come out as shown. {keyLabel('import.flipSide')} picks the other side.
+        </span>
+      </div>
+      {listing && (
+        <div className="grid max-w-[560px] grid-cols-2 gap-4" role="radiogroup" aria-label="Film side to the camera">
+          <RadioCards
+            options={FILM_SIDES.map((o) => ({
+              ...o,
+              picture: <FilmSidePicture listing={listing} flat={flat} flipped={o.value} />,
+            }))}
+            value={mirrored}
+            onChange={(v) => impSet({ mirrored: v })}
+          />
+        </div>
+      )}
+      <div className="flex items-baseline gap-2.5 pt-1.5">
         <SectionLabel>FLAT-FIELD FRAME</SectionLabel>
         <span className="text-small text-fg-tertiary">
           Recommended. A shot of the empty light source evens out falloff.
         </span>
       </div>
-      <div className="flex flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
-        <RadioCards
-          layout="inline"
-          options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
-          value={imp.flat}
-          onChange={pick}
-        />
+      <div className="flex gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-4" role="radiogroup" aria-label="Flat-field frame">
+          <RadioCards
+            layout="inline"
+            options={IMPORT_CHOICES.flat.map((value) => ({ value, ...flatCards[value] }))}
+            value={imp.flat}
+            onChange={pick}
+          />
+        </div>
+        <FlatFieldPicture flat={flat} check={check} />
       </div>
+      <StartOverNotice imp={imp} />
       {problems.length > 0 && (
         <Notice label="CHECK THE FLAT">
           {problems.map((p) => (

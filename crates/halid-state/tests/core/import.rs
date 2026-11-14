@@ -87,6 +87,35 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
 }
 
 #[test]
+fn an_import_says_which_side_of_the_film_faced_the_camera() {
+    let mut core = opened(1);
+    let side = |mirrored| Some(SetupDraft { mirrored, ..draft("Copy stand", None) });
+    let mirrored = |core: &Core, out: &Output| scan_files(core, out).first().and_then(|f| f.scan.setup.clone()).map(|s| s.mirrored);
+    let library = |core: &mut Core| {
+        let out = command(core, Command::Snapshot);
+        event_of(&out, |e| if let Event::Library { setups, .. } = e { Some(setups[0].setup.mirrored) } else { None }).unwrap()
+    };
+    // Emulsion side to the camera: the new setup, and the scan's copy, are mirrored (FR-GEO-03).
+    let out = import_with(&mut core, side(Some(true)));
+    assert_eq!(mirrored(&core, &out), Some(true));
+    assert!(library(&mut core));
+    // Not said: the setup's, as a flat not brought keeps the setup's.
+    let out = import_with(&mut core, side(None));
+    assert_eq!(mirrored(&core, &out), Some(true));
+    // The other side: the setup's from now on. The scans made before keep theirs.
+    let out = import_with(&mut core, side(Some(false)));
+    assert_eq!(mirrored(&core, &out), Some(false));
+    assert!(!library(&mut core));
+    assert!(writes(&out).contains(&DocRef::Setups));
+    // A mirror alone is a setup, named for it; not mirrored, with no name or flat, is none.
+    let out = import_with(&mut core, Some(SetupDraft { mirrored: Some(true), ..draft("", None) }));
+    assert_eq!(setup_of(&core, &out).as_deref(), Some("scan-setup"));
+    assert_eq!(mirrored(&core, &out), Some(true));
+    let out = import_with(&mut core, Some(SetupDraft { mirrored: Some(false), ..draft("", None) }));
+    assert_eq!(setup_of(&core, &out), None);
+}
+
+#[test]
 fn a_scan_keeps_a_copy_of_its_setup() {
     let mut core = opened(1);
     let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));
@@ -358,16 +387,119 @@ fn a_damaged_scan_starts_over_in_its_roll() {
     ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
 }
 
-/// An import may set aside the settings a folder has and import it as new,
-/// unless they are a library scan's, or not the app's to move.
+/// The settings a folder already has, read against the library (FR-IMP-09):
+/// a scan it doesn't have is kept or started over, one it has is the one to
+/// work on, damaged ones can only start over, and ones saved by a newer
+/// version or that can't be read aren't the app's to import or move.
 #[test]
-fn an_import_sets_aside_only_settings_it_may() {
+fn a_folders_settings_say_what_importing_it_asks() {
+    let mut core = opened(1);
+    let brief = |scan: &str| Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None });
+    let saved = |scan: &str| FolderSettings::Saved { scan: brief(scan), saved: Some(1_762_800_000) };
+    let listed = |core: &mut Core, settings: FolderSettings| {
+        let found = ok(core.handle(Input::Fact(Fact::FolderFound { path: "/scans/old".into(), files: vec!["IMG_0001.CR3".into()], settings: Some(settings), beside: vec![] })));
+        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, unevenness: None }];
+        let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev: read_rev(&found), files })));
+        event_of(&out, |e| if let Event::FolderListed { listing: Some(l) } = e { l.settings.clone() } else { None }).unwrap()
+    };
+    assert_eq!(listed(&mut core, saved(SCAN)), FoundSettings::InLibrary { roll: ROLL.into(), scan: SCAN.into() });
+    assert_eq!(listed(&mut core, saved("s-00000000beef")), FoundSettings::Saved { scan: brief("s-00000000beef"), saved: Some(1_762_800_000) });
+    assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: damage() }), FoundSettings::Damaged { problem: damage() });
+    assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: newer() }), FoundSettings::Blocked { problem: newer() });
+    // Start over may set aside only what the listing says it may.
+    let Input::Fact(Fact::Import(import)) = folder("/scans/old", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    assert_eq!(core.importing_over(&saved(SCAN), &import), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
+    assert_eq!(core.importing_over(&saved("s-00000000beef"), &import), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }, &import), Ok(()));
+    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }, &import), Err(CommandError::UnreadableState { problem: newer() }));
+}
+
+/// Start over asks first whether the import itself would go ahead, so a
+/// refused import never leaves a folder's settings set aside (#349): no
+/// frames once the flat-field is out, a roll that's gone, a recipe that is.
+#[test]
+fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
     let core = opened(1);
-    let saved = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None }) };
-    assert_eq!(core.importing_over(&saved(SCAN)), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
-    assert_eq!(core.importing_over(&saved("s-00000000beef")), Ok(()));
-    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }), Ok(()));
-    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }), Err(CommandError::UnreadableState { problem: newer() }));
+    let saved = FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Gold".into()), scan: Some("s-00000000beef".into()), files: 1, scanned: None }), saved: None };
+    let Input::Fact(Fact::Import(base)) = folder("/scans/old", ImportTarget::ExistingRoll { roll: ROLL.into() }, 1, None) else { unreachable!() };
+    let refused = |change: &dyn Fn(&mut FolderImport)| {
+        let mut import = (*base).clone();
+        change(&mut import);
+        core.importing_over(&saved, &import).unwrap_err()
+    };
+    assert_eq!(refused(&|i| i.setup = Some(draft("Copy stand", Some("/scans/old/IMG_0001.CR3")))), CommandError::EmptyFolder);
+    assert!(matches!(refused(&|i| i.target = ImportTarget::ExistingRoll { roll: "r-00000000dead".into() }), CommandError::NotFound { what: Thing::Roll, .. }));
+    assert!(matches!(refused(&|i| i.recipe = Some("Gone".into())), CommandError::NotFound { what: Thing::Recipe, .. }));
+}
+
+/// A folder that carries its state is never kept nor imported over
+/// without the person's answer (FR-IMP-09): an import that wasn't told is
+/// refused, and nothing changes. Told to keep, it comes back; a folder
+/// without state, told to keep, is imported as new.
+#[test]
+fn an_import_keeps_a_folders_settings_only_when_told() {
+    let mut core = opened(1);
+    let before = library(&mut core);
+    let Input::Fact(Fact::Import(mut asked)) = folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(carried())) else { unreachable!() };
+    for settings in [None, Some(SettingsChoice::StartOver)] {
+        asked.settings = settings;
+        let out = core.handle(Input::Fact(Fact::Import(asked.clone())));
+        assert_eq!(err(&out), &CommandError::SettingsFound, "{settings:?}");
+        assert!(out.effects.is_empty(), "nothing written, nothing analysed: {:?}", out.effects);
+    }
+    assert_eq!(library(&mut core), before);
+    asked.settings = Some(SettingsChoice::Keep);
+    let out = ok(core.handle(Input::Fact(Fact::Import(asked))));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Imported { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into() }));
+    let Input::Fact(Fact::Import(mut fresh)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    fresh.settings = Some(SettingsChoice::Keep);
+    let out = ok(core.handle(Input::Fact(Fact::Import(fresh))));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else { panic!() };
+    assert_eq!(roll, RollId::from(ROLL), "a new scan of the roll it was told");
+}
+
+/// Earlier settings come back only to a scan that's online, only when they
+/// can be read, and not when they're another library scan's (FR-DATA-08).
+#[test]
+fn earlier_settings_come_back_only_when_they_can() {
+    let mut core = opened(1);
+    let brief = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Gold".into()), scan: Some(scan.into()), files: 2, scanned: None }), saved: None };
+    assert_eq!(core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")), Ok("/scans/portra".into()));
+    assert_eq!(core.bringing_back(&SCAN.into(), &brief(SCAN)), Ok("/scans/portra".into()), "its own, set aside by hand");
+    assert_eq!(core.bringing_back(&SCAN.into(), &FolderSettings::Unreadable { problem: damage() }), Err(CommandError::UnreadableState { problem: damage() }));
+    assert!(matches!(core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2")), Err(CommandError::NotFound { what: Thing::Scan, .. })));
+    ok(core.handle(folder("/old/gold", ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, 0, Some(carried()))));
+    assert_eq!(core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")), Err(CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() }));
+    ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
+    assert!(matches!(core.bringing_back(&SCAN.into(), &brief("s-00000000beef")), Err(CommandError::Offline { .. })));
+}
+
+/// Earlier settings brought back: the scan they are takes the library's
+/// place of the one in the folder, in its own roll; a roll left with no
+/// scans goes. One that's another library scan's is refused before
+/// anything changes.
+#[test]
+fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
+    let mut core = opened(1);
+    let back = |core: &mut Core, state: ExistingScan| {
+        core.handle(Input::Fact(Fact::BroughtBack { scan: SCAN.into(), path: "/scans/portra".into(), files: raws(["A.NEF", "B.NEF"]), state: Box::new(state), set_aside: Some("previous-2".into()) }))
+    };
+    let mut theirs = carried();
+    theirs.file.scan.id = "s-00000000dead".into();
+    ok(core.handle(folder("/old/dead", ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, 0, Some(theirs.clone()))));
+    let before = library(&mut core);
+    let out = back(&mut core, theirs);
+    assert_eq!(err(&out), &CommandError::AlreadyInLibrary { scan: "s-00000000dead".into() });
+    assert!(out.effects.is_empty());
+    assert_eq!(library(&mut core), before, "nothing changed");
+    let out = ok(back(&mut core, carried()));
+    assert_eq!(out.response.outcome, Outcome::Ok(Reply::BroughtBack { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into(), set_aside: Some("previous-2".into()) }));
+    let rolls = library(&mut core);
+    assert!(rolls.iter().all(|r| r.meta.id.as_str() != ROLL), "the roll it left, with no scans, goes");
+    let gold = rolls.iter().find(|r| r.meta.id.as_str() == "r-00000000ccc1").unwrap();
+    let entry = gold.scans.iter().find(|e| e.id.as_str() == "s-00000000ccc2").unwrap();
+    assert_eq!(entry.path.to_str(), Some("/scans/portra"));
+    assert_eq!(entry.summary.as_ref().unwrap().variants[0].states, [FrameState::Auto, FrameState::Accepted]);
 }
 
 /// Only a damaged scan starts over: one that reads, one saved by a newer

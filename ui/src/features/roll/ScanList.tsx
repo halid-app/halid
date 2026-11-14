@@ -1,5 +1,7 @@
 import { runCommand } from '../../commands';
-import type { RollEntry } from '../../backend/contract.gen';
+import type { RollEntry, ScanId } from '../../backend/contract.gen';
+import { showMoment } from '../../domain/dates';
+import { useBackendQuery } from '../../hooks/useBackendQuery';
 import type { ScanInfo } from '../../domain/rolls';
 import { magnificationText } from '../../domain/setups';
 import { acceptedText, countAccepted } from '../../domain/states';
@@ -11,6 +13,39 @@ import { Badge, Button, ProgressBar, SectionLabel, SelectionMarker } from '../..
 
 /** A scan's flat-field, as its card says it. */
 const FLAT_BADGE = { flat: 'FLAT-FIELD', missing: 'FLAT-FIELD MISSING', none: 'NO FLAT-FIELD' } as const;
+
+/**
+ * A scan's earlier settings, set aside by start over (FR-DATA-08): each
+ * that can come back, newest first, with what it is and when it was last
+ * saved.
+ */
+function EarlierSettingsRows({ scan }: { scan: ScanId }) {
+  const earlier = useBackendQuery(
+    { type: 'earlierSettings', scan },
+    (r) => (r.type === 'earlierSettings' ? r.earlier : undefined),
+    () => [],
+  );
+  const askBringBack = useApp.getState().askBringBack;
+  return earlier?.value.map(({ name, settings }) =>
+    settings.type === 'saved' ? (
+      <div key={name} data-component="EarlierSettings" className="flex basis-full items-center gap-2.5 pt-0.5">
+        <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg-tertiary">EARLIER SETTINGS</span>
+        <span className="min-w-0 truncate text-[12px] text-fg-muted">
+          {[
+            settings.scan.roll,
+            `${settings.scan.files} frames`,
+            settings.saved !== null && `last saved ${showMoment(settings.saved)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        <Button size="22" onClick={() => void askBringBack(scan, name)}>
+          Bring back…
+        </Button>
+      </div>
+    ) : null,
+  );
+}
 
 /** The roll's scans and their variants (FR-VER-01…03), with the pick marked. */
 export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }) {
@@ -80,6 +115,7 @@ export function ScanList({ roll, scans }: { roll: RollEntry; scans: ScanInfo[] }
                   Remove scan… {keyLabel('roll.removeScan')}
                 </Button>
               </div>
+              <EarlierSettingsRows scan={sc.id} />
             </div>
             {sc.variants.map((v) => {
               const ref = { scan: sc.id, variant: v.id };

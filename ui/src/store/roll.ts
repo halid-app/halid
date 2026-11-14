@@ -1,10 +1,12 @@
 // The roll page (§6.11, §6.12), a slice of the app store: its metadata, its
 // scans and variants as rows, the selected variant's own settings
 // (FR-LIB-13), renaming in place, the pick, removing a scan or the roll,
-// which never deletes files, and starting a damaged scan over.
+// which never deletes files, starting a damaged scan over, and bringing back
+// a scan's earlier settings.
 import { backend } from '../backend';
 import type {
   Control,
+  EarlierSettings,
   Format,
   Op,
   Pick as VariantRef,
@@ -14,7 +16,7 @@ import type {
   ScanId,
   VariantView,
 } from '../backend/contract.gen';
-import { sameVariant, scansOf, variantOf } from '../domain/rolls';
+import { rowOf, sameVariant, scansOf, variantOf } from '../domain/rolls';
 import { keyLabel } from '../keys/describe';
 import { clampIndex } from '../lib/lists';
 import { useData } from './data';
@@ -35,6 +37,8 @@ export interface RollState {
   formFocus: boolean;
   /** The damaged scan "Start over" asks about. */
   startingOver: ScanId | null;
+  /** A scan's earlier settings "Bring back" asks about (FR-DATA-08). */
+  bringingBack: { scan: ScanId; earlier: EarlierSettings } | null;
 }
 
 export const initialRoll = (): RollState => ({
@@ -44,6 +48,7 @@ export const initialRoll = (): RollState => ({
   shotMode: null,
   formFocus: false,
   startingOver: null,
+  bringingBack: null,
 });
 
 /** Shot on a single day: no end date, unless the roll page switched to Range. */
@@ -77,6 +82,12 @@ export interface RollActions {
   /** Start over a scan whose settings are damaged with no good copy: asks first. */
   askStartOver(scan: ScanId): void;
   startOver(): Promise<void>;
+  /**
+   * Bring back a scan's earlier settings, set aside by start over
+   * (FR-DATA-08): asks first. Without `name`, the newest that can come back.
+   */
+  askBringBack(scan: ScanId, name?: string): Promise<void>;
+  bringBack(): Promise<void>;
   /** Show a scan's settings that can't be read in the file manager. */
   revealSettings(scan: ScanId): Promise<void>;
   openSelVariant(): void;
@@ -87,10 +98,15 @@ export interface RollActions {
 export interface RollHost
   extends
     SliceHost<RollState & { rollId: RollId | null }, Partial<RollState>>,
-    OverlayHost<'delVar' | 'removeScan' | 'remove' | 'startOver', Partial<RollState> & { screen?: 'library' }> {
+    OverlayHost<
+      'delVar' | 'removeScan' | 'remove' | 'startOver' | 'bringBack',
+      Partial<RollState> & { screen?: 'library' }
+    > {
   /** The roll on show. */
   roll(): RollEntry | undefined;
   openVariant(roll: RollId, ref: VariantRef): Promise<void>;
+  /** A roll's page, with `row` selected. */
+  openRoll(roll: RollId, row: VariantRef): void;
 }
 
 const data = () => useData.getState();
@@ -254,6 +270,29 @@ export function rollActions(host: RollHost): RollActions {
       host.close();
       host.toast(
         `Started ${name ?? 'the scan'} over — its old settings are kept beside the RAW files, in .halid.damaged`,
+      );
+    },
+    async askBringBack(scan, name) {
+      const reply = await host.send({ type: 'earlierSettings', scan });
+      if (reply?.type !== 'earlierSettings') return;
+      const earlier = reply.earlier.find((e) => e.settings.type === 'saved' && (!name || e.name === name));
+      if (!earlier) {
+        host.toast('This scan has no earlier settings to bring back');
+        return;
+      }
+      host.open('bringBack', { bringingBack: { scan, earlier } });
+    },
+    async bringBack() {
+      const asked = host.state().bringingBack;
+      if (!asked) return;
+      const reply = await host.send({ type: 'bringBack', scan: asked.scan, name: asked.earlier.name });
+      if (reply?.type !== 'broughtBack') return;
+      host.close();
+      host.openRoll(reply.roll, rowOf(data().rolls, reply.roll, reply.scan));
+      host.toast(
+        reply.setAside
+          ? `The earlier settings are back — the ones before are kept beside the RAW files, in .halid.${reply.setAside}`
+          : 'The earlier settings are back',
       );
     },
     async revealSettings(scan) {

@@ -16,6 +16,8 @@ import { UpdateDialog } from './features/help/UpdateDialog';
 import { WelcomeDialog } from './features/help/WelcomeDialog';
 import { WhatsNewDialog } from './features/help/WhatsNewDialog';
 import { ConfirmSetupDialog } from './features/import/ConfirmSetupDialog';
+import { FolderSettingsDialog } from './features/import/FolderSettings';
+import { NewerSetupDialog } from './features/import/NewerSetupDialog';
 import { SetupLibrary } from './features/import/SetupLibrary';
 import { RelinkErrorDialog, RelinkNoticeDialog } from './features/library/RelinkDialogs';
 import { RemoveDialog } from './features/library/RemoveDialog';
@@ -24,6 +26,7 @@ import { KeymapDialog } from './features/preferences/KeymapDialog';
 import { PreferencesSheet } from './features/preferences/PreferencesSheet';
 import { DeleteVariantDialog } from './features/roll/DeleteVariantDialog';
 import { RemoveScanDialog } from './features/roll/RemoveScanDialog';
+import { BringBackDialog } from './features/roll/BringBackDialog';
 import { StartOverDialog } from './features/roll/StartOverDialog';
 import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
@@ -81,6 +84,8 @@ export function App() {
       <RecipeLibrary />
       <PresetLibrary />
       <ConfirmSetupDialog />
+      <FolderSettingsDialog />
+      <NewerSetupDialog />
       {hasRolls && (
         <>
           <ExportDialog />
@@ -88,6 +93,7 @@ export function App() {
           <RemoveDialog />
           <RemoveScanDialog />
           <StartOverDialog />
+          <BringBackDialog />
           <RelinkNoticeDialog />
           <RelinkErrorDialog />
           <PasteDialog />

@@ -63,6 +63,7 @@ export const config: WebdriverIO.Config = {
     './relink.e2e.ts',
     './export.e2e.ts',
     './display.e2e.ts',
+    './import-setup.e2e.ts',
     './help.e2e.ts',
     './import.e2e.ts',
     './persistence.e2e.ts',

@@ -43,7 +43,8 @@ says *Check crop*: look at it before you accept it.
 - **Rotate** with `[` and `]`, **flip** with `H`, and **straighten** by up to ±10°.
 - **A roll loaded the other way round** from your scan setup reads backwards on every frame. `Shift+H` flips the whole
   scan: the frames you flipped yourself stay as they are, `Ctrl+Z` takes it back, and your setup remembers the side
-  for the next roll. Flip a second frame by hand and Halid offers it.
+  for the next roll. Flip a second frame by hand and Halid offers it. The other rolls scanned with that setup ask
+  whether to flip too, the next time you open them.
 - **Corners:** *Edit corners…* places them by hand, and *Detect frame again* goes back to Halid's.
 - **Undo while you place them:** in crop and on the corners, `Ctrl+Z` takes back your last drag or run of arrow keys,
   and `Ctrl+Shift+Z` puts it back. `Enter` keeps the result, which `Ctrl+Z` can undo afterwards as one change.

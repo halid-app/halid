@@ -25,6 +25,7 @@
 
 use std::io;
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
 use halid_core::model::{IdSource, ScanFile, Variant, VariantFile, VariantId, SCHEMA_VERSION};
 
@@ -69,6 +70,9 @@ pub struct ScanStore {
     fallback: Option<PathBuf>,
     /// Where M0 kept the state of a read-only folder.
     v1_fallback: Option<PathBuf>,
+    /// The name of earlier settings, set aside as `<dir>.<name>`, that this
+    /// store reads ([`ScanStore::earlier`]); none for the folder's own.
+    earlier: Option<String>,
 }
 
 /// A loaded `scan.json`.
@@ -105,6 +109,19 @@ impl ScanStore {
             fallback: data_dir.map(|d| d.join("scans").join(&key)),
             v1_fallback: data_dir.map(|d| d.join("rolls").join(&key)),
             folder,
+            earlier: None,
+        }
+    }
+
+    /// The folder's earlier settings of `name`, set aside by start over
+    /// ([`ScanStore::set_aside`]) as `<dir>.<name>` in every place the state
+    /// is kept: a store to read them, as the folder's own are read.
+    pub fn earlier(&self, name: &str) -> ScanStore {
+        Self {
+            folder: self.folder.clone(),
+            fallback: self.fallback.as_deref().map(|f| named(f, name)),
+            v1_fallback: self.v1_fallback.as_deref().map(|f| named(f, name)),
+            earlier: Some(name.to_owned()),
         }
     }
 
@@ -114,7 +131,17 @@ impl ScanStore {
 
     /// `<scan>/.halid`, which was `.filmconv` until M4.
     fn state_dirs(&self) -> Renamed {
-        Renamed::new(&self.folder, STATE_DIR, OLD_STATE_DIR)
+        match &self.earlier {
+            None => Renamed::new(&self.folder, STATE_DIR, OLD_STATE_DIR),
+            Some(name) => Renamed::new(&self.folder, &format!("{STATE_DIR}.{name}"), &format!("{OLD_STATE_DIR}.{name}")),
+        }
+    }
+
+    /// Every place the state is kept: the folder's (`.halid`, or the
+    /// `.filmconv` before it) and the data directory's fallbacks.
+    fn places(&self) -> impl Iterator<Item = PathBuf> {
+        let Renamed { new, old } = self.state_dirs();
+        [Some(new), Some(old), self.fallback.clone(), self.v1_fallback.clone()].into_iter().flatten()
     }
 
     /// `<scan>/.halid`, or the scan's `.filmconv` while it has only that.
@@ -170,6 +197,18 @@ impl ScanStore {
         }
         let Some((_, v1)) = self.read_v1()? else { return Ok(None) };
         Ok(Some(migrate_v1::split(v1, &mut halid_core::model::CountingIds::default()).0))
+    }
+
+    /// When the folder's state was last written: the newest of its scan and
+    /// variant files, the folder's and the fallback's. `None` when it has
+    /// none, or the system doesn't say.
+    pub fn last_saved(&self) -> Option<SystemTime> {
+        let dirs = [Some(self.state_dir()), self.fallback.clone()];
+        let files = dirs.into_iter().flatten().flat_map(|dir| {
+            let variants = std::fs::read_dir(dir.join(VARIANTS_DIR)).into_iter().flatten().flatten().map(|e| e.path());
+            std::iter::once(dir.join(SCAN_FILE)).chain(variants.filter(|p| p.extension().is_some_and(|x| x == "json")))
+        });
+        files.filter_map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok()).max()
     }
 
     /// An M0 folder's `roll.json`, the folder's or M0's fallback's, and
@@ -356,21 +395,82 @@ impl ScanStore {
     /// none. Nothing is deleted. Returns where each went. When one can't be
     /// moved, those moved already go back.
     pub fn set_aside(&self, suffix: &str) -> Result<Vec<PathBuf>, StoreError> {
-        let Renamed { new, old } = self.state_dirs();
-        let dirs = [Some(new), Some(old), self.fallback.clone(), self.v1_fallback.clone()];
-        let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-        for dir in dirs.into_iter().flatten().filter(|d| d.is_dir()) {
-            let to = aside(&dir, suffix);
-            if let Err(e) = std::fs::rename(&dir, &to) {
-                for (from, to) in moved.iter().rev() {
-                    let _ = std::fs::rename(to, from);
-                }
-                return Err(if is_read_only(&e) { StoreError::ReadOnly { path: self.folder.clone() } } else { StoreError::io(&dir, e) });
-            }
-            moved.push((dir, to));
-        }
-        Ok(moved.into_iter().map(|(_, to)| to).collect())
+        Ok(self.move_aside(suffix)?.into_iter().map(|(_, to)| to).collect())
     }
+
+    fn move_aside(&self, suffix: &str) -> Result<Vec<(PathBuf, PathBuf)>, StoreError> {
+        let moves = self.places().filter(|d| d.is_dir()).map(|d| {
+            let to = aside(&d, suffix);
+            (d, to)
+        });
+        self.rename_all(moves.collect())
+    }
+
+    /// The names of the earlier settings in the folder, set aside by start
+    /// over (FR-DATA-08): "previous", "previous-2", "damaged"… in every
+    /// place the state is kept.
+    pub fn earlier_names(&self) -> Vec<String> {
+        let mut names = std::collections::BTreeSet::new();
+        for dir in self.places() {
+            let (Some(parent), Some(base)) = (dir.parent(), dir.file_name()) else { continue };
+            let prefix = format!("{}.", base.to_string_lossy());
+            for entry in std::fs::read_dir(parent).into_iter().flatten().flatten() {
+                let file = entry.file_name();
+                if let Some(name) = file.to_string_lossy().strip_prefix(&prefix).filter(|n| is_safe_id(n)) {
+                    if entry.path().is_dir() {
+                        names.insert(name.to_owned());
+                    }
+                }
+            }
+        }
+        names.into_iter().collect()
+    }
+
+    /// Bring back the earlier settings of `name` (FR-DATA-08): the folder's
+    /// own, if it has any, are set aside first, as "previous" (numbered),
+    /// then the earlier ones take their place, in every place they're kept.
+    /// Nothing is deleted, and when one can't be moved every move goes back.
+    /// Returns the name the folder's own were set aside as.
+    pub fn bring_back(&self, name: &str) -> Result<Option<String>, StoreError> {
+        let earlier = self.earlier(name);
+        let back: Vec<(PathBuf, PathBuf)> = earlier.places().zip(self.places()).filter(|(from, _)| from.is_dir()).collect();
+        if back.is_empty() {
+            return Err(StoreError::Missing { path: earlier.state_dir() });
+        }
+        let own = self.move_aside("previous")?;
+        if let Err(e) = self.rename_all(back) {
+            undo(&own);
+            return Err(e);
+        }
+        Ok(own.first().and_then(|(from, to)| {
+            let prefix = format!("{}.", from.file_name()?.to_string_lossy());
+            Some(to.file_name()?.to_string_lossy().strip_prefix(&prefix)?.to_owned())
+        }))
+    }
+
+    /// Each of `moves`, in turn; when one can't be made, those made go back.
+    fn rename_all(&self, moves: Vec<(PathBuf, PathBuf)>) -> Result<Vec<(PathBuf, PathBuf)>, StoreError> {
+        for (i, (from, to)) in moves.iter().enumerate() {
+            if let Err(e) = std::fs::rename(from, to) {
+                undo(&moves[..i]);
+                return Err(if is_read_only(&e) { StoreError::ReadOnly { path: self.folder.clone() } } else { StoreError::io(from, e) });
+            }
+        }
+        Ok(moves)
+    }
+}
+
+/// `moves` made, taken back, the last first.
+fn undo(moves: &[(PathBuf, PathBuf)]) {
+    for (from, to) in moves.iter().rev() {
+        let _ = std::fs::rename(to, from);
+    }
+}
+
+/// `<dir>.<name>`, beside `dir`.
+fn named(dir: &Path, name: &str) -> PathBuf {
+    let base = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    dir.with_file_name(format!("{base}.{name}"))
 }
 
 /// `<dir>.<suffix>`, or the first of `<dir>.<suffix>-2`, `-3`… that isn't taken.
@@ -584,6 +684,26 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"{");
     }
 
+    /// When a folder's state was last written, for an import to say
+    /// (FR-IMP-09): the newest of its scan and variant files, a `.bak` not
+    /// among them; none without state.
+    #[test]
+    fn the_state_was_last_saved_when_its_newest_file_was() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        assert_eq!(store.last_saved(), None);
+        let (file, v) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        store.save_variant(&v).unwrap();
+        store.save_variant(&v).unwrap();
+        let at = |secs: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+        let touch = |rel: &str, secs: u64| std::fs::File::options().write(true).open(dir.path().join(".halid").join(rel)).unwrap().set_modified(at(secs)).unwrap();
+        touch("scan.json", 1_700_000_000);
+        touch("variants/default.json", 1_700_000_500);
+        touch("variants/default.json.bak", 1_800_000_000);
+        assert_eq!(store.last_saved(), Some(at(1_700_000_500)));
+    }
+
     /// A flat-field in the scan's folder goes where the folder goes: moved,
     /// or opened on another computer (#338). One elsewhere keeps its full
     /// path, and so does one another computer wrote.
@@ -710,6 +830,61 @@ mod tests {
         assert!(result.is_err());
         assert!(dir.path().join(".halid/scan.json").exists() && fallback.exists());
         assert!(!dir.path().join(".halid.damaged").exists());
+    }
+
+    /// Earlier settings, set aside by start over, are listed and read as
+    /// the folder's own are, and come back (FR-DATA-08): the folder's own
+    /// set aside in their place, nothing deleted, so they can come back
+    /// in turn.
+    #[test]
+    fn earlier_settings_are_read_and_come_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ScanStore::new(dir.path(), None);
+        let (first, v) = sample(dir.path());
+        store.save_scan(&first).unwrap();
+        store.save_variant(&v).unwrap();
+        assert!(store.earlier_names().is_empty());
+        store.set_aside("previous").unwrap();
+        let mut second = first.clone();
+        second.scan.id = "s-000000000099".into();
+        store.save_scan(&second).unwrap();
+        assert_eq!(store.earlier_names(), ["previous"]);
+        let earlier = store.earlier("previous");
+        assert_eq!(earlier.peek_scan().unwrap(), Some(first.clone()));
+        assert_eq!(earlier.variant_ids().unwrap(), [VariantId::first()]);
+        assert!(earlier.last_saved().is_some());
+        assert_eq!(store.bring_back("previous").unwrap().as_deref(), Some("previous-2"));
+        assert_eq!(store.load(&mut CountingIds::default()).unwrap().unwrap().file, first);
+        assert_eq!(store.earlier_names(), ["previous-2"]);
+        assert_eq!(store.bring_back("previous-2").unwrap().as_deref(), Some("previous"));
+        assert_eq!(store.peek_scan().unwrap(), Some(second));
+        // None of that name: nothing moves.
+        assert!(matches!(store.bring_back("damaged"), Err(StoreError::Missing { .. })));
+        assert_eq!(store.earlier_names(), ["previous"]);
+    }
+
+    /// When earlier settings can't all be moved back, every move goes back:
+    /// the folder's own are where they were, and the earlier ones too.
+    #[cfg(unix)]
+    #[test]
+    fn a_bring_back_that_fails_changes_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let (dir, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = ScanStore::new(dir.path(), Some(data.path()));
+        let (file, _) = sample(dir.path());
+        store.save_scan(&file).unwrap();
+        let fallback = store.fallback_dir().unwrap().to_path_buf();
+        std::fs::create_dir_all(&fallback).unwrap();
+        store.set_aside("previous").unwrap();
+        store.save_scan(&file).unwrap();
+        let before = (store.earlier_names(), dir.path().join(".halid/scan.json").exists());
+        let scans = fallback.parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&scans, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let result = store.bring_back("previous");
+        std::fs::set_permissions(&scans, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(result.is_err());
+        assert_eq!((store.earlier_names(), dir.path().join(".halid/scan.json").exists()), before);
+        assert!(dir.path().join(".halid.previous/scan.json").exists() && named(&fallback, "previous").exists());
     }
 
     #[test]

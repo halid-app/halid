@@ -154,4 +154,78 @@ fn flipping_a_whole_scan_takes_its_side_to_its_setup_and_to_no_other_scan() {
     assert!(sources(&out, &other).is_empty(), "the other scan made with it keeps its copy");
     let scan = ScanId::from(SCAN);
     assert!(!sources(&out, &scan).is_empty() && sources(&out, &scan).iter().all(|s| s.optics.mirrored), "the scan renders mirrored");
+    // An edit of the setup: the other scan asks about it when it's opened;
+    // this one has it, so a new flat-field from an import isn't asked of it.
+    assert_eq!(reopened(&mut core, &other), Some(vec![SetupChange::Mirrored { now: true }]));
+    import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))));
+    assert_eq!(reopened(&mut core, &scan), None);
+}
+
+/// What opening the scan says of its setup, edited since, if anything.
+fn reopened(core: &mut Core, scan: &ScanId) -> Option<Vec<SetupChange>> {
+    let out = ok(command(core, Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }));
+    let Outcome::Ok(Reply::Opened { newer_setup }) = out.response.outcome else { panic!("opened") };
+    newer_setup.map(|n| n.changes)
+}
+
+#[test]
+fn a_scan_opened_after_its_setup_was_edited_asks_once_for_each_edit() {
+    let mut core = opened(2);
+    led_scan(&mut core);
+    let id = setup_views(&mut core)[0].setup.id.clone();
+    let scan = ScanId::from(SCAN);
+    ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: id.clone() }));
+    let edit = |core: &mut Core, patch: SetupPatch| ok(command(core, Command::UpdateSetup { setup: id.clone(), patch }));
+    // A new flat-field an import brings is the newest of the rig, not an
+    // edit: each roll keeps the one it was shot with. Nor is a new name.
+    import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))));
+    edit(&mut core, SetupPatch { name: Some("Copy stand".into()), lens: Some("Nikkor 60mm".into()), ..Default::default() });
+    assert_eq!(reopened(&mut core, &scan), None);
+    // Mirrored: an edit. It asks, and says everything that would change.
+    edit(&mut core, SetupPatch { mirrored: Some(true), ..Default::default() });
+    let flat_b = SetupChange::FlatField { now: Some("/flats/b.NEF".into()) };
+    assert_eq!(reopened(&mut core, &scan), Some(vec![SetupChange::Mirrored { now: true }, flat_b.clone()]));
+    // Keep: saved, nothing renders, and it isn't asked again...
+    let out = ok(command(&mut core, Command::KeepScanSetup { scan: scan.clone() }));
+    assert!(writes(&out).contains(&DocRef::Scan { scan: scan.clone() }) && sources(&out, &scan).is_empty());
+    assert_eq!(reopened(&mut core, &scan), None);
+    // ...until the next edit.
+    edit(&mut core, SetupPatch { k1: Some(0.01), ..Default::default() });
+    assert_eq!(reopened(&mut core, &scan), Some(vec![SetupChange::Mirrored { now: true }, flat_b, SetupChange::Distortion]));
+    // Use it: the setup as it is now, and nothing more to ask.
+    let out = ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: id }));
+    assert!(sources(&out, &scan).iter().all(|s| s.optics.mirrored && s.optics.k1 == 0.01));
+    assert_eq!(reopened(&mut core, &scan), None);
+}
+
+#[test]
+fn change_setup_keeps_the_frames_flipped_by_hand_as_they_look() {
+    let mut core = opened(3);
+    let f = FrameId::for_index;
+    ok(act(&mut core, 1, step(LabControl::D, true)));
+    ok(act(&mut core, 2, control(Control::Flip, nudge(true))));
+    let mirror = new_setup(&mut core, "Emulsion side");
+    ok(command(&mut core, Command::UpdateSetup { setup: mirror.id.clone(), patch: SetupPatch { mirrored: Some(true), ..Default::default() } }));
+    ok(command(&mut core, Command::SetScanSetup { scan: SCAN.into(), setup: mirror.id }));
+    assert_eq!(shown_flipped(&mut core), [true; 3], "frame 2 was put right by hand; the rest follow the mirror");
+    assert!(frames(&mut core).iter().all(|e| !e.geometry.flip));
+    // Undo keeps to how the frames look: frame 1's density, not its flip;
+    // frame 2 back as it was before it was flipped by hand.
+    ok(command(&mut core, Command::Undo { frame: f(1) }));
+    ok(command(&mut core, Command::Undo { frame: f(2) }));
+    assert_eq!(shown_flipped(&mut core), [true, false, true]);
+}
+
+#[test]
+fn an_import_that_says_the_other_side_is_an_edit_the_older_scans_ask_about() {
+    let mut core = opened(2);
+    led_scan(&mut core);
+    let id = setup_views(&mut core)[0].setup.id.clone();
+    let scan = ScanId::from(SCAN);
+    ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: id }));
+    // Said again as it is: no edit.
+    import_with(&mut core, Some(SetupDraft { mirrored: Some(false), ..draft("Copy stand · LED panel", None) }));
+    assert_eq!(reopened(&mut core, &scan), None);
+    import_with(&mut core, Some(SetupDraft { mirrored: Some(true), ..draft("Copy stand · LED panel", None) }));
+    assert_eq!(reopened(&mut core, &scan), Some(vec![SetupChange::Mirrored { now: true }]));
 }
