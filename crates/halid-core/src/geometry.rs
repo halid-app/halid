@@ -981,14 +981,6 @@ pub struct InverseMap {
 }
 
 impl InverseMap {
-    /// Source position (image pixels, continuous) of output pixel centre
-    /// (`x + 0.5`, `y + 0.5`), before the 90° turns and the flip, for an
-    /// image at the output's scale.
-    #[inline]
-    pub fn source_of(&self, x: usize, y: usize) -> [f64; 2] {
-        mul(self.capture_of(x, y), self.scale[0])
-    }
-
     /// Where output pixel centre (`x + 0.5`, `y + 0.5`) was captured, in
     /// full-resolution pixels, before the 90° turns and the flip.
     #[inline]
@@ -998,7 +990,8 @@ impl InverseMap {
     }
 }
 
-/// Apply stage 3 to a linear image and its exclusion mask.
+/// Apply stage 3 to a linear image and its exclusion mask, at the image's
+/// own scale.
 ///
 /// Output pixels whose source position falls outside the image, or whose
 /// bilinear footprint touches an excluded pixel, are excluded.
@@ -1008,14 +1001,13 @@ pub fn apply(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32) -> (Rg
 
 /// [`apply`] with the output at `out_scale` output pixels per
 /// full-resolution pixel, for an image at `scale` image pixels per
-/// full-resolution pixel.
+/// full-resolution pixel: an export at a long edge (§9.5), made smaller as a
+/// view is ([`resample`]).
 pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out_scale: f32) -> (RgbImage, Mask) {
     let capture = [img.width as f64 / scale as f64, img.height as f64 / scale as f64];
     let resolved = stage.geometry.resolve(capture, stage.optics);
     let map = resolved.inverse_map(out_scale, stage.extent);
     let (w, h) = (map.out_w, map.out_h);
-    // Output to image pixels, when the two scales differ.
-    let to_image = scale as f64 / out_scale as f64;
     let exact = map.exact.filter(|_| scale == out_scale);
     let (out, mask) = if let Some((ox, oy)) = exact.filter(|&(ox, oy)| ox < img.width && oy < img.height) {
         let w = w.min(img.width - ox);
@@ -1029,15 +1021,7 @@ pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out
         }
         (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
     } else {
-        let mut data = vec![[0.0; 3]; w * h];
-        let mut m = vec![false; w * h];
-        data.par_chunks_mut(w).zip(m.par_chunks_mut(w)).enumerate().for_each(|(y, (row, mrow))| {
-            for x in 0..w {
-                let [sx, sy] = map.source_of(x, y);
-                (row[x], mrow[x]) = sample_bilinear(img, excluded, sx * to_image, sy * to_image);
-            }
-        });
-        (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
+        resample(&map, img, excluded, scale)
     };
     let turn = resolved.view_turn();
     (oriented(out, turn), oriented(mask, turn))
@@ -1059,39 +1043,53 @@ pub fn apply_owned(stage: &Stage3, img: RgbImage, excluded: Mask, scale: f32) ->
 
 /// Stage 3 for a view (§9.4): `stage`'s extent at exactly `size` pixels as
 /// shown (turned and flipped), from an image at `scale` image pixels per
-/// full-resolution pixel. Where the image has more pixels than the output,
-/// each output pixel weighs the image under it with a Lanczos-3 window
-/// stretched to its footprint: it keeps the detail the output can show and
-/// drops what would alias. At the image's own scale or above it samples
-/// bilinearly, as [`apply`] does for an export, so 100% shows the export's
-/// pixels. Exclusion is as [`apply`]'s.
+/// full-resolution pixel ([`resample`]). Exclusion is as [`apply`]'s.
 pub fn apply_sized(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, size: [usize; 2]) -> (RgbImage, Mask) {
     let capture = [img.width as f64 / scale as f64, img.height as f64 / scale as f64];
     let resolved = stage.geometry.resolve(capture, stage.optics);
     let turn = resolved.view_turn();
     let before_turns = if turn.rotate90.rem_euclid(2) == 1 { [size[1], size[0]] } else { size };
-    let map = resolved.sized_map(before_turns, stage.extent);
+    let (out, mask) = resample(&resolved.sized_map(before_turns, stage.extent), img, excluded, scale);
+    (oriented(out, turn), oriented(mask, turn))
+}
+
+/// Each output pixel of `map` from an image at `scale` image pixels per
+/// full-resolution pixel, before the turns. Where the image has more pixels
+/// than the output, each output pixel weighs the image under it with a
+/// Lanczos-3 window stretched to its footprint: it keeps the detail the
+/// output can show and drops what would alias. At the image's own scale or
+/// above it samples bilinearly, so a full-size export, the proxies' renders
+/// and 100% are the image's pixels as they always were.
+fn resample(map: &InverseMap, img: &RgbImage, excluded: &Mask, scale: f32) -> (RgbImage, Mask) {
     let (w, h) = (map.out_w, map.out_h);
+    let scale = scale as f64;
     // Image pixels per output pixel: the window's stretch, the same both
     // ways, whichever way the frame lies on its capture.
-    let footprint = map.scale.iter().map(|&s| scale as f64 / s).fold(0.0, f64::max);
+    let footprint = map.scale.iter().map(|&s| scale / s).fold(0.0, f64::max);
     let mut data = vec![[0.0; 3]; w * h];
     let mut m = vec![false; w * h];
     data.par_chunks_mut(w).zip(m.par_chunks_mut(w)).enumerate().for_each(|(y, (row, mrow))| {
-        let mut window = Window::default();
-        for x in 0..w {
-            let [sx, sy] = mul(map.capture_of(x, y), scale as f64);
-            // Excluded as the bilinear sample there is: four of the window's many taps.
-            let (bilinear, out) = sample_bilinear(img, excluded, sx, sy);
-            (row[x], mrow[x]) = if footprint > ONE_TO_ONE && !outside(img, sx, sy) { (window.sample(img, sx, sy, footprint), out) } else { (bilinear, out) };
+        if footprint > ONE_TO_ONE {
+            let mut window = Window::default();
+            for x in 0..w {
+                let [sx, sy] = mul(map.capture_of(x, y), scale);
+                // Excluded as the bilinear sample there is: four of the window's many taps.
+                let (bilinear, out) = sample_bilinear(img, excluded, sx, sy);
+                (row[x], mrow[x]) = if outside(img, sx, sy) { (bilinear, out) } else { (window.sample(img, sx, sy, footprint), out) };
+            }
+        } else {
+            for x in 0..w {
+                let [sx, sy] = mul(map.capture_of(x, y), scale);
+                (row[x], mrow[x]) = sample_bilinear(img, excluded, sx, sy);
+            }
         }
     });
-    (oriented(RgbImage::from_vec(w, h, data), turn), oriented(Mask::from_vec(w, h, m), turn))
+    (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
 }
 
-/// Image pixels per output pixel up to which a view samples as an export
-/// does: a tile of a fractional crop asked for in whole pixels is a hair off
-/// the image's own scale.
+/// Image pixels per output pixel up to which stage 3 samples bilinearly: a
+/// view's tile of a fractional crop, asked for in whole pixels, is a hair
+/// off the image's own scale.
 const ONE_TO_ONE: f64 = 1.01;
 
 /// Lanczos-3: a view's minifying window (§9.4), tabulated.
@@ -1343,16 +1341,30 @@ mod tests {
     fn a_smaller_view_keeps_what_it_can_show_and_drops_what_would_alias() {
         // A third of the size: stripes of 16 image pixels are 5.3 output
         // pixels, well inside what the output can show; stripes of 2.5 are
-        // 0.83, past its Nyquist limit of 2, where a point sample turns them
-        // into a false pattern of 5 output pixels at full strength.
+        // 0.83, past its Nyquist limit of 2, where one sample every third
+        // pixel turns them into a false pattern of 5 output pixels at full
+        // strength.
         let (w, h) = (420, 42);
         let g = Geometry::default();
         let (coarse, _) = sized(&g, Extent::Crop, &grating(w, h, 16.0), 1.0, [w / 3, h / 3]);
         assert!(swing(&coarse) > 0.27, "the detail it can show stays: {}", swing(&coarse));
-        let (fine, _) = sized(&g, Extent::Crop, &grating(w, h, 2.5), 1.0, [w / 3, h / 3]);
-        let (sampled, _) = apply_at(&Stage3::cropped(&g, NONE), &grating(w, h, 2.5), &Mask::none(w, h), 1.0, 1.0 / 3.0);
-        assert!(swing(&sampled) > 0.25, "a bilinear sample aliases: {}", swing(&sampled));
-        assert!(swing(&fine) < 0.03, "the window drops it: {}", swing(&fine));
+        let fine = grating(w, h, 2.5);
+        let sampled = RgbImage::from_vec(w / 3, h / 3, (0..(w / 3) * (h / 3)).map(|i| *fine.get(i % (w / 3) * 3 + 1, i / (w / 3) * 3 + 1)).collect());
+        assert!(swing(&sampled) > 0.25, "a point sample aliases: {}", swing(&sampled));
+        let (windowed, _) = sized(&g, Extent::Crop, &fine, 1.0, [w / 3, h / 3]);
+        assert!(swing(&windowed) < 0.03, "the window drops it: {}", swing(&windowed));
+    }
+
+    #[test]
+    fn an_export_at_a_long_edge_drops_what_would_alias_as_a_view_does() {
+        // #316: it took one bilinear sample per output pixel.
+        let (w, h) = (420, 42);
+        let fine = grating(w, h, 2.5);
+        let (export, _) = apply_at(&Stage3::cropped(&Geometry::default(), NONE), &fine, &Mask::none(w, h), 1.0, 1.0 / 3.0);
+        assert_eq!([export.width, export.height], [w / 3, h / 3]);
+        assert!(swing(&export) < 0.03, "{}", swing(&export));
+        let (coarse, _) = apply_at(&Stage3::cropped(&Geometry::default(), NONE), &grating(w, h, 16.0), &Mask::none(w, h), 1.0, 1.0 / 3.0);
+        assert!(swing(&coarse) > 0.27, "{}", swing(&coarse));
     }
 
     #[test]
