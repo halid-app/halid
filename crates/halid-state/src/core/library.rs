@@ -33,6 +33,7 @@ impl Core {
         }
         tx.events.extend(self.clipboard_event());
         tx.events.push(Event::Exports { jobs: self.exports.views() });
+        tx.events.extend(self.folder_events());
     }
 
     pub(super) fn update_roll_meta(&mut self, roll: &RollId, patch: RollPatch, tx: &mut Tx) -> Result<Reply> {

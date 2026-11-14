@@ -14,6 +14,7 @@ const out = `.shots/scenarios-${target}`;
 mkdirSync(out, { recursive: true });
 
 // Each scenario starts from a design-review state (scripts/jumps.mjs), then runs steps.
+// `app`: a scenario only the app has; `query`: the mock's options for it (`?glanceMs=60`).
 const SCENARIOS = [
   { name: 'review-strip', jump: '06', steps: [{ key: 'KeyV' }] },
   { name: 'review-single', jump: '06', steps: [{ key: 'KeyV' }, { key: 'KeyV' }] },
@@ -48,6 +49,18 @@ const SCENARIOS = [
     jump: '05',
     steps: [{ key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'Enter' }, { key: 'KeyK' }],
   },
+  // A folder being read, its files a while each (#339); then another while one is on show.
+  { name: 'import-folder-reading', app: true, query: '?glanceMs=60', jump: '05', steps: [{ key: 'Enter', wait: 700 }] },
+  {
+    name: 'import-folder-reading-next',
+    app: true,
+    query: '?glanceMs=60',
+    jump: '05',
+    steps: [
+      { key: 'Enter', wait: 3000 },
+      { key: 'ArrowLeft', wait: 700 },
+    ],
+  },
   {
     name: 'import-progress',
     jump: '05',
@@ -61,8 +74,9 @@ page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 200)));
 
 for (const sc of SCENARIOS) {
   if (only && !only.includes(sc.name)) continue;
+  if (sc.app && target !== 'app') continue;
   // A fresh page per scenario so earlier steps never leak into the next.
-  await openJump(page, target, sc.jump);
+  await openJump(page, target, sc.jump, sc.query);
   for (const st of sc.steps) {
     // `app`: a step only the app needs (the prototype always shows its filters).
     if (st.app && target !== 'app') continue;

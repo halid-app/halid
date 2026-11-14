@@ -3,7 +3,7 @@ import type { RollId, ScanId } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
-import { foundSettings, prevStep, stepChoice } from '../store/import';
+import { besideFolder, foundSettings, prevStep, stepChoice } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -25,8 +25,8 @@ const damagedScan = (): ScanId | undefined => {
 
 /** Import: whether the step has options to choose between. */
 const choosable = () => {
-  const im = s().imp;
-  return !!stepChoice(im, foundSettings(im.listing, useData.getState().rolls).kind);
+  const { importFolder, rolls } = useData.getState();
+  return !!stepChoice(s().imp, foundSettings(importFolder.listing, rolls).kind);
 };
 
 export const rollCommands = defineCommands({
@@ -94,6 +94,17 @@ export const rollCommands = defineCommands({
     title: 'Choose a folder…',
     enabled: () => s().imp.step === 'folder',
     run: () => void s().chooseFolder(),
+  },
+  // The folders beside it, from the keyboard (FR-IMP-01).
+  'import.previousFolder': {
+    title: 'Previous folder',
+    enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, -1),
+    run: () => s().stepFolder(-1),
+  },
+  'import.nextFolder': {
+    title: 'Next folder',
+    enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, 1),
+    run: () => s().stepFolder(1),
   },
   'import.back': {
     title: 'Previous step',
