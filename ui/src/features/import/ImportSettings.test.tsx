@@ -88,7 +88,7 @@ describe('a folder that has Halid settings', () => {
     await act(() => s().dropFolder('/Users/eva/Scans/2026-09-22 ektar'));
     await settle();
     expect(s().overlay).toBeNull();
-    expect(s().imp.listing?.settings).toBeNull();
+    expect(d().importFolder.listing?.settings).toBeNull();
   });
 
   it('changes nothing when the question is closed', async () => {

@@ -16,7 +16,9 @@ next and `Backspace` back.
 
 1. **Folder.** Halid shows what the folder holds before it imports anything: each file's thumbnail, the negative as
    your camera saw it, how many RAW files, the camera, when they were captured, and whether one of them looks like a
-   flat-field. Not the roll you meant? `F` chooses another folder, and the picker opens beside the one you chose.
+   flat-field. It reads each file first: on a large roll or a slow drive, the folder's path says how far it has got.
+   Not the roll you meant? `←` and `→` step to the folders beside it, their frames showing as you go, and
+   `F` chooses another folder: the picker opens beside the one you chose.
    A folder Halid has worked on before already has its settings in `.halid`. The step says whose, and `Enter` asks
    what to do with them before anything changes, naming the roll and when its settings were last saved: **Keep its
    settings** brings its roll back as it was, and skips the other steps; **Start over** (`S`) goes on through them,

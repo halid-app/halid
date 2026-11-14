@@ -120,10 +120,7 @@ fn everything_comes_back_after_quitting() {
     let folder = lab.folder("ektar", 6);
     let (roll, scan, warm) = {
         let app = lab.start();
-        let listing = match app.ok(ShellCommand::ScanFolder { path: folder.clone() }) {
-            Reply::Folder { listing } => listing,
-            other => panic!("{other:?}"),
-        };
+        let listing = app.listing(&folder).unwrap();
         assert_eq!(listing.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "DSC_0004.NEF", "DSC_0005.NEF", "DSC_0006.NEF"]);
         let stock = match app.ok(Command::AddCustomStock { name: "Rollei Retro 80S".into(), process: Process::Bw, iso: Some(80) }) {
             Reply::Stock { stock } => stock,
@@ -753,9 +750,10 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     move_folder(&folder, &moved);
     app.ok(ShellCommand::CheckScans);
     app.relink(&scan, &moved).unwrap();
-    // The scan's copy of its setup, and the library's setup, point where the flat-field is now.
+    // The scan's copy of its setup, and the library's setup, point where the
+    // flat-field is now; the scan's file keeps it by its path from the folder.
     let now = moved.join("flat.dng").display().to_string();
-    saved_with(&moved.join(".halid/scan.json"), &json_path(&moved.join("flat.dng")));
+    saved_with(&moved.join(".halid/scan.json"), r#""flatField": "flat.dng""#);
     let setups = saved_with(&lab.dirs().config.join("setups.json"), &json_path(&moved.join("flat.dng")));
     assert!(!setups.contains(&json_path(&flat)), "{setups}");
     // Found there, and read.
@@ -792,7 +790,8 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     };
     // Renamed while the app was closed, and the library told where it is now,
     // as a relink before the flat-field moved with one left it: the scan's
-    // folder is right, its setup's flat-field the old one.
+    // folder is right, its setup's flat-field the old one, by its full path
+    // as builds before #338 saved it.
     let renamed = lab.root.join("scans").join("fotos");
     move_folder(&folder, &renamed);
     let library = lab.dirs().data.join("library.json");
@@ -800,12 +799,75 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     let text = std::fs::read_to_string(&library).unwrap();
     assert!(text.contains(&path(&folder)));
     std::fs::write(&library, text.replace(&path(&folder), &path(&renamed))).unwrap();
+    let scan_file = renamed.join(".halid/scan.json");
+    let kept = r#""flatField": "flat.dng""#;
+    let text = std::fs::read_to_string(&scan_file).unwrap();
+    assert!(text.contains(kept), "{text}");
+    std::fs::write(&scan_file, text.replace(kept, &format!("\"flatField\": {}", json_path(&folder.join("flat.dng"))))).unwrap();
     // Opened: the flat-field is found beside its RAWs, and every setup that used it follows.
     let app = lab.start();
     app.open(&scan, "default");
-    let now = json_path(&renamed.join("flat.dng"));
-    saved_with(&renamed.join(".halid/scan.json"), &now);
-    saved_with(&lab.dirs().config.join("setups.json"), &now);
+    saved_with(&scan_file, kept);
+    saved_with(&lab.dirs().config.join("setups.json"), &json_path(&renamed.join("flat.dng")));
+}
+
+/// A folder scanned and saved on another computer, with the flat-field
+/// `flat` in it, arrived on this one at another path: a drive mounted
+/// elsewhere.
+fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
+    let there = Lab::new();
+    let folder = there.folder("negatives 2", 2);
+    write_flat(&folder.join(flat));
+    let app = there.start();
+    let mut meta = RollMeta::new("".into(), "");
+    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+    let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join(flat)) };
+    app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None });
+    app.engine.shutdown();
+    let arrived = here.root.join("Volumes").join("Photos").join("negatives 2");
+    std::fs::create_dir_all(arrived.parent().unwrap()).unwrap();
+    move_folder(&folder, &arrived);
+    arrived
+}
+
+/// `scan` renders with the flat-field `flat`: its setup says so, and the
+/// file was found there and read.
+fn renders_with_flat(app: &App, scan: &ScanId, flat: &Path) {
+    let opened = app.open(scan, "default");
+    assert_eq!(opened.scan.setup.and_then(|s| s.flat_field), Some(flat.display().to_string()));
+    app.engine.wait_idle(Duration::from_secs(30)).unwrap();
+    let state = app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat == flat).map(|f| f.state.clone()) } else { None });
+    assert!(state.as_ref().is_some_and(|s| *s != FlatState::Missing), "{state:?}");
+}
+
+/// A scan saved on another computer keeps the flat-field in its folder
+/// here (#338).
+#[test]
+fn a_scan_from_another_computer_keeps_the_flat_field_in_its_folder() {
+    let here = Lab::new();
+    let folder = scanned_on_another_computer("_1122942.dng", &here);
+    let app = here.start();
+    let (_, scan) = import(&app, &folder, None);
+    renders_with_flat(&app, &scan, &folder.join("_1122942.dng"));
+}
+
+/// A scan saved on another computer by a build before #338 says where its
+/// flat-field was there: on Windows, a path macOS can't take apart.
+/// Imported here, the flat-field is found beside its RAWs by its name, and
+/// saved by its path from the folder.
+#[test]
+fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
+    let here = Lab::new();
+    let folder = scanned_on_another_computer("_1122942.dng", &here);
+    let scan_file = folder.join(".halid/scan.json");
+    let kept = r#""flatField": "_1122942.dng""#;
+    let text = std::fs::read_to_string(&scan_file).unwrap();
+    assert!(text.contains(kept), "{text}");
+    std::fs::write(&scan_file, text.replace(kept, r#""flatField": "Z:\\Photos\\negatives\\2\\_1122942.dng""#)).unwrap();
+    let app = here.start();
+    let (_, scan) = import(&app, &folder, None);
+    renders_with_flat(&app, &scan, &folder.join("_1122942.dng"));
+    saved_with(&scan_file, kept);
 }
 
 /// An even grey flat-field frame, as a small 14-bit RGGB DNG.
@@ -989,10 +1051,7 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
     let app = lab.start();
     let (folder, scan) = corrected_elsewhere(&lab, "trip");
     let before = contents(&folder);
-    let listed = || match app.ok(ShellCommand::ScanFolder { path: folder.clone() }) {
-        Reply::Folder { listing } => listing.settings,
-        other => panic!("{other:?}"),
-    };
+    let listed = || app.listing(&folder).unwrap().settings;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     match listed() {
         Some(FoundSettings::Saved { scan: brief, saved: Some(saved) }) => {
@@ -1042,10 +1101,7 @@ fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() 
         recipe: None,
         scan_date: None,
     };
-    let listed = |folder: &Path| match app.ok(ShellCommand::ScanFolder { path: folder.to_owned() }) {
-        Reply::Folder { listing } => listing.settings,
-        other => panic!("{other:?}"),
-    };
+    let listed = |folder: &Path| app.listing(folder).unwrap().settings;
     let (cut, _) = corrected_elsewhere(&lab, "cut");
     std::fs::write(cut.join(".halid/scan.json"), b"{").unwrap();
     let _ = std::fs::remove_file(cut.join(".halid/scan.json.bak"));

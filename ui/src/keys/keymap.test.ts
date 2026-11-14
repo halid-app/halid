@@ -34,7 +34,9 @@ const SHADOWING = [
   'global focus.next | mode mode.nextCorner',
   'global focus.previous | mode mode.previousCorner',
   'global import.open | roll roll.newScan',
+  'global library.redo | mode mode.redo',
   'global library.redo | review review.pointToEdit',
+  'global library.undo | mode mode.undo',
   'global library.undo | review review.pointToEdit',
   'global nav.back | mode mode.cancel',
   'global nav.back | review select.clear',
@@ -311,6 +313,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['i'], 'Edit roll fields (roll page)'],
       [['⌫'], 'Previous step (import)'],
       [['F'], 'Choose another folder (import)'],
+      [['←', '→'], 'Previous / next folder beside it (import)'],
     ],
   },
   {
@@ -348,6 +351,8 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['Alt', '⇧', 'arrows'], 'Pull that edge in'],
       [[',', '.'], 'Straighten −/+ 0.1° (⇧ 1°)'],
       [['⌫'], 'Reset to the detected frame'],
+      // Undo in a mode (SPEC §10.2) is new since the handoff.
+      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo in the mode'],
       [['↵'], 'Apply'],
       [['Esc'], 'Cancel'],
     ],
@@ -362,6 +367,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       // v6 says "Zoom the capture (film base)": Pick neutral zooms the frame too.
       [['Ctrl', '=', '−'], 'Zoom in / out'],
       [['⌫'], 'Back to detected corners'],
+      [['Ctrl', 'Z', 'Ctrl', '⇧', 'Z'], 'Undo / redo in the mode'],
       [['↵'], 'Apply · use as film base'],
       [['Esc'], 'Cancel'],
     ],

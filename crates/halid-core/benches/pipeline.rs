@@ -69,7 +69,7 @@ fn keypress(c: &mut Criterion) {
     let lab = LabCorrection { d: 2, c: 1, m: -1, y: 0, k: 1, s: 0 };
     for (name, w, h) in [("tile_1024", 1024, 683), ("detail_2560", 2560, 1707)] {
         let prepared = linear(w, h).prepare(&params(FilmType::C41));
-        let levels = frame_levels(&prepared.stats(true), ClipFractions::default()).unwrap();
+        let levels = frame_levels(&prepared.stats(true), ClipFractions::default(), None).unwrap();
         let p = LutParams { levels: &levels, lab: &lab, lab_config: &cfg, print: &print, film: FilmType::C41 };
         let mut g = c.benchmark_group(name);
         g.bench_function("lut_bake", |b| b.iter(|| black_box(lut::bake(black_box(&p)))));
@@ -107,7 +107,7 @@ fn stages_3_5(c: &mut Criterion) {
 fn full_res(c: &mut Criterion) {
     let (w, h) = (6000, 4000);
     let prepared = linear(w, h).prepare(&params(FilmType::C41));
-    let levels = frame_levels(&prepared.stats(true), ClipFractions::default()).unwrap();
+    let levels = frame_levels(&prepared.stats(true), ClipFractions::default(), None).unwrap();
     let cfg = LabConfig::default();
     let print = PrintCurve::default();
     let lab = LabCorrection::default();

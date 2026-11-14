@@ -120,12 +120,12 @@ export function FolderSettingsNotice({ settings }: { settings: FoundSettings }) 
 
 /** Continue on a folder that has settings: what to do with them, asked before anything changes. */
 export function FolderSettingsDialog() {
-  const imp = useApp((s) => s.imp);
+  const listing = useData((d) => d.importFolder.listing);
   const onImport = useApp((s) => s.screen === 'import');
-  const found = foundSettings(imp);
+  const found = foundSettings(listing);
   const rollName = useRollName(found);
   const ask = found && said(found, rollName);
-  const answers = settingsAnswers(imp);
+  const answers = settingsAnswers(listing);
   return (
     <ConfirmDialog
       overlay="importSettings"
@@ -149,7 +149,7 @@ export function FolderSettingsDialog() {
           </span>
         ))}
         <span className="text-fg-tertiary">Folder</span>
-        <CopyableText className="font-mono text-fg-secondary">{imp.listing?.path}</CopyableText>
+        <CopyableText className="font-mono text-fg-secondary">{listing?.path}</CopyableText>
       </div>
     </ConfirmDialog>
   );
@@ -157,7 +157,7 @@ export function FolderSettingsDialog() {
 
 /** The last step, once starting over was chosen: what the import will do to the settings, before it does. */
 export function StartOverNotice({ imp }: { imp: ImportState }) {
-  const found = foundSettings(imp);
+  const found = foundSettings(useData((d) => d.importFolder.listing));
   if (imp.settings !== 'startOver' || (found?.type !== 'saved' && found?.type !== 'damaged')) return null;
   return (
     <Notice label="STARTING OVER">

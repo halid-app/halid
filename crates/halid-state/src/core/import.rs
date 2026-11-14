@@ -1,10 +1,11 @@
 //! Importing a folder (FR-IMP-01…06), and taking a scan's files as the
-//! shell read them. A folder that carries its own state is adopted when the
-//! person keeps it (FR-IMP-09): the scan keeps its ID, frames and variants
-//! (FR-LIB-12). A scan whose state is damaged with no good copy can start
-//! over: made anew like an import, keeping its ID and roll. An import's
-//! progress is counted by stage, as its frames are read, found and rendered
-//! (FR-IMP-04).
+//! shell read them. The folder to import is read in the background first,
+//! the latest chosen superseding the one before, and summed up. A folder
+//! that carries its own state is adopted when the person keeps it
+//! (FR-IMP-09): the scan keeps its ID, frames and variants (FR-LIB-12). A
+//! scan whose state is damaged with no good copy can start over: made anew
+//! like an import, keeping its ID and roll. An import's progress is counted
+//! by stage, as its frames are read, found and rendered (FR-IMP-04).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ use halid_core::model::{
     Date, FilmType, FrameId, Pick, RawFile, Recipe, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup, ScanSummary, Variant, VariantId, VariantMeta,
 };
 
-use super::{not_found, Core, Importing, Result, ScanDocs, Stage, Tx};
+use super::{not_found, Core, FolderRead, Importing, Result, ScanDocs, Stage, Tx};
 use crate::contract::*;
 use crate::names;
 
@@ -113,6 +114,63 @@ impl Core {
             return Err(CommandError::EmptyFolder);
         }
         Ok(entry.path.clone())
+    }
+
+    /// A folder to import, found ([`Fact::FolderFound`]): its files are
+    /// read next, and a folder being read is superseded. One without RAW
+    /// files can't be imported.
+    pub(super) fn folder_found(&mut self, path: PathBuf, files: Vec<String>, settings: Option<FolderSettings>, beside: Vec<Neighbour>, tx: &mut Tx) -> Result<Reply> {
+        if files.is_empty() {
+            return Err(CommandError::EmptyFolder);
+        }
+        self.next_rev += 1;
+        let rev = self.next_rev;
+        let view = FolderReading { path: path.clone(), files: files.len() as u32, read: 0 };
+        tx.events.push(Event::FolderReading { reading: Some(view.clone()) });
+        tx.effects.push(Effect::ReadFolder { path, rev, files });
+        self.folder.reading = Some(FolderRead { rev, view, settings, beside });
+        Ok(Reply::Done)
+    }
+
+    /// How far the folder being read has got. What a superseded read
+    /// reports is dropped, and a count that went back (the shell's threads
+    /// report in any order).
+    pub(super) fn folder_progress(&mut self, rev: u64, read: u32, tx: &mut Tx) {
+        let Some(r) = self.folder.reading.as_mut().filter(|r| r.rev == rev && read > r.view.read) else { return };
+        r.view.read = read.min(r.view.files);
+        tx.events.push(Event::FolderReading { reading: Some(r.view.clone()) });
+    }
+
+    /// The folder being read, read: summed up, it's the one the import
+    /// shows. A superseded read's files are dropped.
+    pub(super) fn folder_read(&mut self, rev: u64, files: Vec<RawGlance>, tx: &mut Tx) {
+        let Some(FolderRead { view, settings, beside, .. }) = self.folder.reading.take_if(|r| r.rev == rev) else { return };
+        let listing = crate::folder::listing(view.path, files, settings.map(|s| self.found_settings(s)), beside);
+        self.folder.listing = Some(listing.clone());
+        tx.events.push(Event::FolderListed { listing: Some(listing) });
+        tx.events.push(Event::FolderReading { reading: None });
+    }
+
+    /// A new import lets the last one's folder go: one being read stops.
+    pub(super) fn close_folder(&mut self, tx: &mut Tx) {
+        if self.folder.reading.take().is_some() {
+            tx.events.push(Event::FolderReading { reading: None });
+            tx.effects.push(Effect::StopReadingFolder);
+        }
+        if self.folder.listing.take().is_some() {
+            tx.events.push(Event::FolderListed { listing: None });
+        }
+    }
+
+    /// The folder the import is choosing, as the UI is told of it.
+    pub(super) fn folder_events(&self) -> [Event; 2] {
+        [Event::FolderReading { reading: self.folder.reading.as_ref().map(|r| r.view.clone()) }, Event::FolderListed { listing: self.folder.listing.clone() }]
+    }
+
+    /// The revision of the folder being read to import, if one is: what
+    /// the shell's read must have to count.
+    pub fn reading_folder(&self) -> Option<u64> {
+        self.folder.reading.as_ref().map(|r| r.rev)
     }
 
     /// What a folder's settings are to an import, and so what it asks

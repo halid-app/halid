@@ -59,7 +59,7 @@ mod tests {
     /// Statistics of three channels, each these densities spread evenly from `lo` to `hi`.
     fn stats(lo: f32, hi: f32) -> FrameStats {
         let h = Histogram::of((0..=1000).map(|i| lo + (hi - lo) * i as f32 / 1000.0));
-        FrameStats { channels: vec![h.clone(), h.clone(), h], samples: 3003 }
+        FrameStats { channels: vec![h.clone(), h.clone(), h], samples: 3003, pixels: Vec::new() }
     }
 
     #[test]
@@ -78,12 +78,12 @@ mod tests {
         // A night sky with lights: 0.5% of it dense.
         let mut night = Histogram::of((0..=1000).map(|i| i as f32 / 10_000.0));
         night.bins[Histogram::of([1.0]).bins.iter().position(|&w| w > 0.0).unwrap()] += 5.0;
-        let s = FrameStats { channels: vec![night.clone(), night.clone(), night], samples: 3018 };
+        let s = FrameStats { channels: vec![night.clone(), night.clone(), night], samples: 3018, pixels: Vec::new() };
         assert_eq!(blank(&s), None);
     }
 
     #[test]
     fn a_frame_without_statistics_is_not_blank() {
-        assert_eq!(blank(&FrameStats { channels: vec![Histogram::default()], samples: 0 }), None);
+        assert_eq!(blank(&FrameStats { channels: vec![Histogram::default()], samples: 0, pixels: Vec::new() }), None);
     }
 }

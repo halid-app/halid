@@ -29,13 +29,14 @@ import { BringBackDialog } from './features/roll/BringBackDialog';
 import { StartOverDialog } from './features/roll/StartOverDialog';
 import { PasteDialog } from './features/scan/PasteDialog';
 import { RecipeLibrary } from './features/scan/RecipeLibrary';
+import { runCommand } from './commands';
 import { listenForClipboard } from './keys/clipboard';
+import { listenForContextMenu } from './keys/contextMenu';
 import { listenForKeys } from './keys/dispatcher';
 import { ImportPage } from './pages/ImportPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { RollPage } from './pages/RollPage';
 import { ScanPage } from './pages/ScanPage';
-import { backend } from './backend';
 import { FailurePage } from './pages/FailurePage';
 import { useApp } from './store/app';
 import { preferences, useData } from './store/data';
@@ -48,13 +49,14 @@ export function App() {
   const keys = useData((d) => preferences(d).keys);
   useEffect(() => listenForKeys(), []);
   useEffect(() => listenForClipboard(), []);
+  useEffect(() => listenForContextMenu(), []);
   const failure = useApp((s) => s.failure);
   if (failure)
     return (
       <FailurePage
         failure={failure}
-        copyDiagnostics={() => void useApp.getState().copyDiagnostics()}
-        quit={() => void backend().platform.quit()}
+        copyDiagnostics={() => runCommand('app.copyDiagnostics')}
+        quit={() => runCommand('app.quit')}
       />
     );
 

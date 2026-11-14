@@ -3,7 +3,7 @@ import type { RollId, ScanId } from '../backend/contract.gen';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
 import { focusById, IDS } from '../store/dom';
-import { prevStep, settingsAnswers, stepChoice, type SettingsAnswer } from '../store/import';
+import { besideFolder, prevStep, settingsAnswers, stepChoice, type SettingsAnswer } from '../store/import';
 import { defineCommands } from './define';
 
 const s = () => useApp.getState();
@@ -26,9 +26,12 @@ const damagedScan = (): ScanId | undefined => {
 /** Import: whether the step has options to choose between. */
 const choosable = () => !!stepChoice(s().imp);
 
+/** Import: the folder chosen, summed up. */
+const listed = () => useData.getState().importFolder.listing;
+
 /** Import: an answer to what to do with the folder's settings, when they take it (FR-IMP-09). */
 const answering = (answer: SettingsAnswer) => ({
-  enabled: () => settingsAnswers(s().imp).includes(answer),
+  enabled: () => settingsAnswers(listed()).includes(answer),
   run: () => void s().answerSettings(answer),
 });
 
@@ -109,6 +112,17 @@ export const rollCommands = defineCommands({
     enabled: () => s().imp.step === 'folder',
     run: () => void s().chooseFolder(),
   },
+  // The folders beside it, from the keyboard (FR-IMP-01).
+  'import.previousFolder': {
+    title: 'Previous folder',
+    enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, -1),
+    run: () => s().stepFolder(-1),
+  },
+  'import.nextFolder': {
+    title: 'Next folder',
+    enabled: () => s().imp.step === 'folder' && !!besideFolder(useData.getState().importFolder, 1),
+    run: () => s().stepFolder(1),
+  },
   'import.back': {
     title: 'Previous step',
     enabled: () => !!prevStep(s().imp.step),
@@ -120,8 +134,8 @@ export const rollCommands = defineCommands({
   // the main answer, the dialog's highlighted button.
   'importSettings.main': {
     title: 'The highlighted answer',
-    enabled: () => settingsAnswers(s().imp).length > 0,
-    run: () => void s().answerSettings(settingsAnswers(s().imp)[0]),
+    enabled: () => settingsAnswers(listed()).length > 0,
+    run: () => void s().answerSettings(settingsAnswers(listed())[0]),
   },
   'importSettings.keep': { title: 'Keep its settings', ...answering('keep') },
   'importSettings.startOver': { title: 'Start over', ...answering('startOver') },

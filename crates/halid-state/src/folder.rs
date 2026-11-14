@@ -1,6 +1,7 @@
 //! A folder about to be imported, summed up from what the shell read of its
 //! RAW files (FR-IMP-01, -02, -06): the files in frame order, the camera,
-//! the capture window and a flat-field candidate.
+//! the capture window and a flat-field candidate; and the folders beside
+//! it, to step through.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -8,14 +9,13 @@ use std::path::PathBuf;
 use halid_core::flatfield::FLAT_CANDIDATE_MAX_UNEVENNESS;
 use halid_core::model::DateTime;
 
-use crate::{CaptureWindow, CommandError, FolderListing, FoundSettings, RawGlance};
+use crate::{CaptureWindow, FolderListing, FoundSettings, Neighbour, RawGlance};
 
-/// A folder to import, from each of its RAW files at a glance and the
-/// settings it already has. One without RAW files can't be imported.
-pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FoundSettings>) -> Result<FolderListing, CommandError> {
-    if files.is_empty() {
-        return Err(CommandError::EmptyFolder);
-    }
+/// A folder to import, from each of its RAW files at a glance, the
+/// settings it already has, as what importing it asks (FR-IMP-09), and its
+/// parent's folders. One without RAW files was refused before it was read
+/// ([`crate::Fact::FolderFound`]).
+pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FoundSettings>, beside: Vec<Neighbour>) -> FolderListing {
     by_name(&mut files, |f| &f.name);
     // The camera most of the files name; on a tie, the one named first.
     let mut counts: HashMap<&str, usize> = HashMap::new();
@@ -39,7 +39,16 @@ pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FoundS
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, name)| name.clone());
     turn_if_wrapped(&mut files, |f| f.captured);
-    Ok(FolderListing { path, files: files.into_iter().map(|f| f.name).collect(), camera, captured, flat_field, settings })
+    FolderListing { path, files: files.into_iter().map(|f| f.name).collect(), camera, captured, flat_field, settings, beside: neighbours(beside) }
+}
+
+/// The folders to step through from one to import: those that hold RAW
+/// files, as rolls do, by name, whatever its case. A hidden one isn't a roll.
+fn neighbours(mut folders: Vec<Neighbour>) -> Vec<Neighbour> {
+    let name = |f: &Neighbour| f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    folders.retain(|f| f.files > 0 && !name(f).starts_with('.'));
+    folders.sort_by_cached_key(|f| name(f).to_lowercase());
+    folders
 }
 
 /// Files in frame order (FR-IMP-01): by name, unless the camera's file
@@ -110,7 +119,7 @@ mod tests {
             glance("DSC_0002.NEF", Some("Nikon D850"), at(2), Some(0.02)),
             glance("DSC_0004.NEF", None, None, None),
         ];
-        let l = listing("/scans/roll".into(), files, None).unwrap();
+        let l = listing("/scans/roll".into(), files, None, vec![]);
         assert_eq!(l.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "DSC_0004.NEF"]);
         assert_eq!(l.camera.as_deref(), Some("Nikon Z 6II"), "the camera most of them name");
         assert_eq!(l.captured, Some(CaptureWindow { first: at(1).unwrap(), last: at(3).unwrap() }));
@@ -120,7 +129,7 @@ mod tests {
     #[test]
     fn a_tie_of_cameras_is_the_one_named_first_and_nothing_uneven_is_a_flat() {
         let files = vec![glance("b.NEF", Some("Z 6II"), None, Some(0.5)), glance("a.NEF", Some("D850"), None, Some(0.04))];
-        let l = listing("/scans/roll".into(), files, None).unwrap();
+        let l = listing("/scans/roll".into(), files, None, vec![]);
         assert_eq!(l.camera.as_deref(), Some("D850"));
         assert_eq!(l.captured, None);
         assert_eq!(l.flat_field, None);
@@ -129,12 +138,15 @@ mod tests {
     #[test]
     fn a_wrapped_counter_orders_the_listing_by_capture_time() {
         let files = vec![glance("DSC_0001.NEF", None, at(3), None), glance("DSC_9998.NEF", None, at(1), None), glance("DSC_9999.NEF", None, at(2), None)];
-        let l = listing("/scans/roll".into(), files, None).unwrap();
+        let l = listing("/scans/roll".into(), files, None, vec![]);
         assert_eq!(l.files, ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF"]);
     }
 
     #[test]
-    fn a_folder_without_raw_files_is_refused() {
-        assert_eq!(listing("/scans/empty".into(), vec![], None), Err(CommandError::EmptyFolder));
+    fn the_folders_beside_are_those_with_raw_files_by_name() {
+        let near = |name: &str, files: u32| Neighbour { path: PathBuf::from("/scans").join(name), files };
+        let beside = vec![near("roll", 4), near("Exports", 0), near("2026-10 portra", 24), near(".Trash", 3), near("2026-09 ektar", 36), near("archive", 1)];
+        let l = listing("/scans/roll".into(), vec![glance("a.NEF", None, None, None)], None, beside);
+        assert_eq!(l.beside, [near("2026-09 ektar", 36), near("2026-10 portra", 24), near("archive", 1), near("roll", 4)]);
     }
 }
