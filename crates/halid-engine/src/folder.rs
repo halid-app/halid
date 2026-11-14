@@ -155,7 +155,7 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, Comman
     let Some(path) = path else { return Ok(FlatReport { warnings: halid_core::flatfield::validate_exposure(&f.field), peak, camera: None }) };
     let files = folder::list_raw_files(path, Some(flat)).map_err(|_| CommandError::EmptyFolder)?;
     let first = files.first().ok_or(CommandError::EmptyFolder)?;
-    let frame = halid_raw::probe_file(first).map_err(|e| unreadable(first, FileProblem::NotRaw, &e))?;
+    let frame = halid_raw::probe_file(first).map_err(|e| unreadable(first, analysis::raw_problem(&e), &e))?;
     let scans = frame.source_info();
     let camera = format!("{} {}", scans.make, scans.model).trim().to_owned();
     Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()) })
