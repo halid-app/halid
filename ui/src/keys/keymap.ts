@@ -395,6 +395,9 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   ]),
   bind('mode', 'Backspace', 'mode.reset'),
   quiet(bind('mode', 'Delete', 'mode.reset')),
+  // The mode's own steps: the library's undo, which a mode doesn't shadow otherwise, never runs here.
+  bind('mode', 'Ctrl+Z', 'mode.undo'),
+  bind('mode', 'Ctrl+Shift+Z', 'mode.redo'),
   bind('mode', 'Tab', 'mode.nextCorner'),
   bind('mode', 'Shift+Tab', 'mode.previousCorner'),
   bind('mode', 'N', 'mode.negative'),
