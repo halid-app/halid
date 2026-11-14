@@ -65,7 +65,7 @@ impl App {
 
     fn import(&self, folder: &Path, target: ImportTarget, flat: Option<PathBuf>) -> (RollId, ScanId) {
         let setup = Some(SetupDraft { name: "Copy stand · LED panel".into(), flat, mirrored: None });
-        match self.ok(ShellCommand::ImportScan { start_over: false, path: folder.to_owned(), target, setup, recipe: None, scan_date: Some("2026-09-22".parse().unwrap()) }) {
+        match self.ok(ShellCommand::ImportScan { settings: None, path: folder.to_owned(), target, setup, recipe: None, scan_date: Some("2026-09-22".parse().unwrap()) }) {
             Reply::Imported { roll, scan } => (roll, scan),
             other => panic!("{other:?}"),
         }
@@ -79,12 +79,57 @@ fn check(app: &App, flat: &Path, folder: &Path) -> Result<Vec<FlatWarning>, Comm
     })
 }
 
+/// Its parent's folders that hold RAW files, by name, to step through
+/// (FR-IMP-01): not one without.
+#[test]
+fn a_folder_lists_the_folders_beside_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scans = tmp.path().join("scans");
+    let lomo = roll(&scans.join("lomo"), false);
+    let ektar = roll(&scans.join("2026-09 Ektar"), true);
+    std::fs::create_dir_all(scans.join("exports")).unwrap();
+    let app = start(tmp.path());
+    let listing = app.listing(&lomo).unwrap();
+    assert_eq!(listing.beside, [Neighbour { path: ektar, files: 5 }, Neighbour { path: lomo, files: 4 }]);
+}
+
+/// #339: a folder is read in the background, off the engine's thread: it
+/// answers at once, says how far the read has got, and lists the folder
+/// chosen last. Letting it go forgets it.
+#[test]
+fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
+    let tmp = tempfile::tempdir().unwrap();
+    let lomo = roll(&tmp.path().join("scans/lomo"), true);
+    let ektar = roll(&tmp.path().join("scans/ektar"), false);
+    let app = start(tmp.path());
+    let reading = |e: &Event| match e {
+        Event::FolderReading { reading: Some(r) } => Some(r.clone()),
+        _ => None,
+    };
+    let from = app.batches.lock().unwrap().len();
+    app.ok(ShellCommand::ScanFolder { path: lomo.clone() });
+    assert_eq!(app.wait_for_after(from, reading), FolderReading { path: lomo.clone(), files: 5, read: 0 });
+    // Another, asked for while the first may still be read.
+    let listing = app.listing(&ektar).unwrap();
+    assert_eq!(listing.files, ["DSC_0001.dng", "DSC_0002.dng", "DSC_0003.dng", "DSC_0004.dng"]);
+    let counts: Vec<u32> = app.batches.lock().unwrap().iter().flat_map(|b| &b.events).filter_map(reading).filter(|r| r.path == ektar).map(|r| r.read).collect();
+    assert_eq!((counts.first(), counts.last()), (Some(&0), Some(&4)), "{counts:?}");
+    assert!(counts.is_sorted(), "{counts:?}");
+    let listed = |e: &Event| match e {
+        Event::FolderListed { listing } => Some(listing.clone()),
+        _ => None,
+    };
+    assert_eq!(app.last(listed), Some(Some(listing)), "the one chosen last");
+    app.ok(Command::CloseFolder);
+    assert_eq!(app.last(listed), Some(None));
+}
+
 #[test]
 fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     let tmp = tempfile::tempdir().unwrap();
     let folder = roll(&tmp.path().join("scans/lomo"), true);
     let app = start(tmp.path());
-    let Reply::Folder { listing } = app.ok(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
+    let listing = app.listing(&folder).unwrap();
     assert_eq!(listing.files, ["DSC_0001.dng", "DSC_0002.dng", "DSC_0003.dng", "DSC_0004.dng", "DSC_0005.dng"]);
     assert_eq!(listing.camera.as_deref(), Some("Halid synthetic"));
     let at = |m: u8| halid_core::model::DateTime::new("2026-09-22".parse().unwrap(), 14, m, 0).unwrap();
@@ -106,7 +151,9 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     let Reply::FlatChecked { camera, peak, .. } = app.ok(ShellCommand::CheckFlat { flat: good.clone(), folder: Some(folder.clone()) }) else { panic!() };
     assert_eq!(camera.as_deref(), Some("Halid synthetic"));
     assert!(peak > 0.25);
-    assert_eq!(app.send(ShellCommand::ScanFolder { path: tmp.path().join("nowhere") }), Err(CommandError::EmptyFolder));
+    assert_eq!(app.listing(&tmp.path().join("nowhere")), Err(CommandError::EmptyFolder));
+    std::fs::create_dir_all(tmp.path().join("empty")).unwrap();
+    assert_eq!(app.listing(&tmp.path().join("empty")), Err(CommandError::EmptyFolder), "refused at once: the core's rule");
 }
 
 #[test]

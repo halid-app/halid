@@ -1,6 +1,7 @@
 // NFR-PLAT-02 in the browser build: an app, not a web page. Nothing is
-// selected by a drag, a double- or triple-click or Select All, and images
-// don't drag; text fields, and text worth copying, still select.
+// selected by a drag, a double- or triple-click or Select All, images don't
+// drag, and a right-click opens no menu; text fields, and text worth
+// copying, still select and keep the menu.
 import { expect, test, type Page } from '@playwright/test';
 
 const selection = (page: Page) => page.evaluate(() => document.getSelection()?.toString() ?? '');
@@ -87,4 +88,24 @@ test('a path can be selected, to copy it', async ({ page }) => {
   await expect(path).toHaveText(/cinestill/);
   await path.click({ clickCount: 3 });
   expect((await selection(page)).trim()).toBe(await path.textContent());
+});
+
+test('a right-click opens the webview’s menu only in a text field or over a path', async ({ page }) => {
+  // After the app's own listener: whether the webview would show its menu.
+  await page.evaluate(() => {
+    const w = window as { menus?: boolean[] };
+    w.menus = [];
+    window.addEventListener('contextmenu', (e) => w.menus!.push(!e.defaultPrevented));
+  });
+  const menus = () => page.evaluate(() => (window as { menus?: boolean[] }).menus);
+  await page.getByText('6 rolls · 168 frames').click({ button: 'right' });
+  await page.locator('[data-component="Frame"] img').first().click({ button: 'right' });
+  await page.keyboard.press('Slash');
+  await page.locator('[data-component="TopBar"] input').click({ button: 'right' });
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Semicolon');
+  await page.keyboard.type('remove cinestill');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-component="CopyableText"]').click({ button: 'right' });
+  expect(await menus()).toEqual([false, false, true, true]);
 });

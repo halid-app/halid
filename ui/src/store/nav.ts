@@ -2,7 +2,7 @@
 // variant it shows, and the way back. Esc goes back to the page you came
 // from (§7.4), so every page change is recorded here; `Ctrl [` steps up a
 // level (Edit → Review → roll page → library).
-import type { Pick as VariantRef, RollId } from '../backend/contract.gen';
+import type { NewerSetup, Pick as VariantRef, RollId, ScanId } from '../backend/contract.gen';
 import { sameVariant, scansOf, variantOf } from '../domain/rolls';
 import type { Screen } from '../domain/types';
 import { clampIndex } from '../lib/lists';
@@ -54,6 +54,8 @@ export interface NavHost
   extends SliceHost<NavState & Pick<LibraryState, 'libSel'> & { active: number }, Opened>, OverlayHost<never, Opened> {
   /** Write the cursor through, so reopening the scan returns to it (FR-DATA-04). */
   reportCursor(): void;
+  /** The scan opened, and its setup was edited since: ask about it (FR-LENS-02). */
+  offerNewerSetup(scan: ScanId, newer: NewerSetup): void;
 }
 
 /** Pages visited, for Esc ("back to the page you came from"). */
@@ -67,11 +69,15 @@ export function resetNav() {
   popping = false;
 }
 
-/** Record every page change, so Esc can return to the page the user came from. */
+/**
+ * Record every page change, so Esc can return to the page the user came
+ * from. The import is a way into a roll, not a page to go back to: leaving
+ * it, Esc goes back to where it was started (§7.4).
+ */
 export function watchNav(app: typeof useApp) {
   app.subscribe((s, prev) => {
     if (s.screen === prev.screen && s.rollId === prev.rollId) return;
-    if (!popping) {
+    if (!popping && prev.screen !== 'import') {
       history.push({ screen: prev.screen, rollId: prev.rollId, view: prev.view });
       if (history.length > 50) history.shift();
     }
@@ -108,6 +114,9 @@ export function navActions(host: NavHost): NavActions {
     // frame, even by way of the roll page.
     const was = openRef();
     const switching = !!was && !sameVariant(was, ref) && !!data().rolls[id]?.scans.some((e) => e.id === was.scan);
+    // Another variant of the scan on show isn't coming to the scan.
+    const screen = host.state().screen;
+    const staying = (screen === 'scan' || screen === 'detail') && was?.scan === ref.scan;
     frame ??= switching ? host.state().active : undefined;
     const reply = await host.send(
       { type: 'openScan', scan: ref.scan, variant: ref.variant },
@@ -129,6 +138,8 @@ export function navActions(host: NavHost): NavActions {
       before: false,
     });
     if (frame !== undefined) host.reportCursor();
+    // Asked once the scan shows: opening it closed what was open before.
+    if (!staying && reply.type === 'opened' && reply.newerSetup) host.offerNewerSetup(ref.scan, reply.newerSetup);
   };
 
   const back = () => {
@@ -152,7 +163,12 @@ export function navActions(host: NavHost): NavActions {
     openRoll,
     back,
     goPrev() {
-      const prev = history.pop();
+      // Not to the page on show: an import started from a roll page returns to it.
+      const s = host.state();
+      const here = (p: (typeof history)[number]) =>
+        p.screen === s.screen && p.rollId === s.rollId && (p.view === s.view || sameVariant(p.view, s.view));
+      let prev = history.pop();
+      while (prev && here(prev)) prev = history.pop();
       if (!prev) {
         if (host.state().screen !== 'library') {
           back();
@@ -176,6 +192,8 @@ export function navActions(host: NavHost): NavActions {
     goImport(mode, target) {
       const s = host.state();
       const sel = libraryRolls()[s.libSel]?.id;
+      // A new import starts with no folder: one being read stops.
+      void host.send({ type: 'closeFolder' });
       host.close({
         screen: 'import',
         from: s.screen,

@@ -58,6 +58,7 @@ describe('native menu', () => {
     // An Undo item would take Ctrl Z from the app's own undo.
     expect(clashes({ keys: { undo: 'Ctrl+Z' } }, LETTERS)).toEqual([
       'menu "undo" (Ctrl+Z) takes frame.undo in edit',
+      'menu "undo" (Ctrl+Z) takes mode.undo in mode',
       'menu "undo" (Ctrl+Z) takes library.undo in global',
       'menu "undo" (Ctrl+Z) takes review.pointToEdit in review',
     ]);

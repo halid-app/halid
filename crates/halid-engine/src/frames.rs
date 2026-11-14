@@ -203,7 +203,7 @@ pub(crate) fn conversion(s: &Frames, job: &Job, key: &str, meta: &FrameMeta) -> 
     let auto_frame = match job.look.levels.mode {
         halid_core::model::LevelsMode::Frame => {
             let params = stats_params(&job.look, base, job.flat.is_some());
-            frame_stats(s, key, meta, Stage3::cropped(&f.edit.geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
+            frame_stats(s, key, meta, Stage3::cropped(&f.edit.geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip(), job.look.levels.roll.as_ref()))
         }
         halid_core::model::LevelsMode::Roll => None,
     };

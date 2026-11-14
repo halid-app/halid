@@ -18,9 +18,13 @@
 //! * `starting_over(ptr, len)`: `{ "scan", "files" }`; the result is whether
 //!   the scan can start over from those RAW files ("Start over"), as an
 //!   `Outcome`: its folder, or why not.
-//! * `importing_over(ptr, len)`: a `FolderSettings`; the result is whether an
-//!   import may set them aside and import the folder as new, as an
-//!   `Outcome`.
+//! * `importing_over(ptr, len)`: `{ "settings", "import" }`, a
+//!   `FolderSettings` and the `FolderImport` of the folder without them; the
+//!   result is whether an import may set them aside and import the folder as
+//!   new, as an `Outcome`.
+//! * `bringing_back(ptr, len)`: `{ "scan", "settings" }`, a scan and its
+//!   earlier `FolderSettings`; the result is whether they can come back, as
+//!   an `Outcome`: its folder, or why not.
 //! * `output_ptr()` and `output_len()`: the last result, valid until the
 //!   next call.
 //!
@@ -32,7 +36,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 
 use halid_core::model::CountingIds;
-use halid_state::{Command, Core, DocRef, FolderSettings, Init, Input};
+use halid_state::{Command, Core, DocRef, FolderImport, FolderSettings, Init, Input};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -121,8 +125,24 @@ pub fn starting_over_json(input: &[u8]) -> Vec<u8> {
     call(input, |core, s: StartingOver| outcome(core.starting_over(&s.scan, &s.files)))
 }
 
+#[derive(Deserialize)]
+struct ImportingOver {
+    settings: FolderSettings,
+    import: FolderImport,
+}
+
 pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, s: FolderSettings| outcome(core.importing_over(&s)))
+    call(input, |core, s: ImportingOver| outcome(core.importing_over(&s.settings, &s.import)))
+}
+
+#[derive(Deserialize)]
+struct BringingBack {
+    scan: halid_core::model::ScanId,
+    settings: FolderSettings,
+}
+
+pub fn bringing_back_json(input: &[u8]) -> Vec<u8> {
+    call(input, |core, s: BringingBack| outcome(core.bringing_back(&s.scan, &s.settings)))
 }
 
 fn set_output(bytes: Vec<u8>) {
@@ -175,6 +195,7 @@ exports! {
     relink_candidates => relink_candidates_json,
     starting_over => starting_over_json,
     importing_over => importing_over_json,
+    bringing_back => bringing_back_json,
 }
 
 #[no_mangle]

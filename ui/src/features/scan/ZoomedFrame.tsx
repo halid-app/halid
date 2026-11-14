@@ -260,7 +260,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             shadows={backend().previews.clipMask(frameRef, rev, 'shadows')}
           />
         )}
-        {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r) => app().setRegion(r)} />}
+        {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r, run) => app().setRegion(r, run)} />}
       </div>
       {onPhoto && <ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />}
       {onPhoto && zoom !== 'fit' && view.overflows && (

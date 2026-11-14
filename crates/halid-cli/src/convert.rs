@@ -9,10 +9,12 @@
 //!    M0 roll.json migrated); --flat, --k1 and --mirrored are its setup
 //! 3. the variant opened: --variant, else the roll's pick, else `default`
 //! 4. the flags as the app's commands: the export settings and step sizes
-//!    as preferences, the variant's settings, each frame's corners, turns,
-//!    straightening, perspective and steps, and the base eyedropper
-//! 5. once the analysis is done, every frame that isn't skipped written by
-//!    the app's export runner, named by the template (FR-EXP-04)
+//!    as preferences and the variant's settings, all before the roll's
+//!    analysis is waited for, so it's analysed once, with them; then each
+//!    frame's corners, turns, straightening, perspective and steps, and the
+//!    base eyedropper
+//! 5. every frame that isn't skipped written by the app's export runner,
+//!    named by the template (FR-EXP-04)
 //! 6. --save: the scan's documents written (§9.6)
 //! ```
 //!
@@ -37,7 +39,7 @@ use halid_state::controls::{Control, ControlValue, Op};
 use halid_state::export::{ExportBlock, ExportOffer, ExportScope};
 use halid_state::jobs::{ExportFailure, FrameOutcome};
 use halid_state::{
-    Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SetupDraft, SetupPatch,
+    Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch,
     ShellCommand, Thing,
 };
 
@@ -145,6 +147,14 @@ pub struct ConvertOptions {
 }
 
 impl ConvertOptions {
+    /// The folder and `--flat` as the app keeps paths: full, not from where
+    /// the CLI runs. A scan keeps a flat-field in its folder by its path from
+    /// the folder, which only full paths to both show (§9.6).
+    fn with_full_paths(&self) -> Result<Self> {
+        let full = |path: &Path, what: &str| std::path::absolute(path).with_context(|| format!("{what} {}", path.display()));
+        Ok(Self { scan_dir: full(&self.scan_dir, "the folder")?, flat: self.flat.as_deref().map(|f| full(f, "--flat")).transpose()?, ..self.clone() })
+    }
+
     pub fn new(scan_dir: impl Into<PathBuf>, out_dir: impl Into<PathBuf>) -> Self {
         Self {
             scan_dir: scan_dir.into(),
@@ -211,6 +221,7 @@ pub struct ConvertReport {
 /// `log` crate's logger.
 pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<ConvertReport> {
     let t0 = Instant::now();
+    let opts = &opts.with_full_paths()?;
     let files = folder::list_raw_files(&opts.scan_dir, opts.flat.as_deref()).with_context(|| format!("reading roll folder {}", opts.scan_dir.display()))?;
     if files.is_empty() {
         bail!("no RAW files ({}) in {}", folder::RAW_EXTENSIONS.join(", "), opts.scan_dir.display());
@@ -222,6 +233,10 @@ pub fn convert(opts: &ConvertOptions, log: &(dyn Fn(&str) + Sync)) -> Result<Con
     let variant = run.open(&scan)?;
     run.setup(&scan)?;
     run.variant_settings(&scan, &variant)?;
+    // The analysis the import or the opening asked for gives way to the
+    // one with the setup and the variant's settings (§9.3): the roll is
+    // analysed once, and the frames' edits find their detections.
+    session.wait()?;
     run.frame_edits()?;
     run.base_region()?;
     session.wait()?;
@@ -420,7 +435,7 @@ impl Run<'_> {
         let target = ImportTarget::NewRoll { meta: RollMeta::new(RollId::from(""), name) };
         let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat), mirrored: o.mirrored.then_some(true) });
         let from = self.s.mark();
-        let imported = self.s.ask(ShellCommand::ImportScan { start_over: false, path: o.scan_dir.clone(), target, setup, recipe: None, scan_date: None })?;
+        let imported = self.s.ask(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: o.scan_dir.clone(), target, setup, recipe: None, scan_date: None })?;
         self.restored(from);
         match imported {
             Ok(Reply::Imported { scan, .. }) => Ok(scan),
@@ -472,7 +487,6 @@ impl Run<'_> {
             }
             Err(e) => return Err(anyhow!(e)).context("opening the scan"),
         }
-        self.s.wait()?;
         Ok(variant)
     }
 
@@ -500,7 +514,7 @@ impl Run<'_> {
         self.s.send(Command::UpdateSetup { setup: setup.id.clone(), patch })?;
         self.s.send(Command::SetSetupFlat { setup: setup.id.clone(), flat }).context("--flat")?;
         self.s.send(Command::SetScanSetup { scan: scan.clone(), setup: setup.id })?;
-        self.s.wait()
+        Ok(())
     }
 
     /// The variant's own settings (FR-LIB-13).
@@ -527,7 +541,7 @@ impl Run<'_> {
                 Err(e) => return Err(anyhow!(e)).context(flag),
             }
         }
-        self.s.wait()
+        Ok(())
     }
 
     /// Each frame's corners, turns, straightening, perspective and steps.
@@ -623,15 +637,20 @@ impl Run<'_> {
         log(&format!("roll '{roll}', variant '{}': {} frames, film {:?}, levels {:?}", v.meta.id, open.frames.len(), v.meta.film_type, v.levels.mode));
         let flat = open.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from);
         match flat {
-            Some(flat) => {
-                let Reply::FlatChecked { warnings, peak, camera } = self.s.send(ShellCommand::CheckFlat { flat: flat.clone(), folder: Some(self.opts.scan_dir.clone()) })? else {
-                    bail!("the flat-field wasn't checked")
-                };
-                log(&format!("flat-field: {} ({}, peak {:.0}% of full scale)", flat.display(), camera.unwrap_or_else(|| "camera unknown".into()), 100.0 * peak));
-                for w in warnings {
-                    self.warn(w.to_string());
+            Some(flat) => match self.s.ask(ShellCommand::CheckFlat { flat: flat.clone(), folder: Some(self.opts.scan_dir.clone()) })? {
+                Ok(Reply::FlatChecked { warnings, peak, camera }) => {
+                    log(&format!("flat-field: {} ({}, peak {:.0}% of full scale)", flat.display(), camera.unwrap_or_else(|| "camera unknown".into()), 100.0 * peak));
+                    for w in warnings {
+                        self.warn(w.to_string());
+                    }
                 }
-            }
+                // The scan renders without it, as in the app.
+                Err(CommandError::Unreadable { problem, .. }) => {
+                    self.warn(format!("couldn't read the flat-field {}: {}; converting without it (--flat gives the scan one)", flat.display(), problem_text(problem)));
+                }
+                Ok(_) => bail!("the flat-field wasn't checked"),
+                Err(e) => return Err(anyhow!(e)).context("checking the flat-field"),
+            },
             None => {
                 let notice = "no flat-field frame: continuing without flat-field correction. Vignetting and uneven light \
                               will read as thinner film at the edges; levels statistics mask the edge falloff (FR-LVL-05). \

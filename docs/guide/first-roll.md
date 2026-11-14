@@ -16,11 +16,15 @@ next and `Backspace` back.
 
 1. **Folder.** Halid shows what the folder holds before it imports anything: each file's thumbnail, the negative as
    your camera saw it, how many RAW files, the camera, when they were captured, and whether one of them looks like a
-   flat-field. Not the roll you meant? `F` chooses another folder, and the picker opens beside the one you chose.
-   A folder Halid has worked on before already has its settings in `.halid`, and the
-   step says whose: **Import with its settings** brings its roll back as it was, and skips the other steps; **Start
-   over** sets them aside as `.halid.previous`, deleting nothing, and imports the folder as new. A folder that's
-   already in your library isn't imported again: the step offers its roll page instead.
+   flat-field. It reads each file first: on a large roll or a slow drive, the folder's path says how far it has got.
+   Not the roll you meant? `←` and `→` step to the folders beside it, their frames showing as you go, and
+   `F` chooses another folder: the picker opens beside the one you chose.
+   A folder Halid has worked on before already has its settings in `.halid`. The step says whose, and `Enter` asks
+   what to do with them before anything changes, naming the roll and when its settings were last saved: **Keep its
+   settings** brings its roll back as it was, and skips the other steps; **Start over** (`S`) goes on through them,
+   and moves the settings aside to `.halid.previous`, deleting nothing, when the import starts; the roll page can
+   bring them back. `Esc` leaves everything as it was. A folder that's already in your library isn't imported again:
+   the question offers its roll page, or a new variant from auto (`N`) to start its frames over.
 2. **Roll.** A **new roll**, or **a new scan of a roll** you already have: a re-scan with a better setup keeps the
    old scan and its edits beside it.
 3. **About this roll.** The **film stock**, from the catalog or typed as a custom one; it sets the film type, C-41
@@ -31,7 +35,7 @@ next and `Backspace` back.
 4. **Scan setup.** The setup is your rig: the light, the lens, which side of the film faces the camera, and its
    **flat-field**. Say which side faced the camera: the shiny base side, or the matte emulsion side, whose frames
    Halid flips back. A frame of the roll shows as it will come out from each, so pick the one that reads the right way
-   round; `H` picks the other. Halid remembers it for the setup. The flat-field is a shot of just the light through
+   round; `S` picks the other. Halid remembers it for the setup. The flat-field is a shot of just the light through
    the lens: Halid divides every frame by it, which evens out the corners. Choose the flat Halid found in the folder,
    another file, or none. Its picture shows beside them, so you can see it's bare light and not a frame of the roll.
    Without one the import still goes ahead, and the roll shows a *No flat-field* badge;

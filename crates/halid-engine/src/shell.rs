@@ -10,8 +10,8 @@ use std::time::Instant;
 use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
-    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SetupDraft, ShellCommand, StateProblem,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
+    Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SettingsChoice, SetupDraft, ShellCommand, StateProblem, Thing,
 };
 
 use crate::autosave::Autosave;
@@ -33,24 +33,23 @@ pub struct Shell {
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
-    /// The folder last summed up: its import, unchanged, uses that summary.
-    listed: Option<FolderListing>,
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
+    folders: folder::Reader,
 }
 
 impl Shell {
     /// Start from the files the app saved, and mark the scans whose
     /// folders are gone offline (FR-LIB-11). A scan's files are read when a
     /// command needs them.
-    pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
+    pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, folders: folder::Reader, on_batch: OnBatch) -> Result<Self, StoreError> {
         let (init, restored) = files::load(&dirs)?;
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
         previews.keep_thumbs_of(&scans);
-        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None, reads: Vec::new() };
+        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, reads: Vec::new(), folders };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -71,12 +70,13 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::ScanFolder { path } => match folder::scan(&path) {
-                Ok(folder::Listed { mut listing, thumbnails }) => {
-                    listing.settings = files::peek_settings(&self.dirs, &path);
-                    self.previews.list_folder(path, thumbnails);
-                    self.listed = Some(listing.clone());
-                    self.reply(Reply::Folder { listing })
+            // The shell lists the folder; the core has its files read
+            // ([`Effect::ReadFolder`]), then sums it up.
+            ShellCommand::ScanFolder { path } => match folder::names(&path) {
+                Ok(files) => {
+                    let settings = files::peek_settings(&self.dirs, &path);
+                    let beside = folder::beside(&path);
+                    self.run(Input::Fact(Fact::FolderFound { path, files, settings, beside }))
                 }
                 Err(e) => self.refuse(e),
             },
@@ -90,7 +90,7 @@ impl Shell {
                 }
                 Err(e) => self.refuse(e),
             },
-            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, start_over } => self.import_scan(path, target, setup, recipe, scan_date, start_over),
+            ShellCommand::ImportScan { path, target, setup, recipe, scan_date, settings } => self.import_scan(path, target, setup, recipe, scan_date, settings),
             // The samplers read the frame's pixels, then the core decides (§9.3).
             ShellCommand::PickNeutral { frame, region, apply } => {
                 self.sampled(frame, |p, job| p.sample_neutral(job, region), |job, frame, n| Fact::NeutralSampled { scan: job.scan, variant: job.variant, frame, n, apply })
@@ -123,42 +123,59 @@ impl Shell {
             ShellCommand::CheckScans => self.check_scans(),
             ShellCommand::RelinkScan { scan, path } => self.relink_scan(scan, path),
             ShellCommand::StartOver { scan } => self.start_over(scan),
+            ShellCommand::EarlierSettings { scan } => match self.core.folder(&scan) {
+                Some(folder) => self.reply(Reply::EarlierSettings { earlier: files::earlier_settings(&self.dirs, &folder) }),
+                None => self.refuse(CommandError::NotFound { what: Thing::Scan, id: scan.to_string() }),
+            },
+            ShellCommand::BringBack { scan, name } => self.bring_back(scan, name),
         }
     }
 
     /// Import a folder: its RAW files, and the state it carries.
-    fn import_scan(&mut self, path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, start_over: bool) -> Response {
-        // "Start over": what the folder has is set aside
-        // first, nothing deleted, once the core says it may be.
-        if let Some(settings) = start_over.then(|| files::peek_settings(&self.dirs, &path)).flatten() {
-            if let Err(e) = self.core.importing_over(&settings) {
-                return self.refuse(e);
-            }
-            let suffix = if matches!(settings, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
-            if let Err(e) = self.set_aside(&path, suffix) {
-                return self.refuse(e);
+    fn import_scan(&mut self, path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, settings: Option<SettingsChoice>) -> Response {
+        // Every RAW file, the setup's flat-field too: the core leaves it
+        // out, and puts the rest in frame order.
+        let names = match folder::raw_names(&path) {
+            Ok(names) => names,
+            Err(e) => return self.refuse(e),
+        };
+        if settings == Some(SettingsChoice::StartOver) {
+            if let Some(found) = files::peek_settings(&self.dirs, &path) {
+                return self.import_over(found, FolderImport { files: files::identify(&path, &names, &[]), path, target, setup, recipe, scan_date, state: FolderState::Fresh, settings });
             }
         }
-        // Every RAW file, the setup's flat-field too: the core leaves it out.
-        let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
-        let names = match summed {
-            Some(files) => files,
-            None => match folder::scan(&path) {
-                Ok(l) => l.listing.files,
-                Err(e) => return self.refuse(e),
-            },
-        };
         // A folder that carries its state keeps it (FR-LIB-12), an M0
         // one migrated; one whose state can't be read is refused.
         let read = files::read_scan(&self.dirs, &path, &mut self.ids);
         unreadable_logged(&read);
         let files = files::identify(&path, &names, read.frames());
-        let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state };
+        let import = FolderImport { path, files, target, setup, recipe, scan_date, state: read.state, settings };
         let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
         if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
             self.kept(scan.clone(), read.kept_at);
+            // A folder that carried its state: its flat-field may be beside its RAWs, not where it says.
+            self.find_flats_beside_scans();
         }
         self.restored(read.restored);
+        response
+    }
+
+    /// "Start over" (FR-IMP-09): `import`, the folder as it will be once
+    /// what it has, `found`, is set aside, nothing deleted. The core says
+    /// first whether both may go ahead, so a refused import moves nothing
+    /// (#349).
+    fn import_over(&mut self, found: FolderSettings, import: FolderImport) -> Response {
+        if let Err(e) = self.core.importing_over(&found, &import) {
+            return self.refuse(e);
+        }
+        let suffix = if matches!(found, FolderSettings::Unreadable { .. }) { "damaged" } else { "previous" };
+        if let Err(e) = self.set_aside(&import.path, suffix) {
+            return self.refuse(e);
+        }
+        let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
+        if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
+            self.kept(scan.clone(), None);
+        }
         response
     }
 
@@ -232,6 +249,62 @@ impl Shell {
         }
         let response = self.run(Input::Fact(Fact::StartedOver { scan: scan.clone(), files }));
         self.kept(scan, None);
+        response
+    }
+
+    /// Bring back a scan's earlier settings (FR-DATA-08). They're read whole
+    /// first, and the core says whether they may come back; then what the
+    /// scan has still to save is saved, the two change places, nothing
+    /// deleted, and the core takes the folder's scan as it is now. If it
+    /// can't, they change places again.
+    fn bring_back(&mut self, scan: ScanId, name: String) -> Response {
+        let Some(settings) = self.core.folder(&scan).and_then(|f| files::peek_earlier(&self.dirs, &f, &name)) else {
+            return self.refuse(CommandError::NotFound { what: Thing::EarlierSettings, id: name });
+        };
+        let folder = match self.core.bringing_back(&scan, &settings) {
+            Ok(folder) => folder,
+            Err(e) => return self.refuse(e),
+        };
+        let names = match folder::raw_names(&folder) {
+            Ok(names) => names,
+            Err(e) => return self.refuse(e),
+        };
+        self.save_all();
+        let set_aside = match files::bring_back(&self.dirs, &folder, &name) {
+            Ok(set_aside) => set_aside,
+            Err(e) => {
+                log::warn!("couldn't bring back {}'s settings {name}: {e}", folder.display());
+                return self.refuse(CommandError::NotWritten { problem: files::file_problem(&e), file: folder });
+            }
+        };
+        log::info!("brought back {}'s settings {name}; its own are kept as {set_aside:?}", folder.display());
+        let read = files::read_scan(&self.dirs, &folder, &mut self.ids);
+        unreadable_logged(&read);
+        let files = files::identify(&folder, &names, read.frames());
+        let response = match read.state {
+            FolderState::Saved { scan: state } => {
+                self.run(Input::Fact(Fact::BroughtBack { scan, path: folder.clone(), files, state, set_aside: set_aside.clone() }))
+            }
+            FolderState::Unreadable { problem } => self.refuse(CommandError::UnreadableState { problem }),
+            FolderState::Fresh => self.refuse(CommandError::NotFound { what: Thing::EarlierSettings, id: name.clone() }),
+        };
+        match &response.outcome {
+            Outcome::Ok(Reply::BroughtBack { scan, .. }) => {
+                self.kept(scan.clone(), read.kept_at);
+                self.restored(read.restored);
+            }
+            // The two change places again: the scan's own settings back
+            // where they were, the earlier ones aside as before.
+            _ => {
+                let back = match &set_aside {
+                    Some(own) => files::bring_back(&self.dirs, &folder, own).map(|_| ()),
+                    None => files::set_aside(&self.dirs, &folder, &name).map(|_| ()),
+                };
+                if let Err(e) = back {
+                    log::warn!("couldn't put {}'s settings back as they were: {e}", folder.display());
+                }
+            }
+        }
         response
     }
 
@@ -351,6 +424,17 @@ impl Shell {
         self.run(Input::Fact(fact));
     }
 
+    /// A folder to import, read: its thumbnails are served (`listed`,
+    /// §9.4) before the UI hears of its listing. A read the core no longer
+    /// wants is dropped, and the folder on show keeps its thumbnails.
+    pub fn folder_read(&mut self, read: folder::Read) {
+        if self.core.reading_folder() != Some(read.rev) {
+            return;
+        }
+        self.previews.list_folder(read.path, read.thumbnails);
+        self.fact(Fact::FolderRead { rev: read.rev, files: read.files });
+    }
+
     fn run(&mut self, input: Input) -> Response {
         let out = self.core.handle(input);
         // Renders are queued before the UI hears of the change, so a preview
@@ -379,6 +463,8 @@ impl Shell {
                 Effect::Analyse { scan, variant, rev, source, look, frames } => self.previews.analyse(scan, variant, rev, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
+                Effect::ReadFolder { path, rev, files } => self.folders.read(path, rev, files),
+                Effect::StopReadingFolder => self.folders.stop(),
                 Effect::Export { job } => self.exports.run(*job),
                 Effect::CancelExport { job } => self.exports.cancel(job),
             }
@@ -463,10 +549,11 @@ impl Shell {
 
     /// A loaded scan's flat-field file missing from where its setup says,
     /// but beside the scan's RAWs by its name, is located there: its folder
-    /// was moved, or renamed, some way a relink didn't see.
+    /// was moved, or renamed, some way a relink didn't see, or its setup was
+    /// saved on another computer.
     fn find_flats_beside_scans(&mut self) {
         for (scan, flat, folder) in self.core.scan_flats() {
-            let Some(beside) = flat.file_name().map(|name| folder.join(name)) else { continue };
+            let beside = folder.join(halid_io::scan_store::saved_file_name(&flat.to_string_lossy()));
             if !flat.exists() && beside != flat && beside.is_file() {
                 self.run(Input::Command(Command::RelinkFlat { scan, flat: beside }));
             }
