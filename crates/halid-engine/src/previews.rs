@@ -58,6 +58,7 @@ use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
 use crate::Tuning;
 use queue::{flat_state, trim, work};
+use render::Densities;
 use renders::{Done, Renders};
 
 /// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
@@ -67,6 +68,9 @@ pub const JPEG_QUALITY: u8 = 90;
 /// few detail frames (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
+/// Views' densities at their own pixels, made from the decoded RAW: Edit's
+/// frame and its before.
+const SIZED_DENSITIES: usize = 2;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
 /// Flat-field pictures kept: the import's choices of flat, a few at most.
@@ -205,6 +209,7 @@ struct Shared {
     failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
     densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
+    sized_densities: Densities,
     /// Base samples from outside corners placed by hand, by proxy and by
     /// the corners: analysing again doesn't read the detail proxy again.
     bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
@@ -356,6 +361,7 @@ impl Previews {
             failed: Mutex::default(),
             finished: Condvar::new(),
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
+            sized_densities: Mutex::new(Lru::new(SIZED_DENSITIES)),
             bases: Mutex::default(),
             files: Mutex::default(),
             analyses: Mutex::default(),

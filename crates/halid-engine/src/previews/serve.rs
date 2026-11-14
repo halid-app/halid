@@ -111,7 +111,9 @@ impl Previews {
     /// A frame's view at exactly the pixels it's shown at, `px` (§9.4), as a
     /// PNG: from the smallest source with the pixels it needs, its tile or
     /// detail proxy, else the decoded frame's level just above, which waits
-    /// its turn behind the views as a region does. Asked for at a revision
+    /// its turn behind the views as a region does. What it makes from that
+    /// level keeps its stage-5 density, so a correction re-runs stages 6–10
+    /// only, as the GPU does (Edit's frame at fit). Asked for at a revision
     /// the frame has moved on from, it's out of date and nothing is
     /// rendered: the view asks again at the one it gets. The final view is
     /// kept, so one asked for ahead (Review's next strip) is there at once.
@@ -134,9 +136,12 @@ impl Previews {
             let _view = s.views.enter();
             let _computing = s.computing.enter();
             let sized = Sized::new(s, &job, view, before, Pixels::Exactly(px)).ok()?;
+            if let Some(rgb) = sized.render_kept(&s.sized_densities) {
+                return rgb.png().ok().map(keep);
+            }
             let proxies = [Size::Tile, Size::Detail].into_iter().filter_map(|size| linear(&s.frames, &sized.key, size).ok());
             if let Some(proxy) = proxies.into_iter().find(|p| analysis::covers(p.scale, sized.scale)) {
-                return sized.render(&proxy).png().ok().map(keep);
+                return sized.render(&proxy, None).png().ok().map(keep);
             }
             sized
         };
@@ -150,7 +155,7 @@ impl Previews {
         s.region_pool
             .install(|| -> Result<Vec<u8>, RenderError> {
                 let levels = decoded(s, &sized.key, &job, sized.scale, false)?;
-                Ok(sized.render(level_for(&levels, sized.scale)).png()?)
+                Ok(sized.render(level_for(&levels, sized.scale), Some(&s.sized_densities)).png()?)
             })
             .ok()
             .map(keep)

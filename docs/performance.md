@@ -623,3 +623,51 @@ cargo bench -p halid-engine --bench preview
 cd ui && npm run app:build:e2e
 FC_PERF_RAW=path/to/raw npm run e2e:app:edit
 ```
+
+# M4 a correction at fit on the CPU (#317)
+
+With GPU previews off, Edit's whole frame is now one picture at its own size,
+drawn again after a correction from the stage-5 density the engine kept, where
+the last revision's full-resolution tiles stayed over it until a new set came
+(SPEC §9.4). Measured on an M5 Pro (2× Retina) against #315's branch at
+05d1994, base and change back to back.
+
+## Benchmarks
+
+`cargo bench -p halid-engine --bench preview -- region/fit_correction`, which
+asks for the frame at 2100 × 1400 again with its density kept, or on the base
+made again from the decoded frame; two runs each:
+
+| Benchmark | Before | After |
+|---|---|---|
+| `region/fit_correction` | 191–287 ms | 21–45 ms |
+
+## The app
+
+`e2e-app/edit.perf.ts` on 36 copies of a GX9 RW2 (20 MP), two runs each; p95s
+on the CPU:
+
+| | Before | After |
+|---|---|---|
+| A step → the frame on screen (NFR-PERF-01) | 316–323 ms | 36–39 ms |
+| A step | 327–328 ms | 38–40 ms |
+| Level lock | 327–328 ms | 35–41 ms |
+| Fine-tune | 325–328 ms | 39 ms |
+| Straighten | 321–325 ms | 35–41 ms |
+| Perspective | 321–326 ms | 35–36 ms |
+| Crop commit | 41–43 ms | 40–45 ms |
+| Paste | 20–21 ms | 36 ms |
+
+The GPU's numbers and the next strip's didn't move.
+
+- **The test now times what's on top:** the full-resolution tiles, else the
+  frame at its own size, else the detail. Before, it timed the tile and the
+  detail, which at fit on a 2× screen lay under the last set of tiles: the
+  CPU's numbers in #315's section above are for pictures that didn't show.
+- **Straighten and perspective** step back and forth between two
+  geometries. Before, the set of tiles made for the one stepped back to came
+  up again, of an older revision, so the test waited for the next set. Now a
+  new geometry shows the detail, then the frame at its own size.
+- **Paste** shows the frame at its own size now (33 ms p50). Before, no tiles
+  lay on top after it, so the test timed the detail, which has fewer pixels
+  (17 ms p50).

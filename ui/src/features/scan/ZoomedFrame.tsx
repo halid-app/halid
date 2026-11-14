@@ -1,8 +1,9 @@
-// Edit's frame at its zoom (FR-VIEW-03): the detail preview, and unless it
-// has twice the pixels the screen shows, full-resolution tiles over it as
-// they come, fit included; the clipping warnings (FR-VIEW-04); the zoom
-// control and, when it's larger than the light table, the navigator. A drag
-// pans it.
+// Edit's frame at its zoom (FR-VIEW-03): the detail preview; over it, while
+// the whole frame is on screen, the frame at the device pixels it covers (the
+// GPU draws its own), and zoomed in, unless the detail has twice the pixels
+// the screen shows, full-resolution tiles as they come; the clipping warnings
+// (FR-VIEW-04); the zoom control and, when it's larger than the light table,
+// the navigator. A drag pans it.
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
@@ -117,24 +118,39 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
   const density = layout && detailWidth ? detailWidth / output.w : null;
   const rev = frame.rev;
 
+  // On the CPU, the whole frame on screen is a picture at the device pixels it covers (SPEC §9.4), asked for once
+  // what it's made from (the frame, its density, its pixels) has stayed the same for 150 ms, then at every
+  // revision: the engine keeps its density, so a correction re-runs stages 6–10 only, and until it has come the
+  // one on show stays. Its before (`\`) is another picture, asked for at once: its density is kept too. The GPU
+  // draws its own (GpuFrame).
+  const ownShape = !onGpu && layout && !view.overflows ? `${frame.id}|${frame.density}|${x.px}x${y.px}` : null;
+  const settledShape = useSettled(ownShape, SETTLE_MS);
+  const ownKey = ownShape !== null && settledShape === ownShape ? `${ownShape}|${before ?? ''}` : null;
+  const own = ownKey ? backend().previews.frame(frameRef, rev, { w: x.px, h: y.px }, before) : null;
+  // The last one shown. While it covers the detail, the detail keeps its revision: asked for again at every
+  // correction, it would only slow the picture on show.
+  const [ownShown, setOwnShown] = useState<string | null>(null);
+  const [underRev, setUnderRev] = useState(rev);
+  if (!(ownKey && ownShown === ownKey) && underRev !== rev) setUnderRev(rev);
+
   const { picture, tile } = useMemo(() => {
     const previews = backend().previews;
     // After a change the tile shows first, then the detail render (NFR-PERF-01, -02).
-    const tile = previews.frame(frameRef, rev, 'tile', before);
-    const detail = previews.frame(frameRef, rev, 'detail', before);
+    const tile = previews.frame(frameRef, underRev, 'tile', before);
+    const detail = previews.frame(frameRef, underRev, 'detail', before);
     return { picture: { ...detail, placeholder: tile.src }, tile };
-  }, [frameRef, rev, before]);
+  }, [frameRef, underRev, before]);
 
   // Tiles at the zoom once it settles: while a pinch goes on, those shown keep their scale, stretched with the view.
   const tileZoom = useSettled(view.zoom, SETTLE_MS);
   const scale = density ? tileScale(tileZoom, density) : null;
   // Zoomed in past the preview, tiles are asked for at each revision.
-  // Otherwise once the frame settles: stepping, they'd only queue up. On the
-  // GPU, the whole frame on screen (fit) is drawn from a sharp density, not
-  // tiles (GpuFrame).
+  // Otherwise once the frame settles: stepping, they'd only queue up. The
+  // whole frame on screen is never tiled: it's a picture at its own size, or
+  // the GPU's draw from a sharp density.
   const past = zoom !== 'fit' && scale !== null && density !== null && tileZoom > density;
   const settledRev = useSettled(rev, SETTLE_MS);
-  const tiling = !(onGpu && !view.overflows);
+  const tiling = view.overflows;
   const tiled = !tiling || !(past || settledRev === rev) ? null : scale;
   const tilePictures =
     tiled === null
@@ -226,6 +242,22 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             onShown={(img) => {
               shown(frame.id, 'detail');
               setDrawn([img.naturalWidth, img.naturalHeight]);
+            }}
+          />
+        )}
+        {own && (
+          <Frame
+            key={ownKey}
+            // Until it has first loaded it's see-through: what lies under it shows.
+            dataRole={ownShown === ownKey ? 'own-size' : 'own-size-loading'}
+            picture={own}
+            width={x.size}
+            height={y.size}
+            className="absolute inset-0 bg-transparent"
+            style={{ outline: 'none' }}
+            onShown={() => {
+              shown(frame.id, 'own size');
+              setOwnShown(ownKey);
             }}
           />
         )}

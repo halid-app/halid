@@ -22,6 +22,9 @@
 //! * `sharp_fit`: the whole of that frame at the 2100 × 1400 device pixels
 //!   fit shows it at on a 2× screen, from its decoded superpixels: the GPU's
 //!   sharp density (§9.4).
+//! * `fit_correction`: the CPU's picture of it at those pixels after a
+//!   correction: stages 6–10 from the stage-5 density kept when it was first
+//!   made, and its PNG.
 //!
 //! `examples/perf.rs` measures a whole 36-frame import on real files.
 
@@ -242,6 +245,8 @@ fn region(c: &mut Criterion) {
     g.bench_function("sized_strip", |b| b.iter(|| black_box(previews.sized(&key, [1140, 760], 1, before, View::Final).expect("a strip's frame"))));
     previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density");
     g.bench_function("sharp_fit", |b| b.iter(|| black_box(previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density"))));
+    previews.sized(&key, [2100, 1400], 1, before, View::Final).expect("fit's picture");
+    g.bench_function("fit_correction", |b| b.iter(|| black_box(previews.sized(&key, [2100, 1400], 1, before, View::Final).expect("fit's picture"))));
     g.finish();
     previews.stop();
 }
