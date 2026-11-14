@@ -807,6 +807,7 @@ halid/
 - **The CLI:** `halid convert` runs the app's engine headless (#174), so it has no rules of its own. It imports the folder, or finds it in the library, and its flags are the app's commands: the export settings and step sizes as preferences, the variant's settings, each frame's corners, turns, straightening and steps, the base eyedropper. Then the export runner writes every frame that isn't skipped (it can't accept frames), named by the same templates (`--template`, `--if-exists`).
   - The engine writes nothing then but what `--save` asks for: the scan's documents that changed. The library is read, for the roll's pick, and never written; the config and the preview cache are its own.
   - `--flat`, `--k1` and `--mirrored` are the scan's setup, as "Change setup…" makes it: a later run, and the app, use them.
+  - The setup and the variant's settings are all sent before it waits on the engine, so the analysis the import or the opening asked for gives way to one with them (§9.3): a new scan given `--film bw` is analysed as B&W only (#335). The frames' corners, turns, straightening and steps follow once it's done, as they need their detections.
   - Tuning knobs the app doesn't have (`--print-*`, `--no-outlier-rejection`, `--size proxy`) are the engine's, never saved.
 
 ### 9.6 Data model
