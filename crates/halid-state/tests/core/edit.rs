@@ -468,3 +468,43 @@ fn the_samplers_can_look_without_changing_anything() {
     assert_eq!(frames(&mut core), before);
     assert_eq!(variant_view(&mut core).base.mode, BaseMode::Auto);
 }
+
+/// Whether each frame of the open variant shows flipped against its
+/// capture: its own flip on top of its scan's mirror (FR-GEO-03).
+fn shown_flipped(core: &mut Core) -> Vec<bool> {
+    let out = command(core, Command::Snapshot);
+    let snapshot = event_of(&out, |e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).expect("a scan is open");
+    let mirrored = snapshot.scan.setup.as_ref().is_some_and(|s| s.mirrored);
+    snapshot.frames.iter().map(|f| f.edit.geometry.flipped(mirrored)).collect()
+}
+
+fn offers_flip(out: &Output) -> bool {
+    out.batch.events.iter().any(|e| matches!(e, Event::Suggested { suggestion: Suggestion::FlipScan { .. } }))
+}
+
+#[test]
+fn flipping_the_whole_scan_keeps_the_frames_flipped_by_hand_and_undoes_as_one() {
+    let mut core = opened(4);
+    let f = FrameId::for_index;
+    // One frame flipped by hand is one loaded the other way; a second
+    // offers to flip the whole scan (FR-GEO-03).
+    assert!(!offers_flip(&ok(act(&mut core, 1, control(Control::Flip, nudge(true))))));
+    assert!(offers_flip(&ok(act(&mut core, 2, control(Control::Flip, nudge(true))))));
+    assert_eq!(shown_flipped(&mut core), [true, true, false, false]);
+    let states: Vec<FrameState> = frames(&mut core).iter().map(|e| e.state).collect();
+    let out = ok(command(&mut core, Command::FlipScan { frame: f(3) }));
+    assert!(matches!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 2 })));
+    assert!(!offers_flip(&out));
+    assert_eq!(shown_flipped(&mut core), [true; 4], "the frames flipped by hand keep how they look, and the rest flip");
+    assert!(frames(&mut core).iter().all(|e| !e.geometry.flip), "the scan's mirror does it now");
+    assert_eq!(frames(&mut core).iter().map(|e| e.state).collect::<Vec<_>>(), states, "no frame's state changes");
+    // One undo takes it back, from the frame it was made on; redo brings it again.
+    ok(command(&mut core, Command::Undo { frame: f(3) }));
+    assert_eq!(shown_flipped(&mut core), [true, true, false, false]);
+    ok(command(&mut core, Command::Redo { frame: f(3) }));
+    assert_eq!(shown_flipped(&mut core), [true; 4]);
+    // The flips by hand before it still undo, in the new terms.
+    ok(command(&mut core, Command::Undo { frame: f(3) }));
+    ok(command(&mut core, Command::Undo { frame: f(2) }));
+    assert_eq!(shown_flipped(&mut core), [true, false, false, false]);
+}
