@@ -39,8 +39,8 @@ If the fixtures are un-pulled LFS pointer files, `golden check` reports that
 instead of passing. Missing references are reported as failures, never
 skipped silently.
 
-Not implemented yet: the ColorChecker neutrality check after auto-neutral
-(auto-neutral is FR-LVL-07, P1).
+Not implemented yet: the ColorChecker neutrality check after auto neutral
+(FR-LVL-07). It waits for a ColorChecker shot on film among the fixtures.
 
 ## Frame detection
 

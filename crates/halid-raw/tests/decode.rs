@@ -3,7 +3,7 @@
 
 use halid_io::dng::{self, CfaDng};
 use halid_io::Overwrite;
-use halid_raw::{decode_file, glance, scan_exif, DecodeOptions, Sensor};
+use halid_raw::{decode_file, glance, probe_file, scan_exif, DecodeOptions, RawError, Sensor};
 
 const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
@@ -187,6 +187,21 @@ fn every_fixture_glances_its_camera_and_capture_time() {
         let exif = scan_exif(&path).unwrap();
         assert_eq!((exif.make.as_str(), exif.model.as_str(), exif.scanned), ("Synthetic", name.as_str(), g.captured), "what an export copies (FR-EXP-07)");
     }
+}
+
+/// A file that can't be opened says why: one that isn't there isn't taken
+/// for one that isn't a RAW (#338). One that opens but doesn't decode is.
+#[test]
+fn a_file_that_cant_be_opened_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = dir.path().join("_1122942.RW2");
+    for e in [decode_file(&gone, &DecodeOptions::proxy()).err(), probe_file(&gone).err(), glance(&gone).err()] {
+        assert!(matches!(&e, Some(RawError::Io { error, .. }) if error.kind() == std::io::ErrorKind::NotFound), "{e:?}");
+    }
+    let notes = dir.path().join("notes.RW2");
+    std::fs::write(&notes, b"not a RAW file").unwrap();
+    let e = decode_file(&notes, &DecodeOptions::proxy()).err();
+    assert!(matches!(e, Some(RawError::Decode { .. })), "{e:?}");
 }
 
 /// Decode real RAW files when `FC_RAW_SAMPLES` points at a folder of them

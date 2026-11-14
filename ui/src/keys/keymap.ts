@@ -269,6 +269,8 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('dialog.setups', 'Enter', 'setups.enter'),
   bind('dialog.setups', 'N', 'setups.new'),
   bind('dialog.confirmSetup', 'Enter', 'setup.apply'),
+  bind('dialog.newerSetup', 'Enter', 'setup.takeNewer'),
+  bind('dialog.newerSetup', 'K', 'setup.keepOwn'),
   // The named libraries: j k and ↑ ↓ choose, as in the setup library.
   ...(['dialog.recipes', 'dialog.presets'] as const).flatMap((scope) => [
     bind(scope, 'Up', 'named.up'),
@@ -346,6 +348,10 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('import', 'Enter', 'import.next'),
   bind('import', 'Backspace', 'import.back'),
   bind('import', 'F', 'import.chooseFolder'),
+  bind('import', 'Left', 'import.previousFolder'),
+  bind('import', 'Right', 'import.nextFolder'),
+  bind('import', 'h', 'import.previousFolder'),
+  bind('import', 'l', 'import.nextFolder'),
   bind('import', 'Up', 'import.choosePrevious'),
   bind('import', 'Down', 'import.chooseNext'),
   bind('import', 'j', 'import.chooseNext'),
@@ -382,6 +388,7 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   bind('edit', '[', 'edit.rotateLeft'),
   bind('edit', ']', 'edit.rotateRight'),
   bind('edit', 'H', 'edit.flip'),
+  bind('edit', 'Shift+H', 'edit.flipScan'),
   bind('edit', 'Ctrl+B', 'edit.toggleSidebar'),
 
   // ---- a mode open in Edit: a sampler, crop mode, the frame's corners -------------------
@@ -395,6 +402,9 @@ const source = (frameKeys: Binding[]): readonly Binding[] => [
   ]),
   bind('mode', 'Backspace', 'mode.reset'),
   quiet(bind('mode', 'Delete', 'mode.reset')),
+  // The mode's own steps: the library's undo, which a mode doesn't shadow otherwise, never runs here.
+  bind('mode', 'Ctrl+Z', 'mode.undo'),
+  bind('mode', 'Ctrl+Shift+Z', 'mode.redo'),
   bind('mode', 'Tab', 'mode.nextCorner'),
   bind('mode', 'Shift+Tab', 'mode.previousCorner'),
   bind('mode', 'N', 'mode.negative'),

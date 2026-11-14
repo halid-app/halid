@@ -68,9 +68,13 @@ fn main() {
 
     println!("{} frames of {} ({} MB each)", n, raw.display(), std::fs::metadata(&raw).unwrap().len() / 1_000_000);
 
+    // Its files are read in the background: timed to its listing.
     let t = Instant::now();
-    let Reply::Folder { listing } = shell(ShellCommand::ScanFolder { path: folder.clone() }) else { panic!() };
-    let elapsed = t.elapsed();
+    shell(ShellCommand::ScanFolder { path: folder.clone() });
+    let listed = |seen: &Seen| seen.iter().find_map(|(at, e)| matches!(e, Event::FolderListed { listing: Some(_) }).then_some(*at));
+    wait("the folder's listing", &|seen| listed(seen).is_some());
+    let elapsed = listed(&events.lock().unwrap()).unwrap() - t;
+    let Some(Event::FolderListed { listing: Some(listing) }) = events.lock().unwrap().iter().map(|(_, e)| e).find(|e| matches!(e, Event::FolderListed { listing: Some(_) })).cloned() else { unreachable!() };
     let thumbnails = listing.files.iter().filter(|f| engine.previews().listed(&folder, f).is_some()).count();
     println!("folder summary              {:>8.0} ms  ({} files, {thumbnails} thumbnails, camera {:?})", ms(elapsed), listing.files.len(), listing.camera);
 

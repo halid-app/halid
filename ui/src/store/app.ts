@@ -14,6 +14,7 @@ import type { Action, Control, LabControl, Op, Pick as VariantRef } from '../bac
 import { isActive } from '../domain/exportJobs';
 import { findScan } from '../domain/rolls';
 import { selfTestToast } from '../domain/preview';
+import { continues, type Run } from '../domain/runs';
 import { nextOpen } from '../domain/states';
 import { REVIEW_MODE_KEYS, SURROUND_KEYS, type DetailTab, type ReviewMode, type Surround } from '../domain/types';
 import { selfTest } from '../gpu/selftest';
@@ -32,7 +33,7 @@ import {
 import { clipboardActions, initialClipboard, type ClipboardActions, type ClipboardState } from './clipboard';
 import { failureActions, initialFailure, type FailureActions, type FailureState } from './failure';
 import { helpActions, initialHelp, type HelpActions, type HelpState } from './help';
-import { importActions, initialImport, type ImportActions, type ImportState } from './import';
+import { importActions, initialImport, watchImport, type ImportActions, type ImportState } from './import';
 import { initialLibrary, libraryActions, type LibraryActions, type LibraryState } from './library';
 import { initialMode, modeActions, watchMode, type ModeActions, type ModeState } from './mode';
 import { initialNav, navActions, resetNav, watchNav, type NavActions, type NavState } from './nav';
@@ -170,6 +171,8 @@ export interface Actions
   resetColour(): void;
   /** Detect frame again: the active frame back on the corners detection found. */
   detectAgain(): Promise<void>;
+  /** Flip the whole scan (FR-GEO-03): every frame but those flipped by hand. */
+  flipScan(): Promise<void>;
   /** The crop back to the detected frame's largest. */
   resetCrop(): void;
   /** Fine-tune on, or off: off puts the points back. */
@@ -192,9 +195,6 @@ export type Store = AppState & Actions;
 // ---- selectors ---------------------------------------------------------------
 
 const data = () => useData.getState();
-
-/** How soon a Lab step must follow the last on the same control to join its run (one step to undo). */
-const RUN_MS = 1000;
 
 /** The roll on show: the roll page's or the open scan's, else the library's first. */
 export const curRoll = (s: Pick<AppState, 'rollId'>) => rollOnShow(data(), s.rollId);
@@ -256,8 +256,8 @@ const initialState = (): AppState => ({
 });
 
 export const useApp = create<Store>()((set, get) => {
-  /** The last Lab step sent, while a run of them can go on. */
-  let lastStep: { frame: string; control: LabControl; at: number } | null = null;
+  /** The last Lab step sent, while a run of them can go on: its frame and control. */
+  let lastStep: Run | null = null;
 
   /**
    * Send a command. Resolves with its reply once the data has caught up, or
@@ -329,7 +329,7 @@ export const useApp = create<Store>()((set, get) => {
       toastTimer = setTimeout(() => set({ toastMsg: null }), 2400);
     },
 
-    ...navActions({ ...host, reportCursor }),
+    ...navActions({ ...host, reportCursor, offerNewerSetup: (scan, newer) => get().offerNewerSetup(scan, newer) }),
 
     // ---- frames --------------------------------------------------------------
 
@@ -337,9 +337,9 @@ export const useApp = create<Store>()((set, get) => {
       // A run: one control's steps on one frame, its key held or pressed
       // again quickly. The backend makes it one step to undo.
       const frame = activeFrame(get());
+      const id = `${frame} ${k}`;
       const now = Date.now();
-      const run =
-        !!frame && lastStep?.frame === frame && lastStep.control === k && (held || now - lastStep.at < RUN_MS);
+      const run = !!frame && continues(lastStep, id, held, now);
       void act({
         type: 'step',
         control: k,
@@ -347,7 +347,7 @@ export const useApp = create<Store>()((set, get) => {
         coarse,
         ...(run ? { run: true } : {}),
       });
-      lastStep = frame ? { frame, control: k, at: now } : null;
+      lastStep = frame ? { id, at: now } : null;
     },
     accept() {
       void decided({ type: 'accept' }, true);
@@ -454,6 +454,21 @@ export const useApp = create<Store>()((set, get) => {
       const index = data().frames[frame]?.index;
       if (reply?.type === 'changed')
         get().toast(reply.frames ? `Frame ${index} detected again` : `Frame ${index} is on its detected corners`);
+    },
+    async flipScan() {
+      const frame = activeFrame(get());
+      const scan = data().open?.scan.id;
+      if (!frame || !scan) return;
+      const reply = await send({ type: 'flipScan', frame });
+      if (reply?.type !== 'changed') return;
+      // The library's setup the scan was made with takes the side too.
+      const setup = findScan(data().rolls, scan)?.entry.summary?.setup;
+      const kept = data().setups.find((s) => s.id === setup?.id);
+      get().toast(
+        kept
+          ? `The whole scan is flipped, and new scans with ${kept.name} start that way`
+          : 'The whole scan is flipped',
+      );
     },
     resetCrop() {
       void act({ type: 'resetCrop' });
@@ -641,6 +656,7 @@ watchNav(useApp);
 watchRemap(useApp);
 watchMode(useApp);
 watchExport(useApp);
+watchImport(useApp);
 
 /** Forget the session's UI: back to the library (tests, and a new session). */
 export function resetUi() {
