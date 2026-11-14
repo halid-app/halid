@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { StateProblem } from '../../backend/contract.gen';
 import { REVEAL } from '../../domain/exportJobs';
 import { stateProblemText } from '../../store/messages';
-import { Button, VDivider } from '../../ui';
+import { Button, CopyableText, VDivider } from '../../ui';
 
 interface PageHeaderProps {
   backLabel: string;
@@ -44,7 +44,7 @@ function Banner({
   return (
     <div className="flex flex-none items-center gap-3.5 border-b border-line-subtle bg-well px-6 py-2.5">
       <span className="font-mono text-[10px] font-semibold tracking-[.1em] text-fg">{label}</span>
-      <span className="font-mono text-[12.5px] text-fg-secondary">{path}</span>
+      <CopyableText className="font-mono text-[12.5px] text-fg-secondary">{path}</CopyableText>
       <span className="text-[12.5px] text-fg-muted">{text}</span>
       <div className="flex-1" />
       {actions.map((a) => (

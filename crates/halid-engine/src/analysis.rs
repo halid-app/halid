@@ -48,9 +48,17 @@ impl AnalysisError {
     /// What the UI is told of it (NFR-REL-03): what it says goes in the log.
     pub fn problem(&self) -> halid_state::FileProblem {
         match self {
-            AnalysisError::Raw(_) => halid_state::FileProblem::NotRaw,
+            AnalysisError::Raw(e) => raw_problem(e),
             AnalysisError::Flat { .. } => halid_state::FileProblem::Other,
         }
+    }
+}
+
+/// What the UI is told of a RAW file that couldn't be read.
+pub fn raw_problem(e: &halid_raw::RawError) -> halid_state::FileProblem {
+    match e {
+        halid_raw::RawError::Io { error, .. } => halid_state::FileProblem::of(error),
+        halid_raw::RawError::Decode { .. } | halid_raw::RawError::Unsupported { .. } => halid_state::FileProblem::NotRaw,
     }
 }
 

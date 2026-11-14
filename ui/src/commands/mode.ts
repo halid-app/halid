@@ -4,7 +4,8 @@
 // selected corner (⇧ ten times as far); Alt+arrows push an edge out and
 // Alt+⇧+arrows pull it in; ⌫ goes back to the detected frame or corners;
 // Tab chooses a corner; `N` shows the capture as the negative or converted;
-// `Ctrl = −` zooms the eyedropper; `,` `.` straighten.
+// `Ctrl = −` zooms the eyedropper; `,` `.` straighten. Ctrl+Z and Ctrl+⇧+Z
+// undo and redo in the mode, never the library's undo they shadow.
 import { ARROWS, type Edge } from '../domain/region';
 import { useApp } from '../store/app';
 import type { ModeKind } from '../store/mode';
@@ -35,15 +36,17 @@ export const modeCommands = defineCommands({
 
   'mode.apply': { title: 'Apply', enabled: open, run: () => void s().applyMode() },
   'mode.cancel': { title: 'Cancel', enabled: open, run: () => s().cancelMode() },
+  'mode.undo': { title: 'Undo in the mode', enabled: open, run: () => void s().modeUndo() },
+  'mode.redo': { title: 'Redo in the mode', enabled: open, run: () => void s().modeRedo() },
   'mode.move': {
     title: 'Move the rectangle, box or corner',
     enabled: open,
-    run: (a: { dx: number; dy: number; coarse?: boolean }) => s().modeMove(a.dx, a.dy, !!a.coarse),
+    run: (a: { dx: number; dy: number; coarse?: boolean }, ctx) => s().modeMove(a.dx, a.dy, !!a.coarse, !!ctx.repeat),
   },
   'mode.resize': {
     title: 'Push an edge out or pull it in',
     enabled: kind('base', 'neutral', 'crop'),
-    run: (a: { edge: Edge; out: boolean }) => s().modeResize(a.edge, a.out),
+    run: (a: { edge: Edge; out: boolean }, ctx) => s().modeResize(a.edge, a.out, !!ctx.repeat),
   },
   'mode.reset': { title: 'Back to the detected frame', enabled: kind('crop', 'corners'), run: () => s().modeReset() },
   'mode.nextCorner': { title: 'Next corner', enabled: kind('corners'), run: () => s().modeNextCorner(1) },
@@ -63,6 +66,7 @@ export const modeCommands = defineCommands({
   'mode.straighten': {
     title: 'Straighten',
     enabled: kind('crop'),
-    run: (a: { clockwise: boolean; coarse?: boolean }) => void s().straightenInMode(a.clockwise, !!a.coarse),
+    run: (a: { clockwise: boolean; coarse?: boolean }, ctx) =>
+      void s().straightenInMode(a.clockwise, !!a.coarse, !!ctx.repeat),
   },
 });

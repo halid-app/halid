@@ -10,7 +10,7 @@ use std::time::Instant;
 use halid_core::model::{Date, FrameId, ScanId};
 use halid_io::{RandomIds, StoreError};
 use halid_state::{
-    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderListing, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
+    Action, Batch, Command, CommandError, Core, Doc, DocRef, Effect, ExistingScan, Fact, FileProblem, FolderCheck, FolderImport, FolderSettings, FolderState, FoundFolder, FoundScan, ImportTarget,
     Input, Outcome, Reply, Request, Response, SampleJob, SaveProblem, ScanToLoad, SetupDraft, ShellCommand, StateProblem,
 };
 
@@ -33,24 +33,23 @@ pub struct Shell {
     on_batch: OnBatch,
     /// For migrating M0 folders, whose rolls and scans had no IDs.
     ids: RandomIds,
-    /// The folder last summed up: its import, unchanged, uses that summary.
-    listed: Option<FolderListing>,
     /// Scans to read again ([`Effect::ReadScan`]): after the batch that
     /// asked, so the UI hears of them in order.
     reads: Vec<(ScanId, PathBuf)>,
+    folders: folder::Reader,
 }
 
 impl Shell {
     /// Start from the files the app saved, and mark the scans whose
     /// folders are gone offline (FR-LIB-11). A scan's files are read when a
     /// command needs them.
-    pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, on_batch: OnBatch) -> Result<Self, StoreError> {
+    pub fn start(dirs: Dirs, saving: Saving, previews: Arc<Previews>, exports: Arc<Exports>, folders: folder::Reader, on_batch: OnBatch) -> Result<Self, StoreError> {
         let (init, restored) = files::load(&dirs)?;
         let core = Core::new(init, Box::new(RandomIds));
         // Thumbnails of scans the library no longer has go (§9.4).
         let scans: Vec<ScanId> = core.scans().into_iter().map(|(scan, _)| scan).collect();
         previews.keep_thumbs_of(&scans);
-        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, listed: None, reads: Vec::new() };
+        let mut shell = Self { core, dirs, saving, autosave: Autosave::default(), previews, exports, on_batch, ids: RandomIds, reads: Vec::new(), folders };
         for (scan, folder) in shell.core.scans() {
             if !folder.is_dir() {
                 shell.run(Input::Fact(Fact::ScanUnavailable { scan }));
@@ -71,11 +70,13 @@ impl Shell {
     /// the core as facts.
     fn shell_command(&mut self, command: ShellCommand) -> Response {
         match command {
-            ShellCommand::ScanFolder { path } => match folder::scan(&path) {
-                Ok(mut listing) => {
-                    listing.settings = files::peek_settings(&self.dirs, &path);
-                    self.listed = Some(listing.clone());
-                    self.reply(Reply::Folder { listing })
+            // The shell lists the folder; the core has its files read
+            // ([`Effect::ReadFolder`]), then sums it up.
+            ShellCommand::ScanFolder { path } => match folder::names(&path) {
+                Ok(files) => {
+                    let settings = files::peek_settings(&self.dirs, &path);
+                    let beside = folder::beside(&path);
+                    self.run(Input::Fact(Fact::FolderFound { path, files, settings, beside }))
                 }
                 Err(e) => self.refuse(e),
             },
@@ -132,14 +133,11 @@ impl Shell {
                 return self.refuse(e);
             }
         }
-        // Every RAW file, the setup's flat-field too: the core leaves it out.
-        let summed = self.listed.take().filter(|l| l.path == path).and_then(folder::frames_of);
-        let names = match summed {
-            Some(files) => files,
-            None => match folder::scan(&path) {
-                Ok(l) => l.files,
-                Err(e) => return self.refuse(e),
-            },
+        // Every RAW file, the setup's flat-field too: the core leaves it
+        // out, and puts the rest in frame order.
+        let names = match folder::raw_names(&path) {
+            Ok(names) => names,
+            Err(e) => return self.refuse(e),
         };
         // A folder that carries its state keeps it (FR-LIB-12), an M0
         // one migrated; one whose state can't be read is refused.
@@ -150,6 +148,8 @@ impl Shell {
         let response = self.run(Input::Fact(Fact::Import(Box::new(import))));
         if let Outcome::Ok(Reply::Imported { scan, .. }) = &response.outcome {
             self.kept(scan.clone(), read.kept_at);
+            // A folder that carried its state: its flat-field may be beside its RAWs, not where it says.
+            self.find_flats_beside_scans();
         }
         self.restored(read.restored);
         response
@@ -344,6 +344,17 @@ impl Shell {
         self.run(Input::Fact(fact));
     }
 
+    /// A folder to import, read: its thumbnails are served (`listed`,
+    /// §9.4) before the UI hears of its listing. A read the core no longer
+    /// wants is dropped, and the folder on show keeps its thumbnails.
+    pub fn folder_read(&mut self, read: folder::Read) {
+        if self.core.reading_folder() != Some(read.rev) {
+            return;
+        }
+        self.previews.list_folder(read.path, read.thumbnails);
+        self.fact(Fact::FolderRead { rev: read.rev, files: read.files });
+    }
+
     fn run(&mut self, input: Input) -> Response {
         let out = self.core.handle(input);
         // Renders are queued before the UI hears of the change, so a preview
@@ -372,6 +383,8 @@ impl Shell {
                 Effect::Analyse { scan, variant, rev, source, look, frames } => self.previews.analyse(scan, variant, rev, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
+                Effect::ReadFolder { path, rev, files } => self.folders.read(path, rev, files),
+                Effect::StopReadingFolder => self.folders.stop(),
                 Effect::Export { job } => self.exports.run(*job),
                 Effect::CancelExport { job } => self.exports.cancel(job),
             }
@@ -456,10 +469,11 @@ impl Shell {
 
     /// A loaded scan's flat-field file missing from where its setup says,
     /// but beside the scan's RAWs by its name, is located there: its folder
-    /// was moved, or renamed, some way a relink didn't see.
+    /// was moved, or renamed, some way a relink didn't see, or its setup was
+    /// saved on another computer.
     fn find_flats_beside_scans(&mut self) {
         for (scan, flat, folder) in self.core.scan_flats() {
-            let Some(beside) = flat.file_name().map(|name| folder.join(name)) else { continue };
+            let beside = folder.join(halid_io::scan_store::saved_file_name(&flat.to_string_lossy()));
             if !flat.exists() && beside != flat && beside.is_file() {
                 self.run(Input::Command(Command::RelinkFlat { scan, flat: beside }));
             }

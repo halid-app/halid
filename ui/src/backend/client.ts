@@ -38,10 +38,12 @@ export interface AppInfo {
   logPath: string | null;
 }
 
-/** A scan's folder to locate: its roll's name, and where it was last seen. */
-export interface Locate {
-  name: string;
-  lastSeen: string;
+/** Where the folder picker opens, and what for. */
+export interface FolderPicker {
+  /** A folder chosen before: the picker opens beside it, in its parent. */
+  near: string;
+  /** The roll whose scan's folder it looks for (FR-LIB-11), by name: "Locate…". */
+  locate?: string;
 }
 
 /** What an update check found (NFR-DIST-02): the app's `updates` module. */
@@ -56,7 +58,7 @@ export type UpdateCheck =
 
 export interface Platform {
   /** The folder picker, for an import or to locate a scan's folder (FR-LIB-11); `null` when cancelled. */
-  chooseFolder(locate?: Locate): Promise<string | null>;
+  chooseFolder(picker?: FolderPicker): Promise<string | null>;
   /** The file picker for one RAW file of these types (a flat-field); `null` when cancelled. */
   chooseRaw(extensions: readonly string[]): Promise<string | null>;
   /** Each folder dropped on the window (FR-IMP-01). Returns the way to stop listening. */

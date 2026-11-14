@@ -1,6 +1,8 @@
-//! Thumbnails (FR-LIB-11) and the RAW files' embedded previews, shown
-//! before the frames are converted (FR-IMP-03).
+//! Thumbnails (FR-LIB-11), and the RAW files' own images: their embedded
+//! previews, shown before the frames are converted (FR-IMP-03), and their
+//! embedded thumbnails, shown in the folder listed for import (FR-IMP-01).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -9,7 +11,7 @@ use halid_core::model::{FrameId, ScanId};
 
 use crate::analysis::{self, THUMB_LONG_EDGE};
 use crate::frames::{linear, Job, RenderError};
-use super::{AnalyseJob, Previews, Shared, Size, View};
+use super::{AnalyseJob, ListedFolder, Previews, Shared, Size, View};
 use super::render::{Pixels, RgbFrame, Sized};
 
 impl Previews {
@@ -57,6 +59,20 @@ impl Previews {
         let made = embedded_jpeg(&raw);
         s.embedded.lock().unwrap().made.insert(k, made.clone());
         made.map(|j| j.as_ref().clone())
+    }
+
+    /// The folder listed for import, with its files' embedded thumbnails
+    /// as JPEGs, by name: the folder step shows them (FR-IMP-01). They take
+    /// the place of the folder listed before.
+    pub fn list_folder(&self, folder: PathBuf, thumbnails: HashMap<String, Vec<u8>>) {
+        *self.shared.listed.lock().unwrap() = Some(ListedFolder { folder, thumbnails });
+    }
+
+    /// A file's embedded thumbnail, in the folder last listed for import:
+    /// `None` in any other folder, or for a file without one.
+    pub fn listed(&self, folder: &Path, file: &str) -> Option<Vec<u8>> {
+        let listed = self.shared.listed.lock().unwrap();
+        listed.as_ref().filter(|l| l.folder == folder)?.thumbnails.get(file).cloned()
     }
 }
 
