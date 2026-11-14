@@ -335,6 +335,7 @@ const V6_SHEET: { t: string; rows: [string[], string][] }[] = [
       [['C'], 'Crop mode'],
       [['[', ']'], 'Rotate 90° left / right'],
       [['H'], 'Flip horizontally'],
+      [['⇧', 'H'], 'Flip the whole scan'],
       [['P'], 'Clipping warnings'],
       [['Ctrl', '=', '−'], 'Zoom in / out'],
       [['Ctrl', '0'], 'Zoom to fit'],
