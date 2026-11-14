@@ -53,6 +53,7 @@ const previews: Previews = {
   thumb: (ref, look) => ({ src: url('thumb', ref.scan, ref.frame, look), fallback: embedded(ref) }),
   embedded: (ref) => ({ src: embedded(ref) }),
   listed: (folder, file) => ({ src: url('listed', folder, file) }),
+  flat: (path) => ({ src: url('flat', path) }),
 };
 
 export async function createTauriBackend(): Promise<Backend> {

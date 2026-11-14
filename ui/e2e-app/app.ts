@@ -87,6 +87,22 @@ async function waitForAnalysis(folder: string) {
   );
 }
 
+/**
+ * A folder dropped on the window, as the webview reports a drop: how a test
+ * brings a folder to the import's steps, as WebDriver can't drive the native
+ * folder picker (FR-IMP-01).
+ */
+export async function dropFolder(folder: string) {
+  await browser.execute(
+    (p) =>
+      window.__TAURI_INTERNALS__.invoke('plugin:event|emit', {
+        event: 'tauri://drag-drop',
+        payload: { paths: [p], position: { x: 0, y: 0 } },
+      }),
+    folder,
+  );
+}
+
 /** The library, with its first roll selected. */
 export async function toLibrary() {
   await press('Ctrl+KeyL');

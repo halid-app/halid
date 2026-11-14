@@ -5,12 +5,13 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use common::App;
 use halid_core::model::{FrameId, FrameState, Process, RollEntry, RollId, RollMeta, ScanId, ScanSetup, ShotDates, Stock, VariantId};
 use halid_core::synth::SyntheticFilm;
 use halid_core::{FlatWarning, RgbImage};
-use halid_engine::Dirs;
+use halid_engine::{Ask, Dirs};
 use halid_io::dng::{Cfa, Synthetic};
 use halid_state::*;
 
@@ -153,6 +154,27 @@ fn a_folder_is_summed_up_and_its_flat_field_found_and_checked() {
     assert_eq!(app.listing(&tmp.path().join("nowhere")), Err(CommandError::EmptyFolder));
     std::fs::create_dir_all(tmp.path().join("empty")).unwrap();
     assert_eq!(app.listing(&tmp.path().join("empty")), Err(CommandError::EmptyFolder), "refused at once: the core's rule");
+}
+
+#[test]
+fn a_flat_field_checked_keeps_its_picture_for_the_setup_step() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = roll(&tmp.path().join("scans/lomo"), true);
+    let app = start(tmp.path());
+    let previews = app.engine.previews();
+    let picture = |file: &str| previews.answer(Ask::Flat { path: folder.join(file) }, Duration::ZERO);
+    assert_eq!(picture("DSC_0005.dng"), None, "not checked yet");
+    // There once its check has replied (FR-IMP-06).
+    check(&app, &folder.join("DSC_0005.dng"), &folder).unwrap();
+    let flat = picture("DSC_0005.dng").expect("its picture");
+    assert_eq!(&flat[..2], [0xFF, 0xD8], "a JPEG");
+    // A frame of the roll picked instead: its own picture, and the flat's is kept.
+    check(&app, &folder.join("DSC_0001.dng"), &folder).unwrap();
+    assert!(picture("DSC_0001.dng").is_some_and(|frame| frame != flat));
+    assert_eq!(picture("DSC_0005.dng"), Some(flat));
+    // A file that can't be read has none.
+    assert!(check(&app, &folder.join("notes.txt"), &folder).is_err());
+    assert_eq!(picture("notes.txt"), None);
 }
 
 #[test]
