@@ -388,7 +388,9 @@ fn work(s: &Shared) {
         // A panic writing it fails the frame, and the job goes on (NFR-REL-03).
         let written = catch_unwind(AssertUnwindSafe(|| {
             let p = proxies.map_err(|e| not_read(&frame.render.file, &e))?;
-            s.pool.install(|| export_frame(s, &running, frame, &src, &p.key, &p.meta.frame))
+            // Here, not on the pool's threads: it may wait for another load.
+            let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| not_read(&src.flat.as_deref().map(file_name).unwrap_or_default(), &e.into()))?;
+            s.pool.install(|| export_frame(s, &running, frame, &src, flat.as_deref(), &p.key, &p.meta.frame))
         }));
         drop(held);
         let outcome = match written {
@@ -426,7 +428,7 @@ fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
 
 /// A frame from its settings to its file: stages 1–10, yielding between
 /// stages to renders a view is waiting on.
-fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, key: &str, meta: &FrameMeta) -> Result<Placed, Stop> {
+fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, flat: Option<&Flat>, key: &str, meta: &FrameMeta) -> Result<Placed, Stop> {
     #[cfg(test)]
     if PANIC_NEXT.swap(false, Ordering::SeqCst) {
         panic!("a panic writing a frame, for a test");
@@ -446,10 +448,9 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, k
     if let Some(print) = s.tuning.print {
         settings.print = print;
     }
-    let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| not_read(&src.flat.as_deref().map(file_name).unwrap_or_default(), &e.into()))?;
     yield_to_views(s);
     check()?;
-    let prepared = if s.tuning.draft { draft(&src.raw, flat.as_deref(), &settings, meta) } else { prepare(&src.raw, flat.as_deref(), &settings, meta, job.output.long_edge) };
+    let prepared = if s.tuning.draft { draft(&src.raw, flat, &settings, meta) } else { prepare(&src.raw, flat, &settings, meta, job.output.long_edge) };
     let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
     let about = about(job, frame, &src.raw);
     yield_to_views(s);
