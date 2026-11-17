@@ -10,7 +10,7 @@ use halid_core::geometry::{Crop, Extent, Stage3};
 use halid_core::render::ClipEnd;
 use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
-use crate::analysis;
+use crate::analysis::{self, Flat};
 use crate::frames::{flat, linear, prepare_params, resolve, Job, RenderError, Resolved};
 use super::{FrameKey, PreviewSize, Previews, Shared, Size, View};
 use super::queue::store;
@@ -152,9 +152,11 @@ impl Previews {
             return Some(png);
         }
         current()?;
+        // Read here, not on the pool's threads (frames::flat).
+        let flat = flat(&s.frames, job.flat.as_deref()).ok()?;
         s.region_pool
             .install(|| -> Result<Vec<u8>, RenderError> {
-                let levels = decoded(s, &sized.key, &job, sized.scale, false)?;
+                let levels = decoded(s, &sized.key, &job, flat.as_deref(), sized.scale, false)?;
                 Ok(sized.render(level_for(&levels, sized.scale), Some(&s.sized_densities)).png()?)
             })
             .ok()
@@ -188,7 +190,8 @@ impl Previews {
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
         let job = current()?;
-        s.region_pool.install(|| region(s, &job, rect, px, before)).ok()
+        let inputs = Inputs::of(s, &job, before).ok()?;
+        s.region_pool.install(|| region(s, &job, inputs, rect, px)).ok()
     }
 
     /// GPU previews (§9.4): a frame's stage 5 density at detail size, in
@@ -219,7 +222,8 @@ impl Previews {
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
         let job = current()?;
-        s.region_pool.install(|| sharp_density(s, &job, px, ahead)).ok()
+        let inputs = Inputs::of(s, &job, None).ok()?;
+        s.region_pool.install(|| sharp_density(s, &job, inputs, px, ahead)).ok()
     }
 
     /// GPU previews: a frame's look, stages 6–8 baked and stages 9–10's
@@ -246,14 +250,27 @@ impl Previews {
     }
 }
 
+/// What a decode on the regions' threads needs, read before them: proxies
+/// and flat-fields are read on plain threads ([`flat`]).
+pub(super) struct Inputs {
+    resolved: Resolved,
+    flat: Option<Arc<Flat>>,
+}
+
+impl Inputs {
+    pub(super) fn of(s: &Shared, job: &Job, before: Option<BeforeShows>) -> Result<Self, RenderError> {
+        Ok(Self { resolved: resolve(&s.frames, job, before)?, flat: flat(&s.frames, job.flat.as_deref())? })
+    }
+}
+
 /// Part of the final view at `px` pixels (see [`Previews::region`]).
-pub(super) fn region(s: &Shared, job: &Job, rect: Crop, px: [u32; 2], before: Option<BeforeShows>) -> Result<Vec<u8>, RenderError> {
-    let Resolved { key, meta, settings, .. } = resolve(&s.frames, job, before)?;
+pub(super) fn region(s: &Shared, job: &Job, inputs: Inputs, rect: Crop, px: [u32; 2]) -> Result<Vec<u8>, RenderError> {
+    let Inputs { resolved: Resolved { key, meta, settings, .. }, flat } = inputs;
     let stage3 = Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Region(rect) };
     let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
     // Stages 3–5 of the region at its pixels, from the level of the decoded
     // frame just above them.
-    let levels = decoded(s, &key, job, scale, false)?;
+    let levels = decoded(s, &key, job, flat.as_deref(), scale, false)?;
     let prepared = level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
     let r = render_frame(&prepared, &meta, &settings, job.frame.index);
     Ok(r.rgb.png()?)
@@ -261,11 +278,11 @@ pub(super) fn region(s: &Shared, job: &Job, rect: Crop, px: [u32; 2], before: Op
 
 /// The whole of a frame's final view at `px` pixels, stage 5, in the GPU's
 /// format: from the decoded frame's level just above them.
-fn sharp_density(s: &Shared, job: &Job, px: [u32; 2], ahead: bool) -> Result<Vec<u8>, RenderError> {
-    let Resolved { key, meta, settings, .. } = resolve(&s.frames, job, None)?;
+fn sharp_density(s: &Shared, job: &Job, inputs: Inputs, px: [u32; 2], ahead: bool) -> Result<Vec<u8>, RenderError> {
+    let Inputs { resolved: Resolved { key, meta, settings, .. }, flat } = inputs;
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
     let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
-    let levels = decoded(s, &key, job, scale, ahead)?;
+    let levels = decoded(s, &key, job, flat.as_deref(), scale, ahead)?;
     let prepared = level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
     Ok(halid_core::gpu::encode_density(&prepared.density))
 }
@@ -276,7 +293,7 @@ fn sharp_density(s: &Shared, job: &Job, px: [u32; 2], ahead: bool) -> Result<Vec
 /// while it's the one asked for, at most that scale; the one before is
 /// dropped first, so only one is ever in memory. Asked for `ahead`, it's
 /// decoded without taking the place of the one kept.
-fn decoded(s: &Shared, key: &str, job: &Job, scale: f32, ahead: bool) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
+fn decoded(s: &Shared, key: &str, job: &Job, flat: Option<&Flat>, scale: f32, ahead: bool) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
     let mut slot = s.decoded.lock().unwrap();
     if let Some((_, f)) = slot.as_ref().filter(|(k, f)| k == key && analysis::covers(f[0].scale, scale)) {
         return Ok(f.clone());
@@ -284,8 +301,7 @@ fn decoded(s: &Shared, key: &str, job: &Job, scale: f32, ahead: bool) -> Result<
     if !ahead {
         *slot = None;
     }
-    let flat = flat(&s.frames, job.flat.as_deref())?;
-    let f = Arc::new(pyramid(analysis::decode_at(&job.raw, flat.as_deref(), scale)?));
+    let f = Arc::new(pyramid(analysis::decode_at(&job.raw, flat, scale)?));
     if !ahead {
         *slot = Some((key.to_owned(), f.clone()));
     }
