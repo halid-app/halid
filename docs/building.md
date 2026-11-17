@@ -41,7 +41,7 @@ The commands are in the [justfile](../justfile), and `just` lists them. To
 start:
 
 ```sh
-just setup       # once per clone: the git hooks, the WebAssembly target, the UI's packages
+just setup       # once per clone: the git hooks, the WebAssembly target, the tests' runner, the UI's packages
 just build-cli   # the halid command line tool, in target/release/halid
 just dev         # the app in a native window, with hot reload
 just app         # a release build and installers in target/release/bundle/
@@ -73,7 +73,12 @@ with Alt (Option) held opens it, for Inspect Element.
 ## Tests and benchmarks
 
 `just` lists the checks and tests under *check*, and the benchmarks under
-*measure*. A few need more than the code:
+*measure*. `just test` runs the Rust tests through
+[cargo-nextest](https://nexte.st), as CI does: each test in a process of its
+own, all of them across every core. `cargo test --workspace` runs the same
+tests, more slowly.
+
+A few need more than the code:
 
 - `just raw-samples <folder>` decodes every RAW file in a folder, such as
   the samples in [raw-coverage.md](raw-coverage.md).
