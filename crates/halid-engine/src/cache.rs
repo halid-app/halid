@@ -21,7 +21,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use halid_core::detect::{self, Detection, Prior};
@@ -188,15 +188,19 @@ impl Cache {
 
     /// A frame's proxies: read from the cache, or decoded from the RAW and
     /// cached. Both sizes are quantised as stored, so a frame renders the
-    /// same from memory as from disk.
-    pub fn proxies(&self, raw: &Path, flat: Option<(&Path, &Flat)>) -> Result<Proxies, CacheError> {
-        let key = Self::key(raw, flat.map(|(p, _)| p))?;
+    /// same from memory as from disk. The flat-field is in the key by its
+    /// file's identity, and `load_flat` decodes it only to make them: a
+    /// roll whose proxies are cached opens without reading it, which on a
+    /// slow share is most of the wait.
+    pub fn proxies(&self, raw: &Path, flat: Option<&Path>, load_flat: impl FnOnce(&Path) -> Result<Arc<Flat>, AnalysisError>) -> Result<Proxies, CacheError> {
+        let key = Self::key(raw, flat)?;
         self.remember(raw, &key);
         if let (Ok(meta), Ok(tile)) = (self.meta(&key), self.tile(&key)) {
             self.touch(&key);
             return Ok(Proxies { key, meta, tile, detail: None });
         }
-        let (proxy, frame) = analysis::decode(raw, flat.map(|(_, f)| f))?;
+        let flat = flat.map(load_flat).transpose()?;
+        let (proxy, frame) = analysis::decode(raw, flat.as_deref())?;
         let tile = analysis::tile(&proxy);
         let detail = analysis::detail(&proxy);
         drop(proxy);
@@ -378,6 +382,16 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
         while self.items.len() > self.capacity {
             self.items.pop_front();
         }
+    }
+
+    /// The value of `key`, put in by `make` when there's none.
+    pub fn get_or_insert_with(&mut self, key: K, make: impl FnOnce() -> V) -> V {
+        if let Some(value) = self.get(&key) {
+            return value;
+        }
+        let value = make();
+        self.insert(key, value.clone());
+        value
     }
 }
 

@@ -1,5 +1,6 @@
 // SPEC §12, keyboard end-to-end: work a roll in the real UI using only keys.
 import { expect, test, type Page } from '@playwright/test';
+import { tab } from './tab';
 
 const header = (page: Page) => page.locator('[data-component="ScanHeader"]');
 /** The queue's key as the page writes it: macOS's ⌘ (FR-KEY-03). */
@@ -83,8 +84,8 @@ test('Esc goes back through the pages visited; dialogs trap focus', async ({ pag
   // Delete-variant dialog: focus on the main button, Tab stays inside.
   await page.keyboard.press('Backspace');
   await expect(page.locator('#dlg-delvar')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  await tab(page);
+  await tab(page);
   await expect(page.locator('#dlg-delvar')).toBeFocused();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');

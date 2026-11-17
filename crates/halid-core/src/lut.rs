@@ -140,8 +140,8 @@ mod tests {
             let mut max_err = 0f32;
             for i in 0..20_000 {
                 let d = -0.5 + 4.0 * i as f32 / 20_000.0;
-                for c in 0..3 {
-                    let err = (enc(lut.channels[c].eval(d)) - enc(eval_exact(&p, c, d))).abs();
+                for (c, channel) in lut.channels.iter().enumerate() {
+                    let err = (enc(channel.eval(d)) - enc(eval_exact(&p, c, d))).abs();
                     max_err = max_err.max(err);
                 }
             }

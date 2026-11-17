@@ -97,6 +97,7 @@ const Tile = memo(function Tile({ id, index, active, before, width, height }: Ti
       }}
       onDoubleClick={() => editFrame(index)}
       onShown={() => shown(id, 'tile')}
+      latestRender={frame?.stats}
     />
   );
 });

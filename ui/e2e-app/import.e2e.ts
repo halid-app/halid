@@ -14,6 +14,12 @@ describe('the import’s folder step', () => {
   });
 
   it('says a dropped folder is being read, then shows its frames', async () => {
+    // From a new import: the frames of a folder an earlier test left on show
+    // would end the watch before the read is seen.
+    await press('Ctrl+KeyI');
+    await browser.waitUntil(async () => (await text('[data-screen-label="Import"]')).includes('No folder chosen'), {
+      timeoutMsg: 'the folder still on show',
+    });
     const folder = path.join(process.env.FC_E2E_FIXTURE!, '..', 'scans', 'dropped');
     fs.cpSync(path.join(process.env.FC_E2E_FIXTURE!, 'c41-bayer', 'roll'), folder, { recursive: true });
     // Watched from before the drop: a read of 36 small files is quick.
