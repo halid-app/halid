@@ -2,10 +2,12 @@
 
 use super::*;
 
-/// A scan imported with the LED stand's setup and flat: its ID.
+/// A scan imported with the LED stand's setup and flat, which the shell
+/// found there: its ID.
 fn led_scan(core: &mut Core) -> ScanId {
     let out = import_with(core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));
     let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome else { panic!() };
+    flats_found(core, &["/flats/a.NEF"]);
     scan
 }
 
@@ -54,7 +56,7 @@ fn change_setup_renders_every_variant_with_the_new_flat_k1_and_mirror() {
     ok(command(&mut core, Command::UpdateSetup { setup: b.id.clone(), patch: SetupPatch { k1: Some(0.011), mirrored: Some(true), ..Default::default() } }));
     ok(command(&mut core, Command::SetSetupFlat { setup: b.id.clone(), flat: Some("/flats/old.NEF".into()) }));
     let out = ok(command(&mut core, Command::SetScanSetup { scan: scan.clone(), setup: b.id.clone() }));
-    let s = sources(&out, &scan);
+    let s = sources(&flats_found(&mut core, &["/flats/old.NEF"]), &scan);
     assert_eq!(s.len(), 2, "both variants");
     assert!(s.iter().all(|s| s.flat.as_deref() == Some(std::path::Path::new("/flats/old.NEF")) && s.optics.k1 == 0.011 && s.optics.mirrored));
     let copy = written(&core, &out).into_iter().find_map(|d| if let Doc::Scan { file, .. } = d { file.scan.setup.clone() } else { None }).unwrap();
@@ -105,16 +107,80 @@ fn a_missing_flat_renders_without_it_until_it_is_located() {
     let out = ok(core.handle(Input::Fact(Fact::FlatsChecked { flats: vec![missing.clone()] })));
     assert_eq!(sources(&out, &scan)[0].flat, None, "it renders without it");
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::Flats { flats } if flats == std::slice::from_ref(&missing))));
-    // The same news again: nothing renders again.
+    // The same news again: nothing renders again, and the UI isn't told.
     let out = ok(core.handle(Input::Fact(Fact::FlatsChecked { flats: vec![missing] })));
     assert!(sources(&out, &scan).is_empty());
+    assert!(!out.batch.events.iter().any(|e| matches!(e, Event::Flats { .. })));
     // Located: the scan's copy points to it, and it renders with it.
     let out = ok(command(&mut core, Command::RelinkFlat { scan: scan.clone(), flat: "/flats/moved/a.NEF".into() }));
-    assert_eq!(sources(&out, &scan)[0].flat.as_deref(), Some(std::path::Path::new("/flats/moved/a.NEF")));
     assert!(out.effects.iter().any(|e| matches!(e, Effect::CheckFlats { flats } if flats == &[std::path::PathBuf::from("/flats/moved/a.NEF")])));
+    let out = flats_found(&mut core, &["/flats/moved/a.NEF"]);
+    assert_eq!(sources(&out, &scan)[0].flat.as_deref(), Some(std::path::Path::new("/flats/moved/a.NEF")));
     // The library's setup that used the same file follows it.
     let stand = setup_views(&mut core).into_iter().find(|v| v.setup.name == "Copy stand · LED panel").unwrap();
     assert_eq!(stand.setup.flat_field.as_deref(), Some("/flats/moved/a.NEF"));
+}
+
+/// The scan read with its own copy of a setup whose flat-field file is
+/// `flat`, which the shell is asked about, and opened: what opening it asked.
+fn opened_with_flat(core: &mut Core, flat: &str) -> Output {
+    let mut file = scan_file(2);
+    file.scan.setup = Some(ScanSetup { flat_field: Some(flat.into()), ..ScanSetup::new("LED panel", None, &[]) });
+    let v = variant("default", &file);
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::CheckFlats { flats } if flats == &[std::path::PathBuf::from(flat)])));
+    ok(command(core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }))
+}
+
+/// The frames `out` renders, each with the flat-field it renders with.
+fn rendered_with(out: &Output) -> Vec<(FrameId, Option<std::path::PathBuf>)> {
+    out.effects
+        .iter()
+        .filter_map(|e| if let Effect::Render { source, frames, .. } = e { Some(frames.iter().map(|f| (f.frame.clone(), source.flat.clone()))) } else { None })
+        .flatten()
+        .collect()
+}
+
+/// A scan's analysis and renders wait until the shell has said whether its
+/// flat-field file is there, which it can from a look at the file, before
+/// reading it: then each frame renders once, with it (#342).
+#[test]
+fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
+    let mut core = unloaded();
+    let scan = ScanId::from(SCAN);
+    let out = opened_with_flat(&mut core, "/flats/a.NEF");
+    assert!(sources(&out, &scan).is_empty() && renders(&out).is_empty(), "nothing starts before the shell has said");
+    assert!(renders(&ok(act(&mut core, 1, Action::Accept))).is_empty(), "nor does an edit's render");
+    // Found there: the analysis, and each frame's render once, with it.
+    let out = flats_found(&mut core, &["/flats/a.NEF"]);
+    let a = Some(std::path::PathBuf::from("/flats/a.NEF"));
+    assert_eq!(sources(&out, &scan).into_iter().map(|s| s.flat).collect::<Vec<_>>(), std::slice::from_ref(&a));
+    assert_eq!(rendered_with(&out), [(FrameId::for_index(1), a.clone()), (FrameId::for_index(2), a)]);
+    // How it's exposed, once it's read: nothing renders again.
+    let warned = FlatCheck { flat: "/flats/a.NEF".into(), state: FlatState::Warned { warnings: vec![halid_core::FlatWarning::Underexposed { brightest: 0.2 }] } };
+    let out = ok(core.handle(Input::Fact(Fact::FlatsChecked { flats: vec![warned.clone()] })));
+    assert!(sources(&out, &scan).is_empty() && renders(&out).is_empty());
+    // Found there again, as when the window gets focus: it keeps its
+    // warnings until it's read again, and nothing changes.
+    let out = flats_found(&mut core, &["/flats/a.NEF"]);
+    assert!(out.batch.events.is_empty() && out.effects.is_empty(), "{out:?}");
+    let out = command(&mut core, Command::Snapshot);
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::Library { flats, .. } if flats == std::slice::from_ref(&warned))));
+}
+
+/// A scan whose flat-field file is gone renders without it from its first
+/// render: none starts with the file, to fail (#342).
+#[test]
+fn a_scan_whose_flat_field_is_gone_renders_without_it_from_the_first() {
+    let mut core = unloaded();
+    let scan = ScanId::from(SCAN);
+    let out = opened_with_flat(&mut core, "/flats/gone.NEF");
+    assert!(sources(&out, &scan).is_empty() && renders(&out).is_empty(), "nothing starts with it");
+    let missing = FlatCheck { flat: "/flats/gone.NEF".into(), state: FlatState::Missing };
+    let out = ok(core.handle(Input::Fact(Fact::FlatsChecked { flats: vec![missing.clone()] })));
+    assert_eq!(sources(&out, &scan).into_iter().map(|s| s.flat).collect::<Vec<_>>(), [None]);
+    assert_eq!(rendered_with(&out), [(FrameId::for_index(1), None), (FrameId::for_index(2), None)], "each frame once, without it");
+    assert!(out.batch.events.iter().any(|e| matches!(e, Event::Flats { flats } if flats == std::slice::from_ref(&missing))), "FLAT-FIELD MISSING");
 }
 
 #[test]

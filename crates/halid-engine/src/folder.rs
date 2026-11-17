@@ -162,7 +162,10 @@ pub struct FlatReport {
 /// from the same decode.
 pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, CommandError> {
     let unreadable = |file: &Path, problem: FileProblem, error: &dyn std::fmt::Display| {
-        log::warn!("couldn't read {} to check it: {error}", file.display());
+        // That it isn't there, the reply says as well as the log would.
+        if problem != FileProblem::NotFound {
+            log::warn!("couldn't read {} to check it: {error}", file.display());
+        }
         CommandError::Unreadable { file: file.display().to_string(), problem }
     };
     let (f, decoded) = analysis::read_flat(flat).map_err(|e| unreadable(flat, e.problem(), &e))?;

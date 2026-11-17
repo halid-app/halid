@@ -195,6 +195,15 @@ fn folder(path: &str, target: ImportTarget, files: u32, existing: Option<Existin
     folder_with(path, target, files, saved(existing))
 }
 
+/// The flat-field file of the setup the folders to import come with.
+const FLAT: &str = "/flats/flat.NEF";
+
+/// The shell found flat-field files there, before reading them: the
+/// analyses and renders of scans that waited to hear of them go out.
+fn flats_found(core: &mut Core, flats: &[&str]) -> Output {
+    ok(core.handle(Input::Fact(Fact::FlatsChecked { flats: flats.iter().map(|&f| FlatCheck { flat: f.into(), state: FlatState::Found }).collect() })))
+}
+
 /// A folder to import, as the shell found it. One that carries its state is
 /// kept, as the person would have chosen when the import asked (FR-IMP-09).
 fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState) -> Input {
@@ -203,7 +212,7 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
         path: path.into(),
         files: raws((1..=files).map(|i| format!("IMG_{i:04}.CR3"))),
         target,
-        setup: Some(draft("Macro 100 · LED panel", Some("/flats/flat.NEF"))),
+        setup: Some(draft("Macro 100 · LED panel", Some(FLAT))),
         recipe: None,
         scan_date: Some("2026-09-22".parse().unwrap()),
         state,

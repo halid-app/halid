@@ -450,7 +450,7 @@ export type FlatCheck = { flat: string, state: FlatState, };
 /**
  * A flat-field file as the shell found it (FR-LENS-03).
  */
-export type FlatState = { "type": "ok" } | { "type": "warned", warnings: Array<FlatWarning>, } | { "type": "missing" };
+export type FlatState = { "type": "found" } | { "type": "ok" } | { "type": "warned", warnings: Array<FlatWarning>, } | { "type": "missing" };
 
 /**
  * FR-LENS-03 warnings. They never block conversion.

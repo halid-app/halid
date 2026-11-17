@@ -124,6 +124,11 @@ impl ScanDocs {
         self.variants.iter().find(|v| &v.meta.id == id)
     }
 
+    /// The flat-field file of its own copy of its setup.
+    fn flat_field(&self) -> Option<PathBuf> {
+        self.file.scan.setup.as_ref()?.flat_field.as_ref().map(PathBuf::from)
+    }
+
     fn frame(&self, id: &FrameId) -> Result<&ScanFrame> {
         self.file.scan.frame(id).ok_or_else(|| not_found(Thing::Frame, id))
     }
@@ -217,10 +222,7 @@ struct Tx {
     rolls: BTreeSet<RollId>,
     removed: Vec<RollId>,
     view: bool,
-    /// Variants to analyse, and frames to render, with the settings they
-    /// have when the input is done.
-    analyses: BTreeSet<(ScanId, VariantId)>,
-    renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
+    work: Work,
     /// The export presets changed, or the settings in use.
     presets: bool,
 }
@@ -232,11 +234,35 @@ impl Tx {
     }
 
     fn analyse(&mut self, scan: &ScanId, variant: &VariantId) {
-        self.analyses.insert((scan.clone(), variant.clone()));
+        self.work.analyses.insert((scan.clone(), variant.clone()));
     }
 
     fn render(&mut self, scan: &ScanId, variant: &VariantId, frames: impl IntoIterator<Item = FrameId>) {
-        self.renders.entry((scan.clone(), variant.clone())).or_default().extend(frames);
+        self.work.renders.entry((scan.clone(), variant.clone())).or_default().extend(frames);
+    }
+}
+
+/// Variants to analyse, and frames to render, with the settings they have
+/// when they're sent.
+#[derive(Default)]
+struct Work {
+    analyses: BTreeSet<(ScanId, VariantId)>,
+    renders: BTreeMap<(ScanId, VariantId), BTreeSet<FrameId>>,
+}
+
+impl Work {
+    fn add(&mut self, other: Work) {
+        self.analyses.extend(other.analyses);
+        for (key, frames) in other.renders {
+            self.renders.entry(key).or_default().extend(frames);
+        }
+    }
+
+    /// The work of the scans `ready` takes, and the rest.
+    fn split(self, ready: impl Fn(&ScanId) -> bool) -> (Work, Work) {
+        let (analyses, waiting_analyses) = self.analyses.into_iter().partition(|(scan, _)| ready(scan));
+        let (renders, waiting_renders) = self.renders.into_iter().partition(|((scan, _), _)| ready(scan));
+        (Work { analyses, renders }, Work { analyses: waiting_analyses, renders: waiting_renders })
     }
 }
 
@@ -280,6 +306,9 @@ pub struct Core {
     /// The flat-field files the shell has checked, and those it is checking.
     flats: BTreeMap<PathBuf, FlatState>,
     checking: BTreeSet<PathBuf>,
+    /// The analyses and renders of scans whose flat-field file the shell
+    /// has yet to say is there or not, sent once it has.
+    waiting: Work,
     /// The setups as the UI was last told of them.
     last_setups: Vec<SetupView>,
     /// Export destinations the shell checked: whether each can be written
@@ -343,6 +372,7 @@ impl Core {
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
             checking: BTreeSet::new(),
+            waiting: Work::default(),
             last_setups: Vec::new(),
             writable: BTreeMap::new(),
             exports: crate::jobs::Queue::default(),
@@ -713,10 +743,17 @@ impl Core {
                 tx.effects.push(Effect::Write { doc: doc.clone() });
             }
         }
-        for (scan, variant) in std::mem::take(&mut tx.analyses) {
+        // A scan's analyses and renders wait until the shell has said
+        // whether its flat-field file is there: none starts with one that's
+        // gone, to fail (§9.6).
+        let mut work = std::mem::take(&mut self.waiting);
+        work.add(std::mem::take(&mut tx.work));
+        let (ready, waiting) = work.split(|scan| !self.awaits_flat(scan));
+        self.waiting = waiting;
+        for (scan, variant) in ready.analyses {
             tx.effects.extend(self.analyse_effect(&scan, &variant));
         }
-        for ((scan, variant), frames) in std::mem::take(&mut tx.renders) {
+        for ((scan, variant), frames) in ready.renders {
             tx.effects.extend(self.render_effect(&scan, &variant, &frames));
         }
         // The setups, and how much they're used, as the library now has them.

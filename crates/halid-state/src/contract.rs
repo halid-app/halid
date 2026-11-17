@@ -391,6 +391,8 @@ pub struct SetupView {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FlatState {
+    /// There, its exposure not checked yet: scans render with it.
+    Found,
     /// Well exposed.
     Ok,
     /// Clipped or underexposed: its warnings.
@@ -600,7 +602,9 @@ pub enum Fact {
     /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
     /// on, and its base when there is film.
     BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
-    /// Flat-field files the core asked about ([`Effect::CheckFlats`]).
+    /// Flat-field files the core asked about ([`Effect::CheckFlats`]), or
+    /// all of them again: whether each is there ([`FlatState::Found`] or
+    /// missing), then how each one there is exposed.
     FlatsChecked { flats: Vec<FlatCheck> },
     /// Whether an export's destination can be written to: the folder, or
     /// its nearest existing parent when it isn't there yet. The shell
@@ -1717,7 +1721,10 @@ pub enum Effect {
     /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
     Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
     /// Check these flat-field files: are they there, and how are they
-    /// exposed? The shell reports [`Fact::FlatsChecked`].
+    /// exposed? The shell reports [`Fact::FlatsChecked`], first as soon as
+    /// it knows which are there, without reading them: the analyses and
+    /// renders of a scan whose file it is wait for that, and not for the
+    /// file to be read.
     CheckFlats { flats: Vec<PathBuf> },
     /// Read each of a folder's RAW files at a glance, to import it
     /// (FR-IMP-02): its metadata, its embedded thumbnail and how even it is.
