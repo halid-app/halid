@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn';
 import { useApp } from '../../store/app';
 import { preferences, useData } from '../../store/data';
 import { IDS } from '../../store/dom';
-import { Button, ButtonKey, KeyCap, SectionLabel, SelectionMarker } from '../../ui';
+import { Button, ButtonKey, KeyCap, KeyCaps, SectionLabel, SelectionMarker } from '../../ui';
 import { SheetDialog } from '../app/SheetDialog';
 
 const PRESET_NAMES = { letters: 'Letters', numpad: 'Numpad' } as const;
@@ -124,23 +124,6 @@ export function KeymapDialog() {
   );
 }
 
-function Caps({ keys, faint }: { keys: string[][]; faint?: boolean }) {
-  return (
-    <span className={cn('flex flex-wrap items-center gap-1', faint && 'opacity-60')}>
-      {keys.map((caps, i) => (
-        <span key={i} className="flex items-center gap-1">
-          {i > 0 && <span className="text-fg-faint">/</span>}
-          {caps.map((k, j) => (
-            <KeyCap key={j} size="md">
-              {k}
-            </KeyCap>
-          ))}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 function Row({
   row,
   at,
@@ -178,7 +161,7 @@ function Row({
       <span className="flex min-h-5 items-center gap-3">
         {row.changed && !capturing && (
           <span className="flex items-center gap-1.5 text-small text-fg-faint" title="The preset’s keys">
-            was <Caps keys={row.presetCaps} faint />
+            was <KeyCaps keys={row.presetCaps} className="opacity-60" />
           </span>
         )}
         {capturing ? (
@@ -186,7 +169,7 @@ function Row({
             Press the new key · {keyLabel('dialog.close')} cancels
           </span>
         ) : (
-          <Caps keys={row.caps} />
+          <KeyCaps keys={row.caps} />
         )}
         {chosen && !capturing && <ButtonKey className="text-fg-tertiary">{keyLabel('keymap.change')}</ButtonKey>}
       </span>

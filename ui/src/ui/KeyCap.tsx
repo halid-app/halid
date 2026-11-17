@@ -25,3 +25,25 @@ type KeyCapProps = ComponentProps<'span'> & VariantProps<typeof keyCap>;
 export function KeyCap({ size, className, ...props }: KeyCapProps) {
   return <span className={cn(keyCap({ size }), className)} {...props} />;
 }
+
+/**
+ * Several keys, each as its caps, with "/" between them: ⌘ Z / ⌘ ⇧ Z. A
+ * key's caps stay on one line; keys that don't fit wrap whole, each "/"
+ * with the key before it.
+ */
+export function KeyCaps({ keys, className }: { keys: readonly (readonly string[])[]; className?: string }) {
+  return (
+    <span className={cn('flex flex-wrap items-center gap-1', className)}>
+      {keys.map((caps, i) => (
+        <span key={i} data-part="key" className="flex flex-none items-center gap-1">
+          {caps.map((k, j) => (
+            <KeyCap key={j} size="md">
+              {k}
+            </KeyCap>
+          ))}
+          {i < keys.length - 1 && <span className="text-fg-faint">/</span>}
+        </span>
+      ))}
+    </span>
+  );
+}
