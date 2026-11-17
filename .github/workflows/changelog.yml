@@ -1,7 +1,8 @@
 # Every pull request that changes something users notice describes it with a
-# change file in .changeset/ (CONTRIBUTING.md, "The changelog"). A
-# maintainer's `no changelog` label says it changes nothing they'd notice;
-# Knope's release pull request is exempt.
+# change file in .changeset/ (CONTRIBUTING.md, "The changelog"). The
+# `no changelog` label says it changes nothing they'd notice: its author adds
+# it, and the maintainer checks it in review. Knope's release pull request is
+# exempt.
 
 name: Changelog
 
@@ -17,7 +18,7 @@ jobs:
     if: github.head_ref != 'release' && !contains(github.event.pull_request.labels.*.name, 'no changelog')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: A change file
@@ -29,5 +30,5 @@ jobs:
             git diff --name-only --diff-filter=AM "$BASE"...HEAD -- .changeset
             exit 0
           fi
-          echo "::error::No change file. Describe the change for users with \`knope document-change\` (CONTRIBUTING.md, \"The changelog\"); a change users won't notice gets the \`no changelog\` label from a maintainer."
+          echo "::error::No change file. Describe the change for users with \`knope document-change\` (CONTRIBUTING.md, \"The changelog\"); a change users won't notice gets the \`no changelog\` label, with the reason under the PR's Changelog."
           exit 1

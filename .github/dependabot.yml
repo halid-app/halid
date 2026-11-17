@@ -68,6 +68,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+    # The toolchain action's ref names a Rust release, not a version of the
+    # action: `stable`, or 1.90, the workspace's rust-version, which ci.yml's
+    # msrv job builds with. It moves with rust-version, by hand.
+    ignore:
+      - dependency-name: dtolnay/rust-toolchain
     commit-message:
       prefix: ci(deps)
     labels: [no changelog]
