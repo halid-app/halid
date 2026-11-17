@@ -2,7 +2,7 @@ import { keyLabel } from '../../keys/describe';
 import { sheetFor, type SheetGroup } from '../../keys/sheet';
 import { useApp } from '../../store/app';
 import { IDS } from '../../store/dom';
-import { KeyCap, SectionLabel } from '../../ui';
+import { KeyCap, KeyCaps, SectionLabel } from '../../ui';
 import { closeDialog, DialogShell } from '../app/Dialog';
 
 /** The keyboard sheet (`?`): the keys of where it was opened first, then the rest (FR-KEY-03). */
@@ -68,20 +68,17 @@ function Groups({ part, groups }: { part: 'here' | 'others'; groups: SheetGroup[
   return (
     <div data-part={part} className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-9 gap-y-6">
       {groups.map((g) => (
-        <div key={g.title} data-group={g.title} className="flex flex-col gap-2">
-          <SectionLabel className="border-b border-line-sheet pb-1">{g.title}</SectionLabel>
+        // The keys' column is the group's, so its actions line up: as wide as its widest key when that's
+        // wider than 112px, as a remapped one can be; a row's keys that don't fit wrap, whole.
+        <div
+          key={g.title}
+          data-group={g.title}
+          className="grid grid-cols-[minmax(112px,min-content)_minmax(0,1fr)] content-start gap-x-3 gap-y-2"
+        >
+          <SectionLabel className="col-span-2 border-b border-line-sheet pb-1">{g.title}</SectionLabel>
           {g.rows.map(({ caps, label }) => (
-            <div
-              key={label}
-              className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3 text-[12.5px] text-fg-soft"
-            >
-              <span className="flex flex-wrap gap-1">
-                {caps.map((k, i) => (
-                  <KeyCap key={i} size="md">
-                    {k}
-                  </KeyCap>
-                ))}
-              </span>
+            <div key={label} className="col-span-2 grid grid-cols-subgrid items-center text-[12.5px] text-fg-soft">
+              <KeyCaps keys={caps} />
               <span className="whitespace-pre-wrap">{label}</span>
             </div>
           ))}
