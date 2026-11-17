@@ -10,7 +10,7 @@ or `cargo install just`; Linux distributions' packages are often older).
 `lcms2` links a system Little CMS through `pkg-config` when available, and
 otherwise builds its vendored copy.
 
-The desktop app also needs Node 22 (`ui/.nvmrc`) and the system webview's
+The desktop app also needs Node 26 (`ui/.nvmrc`) and the system webview's
 development files: none on macOS and Windows, and WebKitGTK on Linux. In a
 browser the UI runs on a mock backend, the core compiled to WebAssembly, so
 Rust also needs that target, which `just setup` adds with rustup.
@@ -41,7 +41,7 @@ The commands are in the [justfile](../justfile), and `just` lists them. To
 start:
 
 ```sh
-just setup       # once per clone: the git hooks, the WebAssembly target, the UI's packages
+just setup       # once per clone: the git hooks, the WebAssembly target, the tests' runner, the UI's packages
 just build-cli   # the halid command line tool, in target/release/halid
 just dev         # the app in a native window, with hot reload
 just app         # a release build and installers in target/release/bundle/
@@ -73,14 +73,20 @@ with Alt (Option) held opens it, for Inspect Element.
 ## Tests and benchmarks
 
 `just` lists the checks and tests under *check*, and the benchmarks under
-*measure*. A few need more than the code:
+*measure*. `just test` runs the Rust tests through
+[cargo-nextest](https://nexte.st), as CI does: each test in a process of its
+own, all of them across every core. `cargo test --workspace` runs the same
+tests, more slowly.
+
+A few need more than the code:
 
 - `just raw-samples <folder>` decodes every RAW file in a folder, such as
   the samples in [raw-coverage.md](raw-coverage.md).
 - `just bench <RAW>` and `just perf <RAW>` measure on a real RAW file, best
   a 24 MP one. Without one, `just bench` uses a synthetic frame.
-- `just e2e` runs the UI's keyboard tests in Chrome, and `just e2e-app` the
-  real app's (SPEC §12), on a test build it makes first.
+- `just e2e` runs the UI's keyboard tests in Chrome and in Playwright's
+  WebKit (`just setup` installs it), and `just e2e-app` the real app's
+  (SPEC §12), on a test build it makes first.
 - `just golden-detect` checks frame detection on the synthetic captures, and
   with `--manifest` on your own rolls, against crops you checked
   ([tests/golden/README.md](../tests/golden/README.md#frame-detection)).

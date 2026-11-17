@@ -15,12 +15,13 @@ halid_dir := env('HALID_DIR', justfile_directory() / 'target' / 'scratch')
 default:
     @just --list --unsorted
 
-# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target and the UI's packages
+# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target, the tests' runner (cargo-nextest), the UI's packages and Playwright's WebKit
 [group('setup')]
 setup:
     sh .githooks/install
     rustup target add wasm32-unknown-unknown
-    cd ui && npm ci
+    cargo install --locked cargo-nextest
+    cd ui && npm ci && npx playwright install webkit
 
 # The command line tool, in target/release/halid
 [group('app')]
@@ -64,19 +65,25 @@ web port='5173':
 cli *args:
     @cargo run --release --quiet -p halid-cli -- "$@"
 
-# Before pushing: clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
+# Before pushing: the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
 [group('check')]
-check: clippy test contract check-ui
+check: spec clippy test contract check-ui
+
+# SPEC.md links an issue only for what isn't built yet, and in full (AGENTS.md, "The spec follows the code")
+[group('check')]
+spec:
+    @if grep -nE '(^|[^[])#[0-9]{1,5}([^0-9A-Za-z_-]|$)' SPEC.md; then echo "SPEC.md: an issue number that isn't a full link. What's built carries none; what isn't links its issue in full (AGENTS.md, \"The spec follows the code\")." >&2; exit 1; fi
 
 # Clippy, with warnings as errors
 [group('check')]
 clippy:
     cargo clippy --workspace --all-targets --locked -- -D warnings
 
-# The Rust tests: unit, synthetic, CLI and golden; arguments go to cargo test, e.g. `just test levels`
+# The Rust tests: unit, synthetic, CLI and golden, through cargo-nextest; arguments go to it, e.g. `just test levels`
 [group('check')]
 test *args:
-    cargo test --workspace --locked "$@"
+    cargo nextest run --workspace --locked "$@"
+    cargo test --workspace --doc --locked
 
 # The UI's types match the Rust they're generated from (contract.gen.ts), which --workspace doesn't test
 [group('check')]
@@ -102,7 +109,7 @@ check-ui:
 format:
     npm run format
 
-# The UI's keyboard tests in Chrome, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
+# The UI's keyboard tests in Chrome and WebKit, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
 [group('check')]
 [working-directory('ui')]
 e2e *args:

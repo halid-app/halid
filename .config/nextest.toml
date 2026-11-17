@@ -1,0 +1,8 @@
+# cargo-nextest, the Rust tests' runner (`just test`, CI):
+# https://nexte.st/docs/configuration/. It runs each test in a process of its
+# own, and leaves doctests to `cargo test --doc`.
+
+# CI's: every failing test, not only the first. No retries: a test that
+# passes on a second try is a bug to fix, not to hide.
+[profile.ci]
+fail-fast = false
