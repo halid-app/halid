@@ -3,6 +3,7 @@
 // the format's shape; the picture shows whole in it at its own.
 import { memo, useState, type MouseEventHandler } from 'react';
 import type { Picture } from '../backend';
+import type { RenderStats } from '../backend/contract.gen';
 import { pictureBox, placed, shownOutput, type Size } from '../domain/shape';
 import { cn } from '../lib/cn';
 import { Frame } from './Frame';
@@ -22,6 +23,8 @@ type StripFrameProps = Place & {
   onClick?: MouseEventHandler;
   onDoubleClick?: MouseEventHandler;
   onShown?: (img: HTMLImageElement) => void;
+  /** The frame's latest render: a picture that wasn't there yet is asked for again when one lands. */
+  latestRender?: RenderStats | null;
 };
 
 export const StripFrame = memo(function StripFrame({
@@ -38,6 +41,7 @@ export const StripFrame = memo(function StripFrame({
   onClick,
   onDoubleClick,
   onShown,
+  latestRender,
 }: StripFrameProps) {
   // The picture on show, in pixels, once it has loaded: its shape.
   const [drawn, setDrawn] = useState<[number, number] | null>(null);
@@ -66,6 +70,7 @@ export const StripFrame = memo(function StripFrame({
         lazy={lazy}
         className="absolute"
         style={at}
+        latestRender={latestRender}
         onShown={(img) => {
           setDrawn([img.naturalWidth, img.naturalHeight]);
           onShown?.(img);

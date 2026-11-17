@@ -764,7 +764,7 @@ halid/
   fc://localhost/flat/{path}
   ```
 
-  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache, at a proxy's size or at `W`×`H`, a view's own (above). A tile waits for its render. A detail preview, a view's own size, and a before (`\`, FR-VIEW-01), are rendered on request, as are the other views. A view's own size asked for at an older revision than the frame's is out of date, and nothing is rendered:
+  - `preview`: a frame of the open variant at revision `rev`, which also busts the webview cache, at a proxy's size or at `W`×`H`, a view's own (above). A tile waits for its render, up to 5 s. A detail preview, a view's own size, and a before (`\`, FR-VIEW-01), are rendered on request, as are the other views. A view's own size asked for at an older revision than the frame's is out of date, and nothing is rendered. A picture that isn't there yet (a tile not rendered in time, a frame not yet analysed) is answered Not Found, and the view asks for it again when the frame's render lands. The query's options:
     - `before=auto`: the auto result, every correction off (the Lab steps, locked levels and the fine-tune), the geometry kept.
     - `before=uncorrected`: the plain inversion: as `auto`, but between fixed levels (0 to 1.5 D on every channel) instead of the frame's or the roll's auto levels, so the film's own colour and contrast show.
     - `view=frame`: the straightened frame, uncropped, turned and flipped as the output is (crop mode, FR-GEO-02).

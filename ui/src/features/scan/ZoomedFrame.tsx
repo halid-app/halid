@@ -239,6 +239,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             width={x.size}
             height={y.size}
             style={{ outline: 'none' }}
+            latestRender={frame.stats}
             onShown={(img) => {
               shown(frame.id, 'detail');
               setDrawn([img.naturalWidth, img.naturalHeight]);
@@ -305,6 +306,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
           aspect={output.w / output.h}
           visible={view.visible}
           onCentre={(c) => app().setCentre(c)}
+          latestRender={frame.stats}
         />
       )}
     </div>

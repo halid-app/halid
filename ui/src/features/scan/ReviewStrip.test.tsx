@@ -1,11 +1,12 @@
 // SPEC §9.1: each tile subscribes to its own frame, so a keypress re-renders
 // only the tile of the frame it changed (NFR-PERF-01).
-import { render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { backend } from '../../backend';
 import type { FrameId } from '../../backend/contract.gen';
 import { onKeyDown } from '../../keys/dispatcher';
 import { useApp } from '../../store/app';
+import { applyBatch, useData } from '../../store/data';
 import { ReviewFocus } from './ReviewFocus';
 import { ReviewGrid } from './ReviewGrid';
 
@@ -125,5 +126,21 @@ describe('Review tiles', () => {
       frame.mockRestore();
       window.devicePixelRatio = 1;
     }
+  });
+
+  it('asks again for a picture that wasn’t there when the frame’s render lands (#389)', async () => {
+    await useApp.getState().openScan('cs', 15);
+    await settle();
+    const { container } = render(<ReviewGrid />);
+    const shown = () => container.querySelectorAll('[data-component="StripFrame"]')[15].querySelectorAll('img');
+    const own = [...shown()].at(-1)!;
+    fireEvent.error(own);
+    const f = useData.getState().frames.f016;
+    act(() =>
+      applyBatch({ seq: 1000, events: [{ type: 'frameRendered', frame: 'f016', rev: f.rev, stats: { ...f.stats! } }] }),
+    );
+    const again = [...shown()].at(-1)!;
+    expect(again).not.toBe(own);
+    expect(again.getAttribute('src')).toBe(own.getAttribute('src'));
   });
 });
