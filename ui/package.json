@@ -83,5 +83,11 @@
     "vite": "^8.3.7",
     "vitest": "^5.1.0",
     "webdriverio": "^9.32.0"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "edgedriver": false,
+    "geckodriver": false,
+    "fsevents": false
   }
 }
