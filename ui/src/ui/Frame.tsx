@@ -1,7 +1,7 @@
 import { memo, useState, type CSSProperties, type MouseEventHandler } from 'react';
 import { cn } from '../lib/cn';
 import type { Picture } from '../backend';
-import type { Crop } from '../backend/contract.gen';
+import type { Crop, RenderStats } from '../backend/contract.gen';
 
 interface FrameProps {
   picture: Picture;
@@ -27,6 +27,12 @@ interface FrameProps {
   onDoubleClick?: MouseEventHandler;
   /** Its image has been decoded. */
   onShown?: (img: HTMLImageElement) => void;
+  /**
+   * The frame's latest render, by its statistics: a new one each time a
+   * render lands. A picture that wasn't there when asked for (its render
+   * not made in time) is asked for again then.
+   */
+  latestRender?: RenderStats | null;
 }
 
 /** Where a picture's image sits: all of the frame, or the part the mock's capture puts it in. */
@@ -54,9 +60,21 @@ export const Frame = memo(function Frame({
   onClick,
   onDoubleClick,
   onShown,
+  latestRender,
 }: FrameProps) {
   // A fallback is fetched only once its picture can't be.
   const [failed, setFailed] = useState<string | null>(null);
+  // Asked for again, a picture gets a new element: WebKit fetches a URL
+  // that failed once more, and one that loaded comes from memory.
+  const [attempt, setAttempt] = useState(0);
+  const [render, setRender] = useState(latestRender);
+  if (render !== latestRender) {
+    setRender(latestRender);
+    if (failed === picture.src) {
+      setFailed(null);
+      setAttempt(attempt + 1);
+    }
+  }
   const under = picture.placeholder ?? (failed === picture.src ? picture.fallback : undefined);
   return (
     <div
@@ -78,6 +96,7 @@ export const Frame = memo(function Frame({
       {picture.backdrop && <img src={picture.backdrop} alt="" className="absolute inset-0 size-full" />}
       {under && (
         <img
+          key={attempt}
           src={under}
           alt=""
           loading={lazy ? 'lazy' : undefined}
@@ -89,7 +108,7 @@ export const Frame = memo(function Frame({
       <img
         // Over a placeholder, a new image starts out see-through, so the
         // placeholder shows until it has loaded (Edit: the tile, then the detail).
-        key={under ? picture.src : undefined}
+        key={under ? `${attempt}:${picture.src}` : attempt}
         src={picture.src || undefined}
         alt=""
         loading={lazy ? 'lazy' : undefined}

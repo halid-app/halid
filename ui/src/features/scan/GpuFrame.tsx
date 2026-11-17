@@ -88,7 +88,15 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
 
   return (
     <div className="relative overflow-hidden" style={{ width, height }}>
-      {!drawn && <Frame picture={placeholder} width={width} height={height} style={{ outline: 'none' }} />}
+      {!drawn && (
+        <Frame
+          picture={placeholder}
+          width={width}
+          height={height}
+          style={{ outline: 'none' }}
+          latestRender={frame.stats}
+        />
+      )}
       <div ref={box} className="absolute inset-0" style={{ visibility: drawn ? 'visible' : 'hidden' }} />
     </div>
   );
