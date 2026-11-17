@@ -1,6 +1,7 @@
 // The shortcut sheet by context (FR-KEY-03): where `?` is pressed, its keys
 // come first, then every other key; and it can be searched by action or key.
 import { describe, expect, it } from 'vitest';
+import { writeKeysAsMac } from './platform';
 import { SCREEN_SCOPES, type Scope } from './scopes';
 import { sheetFor, shortcutSheet } from './sheet';
 
@@ -62,6 +63,34 @@ describe('the shortcut sheet by context (FR-KEY-03)', () => {
     for (const context of [SCREEN_SCOPES.scan, SCREEN_SCOPES.detail, ['mode', 'global'] satisfies Scope[], []]) {
       const { here, others } = sheetFor(context);
       expect(labels(here).length + labels(others).length).toBe(labels(shortcutSheet()).length);
+    }
+  });
+
+  it('keeps each key’s caps together, for the page to keep on one line (#330)', () => {
+    const caps = (title: string, label: string) =>
+      shortcutSheet()
+        .find((g) => g.title === title)!
+        .rows.find((r) => r.label === label)!.caps;
+    expect(caps('GO', 'Undo / redo')).toEqual([
+      ['Ctrl', 'Z'],
+      ['Ctrl', '⇧', 'Z'],
+    ]);
+    expect(caps('SELECTION', 'To the first or last frame')).toEqual([
+      ['⇧', 'Home'],
+      ['⇧', 'End'],
+    ]);
+    // Keys that read together are one: under the same modifier, and a range.
+    expect(caps('EDIT · VIEW & GEOMETRY', 'Zoom in / out')).toEqual([['Ctrl', '=', '−']]);
+    expect(caps('EDIT · CONTROLS', 'Coarse steps')).toEqual([['⇧', '↑', '↓']]);
+    expect(caps('EDIT · CONTROLS', 'Tabs: Lab Base Levels Frame Export')).toEqual([['1', '…', '5']]);
+    writeKeysAsMac(true);
+    try {
+      expect(caps('GO', 'Undo / redo')).toEqual([
+        ['⌘', 'Z'],
+        ['⌘', '⇧', 'Z'],
+      ]);
+    } finally {
+      writeKeysAsMac(false);
     }
   });
 
