@@ -1,5 +1,6 @@
 //! The finished renders the views are served from (§9.4): each frame's
-//! latest tile and detail JPEG, kept to a budget in bytes. The least
+//! latest tile and detail, and its views at their own sizes, kept to a
+//! budget in bytes. The least
 //! recently used go first, and the store remembers what it let go, so a
 //! request for one renders it again instead of waiting for a render that
 //! isn't coming.
@@ -9,7 +10,7 @@ use std::sync::Arc;
 
 use halid_core::model::ScanId;
 
-use super::{FrameKey, Size};
+use super::{FrameKey, PreviewSize};
 
 /// What the finished renders may keep in memory: a few rolls' tiles, and
 /// the details of the frames looked at in Edit.
@@ -19,10 +20,10 @@ pub(super) const BUDGET: usize = 192 << 20;
 #[derive(Clone)]
 pub(super) struct Done {
     pub(super) rev: u64,
-    pub(super) jpeg: Arc<Vec<u8>>,
+    pub(super) png: Arc<Vec<u8>>,
 }
 
-type Key = (FrameKey, Size);
+type Key = (FrameKey, PreviewSize);
 
 #[derive(Default)]
 pub(super) struct Renders {
@@ -56,14 +57,14 @@ impl Renders {
         if self.kept.get(&key).is_some_and(|(d, _)| d.rev > done.rev) {
             return;
         }
-        self.bytes += done.jpeg.len();
+        self.bytes += done.png.len();
         if let Some((was, _)) = self.kept.insert(key.clone(), (done, self.clock)) {
-            self.bytes -= was.jpeg.len();
+            self.bytes -= was.png.len();
         }
         while self.bytes > budget {
             let Some(oldest) = self.kept.iter().filter(|(k, _)| **k != key).min_by_key(|(_, (_, used))| *used).map(|(k, _)| k.clone()) else { break };
             let (was, _) = self.kept.remove(&oldest).expect("found");
-            self.bytes -= was.jpeg.len();
+            self.bytes -= was.png.len();
             self.gone.insert(oldest);
         }
     }
@@ -74,7 +75,7 @@ impl Renders {
         self.kept.retain(|((sc, _, _), _), (d, _)| {
             let keep = sc != scan;
             if !keep {
-                *bytes -= d.jpeg.len();
+                *bytes -= d.png.len();
             }
             keep
         });
@@ -92,13 +93,14 @@ mod tests {
     use halid_core::model::FrameId;
 
     use super::*;
+    use crate::previews::Size;
 
     fn key(scan: &str, frame: u32, size: Size) -> Key {
-        ((scan.into(), "default".into(), FrameId::for_index(frame)), size)
+        ((scan.into(), "default".into(), FrameId::for_index(frame)), PreviewSize::Proxy(size))
     }
 
     fn done(rev: u64, bytes: usize) -> Done {
-        Done { rev, jpeg: Arc::new(vec![0; bytes]) }
+        Done { rev, png: Arc::new(vec![0; bytes]) }
     }
 
     #[test]

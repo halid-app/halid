@@ -4,10 +4,10 @@
 // saves documents, lists folders to import and renders frames, the renders
 // with the fake pixels of src/mock. Everything runs at once, so a command's
 // batch, and the renders it asked for, are applied before its call returns;
-// only an import's reading of its frames takes time, as it does in the app.
+// only an import's reading of its frames takes time, as it does in the app,
+// and the reading of a folder to import when `glanceMs` says.
 import type {
   Batch,
-  Request,
   CommandError,
   Corners,
   DocRef,
@@ -15,12 +15,15 @@ import type {
   ExportJob,
   FlatCheck,
   FlatWarning,
+  FolderImport,
+  FolderListing,
   FolderState,
   FormatInfo,
   FrameId,
   Input,
   Preferences,
   Reply,
+  Request,
   Response,
   ScanId,
   Surface,
@@ -88,12 +91,20 @@ class MockShell implements Transport {
   /** The offline scans, as the core's events say. */
   private offline = new Set<ScanId>();
   private renderer;
+  /** The folder listed for import, as the core's events say: the previews draw its files. */
+  private listed: FolderListing | null = null;
 
   constructor(
     private core: WasmCore,
     private disk: MockDisk,
+    /** How long reading each file of a folder to import takes, in ms: 0, at once. */
+    private glanceMs = 0,
   ) {
-    this.renderer = mockRenderer(disk, (format) => this.formats.get(JSON.stringify(format)));
+    this.renderer = mockRenderer(
+      disk,
+      (format) => this.formats.get(JSON.stringify(format)),
+      () => this.listed,
+    );
   }
 
   /**
@@ -149,37 +160,57 @@ class MockShell implements Transport {
   async send(command: Request): Promise<Response> {
     switch (command.type) {
       case 'scanFolder': {
-        // A folder to import, or a scan's, with the settings it has.
-        const listing = this.disk.sample(command.path)?.listing ?? this.disk.listing(command.path);
-        if (!listing) return this.refuse({ type: 'emptyFolder' });
-        return this.reply({ type: 'folder', listing });
+        // A folder to import, or a scan's, with the settings it has: the
+        // shell lists it, and the core has its files read (`readFolder`)
+        // and sums it up.
+        const { path } = command;
+        const files = this.disk.glances(path);
+        if (!files) return this.refuse({ type: 'emptyFolder' });
+        return this.run({
+          kind: 'fact',
+          input: {
+            type: 'folderFound',
+            path,
+            files: files.map((f) => f.name),
+            settings: this.disk.settings(path),
+            beside: this.disk.beside(path),
+          },
+        });
       }
       case 'importScan': {
-        const { path, target, setup, recipe, scanDate, startOver } = command;
+        const { path, target, setup, recipe, scanDate, settings: answer } = command;
         const sample = this.disk.sample(path);
         const folder = sample ? undefined : this.disk.read(path);
         if (!sample && !folder) return this.refuse({ type: 'emptyFolder' });
+        // Every file, the setup's flat-field too: the core leaves it out.
+        const files = sample ? rawFiles(sample.files.map((f) => f.name)) : filesOf(folder!.file);
+        const fact = (state: FolderState): FolderImport => ({
+          path,
+          files,
+          target,
+          setup,
+          recipe,
+          scanDate,
+          state,
+          settings: answer,
+        });
         // A scan's folder carries its state; with Start over it's set aside
-        // first, once the core says it may be.
+        // first, once the core says the import may go ahead without it
+        // (FR-IMP-09).
         const settings = this.disk.settings(path);
-        if (startOver && settings) {
-          const check = this.core.importingOver(settings);
+        if (answer === 'startOver' && settings) {
+          const check = this.core.importingOver(settings, fact({ type: 'fresh' }));
           if (check.status === 'error') return this.refuse(check.value);
           this.disk.setAside(path);
+          return this.run({ kind: 'fact', input: { type: 'import', ...fact({ type: 'fresh' }) } });
         }
-        const kept = startOver ? null : settings;
         const state: FolderState =
-          kept?.type === 'unreadable'
-            ? kept
-            : kept && folder
+          settings?.type === 'unreadable'
+            ? settings
+            : settings && folder
               ? { type: 'saved', scan: { file: folder.file, variants: [...folder.variants.values()] } }
               : { type: 'fresh' };
-        // Every file, the setup's flat-field too: the core leaves it out.
-        const files = sample ? rawFiles(sample.listing.files) : filesOf(folder!.file);
-        return this.run({
-          kind: 'fact',
-          input: { type: 'import', path, files, target, setup, recipe, scanDate, state },
-        });
+        return this.run({ kind: 'fact', input: { type: 'import', ...fact(state) } });
       }
       case 'checkFlat': {
         const flat = flatOn(command.flat, !!command.folder);
@@ -249,6 +280,29 @@ class MockShell implements Transport {
       // "Start over", as the shell does it: the core says whether it
       // can, the saved state goes aside, and the scan is made anew from its
       // folder's RAW files.
+      // FR-DATA-08: a scan's earlier settings, and bringing them back.
+      case 'earlierSettings': {
+        const path = this.disk.pathOf(command.scan);
+        if (!path) return this.refuse({ type: 'notFound', what: 'scan', id: command.scan });
+        return this.reply({ type: 'earlierSettings', earlier: this.disk.earlierSettings(path) });
+      }
+      case 'bringBack': {
+        const { scan, name } = command;
+        const path = this.disk.pathOf(scan);
+        const earlier = path ? this.disk.earlierSettings(path).find((e) => e.name === name) : undefined;
+        if (!path || !earlier) return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
+        const check = this.core.bringingBack(scan, earlier.settings);
+        if (check.status === 'error') return this.refuse(check.value);
+        const setAside = this.disk.bringBack(path, name);
+        const folder = this.disk.read(path);
+        if (setAside === undefined || !folder)
+          return this.refuse({ type: 'notFound', what: 'earlierSettings', id: name });
+        const state = { file: folder.file, variants: [...folder.variants.values()] };
+        return this.run({
+          kind: 'fact',
+          input: { type: 'broughtBack', scan, path, files: filesOf(folder.file), state, setAside },
+        });
+      }
       case 'startOver': {
         const path = this.disk.pathOf(command.scan);
         const folder = path ? this.disk.read(path) : undefined;
@@ -292,7 +346,7 @@ class MockShell implements Transport {
       else if (e.type === 'scanStatus') {
         if (e.offline) this.offline.add(e.scan);
         else this.offline.delete(e.scan);
-      }
+      } else if (e.type === 'folderListed') this.listed = e.listing;
     }
     for (const listener of this.listeners) listener(out.batch);
     this.carryOut(out.effects);
@@ -314,6 +368,8 @@ class MockShell implements Transport {
     readScan: { phase: 1, run: (e) => this.load(e.scan, e.folder) },
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },
+    readFolder: { phase: 3, run: (e) => this.readFolder(e) },
+    stopReadingFolder: { phase: 3, run: () => this.stopReadingFolder() },
     export: { phase: 4, run: (e) => this.exportJob(e.job) },
     cancelExport: { phase: 5, run: (e) => this.cancelExport(e.job) },
     render: { phase: 6, run: (e) => this.render(e) },
@@ -389,6 +445,35 @@ class MockShell implements Transport {
         kind: 'fact',
         input: { type: 'exportFrameEnded', job, frame: running.frame, outcome: { type: 'cancelled' } },
       });
+  }
+
+  /** The folder to import being read: the timer of its next file. */
+  private reading: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * A folder to import, read file by file as the shell reads them, how
+   * many so far reported as it goes: `glanceMs` each, or all at once.
+   */
+  private readFolder(e: Extract<Effect, { type: 'readFolder' }>) {
+    this.stopReadingFolder();
+    const files = (this.disk.glances(e.path) ?? []).filter((f) => e.files.includes(f.name));
+    const read = (n: number) => {
+      if (n) this.run({ kind: 'fact', input: { type: 'folderProgress', rev: e.rev, read: n } });
+      if (n < e.files.length) {
+        if (this.glanceMs) this.reading = setTimeout(() => read(n + 1), this.glanceMs);
+        else read(n + 1);
+        return;
+      }
+      this.reading = null;
+      this.run({ kind: 'fact', input: { type: 'folderRead', rev: e.rev, files } });
+    };
+    read(0);
+  }
+
+  /** Stop reading the folder to import: a new import let it go, or another is read. */
+  private stopReadingFolder() {
+    if (this.reading) clearTimeout(this.reading);
+    this.reading = null;
   }
 
   /** The sample disk's flat-field files, as the shell checks them: there, and how they're exposed. */
@@ -521,9 +606,14 @@ interface MockOptions {
    * sample's newest release, unless `version` says).
    */
   updatedFrom?: string;
+  /**
+   * How long reading each file of a folder to import takes, in ms, as it
+   * does in the app (0.15 s or more for a roll): at once unless given.
+   */
+  glanceMs?: number;
 }
 
-/** What the browser build's URL asks for: `?rolls=500`, `?fresh`, `?damaged`, `?update=0.2.0`, `?updatedFrom=0.1.0`. */
+/** What the browser build's URL asks for: `?rolls=500`, `?fresh`, `?damaged`, `?update=0.2.0`, `?updatedFrom=0.1.0`, `?glanceMs=40`. */
 function urlOptions(): MockOptions {
   if (typeof location === 'undefined') return {};
   const q = new URLSearchParams(location.search);
@@ -533,6 +623,7 @@ function urlOptions(): MockOptions {
     damaged: q.has('damaged'),
     update: q.get('update') || undefined,
     updatedFrom: q.get('updatedFrom') || undefined,
+    glanceMs: Number(q.get('glanceMs')) || undefined,
   };
 }
 
@@ -546,13 +637,15 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
   // The rest are the core's defaults.
   if (updatedFrom) disk.preferences = { lastVersion: updatedFrom } as Preferences;
   inUse = disk;
-  const shell = new MockShell(await loadCore(), disk);
+  const shell = new MockShell(await loadCore(), disk, options.glanceMs);
   shell.start();
   const first = disk.library[0]?.scans[0];
   if (options.damaged && first) disk.damage(first.path);
   const sample = disk.sample('/Users/eva/Scans/2026-09-22 ektar');
-  // An import's folders: the sample folders in turn, as if the user went there.
-  const folders = disk.samplePaths();
+  // An import's folders, as if the user went there: the sample folders in
+  // turn, then CineStill's, which has its settings (FR-IMP-09).
+  const imported = '/Users/eva/Scans/2026-09 cinestill';
+  const folders = [...disk.samplePaths(), ...(disk.exists(imported) ? [imported] : [])];
   let chosen = 0;
   let picks = 0;
   let located = 0;
@@ -572,7 +665,7 @@ export async function createMockBackend(given: MockOptions = {}): Promise<Backen
       // A browser doesn't say where a dropped folder is: in the mock it's the sample.
       const drop = (e: DragEvent) => {
         e.preventDefault();
-        if (sample) listener(sample.listing.path);
+        if (sample) listener(sample.path);
       };
       window.addEventListener('dragover', over);
       window.addEventListener('drop', drop);

@@ -88,22 +88,23 @@ fn main() {
     previews.frame(&key, Size::Detail, 1, None, View::Final, Duration::from_secs(60)).expect("the detail");
 
     // A 1440 × 900 window at 100%: the region of the frame it shows.
-    let region = |rect: Crop| {
+    // Its pixels as the view shows them, 1060 × 780 at 100% of a 24 MP frame.
+    let region = |rect: Crop, px: [u32; 2]| {
         let t = Instant::now();
-        let jpeg = previews.region(&key, rect, 1.0, None, None).expect("a region");
-        (ms(t.elapsed()), jpeg.len())
+        let png = previews.region(&key, rect, px, None, None).expect("a region");
+        (ms(t.elapsed()), png.len())
     };
     let (w, h) = (1060.0 / 6000.0, 780.0 / 4000.0);
-    let (cold, bytes) = region(Crop { x: 0.4, y: 0.4, w, h });
-    println!("region, cold (full decode)   {cold:>8.0} ms  ({} KB JPEG)", bytes / 1000);
+    let (cold, bytes) = region(Crop { x: 0.4, y: 0.4, w, h }, [1060, 780]);
+    println!("region, cold (full decode)   {cold:>8.0} ms  ({} KB PNG)", bytes / 1000);
     let mut warm = Vec::new();
     for i in 0..10 {
-        warm.push(region(Crop { x: 0.1 + 0.05 * i as f32, y: 0.3, w, h }).0);
+        warm.push(region(Crop { x: 0.1 + 0.05 * i as f32, y: 0.3, w, h }, [1060, 780]).0);
     }
     warm.sort_by(f64::total_cmp);
     println!("region, warm (median of 10)  {:>8.0} ms", warm[5]);
     // One of four bands of that view, as the UI asks for them.
-    let band = region(Crop { x: 0.4, y: 0.4, w, h: h / 4.0 }).0;
+    let band = region(Crop { x: 0.4, y: 0.4, w, h: h / 4.0 }, [1060, 195]).0;
     println!("a quarter band, warm         {band:>8.0} ms");
     previews.stop();
 }

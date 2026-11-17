@@ -1,15 +1,16 @@
-// Edit's frame at its zoom (FR-VIEW-03): the detail preview, and unless it
-// has twice the pixels the screen shows, full-resolution tiles over it as
-// they come, fit included; the clipping warnings (FR-VIEW-04); the zoom
-// control and, when it's larger than the light table, the navigator. A drag
-// pans it.
+// Edit's frame at its zoom (FR-VIEW-03): the detail preview; over it, while
+// the whole frame is on screen, the frame at the device pixels it covers (the
+// GPU draws its own), and zoomed in, unless the detail has twice the pixels
+// the screen shows, full-resolution tiles as they come; the clipping warnings
+// (FR-VIEW-04); the zoom control and, when it's larger than the light table,
+// the navigator. A drag pans it.
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { backend, type FrameRef, type Picture } from '../../backend';
 import type { Crop, FrameView } from '../../backend/contract.gen';
 import { shown } from '../../backend/latency';
 import { runCommand, type CommandId } from '../../commands';
-import { shownOutput, type Size } from '../../domain/shape';
-import { tiles, tileScale, zoomText, zoomView, type Zoom } from '../../domain/zoom';
+import { deviceSpan, shownOutput, type Size } from '../../domain/shape';
+import { frameBox, tiles, tileScale, zoomText, zoomView, type Zoom } from '../../domain/zoom';
 import { keyLabel } from '../../keys/describe';
 import { cn } from '../../lib/cn';
 import { drag } from '../../lib/drag';
@@ -28,9 +29,6 @@ const app = () => useApp.getState();
 
 /** A tile by where it lies at its scale: the same while the view pans. */
 const tileKey = (r: Crop, scale: number) => `${r.x.toFixed(5)},${r.y.toFixed(5)}@${scale}`;
-
-/** Whole CSS pixels from `a` to `b`, so neighbouring tiles meet without a seam. */
-const span = (a: number, b: number) => ({ at: Math.round(a), size: Math.round(b) - Math.round(a) });
 
 interface ZoomControlProps {
   zoom: Zoom;
@@ -105,36 +103,62 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
     drawn,
   );
   const zoom = layout ? stored : 'fit';
-  const view = zoomView(zoom, centre, output, table, window.devicePixelRatio || 1);
+  const dpr = window.devicePixelRatio || 1;
+  const view = zoomView(zoom, centre, output, table, dpr);
+  // The frame's box, and each tile's in it, on whole device pixels: neighbouring tiles meet without a seam, and
+  // each is asked for at exactly the pixels it covers, so it shows one to one (or, zoomed past 100%, at most the
+  // frame's own). Tiles are laid out on the frame's own size at the zoom, not its box's: at 100% a 512 px tile
+  // then covers 512 device pixels, where the box's width can be a pixel off the frame's.
+  const { x, y } = frameBox(view, dpr);
+  const tileBox = (rect: Crop) => ({
+    tx: deviceSpan(rect.x * view.w, (rect.x + rect.w) * view.w, dpr),
+    ty: deviceSpan(rect.y * view.h, (rect.y + rect.h) * view.h, dpr),
+  });
   // The detail's pixels per output pixel.
   const density = layout && detailWidth ? detailWidth / output.w : null;
   const rev = frame.rev;
 
+  // On the CPU, the whole frame on screen is a picture at the device pixels it covers (SPEC §9.4), asked for once
+  // what it's made from (the frame, its density, its pixels) has stayed the same for 150 ms, then at every
+  // revision: the engine keeps its density, so a correction re-runs stages 6–10 only, and until it has come the
+  // one on show stays. Its before (`\`) is another picture, asked for at once: its density is kept too. The GPU
+  // draws its own (GpuFrame).
+  const ownShape = !onGpu && layout && !view.overflows ? `${frame.id}|${frame.density}|${x.px}x${y.px}` : null;
+  const settledShape = useSettled(ownShape, SETTLE_MS);
+  const ownKey = ownShape !== null && settledShape === ownShape ? `${ownShape}|${before ?? ''}` : null;
+  const own = ownKey ? backend().previews.frame(frameRef, rev, { w: x.px, h: y.px }, before) : null;
+  // The last one shown. While it covers the detail, the detail keeps its revision: asked for again at every
+  // correction, it would only slow the picture on show.
+  const [ownShown, setOwnShown] = useState<string | null>(null);
+  const [underRev, setUnderRev] = useState(rev);
+  if (!(ownKey && ownShown === ownKey) && underRev !== rev) setUnderRev(rev);
+
   const { picture, tile } = useMemo(() => {
     const previews = backend().previews;
     // After a change the tile shows first, then the detail render (NFR-PERF-01, -02).
-    const tile = previews.frame(frameRef, rev, 'tile', before);
-    const detail = previews.frame(frameRef, rev, 'detail', before);
+    const tile = previews.frame(frameRef, underRev, 'tile', before);
+    const detail = previews.frame(frameRef, underRev, 'detail', before);
     return { picture: { ...detail, placeholder: tile.src }, tile };
-  }, [frameRef, rev, before]);
+  }, [frameRef, underRev, before]);
 
   // Tiles at the zoom once it settles: while a pinch goes on, those shown keep their scale, stretched with the view.
   const tileZoom = useSettled(view.zoom, SETTLE_MS);
   const scale = density ? tileScale(tileZoom, density) : null;
   // Zoomed in past the preview, tiles are asked for at each revision.
-  // Otherwise once the frame settles: stepping, they'd only queue up. On the
-  // GPU, the whole frame on screen (fit) is drawn from a sharp density, not
-  // tiles (GpuFrame).
+  // Otherwise once the frame settles: stepping, they'd only queue up. The
+  // whole frame on screen is never tiled: it's a picture at its own size, or
+  // the GPU's draw from a sharp density.
   const past = zoom !== 'fit' && scale !== null && density !== null && tileZoom > density;
   const settledRev = useSettled(rev, SETTLE_MS);
-  const tiling = !(onGpu && !view.overflows);
+  const tiling = view.overflows;
   const tiled = !tiling || !(past || settledRev === rev) ? null : scale;
   const tilePictures =
     tiled === null
       ? []
       : tiles(view.visible, output, tiled).map((rect) => {
           const key = tileKey(rect, tiled);
-          const picture: Picture = backend().previews.region(frameRef, rev, rect, tiled, before);
+          const { tx, ty } = tileBox(rect);
+          const picture: Picture = backend().previews.region(frameRef, rev, rect, { w: tx.px, h: ty.px }, before);
           return { key, rect, picture, done: tileShown[key] === picture.src };
         });
   const done = tilePictures.filter((t) => t.done).length;
@@ -184,8 +208,6 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
     });
   };
 
-  const x = span(view.left, view.left + view.w);
-  const y = span(view.top, view.top + view.h);
   return (
     <div
       ref={root}
@@ -223,9 +245,24 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             }}
           />
         )}
+        {own && (
+          <Frame
+            key={ownKey}
+            // Until it has first loaded it's see-through: what lies under it shows.
+            dataRole={ownShown === ownKey ? 'own-size' : 'own-size-loading'}
+            picture={own}
+            width={x.size}
+            height={y.size}
+            className="absolute inset-0 bg-transparent"
+            style={{ outline: 'none' }}
+            onShown={() => {
+              shown(frame.id, 'own size');
+              setOwnShown(ownKey);
+            }}
+          />
+        )}
         {standing.map(({ key, rect, src }) => {
-          const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
-          const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
+          const { tx, ty } = tileBox(rect);
           return (
             <Frame
               key={`shown:${key}`}
@@ -239,8 +276,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
           );
         })}
         {tilePictures.map(({ key, rect, picture: p }) => {
-          const tx = span(rect.x * x.size, (rect.x + rect.w) * x.size);
-          const ty = span(rect.y * y.size, (rect.y + rect.h) * y.size);
+          const { tx, ty } = tileBox(rect);
           return (
             <Frame
               key={key}
@@ -260,7 +296,7 @@ export function ZoomedFrame({ frame, frameRef, table, aspect }: ZoomedFrameProps
             shadows={backend().previews.clipMask(frameRef, rev, 'shadows')}
           />
         )}
-        {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r) => app().setRegion(r)} />}
+        {mode?.kind === 'neutral' && <RegionTool region={mode.region} onSet={(r, run) => app().setRegion(r, run)} />}
       </div>
       {onPhoto && <ZoomControl zoom={zoom} text={layout ? zoomText(zoom, view) : 'FIT'} load={load} />}
       {onPhoto && zoom !== 'fit' && view.overflows && (

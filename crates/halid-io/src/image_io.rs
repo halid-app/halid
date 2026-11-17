@@ -190,15 +190,6 @@ fn write_directory<W: Write + Seek>(w: W, layout: Layout, embedded: &Embedded, c
 pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<u8>> {
     use std::io::Write;
     assert_eq!(alpha.len(), width as usize * height as usize, "one byte per pixel");
-    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-        out.extend_from_slice(kind);
-        out.extend_from_slice(data);
-        let mut crc = flate2::Crc::new();
-        crc.update(kind);
-        crc.update(data);
-        out.extend_from_slice(&crc.sum().to_be_bytes());
-    }
     // Grey and alpha, 8 bits each: every row a filter byte (none), then its pixels.
     let mut raw = Vec::with_capacity(alpha.len() * 2 + height as usize);
     for row in alpha.chunks(width.max(1) as usize) {
@@ -209,15 +200,82 @@ pub fn encode_png_mask(width: u32, height: u32, alpha: &[u8]) -> io::Result<Vec<
     }
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
     z.write_all(&raw)?;
+    Ok(png(width, height, PNG_GREY_ALPHA, &z.finish()?))
+}
+
+/// Encode 8-bit RGB, interleaved, as a PNG in memory, stored rather than
+/// compressed: a preview goes to this machine's webview, every sample as
+/// rendered, in about the time a copy takes (§9.4).
+pub fn encode_png_rgb(width: u32, height: u32, rgb: &[u8]) -> io::Result<Vec<u8>> {
+    assert_eq!(rgb.len(), width as usize * height as usize * 3, "three bytes per pixel");
+    let mut raw = Vec::with_capacity(rgb.len() + height as usize);
+    for row in rgb.chunks(width.max(1) as usize * 3) {
+        raw.push(0);
+        raw.extend_from_slice(row);
+    }
+    Ok(png(width, height, PNG_RGB, &stored(&raw)))
+}
+
+/// `raw` as a zlib stream that stores it (RFC 1950, and RFC 1951's stored
+/// blocks): copied in blocks of up to 64 KB, then its Adler-32. `flate2`'s
+/// level 0 makes the same stream five times slower.
+fn stored(raw: &[u8]) -> Vec<u8> {
+    const BLOCK: usize = 65535;
+    let mut out = Vec::with_capacity(raw.len() + raw.len() / BLOCK * 5 + 11);
+    // Deflate with a 32 KB window, the fastest level: a multiple of 31.
+    out.extend_from_slice(&[0x78, 0x01]);
+    let blocks = raw.chunks(BLOCK).count().max(1);
+    for (i, block) in raw.chunks(BLOCK).chain(raw.is_empty().then_some(&[][..])).enumerate() {
+        let len = block.len() as u16;
+        out.push(u8::from(i + 1 == blocks));
+        out.extend_from_slice(&len.to_le_bytes());
+        out.extend_from_slice(&(!len).to_le_bytes());
+        out.extend_from_slice(block);
+    }
+    out.extend_from_slice(&adler32(raw).to_be_bytes());
+    out
+}
+
+/// RFC 1950's checksum. 5552 bytes is the most `b` can sum before it must
+/// be reduced to stay within 32 bits.
+fn adler32(data: &[u8]) -> u32 {
+    const MOD: u32 = 65521;
+    let (mut a, mut b) = (1u32, 0u32);
+    for chunk in data.chunks(5552) {
+        for &x in chunk {
+            a += u32::from(x);
+            b += a;
+        }
+        (a, b) = (a % MOD, b % MOD);
+    }
+    (b << 16) | a
+}
+
+/// PNG colour types.
+const PNG_RGB: u8 = 2;
+const PNG_GREY_ALPHA: u8 = 4;
+
+/// A PNG of 8-bit samples of `colour` type: `idat` is its rows, each after
+/// its filter byte, as a zlib stream.
+fn png(width: u32, height: u32, colour: u8, idat: &[u8]) -> Vec<u8> {
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut crc = flate2::Crc::new();
+        crc.update(kind);
+        crc.update(data);
+        out.extend_from_slice(&crc.sum().to_be_bytes());
+    }
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&width.to_be_bytes());
     ihdr.extend_from_slice(&height.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 4, 0, 0, 0]);
+    ihdr.extend_from_slice(&[8, colour, 0, 0, 0]);
     let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
     chunk(&mut out, b"IHDR", &ihdr);
-    chunk(&mut out, b"IDAT", &z.finish()?);
+    chunk(&mut out, b"IDAT", idat);
     chunk(&mut out, b"IEND", &[]);
-    Ok(out)
+    out
 }
 
 /// Encode 8-bit samples, RGB or greyscale, as a JPEG in memory: the EXIF
@@ -324,6 +382,33 @@ mod tests {
         flate2::read::ZlibDecoder::new(&png[41..41 + idat_len]).read_to_end(&mut raw).unwrap();
         assert_eq!(raw, [0, 255, 0, 255, 255], "no filter, then grey and alpha per pixel");
         assert_eq!(&png[png.len() - 12..], &[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]);
+    }
+
+    #[test]
+    fn a_stored_stream_is_its_bytes_in_blocks_and_their_checksum() {
+        use std::io::Read;
+        assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398, "RFC 1950's example");
+        // More than one block, and none.
+        for raw in [(0..200_000u32).map(|i| (i * 31 % 256) as u8).collect::<Vec<_>>(), Vec::new()] {
+            let mut back = Vec::new();
+            flate2::read::ZlibDecoder::new(&stored(&raw)[..]).read_to_end(&mut back).unwrap();
+            assert_eq!(back, raw);
+        }
+    }
+
+    #[test]
+    fn an_rgb_png_has_every_sample_as_it_was() {
+        let rgb: Vec<u8> = (0..3 * 2 * 3).map(|i| i as u8 * 11).collect();
+        let png = encode_png_rgb(3, 2, &rgb).unwrap();
+        // IHDR: 3 × 2, 8-bit RGB.
+        assert_eq!(&png[16..29], &[0, 0, 0, 3, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
+        let idat_len = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
+        let mut raw = Vec::new();
+        use std::io::Read;
+        flate2::read::ZlibDecoder::new(&png[41..41 + idat_len]).read_to_end(&mut raw).unwrap();
+        let rows: Vec<&[u8]> = raw.chunks(1 + 9).collect();
+        assert!(rows.iter().all(|r| r[0] == 0), "no filter");
+        assert_eq!(rows.iter().flat_map(|r| &r[1..]).copied().collect::<Vec<_>>(), rgb);
     }
 
     #[test]

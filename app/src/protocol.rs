@@ -2,14 +2,15 @@
 //! the same paths as `http://fc.localhost/…`.
 //!
 //! ```text
-//! /preview/{scan}/{variant}/{frame}?size=tile|detail&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
-//! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&scale=s[&before=…]   full resolution, zoomed
+//! /preview/{scan}/{variant}/{frame}?size=tile|detail|WxH&rev=n[&before=auto|uncorrected][&view=frame|negative|capture]
+//! /region/{scan}/{variant}/{frame}?rev=n&rect=x,y,w,h&size=WxH[&before=…]  from full resolution, zoomed
 //! /clip/{scan}/{variant}/{frame}?rev=n&end=shadows|highlights               a PNG mask
-//! /density/{scan}/{variant}/{frame}?key=k     stage 5 at detail size, for GPU previews
+//! /density/{scan}/{variant}/{frame}?key=k[&size=WxH[&ahead=1]]   stage 5 at detail size, or fit's sharp one, for GPU previews
 //! /look/{scan}/{variant}/{frame}?rev=n[&before=…]   its look, for GPU previews
 //! /thumb/{scan}/{frame}/{look}        named by its look, so it never changes
 //! /embedded/{scan}/{frame}            the RAW's own preview, before conversion
 //! /listed/{folder}/{file}             its thumbnail, in the folder listed for import
+//! /flat/{path}                        a flat-field file's picture, as its check made it
 //! ```
 
 use std::borrow::Cow;
@@ -17,7 +18,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, FrameKey, Previews, Size, View};
+use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, FrameKey, PreviewSize, Previews, Size, View};
 use tauri::http::{Request, Response, StatusCode};
 
 /// How long a request waits for a render, or an embedded preview being made.
@@ -58,10 +59,20 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         _ => None,
     };
     let key = || -> FrameKey { (part(1).into(), part(2).into(), part(3).into()) };
+    // A size in pixels, as a view shows it: `WxH`.
+    let pixels = || -> Option<[u32; 2]> {
+        let size = query("size")?;
+        let (w, h) = size.split_once('x')?;
+        Some([w.parse().ok()?, h.parse().ok()?]).filter(|px| px.iter().all(|&v| v > 0))
+    };
     Some(match names.as_slice() {
         ["preview", _, _, _] => Ask::Preview {
             key: key(),
-            size: if query("size").as_deref() == Some("detail") { Size::Detail } else { Size::Tile },
+            size: match query("size").as_deref() {
+                Some("detail") => PreviewSize::Proxy(Size::Detail),
+                Some(px) if px.contains('x') => PreviewSize::Pixels(pixels()?),
+                _ => PreviewSize::Proxy(Size::Tile),
+            },
             rev: query("rev").and_then(|r| r.parse().ok()).unwrap_or(0),
             before,
             // §9.4's views: the frame uncropped, or the whole capture as the
@@ -76,22 +87,16 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         ["region", _, _, _] => {
             let rect: Vec<f32> = query("rect")?.split(',').map(|v| v.parse().ok()).collect::<Option<_>>()?;
             let &[x, y, w, h] = rect.as_slice() else { return None };
-            Ask::Region {
-                key: key(),
-                rect: Crop { x, y, w, h },
-                scale: query("scale").and_then(|v| v.parse().ok()).unwrap_or(1.0),
-                before,
-                rev: query("rev").and_then(|v| v.parse().ok()),
-            }
+            Ask::Region { key: key(), rect: Crop { x, y, w, h }, px: pixels()?, before, rev: query("rev").and_then(|v| v.parse().ok()) }
         }
         // GPU previews (§9.4): `halid_core::gpu`'s formats. The key and the
         // revision only name what the UI has; the engine has the latest. A
-        // density at a `scale` is fit's sharp one, out of date at a key the
+        // density at a `size` is fit's sharp one, out of date at a key the
         // frame has moved on from; `ahead`, the next frame's.
         ["density", _, _, _] => Ask::Density {
             key: key(),
-            sharp: match (query("key"), query("scale").and_then(|v| v.parse().ok())) {
-                (Some(digest), Some(scale)) => Some((digest.into_owned(), scale, query("ahead").as_deref() == Some("1"))),
+            sharp: match (query("key"), pixels()) {
+                (Some(digest), Some(px)) => Some((digest.into_owned(), px, query("ahead").as_deref() == Some("1"))),
                 _ => None,
             },
         },
@@ -101,6 +106,7 @@ fn route(path: &str, query: Option<&str>) -> Option<Ask> {
         ["embedded", _, _] => Ask::Embedded { scan: part(1).into(), frame: part(2).into() },
         // The folder is a path, encoded as one part.
         ["listed", _, _] => Ask::Listed { folder: part(1).into(), file: part(2).into() },
+        ["flat", _] => Ask::Flat { path: part(1).into() },
         _ => return None,
     })
 }
@@ -152,10 +158,10 @@ pub fn answer(previews: Arc<Previews>, request: Request<Vec<u8>>, respond: impl 
 fn serve(previews: &Previews, ask: Option<Ask>) -> Response<Vec<u8>> {
     let (kind, cache) = match &ask {
         Some(Ask::Density { .. } | Ask::Look { .. }) => ("application/octet-stream", "no-store"),
-        Some(Ask::Clip { .. }) => ("image/png", "no-store"),
+        Some(Ask::Preview { .. } | Ask::Region { .. } | Ask::Clip { .. }) => ("image/png", "no-store"),
         // Named by its look, a thumbnail never changes.
         Some(Ask::Thumb { .. }) => ("image/jpeg", "max-age=31536000, immutable"),
-        Some(Ask::Preview { .. } | Ask::Region { .. } | Ask::Embedded { .. } | Ask::Listed { .. }) | None => ("image/jpeg", "no-store"),
+        Some(Ask::Embedded { .. } | Ask::Listed { .. } | Ask::Flat { .. }) | None => ("image/jpeg", "no-store"),
     };
     let bytes = ask.and_then(|ask| previews.answer(ask, WAIT));
     let response = Response::builder().header("Cache-Control", cache).header("Access-Control-Allow-Origin", "*");
@@ -198,21 +204,26 @@ mod tests {
     fn every_route_reads_as_the_ui_writes_it() {
         assert_eq!(
             route("/preview/s-0123456789ab/default/f012", Some("size=detail&rev=7&before=uncorrected&view=negative")),
-            Some(Ask::Preview { key: key(), size: Size::Detail, rev: 7, before: Some(BeforeShows::Uncorrected), view: View::CaptureNegative })
+            Some(Ask::Preview { key: key(), size: PreviewSize::Proxy(Size::Detail), rev: 7, before: Some(BeforeShows::Uncorrected), view: View::CaptureNegative })
         );
         assert_eq!(
             route("/preview/s-0123456789ab/default/f012", Some("rev=3")),
-            Some(Ask::Preview { key: key(), size: Size::Tile, rev: 3, before: None, view: View::Final }),
+            Some(Ask::Preview { key: key(), size: PreviewSize::Proxy(Size::Tile), rev: 3, before: None, view: View::Final }),
             "a tile of the final view by default"
         );
         assert_eq!(
-            route("/region/s-0123456789ab/default/f012", Some("rev=2&rect=0.25,0.5,0.25,0.125&scale=0.5&before=auto")),
-            Some(Ask::Region { key: key(), rect: Crop { x: 0.25, y: 0.5, w: 0.25, h: 0.125 }, scale: 0.5, before: Some(BeforeShows::Auto), rev: Some(2) })
+            route("/preview/s-0123456789ab/default/f012", Some("size=1808x1206&rev=4&view=frame")),
+            Some(Ask::Preview { key: key(), size: PreviewSize::Pixels([1808, 1206]), rev: 4, before: None, view: View::Frame }),
+            "a view's own pixels"
+        );
+        assert_eq!(
+            route("/region/s-0123456789ab/default/f012", Some("rev=2&rect=0.25,0.5,0.25,0.125&size=512x381&before=auto")),
+            Some(Ask::Region { key: key(), rect: Crop { x: 0.25, y: 0.5, w: 0.25, h: 0.125 }, px: [512, 381], before: Some(BeforeShows::Auto), rev: Some(2) })
         );
         assert_eq!(route("/density/s-0123456789ab/default/f012", Some("key=ab12")), Some(Ask::Density { key: key(), sharp: None }));
         assert_eq!(
-            route("/density/s-0123456789ab/default/f012", Some("key=ab12&scale=0.25&ahead=1")),
-            Some(Ask::Density { key: key(), sharp: Some(("ab12".into(), 0.25, true)) })
+            route("/density/s-0123456789ab/default/f012", Some("key=ab12&size=2108x1406&ahead=1")),
+            Some(Ask::Density { key: key(), sharp: Some(("ab12".into(), [2108, 1406], true)) })
         );
         assert_eq!(route("/look/s-0123456789ab/default/f012", Some("rev=9&before=auto")), Some(Ask::Look { key: key(), before: Some(BeforeShows::Auto) }));
         assert_eq!(route("/clip/s-0123456789ab/default/f012", Some("rev=1&end=shadows")), Some(Ask::Clip { key: key(), end: ClipEnd::Shadows }));
@@ -220,6 +231,8 @@ mod tests {
         assert_eq!(route("/embedded/s-0123456789ab/f012", None), Some(Ask::Embedded { scan: "s-0123456789ab".into(), frame: "f012".into() }));
         assert_eq!(route("/listed/%2FVolumes%2FSCANS%2Froll%2012/DSC_0001.NEF", None), Some(Ask::Listed { folder: "/Volumes/SCANS/roll 12".into(), file: "DSC_0001.NEF".into() }));
         assert_eq!(route("/listed/D%3A%5CScans%5Croll%2012/_1122907.RW2", None), Some(Ask::Listed { folder: r"D:\Scans\roll 12".into(), file: "_1122907.RW2".into() }), "a Windows path");
+        assert_eq!(route("/flat/%2FVolumes%2FSCANS%2Fflats%2FDSC_0100.NEF", None), Some(Ask::Flat { path: "/Volumes/SCANS/flats/DSC_0100.NEF".into() }));
+        assert_eq!(route("/flat/D%3A%5CScans%5Croll%2012%5C_1122241.RW2", None), Some(Ask::Flat { path: r"D:\Scans\roll 12\_1122241.RW2".into() }), "a Windows path");
     }
 
     #[test]
@@ -227,8 +240,8 @@ mod tests {
         let key = ("s-1 2".into(), "warm/copy".into(), "f012".into());
         assert_eq!(route("/look/s-1%202/warm%2Fcopy/f012", Some("before=auto")), Some(Ask::Look { key, before: Some(BeforeShows::Auto) }));
         assert_eq!(
-            route("/density/s-1/default/f001", Some("key=a%26b&scale=0.5")),
-            Some(Ask::Density { key: ("s-1".into(), "default".into(), "f001".into()), sharp: Some(("a&b".into(), 0.5, false)) }),
+            route("/density/s-1/default/f001", Some("key=a%26b&size=96x64")),
+            Some(Ask::Density { key: ("s-1".into(), "default".into(), "f001".into()), sharp: Some(("a&b".into(), [96, 64], false)) }),
             "a value's & doesn't end it"
         );
         assert_eq!(decode("%E2%86%92"), Some("→".into()));
@@ -244,5 +257,8 @@ mod tests {
         assert_eq!(route("/region/s-1/default/f001", Some("rect=0.1,0.2,0.3")), None, "a rect needs four numbers");
         assert_eq!(route("/region/s-1/default/f001", Some("rect=a,b,c,d")), None);
         assert_eq!(route("/region/s-1/default/f001", None), None);
+        assert_eq!(route("/region/s-1/default/f001", Some("rect=0,0,1,1")), None, "a region needs its pixels");
+        assert_eq!(route("/preview/s-1/default/f001", Some("size=0x10&rev=1")), None, "a size of no pixels");
+        assert_eq!(route("/preview/s-1/default/f001", Some("size=12xabc&rev=1")), None);
     }
 }

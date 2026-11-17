@@ -1,7 +1,7 @@
 # CI for a private repository on GitHub Free (2,000 Actions minutes a month;
 # Linux minutes count 1x, Windows 2x, macOS 10x).
 #
-# - Every pull request: Linux only.
+# - Every pull request: Linux, and a short Windows job.
 #   - Rust, including the desktop app in `app/`: Clippy (warnings are
 #     errors) and the full test suite through cargo-nextest
 #     (.config/nextest.toml), which includes the synthetic golden tests
@@ -13,8 +13,10 @@
 #   - The real app (`app/`, an `e2e` build): its six specs (SPEC §12:
 #     keyboard, GPU previews, Edit, relink, export, persistence) through
 #     WebdriverIO, under Xvfb.
-# - Pushes to main and manual runs: also the Rust tests, and the real-app
-#   tests, on macOS (Apple Silicon) and Windows.
+#   - Windows: the contract and the UI's checks, so a developer's `just check`
+#     keeps working there. The Rust tests would cost far more minutes.
+# - Pushes to main and manual runs: also the Rust tests on macOS (Apple
+#   Silicon) and Windows, and the real-app tests on macOS.
 #
 # SPEC §12 asks for macOS arm64 + x64, Windows x64 and Ubuntu LTS on every
 # change. That costs ~10x the minutes on macOS; widen the PR matrix (and add
@@ -133,6 +135,32 @@ jobs:
           name: playwright-report
           path: ui/playwright-report/
           retention-days: 7
+
+  windows:
+    name: Windows (contract, UI check)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Contract up to date
+        run: cargo test -p halid-state --features ts --test contract --locked
+      - run: npm ci
+        working-directory: ui
+      - name: Check (tokens, format, typecheck, lint, unit tests)
+        run: npm run check
+        working-directory: ui
+      - name: Unused code
+        run: npm run knip
+        working-directory: ui
 
   desktop:
     # No custom job name: GitHub shows a skipped job's name template

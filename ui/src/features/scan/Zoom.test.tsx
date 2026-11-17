@@ -100,9 +100,11 @@ describe('zoom', () => {
     await detailLoaded(Math.round(output()[0] * 0.43));
     await zoomSettled();
     expect(region).toHaveBeenCalled();
-    const [, rev, rect, scale, before] = region.mock.calls.at(-1)!;
-    expect([rev, scale, before]).toEqual([frame().rev, 1, null]);
+    const [, rev, rect, px, before] = region.mock.calls.at(-1)!;
+    expect([rev, before]).toEqual([frame().rev, null]);
     expect(rect.w * output()[0]).toBeCloseTo(512);
+    // At 100%, a tile's own pixels: 512 across, one to one with the screen.
+    expect(px.w).toBe(512);
     expect(loadText()).toMatch(/^DETAIL 0%$/);
     // Every tile in: the frame at full resolution.
     await tilesLoaded();
@@ -113,7 +115,10 @@ describe('zoom', () => {
     await press('Ctrl+Minus');
     expect(s().zoom).toBe(0.25);
     await zoomSettled();
-    expect(region.mock.calls.at(-1)![3]).toBe(0.25);
+    // At 25%, a quarter of its full-resolution pixels: the screen's.
+    const [, , quarter, shown] = region.mock.calls.at(-1)!;
+    expect(Math.abs(shown.w - quarter.w * output()[0] * 0.25)).toBeLessThanOrEqual(1);
+    expect(Math.abs(shown.h - quarter.h * output()[1] * 0.25)).toBeLessThanOrEqual(1);
     // A detail with twice them is sharp enough: no tiles.
     await detailLoaded(Math.round(output()[0] * 0.6));
     region.mockClear();
@@ -122,33 +127,79 @@ describe('zoom', () => {
     region.mockRestore();
   });
 
+  it('zoomed in short of the preview: a whole set of tiles once the frame settles, never tile by tile', async () => {
+    const region = vi.spyOn(backend().previews, 'region');
+    await openEdit('Lab');
+    await press('Ctrl+Equal');
+    expect(s().zoom).toBe(0.25);
+    // Fewer than twice the pixels 25% shows, more than it shows: tiles, once settled.
+    await detailLoaded(Math.round(output()[0] * 0.43));
+    await zoomSettled();
+    expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
+    // All but one in: none shows yet. The last: all of them.
+    await tilesLoaded(1);
+    expect(shownTiles()).toEqual([]);
+    await tilesLoaded();
+    const first = shownTiles();
+    expect(first.length).toBeGreaterThan(0);
+    // A step: the whole set on show stays, and no badge, until the next whole set has come.
+    await press('KeyW');
+    expect(shownTiles()).toEqual(first);
+    expect(loadText()).toBe('');
+    // Settled: the next set is asked for at the new revision. (The mock's tiles are one photo, so they're in at once.)
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
+    await tilesLoaded();
+    expect(shownTiles()).toHaveLength(first.length);
+    region.mockRestore();
+  });
+
   // A preview with more pixels than fit shows, or fewer (a 20 MP frame's is a quarter of it).
   it.each([1.5, 0.5])(
-    'fit is sharp too on the CPU, the preview at %s× fit: a whole set of tiles once the frame settles, never tile by tile',
+    'fit on the CPU, the preview at %s× fit: the frame at its own size once it settles, then at each correction, the picture on show staying until it comes (#317)',
     async (k) => {
       const region = vi.spyOn(backend().previews, 'region');
+      const frames = vi.spyOn(backend().previews, 'frame');
+      // The revisions the frame on show was asked for at: at its own size, or its detail.
+      const asked = (own: boolean) =>
+        frames.mock.calls
+          .filter(([ref, , , , view]) => ref.frame === frame().id && (view ?? 'final') === 'final')
+          .filter(([, , size]) => (own ? typeof size !== 'string' : size === 'detail'))
+          .map(([, rev, size, before]) => ({ rev, size, before }));
+      const picture = () => document.querySelector<HTMLImageElement>('[data-role^="own-size"] img');
       await openEdit('Lab');
       expect(s().zoom).toBe('fit');
       const fit = Number(/FIT · (\d+)%/.exec(readout() ?? '')![1]) / 100;
       await detailLoaded(Math.round(output()[0] * fit * k));
       await act(() => new Promise((r) => setTimeout(r, 200)));
-      expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
-      // All but one in: none shows yet. The last: all of them.
-      await tilesLoaded(1);
-      expect(shownTiles()).toEqual([]);
-      await tilesLoaded();
-      const first = shownTiles();
-      expect(first.length).toBeGreaterThan(0);
-      // A step: the whole set on show stays, and no badge, until the next whole set has come.
+      // Settled: at the device pixels its box covers.
+      const box = document.querySelector<HTMLElement>('[data-component="ZoomedFrame"] > div')!;
+      const first = asked(true).at(-1)!;
+      expect(first.rev).toBe(frame().rev);
+      expect(first.size).toEqual({
+        w: Math.round(parseFloat(box.style.width) * devicePixelRatio),
+        h: Math.round(parseFloat(box.style.height) * devicePixelRatio),
+      });
+      const img = picture()!;
+      act(() => void fireEvent.load(img));
+      await settle();
+      // A correction: asked for at once, in the same picture, which keeps the one on show until it loads. The
+      // detail under it isn't asked for again.
+      const detail = asked(false).at(-1)!.rev;
       await press('KeyW');
-      expect(shownTiles()).toEqual(first);
-      expect(loadText()).toBe('');
-      // Settled: the next set is asked for at the new revision. (The mock's tiles are one photo, so they're in at once.)
-      await act(() => new Promise((r) => setTimeout(r, 200)));
-      expect(region.mock.calls.at(-1)![1]).toBe(frame().rev);
-      await tilesLoaded();
-      expect(shownTiles()).toHaveLength(first.length);
+      expect(asked(true).at(-1)!.rev).toBe(frame().rev);
+      expect(picture()).toBe(img);
+      expect(asked(false).at(-1)!.rev).toBe(detail);
+      // Held `\`: the before at its own size, asked for at once, in a picture of its own, over its detail.
+      await hold('Backslash', '\\');
+      expect(asked(true).at(-1)).toMatchObject({ rev: frame().rev, before: 'auto' });
+      expect(picture()).not.toBe(img);
+      expect(asked(false).at(-1)).toMatchObject({ rev: frame().rev, before: 'auto' });
+      await release('Backslash', '\\');
+      // Never tiled: the whole frame is on screen.
+      expect(region).not.toHaveBeenCalled();
       region.mockRestore();
+      frames.mockRestore();
     },
   );
 

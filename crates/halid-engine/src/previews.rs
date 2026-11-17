@@ -4,28 +4,32 @@
 //! * **Analysis** (an [`Effect::Analyse`](halid_state::Effect)): every frame's
 //!   proxies, made at import and cached; the roll's base and levels from
 //!   them, reported as [`Fact::Analysed`].
-//! * **Renders** (an `Effect::Render`): stages 3–10 on the tile proxy,
-//!   encoded as a quality-90 JPEG, with its statistics reported as
-//!   [`Fact::Rendered`]; a 256 px thumbnail is kept on disk by its look.
-//!   Each frame has at most one render waiting: a newer revision replaces
-//!   it, so holding a key never builds a backlog (FR-KEY-04).
+//! * **Renders** (an `Effect::Render`): stages 3–10 on the tile proxy, as a
+//!   PNG, with its statistics reported as [`Fact::Rendered`]; a thumbnail is
+//!   kept on disk by its look. Each frame has at most one render waiting: a
+//!   newer revision replaces it, so holding a key never builds a backlog
+//!   (FR-KEY-04).
 //! * **Detail, before and the other views**: rendered when asked for, from
 //!   the detail proxy (Edit), at step 0 (`\`, FR-VIEW-01), or as a
 //!   [`View`]: the frame uncropped (crop mode), or the whole capture,
 //!   converted or as the negative (the frame's corners, the base
-//!   eyedropper).
+//!   eyedropper); and at the exact pixels a view shows it at
+//!   ([`PreviewSize::Pixels`]), from the smallest source that has them.
 //! * **Embedded previews** (FR-IMP-03): what a frame shows until it's
 //!   converted. An analysis makes them first for the frames it reads for
 //!   the first time, before their proxies take the cores, so an import's
 //!   grid fills at once (NFR-PERF-04). Before that, the folder listed for
-//!   import shows its files' embedded thumbnails (FR-IMP-01).
+//!   import shows its files' embedded thumbnails (FR-IMP-01), and its
+//!   setup step the flat-fields checked (FR-IMP-06).
 //!
 //! By job: the workers ([`queue`]), the analysis ([`analyse`]), rendering
 //! ([`render`]), the finished renders kept for the views ([`renders`]), what
-//! the views ask for ([`serve`]), the samplers ([`samplers`]), and
-//! thumbnails and embedded previews ([`thumbs`]).
+//! the views ask for ([`serve`]), the samplers ([`samplers`]), thumbnails
+//! and embedded previews ([`thumbs`]), and the flat-fields' pictures
+//! ([`flats`]).
 
 mod analyse;
+mod flats;
 mod queue;
 mod render;
 mod renders;
@@ -36,6 +40,7 @@ mod thumbs;
 /// A frame rendered as the views get it: what the benchmarks time.
 pub use render::{render_frame, Rendered, RgbFrame};
 pub use serve::Ask;
+pub(crate) use flats::flat_picture;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -53,16 +58,23 @@ use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
 use crate::Tuning;
 use queue::{flat_state, trim, work};
+use render::Densities;
 use renders::{Done, Renders};
 
-/// JPEG quality of previews (§9.4).
+/// JPEG quality of thumbnails, kept on disk (§9.4). Previews go to the
+/// webview as PNGs, every sample as rendered.
 pub const JPEG_QUALITY: u8 = 90;
 /// Stage-5 buffers kept in memory: the current strip and the next, and a
 /// few detail frames (§9.4).
 const DENSITIES: usize = 16;
 const DETAIL_DENSITIES: usize = 3;
+/// Views' densities at their own pixels, made from the decoded RAW: Edit's
+/// frame and its before.
+const SIZED_DENSITIES: usize = 2;
 /// Embedded previews kept in memory: a roll or two's.
 const EMBEDDED: usize = 80;
+/// Flat-field pictures kept: the import's choices of flat, a few at most.
+const FLAT_PICTURES: usize = 4;
 
 /// What a preview shows (§9.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -79,12 +91,25 @@ pub enum View {
     CaptureConverted,
 }
 
+/// A proxy's size (§9.4): what a frame renders from, and the renders made
+/// at it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Size {
-    /// ~1024 px: Review, and Edit's first render after a change.
+    /// ~1024 px: the statistics and the thumbnail, and what a view shows
+    /// until its own size has come; Edit's first render after a change.
     Tile,
-    /// ~2560 px: Edit.
+    /// ~2560 px: Edit's, and the GPU's density.
     Detail,
+}
+
+/// How large a preview is asked for (§9.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PreviewSize {
+    /// A proxy's own size.
+    Proxy(Size),
+    /// Exactly the pixels a view shows the frame at, across and down: from
+    /// the smallest source that has them, never more than the frame's own.
+    Pixels([u32; 2]),
 }
 
 /// A frame of a variant.
@@ -184,6 +209,7 @@ struct Shared {
     failed: Mutex<HashMap<FrameKey, u64>>,
     finished: Condvar,
     densities: Mutex<Lru<(String, Size, String), Arc<PreparedFrame>>>,
+    sized_densities: Densities,
     /// Base samples from outside corners placed by hand, by proxy and by
     /// the corners: analysing again doesn't read the detail proxy again.
     bases: Mutex<HashMap<PlacedKey, Option<[f32; 3]>>>,
@@ -196,6 +222,9 @@ struct Shared {
     embedded: Mutex<Embedded>,
     embedded_made: Condvar,
     listed: Mutex<Option<ListedFolder>>,
+    /// The flat-field files checked last, and their pictures as JPEGs: what
+    /// the import's setup step shows of them (FR-IMP-06).
+    flat_pictures: Mutex<Lru<PathBuf, Vec<u8>>>,
     /// The active frame decoded for zoomed views (FR-VIEW-03) and fit's
     /// sharp density, with its halvings ([`decoded`]): one at a time, by its
     /// proxies' key.
@@ -332,12 +361,14 @@ impl Previews {
             failed: Mutex::default(),
             finished: Condvar::new(),
             densities: Mutex::new(Lru::new(DENSITIES + DETAIL_DENSITIES)),
+            sized_densities: Mutex::new(Lru::new(SIZED_DENSITIES)),
             bases: Mutex::default(),
             files: Mutex::default(),
             analyses: Mutex::default(),
             embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
             embedded_made: Condvar::new(),
             listed: Mutex::default(),
+            flat_pictures: Mutex::new(Lru::new(FLAT_PICTURES)),
             decoded: Mutex::default(),
             views: InFlight::default(),
             computing: InFlight::default(),

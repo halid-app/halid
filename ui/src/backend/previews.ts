@@ -2,6 +2,7 @@
 // (SPEC §9.4); the mock draws placeholder photos with a CSS look that fakes
 // the corrections. Components only see a `Picture`.
 import type { BeforeShows, Crop, FrameId, ScanId, VariantId } from './contract.gen';
+import type { Size } from '../domain/shape';
 
 /** An image, and in the mock the CSS filter and multiply tint that fake its look. */
 export interface Picture {
@@ -38,18 +39,24 @@ export type PreviewView = 'final' | 'frame' | 'negative' | 'capture';
 /** A clipping mask's end (FR-VIEW-04). */
 export type ClipEnd = 'shadows' | 'highlights';
 
+/**
+ * How large a preview is asked for (SPEC §9.4): a proxy's own size, the
+ * ~1024 px tile or the ~2560 px detail, or exactly the device pixels a view
+ * shows the frame at, never more than the frame's own.
+ */
+export type PreviewSize = 'tile' | 'detail' | Size;
+
 export interface Previews {
   /**
-   * A frame of the open scan at render revision `rev`: a ~1024 px tile, or
-   * a ~2560 px detail preview for Edit. `before` (`\` held) is its auto
-   * result or its plain inversion (FR-VIEW-01).
+   * A frame of the open scan at render revision `rev`, at a size. `before`
+   * (`\` held) is its auto result or its plain inversion (FR-VIEW-01).
    */
-  frame(ref: FrameRef, rev: number, size: 'tile' | 'detail', before: BeforeShows | null, view?: PreviewView): Picture;
+  frame(ref: FrameRef, rev: number, size: PreviewSize, before: BeforeShows | null, view?: PreviewView): Picture;
   /**
-   * Part of the frame's final view at full resolution (FR-VIEW-03): `rect`
-   * normalised to the view, `scale` output pixels per full-resolution pixel.
+   * Part of the frame's final view from its full resolution (FR-VIEW-03):
+   * `rect` normalised to the view, `px` the device pixels it's shown at.
    */
-  region(ref: FrameRef, rev: number, rect: Crop, scale: number, before: BeforeShows | null): Picture;
+  region(ref: FrameRef, rev: number, rect: Crop, px: Size, before: BeforeShows | null): Picture;
   /** Where the detail render clips at one end, as a mask image (FR-VIEW-04). */
   clipMask(ref: FrameRef, rev: number, end: ClipEnd): string;
   /**
@@ -65,6 +72,11 @@ export interface Previews {
    * it's imported (FR-IMP-01).
    */
   listed(folder: string, file: string): Picture;
+  /**
+   * A flat-field file's picture, once `checkFlat` has checked it: the light
+   * it recorded, as a positive, for the import's setup step (FR-IMP-06).
+   */
+  flat(path: string): Picture;
   /** What GPU previews draw from (§9.4), where frames have it: the app's, not the mock's. */
   gpu?: GpuSource;
 }
@@ -76,10 +88,10 @@ export interface GpuSource {
   /** A frame's look at revision `rev`, or a before's. */
   look(ref: FrameRef, rev: number, before: BeforeShows | null): Promise<ArrayBuffer>;
   /**
-   * Fit's sharp density: the whole final view at `scale` output pixels per
-   * full-resolution pixel, from the decoded RAW. Refused when `key` is out
-   * of date. `ahead`: the next frame's, which leaves the decoded frame on
-   * show where it is.
+   * Fit's sharp density: the whole final view at `px`, the device pixels
+   * it's shown at, from the decoded RAW. Refused when `key` is out of date.
+   * `ahead`: the next frame's, which leaves the decoded frame on show where
+   * it is.
    */
-  sharp(ref: FrameRef, key: string, scale: number, ahead: boolean): Promise<ArrayBuffer>;
+  sharp(ref: FrameRef, key: string, px: Size, ahead: boolean): Promise<ArrayBuffer>;
 }

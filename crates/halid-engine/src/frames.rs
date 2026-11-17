@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use halid_core::geometry::{ScanOptics, Stage3};
 use halid_core::levels::OutlierRejection;
@@ -24,9 +24,13 @@ pub(crate) struct Frames {
     /// Frame statistics, by proxy and by what they depend on: each geometry
     /// a frame has had makes one, so only the latest are kept.
     stats: Mutex<Lru<(String, String), FrameStats>>,
-    /// The flat-fields in use: a few scan setups' at most.
-    flats: Mutex<Lru<PathBuf, Arc<Flat>>>,
+    /// The flat-fields in use, a few scan setups' at most: each loaded once
+    /// ([`flat`]).
+    flats: Mutex<Lru<PathBuf, FlatSlot>>,
 }
+
+/// A flat-field's place: empty until it's loaded, and locked while it loads.
+type FlatSlot = Arc<Mutex<Option<Arc<Flat>>>>;
 
 /// Frame statistics kept: a few rolls' frames, in a few variants each.
 const STATS_KEPT: usize = 1024;
@@ -85,23 +89,40 @@ impl RenderError {
     }
 }
 
+/// A flat-field, loaded once: a thread that asks while another loads it
+/// waits for that load, rather than reading the file too (the analysis asks
+/// on a thread per core, and a flat-field is a whole RAW file).
 pub(crate) fn flat(s: &Frames, path: Option<&Path>) -> Result<Option<Arc<Flat>>, analysis::AnalysisError> {
-    let Some(path) = path else { return Ok(None) };
-    if let Some(f) = s.flats.lock().unwrap().get(&path.to_owned()) {
-        return Ok(Some(f));
-    }
-    let f = Arc::new(analysis::load_flat(path)?);
-    s.flats.lock().unwrap().insert(path.to_owned(), f.clone());
-    Ok(Some(f))
+    plain_thread();
+    path.map(|path| loaded_flat(s, path)).transpose()
 }
 
+fn loaded_flat(s: &Frames, path: &Path) -> Result<Arc<Flat>, analysis::AnalysisError> {
+    let slot = s.flats.lock().unwrap().get_or_insert_with(path.to_owned(), FlatSlot::default);
+    // A load that panicked left it empty, and this one tries again.
+    let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(f) = &*slot {
+        return Ok(f.clone());
+    }
+    let f = Arc::new(analysis::load_flat(path)?);
+    *slot = Some(f.clone());
+    Ok(f)
+}
+
+/// Proxies and flat-fields are read on plain threads, never a rayon pool's
+/// (budget.rs): a flat-field's load may wait on another thread's, and a
+/// pool's thread waiting could be one that load needs, or take another
+/// frame's work that asks for it and wait on itself.
+fn plain_thread() {
+    debug_assert!(rayon::current_thread_index().is_none(), "proxies and flat-fields are read on plain threads");
+}
 
 /// A frame's proxies, made if need be, with its meta remembered. A RAW
 /// that's gone (its scan offline) renders from the proxies it last had.
 pub(crate) fn proxies(s: &Frames, raw: &Path, flat_path: Option<&Path>) -> Result<Proxies, RenderError> {
+    plain_thread();
     let p = if raw.exists() {
-        let flat = flat(s, flat_path)?;
-        s.cache.proxies(raw, flat_path.zip(flat.as_deref()))?
+        s.cache.proxies(raw, flat_path, |path| loaded_flat(s, path))?
     } else {
         s.cache.last_proxies(raw)?
     };
@@ -203,7 +224,7 @@ pub(crate) fn conversion(s: &Frames, job: &Job, key: &str, meta: &FrameMeta) -> 
     let auto_frame = match job.look.levels.mode {
         halid_core::model::LevelsMode::Frame => {
             let params = stats_params(&job.look, base, job.flat.is_some());
-            frame_stats(s, key, meta, Stage3::cropped(&f.edit.geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip()))
+            frame_stats(s, key, meta, Stage3::cropped(&f.edit.geometry, job.optics), &params).ok().and_then(|st| frame_levels(&st, job.look.levels.clip(), job.look.levels.roll.as_ref()))
         }
         halid_core::model::LevelsMode::Roll => None,
     };
@@ -212,3 +233,55 @@ pub(crate) fn conversion(s: &Frames, job: &Job, key: &str, meta: &FrameMeta) -> 
     Ok((settings, in_use))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use halid_core::RgbImage;
+    use halid_io::dng::{Cfa, Synthetic};
+    use std::sync::Barrier;
+
+    /// A small grey DNG: a negative, or a flat-field.
+    fn dng(path: &Path, grey: f32) {
+        let (w, h) = (64, 48);
+        let image = RgbImage::from_vec(w, h, vec![[grey; 3]; w * h]);
+        halid_io::dng::write_linear(path, &image, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+    }
+
+    #[test]
+    fn a_frame_whose_proxies_are_cached_is_read_without_its_flat_field() {
+        // #386: a roll on a slow share showed nothing until its flat-field was read.
+        let dir = tempfile::tempdir().unwrap();
+        let (raw, flat) = (dir.path().join("A.dng"), dir.path().join("flat.dng"));
+        dng(&raw, 0.2198);
+        dng(&flat, 0.4718);
+        let made = proxies(&Frames::new(Cache::new(dir.path().join("cache"))), &raw, Some(&flat)).unwrap();
+        // Opened again: the proxies on disk, nothing in memory.
+        let again = Frames::new(Cache::new(dir.path().join("cache")));
+        let read = proxies(&again, &raw, Some(&flat)).unwrap();
+        assert_eq!(read.key, made.key);
+        assert!(read.detail.is_none(), "read, not made");
+        assert!(again.flats.lock().unwrap().get(&flat).is_none(), "the flat-field wasn't loaded");
+    }
+
+    #[test]
+    fn threads_asking_for_a_flat_field_at_once_share_one_load() {
+        // #386: each of the analysis's threads decoded it.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("flat.dng");
+        dng(&path, 0.4718);
+        let frames = Frames::new(Cache::new(dir.path().join("cache")));
+        let ready = Barrier::new(8);
+        let loaded: Vec<Arc<Flat>> = std::thread::scope(|scope| {
+            let asks: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        ready.wait();
+                        flat(&frames, Some(&path)).unwrap().unwrap()
+                    })
+                })
+                .collect();
+            asks.into_iter().map(|a| a.join().unwrap()).collect()
+        });
+        assert!(loaded.iter().all(|f| Arc::ptr_eq(f, &loaded[0])), "one load");
+    }
+}
