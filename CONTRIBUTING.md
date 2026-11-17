@@ -68,8 +68,9 @@ default: patch
   (`docs/cameras.md`) opens it on GitHub; a link to another site shows as
   text, and images and HTML don't show.
 - **CI checks** that a pull request adds one. A change users won't notice
-  (CI, tests, refactoring, docs for contributors) needs none: a maintainer
-  labels the PR `no changelog`.
+  (CI, tests, refactoring, docs for contributors) needs none: its author
+  adds the `no changelog` label and says why under *Changelog*, and the
+  maintainer takes the label off in review if users would notice after all.
 
 On every merge to `main`, Knope updates the release pull request
 (`chore(release): prepare …`) with the next version and its changelog.
@@ -127,7 +128,7 @@ several areas.
   characters, with no full stop.
 - Start lower-case, unless the first word is a name such as `K`, `SPEC` or
   `GPU`.
-- End with the issue number in parentheses.
+- End with the issue number in parentheses, when the change has one.
 
 **Breaking changes** take a `!` after the type or scope, and a
 `BREAKING CHANGE:` footer saying what breaks. Examples: a file format that
@@ -163,7 +164,7 @@ Before opening a PR, run what your change touches. The commands are in the
 [justfile](justfile):
 
 ```sh
-just check   # clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just check   # the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
 just deny    # a new dependency: its licence, advisories and source (deny.toml)
 just e2e     # keyboard tests in Chrome, on the mock backend
 ```

@@ -64,9 +64,14 @@ web port='5173':
 cli *args:
     @cargo run --release --quiet -p halid-cli -- "$@"
 
-# Before pushing: clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
+# Before pushing: the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
 [group('check')]
-check: clippy test contract check-ui
+check: spec clippy test contract check-ui
+
+# SPEC.md links an issue only for what isn't built yet, and in full (AGENTS.md, "The spec follows the code")
+[group('check')]
+spec:
+    @if grep -nE '(^|[^[])#[0-9]{1,5}([^0-9A-Za-z_-]|$)' SPEC.md; then echo "SPEC.md: an issue number that isn't a full link. What's built carries none; what isn't links its issue in full (AGENTS.md, \"The spec follows the code\")." >&2; exit 1; fi
 
 # Clippy, with warnings as errors
 [group('check')]
