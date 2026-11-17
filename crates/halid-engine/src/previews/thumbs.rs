@@ -8,8 +8,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use halid_core::model::{FrameId, ScanId};
+use halid_state::AnalyseFrame;
 
 use crate::analysis::{self, THUMB_LONG_EDGE};
+use crate::budget::on_threads;
 use crate::frames::{linear, Job, RenderError};
 use super::{AnalyseJob, ListedFolder, Previews, Shared, Size, View};
 use super::render::{Pixels, RgbFrame, Sized};
@@ -85,19 +87,36 @@ fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
 /// The embedded previews of the frames read for the first time, all of them
 /// before any proxy: they are what those frames show meanwhile.
 pub(super) fn embedded_first(s: &Shared, job: &AnalyseJob) {
-    use rayon::prelude::*;
     let flat = job.source.flat.as_deref();
-    let new: Vec<(ScanId, FrameId, PathBuf)> = {
+    make_embedded(s, job, |raw| s.frames.cache.has_proxies(raw, flat));
+}
+
+/// [`embedded_first`], `cached` saying whether a RAW file's proxies are in
+/// the cache. That takes a look at the file and its flat-field, a round trip
+/// each on a network share: the looks are taken side by side, and not under
+/// the lock [`Previews::embedded`] waits on, so a frame's preview isn't held
+/// up by another's. A request for one of these frames meanwhile waits for
+/// it, rather than make it too.
+fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + Sync) {
+    use rayon::prelude::*;
+    let key = |f: &AnalyseFrame| (job.scan.clone(), f.frame.clone());
+    let marked: Vec<&AnalyseFrame> = {
         let mut e = s.embedded.lock().unwrap();
-        job.frames
-            .iter()
-            .map(|f| (job.scan.clone(), f.frame.clone(), job.source.folder.join(&f.file)))
-            .filter(|(scan, frame, raw)| {
-                let k = (scan.clone(), frame.clone());
-                e.made.get(&k).is_none() && !s.frames.cache.has_proxies(raw, flat) && e.making.insert(k)
-            })
-            .collect()
+        job.frames.iter().filter(|f| e.made.get(&key(f)).is_none() && e.making.insert(key(f))).collect()
     };
+    let cached = on_threads(&marked, |f| cached(&job.source.folder.join(&f.file)));
+    // One whose proxies are cached shows them instead: a request for it
+    // makes its preview itself, if it comes.
+    let (new, shown): (Vec<_>, Vec<_>) = marked.into_iter().zip(cached).partition(|(_, cached)| !cached);
+    if !shown.is_empty() {
+        let mut e = s.embedded.lock().unwrap();
+        for (f, _) in shown {
+            e.making.remove(&key(f));
+        }
+        drop(e);
+        s.embedded_made.notify_all();
+    }
+    let new: Vec<(ScanId, FrameId, PathBuf)> = new.into_iter().map(|(f, _)| (job.scan.clone(), f.frame.clone(), job.source.folder.join(&f.file))).collect();
     new.into_par_iter().for_each(|(scan, frame, raw)| {
         let made = embedded_jpeg(&raw);
         let mut e = s.embedded.lock().unwrap();
@@ -115,4 +134,65 @@ pub(super) fn thumbnail(s: &Shared, job: &Job) -> Result<Vec<u8>, RenderError> {
     let sized = Sized::new(s, job, View::Final, None, Pixels::LongEdge(THUMB_LONG_EDGE))?;
     let tile = linear(&s.frames, &sized.key, Size::Tile)?;
     Ok(sized.at_most(tile.scale).render(&tile, None).jpeg()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Condvar, Mutex};
+
+    use halid_core::model::VariantLook;
+    use halid_state::Source;
+
+    /// An analysis looking up its frames in the cache, a round trip each on
+    /// a share, holds up no request for an embedded preview, and looks them
+    /// up side by side (#404). Its frames are being made meanwhile, so a
+    /// request for one waits for it rather than read the file too.
+    #[test]
+    fn an_analysis_looking_up_its_frames_holds_up_no_embedded_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let previews = Previews::start(dir.path().join("cache"), 1, |_| {});
+        let s = &previews.shared;
+        // Another scan's frame, its embedded preview made: what a request serves.
+        let other = (ScanId::from("s-2"), FrameId::for_index(1));
+        s.embedded.lock().unwrap().made.insert(other.clone(), None);
+        let frames = (1..=2).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Default::default(), skipped: false, find_blank: false }).collect();
+        let source = Source { folder: dir.path().to_owned(), flat: None, optics: Default::default() };
+        let job = AnalyseJob { scan: "s-1".into(), variant: "default".into(), rev: 1, source, look: VariantLook::default(), frames };
+        // Each lookup waits, under way, until the test lets it go: how many
+        // are under way, and whether they may go.
+        let lookups = (Mutex::new((0, false)), Condvar::new());
+        let together = rayon::current_num_threads().min(2);
+        let (at_once, marked, served) = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                make_embedded(s, &job, |raw| {
+                    let (state, changed) = &lookups;
+                    let mut st = state.lock().unwrap();
+                    st.0 += 1;
+                    changed.notify_all();
+                    drop(changed.wait_timeout_while(st, Duration::from_secs(30), |st| !st.1).unwrap());
+                    // The second's proxies are cached.
+                    raw.ends_with("DSC_0002.dng")
+                })
+            });
+            let (state, changed) = &lookups;
+            let at_once = changed.wait_timeout_while(state.lock().unwrap(), Duration::from_secs(10), |st| st.0 < together).unwrap().0 .0;
+            let marked = (1..=2).all(|i| s.embedded.lock().unwrap().making.contains(&("s-1".into(), FrameId::for_index(i))));
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (p, other) = (&previews, other.clone());
+            scope.spawn(move || drop(tx.send(p.embedded(&other.0, &other.1, Duration::ZERO))));
+            let served = rx.recv_timeout(Duration::from_secs(10)).is_ok();
+            state.lock().unwrap().1 = true;
+            changed.notify_all();
+            (at_once, marked, served)
+        });
+        assert_eq!(at_once, together, "looked up side by side");
+        assert!(marked, "being made while they're looked up");
+        assert!(served, "a request served while the lookups were under way");
+        // Then the first is made (its file has none), and the second, cached, is left to a request.
+        let mut e = s.embedded.lock().unwrap();
+        let (first, second) = (("s-1".into(), FrameId::for_index(1)), ("s-1".into(), FrameId::for_index(2)));
+        assert_eq!(e.made.get(&first), Some(None));
+        assert!(e.made.get(&second).is_none() && !e.making.contains(&second));
+    }
 }
