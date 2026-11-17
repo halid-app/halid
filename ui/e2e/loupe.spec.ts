@@ -7,33 +7,35 @@ import { expect, test } from './fixtures';
 
 const loupe = (page: Page) => page.locator('[data-component="Loupe"]');
 const handle = (page: Page, i: number) => page.locator('[data-component="CornerHandle"]').nth(i);
-/** After React has drawn what the last move changed. */
-const drawn = (page: Page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
 
 /**
- * What the loupe comes over, of the handles and the SIDEBAR button: it is
- * round, so its circle against each one's box.
+ * What the loupe comes over, of the four handles and the SIDEBAR button,
+ * once React has drawn what the last move changed: it is round, so its
+ * circle against each one's box. Measured in the page, one round trip a
+ * step rather than one a box: on a slow runner those round trips were about
+ * half the test's time, and ran it out of time (#395).
  */
-async function covered(page: Page): Promise<string[]> {
-  await drawn(page);
-  const l = await loupe(page).boundingBox();
-  expect(l).not.toBeNull();
-  const r = l!.width / 2;
-  const [cx, cy] = [l!.x + r, l!.y + r];
-  const sidebar = page.getByRole('button', { name: /^SIDEBAR/ });
-  const kept = [
-    ...[0, 1, 2, 3].map((i) => [`handle ${i}`, handle(page, i)] as const),
-    ...((await sidebar.count()) ? [['the SIDEBAR button', sidebar] as const] : []),
-  ];
-  const out: string[] = [];
-  for (const [name, el] of kept) {
-    const b = (await el.boundingBox())!;
-    const dx = Math.max(b.x - cx, 0, cx - b.x - b.width);
-    const dy = Math.max(b.y - cy, 0, cy - b.y - b.height);
-    if (Math.hypot(dx, dy) < r) out.push(name);
-  }
-  return out;
-}
+const covered = (page: Page) =>
+  page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    const loupe = document.querySelector('[data-component="Loupe"]');
+    const handles = [...document.querySelectorAll('[data-component="CornerHandle"]')];
+    if (!loupe || handles.length !== 4) return [`${loupe ? 'a' : 'no'} loupe, ${handles.length} handles`];
+    const l = loupe.getBoundingClientRect();
+    const r = l.width / 2;
+    const [cx, cy] = [l.x + r, l.y + r];
+    const sidebar = [...document.querySelectorAll('button')].filter((b) => b.textContent?.startsWith('SIDEBAR'));
+    const kept = [
+      ...handles.map((el, i) => [`handle ${i}`, el] as const),
+      ...sidebar.map((el) => ['the SIDEBAR button', el] as const),
+    ];
+    return kept.flatMap(([name, el]) => {
+      const b = el.getBoundingClientRect();
+      const dx = Math.max(b.x - cx, 0, cx - b.x - b.width);
+      const dy = Math.max(b.y - cy, 0, cy - b.y - b.height);
+      return Math.hypot(dx, dy) < r ? [name] : [];
+    });
+  });
 
 const centre = async (page: Page, i: number) => {
   const b = (await handle(page, i).boundingBox())!;
