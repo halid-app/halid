@@ -51,13 +51,13 @@ use std::time::{Duration, Instant};
 
 use halid_core::model::{FrameId, ScanId, VariantId, VariantLook};
 use halid_core::{LabConfig, LinearFrame, PreparedFrame};
-use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, RenderFrame, Source};
+use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
 
 use crate::activity::{Activity, Source as ActivitySource};
 use crate::cache::{Cache, Lru};
 use crate::frames::{Frames, Job, RenderError};
 use crate::Tuning;
-use queue::{flat_state, trim, work};
+use queue::{flat_found, flat_state, trim, work};
 use render::Densities;
 use renders::{Done, Renders};
 
@@ -520,8 +520,13 @@ impl Previews {
     }
 
     /// Check flat-field files (FR-LENS-03), off this thread: are they there,
-    /// and how are they exposed? Reports [`Fact::FlatsChecked`]. Under way
-    /// as a task is until it has, so [`Previews::wait_idle`] waits for it.
+    /// and how are they exposed? Reports [`Fact::FlatsChecked`]: whether
+    /// each is there first, from a look at it, as soon as that's known, as
+    /// the renders of a scan whose file it is wait for it; the looks are
+    /// taken side by side, so a file on a share that doesn't answer holds up
+    /// no other. Then how those there are exposed, read one at a time. Under
+    /// way as a task is until it has, so [`Previews::wait_idle`] waits for
+    /// it.
     pub fn check_flats(&self, flats: Vec<PathBuf>) {
         let s = self.shared.clone();
         let mut queue = s.queue.lock().unwrap();
@@ -530,8 +535,25 @@ impl Previews {
         drop(queue);
         std::thread::spawn(move || {
             let _working = Working(&s);
-            let flats = flats.into_iter().map(|flat| FlatCheck { state: flat_state(&s, &flat), flat }).collect();
-            (s.report)(Fact::FlatsChecked { flats });
+            let there: Vec<PathBuf> = std::thread::scope(|scope| {
+                let looks: Vec<_> = flats
+                    .into_iter()
+                    .map(|flat| {
+                        let s = &s;
+                        scope.spawn(move || {
+                            let state = flat_found(&flat);
+                            let there = state == FlatState::Found;
+                            (s.report)(Fact::FlatsChecked { flats: vec![FlatCheck { flat: flat.clone(), state }] });
+                            there.then_some(flat)
+                        })
+                    })
+                    .collect();
+                looks.into_iter().filter_map(|look| look.join().unwrap()).collect()
+            });
+            if !there.is_empty() {
+                let flats = there.into_iter().map(|flat| FlatCheck { state: flat_state(&s, &flat), flat }).collect();
+                (s.report)(Fact::FlatsChecked { flats });
+            }
         });
     }
 

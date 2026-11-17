@@ -5,7 +5,6 @@
 //! render follows the preference and the GPU (FR-VIEW-05).
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use halid_core::geometry::{CornerOrigin, Corners};
 use halid_core::model::{BaseMode, FrameEdit, FrameId, FrameState, ScanId, SkipBy, VariantId};
@@ -48,7 +47,7 @@ impl Core {
     /// left out until it is found again.
     pub(super) fn source(&self, scan: &ScanId) -> Option<Source> {
         let docs = self.docs.get(scan)?;
-        let flat = docs.file.scan.setup.as_ref().and_then(|s| s.flat_field.clone()).map(PathBuf::from).filter(|f| !self.flat_missing(f));
+        let flat = docs.flat_field().filter(|f| !self.flat_missing(f));
         let optics = docs.file.scan.optics(docs.file.roll.format);
         Some(Source { folder: self.folder(scan)?, flat, optics })
     }

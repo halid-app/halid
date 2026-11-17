@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use halid_core::model::{KeyOverride, ScanFrame, ScanId};
 
-use super::{Core, ScanDocs};
+use super::Core;
 use crate::contract::*;
 
 impl Core {
@@ -60,8 +60,7 @@ impl Core {
     /// The loaded scans' flat-field files, with their folders: one missing
     /// from where its setup says may be beside the scan's RAWs.
     pub fn scan_flats(&self) -> Vec<(ScanId, PathBuf, PathBuf)> {
-        let flat = |d: &ScanDocs| d.file.scan.setup.as_ref()?.flat_field.as_ref().map(PathBuf::from);
-        self.docs.iter().filter_map(|(id, d)| Some((id.clone(), flat(d)?, self.folder(id)?))).collect()
+        self.docs.iter().filter_map(|(id, d)| Some((id.clone(), d.flat_field()?, self.folder(id)?))).collect()
     }
 
     /// The scan open in Review and Edit.

@@ -12,7 +12,7 @@ use halid_core::{FilmType, FrameEdit, Geometry, LabConfig, Levels, RgbImage};
 use halid_engine::previews::{FrameKey, Previews, Size, View};
 use halid_engine::{Ask, BeforeShows, ClipEnd, Crop, SampleError};
 use halid_io::dng::{Cfa, Synthetic};
-use halid_state::{AnalyseFrame, Fact, RenderFrame, Source};
+use halid_state::{AnalyseFrame, Fact, FlatCheck, FlatState, RenderFrame, Source};
 
 /// A 14-bit RGGB DNG of a synthetic C-41 negative: a horizontal ramp from
 /// shadow to highlight, brighter by `lift`.
@@ -432,6 +432,23 @@ fn a_flat_field_check_is_work_the_previews_wait_for() {
     lab.previews.check_flats(vec![lab.folder.join("DSC_0001.dng")]);
     assert!(lab.previews.wait_idle(Duration::from_secs(30)));
     assert!(lab.facts.try_iter().any(|f| matches!(f, Fact::FlatsChecked { .. })), "reported before the previews are idle");
+}
+
+/// A flat-field check says whether each file is there, each on its own as
+/// soon as it knows, before it reads any: the renders of a scan whose file
+/// it is wait for that, not for the read (#342).
+#[test]
+fn a_flat_field_check_says_which_files_are_there_before_it_reads_them() {
+    let lab = lab(1);
+    let (there, gone) = (lab.folder.join("DSC_0001.dng"), lab.folder.join("gone.dng"));
+    lab.previews.check_flats(vec![there.clone(), gone.clone()]);
+    assert!(lab.previews.wait_idle(Duration::from_secs(30)));
+    let reports: Vec<Vec<FlatCheck>> = lab.facts.try_iter().filter_map(|f| if let Fact::FlatsChecked { flats } = f { Some(flats) } else { None }).collect();
+    let [first, second, read] = reports.as_slice() else { panic!("{reports:?}") };
+    let mut found = [first.as_slice(), second.as_slice()].concat();
+    found.sort_by(|a, b| a.flat.cmp(&b.flat));
+    assert_eq!(found, [FlatCheck { flat: there.clone(), state: FlatState::Found }, FlatCheck { flat: gone, state: FlatState::Missing }], "{reports:?}");
+    assert!(matches!(read.as_slice(), [FlatCheck { flat, state: FlatState::Ok | FlatState::Warned { .. } }] if *flat == there), "only the one there is read: {read:?}");
 }
 
 #[test]
