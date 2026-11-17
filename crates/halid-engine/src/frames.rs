@@ -244,7 +244,7 @@ mod tests {
     fn dng(path: &Path, grey: f32) {
         let (w, h) = (64, 48);
         let image = RgbImage::from_vec(w, h, vec![[grey; 3]; w * h]);
-        halid_io::dng::write_linear(path, &image, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+        halid_io::dng::write_linear(path, &image, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
     }
 
     #[test]
