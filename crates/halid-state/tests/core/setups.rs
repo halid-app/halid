@@ -150,6 +150,7 @@ fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
     let scan = ScanId::from(SCAN);
     let out = opened_with_flat(&mut core, "/flats/a.NEF");
     assert!(sources(&out, &scan).is_empty() && renders(&out).is_empty(), "nothing starts before the shell has said");
+    assert!(out.effects.iter().any(|e| matches!(e, Effect::FrameFiles { frames, .. } if frames.len() == 2)), "but its frames' files go, for their previews (#409)");
     assert!(renders(&ok(act(&mut core, 1, Action::Accept))).is_empty(), "nor does an edit's render");
     // Found there: the analysis, and each frame's render once, with it.
     let out = flats_found(&mut core, &["/flats/a.NEF"]);
@@ -166,6 +167,27 @@ fn a_scans_renders_wait_until_its_flat_field_is_found_there() {
     assert!(out.batch.events.is_empty() && out.effects.is_empty(), "{out:?}");
     let out = command(&mut core, Command::Snapshot);
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::Library { flats, .. } if flats == std::slice::from_ref(&warned))));
+}
+
+/// An import whose flat-field the shell hasn't looked at yet waits to
+/// analyse and render (#342), but tells the shell where its frames' files
+/// are at once: their embedded previews need no flat-field, and the
+/// import's grid asks for them as soon as it hears of the import (#409).
+#[test]
+fn an_imports_frame_files_go_to_the_shell_before_its_flat_field_is_found() {
+    let mut core = opened(1);
+    let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
+    assert!(sources(&out, &scan).is_empty() && renders(&out).is_empty(), "its analysis and renders wait");
+    let told = out.effects.iter().find_map(|e| match e {
+        Effect::FrameFiles { scan: s, folder, frames } if s == &scan => Some((folder.clone(), frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>())),
+        _ => None,
+    });
+    assert_eq!(told, Some((core.folder(&scan).unwrap(), vec!["IMG_0001.CR3", "IMG_0002.CR3"])));
+    // Found there: the analysis says where they are itself.
+    let out = flats_found(&mut core, &["/flats/a.NEF"]);
+    assert!(!sources(&out, &scan).is_empty());
+    assert!(!out.effects.iter().any(|e| matches!(e, Effect::FrameFiles { .. })));
 }
 
 /// A scan whose flat-field file is gone renders without it from its first

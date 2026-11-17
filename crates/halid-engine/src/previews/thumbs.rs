@@ -141,8 +141,29 @@ mod tests {
     use super::*;
     use std::sync::{Condvar, Mutex};
 
-    use halid_core::model::VariantLook;
+    use halid_core::model::{ScanFrame, VariantLook};
+    use halid_io::dng::{Cfa, Synthetic};
     use halid_state::Source;
+
+    /// A frame the shell was told of by its file alone (`Effect::FrameFiles`),
+    /// with no analysis or render yet, has its embedded preview read from
+    /// that file (#409).
+    #[test]
+    fn a_frame_told_of_by_its_file_alone_has_its_embedded_preview_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let grey = halid_core::RgbImage::from_vec(48, 32, vec![[0.2198; 3]; 48 * 32]);
+        halid_io::dng::write_linear(&dir.path().join("DSC_0001.dng"), &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
+        let previews = Previews::start(dir.path().join("cache"), 1, |_| {});
+        let (scan, frame) = (ScanId::from("s-1"), FrameId::for_index(1));
+        let read = |p: &Previews| p.shared.embedded.lock().unwrap().made.get(&(scan.clone(), frame.clone())).is_some();
+        // Unknown: refused at once, its file not read.
+        assert!(previews.embedded(&scan, &frame, Duration::ZERO).is_none());
+        assert!(!read(&previews));
+        previews.frame_files(&scan, dir.path(), &[ScanFrame { id: frame.clone(), file: "DSC_0001.dng".into(), index: 1, identity: None }]);
+        // Known: read (a synthetic DNG has no preview).
+        assert!(previews.embedded(&scan, &frame, Duration::ZERO).is_none());
+        assert!(read(&previews), "read from its file");
+    }
 
     /// An analysis looking up its frames in the cache, a round trip each on
     /// a share, holds up no request for an embedded preview, and looks them

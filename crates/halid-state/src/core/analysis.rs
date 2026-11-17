@@ -95,6 +95,12 @@ impl Core {
         self.docs.get(scan).and_then(|d| d.sessions.get(variant)).is_some_and(|s| rev < s.analysis_rev)
     }
 
+    /// Where a scan's frames' files are, for their embedded previews.
+    pub(super) fn frame_files_effect(&self, scan: &ScanId) -> Option<Effect> {
+        let frames = self.docs.get(scan)?.file.scan.frames.clone();
+        Some(Effect::FrameFiles { scan: scan.clone(), folder: self.folder(scan)?, frames })
+    }
+
     pub(super) fn render_effect(&self, scan: &ScanId, variant: &VariantId, ids: &BTreeSet<FrameId>) -> Option<Effect> {
         let Rendering { source, look, lab, frames } = self.rendering(scan, variant, ids)?;
         Some(Effect::Render { scan: scan.clone(), variant: variant.clone(), source, look, lab, frames })

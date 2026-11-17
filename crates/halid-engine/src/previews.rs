@@ -49,7 +49,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use halid_core::model::{FrameId, ScanId, VariantId, VariantLook};
+use halid_core::model::{FrameId, ScanFrame, ScanId, VariantId, VariantLook};
 use halid_core::{LabConfig, LinearFrame, PreparedFrame};
 use halid_state::{AnalyseFrame, Fact, FileProblem, FlatCheck, FlatState, RenderFrame, Source};
 
@@ -469,15 +469,23 @@ impl Previews {
         (rayon::current_num_threads() / 2).clamp(1, 4)
     }
 
+    /// Where a scan's frames' RAW files are (an `Effect::FrameFiles`), for
+    /// their embedded previews.
+    pub fn frame_files(&self, scan: &ScanId, folder: &Path, frames: &[ScanFrame]) {
+        self.learn_files(scan, folder, frames.iter().map(|f| (&f.id, f.file.as_str())));
+    }
+
+    fn learn_files<'a>(&self, scan: &ScanId, folder: &Path, frames: impl Iterator<Item = (&'a FrameId, &'a str)>) {
+        let mut files = self.shared.files.lock().unwrap();
+        for (frame, file) in frames {
+            files.insert((scan.clone(), frame.clone()), folder.join(file));
+        }
+    }
+
     /// Render these frames of a variant (an `Effect::Render`).
     pub fn render(&self, scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame>) {
         let s = &self.shared;
-        {
-            let mut files = s.files.lock().unwrap();
-            for f in &frames {
-                files.insert((scan.clone(), f.frame.clone()), source.folder.join(&f.file));
-            }
-        }
+        self.learn_files(&scan, &source.folder, frames.iter().map(|f| (&f.frame, f.file.as_str())));
         let mut jobs = s.jobs.lock().unwrap();
         let mut queue = s.queue.lock().unwrap();
         for frame in frames {
@@ -497,12 +505,7 @@ impl Previews {
     /// ahead of renders: they need its base and levels.
     pub fn analyse(&self, scan: ScanId, variant: VariantId, rev: u64, source: Source, look: VariantLook, frames: Vec<AnalyseFrame>) {
         let s = &self.shared;
-        {
-            let mut files = s.files.lock().unwrap();
-            for f in &frames {
-                files.insert((scan.clone(), f.frame.clone()), source.folder.join(&f.file));
-            }
-        }
+        self.learn_files(&scan, &source.folder, frames.iter().map(|f| (&f.frame, f.file.as_str())));
         // One under way stops: see [`Shared::superseded`].
         s.analyses.lock().unwrap().insert((scan.clone(), variant.clone()), rev);
         let mut queue = s.queue.lock().unwrap();

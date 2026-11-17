@@ -462,6 +462,7 @@ impl Shell {
                 }
                 Effect::Analyse { scan, variant, rev, source, look, frames } => self.previews.analyse(scan, variant, rev, source, look, frames),
                 Effect::Render { scan, variant, source, look, lab, frames } => self.previews.render(scan, variant, source, look, lab, frames),
+                Effect::FrameFiles { scan, folder, frames } => self.previews.frame_files(&scan, &folder, &frames),
                 Effect::CheckFlats { flats } => self.previews.check_flats(flats),
                 Effect::ReadFolder { path, rev, files } => self.folders.read(path, rev, files),
                 Effect::StopReadingFolder => self.folders.stop(),
