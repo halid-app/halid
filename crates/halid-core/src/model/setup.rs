@@ -21,6 +21,12 @@ pub struct ScanSetup {
     /// to the camera. Every frame is flipped back (FR-GEO-03).
     #[serde(default)]
     pub mirrored: bool,
+    /// How many times its flat-field, k1 or mirror was corrected (FR-LENS-02):
+    /// the film side an import picks counts, the new flat-field it brings
+    /// doesn't. A scan's copy has the count of the setup it took, or last
+    /// chose to keep its own over.
+    #[serde(default)]
+    pub edits: u32,
 }
 
 impl ScanSetup {
@@ -32,7 +38,7 @@ impl ScanSetup {
             s => s,
         };
         let id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|id| !existing.iter().any(|s| &s.id == id)).expect("unbounded");
-        Self { id, name, flat_field, lens: None, magnification: None, k1: 0.0, mirrored: false }
+        Self { id, name, flat_field, lens: None, magnification: None, k1: 0.0, mirrored: false, edits: 0 }
     }
 }
 

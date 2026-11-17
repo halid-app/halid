@@ -16,6 +16,12 @@ export interface CommandSpec<A = void> {
    * fall through to outer scopes, as if it weren't bound.
    */
   enabled?: (args: A) => boolean;
+  /**
+   * Runs while a failure takes the window (NFR-REL-03). Every other command
+   * waits: its keys, menu items and clipboard events leave the page under
+   * the failure alone.
+   */
+  whileFailed?: true;
   /** Return 'pass' to let the browser handle the key as well (Tab, focused buttons). */
   run: (args: A, ctx: CommandContext) => void | 'pass';
   /** For hold keys: called when the key is released. */

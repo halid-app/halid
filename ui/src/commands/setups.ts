@@ -1,5 +1,6 @@
 // The scan-setup library's commands (FR-LENS-02): open it, move and pick in
-// it, a new setup; "Change setup…" on the roll page, and its confirmation.
+// it, a new setup; "Change setup…" on the roll page, and its confirmation;
+// an opened scan's answer about its setup, edited since.
 import { scansOf } from '../domain/rolls';
 import { useApp } from '../store/app';
 import { useData } from '../store/data';
@@ -24,6 +25,8 @@ export const setupCommands = defineCommands({
   'setups.enter': { title: 'Pick the setup, or edit its name', run: () => s().enterSetup() },
   'setups.new': { title: 'New setup', run: () => void s().newSetup() },
   'setup.apply': { title: 'Render again with the setup', run: () => void s().applySetup() },
+  'setup.takeNewer': { title: 'Use the setup as it is now', run: () => void s().takeNewerSetup() },
+  'setup.keepOwn': { title: 'Keep the scan as it was made', run: () => void s().keepScanSetup() },
   'roll.changeSetup': {
     title: 'Change the scan’s setup…',
     enabled: () => s().screen === 'roll' && !!selectedScan(),

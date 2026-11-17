@@ -166,6 +166,23 @@ struct Deletions {
     redo: Vec<Deleted>,
 }
 
+/// The folder an import is choosing (FR-IMP-01): the one being read, the
+/// latest asked for, and the one last summed up, shown until another is.
+#[derive(Default)]
+struct ImportFolder {
+    reading: Option<FolderRead>,
+    listing: Option<FolderListing>,
+}
+
+/// A folder being read to import ([`Effect::ReadFolder`]), and what the
+/// shell found of it before: what its listing is summed up with.
+struct FolderRead {
+    rev: u64,
+    view: FolderReading,
+    settings: Option<FolderSettings>,
+    beside: Vec<Neighbour>,
+}
+
 /// An import whose frames are still being read (FR-IMP-04).
 #[derive(Clone, Debug, Default)]
 struct Importing {
@@ -257,6 +274,7 @@ pub struct Core {
     clipboard: Option<(FrameId, u32, FrameEdit, controls::Values)>,
     paste_groups: Vec<PasteGroup>,
     importing: BTreeMap<ScanId, Importing>,
+    folder: ImportFolder,
     /// The GPU, as the UI reported it (FR-VIEW-05).
     gpu: GpuStatus,
     /// The flat-field files the shell has checked, and those it is checking.
@@ -321,6 +339,7 @@ impl Core {
             clipboard: None,
             paste_groups: PasteGroup::ALL.to_vec(),
             importing: BTreeMap::new(),
+            folder: ImportFolder::default(),
             gpu: GpuStatus::Untested,
             flats: BTreeMap::new(),
             checking: BTreeSet::new(),
@@ -349,6 +368,7 @@ impl Core {
             | Command::RenameVariant { scan, .. }
             | Command::DeleteVariant { scan, .. }
             | Command::SetScanSetup { scan, .. }
+            | Command::KeepScanSetup { scan }
             | Command::SetVariantRecipe { scan, .. }
             | Command::RelinkFlat { scan, .. }
             | Command::GetVariant { scan, .. }
@@ -464,6 +484,7 @@ impl Core {
             Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
             Command::DeleteSetup { setup } => self.delete_setup(&setup, tx),
             Command::SetScanSetup { scan, setup } => self.set_scan_setup(&scan, &setup, tx),
+            Command::KeepScanSetup { scan } => self.keep_scan_setup(&scan, tx),
             Command::RelinkFlat { scan, flat } => self.relink_flat(&scan, flat, tx),
             Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
             Command::UpdateRecipe { recipe, patch } => self.update_recipe(&recipe, patch, tx),
@@ -542,6 +563,10 @@ impl Core {
             Command::RemoveFromLibrary { target } => self.remove(target, tx),
             Command::LibraryUndo => self.library_undo(tx),
             Command::LibraryRedo => self.library_redo(tx),
+            Command::CloseFolder => {
+                self.close_folder(tx);
+                Ok(Reply::Done)
+            }
             Command::OpenScan { scan, variant } => self.open_variant(scan, variant, tx),
             Command::CloseScan => {
                 if self.open.take().is_some() {
@@ -551,6 +576,7 @@ impl Core {
             }
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
+            Command::FlipScan { frame } => self.flip_scan(&frame, tx),
             Command::FitCrop { frame, crop, hold, drawn_in } => self.fit_crop(&frame, crop, hold, drawn_in),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
@@ -610,8 +636,18 @@ impl Core {
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
             Fact::StartedOver { scan, files } => self.started_over(scan, files, tx),
+            Fact::BroughtBack { scan, path, files, state, set_aside } => self.brought_back(scan, path, &files, *state, set_aside, tx),
             Fact::Restored { files } => {
                 tx.events.push(Event::Restored { files });
+                Ok(Reply::Done)
+            }
+            Fact::FolderFound { path, files, settings, beside } => self.folder_found(path, files, settings, beside, tx),
+            Fact::FolderProgress { rev, read } => {
+                self.folder_progress(rev, read, tx);
+                Ok(Reply::Done)
+            }
+            Fact::FolderRead { rev, files } => {
+                self.folder_read(rev, files, tx);
                 Ok(Reply::Done)
             }
             Fact::Import(f) => self.import(*f, tx),

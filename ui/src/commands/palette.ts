@@ -75,15 +75,17 @@ const SURROUNDS = SURROUND_KEYS;
 
 /**
  * Whose history Undo and Redo go back through, by page: the frame's in Edit
- * (FR-LAB-11), the library's off the scan (a deleted variant). Review
- * changes no frame, so it has none (FR-LAB-20).
+ * (FR-LAB-11), the mode's in one of Edit's modes, the library's off the
+ * scan (a deleted variant). Review changes no frame, so it has none
+ * (FR-LAB-20).
  */
-const UNDO: Record<Screen, readonly [CommandId, CommandId] | null> = {
+const UNDO: Record<Screen | 'mode', readonly [CommandId, CommandId] | null> = {
   library: ['library.undo', 'library.redo'],
   roll: ['library.undo', 'library.redo'],
   import: ['library.undo', 'library.redo'],
   scan: null,
   detail: ['frame.undo', 'frame.redo'],
+  mode: ['mode.undo', 'mode.redo'],
 };
 
 export interface PaletteContext {
@@ -129,9 +131,9 @@ function keyed(scopes: readonly Scope[]): PaletteItem[] {
 }
 
 /** The entries listed by hand: what has no key, or reads better than its command's title. */
-function listed({ rolls, roll: r, offline, values, months, screen, prefs }: PaletteContext): PaletteItem[] {
+function listed({ rolls, roll: r, offline, values, months, screen, scopes, prefs }: PaletteContext): PaletteItem[] {
   const onScan = screen === 'scan' || screen === 'detail';
-  const undo = UNDO[screen];
+  const undo = UNDO[scopes.includes('mode') ? 'mode' : screen];
   return [
     item('Go', 'nav.library'),
     item('Go', 'import.open'),
@@ -235,6 +237,7 @@ function listed({ rolls, roll: r, offline, values, months, screen, prefs }: Pale
           item('This roll', 'roll.deleteVariant', { label: 'Delete selected variant…' }),
           item('This roll', 'roll.edit', { label: `Edit ${r.name}`, args: { id: r.id }, hintFrom: 'roll.editFields' }),
           item('This roll', 'roll.remove', { label: `Remove ${r.name} from library…`, args: { id: r.id } }),
+          item('This roll', 'roll.bringBack', { label: 'Bring back the selected scan’s earlier settings…' }),
           ...(offline
             ? [item('This roll', 'roll.locate', { label: `Locate drive for ${r.name}…`, args: { id: r.id } })]
             : []),

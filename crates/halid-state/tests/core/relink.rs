@@ -26,6 +26,7 @@ fn with_second_scan(core: &mut Core, id: &str, path: &str) {
     let mut file = scan_file(2);
     file.scan.id = id.into();
     f.state = FolderState::Saved { scan: Box::new(ExistingScan { variants: vec![variant("default", &file)], file }) };
+    f.settings = Some(SettingsChoice::Keep);
     ok(core.handle(Input::Fact(Fact::Import(f))));
 }
 

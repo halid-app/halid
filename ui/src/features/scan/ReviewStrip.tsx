@@ -6,6 +6,7 @@ import { memo, useMemo } from 'react';
 import type { BeforeShows, FilmType, FrameId } from '../../backend/contract.gen';
 import { backend } from '../../backend';
 import { shown } from '../../backend/latency';
+import { boxPixels, pictureBox } from '../../domain/shape';
 import { correctionsText } from '../../domain/steps';
 import { useShallow } from 'zustand/react/shallow';
 import { useApp } from '../../store/app';
@@ -17,6 +18,32 @@ import { FrameRail } from './FrameRail';
 
 /** A frame clicked; with Shift, the selection extended to it (FR-ROLL-03). */
 const pickFrame = (i: number, extend: boolean) => (extend ? useApp.getState().selectTo(i) : useApp.getState().go(i));
+
+/**
+ * The device pixels a frame's picture covers in its place (`width` × `height` CSS pixels), once its shape is
+ * known: what it's asked for at (SPEC §9.4).
+ */
+const ownSize = (output: readonly number[] | undefined, width: number, height: number) =>
+  output
+    ? boxPixels(pictureBox({ w: output[0], h: output[1] }, { w: width, h: height }, window.devicePixelRatio || 1))
+    : null;
+
+/**
+ * Frames of the open scan, at their own size in places of `width` × `height`, fetched ahead: the next strip,
+ * whose tiles are rendered ahead, is then sharp from the moment it shows. The engine keeps them.
+ */
+export function fetchAhead(ids: readonly FrameId[], width: number, height: number) {
+  const d = useData.getState();
+  const [scan, variant] = [d.open?.scan.id, d.open?.variant.meta.id];
+  if (!scan || !variant) return;
+  for (const id of ids) {
+    const frame = d.frames[id];
+    const px = frame?.stats ? ownSize(frame.layout?.outputSize, width, height) : null;
+    if (!frame || !px) continue;
+    const { src } = backend().previews.frame({ scan, variant, frame: id, index: frame.index }, frame.rev, px, null);
+    if (src) new Image().src = src;
+  }
+}
 
 /** A frame double-clicked: Edit, on it. */
 function editFrame(i: number) {
@@ -32,10 +59,9 @@ interface TileProps {
   before: BeforeShows | null;
   width: number;
   height: number;
-  big: boolean;
 }
 
-const Tile = memo(function Tile({ id, index, active, before, width, height, big }: TileProps) {
+const Tile = memo(function Tile({ id, index, active, before, width, height }: TileProps) {
   const frame = useFrame(id);
   const scan = useData((d) => d.open?.scan.id);
   const variant = useData((d) => d.open?.variant.meta.id);
@@ -44,12 +70,18 @@ const Tile = memo(function Tile({ id, index, active, before, width, height, big 
   // Not rendered yet: the embedded preview stands in (FR-IMP-03).
   const rendered = !!frame?.stats;
   const output = frame?.layout?.outputSize;
+  // Once its shape is known, the frame at the device pixels its picture
+  // covers, over its tile until it comes (SPEC §9.4).
+  const px = ownSize(output, width, height);
+  const [pw, ph] = [px?.w ?? 0, px?.h ?? 0];
   const picture = useMemo(() => {
     if (!scan || !variant) return { src: '' };
     const ref = { scan, variant, frame: id, index: n };
-    const p = backend().previews.frame(ref, rev, big ? 'detail' : 'tile', before);
-    return rendered ? p : { ...p, placeholder: backend().previews.embedded(ref).src };
-  }, [scan, variant, id, n, rev, big, before, rendered]);
+    const previews = backend().previews;
+    const tile = previews.frame(ref, rev, 'tile', before);
+    if (!rendered) return { ...tile, placeholder: previews.embedded(ref).src };
+    return pw && ph ? { ...previews.frame(ref, rev, { w: pw, h: ph }, before), placeholder: tile.src } : tile;
+  }, [scan, variant, id, n, rev, before, rendered, pw, ph]);
   return (
     <StripFrame
       picture={picture}
@@ -107,7 +139,6 @@ interface ReviewStripProps {
   height: number;
   gap: number;
   sprockets: boolean;
-  big?: boolean;
   /** `grid` (Overview) prints the corrections on the edge; `focus` (Strip, Single) in the caption. */
   layout: 'grid' | 'focus';
 }
@@ -117,7 +148,7 @@ interface ReviewStripProps {
  * before while `\` is held, and the frames selected (FR-ROLL-03), as the
  * store has them. A click picks a frame, a double-click edits it.
  */
-export function ReviewStrip({ ids, first, width, height, gap, sprockets, big = false, layout }: ReviewStripProps) {
+export function ReviewStrip({ ids, first, width, height, gap, sprockets, layout }: ReviewStripProps) {
   const active = useApp((s) => s.active);
   const before = useBefore();
   const selected = useApp(useShallow((s) => (s.selection ? selectedRange(s) : null)));
@@ -139,7 +170,6 @@ export function ReviewStrip({ ids, first, width, height, gap, sprockets, big = f
           before={first + j === active ? before : null}
           width={width}
           height={height}
-          big={big}
         />
       )}
       label={(j) => (

@@ -5,7 +5,7 @@
 //! proxies/<key>/detail.fcpx   the same, ~2560 px
 //! proxies/<key>/meta.json     what rendering needs from the RAW
 //! proxies/<key>/detect-<prior>.json  the frame found on it (FR-GEO-01)
-//! thumbs/<scan>/<frame>/<look>.jpg   256 px thumbnails, named by look (FR-LIB-11)
+//! thumbs/<scan>/<frame>/<look>-<edge>.jpg   thumbnails, named by look and long edge (FR-LIB-11)
 //! ```
 //!
 //! A proxy's key is a digest of its RAW file (path, size and modification
@@ -21,14 +21,14 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use halid_core::detect::{self, Detection, Prior};
 use halid_core::LinearFrame;
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::{self, AnalysisError, Flat, FrameMeta};
+use crate::analysis::{self, AnalysisError, Flat, FrameMeta, THUMB_LONG_EDGE};
 
 /// Bumped when proxies are made differently, so old ones are made again.
 const VERSION: u32 = 4;
@@ -188,15 +188,19 @@ impl Cache {
 
     /// A frame's proxies: read from the cache, or decoded from the RAW and
     /// cached. Both sizes are quantised as stored, so a frame renders the
-    /// same from memory as from disk.
-    pub fn proxies(&self, raw: &Path, flat: Option<(&Path, &Flat)>) -> Result<Proxies, CacheError> {
-        let key = Self::key(raw, flat.map(|(p, _)| p))?;
+    /// same from memory as from disk. The flat-field is in the key by its
+    /// file's identity, and `load_flat` decodes it only to make them: a
+    /// roll whose proxies are cached opens without reading it, which on a
+    /// slow share is most of the wait.
+    pub fn proxies(&self, raw: &Path, flat: Option<&Path>, load_flat: impl FnOnce(&Path) -> Result<Arc<Flat>, AnalysisError>) -> Result<Proxies, CacheError> {
+        let key = Self::key(raw, flat)?;
         self.remember(raw, &key);
         if let (Ok(meta), Ok(tile)) = (self.meta(&key), self.tile(&key)) {
             self.touch(&key);
             return Ok(Proxies { key, meta, tile, detail: None });
         }
-        let (proxy, frame) = analysis::decode(raw, flat.map(|(_, f)| f))?;
+        let flat = flat.map(load_flat).transpose()?;
+        let (proxy, frame) = analysis::decode(raw, flat.as_deref())?;
         let tile = analysis::tile(&proxy);
         let detail = analysis::detail(&proxy);
         drop(proxy);
@@ -294,16 +298,28 @@ impl Cache {
         safe(scan).then(|| self.root.join("thumbs").join(scan))
     }
 
-    /// Where a frame's thumbnail is kept, by its look.
+    /// Where a frame's thumbnail is kept, by its look and its size: a new
+    /// size is a new file.
     pub fn thumb_path(&self, scan: &str, frame: &str, look: &str) -> Option<PathBuf> {
+        self.thumb_named(scan, frame, look, &format!("{look}-{THUMB_LONG_EDGE}.jpg"))
+    }
+
+    fn thumb_named(&self, scan: &str, frame: &str, look: &str, name: &str) -> Option<PathBuf> {
         if !(safe(frame) && safe(look)) {
             return None;
         }
-        Some(self.thumbs_of(scan)?.join(frame).join(format!("{look}.jpg")))
+        Some(self.thumbs_of(scan)?.join(frame).join(name))
     }
 
     pub fn thumb(&self, scan: &str, frame: &str, look: &str) -> Option<Vec<u8>> {
         std::fs::read(self.thumb_path(scan, frame, look)?).ok()
+    }
+
+    /// A thumbnail of the look at the size thumbnails had before they were
+    /// named by it: what an offline scan, or one not opened since, shows
+    /// until its frames render again.
+    pub fn older_thumb(&self, scan: &str, frame: &str, look: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.thumb_named(scan, frame, look, &format!("{look}.jpg"))?).ok()
     }
 
     pub fn has_thumb(&self, scan: &str, frame: &str, look: &str) -> bool {
@@ -366,6 +382,16 @@ impl<K: PartialEq, V: Clone> Lru<K, V> {
         while self.items.len() > self.capacity {
             self.items.pop_front();
         }
+    }
+
+    /// The value of `key`, put in by `make` when there's none.
+    pub fn get_or_insert_with(&mut self, key: K, make: impl FnOnce() -> V) -> V {
+        if let Some(value) = self.get(&key) {
+            return value;
+        }
+        let value = make();
+        self.insert(key, value.clone());
+        value
     }
 }
 
@@ -452,5 +478,16 @@ mod tests {
         assert_eq!(c.thumb("s-1", "f001", "abc123").as_deref(), Some(&b"jpeg"[..]));
         assert!(c.thumb("s-1", "f001", "other").is_none());
         assert!(c.thumb("..", "f001", "abc123").is_none(), "no way out of the cache");
+    }
+
+    #[test]
+    fn a_thumbnail_made_at_the_size_before_serves_as_an_older_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Cache::new(dir.path().to_owned());
+        let older = dir.path().join("thumbs/s-1/f001/abc123.jpg");
+        std::fs::create_dir_all(older.parent().unwrap()).unwrap();
+        std::fs::write(&older, b"older").unwrap();
+        assert!(!c.has_thumb("s-1", "f001", "abc123"), "not at today's size");
+        assert_eq!(c.older_thumb("s-1", "f001", "abc123").as_deref(), Some(&b"older"[..]));
     }
 }

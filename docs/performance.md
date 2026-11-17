@@ -559,3 +559,115 @@ cd ui && cargo build --release -p halid-cli && npm run app:build:e2e
 FC_PERF_RAW=path/to/raw npm run e2e:app:edit
 RAYON_NUM_THREADS=8 FC_PERF_RAW=path/to/raw npm run e2e:app:export
 ```
+
+# M4 sharp previews (#315)
+
+Every view now asks for its frame at the device pixels it covers, made with a
+Lanczos-3 window from the smallest source that has them, and previews go to
+the webview as stored PNGs (SPEC §9.4). Measured on an M5 Pro (2× Retina), on
+a busy desktop: a benchmark moved by up to 30% between runs of the same code,
+so only differences larger than that are read as such.
+
+## Benchmarks
+
+`cargo bench -p halid-engine --bench preview`, `main` at 460beef and then this
+change, back to back:
+
+| Benchmark | Before | After |
+|---|---|---|
+| `tile_preview`: a keypress's tile and its encoding | 7.1 ms | 4.4 ms |
+| `detail_preview` | 40.8 ms | 24.6 ms |
+| `crop/crop_commit` | 9.8 ms | 7.0 ms |
+| `region/region_100` | 7.6 ms | 6.4 ms |
+| `import/import_6_frames` | 369 ms | 382 ms |
+| `region/sharp_fit`: fit's sharp density, 2100 × 1400 | 42.8 ms | 141 ms |
+| `region/sized_strip`: a frame at Review's Strip size, from its detail proxy | | 15.6 ms |
+
+- **Quicker:** a stored PNG costs about a copy (0.7 ms for a tile, 3 ms for
+  2108 × 1405) where a quality-90 JPEG took 3–8 ms and 21–33 ms.
+- **Slower: fit's sharp density.** The window weighs about 80 source pixels
+  for each output pixel at the 1.4× footprint here, where a bilinear sample
+  read 4. On the regions' two threads, the sharp picture at fit comes about
+  100 ms later after the frame settles; nothing a keypress waits on changed.
+- The import makes its thumbnails as views of 360 px, a few milliseconds
+  each.
+- `prepare/warped`, the bilinear stage 3 exports use, is unchanged: the
+  minimum of 25 runs on two threads was 15.8 ms on `main` and on this branch.
+  An earlier build of it took 19.7 ms: with a second caller, the bilinear
+  sampler was no longer inlined into the export's loop. It's
+  `#[inline(always)]` now.
+
+## The app
+
+`e2e-app/edit.perf.ts` on a roll of 36 copies of a GX9 RW2 (20 MP), CPU and
+GPU previews, the same as M4 Edit's; p95s before and after:
+
+| | Before | After |
+|---|---|---|
+| A step → its tile on screen (NFR-PERF-01) | 11 ms | 9–14 ms |
+| The next strip's frames on screen (NFR-PERF-03) | 3 ms | 2–15 ms |
+| The next strip at its own size | | p50 218–263 ms, max 1.0–1.2 s |
+| Every change in Edit, GPU (NFR-PERF-02) | 39 ms at most (crop commit) | 39–56 ms at most, eight runs (crop commit) |
+| Every change in Edit, CPU | 32 ms at most | 23–51 ms at most, eight runs |
+
+The test steps a strip 150 ms after the last one has loaded, faster than the
+next strip's own sizes are fetched ahead when they need the RAW decoded
+(this window's Strip needs 1% more than the detail proxy has). At a person's
+pace they're there at once: on the same roll, stepping every 0.85 s, each
+strip was whole 2–18 ms after the key.
+
+## Reproducing
+
+```sh
+cargo bench -p halid-engine --bench preview
+cd ui && npm run app:build:e2e
+FC_PERF_RAW=path/to/raw npm run e2e:app:edit
+```
+
+# M4 a correction at fit on the CPU (#317)
+
+With GPU previews off, Edit's whole frame is now one picture at its own size,
+drawn again after a correction from the stage-5 density the engine kept, where
+the last revision's full-resolution tiles stayed over it until a new set came
+(SPEC §9.4). Measured on an M5 Pro (2× Retina) against #315's branch at
+05d1994, base and change back to back.
+
+## Benchmarks
+
+`cargo bench -p halid-engine --bench preview -- region/fit_correction`, which
+asks for the frame at 2100 × 1400 again with its density kept, or on the base
+made again from the decoded frame; two runs each:
+
+| Benchmark | Before | After |
+|---|---|---|
+| `region/fit_correction` | 191–287 ms | 21–45 ms |
+
+## The app
+
+`e2e-app/edit.perf.ts` on 36 copies of a GX9 RW2 (20 MP), two runs each; p95s
+on the CPU:
+
+| | Before | After |
+|---|---|---|
+| A step → the frame on screen (NFR-PERF-01) | 316–323 ms | 36–39 ms |
+| A step | 327–328 ms | 38–40 ms |
+| Level lock | 327–328 ms | 35–41 ms |
+| Fine-tune | 325–328 ms | 39 ms |
+| Straighten | 321–325 ms | 35–41 ms |
+| Perspective | 321–326 ms | 35–36 ms |
+| Crop commit | 41–43 ms | 40–45 ms |
+| Paste | 20–21 ms | 36 ms |
+
+The GPU's numbers and the next strip's didn't move.
+
+- **The test now times what's on top:** the full-resolution tiles, else the
+  frame at its own size, else the detail. Before, it timed the tile and the
+  detail, which at fit on a 2× screen lay under the last set of tiles: the
+  CPU's numbers in #315's section above are for pictures that didn't show.
+- **Straighten and perspective** step back and forth between two
+  geometries. Before, the set of tiles made for the one stepped back to came
+  up again, of an older revision, so the test waited for the next set. Now a
+  new geometry shows the detail, then the frame at its own size.
+- **Paste** shows the frame at its own size now (33 ms p50). Before, no tiles
+  lay on top after it, so the test timed the detail, which has fewer pixels
+  (17 ms p50).

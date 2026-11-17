@@ -18,12 +18,12 @@ use crate::density::{self, BwSource, DensityImage};
 use crate::flatfield::FlatField;
 use crate::geometry::{self, Stage3};
 use crate::image::{Mask, RgbImage};
-use crate::levels::{levels_from_stats, roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
+use crate::levels::{roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
 use crate::model::FilmType;
 
 /// Bumped when the same settings render differently, so renders cached by
 /// their look's digest are made again (§9.4).
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// Stage-1 output: linear camera-native RGB with unity white balance, plus
 /// the mask of pixels clipped in the RAW.
@@ -116,6 +116,14 @@ impl LinearFrame {
         Self::to_density(img, excluded, p)
     }
 
+    /// Stages 3–5 for a view (§9.4): the output at exactly `size` pixels as
+    /// shown, from as many of this frame's pixels as it needs
+    /// ([`geometry::apply_sized`]).
+    pub fn prepare_sized(&self, p: &PrepareParams, size: [usize; 2]) -> PreparedFrame {
+        let (img, excluded) = geometry::apply_sized(&p.stage3, &self.image, &self.clipped, self.scale, size);
+        Self::to_density(img, excluded, p)
+    }
+
     /// Stages 3–5, consuming the frame: with identity geometry the linear
     /// buffer becomes the density buffer in place (full-resolution exports).
     pub fn into_prepared(self, p: &PrepareParams) -> PreparedFrame {
@@ -157,9 +165,10 @@ pub fn roll_levels_detailed(stats: &[Option<FrameStats>], skipped: &[bool], clip
     roll_levels_robust(&used, clip, rejection)
 }
 
-/// Per-frame auto levels (FR-LVL-02).
-pub fn frame_levels(stats: &FrameStats, clip: ClipFractions) -> Option<Levels> {
-    levels_from_stats([stats], clip)
+/// Per-frame auto levels (FR-LVL-02), their neutral axis found from the
+/// roll's (`roll`, the roll's levels) when there are any.
+pub fn frame_levels(stats: &FrameStats, clip: ClipFractions, roll: Option<&Levels>) -> Option<Levels> {
+    crate::levels::frame_levels(stats, clip, roll)
 }
 
 #[cfg(test)]
@@ -194,7 +203,7 @@ mod tests {
             bw_source: BwSource::Luminance,
             luma: color::camera_luma_weights(&cam_matrix()),
         });
-        let lv = frame_levels(&p.stats(true), ClipFractions::default()).unwrap();
+        let lv = frame_levels(&p.stats(true), ClipFractions::default(), None).unwrap();
         (p, lv)
     }
 
@@ -358,13 +367,13 @@ mod tests {
         let clip = variant.levels.clip();
         let stats: Vec<Option<FrameStats>> = (0..5).map(|i| Some(prepared(FilmType::C41, 10 + i).0.stats(true))).collect();
         let before = roll_levels(&stats, &variant.skipped(&scan), clip).unwrap();
-        let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
+        let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip, None)).collect();
         for (i, f) in variant.frames.values_mut().enumerate() {
             let i = i as i32;
             f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i, s: 13 - 9 * i });
         }
         assert_eq!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
-        let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip)).collect();
+        let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip, None)).collect();
         assert_eq!(per_frame_after, per_frame_before);
         // Skipping a frame, by contrast, is a legitimate input.
         variant.frame_mut(&FrameId::for_index(1)).unwrap().state = FrameState::Skipped;
@@ -412,7 +421,7 @@ mod tests {
                 bw_source: BwSource::Luminance,
                 luma: [0.3, 0.6, 0.1],
             });
-            let lv = frame_levels(&p.stats(true), ClipFractions::default()).unwrap();
+            let lv = frame_levels(&p.stats(true), ClipFractions::default(), None).unwrap();
             render_u16(&p, &lv, LabCorrection::default(), LabConfig::default(), FilmType::C41)
         };
         let good = run(f.base);
@@ -465,7 +474,7 @@ mod tests {
         let without = roll_levels(&stats, &[false; 12], clip).unwrap();
         let mut rng = crate::synth::SplitMix64(7);
         let outlier_stats = prep_synthetic((0..300 * 200).map(|_| outlier(&mut rng)).collect()).stats(true);
-        let own = frame_levels(&outlier_stats, ClipFractions::default()).unwrap();
+        let own = frame_levels(&outlier_stats, ClipFractions::default(), None).unwrap();
         stats.push(Some(outlier_stats));
         let mut skipped = [false; 13];
         let plain = roll_levels_detailed(&stats, &skipped, clip, None).unwrap().levels;

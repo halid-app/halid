@@ -8,6 +8,7 @@
 // stepping on, it's drawn sharp from the start.
 import { backend, type FrameRef } from '../backend';
 import type { BeforeShows } from '../backend/contract.gen';
+import type { Size as Pixels } from '../domain/shape';
 import { tileScale } from '../domain/zoom';
 import type { Size } from '../lib/size';
 import { decodeDensity, decodeLook, type Density } from './format';
@@ -30,22 +31,28 @@ const SHARP_KEPT = 2;
 const frameKey = (ref: FrameRef) => `${ref.scan}/${ref.variant}/${ref.frame}`;
 const densityKey = (ref: FrameRef, key: string) => `${frameKey(ref)}?${key}`;
 
-/** Fit for a frame: screen pixels per output pixel, and the output's width. */
+/** Fit for a frame: screen pixels per output pixel, the output's width, and the device pixels it's shown at. */
 export interface Fit {
   zoom: number;
   output: number;
+  px: Pixels;
 }
 
 /**
- * A frame's sharp density at fit (§9.4), for its density key at a scale:
- * the last that came stays, at its own scale, until the one coming has.
+ * A frame's sharp density at fit (§9.4), for its density key at the device
+ * pixels it's shown at: the last that came stays, at its own size, until
+ * the one coming has.
  */
 interface Sharp {
   key: string;
-  scale: number;
+  px: Pixels;
   coming: Promise<Density | null>;
-  ready: { scale: number; density: Density } | null;
+  ready: { px: Pixels; density: Density } | null;
 }
+
+const samePixels = (a: Pixels, b: Pixels) => a.w === b.w && a.h === b.h;
+/** How an upload of a sharp density is named: its key and its pixels. */
+const sharpName = (k: string, px: Pixels) => `${k}@${px.w}x${px.h}`;
 
 class FrameRenderer {
   /** Made on first use. */
@@ -136,25 +143,25 @@ class FrameRenderer {
     this.ahead = null;
     void this.density(a.ref, a.key)
       .then((detail) => {
-        const scale = tileScale(a.fit.zoom, detail.width / a.fit.output);
-        if (scale !== null) void this.sharpOf(a.ref, a.key, scale, true).coming;
+        if (tileScale(a.fit.zoom, detail.width / a.fit.output) !== null)
+          void this.sharpOf(a.ref, a.key, a.fit.px, true).coming;
       })
       .catch(() => {});
   }
 
-  /** A frame's sharp density at about `scale` (or a little over): the one kept, else fetched. */
-  private sharpOf(ref: FrameRef, key: string, scale: number, ahead: boolean): Sharp {
+  /** A frame's sharp density at `px` device pixels: the one kept, else fetched. */
+  private sharpOf(ref: FrameRef, key: string, px: Pixels, ahead: boolean): Sharp {
     const f = frameKey(ref);
     const had = this.sharps.get(f);
     const same = had?.key === key ? had : null;
-    if (same && same.scale >= scale * 0.99 && same.scale <= scale * 1.5) return same;
-    const s: Sharp = { key, scale, ready: same?.ready ?? null, coming: Promise.resolve(null) };
+    if (same && samePixels(same.px, px)) return same;
+    const s: Sharp = { key, px, ready: same?.ready ?? null, coming: Promise.resolve(null) };
     s.coming = backend()
-      .previews.gpu!.sharp(ref, key, scale, ahead)
+      .previews.gpu!.sharp(ref, key, px, ahead)
       .then(decodeDensity)
       .then(
         (density) => {
-          s.ready = { scale, density };
+          s.ready = { px, density };
           return density;
         },
         () => {
@@ -200,7 +207,7 @@ class FrameRenderer {
     ]);
     if (token !== this.latest) return false;
     const r = this.r;
-    const uploading = sharp ? `${k}@${sharp.scale}` : k;
+    const uploading = sharp ? sharpName(k, sharp.px) : k;
     if (this.uploaded !== uploading) {
       r.setDensity(density);
       this.uploaded = uploading;
@@ -230,19 +237,19 @@ class FrameRenderer {
 
   /**
    * The frame drawn last has settled at fit (§9.4): drawn from its sharp
-   * density at `scale` output pixels per full-resolution pixel when it
-   * needs one, in place of the detail's, once that has all come; then the
-   * next frame's is fetched ahead. Resolves true when it was drawn again.
+   * density at `px`, the device pixels it's shown at, when it needs one, in
+   * place of the detail's, once that has all come; then the next frame's is
+   * fetched ahead. Resolves true when it was drawn again.
    */
-  async settled(d: GpuDraw, scale: number | null, display: Size): Promise<boolean> {
+  async settled(d: GpuDraw, px: Pixels | null, display: Size): Promise<boolean> {
     const k = densityKey(d.ref, d.density);
     const shown = () => this.shownKey === k;
     let redrawn = false;
-    if (scale !== null) {
-      const s = this.sharpOf(d.ref, d.density, scale, false);
+    if (px !== null) {
+      const s = this.sharpOf(d.ref, d.density, px, false);
       const density = await s.coming;
       // Still the frame on show, not yet drawn from it: drawn again, as it was drawn last.
-      if (density && shown() && this.uploaded !== `${k}@${s.scale}`) redrawn = await this.draw(this.drawn!, display);
+      if (density && shown() && this.uploaded !== sharpName(k, s.px)) redrawn = await this.draw(this.drawn!, display);
     }
     this.settledKey = k;
     this.fetchAhead();
