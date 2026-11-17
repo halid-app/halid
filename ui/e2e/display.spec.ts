@@ -3,6 +3,7 @@
 // layout is made for, a 1920×1080 screen at 200% (960×500), and 1366×768 at
 // 100%, with nothing cut part-way: Help's pages and the welcome included.
 import { expect, test, type Page } from '@playwright/test';
+import { tab } from './tab';
 
 let errors: string[] = [];
 
@@ -53,7 +54,7 @@ const focusShown = (page: Page, width: number) =>
 async function tabThrough(page: Page, times: number, width: number) {
   const unseen: string[] = [];
   for (let i = 0; i < times; i++) {
-    await page.keyboard.press('Tab');
+    await tab(page);
     const shown = await focusShown(page, width);
     if (shown && shown !== 'body') unseen.push(shown);
   }

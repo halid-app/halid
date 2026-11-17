@@ -7,14 +7,15 @@
 #     (.config/nextest.toml), which includes the synthetic golden tests
 #     (SPEC §12); and cargo-deny on every crate (deny.toml).
 #   - UI (`ui/`): tokens, typecheck, lint and unit tests (`npm run check`),
-#     the production build, and the Playwright end-to-end tests in Chrome,
-#     all on the mock backend: halid-state compiled to WebAssembly, which each
-#     of those scripts builds first (`npm run wasm`).
+#     the production build, and the Playwright end-to-end tests in Chrome
+#     and WebKit, all on the mock backend: halid-state compiled to
+#     WebAssembly, which each of those scripts builds first (`npm run wasm`).
 #   - The real app (`app/`, an `e2e` build): its six specs (SPEC §12:
 #     keyboard, GPU previews, Edit, relink, export, persistence) through
 #     WebdriverIO, under Xvfb.
 #   - Windows: the contract and the UI's checks, so a developer's `just check`
 #     keeps working there. The Rust tests would cost far more minutes.
+#   - SPEC.md: an issue only in a full link (AGENTS.md).
 # - Pushes to main and manual runs: also the Rust tests on macOS (Apple
 #   Silicon) and Windows, and the real-app tests on macOS.
 #
@@ -51,6 +52,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # As `just spec` runs it.
+      - name: The spec's issue links
+        run: |
+          if grep -nE '(^|[^[])#[0-9]{1,5}([^0-9A-Za-z_-]|$)' SPEC.md; then
+            echo "::error file=SPEC.md::An issue number that isn't a full link. What's built carries none; what isn't links its issue in full (AGENTS.md, \"The spec follows the code\")."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -99,7 +107,7 @@ jobs:
   ui:
     name: UI (check, build, e2e)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ui
@@ -124,8 +132,15 @@ jobs:
       # The check has type-checked and built the mock's core: only Vite is left.
       - name: Build
         run: npx vite build
-      # The Playwright tests use the runner's Google Chrome (`channel: 'chrome'`),
-      # so there is no browser to download.
+      # The Playwright tests run in the runner's Google Chrome (`channel: 'chrome'`),
+      # and in Playwright's WebKit, the Mac app's engine and Linux's: downloaded
+      # once per Playwright version, its system libraries installed each run.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('ui/package-lock.json') }}
+      - name: Playwright's WebKit
+        run: npx playwright install --with-deps webkit
       - name: End-to-end tests
         run: npm run e2e
       - name: Upload the Playwright report
