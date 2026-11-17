@@ -1,28 +1,12 @@
 // SPEC §12, keyboard end-to-end: work a roll in the real UI using only keys.
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, LIBRARY, test } from './fixtures';
 import { tab } from './tab';
 
 const header = (page: Page) => page.locator('[data-component="ScanHeader"]');
 /** The queue's key as the page writes it: macOS's ⌘ (FR-KEY-03). */
 const QUEUE_KEY = process.platform === 'darwin' ? '⌘J' : 'Ctrl J';
 const bar = (page: Page) => page.locator('[data-component="ReviewBar"]');
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    // The mock's stock photos come over the network (picsum.photos): one that
-    // fails to load is the network's error, not the app's.
-    if (m.type() === 'error' && !m.location().url.startsWith('https://picsum.photos/')) errors.push(m.text());
-  });
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-});
-
-// No runtime errors or console errors in any test.
-test.afterEach(() => expect(errors).toEqual([]));
 
 test('correct and accept a whole roll from the keyboard, then export', async ({ page }) => {
   // Library → scanning at the first open frame.
@@ -151,24 +135,26 @@ test('import: ← and → step through the folders beside it, each one’s frame
   await expect(page.getByText('IN YOUR LIBRARY', { exact: true })).toBeVisible();
 });
 
-test('import: a folder being read says so, and how far it has got (#339)', async ({ page }) => {
+test.describe(() => {
   // Its files take a while to read, as a large roll's do in the app.
-  await page.goto('/?glanceMs=60');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-  await page.keyboard.press('Control+KeyI');
-  await page.keyboard.press('Enter'); // choose folder
-  const reading = page.locator('[data-component="FolderReading"]');
-  const files = page.locator('[data-component="FolderContents"] [data-component="Frame"]');
-  await expect(reading).toHaveText(/^Reading \d+ of 37 RAW files$/);
-  await expect(page.getByText('/Users/eva/Scans/2026-09-22 ektar')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reading…' })).toBeVisible();
-  await expect(files).toHaveCount(0);
-  await expect(reading).toHaveText(/^Reading [1-9]\d* of 37 RAW files$/);
-  // Read: its frames, and on to the next step.
-  await expect(files).toHaveCount(37);
-  await expect(reading).toHaveCount(0);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+  test.use({ start: { ...LIBRARY, url: '/?glanceMs=60' } });
+
+  test('import: a folder being read says so, and how far it has got (#339)', async ({ page }) => {
+    await page.keyboard.press('Control+KeyI');
+    await page.keyboard.press('Enter'); // choose folder
+    const reading = page.locator('[data-component="FolderReading"]');
+    const files = page.locator('[data-component="FolderContents"] [data-component="Frame"]');
+    await expect(reading).toHaveText(/^Reading \d+ of 37 RAW files$/);
+    await expect(page.getByText('/Users/eva/Scans/2026-09-22 ektar')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reading…' })).toBeVisible();
+    await expect(files).toHaveCount(0);
+    await expect(reading).toHaveText(/^Reading [1-9]\d* of 37 RAW files$/);
+    // Read: its frames, and on to the next step.
+    await expect(files).toHaveCount(37);
+    await expect(reading).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('radiogroup', { name: 'What is this folder?' })).toBeVisible();
+  });
 });
 
 test('command palette runs a filter', async ({ page }) => {

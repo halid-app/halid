@@ -2,25 +2,9 @@
 // the focus is, in both themes; and every page fits the smallest window the
 // layout is made for, a 1920×1080 screen at 200% (960×500), and 1366×768 at
 // 100%, with nothing cut part-way: Help's pages and the welcome included.
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, LIBRARY, test } from './fixtures';
 import { tab } from './tab';
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // React's warnings too: a row key two rows share, say.
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.route('https://picsum.photos/**', (r) =>
-    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
-  );
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-});
-
-// No runtime errors or console errors in any test.
-test.afterEach(() => expect(errors).toEqual([]));
 
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 const highContrast = (page: Page) => page.evaluate(() => (document.documentElement.dataset.contrast = 'high'));
@@ -160,16 +144,18 @@ for (const [name, size] of [
   });
 }
 
-test('the welcome of a first start fits, at both sizes, and shows the focus', async ({ page }) => {
-  await page.goto('/?fresh');
-  await expect(page.locator('[data-component="WelcomeDialog"]')).toBeVisible();
-  for (const size of [
-    { width: 960, height: 500 },
-    { width: 1366, height: 689 },
-  ]) {
-    await page.setViewportSize(size);
-    await page.waitForTimeout(150);
-    expect(await cut(page)).toEqual([]);
-  }
-  expect(await tabThrough(page, 8, 1)).toEqual([]);
+test.describe(() => {
+  test.use({ start: { ...LIBRARY, url: '/?fresh', shows: '[data-component="WelcomeDialog"]' } });
+
+  test('the welcome of a first start fits, at both sizes, and shows the focus', async ({ page }) => {
+    for (const size of [
+      { width: 960, height: 500 },
+      { width: 1366, height: 689 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(150);
+      expect(await cut(page)).toEqual([]);
+    }
+    expect(await tabThrough(page, 8, 1)).toEqual([]);
+  });
 });

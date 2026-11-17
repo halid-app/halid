@@ -2,24 +2,13 @@
 // takes back the mode's own steps, newest first (a drag, a run of one key),
 // Ctrl ⇧Z puts them back, and ↵ applies the result as one change, which
 // Edit's Ctrl Z undoes.
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-let errors: string[] = [];
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.route('https://picsum.photos/**', (r) =>
-    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
-  );
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
   // Edit's Frame tab.
   for (const key of ['KeyO', 'KeyZ', 'Digit4']) await page.keyboard.press(key);
 });
-
-test.afterEach(() => expect(errors).toEqual([]));
 
 const toast = (page: Page) => page.locator('[data-component="Toast"]');
 const handles = (page: Page) => page.locator('[data-component="CornerHandle"]');

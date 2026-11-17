@@ -2,7 +2,8 @@
 // selected by a drag, a double- or triple-click or Select All, images don't
 // drag, and a right-click opens no menu; text fields, and text worth
 // copying, still select and keep the menu.
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const selection = (page: Page) => page.evaluate(() => document.getSelection()?.toString() ?? '');
 
@@ -24,21 +25,6 @@ async function expectNothingSelected(page: Page, text: string) {
   await page.keyboard.press('ControlOrMeta+KeyA');
   expect(await selection(page)).toBe('');
 }
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // The mock's stock photos come over the network: blank ones here, so nothing waits on it.
-  await page.route('https://picsum.photos/**', (r) =>
-    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
-  );
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-});
-
-test.afterEach(() => expect(errors).toEqual([]));
 
 test('a drag, a double- or triple-click, or Select All selects nothing', async ({ page }) => {
   await expectNothingSelected(page, '6 rolls · 168 frames');
