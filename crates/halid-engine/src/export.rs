@@ -473,7 +473,7 @@ mod tests {
     fn raw(path: &Path) {
         let (w, h) = (48, 32);
         let grey = halid_core::RgbImage::from_vec(w, h, vec![[0.2198; 3]; w * h]);
-        halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+        halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
     }
 
     /// A job writing two small grey negatives from `dir`/roll to `dir`/out.

@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use crate::image::Channels;
 
 pub use date::{Date, DateError, DateTime};
-pub use exif::{Fraction, ScanExif};
+pub use exif::{Exposure, Fraction, ScanExif};
 pub use export::{Destination, ExportFormat, ExportPreset, ExportSettings, ExportSize, IfExists, OutputSpec, TiffCompression, DEFAULT_TEMPLATE};
 pub use files::{ExportPresetsFile, LibraryFile, RecipesFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION, SCHEMA_VERSION};
 pub use format::{FilmSize, Format};

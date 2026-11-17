@@ -170,6 +170,7 @@ pub fn write_dng(path: &Path, img: &halid_core::RgbImage, cfa: Cfa, model: &str)
             // and the expected positive needs no camera model.
             color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
             captured: None,
+            exposure: None,
         },
         Overwrite::Replace,
     )?;

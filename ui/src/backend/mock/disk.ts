@@ -259,6 +259,7 @@ export class MockDisk {
       name: x.file,
       camera: null,
       captured: null,
+      exposure: null,
       unevenness: null,
     }));
   }

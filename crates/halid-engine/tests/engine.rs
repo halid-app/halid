@@ -874,7 +874,7 @@ fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
 fn write_flat(path: &Path) {
     let (w, h) = (64, 48);
     let grey = RgbImage::from_vec(w, h, vec![[0.4718; 3]; w * h]);
-    halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+    halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
 }
 
 #[test]

@@ -9,6 +9,8 @@ const BLACK: u16 = 512;
 const WHITE: u16 = 16383;
 /// Every fixture's EXIF capture time.
 const CAPTURED: &str = "2026:09:22 14:02:31";
+/// And its exposure: 1/320 s at f/5.6, ISO 200.
+const EXPOSED: halid_core::model::Exposure = halid_core::model::Exposure { time: 1.0 / 320.0, aperture: Some(5.6), iso: Some(200) };
 
 /// Linear value of the synthetic scene: four vertical colour bands and a
 /// clipped band on the right.
@@ -70,6 +72,7 @@ fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u
             model: name,
             color_matrix: cm,
             captured: Some(CAPTURED),
+            exposure: Some(EXPOSED),
         },
         Overwrite::Replace,
     )
@@ -169,7 +172,7 @@ fn xtrans_dng_with_active_area() {
 /// The camera and capture time come from the metadata alone (FR-LIB-05,
 /// FR-EXP-07), for every fixture's layout.
 #[test]
-fn every_fixture_glances_its_camera_and_capture_time() {
+fn every_fixture_glances_its_camera_capture_time_and_exposure() {
     let dir = tempfile::tempdir().unwrap();
     let aa = Layout { active: Some([1, 3, 399, 597]), black: (&[500, 510, 520, 530], (2, 2)) };
     let fixtures = [
@@ -184,8 +187,10 @@ fn every_fixture_glances_its_camera_and_capture_time() {
         assert_eq!(g.captured, "2026-09-22T14:02:31".parse().ok(), "{name}");
         assert_eq!(g.camera.as_deref(), Some(format!("Synthetic {name}").as_str()));
         assert_eq!(g.thumbnail, None, "the fixtures embed no preview");
+        assert_eq!(g.exposure, Some(EXPOSED), "what an import compares (FR-IMP-10)");
         let exif = scan_exif(&path).unwrap();
         assert_eq!((exif.make.as_str(), exif.model.as_str(), exif.scanned), ("Synthetic", name.as_str(), g.captured), "what an export copies (FR-EXP-07)");
+        assert_eq!((exif.exposure_time.map(|t| t.num as f32 / t.den as f32), exif.iso), (Some(EXPOSED.time), Some(200)));
     }
 }
 
