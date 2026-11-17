@@ -19,7 +19,11 @@ strongly recommended. Shoot one for each scanning setup, and use it on every rol
 - Expose so the **brightest channel sits just below clipping**. Halid checks it when you add the flat, and warns
   when it's clipped, underexposed (the brightest channel under about a quarter of full scale), or doesn't match the
   roll's camera, size or orientation.
-- **Expose the roll the same way:** the brightest channel of the film's unexposed rebate just below clipping. An
+- **Scan the roll in manual exposure,** every frame at the same settings. Halid measures every frame against the
+  roll's one film base, so left to choose (aperture priority, program), the camera exposes each frame differently, and
+  each comes out lighter or darker by its scan, not by the film. Halid tells you when you import a roll scanned that
+  way.
+- **Set it so the rebate sits just below clipping too:** the brightest channel of the film's unexposed rebate. An
   underexposed scan loses the dense highlights.
 
 ## When to take a new one

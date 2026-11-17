@@ -41,15 +41,23 @@ describe('the mock’s sample folders, summed up by the core (FR-IMP-02)', () =>
       camera: 'Nikon Z 6II',
       captured: { first: '2026-09-22T14:02:11', last: '2026-09-22T15:40:37' },
       flatField: 'DSC_0001.NEF',
+      // Its flat-field's exposure is its own: left out (FR-IMP-10).
+      variedExposure: null,
       settings: null,
       beside: expect.any(Array),
     });
+    const close = (v: number) => expect.closeTo(v, 5);
     expect(await listing(PORTRA)).toEqual({
       path: PORTRA,
       files: names(101, 24),
       camera: 'Nikon Z 6II',
       captured: { first: '2026-10-04T10:12:40', last: '2026-10-04T10:51:02' },
       flatField: null,
+      variedExposure: {
+        time: { least: close(1 / 500), most: close(1 / 200) },
+        aperture: { least: close(5.6), most: close(5.6) },
+        iso: { least: 200, most: 200 },
+      },
       settings: null,
       beside: expect.any(Array),
     });
@@ -87,6 +95,28 @@ describe('the import’s folder step', () => {
     await press('KeyF');
     expect(choose).toHaveBeenCalledTimes(2);
     expect(d().importFolder.listing?.path).toBe(PORTRA);
+  });
+});
+
+describe('a roll scanned at different exposures (FR-IMP-10)', () => {
+  const notice = () =>
+    [...document.querySelectorAll('[data-component="Notice"]')].find((n) => n.textContent?.startsWith('EXPOSURE'))
+      ?.textContent;
+
+  it('is told on the folder step, with how it was exposed, and the import goes on', async () => {
+    await press('Enter');
+    expect(d().importFolder.listing?.path).toBe(EKTAR);
+    expect(notice()).toBeUndefined();
+    await press('KeyF');
+    expect(d().importFolder.listing?.path).toBe(PORTRA);
+    expect(notice()).toBe(
+      'EXPOSUREThis roll was scanned at different exposures, 1/500–1/200 s at f/5.6, as when the camera chooses them. ' +
+        'Each frame then comes out lighter or darker by its scan’s exposure, not by the film’s. To keep the roll as it ' +
+        'was shot, scan it in manual exposure, every frame at the same settings.',
+    );
+    // A warning, not a block.
+    await press('Enter');
+    expect(s().imp.step).toBe('roll');
   });
 });
 

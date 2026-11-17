@@ -1,15 +1,21 @@
 //! A folder about to be imported, summed up from what the shell read of its
-//! RAW files (FR-IMP-01, -02, -06): the files in frame order, the camera,
-//! the capture window and a flat-field candidate; and the folders beside
-//! it, to step through.
+//! RAW files (FR-IMP-01, -02, -06, -10): the files in frame order, the
+//! camera, the capture window, a flat-field candidate and whether the frames
+//! were exposed differently; and the folders beside it, to step through.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 use halid_core::flatfield::FLAT_CANDIDATE_MAX_UNEVENNESS;
-use halid_core::model::DateTime;
+use halid_core::model::{DateTime, Exposure};
 
-use crate::{CaptureWindow, FolderListing, FoundSettings, Neighbour, RawGlance};
+use crate::{CaptureWindow, ExposureRange, FolderListing, FoundSettings, Neighbour, RawGlance, Span};
+
+/// How far apart two captures' settings can be, in stops, and still be the
+/// same: half a camera's smallest step, ⅓ stop. Every step counts, and EXIF's
+/// rounding never does: it writes 1/320 s for 2^(-25/3) s, 1/323, and f/7.1
+/// for 2^(17/6), 7.13, each about 0.01 stops off.
+const SAME_EXPOSURE_STOPS: f32 = 1.0 / 6.0;
 
 /// A folder to import, from each of its RAW files at a glance, the
 /// settings it already has, as what importing it asks (FR-IMP-09), and its
@@ -38,8 +44,42 @@ pub fn listing(path: PathBuf, mut files: Vec<RawGlance>, settings: Option<FoundS
         .filter_map(|f| f.unevenness.filter(|&u| u < FLAT_CANDIDATE_MAX_UNEVENNESS).map(|u| (u, &f.name)))
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, name)| name.clone());
+    let varied_exposure = varied_exposure(files.iter().filter(|f| flat_field.as_ref() != Some(&f.name)).filter_map(|f| f.exposure.as_ref()));
     turn_if_wrapped(&mut files, |f| f.captured);
-    FolderListing { path, files: files.into_iter().map(|f| f.name).collect(), camera, captured, flat_field, settings, beside: neighbours(beside) }
+    FolderListing { path, files: files.into_iter().map(|f| f.name).collect(), camera, captured, flat_field, varied_exposure, settings, beside: neighbours(beside) }
+}
+
+/// How the frames were exposed, when the scanning camera exposed them
+/// differently (FR-IMP-10), as it does when it chooses the exposure. The
+/// flat-field is left out: it's shot at an exposure of its own on purpose.
+/// Each of a frame's settings is compared with the roll's, the frames'
+/// median, and they differ when more than one frame is off it. One alone is
+/// a test shot, or a flat-field not taken for one: only it comes out
+/// lighter or darker, and the roll's base, also the frames' median, holds.
+fn varied_exposure<'a>(frames: impl Iterator<Item = &'a Exposure>) -> Option<ExposureRange> {
+    let frames: Vec<&Exposure> = frames.collect();
+    let stops: Vec<[Option<f32>; 3]> = frames.iter().map(|e| e.stops()).collect();
+    let roll: [Option<f32>; 3] = std::array::from_fn(|i| median(stops.iter().filter_map(|s| s[i]).collect()));
+    let off = |s: &[Option<f32>; 3]| s.iter().zip(&roll).any(|(s, roll)| s.zip(*roll).is_some_and(|(s, roll)| (s - roll).abs() > SAME_EXPOSURE_STOPS));
+    if stops.iter().filter(|s| off(s)).count() < 2 {
+        return None;
+    }
+    Some(ExposureRange {
+        time: span(frames.iter().map(|e| e.time))?,
+        aperture: span(frames.iter().filter_map(|e| e.aperture)),
+        iso: span(frames.iter().filter_map(|e| e.iso.map(|iso| iso as f32))),
+    })
+}
+
+/// The middle value, or the upper of the middle two; none of none.
+fn median(mut values: Vec<f32>) -> Option<f32> {
+    values.sort_by(f32::total_cmp);
+    values.get(values.len() / 2).copied()
+}
+
+/// The least and the most of `values`; none of none.
+fn span(values: impl Iterator<Item = f32>) -> Option<Span> {
+    values.fold(None, |s: Option<Span>, v| Some(s.map_or(Span { least: v, most: v }, |s| Span { least: s.least.min(v), most: s.most.max(v) })))
 }
 
 /// The folders to step through from one to import: those that hold RAW
@@ -87,7 +127,18 @@ mod tests {
     }
 
     fn glance(name: &str, camera: Option<&str>, captured: Option<DateTime>, unevenness: Option<f32>) -> RawGlance {
-        RawGlance { name: name.into(), camera: camera.map(Into::into), captured, unevenness }
+        RawGlance { name: name.into(), camera: camera.map(Into::into), captured, exposure: None, unevenness }
+    }
+
+    /// A frame scanned at 1/`per` s and f/`f`, at ISO 200; the flat-field
+    /// if `flat`.
+    fn exposed(name: &str, per: f32, f: f32, flat: bool) -> RawGlance {
+        let exposure = Exposure { time: 1.0 / per, aperture: Some(f), iso: Some(200) };
+        RawGlance { exposure: Some(exposure), ..glance(name, None, None, Some(if flat { 0.01 } else { 0.2 })) }
+    }
+
+    fn varied(files: Vec<RawGlance>) -> Option<ExposureRange> {
+        listing("/scans/roll".into(), files, None, vec![]).varied_exposure
     }
 
     /// Files named in order, shot at these minutes.
@@ -140,6 +191,48 @@ mod tests {
         let files = vec![glance("DSC_0001.NEF", None, at(3), None), glance("DSC_9998.NEF", None, at(1), None), glance("DSC_9999.NEF", None, at(2), None)];
         let l = listing("/scans/roll".into(), files, None, vec![]);
         assert_eq!(l.files, ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF"]);
+    }
+
+    #[test]
+    fn frames_exposed_differently_are_told_the_flat_field_left_out() {
+        // The Fomapan roll of #292, scanned in aperture priority: its flat
+        // at 1/800 s and f/9, its frames from 1/500 to 1/200 s at f/5 to 7.1.
+        let mut roll = vec![exposed("_1122422.RW2", 800.0, 9.0, true)];
+        roll.extend([(400.0, 7.1), (320.0, 5.6), (500.0, 7.1), (400.0, 6.3), (250.0, 5.0), (200.0, 5.0)].iter().enumerate().map(|(i, &(per, f))| exposed(&format!("_11224{:02}.RW2", 23 + i), per, f, false)));
+        let range = varied(roll).expect("exposed differently");
+        assert!((range.time.least - 1.0 / 500.0).abs() < 1e-6 && (range.time.most - 1.0 / 200.0).abs() < 1e-6, "{range:?}");
+        assert_eq!(range.aperture, Some(Span { least: 5.0, most: 7.1 }), "the flat-field's f/9 left out");
+        assert_eq!(range.iso, Some(Span { least: 200.0, most: 200.0 }));
+
+        // The Portra 400 roll, at a fixed exposure: its flat at 1/640 s.
+        let mut fixed = vec![exposed("_1122980.RW2", 640.0, 5.6, true)];
+        fixed.extend((1..=6).map(|i| exposed(&format!("_11229{:02}.RW2", 80 + i), 320.0, 5.6, false)));
+        assert_eq!(varied(fixed.clone()), None);
+        // EXIF's rounding: 1/320 s written as 10/3200, f/5.6 as 2^(5/2).
+        fixed[3].exposure = Some(Exposure { time: 10.0 / 3200.0, aperture: Some(2f32.powf(2.5)), iso: Some(200) });
+        assert_eq!(varied(fixed.clone()), None);
+        // A third of a stop is a step. One frame alone at another exposure
+        // is a test shot; two, and the roll was exposed differently.
+        fixed[2].exposure = Some(Exposure { time: 1.0 / 400.0, ..fixed[2].exposure.unwrap() });
+        assert_eq!(varied(fixed.clone()), None);
+        fixed[4].exposure = Some(Exposure { aperture: Some(6.3), ..fixed[4].exposure.unwrap() });
+        assert_eq!(varied(fixed.clone()).map(|r| r.aperture), Some(Some(Span { least: 5.6, most: 6.3 })));
+    }
+
+    #[test]
+    fn exposures_are_compared_by_the_settings_the_files_record() {
+        let frame = |name: &str, time: f32, aperture: Option<f32>, iso: Option<u32>| RawGlance { exposure: Some(Exposure { time, aperture, iso }), ..glance(name, None, None, None) };
+        // A manual lens: no f-number, the camera choosing the time.
+        let manual_lens = vec![frame("a", 1.0 / 250.0, None, Some(100)), frame("b", 1.0 / 125.0, None, Some(100)), frame("c", 1.0 / 60.0, None, Some(100))];
+        assert_eq!(varied(manual_lens).map(|r| (r.aperture, r.iso)), Some((None, Some(Span { least: 100.0, most: 100.0 }))));
+        // Auto ISO: the time and aperture fixed.
+        let auto_iso = vec![frame("a", 0.01, Some(8.0), Some(100)), frame("b", 0.01, Some(8.0), Some(400)), frame("c", 0.01, Some(8.0), Some(200))];
+        assert_eq!(varied(auto_iso).and_then(|r| r.iso), Some(Span { least: 100.0, most: 400.0 }));
+        // A frame without an ISO speed is compared on the rest.
+        let some_iso = vec![frame("a", 0.01, Some(8.0), Some(100)), frame("b", 0.01, Some(8.0), None), frame("c", 0.01, Some(8.0), Some(100))];
+        assert_eq!(varied(some_iso), None);
+        // Files without an exposure say nothing.
+        assert_eq!(varied(vec![glance("a", None, None, None), glance("b", None, None, None)]), None);
     }
 
     #[test]

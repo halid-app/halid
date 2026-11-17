@@ -89,7 +89,7 @@ fn previews(c: &mut Criterion) {
 fn synthetic_raw(path: &Path) {
     let (w, h) = (6000, 4000);
     let img = SyntheticFilm::c41().expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
-    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "bench", model: "synthetic 24 MP", captured: None }).unwrap();
+    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "bench", model: "synthetic 24 MP", captured: None, exposure: None }).unwrap();
 }
 
 fn import(c: &mut Criterion) {

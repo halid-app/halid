@@ -25,7 +25,7 @@ fn write_frame(path: &Path, lift: f32) {
 
 /// A linear image as a 14-bit RGGB DNG, camera primaries Rec.2020.
 fn write_dng(path: &Path, img: &RgbImage) {
-    halid_io::dng::write_linear(path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+    halid_io::dng::write_linear(path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
 }
 
 struct Lab {

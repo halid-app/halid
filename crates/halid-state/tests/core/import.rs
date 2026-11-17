@@ -398,7 +398,7 @@ fn a_folders_settings_say_what_importing_it_asks() {
     let saved = |scan: &str| FolderSettings::Saved { scan: brief(scan), saved: Some(1_762_800_000) };
     let listed = |core: &mut Core, settings: FolderSettings| {
         let found = ok(core.handle(Input::Fact(Fact::FolderFound { path: "/scans/old".into(), files: vec!["IMG_0001.CR3".into()], settings: Some(settings), beside: vec![] })));
-        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, unevenness: None }];
+        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, exposure: None, unevenness: None }];
         let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev: read_rev(&found), files })));
         event_of(&out, |e| if let Event::FolderListed { listing: Some(l) } = e { l.settings.clone() } else { None }).unwrap()
     };
@@ -610,7 +610,7 @@ fn read_rev(out: &Output) -> u64 {
 }
 
 fn glances(files: &[&str]) -> Vec<RawGlance> {
-    files.iter().map(|f| RawGlance { name: f.to_string(), camera: Some("Nikon Z 6II".into()), captured: None, unevenness: None }).collect()
+    files.iter().map(|f| RawGlance { name: f.to_string(), camera: Some("Nikon Z 6II".into()), captured: None, exposure: None, unevenness: None }).collect()
 }
 
 fn folder_events(out: &Output) -> Vec<&Event> {
