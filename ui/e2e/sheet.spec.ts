@@ -1,9 +1,9 @@
 // The shortcut sheet (`?`, FR-KEY-03) keeps each key whole (#330): a chord's
 // caps never break across lines, nor reach into the action beside them. In
 // every place the sheet opens, with macOS's key names and the others', at
-// 1440×900 and the smallest page the layout is made for (960×500, also a
-// 1920×1080 screen at 200%), in both themes; and with a key remapped longer
-// than the keys' column.
+// 1440×900 and the smallest page the layout is made for (960×500: a
+// 1920×1080 screen at 200%, as display.spec.ts has it), in both themes; and
+// with a key remapped longer than the keys' column.
 import { expect, test, type Page } from '@playwright/test';
 
 let errors: string[] = [];
@@ -58,35 +58,37 @@ const PLATFORMS = [
   ],
 ] as const;
 
-const SCALES = [
-  [
-    '100%',
-    1,
-    [
-      { width: 1440, height: 900 },
-      { width: 960, height: 500 },
-    ],
-  ],
-  ['200% on 1920×1080', 2, [{ width: 960, height: 500 }]],
-] as const;
+const SIZES = [
+  { width: 1440, height: 900 },
+  { width: 960, height: 500 },
+];
 
 /**
- * The open sheet's keys, and those whose caps don't sit on one line or that
- * reach into their row's action, as "GROUP · action: caps".
+ * The open sheet's keys, and those broken, as "GROUP · action: caps": a key
+ * whose caps don't sit on one line, or that reaches into its row's action;
+ * and a row with a line of keys that ends on a modifier, which a chord split
+ * at the line's end leaves behind ("Ctrl Z Ctrl" over "⇧ Z").
  */
 const keysOnSheet = (page: Page) =>
   page.evaluate(() => {
+    const MODIFIERS = new Set(['Ctrl', 'Alt', '⇧', '⌘', '⌥', '⌃']);
     const broken: string[] = [];
+    const name = (el: Element, action: Element) =>
+      `${el.closest('[data-group]')!.getAttribute('data-group')} · ${action.textContent}: ${el.textContent}`;
     const keys = [...document.querySelectorAll('[data-component="ShortcutSheet"] [data-part="key"]')];
     for (const key of keys) {
       const action = key.parentElement!.nextElementSibling!;
       const caps = [...key.children].map((c) => c.getBoundingClientRect());
       const oneLine = Math.max(...caps.map((r) => r.top)) < Math.min(...caps.map((r) => r.bottom));
       const clear = key.getBoundingClientRect().right <= action.getBoundingClientRect().left;
-      if (!oneLine || !clear)
-        broken.push(
-          `${key.closest('[data-group]')!.getAttribute('data-group')} · ${action.textContent}: ${key.textContent}`,
-        );
+      if (!oneLine || !clear) broken.push(name(key, action));
+    }
+    for (const row of new Set(keys.map((k) => k.parentElement!))) {
+      const caps = [...row.querySelectorAll('[data-part="key"] > *')].filter((c) => c.textContent !== '/');
+      const lines = new Map<number, string>();
+      for (const c of caps) lines.set(Math.round(c.getBoundingClientRect().bottom), c.textContent!);
+      const ends = [...lines.entries()].sort(([a], [b]) => a - b).map(([, last]) => last);
+      if (ends.slice(0, -1).some((last) => MODIFIERS.has(last))) broken.push(name(row, row.nextElementSibling!));
     }
     return { count: keys.length, broken };
   });
@@ -112,39 +114,40 @@ for (const [platform, userAgent] of PLATFORMS)
       await expect(undo).toHaveText(platform === 'macOS' ? ['⌘Z/', '⌘⇧Z'] : ['CtrlZ/', 'Ctrl⇧Z']);
     });
 
-    for (const [scale, deviceScaleFactor, sizes] of SCALES)
-      test.describe(`at ${scale}`, () => {
-        test.use({ deviceScaleFactor, viewport: sizes[0] });
-
-        for (const [place, go] of PLACES)
-          test(`no key breaks across lines in ${place}, in either theme (#330)`, async ({ page }) => {
-            await openLibrary(page);
-            await go(page);
-            await press(page, 'Shift+Slash');
-            await expect(sheet(page)).toBeVisible();
-            for (const size of sizes) {
-              await page.setViewportSize(size);
-              for (const high of [false, true]) {
-                await page.evaluate((high) => {
-                  if (high) document.documentElement.dataset.contrast = 'high';
-                  else delete document.documentElement.dataset.contrast;
-                }, high);
-                const keys = await keysOnSheet(page);
-                expect(keys.count).toBeGreaterThan(100);
-                expect(keys.broken, `${size.width}×${size.height}${high ? ', high contrast' : ''}`).toEqual([]);
-              }
-            }
-          });
+    for (const [place, go] of PLACES)
+      test(`no key breaks across lines in ${place}, at either size, in either theme (#330)`, async ({ page }) => {
+        await openLibrary(page);
+        await go(page);
+        await press(page, 'Shift+Slash');
+        await expect(sheet(page)).toBeVisible();
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          for (const high of [false, true]) {
+            await page.evaluate((high) => {
+              if (high) document.documentElement.dataset.contrast = 'high';
+              else delete document.documentElement.dataset.contrast;
+            }, high);
+            const keys = await keysOnSheet(page);
+            expect(keys.count).toBeGreaterThan(100);
+            expect(keys.broken, `${size.width}×${size.height}${high ? ', high contrast' : ''}`).toEqual([]);
+          }
+        }
       });
 
     test('a key remapped longer than the keys’ column widens it, and stays whole (#330)', async ({ page }) => {
       await openLibrary(page);
       await openKeys(page);
+      const keys = page.locator('[data-component="KeymapDialog"]');
       await press(page, 'Slash');
+      await expect(page.locator('#keymap-search')).toBeFocused();
       await page.keyboard.type('redo on this frame');
+      await press(page, 'Enter');
+      await expect(keys.locator('[data-part="capturing"]')).toBeVisible();
       // "Ctrl Alt ⇧ Num Enter", or "⌘ ⌥ ⇧ Num Enter": wider than the column's 112 px either way.
-      await press(page, 'Enter', 'Control+Alt+Shift+NumpadEnter', 'Escape', 'Escape', 'Escape');
-      await expect(page.locator('[data-component="KeymapDialog"]')).toBeHidden();
+      await press(page, 'Control+Alt+Shift+NumpadEnter');
+      await expect(keys.locator('[data-component="KeyRow"][aria-current="true"]')).toContainText('Num Enter');
+      await press(page, 'Escape', 'Escape', 'Escape');
+      await expect(keys).toBeHidden();
       await press(page, 'Shift+Slash');
       const go = sheet(page).locator('[data-part="others"] [data-group="GO"]');
       await expect(go).toContainText('Num Enter');
@@ -160,10 +163,7 @@ for (const [platform, userAgent] of PLATFORMS)
       // The group's actions still line up, past the long chord: the column is wider than its 112 px and the gap.
       expect(await actionAt('Library')).toBeGreaterThan(112 + 12);
       expect(await actionAt('Undo / redo')).toBe(await actionAt('Library'));
-      for (const size of [
-        { width: 1440, height: 900 },
-        { width: 960, height: 500 },
-      ]) {
+      for (const size of SIZES) {
         await page.setViewportSize(size);
         expect((await keysOnSheet(page)).broken).toEqual([]);
       }
