@@ -38,3 +38,38 @@ export function placed(output: Size, place: Size): Crop {
   const [w, h] = [Math.min(1, wider), Math.min(1, 1 / wider)];
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 }
+
+/**
+ * A stretch from `a` to `b` CSS pixels with its ends on whole device pixels,
+ * as the screen draws a box: where it starts and how long it is in CSS
+ * pixels, and how many device pixels it covers. A picture of exactly `px`
+ * pixels then shows one to one, never resampled (SPEC §9.4).
+ */
+export interface Span {
+  at: number;
+  size: number;
+  px: number;
+}
+
+export function deviceSpan(a: number, b: number, dpr: number): Span {
+  const [from, to] = [Math.round(a * dpr), Math.round(b * dpr)];
+  return { at: from / dpr, size: (to - from) / dpr, px: to - from };
+}
+
+/** A box on whole device pixels. */
+export interface PixelBox {
+  x: Span;
+  y: Span;
+}
+
+/** The device pixels a box covers, across and down. */
+export const boxPixels = (box: PixelBox): Size => ({ w: box.x.px, h: box.y.px });
+
+/** A frame's picture in its place on a strip (`placed`), `place` CSS pixels, on whole device pixels. */
+export function pictureBox(output: Size, place: Size, dpr: number): PixelBox {
+  const p = placed(output, place);
+  return {
+    x: deviceSpan(p.x * place.w, (p.x + p.w) * place.w, dpr),
+    y: deviceSpan(p.y * place.h, (p.y + p.h) * place.h, dpr),
+  };
+}

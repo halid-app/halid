@@ -39,7 +39,7 @@ use halid_state::controls::{Control, ControlValue, Op};
 use halid_state::export::{ExportBlock, ExportOffer, ExportScope};
 use halid_state::jobs::{ExportFailure, FrameOutcome};
 use halid_state::{
-    Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SetupDraft, SetupPatch,
+    Action, Command, CommandError, Direction, Doc, DocRef, Event, FileProblem, FrameView, ImportTarget, Outcome, Reply, Request, ScanSnapshot, SettingsChoice, SetupDraft, SetupPatch,
     ShellCommand, Thing,
 };
 
@@ -433,9 +433,9 @@ impl Run<'_> {
         }
         let name = o.scan_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "roll".into());
         let target = ImportTarget::NewRoll { meta: RollMeta::new(RollId::from(""), name) };
-        let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat) });
+        let setup = o.flat.clone().map(|flat| SetupDraft { name: "halid convert".into(), flat: Some(flat), mirrored: o.mirrored.then_some(true) });
         let from = self.s.mark();
-        let imported = self.s.ask(ShellCommand::ImportScan { start_over: false, path: o.scan_dir.clone(), target, setup, recipe: None, scan_date: None })?;
+        let imported = self.s.ask(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: o.scan_dir.clone(), target, setup, recipe: None, scan_date: None })?;
         self.restored(from);
         match imported {
             Ok(Reply::Imported { scan, .. }) => Ok(scan),

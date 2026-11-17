@@ -6,7 +6,10 @@
 
 ## Calls made
 
-<!-- The choices you made that a reviewer might make differently. -->
+<!-- The choices you made that a reviewer might make differently. Not a choice: following a rule,
+     the commit type, the change file's kind, how many commits. -->
+
+<!-- If the maintainer settled something while you worked, add "## Decided in the session" with it. -->
 
 ## Tests
 
@@ -15,6 +18,7 @@
 ## Changelog
 
 <!-- Does it change something users notice? Then add a change file: `knope document-change`, or by hand
-     (CONTRIBUTING.md, "The changelog"). If not, say so here, and a maintainer labels the PR `no changelog`. -->
+     (CONTRIBUTING.md, "The changelog"). If not, say why here and add the `no changelog` label; the maintainer
+     takes it off in review if they disagree. -->
 
 Closes #

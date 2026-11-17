@@ -3,7 +3,9 @@
 //! A setup in the library is a template: each scan keeps its own copy of
 //! the setup it was made with, so editing or deleting a setup never changes
 //! a scan. "Change setup…" copies another one into a scan and renders it
-//! again. The setups are kept with the last used first.
+//! again. A scan whose setup was edited since asks, when it's opened,
+//! whether to take the edit or keep its copy. The setups are kept with the
+//! last used first.
 //!
 //! The shell checks every flat-field file a setup or a scan uses, once
 //! ([`Effect::CheckFlats`]); a scan whose flat-field file is missing renders
@@ -154,6 +156,9 @@ impl Core {
         if let Some(mirrored) = patch.mirrored {
             s.mirrored = mirrored;
         }
+        if !rig_changes(&self.setups[i], &s).is_empty() {
+            s.edits += 1;
+        }
         if s != self.setups[i] {
             self.setups[i] = s;
             self.setups_changed(tx);
@@ -167,6 +172,7 @@ impl Core {
         let flat = flat.map(|f| f.display().to_string());
         if self.setups[i].flat_field != flat {
             self.setups[i].flat_field = flat;
+            self.setups[i].edits += 1;
             self.setups_changed(tx);
         }
         Ok(Reply::Done)
@@ -181,8 +187,9 @@ impl Core {
     }
 
     /// "Change setup…": a copy of the setup into the scan, which renders
-    /// again with its flat-field, k1 and mirror. The setup becomes the last
-    /// used.
+    /// again with its flat-field, k1 and mirror. A frame flipped by hand
+    /// looks as it did when the mirror changes: it was put right by hand.
+    /// The setup becomes the last used.
     pub(super) fn set_scan_setup(&mut self, scan: &ScanId, id: &str, tx: &mut Tx) -> Result<Reply> {
         let i = self.setup_index(id)?;
         self.docs(scan)?;
@@ -193,10 +200,42 @@ impl Core {
         if docs.file.scan.setup.as_ref() == Some(&setup) && docs.file.scan.scan_setup_id.as_deref() == Some(id) {
             return Ok(Reply::Done);
         }
+        if docs.file.scan.setup.as_ref().is_some_and(|s| s.mirrored) != setup.mirrored {
+            self.turn_frames(scan, |e| e.geometry.flip, tx);
+        }
+        let docs = self.docs.get_mut(scan).expect("checked above");
         docs.file.scan.scan_setup_id = Some(setup.id.clone());
         docs.file.scan.setup = Some(setup);
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         self.render_scan_again(scan, tx);
+        Ok(Reply::Done)
+    }
+
+    /// The scan's setup as the library has it, when it was edited since the
+    /// scan took it or kept its own over it, and renders differently: what
+    /// an opened scan asks about (FR-LENS-02). An offline scan can't render
+    /// with it, so it isn't asked.
+    pub(super) fn newer_setup(&self, scan: &ScanId) -> Option<NewerSetup> {
+        let file = &self.docs.get(scan)?.file.scan;
+        let setup = self.setups.iter().find(|s| Some(&s.id) == file.scan_setup_id.as_ref())?;
+        let copy = file.setup.clone().unwrap_or_default();
+        let changes = rig_changes(&copy, setup);
+        (setup.edits > copy.edits && !changes.is_empty() && !self.offline.contains(scan))
+            .then(|| NewerSetup { setup: setup.id.clone(), name: setup.name.clone(), changes })
+    }
+
+    /// The scan keeps its copy of its setup over the setup as edited since:
+    /// it isn't asked again until the next edit.
+    pub(super) fn keep_scan_setup(&mut self, scan: &ScanId, tx: &mut Tx) -> Result<Reply> {
+        let file = &self.docs(scan)?.file.scan;
+        let id = file.scan_setup_id.clone().ok_or_else(|| not_found(Thing::Setup, format!("{scan}'s setup")))?;
+        let edits = self.setups[self.setup_index(&id)?].edits;
+        let copy = self.docs.get_mut(scan).expect("checked above").file.scan.setup.get_or_insert_with(ScanSetup::default);
+        if copy.edits < edits {
+            copy.edits = edits;
+            tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
+            self.refresh_summary(scan, tx);
+        }
         Ok(Reply::Done)
     }
 
@@ -222,14 +261,15 @@ impl Core {
 
     /// The setup an import asks for (FR-IMP-06): the setup of that name, its
     /// flat-field replaced by a new one the import brings (the newest of the
-    /// rig it stands for), or a new setup. Either way it becomes the last
+    /// rig it stands for), and its mirror by the side the import says the
+    /// film faced (FR-GEO-03); or a new setup. Either way it becomes the last
     /// used, first in the list. The scan's copy has the import's flat, or
-    /// none. A draft with no name and no flat is no setup.
+    /// none. A draft with no name, no flat and no mirror is no setup.
     pub(super) fn use_setup(&mut self, draft: SetupDraft, tx: &mut Tx) -> Option<ScanSetup> {
         let flat = draft.flat.map(|p| p.display().to_string());
         let name = match tidy(&draft.name) {
             n if !n.is_empty() => n,
-            _ if flat.is_some() => "Scan setup".to_owned(),
+            _ if flat.is_some() || draft.mirrored == Some(true) => "Scan setup".to_owned(),
             _ => return None,
         };
         let found = self.setups.iter().position(|s| s.name == name);
@@ -241,10 +281,32 @@ impl Core {
         if flat.is_some() {
             setup.flat_field = flat.clone();
         }
+        // The side is the rig's, unlike the flat: a change of it is an edit
+        // that the scans made before ask about (FR-LENS-02).
+        if let Some(mirrored) = draft.mirrored.filter(|&m| m != setup.mirrored) {
+            setup.mirrored = mirrored;
+            setup.edits += u32::from(found.is_some());
+        }
         self.setups.insert(0, setup.clone());
         if found != Some(0) || setup != was {
             self.setups_changed(tx);
         }
         Some(ScanSetup { flat_field: flat, ..setup })
     }
+}
+
+/// How `setup` renders differently from `copy`: its flat-field, k1 and
+/// mirror. Its name, lens and magnification render nothing.
+fn rig_changes(copy: &ScanSetup, setup: &ScanSetup) -> Vec<SetupChange> {
+    let mut changes = Vec::new();
+    if setup.mirrored != copy.mirrored {
+        changes.push(SetupChange::Mirrored { now: setup.mirrored });
+    }
+    if setup.flat_field != copy.flat_field {
+        changes.push(SetupChange::FlatField { now: setup.flat_field.clone() });
+    }
+    if setup.k1 != copy.k1 {
+        changes.push(SetupChange::Distortion);
+    }
+    changes
 }

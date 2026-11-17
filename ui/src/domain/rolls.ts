@@ -6,6 +6,7 @@ import type {
   FrameState,
   Pick,
   RollEntry,
+  RollId,
   ScanEntry,
   ScanId,
   ScanSetup,
@@ -69,6 +70,13 @@ export function findScan(
     if (entry) return { roll, entry };
   }
   return undefined;
+}
+
+/** A scan on its roll page: its roll's pick, if it's this scan's, or its first variant. */
+export function rowOf(rolls: Readonly<Record<string, RollEntry>>, roll: RollId, scan: ScanId): Pick {
+  const pick = rolls[roll]?.pick;
+  if (pick?.scan === scan) return pick;
+  return { scan, variant: findScan(rolls, scan)?.entry.summary?.variants[0]?.id ?? 'default' };
 }
 
 /** The scan and variant a pick names, among a roll's scans. */

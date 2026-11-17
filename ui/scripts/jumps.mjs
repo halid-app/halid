@@ -176,8 +176,8 @@ const APP = {
 };
 
 /** Load a fresh page and bring it to design-review state `n`. */
-export async function openJump(page, target, n) {
-  await page.goto(URLS[target], { waitUntil: 'networkidle', timeout: 60000 });
+export async function openJump(page, target, n, query = '') {
+  await page.goto(URLS[target] + query, { waitUntil: 'networkidle', timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
   if (target === 'proto') {
     const nav = page.locator('button', { hasText: /^SCREENS$/ });

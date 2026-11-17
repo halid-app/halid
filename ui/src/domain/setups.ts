@@ -1,7 +1,7 @@
 // What the UI says about scan setups and their flat-fields (FR-LENS-02,
 // -03): the library's rows and badges, a flat's problems, and the
 // confirmations. The rules are the backend's.
-import type { FlatState, FlatWarning, ScanSetup, SetupView } from '../backend/contract.gen';
+import type { FlatState, FlatWarning, ScanSetup, SetupChange, SetupView } from '../backend/contract.gen';
 import { showDay } from './dates';
 
 /** A flat-field's badge: FLAT · OK, … */
@@ -103,3 +103,27 @@ export const setupOption = (s: SetupView, flats: Flats) => {
 };
 
 export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** How a setup edited since renders a scan differently, a sentence each (FR-LENS-02). */
+const CHANGES: { [T in SetupChange['type']]: (c: Extract<SetupChange, { type: T }>) => string } = {
+  mirrored: (c) =>
+    c.now
+      ? 'Now mirrored: the film faced the camera emulsion side, so every frame is flipped back.'
+      : 'No longer mirrored: frames come out as shot.',
+  flatField: (c) => (c.now ? `A new flat-field: ${fileName(c.now)}.` : 'No flat-field now.'),
+  distortion: () => 'Another lens distortion.',
+};
+
+export const setupChangeText = (c: SetupChange) => (CHANGES[c.type] as (c: SetupChange) => string)(c);
+
+/**
+ * How a scan's copy of its setup stands against the library (FR-LENS-02):
+ * the same, edited there since in what it renders with (the flat-field, k1
+ * and mirror, as the core compares them), or no longer there.
+ */
+export function setupCopyState(copy: ScanSetup, setups: readonly SetupView[]): 'same' | 'changed' | 'gone' {
+  const there = setups.find((s) => s.id === copy.id);
+  if (!there) return 'gone';
+  const same = there.flatField === copy.flatField && there.k1 === copy.k1 && there.mirrored === copy.mirrored;
+  return same ? 'same' : 'changed';
+}

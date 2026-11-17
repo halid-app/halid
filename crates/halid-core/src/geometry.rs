@@ -884,15 +884,40 @@ impl Resolved {
         self.turn.unoriented(view)
     }
 
+    /// What `extent` shows of the straightened frame, in pixels.
+    fn extent_rect(&self, extent: Extent) -> Rect {
+        match extent {
+            Extent::Crop => self.crop,
+            Extent::Frame => Rect { x: 0.0, y: 0.0, w: self.frame[0], h: self.frame[1] },
+            Extent::Region(view) => self.region(view),
+        }
+    }
+
+    /// `extent`'s size as the output shows it, turned, in full-resolution
+    /// pixels: what a view's size in pixels is a scale of (§9.4).
+    pub fn shown_size(&self, extent: Extent) -> [f64; 2] {
+        let r = self.extent_rect(extent);
+        if self.turn.rotate90.rem_euclid(2) == 1 {
+            [r.h, r.w]
+        } else {
+            [r.w, r.h]
+        }
+    }
+
+    /// The map for an output of exactly `size` pixels, before the turns,
+    /// showing `extent`: a view's ([`apply_sized`]).
+    fn sized_map(&self, size: [usize; 2], extent: Extent) -> InverseMap {
+        let Rect { x, y, w, h } = self.extent_rect(extent);
+        let [out_w, out_h] = size.map(|v| v.max(1));
+        let scale = [out_w as f64 / w.max(1e-9), out_h as f64 / h.max(1e-9)];
+        InverseMap { out_w, out_h, origin: [x, y], scale, resolved: self.clone(), exact: None }
+    }
+
     /// The map for an image of this capture at `scale` image pixels per
     /// full-resolution pixel, showing `extent`.
     pub fn inverse_map(&self, scale: f32, extent: Extent) -> InverseMap {
         let scale = scale as f64;
-        let Rect { x, y, w, h } = match extent {
-            Extent::Crop => self.crop,
-            Extent::Frame => Rect { x: 0.0, y: 0.0, w: self.frame[0], h: self.frame[1] },
-            Extent::Region(view) => self.region(view),
-        };
+        let Rect { x, y, w, h } = self.extent_rect(extent);
         // A region is asked for in whole pixels (a 512 px tile) through
         // normalised coordinates, which round: the nearest size, not one short.
         let whole = |v: f64| if matches!(extent, Extent::Region(_)) { v.round() } else { v.floor() };
@@ -905,7 +930,7 @@ impl Resolved {
             .map(|t| [(t[0] + x) * scale, (t[1] + y) * scale])
             .filter(|o| o.iter().all(|v| *v >= 0.0 && (v - v.round()).abs() < 1e-6))
             .map(|o| (o[0].round() as usize, o[1].round() as usize));
-        InverseMap { out_w, out_h, origin: [x, y], scale, resolved: self.clone(), exact }
+        InverseMap { out_w, out_h, origin: [x, y], scale: [scale; 2], resolved: self.clone(), exact }
     }
 }
 
@@ -947,23 +972,26 @@ pub struct InverseMap {
     pub out_h: usize,
     /// The output's origin in the straightened frame (full-resolution).
     origin: P2,
-    scale: f64,
+    /// Output pixels per full-resolution pixel, across and down: the same
+    /// but for a view's size ([`apply_sized`]), which can differ by a pixel.
+    scale: [f64; 2],
     resolved: Resolved,
     /// The image pixel the output starts at, when it is an exact copy.
     pub exact: Option<(usize, usize)>,
 }
 
 impl InverseMap {
-    /// Source position (image pixels, continuous) of output pixel centre
-    /// (`x + 0.5`, `y + 0.5`), before the 90° turns and the flip.
+    /// Where output pixel centre (`x + 0.5`, `y + 0.5`) was captured, in
+    /// full-resolution pixels, before the 90° turns and the flip.
     #[inline]
-    pub fn source_of(&self, x: usize, y: usize) -> [f64; 2] {
-        let p = [self.origin[0] + (x as f64 + 0.5) / self.scale, self.origin[1] + (y as f64 + 0.5) / self.scale];
-        mul(self.resolved.source_of(p), self.scale)
+    fn capture_of(&self, x: usize, y: usize) -> [f64; 2] {
+        let p = [self.origin[0] + (x as f64 + 0.5) / self.scale[0], self.origin[1] + (y as f64 + 0.5) / self.scale[1]];
+        self.resolved.source_of(p)
     }
 }
 
-/// Apply stage 3 to a linear image and its exclusion mask.
+/// Apply stage 3 to a linear image and its exclusion mask, at the image's
+/// own scale.
 ///
 /// Output pixels whose source position falls outside the image, or whose
 /// bilinear footprint touches an excluded pixel, are excluded.
@@ -973,14 +1001,13 @@ pub fn apply(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32) -> (Rg
 
 /// [`apply`] with the output at `out_scale` output pixels per
 /// full-resolution pixel, for an image at `scale` image pixels per
-/// full-resolution pixel.
+/// full-resolution pixel: an export at a long edge (§9.5), made smaller as a
+/// view is ([`resample`]).
 pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out_scale: f32) -> (RgbImage, Mask) {
     let capture = [img.width as f64 / scale as f64, img.height as f64 / scale as f64];
     let resolved = stage.geometry.resolve(capture, stage.optics);
     let map = resolved.inverse_map(out_scale, stage.extent);
     let (w, h) = (map.out_w, map.out_h);
-    // Output to image pixels, when the two scales differ.
-    let to_image = scale as f64 / out_scale as f64;
     let exact = map.exact.filter(|_| scale == out_scale);
     let (out, mask) = if let Some((ox, oy)) = exact.filter(|&(ox, oy)| ox < img.width && oy < img.height) {
         let w = w.min(img.width - ox);
@@ -994,15 +1021,7 @@ pub fn apply_at(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, out
         }
         (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
     } else {
-        let mut data = vec![[0.0; 3]; w * h];
-        let mut m = vec![false; w * h];
-        data.par_chunks_mut(w).zip(m.par_chunks_mut(w)).enumerate().for_each(|(y, (row, mrow))| {
-            for x in 0..w {
-                let [sx, sy] = map.source_of(x, y);
-                (row[x], mrow[x]) = sample_bilinear(img, excluded, sx * to_image, sy * to_image);
-            }
-        });
-        (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
+        resample(&map, img, excluded, scale)
     };
     let turn = resolved.view_turn();
     (oriented(out, turn), oriented(mask, turn))
@@ -1022,11 +1041,145 @@ pub fn apply_owned(stage: &Stage3, img: RgbImage, excluded: Mask, scale: f32) ->
     }
 }
 
-/// Bilinear sample at continuous source position (pixel centres at +0.5).
+/// Stage 3 for a view (§9.4): `stage`'s extent at exactly `size` pixels as
+/// shown (turned and flipped), from an image at `scale` image pixels per
+/// full-resolution pixel ([`resample`]). Exclusion is as [`apply`]'s.
+pub fn apply_sized(stage: &Stage3, img: &RgbImage, excluded: &Mask, scale: f32, size: [usize; 2]) -> (RgbImage, Mask) {
+    let capture = [img.width as f64 / scale as f64, img.height as f64 / scale as f64];
+    let resolved = stage.geometry.resolve(capture, stage.optics);
+    let turn = resolved.view_turn();
+    let before_turns = if turn.rotate90.rem_euclid(2) == 1 { [size[1], size[0]] } else { size };
+    let (out, mask) = resample(&resolved.sized_map(before_turns, stage.extent), img, excluded, scale);
+    (oriented(out, turn), oriented(mask, turn))
+}
+
+/// Each output pixel of `map` from an image at `scale` image pixels per
+/// full-resolution pixel, before the turns. Where the image has more pixels
+/// than the output, each output pixel weighs the image under it with a
+/// Lanczos-3 window stretched to its footprint: it keeps the detail the
+/// output can show and drops what would alias. At the image's own scale or
+/// above it samples bilinearly, so a full-size export, the proxies' renders
+/// and 100% are the image's pixels as they always were.
+fn resample(map: &InverseMap, img: &RgbImage, excluded: &Mask, scale: f32) -> (RgbImage, Mask) {
+    let (w, h) = (map.out_w, map.out_h);
+    let scale = scale as f64;
+    // Image pixels per output pixel: the window's stretch, the same both
+    // ways, whichever way the frame lies on its capture.
+    let footprint = map.scale.iter().map(|&s| scale / s).fold(0.0, f64::max);
+    let mut data = vec![[0.0; 3]; w * h];
+    let mut m = vec![false; w * h];
+    data.par_chunks_mut(w).zip(m.par_chunks_mut(w)).enumerate().for_each(|(y, (row, mrow))| {
+        if footprint > ONE_TO_ONE {
+            let mut window = Window::default();
+            for x in 0..w {
+                let [sx, sy] = mul(map.capture_of(x, y), scale);
+                // Excluded as the bilinear sample there is: four of the window's many taps.
+                let (bilinear, out) = sample_bilinear(img, excluded, sx, sy);
+                (row[x], mrow[x]) = if outside(img, sx, sy) { (bilinear, out) } else { (window.sample(img, sx, sy, footprint), out) };
+            }
+        } else {
+            for x in 0..w {
+                let [sx, sy] = mul(map.capture_of(x, y), scale);
+                (row[x], mrow[x]) = sample_bilinear(img, excluded, sx, sy);
+            }
+        }
+    });
+    (RgbImage::from_vec(w, h, data), Mask::from_vec(w, h, m))
+}
+
+/// Image pixels per output pixel up to which stage 3 samples bilinearly: a
+/// view's tile of a fractional crop, asked for in whole pixels, is a hair
+/// off the image's own scale.
+const ONE_TO_ONE: f64 = 1.01;
+
+/// Lanczos-3: a view's minifying window (§9.4), tabulated.
+const LOBES: f64 = 3.0;
+const KERNEL_STEPS: f64 = 4096.0;
+static KERNEL: std::sync::LazyLock<Vec<f32>> = std::sync::LazyLock::new(|| {
+    (0..=(LOBES * KERNEL_STEPS) as usize)
+        .map(|i| {
+            let x = i as f64 / KERNEL_STEPS;
+            if x == 0.0 {
+                return 1.0;
+            }
+            let px = std::f64::consts::PI * x;
+            (LOBES * px.sin() * (px / LOBES).sin() / (px * px)) as f32
+        })
+        .collect()
+});
+
+fn lanczos(t: f64) -> f32 {
+    let t = t.abs();
+    if t >= LOBES {
+        0.0
+    } else {
+        KERNEL[(t * KERNEL_STEPS) as usize]
+    }
+}
+
+/// A Lanczos window's weights along each axis, kept from one output pixel
+/// to the next.
+#[derive(Default)]
+struct Window {
+    x: Vec<f32>,
+    y: Vec<f32>,
+}
+
+impl Window {
+    /// The weights round continuous position `c` (pixel centres at +0.5) of
+    /// a window stretched `stretch` times: the first pixel they start at.
+    fn weights(c: f64, stretch: f64, out: &mut Vec<f32>) -> isize {
+        let c = c - 0.5;
+        let reach = LOBES * stretch;
+        let first = (c - reach).ceil() as isize;
+        let last = (c + reach).floor() as isize;
+        let per = 1.0 / stretch;
+        out.clear();
+        out.extend((first..=last).map(|i| lanczos((i as f64 - c) * per)));
+        first
+    }
+
+    /// The image at (`sx`, `sy`), seen by an output pixel `stretch` image
+    /// pixels across. Edge pixels repeat beyond the edge; light can't be
+    /// negative, so the window's undershoot stops at 0.
+    fn sample(&mut self, img: &RgbImage, sx: f64, sy: f64, stretch: f64) -> [f32; 3] {
+        let x0 = Self::weights(sx, stretch, &mut self.x);
+        let y0 = Self::weights(sy, stretch, &mut self.y);
+        let (w, h) = (img.width as isize, img.height as isize);
+        let across = x0 >= 0 && x0 + self.x.len() as isize <= w;
+        let weigh = |r: [f32; 3], (p, &wx): (&[f32; 3], &f32)| [r[0] + wx * p[0], r[1] + wx * p[1], r[2] + wx * p[2]];
+        let mut acc = [0f32; 3];
+        for (j, &wy) in self.y.iter().enumerate() {
+            let y = (y0 + j as isize).clamp(0, h - 1) as usize;
+            let row = &img.data[y * img.width..(y + 1) * img.width];
+            // Inside the image, as nearly every window is, without a clamp per pixel.
+            let r = if across {
+                row[x0 as usize..x0 as usize + self.x.len()].iter().zip(&self.x).fold([0.0; 3], weigh)
+            } else {
+                self.x.iter().enumerate().map(|(i, wx)| (&row[(x0 + i as isize).clamp(0, w - 1) as usize], wx)).fold([0.0; 3], weigh)
+            };
+            for c in 0..3 {
+                acc[c] += wy * r[c];
+            }
+        }
+        let total = self.x.iter().sum::<f32>() * self.y.iter().sum::<f32>();
+        acc.map(|v| (v / total).max(0.0))
+    }
+}
+
+/// Whether a continuous source position lies outside the image.
 #[inline]
+fn outside(img: &RgbImage, sx: f64, sy: f64) -> bool {
+    !(sx >= 0.0 && sy >= 0.0 && sx <= img.width as f64 && sy <= img.height as f64)
+}
+
+/// Bilinear sample at continuous source position (pixel centres at +0.5).
+/// Always inlined: it's the export's inner loop, which with two callers
+/// LLVM leaves out of line, a quarter slower.
+#[inline(always)]
 fn sample_bilinear(img: &RgbImage, excluded: &Mask, sx: f64, sy: f64) -> ([f32; 3], bool) {
     let (w, h) = (img.width as f64, img.height as f64);
-    if !(sx >= 0.0 && sy >= 0.0 && sx <= w && sy <= h) {
+    if outside(img, sx, sy) {
         return ([0.0; 3], true);
     }
     let fx = (sx - 0.5).clamp(0.0, w - 1.0);
@@ -1135,6 +1288,93 @@ mod tests {
         assert_eq!((out.width, out.height), (20, 16));
         assert_eq!(out.get(0, 0), &[5.0, 4.0, 1.0]);
         assert_eq!(out.get(19, 15), &[24.0, 19.0, 1.0]);
+    }
+
+    fn sized(g: &Geometry, extent: Extent, img: &RgbImage, scale: f32, size: [usize; 2]) -> (RgbImage, Mask) {
+        apply_sized(&Stage3 { geometry: g, optics: NONE, extent }, img, &Mask::none(img.width, img.height), scale, size)
+    }
+
+    /// Vertical stripes of `period` image pixels, between 0.2 and 0.8.
+    fn grating(w: usize, h: usize, period: f64) -> RgbImage {
+        RgbImage::from_vec(w, h, (0..w * h).map(|i| [(0.5 + 0.3 * (std::f64::consts::TAU * ((i % w) as f64 + 0.5) / period).sin()) as f32; 3]).collect())
+    }
+
+    /// How far a row's values swing about their mean, away from the ends.
+    fn swing(img: &RgbImage) -> f32 {
+        let row: Vec<f32> = (8..img.width - 8).map(|x| img.get(x, img.height / 2)[0]).collect();
+        let mean = row.iter().sum::<f32>() / row.len() as f32;
+        row.iter().map(|v| (v - mean).abs()).fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn a_view_gets_exactly_the_pixels_it_shows() {
+        let img = gradient(300, 200);
+        let turned = Geometry { rotate90: 1, corners: Some(Geometry::placed_rect(10.5, 7.25, 290.0, 190.0)), ..Default::default() };
+        for (g, size) in [(Geometry::default(), [123, 82]), (turned.clone(), [61, 93]), (Geometry { straighten: 3.0, ..Default::default() }, [151, 101])] {
+            let (out, mask) = sized(&g, Extent::Crop, &img, 1.0, size);
+            assert_eq!([out.width, out.height], size, "{g:?}");
+            assert_eq!([mask.width, mask.height], size);
+        }
+        // A region: the tile's own pixels, however its normalised rect rounds.
+        let (out, _) = sized(&turned, Extent::Region(Crop { x: 0.25, y: 0.5, w: 0.33, h: 0.25 }), &img, 1.0, [37, 29]);
+        assert_eq!([out.width, out.height], [37, 29]);
+    }
+
+    #[test]
+    fn a_view_at_the_images_own_scale_shows_the_exports_pixels() {
+        let img = gradient(300, 200);
+        let turned = Geometry { rotate90: 3, corners: Some(Geometry::placed_rect(5.0, 4.0, 285.0, 190.0)), ..Default::default() };
+        let tilted = Geometry { straighten: 2.5, ..Default::default() };
+        for g in [Geometry::default(), turned, tilted] {
+            let export = run(&g, &img, 1.0);
+            let view = sized(&g, Extent::Crop, &img, 1.0, [export.0.width, export.0.height]);
+            if g.straighten == 0.0 {
+                assert_eq!(view, export, "{g:?}");
+            }
+            // A fractional crop in whole pixels is a hair off its scale: sampled as the export is, not windowed.
+            let (a, b) = (view.0.get(80, 90)[0], export.0.get(80, 90)[0]);
+            assert!((a - b).abs() < 0.5, "{g:?}: {a} against {b}");
+        }
+    }
+
+    #[test]
+    fn a_smaller_view_keeps_what_it_can_show_and_drops_what_would_alias() {
+        // A third of the size: stripes of 16 image pixels are 5.3 output
+        // pixels, well inside what the output can show; stripes of 2.5 are
+        // 0.83, past its Nyquist limit of 2, where one sample every third
+        // pixel turns them into a false pattern of 5 output pixels at full
+        // strength.
+        let (w, h) = (420, 42);
+        let g = Geometry::default();
+        let (coarse, _) = sized(&g, Extent::Crop, &grating(w, h, 16.0), 1.0, [w / 3, h / 3]);
+        assert!(swing(&coarse) > 0.27, "the detail it can show stays: {}", swing(&coarse));
+        let fine = grating(w, h, 2.5);
+        let sampled = RgbImage::from_vec(w / 3, h / 3, (0..(w / 3) * (h / 3)).map(|i| *fine.get(i % (w / 3) * 3 + 1, i / (w / 3) * 3 + 1)).collect());
+        assert!(swing(&sampled) > 0.25, "a point sample aliases: {}", swing(&sampled));
+        let (windowed, _) = sized(&g, Extent::Crop, &fine, 1.0, [w / 3, h / 3]);
+        assert!(swing(&windowed) < 0.03, "the window drops it: {}", swing(&windowed));
+    }
+
+    #[test]
+    fn an_export_at_a_long_edge_drops_what_would_alias_as_a_view_does() {
+        // #316: it took one bilinear sample per output pixel.
+        let (w, h) = (420, 42);
+        let fine = grating(w, h, 2.5);
+        let (export, _) = apply_at(&Stage3::cropped(&Geometry::default(), NONE), &fine, &Mask::none(w, h), 1.0, 1.0 / 3.0);
+        assert_eq!([export.width, export.height], [w / 3, h / 3]);
+        assert!(swing(&export) < 0.03, "{}", swing(&export));
+        let (coarse, _) = apply_at(&Stage3::cropped(&Geometry::default(), NONE), &grating(w, h, 16.0), &Mask::none(w, h), 1.0, 1.0 / 3.0);
+        assert!(swing(&coarse) > 0.27, "{}", swing(&coarse));
+    }
+
+    #[test]
+    fn a_smaller_view_of_light_is_never_negative() {
+        // A bright hole on black film: the window's undershoot beside it.
+        let (w, h) = (90, 30);
+        let img = RgbImage::from_vec(w, h, (0..w * h).map(|i| if (40..50).contains(&(i % w)) { [1.0; 3] } else { [0.0; 3] }).collect());
+        let (out, _) = sized(&Geometry::default(), Extent::Crop, &img, 1.0, [37, 12]);
+        assert!(out.data.iter().flatten().all(|&v| v >= 0.0));
+        assert!(out.data.iter().flatten().any(|&v| v > 0.5));
     }
 
     #[test]

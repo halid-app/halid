@@ -60,10 +60,11 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
 
   useEffect(() => gpuFrame().resize(display), [display]);
 
-  // Fit's sharp density (§9.4), once the frame on show and its size have
-  // settled, when its detail density has fewer than twice the pixels the
-  // screen shows. It comes whole; corrections then draw from it at once.
-  // Then the next frame's is fetched ahead.
+  // Fit's sharp density (§9.4), at the canvas's device pixels, once the
+  // frame on show and its size have settled, when its detail density has
+  // fewer than twice the pixels the screen shows. It comes whole;
+  // corrections then draw from it at once. Then the next frame's is fetched
+  // ahead.
   const shape = `${frameRef.scan}/${frameRef.variant}/${frameRef.frame}?${frame.density}|${display.width}|${display.height}`;
   const settled = useSettled(shape, SETTLE_MS);
   const output = frame.layout?.outputSize[0];
@@ -71,9 +72,14 @@ export function GpuFrame({ frame, frameRef, before, width, height, placeholder, 
   const sharpen = useEffectEvent((output: number) => {
     if (settled !== shape) return;
     const detail = gpuFrame().detailWidth(frameRef, frame.density);
-    const scale = detail === null ? null : tileScale(display.width / output, detail / output);
+    // At the canvas's own pixels, so it shows one to one.
+    const needed = detail !== null && tileScale(display.width / output, detail / output) !== null;
     void gpuFrame()
-      .settled({ ref: frameRef, density: frame.density, rev: frame.rev, before }, scale, display)
+      .settled(
+        { ref: frameRef, density: frame.density, rev: frame.rev, before },
+        needed ? { w: display.width, h: display.height } : null,
+        display,
+      )
       .then((done) => done && onShown?.(gpuFrame().densitySize()));
   });
   useEffect(() => {

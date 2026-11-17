@@ -31,8 +31,10 @@ pub const TILE_LONG_EDGE: usize = 1024;
 /// Long edge of a detail proxy, for Edit (§9.4). Proxies shrink by whole
 /// factors, so a detail proxy is between half this and this.
 pub const DETAIL_LONG_EDGE: usize = 2560;
-/// Long edge of a thumbnail (§9.4).
-pub const THUMB_LONG_EDGE: usize = 256;
+/// Long edge of a thumbnail (§9.4): the largest a thumbnail is shown, a 6×9
+/// frame on the roll page at 180 × 120 CSS pixels, on a 2× screen. One size
+/// serves every place, as thumbnails are kept by look for offline scans.
+pub const THUMB_LONG_EDGE: u32 = 360;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {
@@ -102,10 +104,16 @@ pub struct Flat {
 }
 
 pub fn load_flat(path: &Path) -> Result<Flat, AnalysisError> {
+    read_flat(path).map(|(flat, _)| flat)
+}
+
+/// A flat-field file decoded at proxy size (stage 1), and its gain map
+/// from that: its check makes its picture from the same decode.
+pub fn read_flat(path: &Path) -> Result<(Flat, LinearFrame), AnalysisError> {
     let d = halid_raw::decode_file(path, &DecodeOptions::proxy())?;
     let field = FlatField::from_linear(&d.frame.image, Some(&d.frame.clipped), (d.info.width, d.info.height), FlatFieldParams::default())
         .map_err(|error| AnalysisError::Flat { path: path.display().to_string(), error })?;
-    Ok(Flat { field, meta: FrameMeta::of(&d.info) })
+    Ok((Flat { field, meta: FrameMeta::of(&d.info) }, d.frame))
 }
 
 /// A frame at proxy resolution (stages 1–2): the superpixel decode,
