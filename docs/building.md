@@ -10,7 +10,7 @@ or `cargo install just`; Linux distributions' packages are often older).
 `lcms2` links a system Little CMS through `pkg-config` when available, and
 otherwise builds its vendored copy.
 
-The desktop app also needs Node 22 (`ui/.nvmrc`) and the system webview's
+The desktop app also needs Node 26 (`ui/.nvmrc`) and the system webview's
 development files: none on macOS and Windows, and WebKitGTK on Linux. In a
 browser the UI runs on a mock backend, the core compiled to WebAssembly, so
 Rust also needs that target, which `just setup` adds with rustup.
