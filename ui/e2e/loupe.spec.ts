@@ -2,22 +2,8 @@
 // SIDEBAR button: a handle dragged into its spot, a frame that fills the
 // capture, all four at its corners, each corner selected; at the usual window
 // and the smallest, with the sidebar shown and hidden.
-import { expect, test, type Page } from '@playwright/test';
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.route('https://picsum.photos/**', (r) =>
-    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
-  );
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-});
-
-test.afterEach(() => expect(errors).toEqual([]));
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const loupe = (page: Page) => page.locator('[data-component="Loupe"]');
 const handle = (page: Page, i: number) => page.locator('[data-component="CornerHandle"]').nth(i);

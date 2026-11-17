@@ -4,20 +4,8 @@
 // 1440×900 and the smallest page the layout is made for (960×500: a
 // 1920×1080 screen at 200%, as display.spec.ts has it), in both themes; and
 // with a key remapped longer than the keys' column.
-import { expect, test, type Page } from '@playwright/test';
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.route('https://picsum.photos/**', (r) =>
-    r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2"/>' }),
-  );
-});
-
-test.afterEach(() => expect(errors).toEqual([]));
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const press = async (page: Page, ...keys: string[]) => {
   for (const k of keys) await page.keyboard.press(k);
@@ -95,17 +83,11 @@ const keysOnSheet = (page: Page) =>
 
 const sheet = (page: Page) => page.locator('[data-component="ShortcutSheet"]');
 
-const openLibrary = async (page: Page) => {
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-};
-
 for (const [platform, userAgent] of PLATFORMS)
   test.describe(`${platform}’s key names`, () => {
     test.use({ userAgent });
 
     test('undo and redo are two keys, each whole (#330)', async ({ page }) => {
-      await openLibrary(page);
       await press(page, 'Shift+Slash');
       const undo = sheet(page)
         .locator('[data-group="GO"] > div')
@@ -116,7 +98,6 @@ for (const [platform, userAgent] of PLATFORMS)
 
     for (const [place, go] of PLACES)
       test(`no key breaks across lines in ${place}, at either size, in either theme (#330)`, async ({ page }) => {
-        await openLibrary(page);
         await go(page);
         await press(page, 'Shift+Slash');
         await expect(sheet(page)).toBeVisible();
@@ -135,7 +116,6 @@ for (const [platform, userAgent] of PLATFORMS)
       });
 
     test('a key remapped longer than the keys’ column widens it, and stays whole (#330)', async ({ page }) => {
-      await openLibrary(page);
       await openKeys(page);
       const keys = page.locator('[data-component="KeymapDialog"]');
       await press(page, 'Slash');

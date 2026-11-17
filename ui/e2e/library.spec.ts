@@ -1,7 +1,8 @@
 // NFR-PERF-08 in the browser build: a library of 500 rolls draws only what's
 // near the screen, in both views, however far it's scrolled, and keys bring
 // the selection into view.
-import { expect, test as base, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 /**
  * Frames in the DOM at any moment: a screen's worth and one either side,
@@ -9,8 +10,6 @@ import { expect, test as base, type Page } from '@playwright/test';
  * pages of 72-frame half-frame rolls come close.
  */
 const LIMIT = 1500;
-/** How long the mock has to start: it reads every scan's files, slow on a CI runner. */
-const START = 60_000;
 
 const scroller = (page: Page) => page.locator('[data-scroller="lib"]');
 const roll = (page: Page, i: number) => page.locator(`[data-roll-row="${i}"]`);
@@ -18,29 +17,16 @@ const selected = (page: Page) => page.locator('[data-roll-row][aria-current="tru
 const nextFrame = (page: Page) =>
   page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
-let errors: string[] = [];
-
-const test = base.extend<{ library: void }>({
-  // The 500-roll library, started. The start isn't what's measured here, so
-  // it has a timeout of its own: a hook's time would count against the test's.
-  library: [
-    async ({ page }, use) => {
-      errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      // The mock's stock photos come over the network: here they never
-      // arrive. A picture that arrives redraws its frame, which isn't what's
-      // measured, and on a slow runner costs a scroll far more than drawing
-      // the rows does: one that's too slow to count as a fling loads them all.
-      await page.route('https://picsum.photos/**', () => {});
-      await page.goto('/?rolls=500');
-      await expect(page.locator('[data-component="TopBar"]')).toContainText('500 rolls', { timeout: START });
-      await use();
-    },
-    { auto: true, timeout: START },
-  ],
+test.use({
+  start: {
+    url: '/?rolls=500',
+    shows: '[data-component="TopBar"]:has-text("500 rolls")',
+    // The stock photos never arrive. A picture that arrives redraws its frame,
+    // which isn't what's measured, and on a slow runner costs a scroll far more
+    // than drawing the rows does: one that's too slow to count as a fling loads them all.
+    photos: 'never',
+  },
 });
-
-test.afterEach(() => expect(errors).toEqual([]));
 
 /**
  * Scrolls `el` to its end in stops at most `step` pixels apart, and gives

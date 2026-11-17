@@ -5,23 +5,8 @@
 // so before it's imported. The mock's folder picker offers its two sample
 // folders, Portra's exposed by the camera, then CineStill's, which has its
 // settings.
-import { expect, test, type Page } from '@playwright/test';
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => {
-    // The mock's stock photos come over the network (picsum.photos): one that
-    // fails to load is the network's error, not the app's.
-    if (m.type() === 'error' && !m.location().url.startsWith('https://picsum.photos/')) errors.push(m.text());
-  });
-  await page.goto('/');
-  await expect(page.getByText('CineStill 400D · Sep 2026').first()).toBeVisible();
-});
-
-test.afterEach(() => expect(errors).toEqual([]));
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const dialog = (page: Page) => page.locator('[data-component="FolderSettingsDialog"]');
 const step = (page: Page) => page.locator('[data-component="Stepper"] [aria-current="step"]');
