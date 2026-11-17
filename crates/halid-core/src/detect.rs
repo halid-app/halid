@@ -17,7 +17,8 @@
 //!               thinner film outside to denser inside, or the film starting
 //!               there; the format's aspect is the prior, and the scan's
 //!               frame size, and which way round, once its other frames
-//!               have told it
+//!               have told it; of rectangles the evidence scores alike, the
+//!               one with the thinner film outside it, the rebate
 //! 4. refine     each edge at detail size: its steps found along it, the
 //!               line most of them support, and a robust line through
 //!               those; the corners where lines meet
@@ -51,7 +52,7 @@ use crate::image::{median_rgb, RgbImage};
 use crate::pipeline::LinearFrame;
 
 /// Bumped when detection changes, so cached detections are made again.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// Long edge of the image the frame is searched on.
 const WORK_LONG_EDGE: usize = 640;
@@ -657,14 +658,15 @@ impl Plane {
                         let penalty = aspect_error.map_or(0.0, |e| (e - ASPECT_TOLERANCE).max(0.0) * ASPECT_WEIGHT)
                             + size_error.map_or(0.0, |e| (e - SIZE_TOLERANCE).max(0.0) * SIZE_WEIGHT);
                         let score = ev.iter().sum::<f32>() - penalty;
-                        if best.as_ref().is_none_or(|f| score > f.score) {
+                        let outside = [t, rt, b, l].map(|c| (c.e, c.level));
+                        if best.as_ref().is_none_or(|f| score > f.score || (score == f.score && thinner_outside(&outside, &f.outside))) {
                             let sure = ev.iter().all(|&e| e >= SURE) && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE) && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
                             let kinds = [t, rt, b, l].map(Candidate::kind);
                             // (`ev` runs left, top, right, bottom.)
                             let edges = [t, rt, b, l];
                             let held = std::array::from_fn(|i| kinds[i] == Kind::Border || (kinds[i] == Kind::Step && edges[i].rebate_outside && ev[(i + 1) % 4] >= SURE));
                             let rect = [l.e, t.e, rt.e, b.e].map(|e| e as f32);
-                            best = Some(Found { score, sure, kinds, held, corners: r.corners(rect), film_to_border: false });
+                            best = Some(Found { score, sure, kinds, held, corners: r.corners(rect), outside, film_to_border: false });
                         }
                     }
                 }
@@ -713,6 +715,22 @@ impl Shown {
     fn size_error(&self, [w, h]: [f32; 2]) -> f32 {
         Self::side_error(self.w, w, self.cut_w).max(Self::side_error(self.h, h, self.cut_h))
     }
+}
+
+/// Whether a rectangle (`a`, each edge's place and the film's density just
+/// outside it) has thinner film outside it than another (`b`) the evidence
+/// scores the same, by more than [`REBATE`] over the edges where they
+/// differ: the film outside a frame is the rebate, where a line in the
+/// picture beside the frame's edge has the picture outside it.
+fn thinner_outside(a: &[(usize, Option<f32>); 4], b: &[(usize, Option<f32>); 4]) -> bool {
+    let mut by = 0.0;
+    for (&(_, la), &(_, lb)) in a.iter().zip(b).filter(|(x, y)| x.0 != y.0) {
+        match (la, lb) {
+            (Some(la), Some(lb)) => by += lb - la,
+            _ => return false,
+        }
+    }
+    by > REBATE
 }
 
 /// The work image turned back by an angle, so the frame's edges run along
@@ -804,6 +822,9 @@ struct Found {
     /// its sprocket holes' light beyond.
     held: [bool; 4],
     corners: [[f32; 2]; 4],
+    /// Each edge's place on the raster, and the film's density just outside
+    /// it, in the same order.
+    outside: [(usize, Option<f32>); 4],
     /// The film reaches the capture's border on every side: nothing around
     /// the frame tells its edges.
     film_to_border: bool,
@@ -819,6 +840,8 @@ struct Candidate {
     border: f32,
     /// How much the film outside looks like the rebate or a gap (0–1).
     outside: f32,
+    /// The film's density just outside, when there is film there.
+    level: Option<f32>,
     /// Film starts here (or at the capture's border), with rebate a little
     /// inside.
     rebate_inside: bool,
@@ -965,10 +988,11 @@ impl Evidence {
         range.flat_map(|x| (a0..a1).map(move |a| (x, a))).map(|(x, a)| self.pixel[x * self.along + a]).filter(|p| p.1 == Class::Film).map(|p| p.0).collect()
     }
 
-    /// How much the film just outside `e` looks like the rebate or a gap
-    /// (0–1): near the base, and even.
-    fn outside(&self, e: usize, band: (usize, usize), inside: i8) -> f32 {
-        let Some((median, spread)) = quartiles(self.strip(e, band, inside, true, STEP)) else { return 1.0 };
+    /// How much the film just outside an edge (its median density and the
+    /// spread between its quartiles) looks like the rebate or a gap (0–1):
+    /// near the base, and even.
+    fn outside(&self, film: Option<(f32, f32)>) -> f32 {
+        let Some((median, spread)) = film else { return 1.0 };
         let level = ((OUTSIDE_LIMIT - (median - self.base)) / (OUTSIDE_LIMIT - OUTSIDE_EXCESS)).clamp(0.0, 1.0);
         let even = ((OUTSIDE_SPREAD_LIMIT - spread) / (OUTSIDE_SPREAD_LIMIT - OUTSIDE_SPREAD)).clamp(0.0, 1.0);
         level * even
@@ -1025,7 +1049,7 @@ impl Evidence {
         if peaks.is_empty() {
             // No edge at all: the far end, for an unsure frame.
             let e = if inside > 0 { from } else { to.min(self.across) };
-            peaks.push(Candidate { e, step: 0.0, boundary: 0.0, border: 0.0, outside: 0.0, rebate_inside: false, rebate_outside: false });
+            peaks.push(Candidate { e, step: 0.0, boundary: 0.0, border: 0.0, outside: 0.0, level: None, rebate_inside: false, rebate_outside: false });
         }
         peaks
     }
@@ -1038,12 +1062,13 @@ impl Evidence {
 
     /// An edge at `e`, read across the band.
     fn candidate(&self, e: usize, band: (usize, usize), inside: i8) -> Candidate {
-        let outside = self.outside(e, band, inside);
+        let film = quartiles(self.strip(e, band, inside, true, STEP));
+        let outside = self.outside(film);
         let (starts, border) = (self.starts(e, band, inside, false), self.starts(e, band, inside, true));
         let rebate_inside = starts.max(border) > 0.0 && self.rebate_inside(e, band, inside);
         let weight = start_weight(rebate_inside);
         let rebate_outside = self.rebate_outside(e, band, inside);
-        Candidate { e, step: self.step(e, band, inside, outside), boundary: weight * starts, border: weight * border, outside, rebate_inside, rebate_outside }
+        Candidate { e, step: self.step(e, band, inside, outside), boundary: weight * starts, border: weight * border, outside, level: film.map(|f| f.0), rebate_inside, rebate_outside }
     }
 
     /// A candidate's evidence along `span`: its steps there (as far as the
@@ -1704,6 +1729,28 @@ mod tests {
         // film far denser than the rebate.
         let edge = refined_rows(|_, y| if y < 56 { 0.3 } else if y < 64 { 0.7 } else { 1.3 }, 60.0);
         assert_rows(edge, 56.0);
+    }
+
+    #[test]
+    fn a_line_in_the_picture_inside_the_frames_edge_doesnt_take_its_place() {
+        // #393: 30 px inside the frame's right edge, a line in the picture (a
+        // wall's joint), the film between them only a little denser than
+        // the rebate. Both are full steps, and either makes a frame of the
+        // format's aspect: the frame's edge is the one with the rebate
+        // outside it.
+        let (w, h) = (1280, 960);
+        let frame = [[184.0, 180.0], [1096.0, 180.0], [1096.0, 780.0], [184.0, 780.0]];
+        let density = |x: usize, y: usize| match (x, y) {
+            (184..1066, 180..780) => 0.9,
+            (1066..1096, 180..780) => 0.5,
+            _ => 0.3,
+        };
+        let data = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| [10f32.powf(-density(x, y)); 3]).collect();
+        let d = detect(&LinearFrame::new(RgbImage::from_vec(w, h, data), None, 1.0), Prior { aspect: Some(1.5), size: None });
+        let corners = d.corners.expect("corners");
+        assert_eq!(corners.origin, CornerOrigin::Detected);
+        let worst = corners.points.iter().zip(inset(frame)).map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()).fold(0.0, f32::max);
+        assert!(worst <= 2.0, "corners off by {worst:.1} px: {:?}", corners.points);
     }
 
     #[test]
