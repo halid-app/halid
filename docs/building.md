@@ -79,8 +79,9 @@ with Alt (Option) held opens it, for Inspect Element.
   the samples in [raw-coverage.md](raw-coverage.md).
 - `just bench <RAW>` and `just perf <RAW>` measure on a real RAW file, best
   a 24 MP one. Without one, `just bench` uses a synthetic frame.
-- `just e2e` runs the UI's keyboard tests in Chrome, and `just e2e-app` the
-  real app's (SPEC §12), on a test build it makes first.
+- `just e2e` runs the UI's keyboard tests in Chrome and in Playwright's
+  WebKit (`just setup` installs it), and `just e2e-app` the real app's
+  (SPEC §12), on a test build it makes first.
 - `just golden-detect` checks frame detection on the synthetic captures, and
   with `--manifest` on your own rolls, against crops you checked
   ([tests/golden/README.md](../tests/golden/README.md#frame-detection)).

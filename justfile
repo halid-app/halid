@@ -15,12 +15,12 @@ halid_dir := env('HALID_DIR', justfile_directory() / 'target' / 'scratch')
 default:
     @just --list --unsorted
 
-# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target and the UI's packages
+# What a clone needs, and again when .githooks/ changes: the git hooks, the WebAssembly target, the UI's packages and Playwright's WebKit
 [group('setup')]
 setup:
     sh .githooks/install
     rustup target add wasm32-unknown-unknown
-    cd ui && npm ci
+    cd ui && npm ci && npx playwright install webkit
 
 # The command line tool, in target/release/halid
 [group('app')]
@@ -107,7 +107,7 @@ check-ui:
 format:
     npm run format
 
-# The UI's keyboard tests in Chrome, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
+# The UI's keyboard tests in Chrome and WebKit, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
 [group('check')]
 [working-directory('ui')]
 e2e *args:
