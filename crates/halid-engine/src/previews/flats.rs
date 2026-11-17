@@ -59,7 +59,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("flat.dng");
         let light = halid_core::synth::SyntheticFilm::flat(192, 128, [0.6, 0.5, 0.35], 0.3);
-        halid_io::dng::write_linear(&path, &light, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+        halid_io::dng::write_linear(&path, &light, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
         let (flat, decoded) = crate::analysis::read_flat(&path).unwrap();
         let picture = flat_positive(&decoded, &flat.meta);
         assert_eq!((picture.width, picture.height), (decoded.image.width, decoded.image.height), "small enough to keep whole");

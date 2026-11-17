@@ -23,7 +23,7 @@ use halid_state::*;
 /// A roll of `frames` negatives of charts, `w` × `h`, as 14-bit RGGB DNGs.
 fn roll(dir: &Path, frames: u32, w: usize, h: usize) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();
-    let synthetic = Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: Some("2026:09:22 14:00:00") };
+    let synthetic = Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: Some("2026:09:22 14:00:00"), exposure: None };
     for i in 1..=frames as usize {
         let scene: Vec<[f32; 3]> = (0..w * h).map(|p| [((p % w / 24 + p / w / 32 + i) % 5) as f32 / 4.0; 3]).collect();
         halid_io::dng::write_linear(&dir.join(format!("DSC_{i:04}.dng")), &SyntheticFilm::c41().expose(&scene, w, h, 0.9, 0.3), &synthetic).unwrap();

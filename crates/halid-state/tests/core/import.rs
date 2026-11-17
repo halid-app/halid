@@ -26,6 +26,7 @@ fn an_imports_flat_field_in_the_folder_is_not_a_frame() {
 #[test]
 fn importing_a_new_roll() {
     let mut core = opened(1);
+    flats_found(&mut core, &[FLAT]);
     let mut m = RollMeta::new("ignored".into(), "");
     m.stock = Some(stock("kodak-ektar-100"));
     m.shot = ShotDates { start: Some("2026-08-12".parse().unwrap()), end: None };
@@ -56,7 +57,8 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     let out = import_with(&mut core, led());
     assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
     assert!(writes(&out).contains(&DocRef::Setups), "saved for reuse (FR-LENS-02)");
-    let source = out.effects.iter().find_map(|e| if let Effect::Analyse { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
+    let checked = flats_found(&mut core, &["/flats/a.NEF"]);
+    let source = checked.effects.iter().find_map(|e| if let Effect::Analyse { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
     assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/a.NEF")), "its frames are flat-fielded");
     // The same name and flat: the same setup, nothing new to save.
     let out = import_with(&mut core, led());
@@ -147,7 +149,8 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
     let saved = scan_files(&core, &out).into_iter().map(|f| f.scan.setup).next().expect("scan.json is written again with its copy");
     assert_eq!(saved, Some(setup));
-    let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let out = flats_found(&mut core, &["/flats/m1.NEF"]);
     let source = out.effects.iter().find_map(|e| if let Effect::Render { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
     assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/m1.NEF")), "the copy's flat-field");
 }
@@ -167,6 +170,7 @@ fn a_frame_that_cant_be_rendered_doesnt_hold_up_its_import() {
 #[test]
 fn an_imports_progress_moves_through_its_stages() {
     let mut core = opened(1);
+    flats_found(&mut core, &[FLAT]);
     let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
     let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
     let rev = analysis(&out);
@@ -398,7 +402,7 @@ fn a_folders_settings_say_what_importing_it_asks() {
     let saved = |scan: &str| FolderSettings::Saved { scan: brief(scan), saved: Some(1_762_800_000) };
     let listed = |core: &mut Core, settings: FolderSettings| {
         let found = ok(core.handle(Input::Fact(Fact::FolderFound { path: "/scans/old".into(), files: vec!["IMG_0001.CR3".into()], settings: Some(settings), beside: vec![] })));
-        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, unevenness: None }];
+        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, exposure: None, unevenness: None }];
         let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev: read_rev(&found), files })));
         event_of(&out, |e| if let Event::FolderListed { listing: Some(l) } = e { l.settings.clone() } else { None }).unwrap()
     };
@@ -610,7 +614,7 @@ fn read_rev(out: &Output) -> u64 {
 }
 
 fn glances(files: &[&str]) -> Vec<RawGlance> {
-    files.iter().map(|f| RawGlance { name: f.to_string(), camera: Some("Nikon Z 6II".into()), captured: None, unevenness: None }).collect()
+    files.iter().map(|f| RawGlance { name: f.to_string(), camera: Some("Nikon Z 6II".into()), captured: None, exposure: None, unevenness: None }).collect()
 }
 
 fn folder_events(out: &Output) -> Vec<&Event> {

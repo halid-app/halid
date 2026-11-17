@@ -86,7 +86,17 @@ pub(super) fn store(s: &Shared, key: &FrameKey, size: PreviewSize, rev: u64, png
     s.finished.notify_all();
 }
 
-/// A flat-field file as found: missing (or unreadable), or how it is exposed.
+/// A flat-field file at a look, without reading it: there, or missing.
+pub(super) fn flat_found(path: &Path) -> FlatState {
+    if path.is_file() {
+        FlatState::Found
+    } else {
+        FlatState::Missing
+    }
+}
+
+/// A flat-field file read: how it is exposed, or missing when it's gone or
+/// can't be read.
 pub(super) fn flat_state(s: &Shared, path: &Path) -> FlatState {
     if !path.is_file() {
         return FlatState::Missing;

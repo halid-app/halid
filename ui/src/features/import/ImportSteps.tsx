@@ -1,7 +1,14 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { backend } from '../../backend';
 import { runCommand } from '../../commands';
-import type { FlatWarning, FolderListing, FolderReading, Neighbour } from '../../backend/contract.gen';
+import type {
+  ExposureRange,
+  FlatWarning,
+  FolderListing,
+  FolderReading,
+  Neighbour,
+  Span,
+} from '../../backend/contract.gen';
 import { showDay, showTime, toIso } from '../../domain/dates';
 import { flatWarningText, setupOption } from '../../domain/setups';
 import { formatOptions } from '../../domain/formats';
@@ -63,6 +70,23 @@ const capturedText = ({ first, last }: NonNullable<FolderListing['captured']>) =
   return d1 === d2 ? `${d1} · ${t1} – ${t2}` : `${d1} ${t1} – ${d2} ${t2}`;
 };
 
+/** An exposure time as cameras show it: "1/250", "1/3", "0.4", "2". */
+const shutter = (t: number) => {
+  const per = 1 / t;
+  return t < 1 && Math.abs(per - Math.round(per)) < 0.02 * per ? `1/${Math.round(per)}` : String(Number(t.toFixed(1)));
+};
+
+/** One value, or the least and most: "5.6", "5–7.1". */
+const spanText = ({ least, most }: Span, show: (v: number) => string) =>
+  show(least) === show(most) ? show(least) : `${show(least)}–${show(most)}`;
+
+/** "1/500–1/200 s at f/5–7.1", with the ISO speeds when they differ (FR-IMP-10). */
+const exposureText = ({ time, aperture, iso }: ExposureRange) => {
+  const fNumber = (n: number) => String(Number(n.toFixed(1)));
+  const shot = `${spanText(time, shutter)} s${aperture ? ` at f/${spanText(aperture, fNumber)}` : ''}`;
+  return iso && iso.least !== iso.most ? `${shot}, ISO ${spanText(iso, String)}` : shot;
+};
+
 export function FolderStep({ imp }: { imp: ImportState }) {
   const setups = useData((d) => d.setups);
   const folder = useData((d) => d.importFolder);
@@ -107,6 +131,14 @@ export function FolderStep({ imp }: { imp: ImportState }) {
             ))}
           </div>
           {l.settings && <FolderSettingsNotice settings={l.settings} />}
+          {/* Every frame is measured against one base, so the scan's exposure shows in each (FR-IMP-10). */}
+          {l.variedExposure && (
+            <Notice label="EXPOSURE">
+              This roll was scanned at different exposures, {exposureText(l.variedExposure)}, as when the camera chooses
+              them. Each frame then comes out lighter or darker by its scan’s exposure, not by the film’s. To keep the
+              roll as it was shot, scan it in manual exposure, every frame at the same settings.
+            </Notice>
+          )}
           <FolderContents listing={l} />
         </div>
       )}

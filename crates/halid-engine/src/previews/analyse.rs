@@ -192,7 +192,7 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let grey = halid_core::RgbImage::from_vec(48, 32, vec![[0.2198; 3]; 48 * 32]);
         for name in ["A.dng", "B.dng"] {
-            halid_io::dng::write_linear(&folder.join(name), &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+            halid_io::dng::write_linear(&folder.join(name), &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
         }
         let (tx, facts) = std::sync::mpsc::channel();
         let previews = Previews::start(dir.path().join("cache"), 1, move |f| {

@@ -50,6 +50,7 @@ fn portra() -> (String, String) {
 #[test]
 fn a_recipe_chosen_at_import_renders_the_roll_with_it_and_every_frame_reads_step_0() {
     let mut core = unloaded();
+    flats_found(&mut core, &[FLAT]);
     let recipe = new_recipe(&mut core, "  LED   panel ", LED);
     assert_eq!(recipe, Recipe { name: "LED panel".into(), steps: LED }, "its name tidied");
     let out = ok(import_with_recipe(&mut core, Some("LED panel")));

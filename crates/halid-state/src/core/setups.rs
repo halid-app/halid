@@ -8,8 +8,10 @@
 //! last used first.
 //!
 //! The shell checks every flat-field file a setup or a scan uses, once
-//! ([`Effect::CheckFlats`]); a scan whose flat-field file is missing renders
-//! without it until "Locate…" points its copy to where the file is now.
+//! ([`Effect::CheckFlats`]): whether it's there, then how it's exposed. A
+//! scan's analyses and renders wait for the first, so none starts with a
+//! file that's gone; a scan whose flat-field file is missing renders without
+//! it until "Locate…" points its copy to where the file is now.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -53,6 +55,12 @@ impl Core {
         self.flats.get(flat) == Some(&FlatState::Missing)
     }
 
+    /// Whether the shell has yet to say if a scan's flat-field file is
+    /// there: its analyses and renders wait until it has.
+    pub(super) fn awaits_flat(&self, scan: &ScanId) -> bool {
+        self.docs.get(scan).and_then(|d| d.flat_field()).is_some_and(|f| !self.flats.contains_key(&f))
+    }
+
     /// Every flat-field file in use: the shell looks at them again when it
     /// looks for the scans' folders (FR-LIB-11, FR-LENS-03), as they can
     /// move or go too.
@@ -76,25 +84,35 @@ impl Core {
         }
     }
 
-    /// The shell checked flat-field files. A loaded scan whose file went
-    /// missing, or came back, renders again.
+    /// The shell checked flat-field files: the UI hears of what's new. A
+    /// loaded scan whose file went missing, or came back, renders again; a
+    /// scan waiting to hear of its file renders now (see [`Core::finish`]).
     pub(super) fn flats_checked(&mut self, flats: Vec<FlatCheck>, tx: &mut Tx) {
+        let mut news = false;
         let mut changed = BTreeSet::new();
         for FlatCheck { flat, state } in flats {
             self.checking.remove(&flat);
+            // Found there again, a file keeps the exposure it was checked
+            // with until it's checked again.
+            if state == FlatState::Found && matches!(self.flats.get(&flat), Some(FlatState::Ok | FlatState::Warned { .. })) {
+                continue;
+            }
             let was = self.flat_missing(&flat);
             if self.flats.get(&flat) != Some(&state) {
                 self.flats.insert(flat.clone(), state);
+                news = true;
                 if was != self.flat_missing(&flat) {
                     changed.insert(flat);
                 }
             }
         }
-        tx.events.push(Event::Flats { flats: self.flat_checks() });
+        if news {
+            tx.events.push(Event::Flats { flats: self.flat_checks() });
+        }
         let affected: Vec<ScanId> = self
             .docs
             .iter()
-            .filter(|(_, d)| d.file.scan.setup.as_ref().and_then(|s| s.flat_field.as_ref()).is_some_and(|f| changed.contains(&PathBuf::from(f))))
+            .filter(|(_, d)| d.flat_field().is_some_and(|f| changed.contains(&f)))
             .map(|(id, _)| id.clone())
             .collect();
         for scan in affected {
