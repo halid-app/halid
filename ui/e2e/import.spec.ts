@@ -1,8 +1,10 @@
 // FR-IMP-09 in the browser build: importing a folder Halid has worked on
 // before asks what to do with its settings, before anything changes, and
 // answers from the keyboard; settings set aside by starting over come back
-// (FR-DATA-08). The mock's folder picker offers its two sample folders, then
-// CineStill's, which has its settings.
+// (FR-DATA-08). And FR-IMP-10: a roll scanned at different exposures says
+// so before it's imported. The mock's folder picker offers its two sample
+// folders, Portra's exposed by the camera, then CineStill's, which has its
+// settings.
 import { expect, test, type Page } from '@playwright/test';
 
 let errors: string[] = [];
@@ -126,4 +128,24 @@ test('settings set aside by starting over come back from the roll page (FR-DATA-
   await expect(bringBack).toHaveCount(0);
   await expect(page.locator('[data-screen-label="Roll page"]')).toContainText('CineStill 400D · Sep 2026');
   await expect(page.getByText('The earlier settings are back')).toBeVisible();
+});
+
+test('a roll scanned at different exposures says so on the folder step, and imports (FR-IMP-10)', async ({ page }) => {
+  const notice = page.locator('[data-component="Notice"]', { hasText: 'EXPOSURE' });
+  await page.keyboard.press('Control+KeyI');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-component="FolderContents"] [data-component="Frame"]')).toHaveCount(37);
+  // Ektar's frames share one exposure; its flat-field's own is left out.
+  await expect(notice).toHaveCount(0);
+  await page.keyboard.press('KeyF');
+  await expect(page.getByText('/Users/eva/Scans/2026-10-04 portra')).toBeVisible();
+  await expect(notice).toContainText('This roll was scanned at different exposures, 1/500–1/200 s at f/5.6');
+  await expect(notice).toContainText('scan it in manual exposure, every frame at the same settings.');
+  // A warning, not a block: on through the steps, and imported.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(step(page)).toContainText('Scan setup');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: /Open roll/ })).toBeVisible();
 });

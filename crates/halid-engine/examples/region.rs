@@ -32,7 +32,7 @@ fn synthetic_raw(path: &Path, mp: f64) {
     let w = ((mp * 1e6 * 1.5).sqrt() as usize) & !1;
     let h = (w * 2 / 3) & !1;
     let img = SyntheticFilm::c41().expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
-    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None }).unwrap();
+    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
 }
 
 fn ms(d: Duration) -> f64 {

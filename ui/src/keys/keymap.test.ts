@@ -162,7 +162,8 @@ describe('hint lines match the handoff', () => {
   });
 });
 
-const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.map((r) => [r.caps, r.label]) }));
+/** The sheet's rows, their caps one list as the handoff writes them (sheet.test.ts keeps each key's together). */
+const sheetRows = () => shortcutSheet().map((g) => ({ t: g.title, rows: g.rows.map((r) => [r.caps.flat(), r.label]) }));
 
 describe('shortcut sheet', () => {
   it('matches the handoff, row for row', () => {

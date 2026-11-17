@@ -5,6 +5,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use halid_core::model::Exposure;
 use halid_core::RgbImage;
 
 use crate::atomic::{write_atomic, Overwrite};
@@ -35,6 +36,8 @@ pub struct CfaDng<'a> {
     /// EXIF `DateTimeOriginal`, "YYYY:MM:DD HH:MM:SS" (TIFF/EP puts it in
     /// IFD 0).
     pub captured: Option<&'a str>,
+    /// EXIF `ExposureTime`, `FNumber` and `ISOSpeedRatings` (in IFD 0 too).
+    pub exposure: Option<Exposure>,
 }
 
 pub const BAYER_RGGB: [u8; 4] = [0, 1, 1, 2];
@@ -73,6 +76,8 @@ pub struct Synthetic<'a> {
     pub model: &'a str,
     /// EXIF `DateTimeOriginal`, as in [`CfaDng::captured`].
     pub captured: Option<&'a str>,
+    /// How it was exposed, as in [`CfaDng::exposure`].
+    pub exposure: Option<Exposure>,
 }
 
 /// The levels [`write_linear`] writes: a 14-bit RAW.
@@ -167,6 +172,12 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
     if let Some(t) = d.captured {
         entries.push((36867, Val::Ascii(t.to_string())));
     }
+    if let Some(e) = d.exposure {
+        let rational = |v: f32| ((v as f64 * 1_000_000.0).round() as u32, 1_000_000);
+        entries.push((33434, Val::Rational(vec![rational(e.time)])));
+        entries.extend(e.aperture.map(|n| (33437, Val::Rational(vec![rational(n)]))));
+        entries.extend(e.iso.map(|iso| (34855, Val::Short(vec![iso.min(u16::MAX as u32) as u16]))));
+    }
     entries.sort_by_key(|(t, _)| *t);
 
     let ifd_offset = 8u32;
@@ -247,6 +258,7 @@ pub fn write_linear(path: &Path, img: &RgbImage, synthetic: &Synthetic) -> io::R
         model: synthetic.model,
         color_matrix: halid_core::color::REC2020.xyz_to_rgb(),
         captured: synthetic.captured,
+        exposure: synthetic.exposure,
     };
     write(path, &dng, Overwrite::Replace)
 }
@@ -288,6 +300,7 @@ mod tests {
             model: "Bayer",
             color_matrix: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
             captured: None,
+            exposure: None,
         };
         let b = encode(&d);
         assert_eq!(&b[..4], b"II*\0");

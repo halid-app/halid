@@ -15,6 +15,12 @@ development files: none on macOS and Windows, and WebKitGTK on Linux. In a
 browser the UI runs on a mock backend, the core compiled to WebAssembly, so
 Rust also needs that target, which `just setup` adds with rustup.
 
+npm 11, which comes with Node 26, runs a package's install script only when
+`ui/package.json`'s `allowScripts` allows it. None does now: every package the
+UI uses works without its script. A new package whose script npm holds back is
+the maintainer's call (`npm install-scripts approve` or `deny`), like the
+package itself.
+
 ### Windows
 
 - **The C compiler** is Visual Studio's or its Build Tools', with the *Desktop

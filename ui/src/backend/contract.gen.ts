@@ -376,6 +376,37 @@ template: string, ifExists: IfExists, };
 export type ExportSize = "full" | "longEdge";
 
 /**
+ * What the scanning camera let in for a capture, as its EXIF records it:
+ * the settings an import compares across a roll's frames (FR-IMP-10). An
+ * export copies the exact rationals instead ([`ScanExif`]).
+ */
+export type Exposure = { 
+/**
+ * The exposure time, in seconds.
+ */
+time: number, 
+/**
+ * The f-number; none when the lens doesn't tell the camera, as a
+ * manual or adapted one doesn't.
+ */
+aperture: number | null, 
+/**
+ * The ISO speed, when recorded.
+ */
+iso: number | null, };
+
+/**
+ * The least and most of each setting the frames of a folder were exposed
+ * at (FR-IMP-10), the flat-field left out: the f-number and the ISO speed
+ * when the files record them.
+ */
+export type ExposureRange = { 
+/**
+ * Seconds.
+ */
+time: Span, aperture: Span | null, iso: Span | null, };
+
+/**
  * The facts the shell reports: results of file I/O and background work.
  */
 export type Fact = { "type": "scanLoaded", scan: ScanId, file: ScanFile, variants: Array<Variant>, files: Array<RawFile>, } | { "type": "scanUnavailable", scan: ScanId, } | { "type": "foldersChecked", folders: Array<FolderCheck>, } | { "type": "scanUnreadable", scan: ScanId, problem: StateProblem, } | { "type": "relink", scan: ScanId, chosen: FoundFolder, others: Array<FoundScan>, } | { "type": "folderFound", path: string, files: Array<string>, settings: FolderSettings | null, beside: Array<Neighbour>, } | { "type": "folderProgress", rev: number, read: number, } | { "type": "folderRead", rev: number, files: Array<RawGlance>, } | { "type": "import" } & FolderImport | { "type": "rendered", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, stats: RenderStats, capture: [number, number], } | { "type": "saveFailed", doc: DocRef, problem: SaveProblem, } | { "type": "keptAt", scan: ScanId, at: string | null, } | { "type": "restored", files: Array<string>, } | { "type": "startedOver", scan: ScanId, files: Array<RawFile>, } | { "type": "broughtBack", scan: ScanId, path: string, files: Array<RawFile>, state: ExistingScan, setAside: string | null, } | { "type": "analysed", scan: ScanId, variant: VariantId, rev: number, base: [number, number, number] | null, roll: Levels | null, blanks: Array<FoundBlank>, } | { "type": "frameRead", scan: ScanId, frame: FrameId, problem: FileProblem | null, } | { "type": "renderFailed", scan: ScanId, variant: VariantId, frame: FrameId, rev: number, problem: FileProblem, } | { "type": "analysisFailed", scan: ScanId, variant: VariantId, rev: number, problem: AnalysisProblem, } | { "type": "frameDetected", scan: ScanId, variant: VariantId, rev: number, frame: FrameId, corners: Corners | null, } | { "type": "neutralSampled", scan: ScanId, variant: VariantId, frame: FrameId, n: [number, number, number], apply: boolean, } | { "type": "baseSampled", scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: [number, number, number] | null, apply: boolean, } | { "type": "flatsChecked", flats: Array<FlatCheck>, } | { "type": "destinationChecked", folder: string, writable: boolean, } | { "type": "exportFrameStarted", job: number, frame: FrameId, } | { "type": "exportFrameEnded", job: number, frame: FrameId, outcome: FrameOutcome, };
@@ -450,7 +481,7 @@ export type FlatCheck = { flat: string, state: FlatState, };
 /**
  * A flat-field file as the shell found it (FR-LENS-03).
  */
-export type FlatState = { "type": "ok" } | { "type": "warned", warnings: Array<FlatWarning>, } | { "type": "missing" };
+export type FlatState = { "type": "found" } | { "type": "ok" } | { "type": "warned", warnings: Array<FlatWarning>, } | { "type": "missing" };
 
 /**
  * FR-LENS-03 warnings. They never block conversion.
@@ -514,6 +545,13 @@ captured: CaptureWindow | null,
  * as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
  */
 flatField: string | null, 
+/**
+ * The exposures the frames span, when the scanning camera exposed them
+ * differently (FR-IMP-10): each comes out lighter or darker by its own,
+ * as every frame is measured against one base (§8, stage 4). `None`
+ * when they share one, or don't record it.
+ */
+variedExposure: ExposureRange | null, 
 /**
  * The settings the folder already has, read without changing anything,
  * and what importing it asks (FR-IMP-09); none when it has none.
@@ -1125,6 +1163,11 @@ camera: string | null,
  */
 captured: IsoDateTime | null, 
 /**
+ * How the scanning camera exposed it, from its EXIF; `None` when that
+ * doesn't record the time.
+ */
+exposure: Exposure | null, 
+/**
  * How far it is from an even, featureless frame, from its embedded
  * thumbnail or else its RAW data at proxy size
  * (`halid_core::flatfield::unevenness`); `None` when unknown.
@@ -1552,6 +1595,11 @@ flat: string | null,
  * The scan setup's k1 and mirror, and the roll's format, for stage 3.
  */
 optics: ScanOptics, };
+
+/**
+ * The least and the most of a value.
+ */
+export type Span = { least: number, most: number, };
 
 /**
  * Why a folder's saved state can't be read (NFR-REL-02).

@@ -20,7 +20,7 @@ const H: usize = 128;
 
 /// A 14-bit RGGB DNG of a linear image, from a camera, shot at a time.
 fn write_dng(path: &Path, img: &RgbImage, model: &str, captured: &str) {
-    halid_io::dng::write_linear(path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model, captured: Some(captured) }).unwrap();
+    halid_io::dng::write_linear(path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model, captured: Some(captured), exposure: None }).unwrap();
 }
 
 /// A negative of a chart: blocks of tones that vary with `seed`, lit with
@@ -122,6 +122,48 @@ fn a_folder_is_read_in_the_background_saying_how_far_it_has_got() {
     assert_eq!(app.last(listed), Some(Some(listing)), "the one chosen last");
     app.ok(Command::CloseFolder);
     assert_eq!(app.last(listed), Some(None));
+}
+
+/// FR-IMP-10 on synthetic captures: a roll the scanning camera exposed
+/// frame by frame, as it does when it chooses the exposure, is told, each
+/// capture as bright as its exposure made it; one scanned at a fixed
+/// exposure isn't, its flat-field shot at an exposure of its own.
+#[test]
+fn a_roll_scanned_at_different_exposures_is_told_and_one_at_a_fixed_exposure_isnt() {
+    use halid_core::model::Exposure;
+    use halid_core::synth::CaptureSpec;
+    let tmp = tempfile::tempdir().unwrap();
+    let film = SyntheticFilm::c41();
+    let at = |per: f32, f: f32| Exposure { time: 1.0 / per, aperture: Some(f), iso: Some(200) };
+    let write = |path: PathBuf, img: &RgbImage, exposure: Exposure| {
+        halid_io::dng::write_linear(&path, img, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: Some(exposure) }).unwrap();
+    };
+    // Frames, each capture's light from its exposure (the spec's own at
+    // 1/320 s and f/5.6), and the flat-field at 1/640 s.
+    let roll = |name: &str, exposures: &[Exposure]| {
+        let dir = tmp.path().join("scans").join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (i, e) in exposures.iter().enumerate() {
+            let light = 1.1 * e.time * 320.0 * (5.6 / e.aperture.unwrap()).powi(2);
+            let spec = CaptureSpec { seed: i as u64, light, ..CaptureSpec::mm35(360, 240) };
+            write(dir.join(format!("DSC_{:04}.dng", i + 1)), &spec.render(&film).image, *e);
+        }
+        write(dir.join("DSC_0099.dng"), &SyntheticFilm::flat(360, 240, [0.9, 0.85, 0.8], 0.3), at(640.0, 5.6));
+        dir
+    };
+    let auto = roll("auto", &[at(500.0, 5.6), at(320.0, 5.6), at(250.0, 5.6), at(400.0, 5.6), at(200.0, 5.6)]);
+    let fixed = roll("manual", &[at(320.0, 5.6); 5]);
+    let app = start(tmp.path());
+
+    let listing = app.listing(&auto).unwrap();
+    assert_eq!(listing.flat_field.as_deref(), Some("DSC_0099.dng"));
+    let range = listing.varied_exposure.expect("exposed differently");
+    assert!((range.time.least - 1.0 / 500.0).abs() < 1e-6 && (range.time.most - 1.0 / 200.0).abs() < 1e-6, "the flat-field's 1/640 s left out: {range:?}");
+    assert_eq!((range.aperture, range.iso), (Some(Span { least: 5.6, most: 5.6 }), Some(Span { least: 200.0, most: 200.0 })));
+
+    let listing = app.listing(&fixed).unwrap();
+    assert_eq!(listing.flat_field.as_deref(), Some("DSC_0099.dng"));
+    assert_eq!(listing.varied_exposure, None);
 }
 
 #[test]

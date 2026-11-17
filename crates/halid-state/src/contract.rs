@@ -22,7 +22,7 @@ use halid_core::model::{
 };
 pub use halid_core::blank::Blank;
 pub use halid_core::detect::Surface;
-pub use halid_core::model::{RawFile, RawIdentity};
+pub use halid_core::model::{Exposure, RawFile, RawIdentity};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
 use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
@@ -391,6 +391,8 @@ pub struct SetupView {
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FlatState {
+    /// There, its exposure not checked yet: scans render with it.
+    Found,
     /// Well exposed.
     Ok,
     /// Clipped or underexposed: its warnings.
@@ -600,7 +602,9 @@ pub enum Fact {
     /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
     /// on, and its base when there is film.
     BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
-    /// Flat-field files the core asked about ([`Effect::CheckFlats`]).
+    /// Flat-field files the core asked about ([`Effect::CheckFlats`]), or
+    /// all of them again: whether each is there ([`FlatState::Found`] or
+    /// missing), then how each one there is exposed.
     FlatsChecked { flats: Vec<FlatCheck> },
     /// Whether an export's destination can be written to: the folder, or
     /// its nearest existing parent when it isn't there yet. The shell
@@ -1112,6 +1116,9 @@ pub struct RawGlance {
     pub camera: Option<String>,
     /// EXIF `DateTimeOriginal`: when it was scanned.
     pub captured: Option<DateTime>,
+    /// How the scanning camera exposed it, from its EXIF; `None` when that
+    /// doesn't record the time.
+    pub exposure: Option<Exposure>,
     /// How far it is from an even, featureless frame, from its embedded
     /// thumbnail or else its RAW data at proxy size
     /// (`halid_core::flatfield::unevenness`); `None` when unknown.
@@ -1140,7 +1147,7 @@ pub struct FolderReading {
 
 /// A folder about to be imported, summed up from what the shell read of it
 /// (FR-IMP-02, [`crate::folder`]).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct FolderListing {
@@ -1154,6 +1161,11 @@ pub struct FolderListing {
     /// A file that looks like a flat-field (even and featureless): offered
     /// as the scan's flat, and left out of the frames if chosen (FR-IMP-06).
     pub flat_field: Option<String>,
+    /// The exposures the frames span, when the scanning camera exposed them
+    /// differently (FR-IMP-10): each comes out lighter or darker by its own,
+    /// as every frame is measured against one base (§8, stage 4). `None`
+    /// when they share one, or don't record it.
+    pub varied_exposure: Option<ExposureRange>,
     /// The settings the folder already has, read without changing anything,
     /// and what importing it asks (FR-IMP-09); none when it has none.
     pub settings: Option<FoundSettings>,
@@ -1215,6 +1227,26 @@ pub enum FoundSettings {
     /// Saved by a newer version, or unreadable: not the app's to import
     /// or move.
     Blocked { problem: StateProblem },
+}
+
+/// The least and most of each setting the frames of a folder were exposed
+/// at (FR-IMP-10), the flat-field left out: the f-number and the ISO speed
+/// when the files record them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct ExposureRange {
+    /// Seconds.
+    pub time: Span,
+    pub aperture: Option<Span>,
+    pub iso: Option<Span>,
+}
+
+/// The least and the most of a value.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(TS))]
+pub struct Span {
+    pub least: f32,
+    pub most: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1717,7 +1749,10 @@ pub enum Effect {
     /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
     Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
     /// Check these flat-field files: are they there, and how are they
-    /// exposed? The shell reports [`Fact::FlatsChecked`].
+    /// exposed? The shell reports [`Fact::FlatsChecked`], first as soon as
+    /// it knows which are there, without reading them: the analyses and
+    /// renders of a scan whose file it is wait for that, and not for the
+    /// file to be read.
     CheckFlats { flats: Vec<PathBuf> },
     /// Read each of a folder's RAW files at a glance, to import it
     /// (FR-IMP-02): its metadata, its embedded thumbnail and how even it is.

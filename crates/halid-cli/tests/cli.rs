@@ -141,6 +141,8 @@ fn a_flat_field_in_the_folder_goes_with_it_and_one_gone_says_so() {
     let said = format!("warning: couldn't read the flat-field {}: it isn't there; converting without it", moved.join("flat.dng").display());
     assert!(ok && log.contains(&said), "{log}");
     assert_eq!(names(&there.join("without")).len(), 3);
+    // Said once: no frame's render or analysis started with it, and failed, first (#342).
+    assert_eq!(log.lines().filter(|l| l.starts_with("warning:") && l.contains("flat.dng")).count(), 1, "{log}");
 }
 
 /// Paths given from where the CLI runs are kept as full ones: a flat-field

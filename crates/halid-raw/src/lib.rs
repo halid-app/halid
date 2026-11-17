@@ -192,6 +192,8 @@ pub struct Glance {
     pub camera: Option<String>,
     /// EXIF `DateTimeOriginal`: when the frame was scanned.
     pub captured: Option<halid_core::model::DateTime>,
+    /// How it was exposed, when its EXIF records the time at least.
+    pub exposure: Option<halid_core::model::Exposure>,
     /// The smallest embedded image, at most [`GLANCE_LONG_EDGE`] pixels on
     /// its long edge. `None` when the file has none.
     pub thumbnail: Option<Preview>,
@@ -199,7 +201,8 @@ pub struct Glance {
 
 pub const GLANCE_LONG_EDGE: u32 = 256;
 
-/// A RAW file at a glance: its camera, capture time and embedded thumbnail.
+/// A RAW file at a glance: its camera, capture time, exposure and embedded
+/// thumbnail.
 pub fn glance(path: &Path) -> Result<Glance> {
     with_decoder(path, |source, decoder, params| {
         let meta = decoder.raw_metadata(source, params)?;
@@ -215,7 +218,8 @@ pub fn glance(path: &Path) -> Result<Glance> {
             (make, model) => Some(format!("{make} {model}")),
         };
         let captured = meta.exif.date_time_original.as_deref().and_then(halid_core::model::DateTime::from_exif);
-        Ok(Glance { camera, captured, thumbnail: image.map(|i| preview(i, GLANCE_LONG_EDGE)) })
+        let exposure = exposure_of(&meta.exif);
+        Ok(Glance { camera, captured, exposure, thumbnail: image.map(|i| preview(i, GLANCE_LONG_EDGE)) })
     })
 }
 
@@ -253,6 +257,14 @@ fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanE
         make: meta.make,
         model: meta.model,
     }
+}
+
+/// A capture's exposure from its EXIF: none without a time. A rational
+/// over 0, or a value of 0, isn't one.
+fn exposure_of(e: &rawler::exif::Exif) -> Option<halid_core::model::Exposure> {
+    let value = |r: rawler::formats::tiff::Rational| (r.n != 0 && r.d != 0).then(|| r.n as f32 / r.d as f32);
+    let iso = e.iso_speed_ratings.map(u32::from).or(e.iso_speed).filter(|&iso| iso != 0);
+    Some(halid_core::model::Exposure { time: e.exposure_time.and_then(value)?, aperture: e.fnumber.and_then(value), iso })
 }
 
 /// Run `f` on a RAW file's decoder, its panics reported as decode errors.
