@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { stripRowParts, stripThumb } from '../../domain/libraryLayout';
 import type { LibraryRoll } from '../../domain/rolls';
 import { acceptedText } from '../../domain/states';
@@ -17,10 +17,16 @@ interface LibraryRollRowProps {
   still?: boolean;
 }
 
-/** Whether a strip runs on past the view, before it and after it. */
-function useOutOfView(strip: HTMLElement | null) {
+/**
+ * Whether a strip runs on past the view, before it and after it, and the ref
+ * that watches the strip. It measures in the commit that draws the strip, so
+ * a new row is whole before it's painted. Measured in an effect after it, a
+ * row would leave an update for later at each redraw, and a fast scroll
+ * keeps redrawing: React stops after 50 commits in a row that leave one.
+ */
+function useOutOfView() {
   const [out, setOut] = useState({ before: false, after: false });
-  useEffect(() => {
+  const watch = useCallback((strip: HTMLElement | null) => {
     if (!strip) return;
     const update = () => {
       const before = strip.scrollLeft > 0;
@@ -35,8 +41,8 @@ function useOutOfView(strip: HTMLElement | null) {
       strip.removeEventListener('scroll', update);
       resized?.disconnect();
     };
-  }, [strip]);
-  return out;
+  }, []);
+  return [out, watch] as const;
 }
 
 /** One roll in the strips view: its header line and a sideways-scrolling strip. */
@@ -56,8 +62,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
   // The heights the library's layout gives it (domain/libraryLayout).
   const parts = stripRowParts({ format: F, tight: info.tight, headed });
   const note = roll.notes.split('\n')[0];
-  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
-  const out = useOutOfView(strip);
+  const [out, watchStrip] = useOutOfView();
   return (
     <div
       data-roll-row={idx}
@@ -116,7 +121,7 @@ export const LibraryRollRow = memo(function LibraryRollRow({
       <div className="relative" style={{ height: parts.lead + parts.strip }}>
         {/* It scrolls sideways by keys and the library's wheel, not as a scroller of its own (LibraryPage). */}
         <div
-          ref={setStrip}
+          ref={watchStrip}
           data-strip={roll.id}
           className="h-full overflow-hidden px-6"
           style={{ paddingTop: parts.lead }}

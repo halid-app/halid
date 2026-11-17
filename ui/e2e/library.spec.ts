@@ -46,10 +46,13 @@ test.afterEach(() => expect(errors).toEqual([]));
  * Scrolls `el` to its end in stops at most `step` pixels apart, and gives
  * the most frames in the DOM at any stop. Each stop waits until the list has
  * redrawn its bands there: a wait of a few frames let a slow runner's walk
- * run ahead of the drawing and count the stop before. Then a frame more, for
- * the state each new row sets once drawn: a walk that never lets it land
- * trips React's limit on updates in a row (#399). In the page, the walk is
- * one round trip, not three a stop (#303).
+ * run ahead of the drawing and count the stop before. In the page, the walk
+ * is one round trip, not three a stop (#303).
+ *
+ * The next stop starts as soon as the list has redrawn, as fast as it can
+ * draw. Rows that left state to set after each redraw tripped React's limit
+ * on updates in a row at that pace, about halfway down the strips: in
+ * WebKit, the window showed its error page in place of the library (#399).
  */
 const walk = async (el: Element, step: number) => {
   const bands = el.firstElementChild!;
@@ -68,7 +71,6 @@ const walk = async (el: Element, step: number) => {
       el.scrollTop = Math.round((end * i) / stops);
     });
     most = Math.max(most, frames());
-    await new Promise(requestAnimationFrame);
   }
   return { end, most };
 };
