@@ -18,7 +18,8 @@ import { COARSE } from './keymap';
 import type { Scope } from './scopes';
 
 export interface SheetRow {
-  caps: string[];
+  /** Its keys' caps, a list per key, each read as a whole. */
+  caps: string[][];
   label: string;
   /** The commands its keys run: none for a modifier or the clipboard's. */
   commands?: CommandId[];
@@ -63,7 +64,7 @@ export function shortcutSheet(): SheetGroup[] {
           ),
         ),
         {
-          caps: [modifierCap(COARSE)],
+          caps: [[modifierCap(COARSE)]],
           label: `Hold with any of the above: ×${steps.coarseMultiplier} steps`,
         },
         titled('frame.reset'),
@@ -160,7 +161,11 @@ export function shortcutSheet(): SheetGroup[] {
       rows: [
         row(['control.focusNext', 'control.focusPrevious'], 'Next / previous control in the sidebar'),
         row(['control.increase', 'control.decrease'], 'Adjust the focused control'),
-        { caps: [modifierCap(COARSE), ...capsFor(['control.increase', 'control.decrease'])], label: 'Coarse steps' },
+        // The modifier once, held with either key, as `capsFor` writes "Ctrl = −".
+        {
+          caps: [[modifierCap(COARSE), ...capsFor(['control.increase', 'control.decrease']).flat()]],
+          label: 'Coarse steps',
+        },
         titled('control.enter'),
         titled('control.previous'),
         titled('control.reset'),
@@ -214,8 +219,8 @@ export function shortcutSheet(): SheetGroup[] {
       title: 'SETTINGS',
       rows: [
         // The clipboard's keys, not bindings (keys/clipboard.ts).
-        { caps: keyCaps(parseKeys(CLIPBOARD.copy)), label: 'Copy the frame’s settings' },
-        { caps: keyCaps(parseKeys(CLIPBOARD.paste)), label: 'Paste (last selection)' },
+        { caps: [keyCaps(parseKeys(CLIPBOARD.copy))], label: 'Copy the frame’s settings' },
+        { caps: [keyCaps(parseKeys(CLIPBOARD.paste))], label: 'Paste (last selection)' },
         row(['frame.pasteChoose'], 'Paste, choose what'),
         titled('frame.resetCorrections'),
         row(['variant.duplicateOpen'], 'Duplicate the variant'),
@@ -244,7 +249,7 @@ export function shortcutSheet(): SheetGroup[] {
         row(['export.switchScope'], 'Dialog: whole roll ↔ this frame'),
         row(['export.all'], 'Dialog: export all'),
         // Typed, not bound: the field's own text opens the list.
-        { caps: [TOKEN_OPEN], label: 'File name: list the tokens' },
+        { caps: [[TOKEN_OPEN]], label: 'File name: list the tokens' },
         row(['app.quit'], 'Quit (asks while exporting)'),
       ],
     },
@@ -337,7 +342,10 @@ export function sheetFor(context: readonly Scope[], query = ''): SheetFor {
       live.find((l) => l !== null) ??
       false;
     const rows = (wanted: boolean) =>
-      g.rows.filter((r, i) => at(i) === wanted && matches(r.label, r.caps.join(' '), r.caps.join('')));
+      g.rows.filter((r, i) => {
+        const caps = r.caps.flat();
+        return at(i) === wanted && matches(r.label, caps.join(' '), caps.join(''));
+      });
     for (const [part, wanted] of [
       [here, true],
       [others, false],

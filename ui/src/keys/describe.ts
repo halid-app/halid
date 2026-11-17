@@ -114,13 +114,17 @@ export function keysText(refs: readonly CommandRef[], opts: TextOptions = {}): s
 /** A command's primary key: "↵", "Ctrl E", "?". Empty when it isn't bound. */
 export const keyLabel = (ref: CommandRef, scopes?: readonly Scope[]) => keysText([ref], { scopes, first: true });
 
-/** Key caps, one per key: ["Q", "A"], ["Ctrl", "⇧", "↵"]; a range is ["1", "…", "9"]. */
-export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'separator'> = {}): string[] {
+/**
+ * Key caps, a list per key, each read as a whole: [["Q"], ["A"]],
+ * [["Ctrl", "Z"], ["Ctrl", "⇧", "Z"]]. Keys that read better together are
+ * one: [["Alt", "⇧", "arrows"]], [["Ctrl", "=", "−"]], a range [["1", "…", "9"]].
+ */
+export function capsFor(refs: readonly CommandRef[], opts: Omit<TextOptions, 'separator'> = {}): string[][] {
   const bs = bindingsFor(refs, opts);
-  if (opts.range && bs.length > 1) return [...keyCaps(bs[0].keys), '…', ...keyCaps(bs[bs.length - 1].keys)];
+  if (opts.range && bs.length > 1) return [[...keyCaps(bs[0].keys), '…', ...keyCaps(bs[bs.length - 1].keys)]];
   const together = !opts.first && collapsed(bs);
-  if (together) return together;
-  return displayOrder(bs).flatMap((b) => keyCaps(b.keys));
+  if (together) return [together];
+  return displayOrder(bs).map((b) => keyCaps(b.keys));
 }
 
 /** A focused control's keys (Edit's sidebar, Preferences), as its tooltips and footers name them. */
