@@ -363,8 +363,10 @@ class MockShell implements Transport {
   private readonly effects: { [T in Effect['type']]: Carry<T> } = {
     write: { phase: 0, run: (e) => this.due.set(JSON.stringify(e.doc), e.doc) },
     deleteVariant: { phase: 0, run: (e) => this.disk.deleteVariant(e.folder, e.variant) },
-    // The mock's previews are made as they're asked for: it has none to forget.
+    // The mock's previews are made as they're asked for: it has none to forget,
+    // and finds a frame's file on its disk.
     dropPreviews: { phase: 0, run: () => {} },
+    frameFiles: { phase: 0, run: () => {} },
     readScan: { phase: 1, run: (e) => this.load(e.scan, e.folder) },
     analyse: { phase: 2, run: (e) => this.analyse(e) },
     checkFlats: { phase: 3, run: (e) => this.checkFlats(e.flats) },

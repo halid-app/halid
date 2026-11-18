@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use halid_core::levels::Levels;
 use halid_core::model::{
     BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences, Recipe,
-    PreferencesFile, Process, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
+    PreferencesFile, Process, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
     VariantLook, VariantMeta,
 };
 pub use halid_core::blank::Blank;
@@ -1748,6 +1748,12 @@ pub enum Effect {
     /// Render these frames of a variant, each at its revision, with these
     /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
     Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
+    /// Where a scan's frames' RAW files are, in `folder`: what a frame's
+    /// embedded preview is read from (FR-IMP-03). An analysis or a render
+    /// says so too, but while they wait for the scan's flat-field file to be
+    /// found (§9.6) this does, since a preview needs no flat-field: the shell
+    /// knows a frame before the UI can ask for its preview.
+    FrameFiles { scan: ScanId, folder: PathBuf, frames: Vec<ScanFrame> },
     /// Check these flat-field files: are they there, and how are they
     /// exposed? The shell reports [`Fact::FlatsChecked`], first as soon as
     /// it knows which are there, without reading them: the analyses and

@@ -258,6 +258,11 @@ impl Work {
         }
     }
 
+    /// The scans it's for.
+    fn scans(&self) -> BTreeSet<&ScanId> {
+        self.analyses.iter().map(|(scan, _)| scan).chain(self.renders.keys().map(|(scan, _)| scan)).collect()
+    }
+
     /// The work of the scans `ready` takes, and the rest.
     fn split(self, ready: impl Fn(&ScanId) -> bool) -> (Work, Work) {
         let (analyses, waiting_analyses) = self.analyses.into_iter().partition(|(scan, _)| ready(scan));
@@ -747,7 +752,13 @@ impl Core {
         // whether its flat-field file is there: none starts with one that's
         // gone, to fail (§9.6).
         let mut work = std::mem::take(&mut self.waiting);
-        work.add(std::mem::take(&mut tx.work));
+        let asked = std::mem::take(&mut tx.work);
+        // Its frames' files don't wait: their embedded previews need no
+        // flat-field (FR-IMP-03).
+        for scan in asked.scans().into_iter().filter(|scan| self.awaits_flat(scan)) {
+            tx.effects.extend(self.frame_files_effect(scan));
+        }
+        work.add(asked);
         let (ready, waiting) = work.split(|scan| !self.awaits_flat(scan));
         self.waiting = waiting;
         for (scan, variant) in ready.analyses {
