@@ -372,7 +372,8 @@ pub fn write_capture_roll(
 
 /// The capture fixtures: 35mm in a holder that shows a little rebate and
 /// the neighbouring frames; a 35mm strip down the capture with its holes in
-/// view; 35mm in a holder that hides the frame's bottom edge; 35mm shot
+/// view; 35mm in a holder that hides the frame's bottom edge, its lip in
+/// view; 35mm shot
 /// tight, the capture cutting the frame's sides; 6×6; and 6×7, keystoned.
 pub fn write_capture_set(
     dir: &Path,
@@ -408,6 +409,7 @@ pub fn write_capture_set(
             CaptureSpec {
                 holder_mm: Some([41.0, 25.0]),
                 holder_offset_mm: [0.0, -1.5],
+                lip_mm: 0.4,
                 angle: 0.8,
                 ..CaptureSpec::mm35(width, height)
             },

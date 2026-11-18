@@ -36,7 +36,8 @@
 //! Where the picture runs right up to the holder or the capture's border,
 //! the frame's edge is hidden, and it shows less of itself that way. Its
 //! crop is then the format's aspect inside what shows ([`crop`]): a strip
-//! of the picture is lost, and no holder, rebate or hole is in it.
+//! of the picture is lost, and no holder, rebate or hole is in it. At the
+//! holder, the edge leaves out the holder's lip, which reads as film.
 //!
 //! One setup photographs a whole scan, so its frames are all the same size
 //! on their captures, and the same way round ([`roll_size`]). A frame whose
@@ -611,6 +612,20 @@ mod tests {
             (across / down / 1.5 - 1.0).abs() < 0.002,
             "{across} × {down}"
         );
+    }
+
+    #[test]
+    fn a_holders_lip_is_left_out_of_the_crop() {
+        // #413: a holder like the last test's, with a lip 0.4 mm wide around
+        // its opening, far thinner than the holder: it reads as film, yet
+        // the crop stops inside it.
+        let spec = CaptureSpec {
+            holder_mm: Some([41.0, 26.0]),
+            holder_offset_mm: [0.0, -2.0],
+            lip_mm: 0.4,
+            ..CaptureSpec::mm35(1260, 900)
+        };
+        assert_found(spec, 1.5);
     }
 
     #[test]

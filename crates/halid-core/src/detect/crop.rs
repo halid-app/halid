@@ -18,7 +18,7 @@ pub const INSET: f32 = 0.003;
 pub enum Bound {
     /// The frame's own edge.
     Edge,
-    /// The holder: the frame may go on under it.
+    /// The holder, its lip included: the frame may go on under it.
     Holder,
     /// The capture's border: the frame may go on past it.
     Border,

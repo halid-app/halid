@@ -208,6 +208,10 @@ pub struct CaptureSpec {
     /// and across it: an opening narrower than the frame on one side hides
     /// that edge.
     pub holder_offset_mm: [f32; 2],
+    /// The holder's lip: a band this wide (mm) just inside the opening's
+    /// edge, out of focus, far thinner than the holder and far denser than
+    /// the film's base.
+    pub lip_mm: f32,
     /// Capture pixels per mm at the frame's centre.
     pub px_per_mm: f32,
     /// The frame's centre, offset from the capture's, in pixels.
@@ -251,6 +255,9 @@ pub struct SynthCapture {
     pub base: [f32; 3],
 }
 
+/// The holder's lip's density, above the light's.
+const LIP_DENSITY: f32 = 1.5;
+
 impl CaptureSpec {
     /// A 35mm frame in a holder that hides the sprocket holes and shows a
     /// little rebate, with slivers of its neighbours: the test roll's
@@ -265,6 +272,7 @@ impl CaptureSpec {
             sprockets: true,
             holder_mm: Some([41.0, 27.0]),
             holder_offset_mm: [0.0; 2],
+            lip_mm: 0.0,
             px_per_mm: width as f32 / 42.0,
             offset: [0.0; 2],
             angle: 0.0,
@@ -351,6 +359,9 @@ impl CaptureSpec {
             let (s, t) = ((s - ds).abs(), (t - dt).abs());
             if s > along / 2.0 || t > across / 2.0 {
                 return (light.map(|v| v * 1e-4), false);
+            }
+            if s > along / 2.0 - self.lip_mm || t > across / 2.0 - self.lip_mm {
+                return (light.map(|v| v * 10f32.powf(-LIP_DENSITY)), false);
             }
         }
         let edge = self.film_mm / 2.0;
@@ -464,11 +475,11 @@ impl CaptureSpec {
     }
 
     /// The corners detection crops the frame to (see [`SynthCapture::crop`]):
-    /// on each side, the frame's edge, or the holder's opening or the
-    /// capture's border, where either hides it.
+    /// on each side, the frame's edge, or the holder's opening inside its
+    /// lip or the capture's border, where either hides it.
     fn crop(&self) -> [[f32; 2]; 4] {
         let [a, b] = self.local_size();
-        // The opening, in the frame's own mm (across, down).
+        // The opening inside its lip, in the frame's own mm (across, down).
         let opening = self.holder_mm.map(|[along, across]| {
             let [ds, dt] = self.holder_offset_mm;
             let (half, centre) = if self.vertical {
@@ -476,7 +487,7 @@ impl CaptureSpec {
             } else {
                 ([along, across], [ds, dt])
             };
-            let r = half.map(|v| v / 2.0);
+            let r = half.map(|v| v / 2.0 - self.lip_mm);
             [
                 centre[1] - r[1],
                 centre[0] + r[0],
