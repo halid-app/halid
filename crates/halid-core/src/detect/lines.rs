@@ -54,20 +54,10 @@ pub(super) fn sides_of(q: [[f32; 2]; 4]) -> Sides<[[f32; 2]; 2]> {
     Sides { top: [tl, tr], right: [tr, br], bottom: [br, bl], left: [bl, tl] }
 }
 
-/// A frame's four edges in detail pixels.
-pub(super) struct Quad {
-    pub(super) lines: Sides<Line>,
-    /// Which are the capture's border: the frame goes on past it.
-    pub(super) border: Sides<bool>,
-    /// Every edge's step was found along it.
-    pub(super) refined: bool,
-}
-
-impl Quad {
-    pub(super) fn lines_of(q: [[f32; 2]; 4]) -> Sides<Line> {
-        let centre = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0];
-        sides_of(q).map(|[a, b]| Line::through(a, b, centre))
-    }
+/// The lines of a quad's sides (TL, TR, BR, BL), the frame inside them.
+pub(super) fn lines_of(q: [[f32; 2]; 4]) -> Sides<Line> {
+    let centre = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0];
+    sides_of(q).map(|[a, b]| Line::through(a, b, centre))
 }
 
 /// The shortest side of the frame whose edges are `lines`.

@@ -2,8 +2,9 @@
 
 use super::classes::{log_density, Class, Levels, Plane};
 use super::evidence::{Outside, NOISE, OUTSIDE_EXCESS, STEP};
-use super::lines::{capture_lines, sides_of, Line, Quad};
+use super::lines::{capture_lines, lines_of, sides_of, Line};
 use super::rectangle::Found;
+use super::{Edge, Quad};
 use crate::pipeline::LinearFrame;
 
 /// Detail pixels from a line within which a segment's step lies on it.
@@ -58,11 +59,11 @@ enum Kind {
     Boundary,
 }
 
-/// Each edge found again at detail size ([`refine_edge`]), or left where
-/// the coarse search put it when it can't be.
+/// The frame at detail size: each edge found again ([`refine_edge`]), or
+/// left where the coarse search put it when it can't be.
 pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad {
     let c = found.corners;
-    let coarse = Quad::lines_of(c);
+    let coarse = lines_of(c);
     let reach = ((STEP + 3) as f32 * plane.k).ceil() as i32;
     let capture = capture_lines(frame);
     let mut refined = true;
@@ -81,7 +82,8 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
             }
         }
     });
-    Quad { lines, border: outside.map(|o| o == Outside::Border), refined }
+    let edges = lines.zip(outside.zip(found.safe)).map(|(line, (outside, safe))| Edge { line, outside, safe });
+    Quad { edges, sure: found.sure && refined, film_to_border: found.film_to_border }
 }
 
 /// One edge from `a` to `b` found again, or `None` when too little of it

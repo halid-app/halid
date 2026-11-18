@@ -47,6 +47,7 @@
 mod angle;
 mod base;
 mod classes;
+mod crop;
 mod evidence;
 mod lines;
 mod rectangle;
@@ -54,6 +55,7 @@ mod refine;
 mod sides;
 
 pub use base::{base_outside, sample_region, Surface};
+pub use crop::{inset, INSET};
 
 use serde::{Deserialize, Serialize};
 
@@ -61,16 +63,14 @@ use crate::geometry::{CornerOrigin, Corners, ScanOptics};
 use crate::pipeline::LinearFrame;
 use base::rebate_base;
 use classes::Plane;
-use lines::{capture_lines, corners_of, short_side, Quad};
+use evidence::Outside;
+use lines::Line;
 use rectangle::SIZE_TOLERANCE;
 use refine::refine;
+use sides::Sides;
 
 /// Bumped when detection changes, so cached detections are made again.
 pub const VERSION: u32 = 4;
-
-/// How far the corners sit inside the frame's edges, as a fraction of its
-/// short side: the crop never shows the edge.
-pub const INSET: f32 = 0.003;
 
 /// What detection knows of a frame's roll.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -151,36 +151,33 @@ fn size_error(a: [f32; 2], b: [f32; 2]) -> f32 {
 pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
     let Some(plane) = Plane::new(frame) else { return Detection { corners: None, base: None } };
     let Some(found) = plane.find(prior) else { return Detection { corners: None, base: plane.levels.thinnest(frame) } };
-    let mut quad = refine(frame, &plane, &found);
-    let sure = found.sure && quad.refined;
-    if !sure && found.film_to_border {
-        // With nothing around the frame, an unsure edge inside the capture
-        // could cut the picture, and the capture's border can't. Only edges
-        // against the rebate and its holes stay; the others go to the border.
-        let capture = capture_lines(frame);
-        quad.lines = quad.lines.zip(capture.zip(found.held)).map(|(line, (capture, held))| if held { line } else { capture });
-        quad.border = quad.border.zip(found.held).map(|(border, held)| border || !held);
-    }
-    let base = rebate_base(frame, &plane.levels, &quad.lines).or_else(|| plane.levels.thinnest(frame));
-    if quad.border.iter().all(|&b| b) {
-        // The frame fills the capture: no corners when sure of it.
-        let [w, h] = [frame.image.width as f32 / frame.scale, frame.image.height as f32 / frame.scale];
-        let whole = Corners { points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], origin: CornerOrigin::Unsure };
-        return Detection { corners: (!sure).then_some(whole), base };
-    }
-    let short = short_side(&quad.lines);
-    let inset = quad.lines.zip(quad.border).map(|(line, border)| if border { line } else { line.moved(INSET * short) });
-    let points = corners_of(&inset).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
-    let origin = if sure { CornerOrigin::Detected } else { CornerOrigin::Unsure };
-    Detection { corners: Some(Corners { points, origin }), base }
+    let quad = refine(frame, &plane, &found);
+    let base = rebate_base(frame, &plane.levels, &crop::kept_lines(frame, &quad)).or_else(|| plane.levels.thinnest(frame));
+    Detection { corners: crop::corners(frame, &quad), base }
 }
 
-/// The corners detection reports for a frame whose edges meet at `quad`
-/// (TL, TR, BR, BL): inset by [`INSET`] of its short side.
-pub fn inset(quad: [[f32; 2]; 4]) -> [[f32; 2]; 4] {
-    let lines = Quad::lines_of(quad);
-    let short = short_side(&lines);
-    corners_of(&lines.map(|l| l.moved(INSET * short)))
+/// A frame as detection finds it: its four edges in detail pixels, and
+/// whether detection is sure of it.
+struct Quad {
+    edges: Sides<Edge>,
+    /// Every edge had evidence and held at detail size, and the aspect (and
+    /// the roll's frame size) fit.
+    sure: bool,
+    /// The film reaches the capture's border on every side: nothing around
+    /// the frame tells its edges.
+    film_to_border: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Edge {
+    /// Found again at detail size, or where the coarse search put it when
+    /// it couldn't be; the capture's border when the frame goes on past it.
+    line: Line,
+    outside: Outside,
+    /// It can't cut the picture: the capture's border, or a step with a
+    /// sure frame's evidence from the rebate, with its sprocket holes'
+    /// light beyond.
+    safe: bool,
 }
 
 #[cfg(test)]

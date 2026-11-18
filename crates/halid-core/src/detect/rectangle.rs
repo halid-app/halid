@@ -92,12 +92,12 @@ impl Plane {
                         let score = ev.left + ev.top + ev.right + ev.bottom - penalty;
                         if best.as_ref().is_none_or(|f| score > f.score || (score == f.score && thinner_outside(&edges, &f.edges))) {
                             let sure = ev.iter().all(|&e| e >= SURE) && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE) && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
-                            let held = edges.zip(ev).map(|(c, ev)| match c.outside {
+                            let safe = edges.zip(ev).map(|(c, ev)| match c.outside {
                                 Outside::Border => true,
                                 Outside::Film { holes } => holes && ev >= SURE,
                                 Outside::Holder | Outside::Light => false,
                             });
-                            best = Some(Found { score, sure, edges, held, corners: r.corners(edges.map(|c| c.e as f32)), film_to_border: false });
+                            best = Some(Found { score, sure, edges, safe, corners: r.corners(edges.map(|c| c.e as f32)), film_to_border: false });
                         }
                     }
                 }
@@ -240,7 +240,7 @@ pub(super) struct Found {
     /// Which edges can't cut the picture: the capture's border, or a step
     /// with a sure frame's evidence from the rebate, with its sprocket
     /// holes' light beyond.
-    pub(super) held: Sides<bool>,
+    pub(super) safe: Sides<bool>,
     pub(super) corners: [[f32; 2]; 4],
     /// The film reaches the capture's border on every side: nothing around
     /// the frame tells its edges.

@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::classes::{log_density, mode, Class, Levels, Plane};
-use super::lines::{short_side, Line, Quad};
+use super::lines::{lines_of, short_side, Line};
 use super::sides::Sides;
 use crate::image::{median_rgb, RgbImage};
 use crate::pipeline::LinearFrame;
@@ -57,7 +57,7 @@ pub fn sample_region(frame: &LinearFrame, quad: Option<[[f32; 2]; 4]>, region: [
         return None;
     }
     let centre = [(x + w / 2.0), (y + h / 2.0)];
-    let inside = quad.is_none_or(|q| Quad::lines_of(q.map(|p| [p[0] * s, p[1] * s])).iter().all(|l| l.inside(centre) >= 0.0));
+    let inside = quad.is_none_or(|q| lines_of(q.map(|p| [p[0] * s, p[1] * s])).iter().all(|l| l.inside(centre) >= 0.0));
     let on = if holder * 2 > total {
         Surface::Holder
     } else if light * 2 > total {
@@ -76,7 +76,7 @@ pub fn sample_region(frame: &LinearFrame, quad: Option<[[f32; 2]; 4]>, region: [
 pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]> {
     let plane = Plane::new(frame)?;
     let q = quad.map(|p| [p[0] * frame.scale, p[1] * frame.scale]);
-    let lines = Quad::lines_of(q);
+    let lines = lines_of(q);
     rebate_base(frame, &plane.levels, &lines).or_else(|| plane.levels.thinnest(frame))
 }
 
