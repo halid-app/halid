@@ -4,6 +4,7 @@
 
 use super::classes::{Class, Plane};
 use super::evidence::{start_weight, Candidate, Evidence, Kind, REBATE, STEP, SURE};
+use super::sides::Sides;
 use super::Prior;
 
 /// The aspect error a format's frames stay within (gates differ a little).
@@ -69,12 +70,13 @@ impl Plane {
                             (a + m, b.saturating_sub(m).max(a + m + 1))
                         };
                         let (span_v, span_h) = (trim(t.e, b.e), trim(l.e, rt.e));
-                        let ev = [
-                            vertical.at(l, span_v, 1),
-                            horizontal.at(t, span_h, 1),
-                            vertical.at(rt, span_v, -1),
-                            horizontal.at(b, span_h, -1),
-                        ];
+                        let edges = Sides { top: t, right: rt, bottom: b, left: l };
+                        let ev = Sides {
+                            top: horizontal.at(t, span_h, 1),
+                            right: vertical.at(rt, span_v, -1),
+                            bottom: horizontal.at(b, span_h, -1),
+                            left: vertical.at(l, span_v, 1),
+                        };
                         // A frame cut by the capture's border shows less of
                         // itself across that way, never more.
                         let cut = |a: &Candidate, b: &Candidate| [a, b].iter().any(|c| c.kind() == Kind::Border);
@@ -83,16 +85,17 @@ impl Plane {
                         let size_error = size.map(|s| shown.size_error(s));
                         let penalty = aspect_error.map_or(0.0, |e| (e - ASPECT_TOLERANCE).max(0.0) * ASPECT_WEIGHT)
                             + size_error.map_or(0.0, |e| (e - SIZE_TOLERANCE).max(0.0) * SIZE_WEIGHT);
-                        let score = ev.iter().sum::<f32>() - penalty;
-                        let outside = [t, rt, b, l].map(|c| (c.e, c.level));
+                        // Summed in this order on purpose: two rectangles tie
+                        // only when their scores are equal to the bit (see
+                        // `thinner_outside`), and an f32 sum in another order
+                        // can round another way.
+                        let score = ev.left + ev.top + ev.right + ev.bottom - penalty;
+                        let outside = edges.map(|c| (c.e, c.level));
                         if best.as_ref().is_none_or(|f| score > f.score || (score == f.score && thinner_outside(&outside, &f.outside))) {
                             let sure = ev.iter().all(|&e| e >= SURE) && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE) && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
-                            let kinds = [t, rt, b, l].map(Candidate::kind);
-                            // (`ev` runs left, top, right, bottom.)
-                            let edges = [t, rt, b, l];
-                            let held = std::array::from_fn(|i| kinds[i] == Kind::Border || (kinds[i] == Kind::Step && edges[i].rebate_outside && ev[(i + 1) % 4] >= SURE));
-                            let rect = [l.e, t.e, rt.e, b.e].map(|e| e as f32);
-                            best = Some(Found { score, sure, kinds, held, corners: r.corners(rect), outside, film_to_border: false });
+                            let kinds = edges.map(Candidate::kind);
+                            let held = kinds.zip(edges.zip(ev)).map(|(kind, (c, ev))| kind == Kind::Border || (kind == Kind::Step && c.rebate_outside && ev >= SURE));
+                            best = Some(Found { score, sure, kinds, held, corners: r.corners(edges.map(|c| c.e as f32)), outside, film_to_border: false });
                         }
                     }
                 }
@@ -148,9 +151,9 @@ impl Shown {
 /// scores the same, by more than [`REBATE`] over the edges where they
 /// differ: the film outside a frame is the rebate, where a line in the
 /// picture beside the frame's edge has the picture outside it.
-fn thinner_outside(a: &[(usize, Option<f32>); 4], b: &[(usize, Option<f32>); 4]) -> bool {
+fn thinner_outside(a: &Sides<(usize, Option<f32>)>, b: &Sides<(usize, Option<f32>)>) -> bool {
     let mut by = 0.0;
-    for (&(_, la), &(_, lb)) in a.iter().zip(b).filter(|(x, y)| x.0 != y.0) {
+    for (&(_, la), &(_, lb)) in a.iter().zip(b.iter()).filter(|(x, y)| x.0 != y.0) {
         match (la, lb) {
             (Some(la), Some(lb)) => by += lb - la,
             _ => return false,
@@ -218,9 +221,10 @@ impl Raster {
         (self.l[i], self.class[i])
     }
 
-    /// A rectangle's corners (left, top, right, bottom edges), TL, TR, BR,
+    /// The corners of a rectangle whose edges lie at `edges`, TL, TR, BR,
     /// BL, in detail pixels.
-    fn corners(&self, [l, t, r, b]: [f32; 4]) -> [[f32; 2]; 4] {
+    fn corners(&self, edges: Sides<f32>) -> [[f32; 2]; 4] {
+        let Sides { top: t, right: r, bottom: b, left: l } = edges;
         [[l, t], [r, t], [r, b], [l, b]].map(|p| self.to_work(p).map(|v| v * self.k))
     }
 }
@@ -229,16 +233,15 @@ impl Raster {
 pub(super) struct Found {
     score: f32,
     pub(super) sure: bool,
-    /// Top, right, bottom, left, as a [`Quad`]'s lines.
-    pub(super) kinds: [Kind; 4],
-    /// Which edges can't cut the picture, in the same order: the capture's
-    /// border, or a step with a sure frame's evidence from the rebate, with
-    /// its sprocket holes' light beyond.
-    pub(super) held: [bool; 4],
+    pub(super) kinds: Sides<Kind>,
+    /// Which edges can't cut the picture: the capture's border, or a step
+    /// with a sure frame's evidence from the rebate, with its sprocket
+    /// holes' light beyond.
+    pub(super) held: Sides<bool>,
     pub(super) corners: [[f32; 2]; 4],
     /// Each edge's place on the raster, and the film's density just outside
-    /// it, in the same order.
-    outside: [(usize, Option<f32>); 4],
+    /// it.
+    outside: Sides<(usize, Option<f32>)>,
     /// The film reaches the capture's border on every side: nothing around
     /// the frame tells its edges.
     pub(super) film_to_border: bool,

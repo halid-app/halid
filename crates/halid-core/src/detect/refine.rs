@@ -2,7 +2,7 @@
 
 use super::classes::{log_density, Class, Levels, Plane};
 use super::evidence::{Kind, NOISE, OUTSIDE_EXCESS, STEP};
-use super::lines::{capture_lines, Line, Quad};
+use super::lines::{capture_lines, sides_of, Line, Quad};
 use super::rectangle::Found;
 use crate::pipeline::LinearFrame;
 
@@ -57,17 +57,15 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
     let reach = ((STEP + 3) as f32 * plane.k).ceil() as i32;
     let capture = capture_lines(frame);
     let mut refined = true;
-    // Top, right, bottom, left, from corner to corner.
-    let lines = std::array::from_fn(|i| {
-        let kind = found.kinds[i];
+    let lines = sides_of(c).zip(coarse).zip(found.kinds.zip(capture)).map(|(([a, b], coarse), (kind, capture))| {
         if kind == Kind::Border {
-            return capture[i];
+            return capture;
         }
-        match refine_edge(frame, &plane.levels, c[i], c[(i + 1) % 4], coarse[i], kind, reach) {
+        match refine_edge(frame, &plane.levels, a, b, coarse, kind, reach) {
             Some(line) => line,
             None => {
                 refined = false;
-                coarse[i]
+                coarse
             }
         }
     });

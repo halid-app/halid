@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::classes::{log_density, mode, Class, Levels, Plane};
 use super::lines::{short_side, Line, Quad};
+use super::sides::Sides;
 use crate::image::{median_rgb, RgbImage};
 use crate::pipeline::LinearFrame;
 
@@ -81,7 +82,7 @@ pub fn base_outside(frame: &LinearFrame, quad: [[f32; 2]; 4]) -> Option<[f32; 3]
 
 /// The base from the film just outside a frame's edges (detail pixels): the
 /// most common density there, and the median colour of the pixels at it.
-pub(super) fn rebate_base(frame: &LinearFrame, levels: &Levels, lines: &[Line; 4]) -> Option<[f32; 3]> {
+pub(super) fn rebate_base(frame: &LinearFrame, levels: &Levels, lines: &Sides<Line>) -> Option<[f32; 3]> {
     let short = short_side(lines);
     if !short.is_finite() {
         return None;

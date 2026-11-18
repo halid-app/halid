@@ -51,6 +51,7 @@ mod evidence;
 mod lines;
 mod rectangle;
 mod refine;
+mod sides;
 
 pub use base::{base_outside, sample_region, Surface};
 
@@ -60,7 +61,7 @@ use crate::geometry::{CornerOrigin, Corners, ScanOptics};
 use crate::pipeline::LinearFrame;
 use base::rebate_base;
 use classes::Plane;
-use lines::{capture_lines, corners_of, short_side, Line, Quad};
+use lines::{capture_lines, corners_of, short_side, Quad};
 use rectangle::SIZE_TOLERANCE;
 use refine::refine;
 
@@ -157,9 +158,8 @@ pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
         // could cut the picture, and the capture's border can't. Only edges
         // against the rebate and its holes stay; the others go to the border.
         let capture = capture_lines(frame);
-        for i in (0..4).filter(|&i| !found.held[i]) {
-            (quad.lines[i], quad.border[i]) = (capture[i], true);
-        }
+        quad.lines = quad.lines.zip(capture.zip(found.held)).map(|(line, (capture, held))| if held { line } else { capture });
+        quad.border = quad.border.zip(found.held).map(|(border, held)| border || !held);
     }
     let base = rebate_base(frame, &plane.levels, &quad.lines).or_else(|| plane.levels.thinnest(frame));
     if quad.border.iter().all(|&b| b) {
@@ -169,7 +169,7 @@ pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
         return Detection { corners: (!sure).then_some(whole), base };
     }
     let short = short_side(&quad.lines);
-    let inset: [Line; 4] = std::array::from_fn(|i| if quad.border[i] { quad.lines[i] } else { quad.lines[i].moved(INSET * short) });
+    let inset = quad.lines.zip(quad.border).map(|(line, border)| if border { line } else { line.moved(INSET * short) });
     let points = corners_of(&inset).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
     let origin = if sure { CornerOrigin::Detected } else { CornerOrigin::Unsure };
     Detection { corners: Some(Corners { points, origin }), base }
