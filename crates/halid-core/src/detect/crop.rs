@@ -67,22 +67,27 @@ fn cropped(lines: Sides<Line>, bounds: Sides<Bound>, aspect: Option<f32>) -> Sid
 }
 
 /// The biggest rectangle of `aspect` (across over down) inside the sides
-/// `lines`: what is over is trimmed from the two sides that way equally,
-/// or, when only one of them is hidden, from that one alone, so that the
-/// crop keeps to the frame's edge across from it.
+/// `lines`, where a hidden side makes the frame show less of itself than
+/// the format: what is over the other way is trimmed from the two sides
+/// that way equally, or, when only one of them is hidden, from that one
+/// alone, so that the crop keeps to the frame's edge across from it. A
+/// frame that shows as much of itself as the format the way its edge is
+/// hidden is kept as it shows, as one with its four edges in view is: the
+/// holder or the border hides none of it.
 fn to_aspect(lines: Sides<Line>, bounds: Sides<Bound>, aspect: f32) -> Sides<Line> {
     let [across, down] = lines::size(&lines);
+    let hidden = |a: Bound, b: Bound| a != Bound::Edge || b != Bound::Edge;
     let split = |over: f32, a: Bound, b: Bound| match (a == Bound::Edge, b == Bound::Edge) {
         (true, false) => (0.0, over),
         (false, true) => (over, 0.0),
         _ => (over / 2.0, over / 2.0),
     };
     let mut out = lines;
-    if across > aspect * down {
+    if across > aspect * down && hidden(bounds.top, bounds.bottom) {
         let (l, r) = split(across - aspect * down, bounds.left, bounds.right);
         out.left = lines.left.moved(l);
         out.right = lines.right.moved(r);
-    } else {
+    } else if down > across / aspect && hidden(bounds.left, bounds.right) {
         let (t, b) = split(down - across / aspect, bounds.top, bounds.bottom);
         out.top = lines.top.moved(t);
         out.bottom = lines.bottom.moved(b);
@@ -191,10 +196,17 @@ mod tests {
                 [side, 598.2],
             ],
         );
-        // The border stands for the left, past which there's more than the
-        // frame: trimmed from there alone, keeping to the frame's right edge.
+        // The bottom hidden, but the frame shows less height than the format
+        // only by its width: none of it is hidden, and it is kept as it shows.
+        let tall = [[0.0, 0.0], [800.0, 0.0], [800.0, 600.0], [0.0, 600.0]];
         assert_near(
-            crop(SHOWN, [Edge, Edge, Edge, Border], Some(1.5)),
+            crop(tall, [Edge, Edge, Holder, Edge], Some(1.5)),
+            inset(tall),
+        );
+        // The border stands for the left, and the top is hidden too: the frame
+        // is trimmed from the left alone, keeping to its right edge.
+        assert_near(
+            crop(SHOWN, [Holder, Edge, Edge, Border], Some(1.5)),
             [
                 [998.2 - width, 1.8],
                 [998.2, 1.8],

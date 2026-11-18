@@ -667,8 +667,7 @@ mod tests {
         // around it but film to the capture's border, its top and bottom stay
         // where they were found, against the rebate and its holes; its sides,
         // against the gaps, which a picture's dark part could pass for, go to
-        // the border, and the crop is the format's aspect between them,
-        // centred. Not the whole capture, holes and all.
+        // the border. Not the whole capture, holes and all.
         let spec = tight(1260);
         let (frame, truth) = proxy(&spec, &dense_mask());
         // Full-resolution pixels: the capture is this proxy at twice the size.
@@ -684,18 +683,13 @@ mod tests {
         assert_eq!(corners.origin, CornerOrigin::Unsure);
         let c = corners.points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
         assert!(
+            c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99),
+            "the capture's sides: {c:?}"
+        );
+        assert!(
             (0..4).all(|i| (c[i][1] - truth.crop[i][1]).abs() <= 2.0),
             "the frame's top and bottom: {c:?} vs {:?}",
             truth.crop
-        );
-        let [across, down] = crop_size(&d);
-        assert!(
-            (across / down / 1.5 - 1.0).abs() < 0.002,
-            "{across} × {down}"
-        );
-        assert!(
-            (c[0][0] + c[1][0] - 1260.0).abs() <= 1.0,
-            "centred on the capture: {c:?}"
         );
     }
 
