@@ -164,7 +164,7 @@ Before opening a PR, run what your change touches. The commands are in the
 [justfile](justfile):
 
 ```sh
-just check   # the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just check   # the spec's issue links, the Rust's format, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
 just deny    # a new dependency: its licence, advisories and source (deny.toml)
 just e2e     # keyboard tests in Chrome and WebKit, on the mock backend
 ```
@@ -178,11 +178,10 @@ on a copy, because import writes the scan's state next to its RAW files.
 
 - Write code that reads like the code around it: its naming, its comment
   density, its idioms.
-- Lines are long, and the Rust isn't formatted with `cargo fmt` as a whole:
-  don't reformat Rust lines you aren't changing.
-- The UI is formatted with Prettier (`.prettierrc`, Tailwind's class order
-  included): run `just format`, and `just check` fails on a file that
-  isn't. Commits that only reformat go in `.git-blame-ignore-revs`.
+- The Rust is formatted with rustfmt, at its defaults (`rustfmt.toml`), and
+  the UI with Prettier (`.prettierrc`, Tailwind's class order included): run
+  `just format`, and `just check` fails on a file that isn't. Commits that
+  only reformat go in `.git-blame-ignore-revs`.
 - Comments say why. Where the code implements the spec, name the
   requirement (`FR-GEO-03`) or the section (`§8`).
 
