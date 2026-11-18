@@ -55,9 +55,12 @@ pub const UI: &str = "menu";
 
 impl Item {
     fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<Box<dyn IsMenuItem<R>>> {
-        let native = |item: tauri::Result<PredefinedMenuItem<R>>| item.map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
+        let native = |item: tauri::Result<PredefinedMenuItem<R>>| {
+            item.map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
+        };
         if let Some(label) = self.ui_label(&app.package_info().name) {
-            return MenuItem::with_id(app, self.name(), label, true, None::<&str>).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
+            return MenuItem::with_id(app, self.name(), label, true, None::<&str>)
+                .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>);
         }
         match self {
             Item::About => native(PredefinedMenuItem::about(app, None, None)),
@@ -67,7 +70,8 @@ impl Item {
             Item::ShowAll => native(PredefinedMenuItem::show_all(app, None)),
             Item::Quit => {
                 let label = format!("Quit {}", app.package_info().name);
-                MenuItem::with_id(app, QUIT, label, true, Some("CmdOrCtrl+Q")).map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
+                MenuItem::with_id(app, QUIT, label, true, Some("CmdOrCtrl+Q"))
+                    .map(|i| Box::new(i) as Box<dyn IsMenuItem<R>>)
             }
             Item::Cut => native(PredefinedMenuItem::cut(app, None)),
             Item::Copy => native(PredefinedMenuItem::copy(app, None)),
@@ -102,14 +106,20 @@ impl Item {
 
     /// Its name in `app/menu.json`, and its menu event's id.
     fn name(self) -> String {
-        serde_json::to_value(self).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default()
     }
 }
 
 /// Whether a menu event's id is one of the UI's items, to send it on.
 pub fn is_ui(id: &str) -> bool {
     let spec = spec();
-    spec.app.iter().chain(&spec.help).any(|&item| item.is_ui() && item.name() == id)
+    spec.app
+        .iter()
+        .chain(&spec.help)
+        .any(|&item| item.is_ui() && item.name() == id)
 }
 
 /// `app/menu.json`. Its `$comment` and `keys` are for people and for the
@@ -128,11 +138,17 @@ fn spec() -> MenuSpec {
 }
 
 /// The macOS menu bar: the application menu, Edit, Window and Help.
-#[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only macOS has a menu bar"))]
+#[cfg_attr(
+    not(target_os = "macos"),
+    expect(dead_code, reason = "only macOS has a menu bar")
+)]
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let spec = spec();
     let submenu = |title: &str, items: &[Item]| -> tauri::Result<Submenu<R>> {
-        let built = items.iter().map(|item| item.build(app)).collect::<tauri::Result<Vec<_>>>()?;
+        let built = items
+            .iter()
+            .map(|item| item.build(app))
+            .collect::<tauri::Result<Vec<_>>>()?;
         let refs: Vec<&dyn IsMenuItem<R>> = built.iter().map(|item| item.as_ref()).collect();
         Submenu::with_items(app, title, true, &refs)
     };
@@ -171,7 +187,13 @@ mod tests {
             Item::CloseWindow => Some("Ctrl+W"),
             // Full screen is ⌃⌘F, which the notation can't write: its Ctrl is ⌘.
             Item::About | Item::Separator | Item::ShowAll | Item::Zoom | Item::Fullscreen => None,
-            Item::CheckUpdates | Item::Help | Item::Guide | Item::Shortcuts | Item::Welcome | Item::WhatsNew | Item::Report => None,
+            Item::CheckUpdates
+            | Item::Help
+            | Item::Guide
+            | Item::Shortcuts
+            | Item::Welcome
+            | Item::WhatsNew
+            | Item::Report => None,
         }
     }
 
@@ -179,9 +201,18 @@ mod tests {
     fn menu_json_parses() {
         let spec = spec();
         assert!(spec.app.contains(&Item::Quit));
-        assert_eq!(spec.edit, [Item::Cut, Item::Copy, Item::Paste, Item::SelectAll]);
+        assert_eq!(
+            spec.edit,
+            [Item::Cut, Item::Copy, Item::Paste, Item::SelectAll]
+        );
         assert!(spec.window.contains(&Item::CloseWindow) && spec.window.contains(&Item::Minimize));
-        assert!(is_ui("help") && is_ui("report") && is_ui("checkUpdates") && !is_ui("quit") && !is_ui("separator"));
+        assert!(
+            is_ui("help")
+                && is_ui("report")
+                && is_ui("checkUpdates")
+                && !is_ui("quit")
+                && !is_ui("separator")
+        );
     }
 
     /// `keys` lists exactly the shortcuts of the items in the menu, so the
@@ -190,7 +221,8 @@ mod tests {
     fn keys_match_the_items_shortcuts() {
         let spec = spec();
         let json: serde_json::Value = serde_json::from_str(MENU_JSON).unwrap();
-        let listed: BTreeMap<String, String> = serde_json::from_value(json["keys"].clone()).unwrap();
+        let listed: BTreeMap<String, String> =
+            serde_json::from_value(json["keys"].clone()).unwrap();
         let expected: BTreeMap<String, String> = spec
             .app
             .iter()

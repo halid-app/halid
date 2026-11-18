@@ -72,11 +72,29 @@ impl Levels {
             median(&mut (0..h).flat_map(|y| (0..ring).map(move |x| y * w + x))),
             median(&mut (0..h).flat_map(|y| (w - ring..w).map(move |x| y * w + x))),
         ];
-        let border = sides.into_iter().flatten().fold(f32::NEG_INFINITY, f32::max);
-        let middle = median(&mut (h / 4..h * 3 / 4).flat_map(|y| (w / 4..w * 3 / 4).map(move |x| y * w + x)))?;
-        let holder = if border >= middle + HOLDER_ABOVE_FILM { middle + 0.8f32.max(0.5 * (border - middle)) } else { f32::INFINITY };
-        let is_film: Vec<bool> = l.iter().zip(clipped).map(|(&v, &c)| !c && v < holder).collect();
-        let mut film: Vec<f32> = l.iter().zip(&is_film).filter(|&(_, &f)| f).map(|(&v, _)| v).collect();
+        let border = sides
+            .into_iter()
+            .flatten()
+            .fold(f32::NEG_INFINITY, f32::max);
+        let middle = median(
+            &mut (h / 4..h * 3 / 4).flat_map(|y| (w / 4..w * 3 / 4).map(move |x| y * w + x)),
+        )?;
+        let holder = if border >= middle + HOLDER_ABOVE_FILM {
+            middle + 0.8f32.max(0.5 * (border - middle))
+        } else {
+            f32::INFINITY
+        };
+        let is_film: Vec<bool> = l
+            .iter()
+            .zip(clipped)
+            .map(|(&v, &c)| !c && v < holder)
+            .collect();
+        let mut film: Vec<f32> = l
+            .iter()
+            .zip(&is_film)
+            .filter(|&(_, &f)| f)
+            .map(|(&v, _)| v)
+            .collect();
         if let Some(light) = unclipped_light(l, &is_film, w, h) {
             film.retain(|&v| v >= light);
         }
@@ -87,7 +105,14 @@ impl Levels {
         // image, where the grain is averaged out) stands for it.
         let k = film.len() / 200;
         let thin = *film.select_nth_unstable_by(k, f32::total_cmp).1;
-        Some(Self { base: if common - thin <= THIN_END { common } else { thin }, holder })
+        Some(Self {
+            base: if common - thin <= THIN_END {
+                common
+            } else {
+                thin
+            },
+            holder,
+        })
     }
 
     /// A pixel's class by its density alone (the holder is also found from
@@ -111,7 +136,11 @@ impl Levels {
         let stride = detail_stride(img);
         let film = (0..img.height)
             .step_by(stride)
-            .flat_map(|y| (0..img.width).step_by(stride).map(move |x| y * img.width + x))
+            .flat_map(|y| {
+                (0..img.width)
+                    .step_by(stride)
+                    .map(move |x| y * img.width + x)
+            })
             .filter(|&i| !frame.clipped.data[i])
             .map(|i| (log_density(img.data[i]), img.data[i]));
         colour_at(film, self.base, 1)
@@ -126,7 +155,12 @@ impl Levels {
 /// its base. Taken for film, it would stand for the base, and every step
 /// from the rebate into the frame would look like a picture's.
 fn unclipped_light(l: &[f32], film: &[bool], w: usize, h: usize) -> Option<f32> {
-    let mut v: Vec<f32> = l.iter().zip(film).filter(|&(_, &f)| f).map(|(&x, _)| x).collect();
+    let mut v: Vec<f32> = l
+        .iter()
+        .zip(film)
+        .filter(|&(_, &f)| f)
+        .map(|(&x, _)| x)
+        .collect();
     let n = v.len();
     if n < 200 {
         return None;
@@ -150,8 +184,16 @@ fn unclipped_light(l: &[f32], film: &[bool], w: usize, h: usize) -> Option<f32> 
 /// A smoothed histogram of densities, 0.01 to a bin: its lowest value and
 /// its counts.
 fn histogram(values: &[f32]) -> Option<(f32, Vec<f32>)> {
-    let lo = values.iter().copied().filter(|v| v.is_finite()).fold(f32::INFINITY, f32::min);
-    let hi = values.iter().copied().filter(|v| v.is_finite()).fold(f32::NEG_INFINITY, f32::max);
+    let lo = values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .fold(f32::INFINITY, f32::min);
+    let hi = values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .fold(f32::NEG_INFINITY, f32::max);
     if lo > hi {
         return None;
     }
@@ -161,7 +203,21 @@ fn histogram(values: &[f32]) -> Option<(f32, Vec<f32>)> {
         hist[(((v - lo) / BIN) as usize).min(n - 1)] += 1.0;
     }
     let kernel = [1.0, 2.0, 3.0, 2.0, 1.0];
-    Some((lo, (0..n).map(|i| (0..5).map(|k| (i + k).checked_sub(2).and_then(|j| hist.get(j)).map_or(0.0, |&c| c * kernel[k])).sum()).collect()))
+    Some((
+        lo,
+        (0..n)
+            .map(|i| {
+                (0..5)
+                    .map(|k| {
+                        (i + k)
+                            .checked_sub(2)
+                            .and_then(|j| hist.get(j))
+                            .map_or(0.0, |&c| c * kernel[k])
+                    })
+                    .sum()
+            })
+            .collect(),
+    ))
 }
 
 const BIN: f32 = 0.01;
@@ -170,9 +226,17 @@ const BIN: f32 = 0.01;
 /// its neighbours.
 fn peak_at(lo: f32, smooth: &[f32], i: usize) -> f32 {
     let n = smooth.len();
-    let (a, b, c) = (smooth[i.saturating_sub(1)], smooth[i], smooth[(i + 1).min(n - 1)]);
+    let (a, b, c) = (
+        smooth[i.saturating_sub(1)],
+        smooth[i],
+        smooth[(i + 1).min(n - 1)],
+    );
     let den = a - 2.0 * b + c;
-    let shift = if i > 0 && i + 1 < n && den < 0.0 { (0.5 * (a - c) / den).clamp(-0.5, 0.5) } else { 0.0 };
+    let shift = if i > 0 && i + 1 < n && den < 0.0 {
+        (0.5 * (a - c) / den).clamp(-0.5, 0.5)
+    } else {
+        0.0
+    };
     lo + (i as f32 + 0.5 + shift) * BIN
 }
 
@@ -189,9 +253,18 @@ fn thinnest_mode(values: &[f32]) -> Option<f32> {
     let (lo, smooth) = histogram(values)?;
     let n = smooth.len();
     let total: f32 = smooth.iter().sum();
-    let mass = |i: usize| smooth[i.saturating_sub(3)..(i + 4).min(n)].iter().sum::<f32>();
+    let mass = |i: usize| {
+        smooth[i.saturating_sub(3)..(i + 4).min(n)]
+            .iter()
+            .sum::<f32>()
+    };
     (0..n)
-        .find(|&i| smooth[i] > 0.0 && smooth[i.saturating_sub(1)] <= smooth[i] && smooth[(i + 1).min(n - 1)] <= smooth[i] && mass(i) >= 0.03 * total)
+        .find(|&i| {
+            smooth[i] > 0.0
+                && smooth[i.saturating_sub(1)] <= smooth[i]
+                && smooth[(i + 1).min(n - 1)] <= smooth[i]
+                && mass(i) >= 0.03 * total
+        })
         .or_else(|| (0..n).max_by(|&a, &b| smooth[a].total_cmp(&smooth[b])))
         .map(|i| peak_at(lo, &smooth, i))
 }
@@ -213,28 +286,64 @@ pub(super) struct Plane {
 impl Plane {
     pub(super) fn new(frame: &LinearFrame) -> Option<Self> {
         let small = frame.downsample(WORK_LONG_EDGE);
-        let factor = frame.image.width.max(frame.image.height).div_ceil(WORK_LONG_EDGE).max(1);
+        let factor = frame
+            .image
+            .width
+            .max(frame.image.height)
+            .div_ceil(WORK_LONG_EDGE)
+            .max(1);
         let (w, h) = (small.image.width, small.image.height);
         if w < 16 || h < 16 {
             return None;
         }
         let l: Vec<f32> = small.image.data.iter().map(|&p| log_density(p)).collect();
         let levels = Levels::of(&l, &small.clipped.data, w, h)?;
-        let mut class: Vec<Class> = l.iter().zip(&small.clipped.data).map(|(&v, &c)| if levels.class(v, c) == Class::Light { Class::Light } else { Class::Film }).collect();
+        let mut class: Vec<Class> = l
+            .iter()
+            .zip(&small.clipped.data)
+            .map(|(&v, &c)| {
+                if levels.class(v, c) == Class::Light {
+                    Class::Light
+                } else {
+                    Class::Film
+                }
+            })
+            .collect();
         // The holder: dense, and reaching the border.
         if levels.holder.is_finite() {
             let dense = |i: usize| l[i] >= levels.holder;
-            let mut stack: Vec<usize> = (0..w).flat_map(|x| [x, (h - 1) * w + x]).chain((0..h).flat_map(|y| [y * w, y * w + w - 1])).filter(|&i| dense(i)).collect();
+            let mut stack: Vec<usize> = (0..w)
+                .flat_map(|x| [x, (h - 1) * w + x])
+                .chain((0..h).flat_map(|y| [y * w, y * w + w - 1]))
+                .filter(|&i| dense(i))
+                .collect();
             while let Some(i) = stack.pop() {
                 if class[i] == Class::Holder {
                     continue;
                 }
                 class[i] = Class::Holder;
                 let (x, y) = (i % w, i / w);
-                let next = [(x > 0).then(|| i - 1), (x + 1 < w).then(|| i + 1), (y > 0).then(|| i - w), (y + 1 < h).then(|| i + w)];
-                stack.extend(next.into_iter().flatten().filter(|&j| class[j] != Class::Holder && dense(j)));
+                let next = [
+                    (x > 0).then(|| i - 1),
+                    (x + 1 < w).then(|| i + 1),
+                    (y > 0).then(|| i - w),
+                    (y + 1 < h).then(|| i + w),
+                ];
+                stack.extend(
+                    next.into_iter()
+                        .flatten()
+                        .filter(|&j| class[j] != Class::Holder && dense(j)),
+                );
             }
         }
-        Some(Self { w, h, k: factor as f32, scale: frame.scale / factor as f32, l, class, levels })
+        Some(Self {
+            w,
+            h,
+            k: factor as f32,
+            scale: frame.scale / factor as f32,
+            l,
+            class,
+            levels,
+        })
     }
 }

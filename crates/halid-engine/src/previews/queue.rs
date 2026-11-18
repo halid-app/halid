@@ -8,12 +8,12 @@ use std::time::Duration;
 
 use halid_state::{Fact, FlatState};
 
-use crate::cache::DISK_BUDGET;
-use crate::frames::{flat, RenderError};
-use super::{Done, FrameKey, PreviewSize, Shared, Size, Task, View, Working};
 use super::analyse::analyse;
 use super::render::render;
 use super::thumbs::thumbnail;
+use super::{Done, FrameKey, PreviewSize, Shared, Size, Task, View, Working};
+use crate::cache::DISK_BUDGET;
+use crate::frames::{flat, RenderError};
 
 /// How long a worker's next task waits for a view's request to be worked out.
 const YIELD: Duration = Duration::from_millis(250);
@@ -53,15 +53,41 @@ pub(super) fn work(s: &Shared) {
                 match render(s, &job, Size::Tile, View::Final, None) {
                     Ok(r) => {
                         let f = &job.frame;
-                        store(s, &key, PreviewSize::Proxy(Size::Tile), f.rev, Arc::new(r.png));
-                        let fact = Fact::Rendered { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: f.rev, stats: r.stats, capture: r.capture };
+                        store(
+                            s,
+                            &key,
+                            PreviewSize::Proxy(Size::Tile),
+                            f.rev,
+                            Arc::new(r.png),
+                        );
+                        let fact = Fact::Rendered {
+                            scan: key.0.clone(),
+                            variant: key.1.clone(),
+                            frame: key.2.clone(),
+                            rev: f.rev,
+                            stats: r.stats,
+                            capture: r.capture,
+                        };
                         (s.report)(fact);
                         // After the tile, which a view may be waiting on; a
                         // request for the thumbnail waits for it.
-                        if !s.frames.cache.has_thumb(key.0.as_str(), f.frame.as_str(), &f.look) {
+                        if !s
+                            .frames
+                            .cache
+                            .has_thumb(key.0.as_str(), f.frame.as_str(), &f.look)
+                        {
                             match thumbnail(s, &job) {
-                                Ok(thumb) => drop(s.frames.cache.save_thumb(key.0.as_str(), f.frame.as_str(), &f.look, &thumb)),
-                                Err(e) => log::warn!("couldn't make the thumbnail of {} {}: {e}", key.0, key.2),
+                                Ok(thumb) => drop(s.frames.cache.save_thumb(
+                                    key.0.as_str(),
+                                    f.frame.as_str(),
+                                    &f.look,
+                                    &thumb,
+                                )),
+                                Err(e) => log::warn!(
+                                    "couldn't make the thumbnail of {} {}: {e}",
+                                    key.0,
+                                    key.2
+                                ),
                             }
                         }
                     }
@@ -71,7 +97,13 @@ pub(super) fn work(s: &Shared) {
                         log::warn!("couldn't render {} {}: {e}", key.0, key.2);
                         s.failed.lock().unwrap().insert(key.clone(), job.frame.rev);
                         s.finished.notify_all();
-                        let fact = Fact::RenderFailed { scan: key.0.clone(), variant: key.1.clone(), frame: key.2.clone(), rev: job.frame.rev, problem: e.problem() };
+                        let fact = Fact::RenderFailed {
+                            scan: key.0.clone(),
+                            variant: key.1.clone(),
+                            frame: key.2.clone(),
+                            rev: job.frame.rev,
+                            problem: e.problem(),
+                        };
                         (s.report)(fact);
                     }
                 }
@@ -82,7 +114,10 @@ pub(super) fn work(s: &Shared) {
 
 pub(super) fn store(s: &Shared, key: &FrameKey, size: PreviewSize, rev: u64, png: Arc<Vec<u8>>) {
     let budget = s.done_budget.load(Ordering::Relaxed);
-    s.done.lock().unwrap().store((key.clone(), size), Done { rev, png }, budget);
+    s.done
+        .lock()
+        .unwrap()
+        .store((key.clone(), size), Done { rev, png }, budget);
     s.finished.notify_all();
 }
 

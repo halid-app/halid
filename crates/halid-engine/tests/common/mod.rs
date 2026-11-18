@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use halid_engine::{Dirs, Engine, Options};
-use halid_state::{Batch, CommandError, Event, FolderListing, Outcome, Reply, Request, ShellCommand};
+use halid_state::{
+    Batch, CommandError, Event, FolderListing, Outcome, Reply, Request, ShellCommand,
+};
 
 /// The engine, and every batch it sent.
 pub struct App {
@@ -21,7 +23,15 @@ impl App {
     pub fn start(dirs: Dirs) -> Self {
         let batches = Arc::new(Mutex::new(Vec::new()));
         let sink = batches.clone();
-        let engine = Engine::start_with(dirs, Options { workers: 2, ..Options::default() }, move |b| sink.lock().unwrap().push(b)).unwrap();
+        let engine = Engine::start_with(
+            dirs,
+            Options {
+                workers: 2,
+                ..Options::default()
+            },
+            move |b| sink.lock().unwrap().push(b),
+        )
+        .unwrap();
         Self { engine, batches }
     }
 
@@ -45,7 +55,15 @@ impl App {
     pub fn wait_for_after<T>(&self, from: usize, pick: impl Fn(&Event) -> Option<T>) -> T {
         let until = Instant::now() + Duration::from_secs(60);
         loop {
-            if let Some(t) = self.batches.lock().unwrap().iter().skip(from).flat_map(|b| &b.events).find_map(&pick) {
+            if let Some(t) = self
+                .batches
+                .lock()
+                .unwrap()
+                .iter()
+                .skip(from)
+                .flat_map(|b| &b.events)
+                .find_map(&pick)
+            {
                 return t;
             }
             assert!(Instant::now() < until, "timed out");
@@ -57,7 +75,9 @@ impl App {
     /// the background: or why it was refused at once.
     pub fn listing(&self, path: &Path) -> Result<FolderListing, CommandError> {
         let from = self.batches.lock().unwrap().len();
-        self.send(ShellCommand::ScanFolder { path: path.to_owned() })?;
+        self.send(ShellCommand::ScanFolder {
+            path: path.to_owned(),
+        })?;
         Ok(self.wait_for_after(from, |e| match e {
             Event::FolderListed { listing: Some(l) } if l.path == path => Some(l.clone()),
             _ => None,
@@ -66,6 +86,12 @@ impl App {
 
     /// The latest event of a kind.
     pub fn last<T>(&self, pick: impl Fn(&Event) -> Option<T>) -> Option<T> {
-        self.batches.lock().unwrap().iter().rev().flat_map(|b| b.events.iter().rev()).find_map(pick)
+        self.batches
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .flat_map(|b| b.events.iter().rev())
+            .find_map(pick)
     }
 }

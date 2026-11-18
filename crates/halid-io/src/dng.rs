@@ -113,8 +113,12 @@ impl Val {
                 out.extend_from_slice(s.as_bytes());
                 out.push(0);
             }
-            Val::Short(v) => v.iter().for_each(|x| out.extend_from_slice(&x.to_le_bytes())),
-            Val::Long(v) => v.iter().for_each(|x| out.extend_from_slice(&x.to_le_bytes())),
+            Val::Short(v) => v
+                .iter()
+                .for_each(|x| out.extend_from_slice(&x.to_le_bytes())),
+            Val::Long(v) => v
+                .iter()
+                .for_each(|x| out.extend_from_slice(&x.to_le_bytes())),
             Val::Rational(v) => v.iter().for_each(|(n, d)| {
                 out.extend_from_slice(&n.to_le_bytes());
                 out.extend_from_slice(&d.to_le_bytes());
@@ -130,11 +134,22 @@ impl Val {
 
 pub fn encode(d: &CfaDng) -> Vec<u8> {
     assert_eq!(d.data.len(), d.width as usize * d.height as usize);
-    assert_eq!(d.pattern.len(), d.pattern_dim.0 as usize * d.pattern_dim.1 as usize);
-    assert_eq!(d.black_levels.len(), d.black_repeat.0 as usize * d.black_repeat.1 as usize);
+    assert_eq!(
+        d.pattern.len(),
+        d.pattern_dim.0 as usize * d.pattern_dim.1 as usize
+    );
+    assert_eq!(
+        d.black_levels.len(),
+        d.black_repeat.0 as usize * d.black_repeat.1 as usize
+    );
     let strip_bytes = (d.data.len() * 2) as u32;
     let srational = |v: f64| ((v * 1_000_000.0).round() as i32, 1_000_000);
-    let cm: Vec<(i32, i32)> = d.color_matrix.iter().flatten().map(|&v| srational(v)).collect();
+    let cm: Vec<(i32, i32)> = d
+        .color_matrix
+        .iter()
+        .flatten()
+        .map(|&v| srational(v))
+        .collect();
     // The strip offset is patched once the IFD size is known.
     let mut entries: Vec<(u16, Val)> = vec![
         (254, Val::Long(vec![0])),
@@ -175,8 +190,14 @@ pub fn encode(d: &CfaDng) -> Vec<u8> {
     if let Some(e) = d.exposure {
         let rational = |v: f32| ((v as f64 * 1_000_000.0).round() as u32, 1_000_000);
         entries.push((33434, Val::Rational(vec![rational(e.time)])));
-        entries.extend(e.aperture.map(|n| (33437, Val::Rational(vec![rational(n)]))));
-        entries.extend(e.iso.map(|iso| (34855, Val::Short(vec![iso.min(u16::MAX as u32) as u16]))));
+        entries.extend(
+            e.aperture
+                .map(|n| (33437, Val::Rational(vec![rational(n)]))),
+        );
+        entries.extend(
+            e.iso
+                .map(|iso| (34855, Val::Short(vec![iso.min(u16::MAX as u32) as u16]))),
+        );
     }
     entries.sort_by_key(|(t, _)| *t);
 
@@ -274,7 +295,9 @@ fn mosaic(img: &RgbImage, cfa: Cfa) -> Vec<u16> {
         .map(|(i, p)| {
             let (x, y) = (i % img.width, i / img.width);
             let v = p[pattern[(y % rows) * cols + x % cols] as usize];
-            (BLACK as f32 + v * (WHITE - BLACK) as f32).round().clamp(0.0, WHITE as f32) as u16
+            (BLACK as f32 + v * (WHITE - BLACK) as f32)
+                .round()
+                .clamp(0.0, WHITE as f32) as u16
         })
         .collect()
 }
@@ -311,7 +334,16 @@ mod tests {
 
     #[test]
     fn a_linear_image_is_mosaicked_onto_its_cfa_and_clips_at_white() {
-        let img = RgbImage::from_vec(2, 2, vec![[0.0, 0.5, 1.0], [0.0, 0.5, 1.0], [0.0, 0.5, 1.0], [2.0, 2.0, 2.0]]);
+        let img = RgbImage::from_vec(
+            2,
+            2,
+            vec![
+                [0.0, 0.5, 1.0],
+                [0.0, 0.5, 1.0],
+                [0.0, 0.5, 1.0],
+                [2.0, 2.0, 2.0],
+            ],
+        );
         // R G / G B, the last over white.
         assert_eq!(mosaic(&img, Cfa::Bayer), [BLACK, 8448, 8448, WHITE]);
     }

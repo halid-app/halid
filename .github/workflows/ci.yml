@@ -61,13 +61,15 @@ jobs:
           fi
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - uses: ./.github/actions/webkitgtk
       # Checks the download's checksum. Its release pins nextest's version too.
       - uses: taiki-e/install-action@v2.90.3
         with:
           tool: cargo-nextest
+      - name: Format
+        run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests

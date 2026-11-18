@@ -4,10 +4,16 @@
 
 use std::path::{Path, PathBuf};
 
-use halid_core::model::{ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile, ScanFile, ScanFrame, SetupsFile, StocksFile};
+use halid_core::model::{
+    ExportPresetsFile, IdSource, KeyMapFile, PreferencesFile, RawFile, RawIdentity, RecipesFile,
+    ScanFile, ScanFrame, SetupsFile, StocksFile,
+};
 use halid_io::library_store::{self, AppFile};
 use halid_io::{ScanStore, StoreError};
-use halid_state::{Doc, EarlierSettings, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief, StateProblem};
+use halid_state::{
+    Doc, EarlierSettings, ExistingScan, FileProblem, FolderSettings, FolderState, Init, ScanBrief,
+    StateProblem,
+};
 use rayon::prelude::*;
 
 /// Where the app keeps its own files (FR-DATA-02, FR-DATA-06).
@@ -31,7 +37,10 @@ impl Dirs {
     /// The user's directories for the app, or `$HALID_DIR/data`,
     /// `/config`, `/cache` and `/logs` when that is set.
     pub fn user() -> Option<Self> {
-        if let Some(root) = std::env::var_os(DIR_VAR).filter(|v| !v.is_empty()).map(PathBuf::from) {
+        if let Some(root) = std::env::var_os(DIR_VAR)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+        {
             return Some(Self::under(&root));
         }
         Some(Self {
@@ -46,7 +55,10 @@ impl Dirs {
     /// their old name are moved to the new one first. Under
     /// `HALID_DIR` nothing moves.
     pub fn user_at_start() -> Option<Self> {
-        if std::env::var_os(DIR_VAR).filter(|v| !v.is_empty()).is_none() {
+        if std::env::var_os(DIR_VAR)
+            .filter(|v| !v.is_empty())
+            .is_none()
+        {
             halid_io::dirs::move_from_old_name();
         }
         Self::user()
@@ -54,7 +66,12 @@ impl Dirs {
 
     /// Everything under one directory: `data`, `config`, `cache` and `logs`.
     pub fn under(root: &Path) -> Self {
-        Self { data: root.join("data"), config: root.join("config"), cache: root.join("cache"), log: root.join("logs") }
+        Self {
+            data: root.join("data"),
+            config: root.join("config"),
+            cache: root.join("cache"),
+            log: root.join("logs"),
+        }
     }
 
     fn scan(&self, folder: &Path) -> ScanStore {
@@ -69,11 +86,22 @@ pub fn load(dirs: &Dirs) -> Result<(Init, Vec<PathBuf>), StoreError> {
     let library = kept(&dirs.data, &mut restored)?;
     let StocksFile { stocks, .. } = kept(&dirs.config, &mut restored)?;
     let SetupsFile { setups, .. } = kept(&dirs.config, &mut restored)?;
-    let RecipesFile { recipes, by_stock, .. } = kept(&dirs.config, &mut restored)?;
+    let RecipesFile {
+        recipes, by_stock, ..
+    } = kept(&dirs.config, &mut restored)?;
     let ExportPresetsFile { presets, .. } = kept(&dirs.config, &mut restored)?;
     let PreferencesFile { preferences, .. } = kept(&dirs.config, &mut restored)?;
     let KeyMapFile { overrides, .. } = kept(&dirs.config, &mut restored)?;
-    let init = Init { library, custom_stocks: stocks, setups, recipes, recipe_by_stock: by_stock, export_presets: presets, preferences, keymap: overrides };
+    let init = Init {
+        library,
+        custom_stocks: stocks,
+        setups,
+        recipes,
+        recipe_by_stock: by_stock,
+        export_presets: presets,
+        preferences,
+        keymap: overrides,
+    };
     Ok((init, restored))
 }
 
@@ -95,8 +123,14 @@ pub struct Written {
 
 /// Write a document, atomically.
 pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
-    let app = |()| Written { file: None, kept_at: None };
-    let scan = |folder: &Path, at: PathBuf| Written { kept_at: kept_at(dirs, folder, &at), file: Some(at) };
+    let app = |()| Written {
+        file: None,
+        kept_at: None,
+    };
+    let scan = |folder: &Path, at: PathBuf| Written {
+        kept_at: kept_at(dirs, folder, &at),
+        file: Some(at),
+    };
     match doc {
         Doc::Library { file } => library_store::save(&dirs.data, file).map(app),
         Doc::CustomStocks { file } => library_store::save(&dirs.config, file).map(app),
@@ -106,17 +140,29 @@ pub fn save(dirs: &Dirs, doc: &Doc) -> Result<Written, StoreError> {
         Doc::Preferences { file } => library_store::save(&dirs.config, file).map(app),
         Doc::KeyMap { file } => library_store::save(&dirs.config, file).map(app),
         Doc::Scan { folder, file } => dirs.scan(folder).save_scan(file).map(|at| scan(folder, at)),
-        Doc::Variant { folder, variant, .. } => dirs.scan(folder).save_variant(variant).map(|at| scan(folder, at)),
+        Doc::Variant {
+            folder, variant, ..
+        } => dirs
+            .scan(folder)
+            .save_variant(variant)
+            .map(|at| scan(folder, at)),
     }
 }
 
 /// The fallback a scan's file went to, when it went there and not into
 /// its folder.
 fn kept_at(dirs: &Dirs, folder: &Path, written: &Path) -> Option<PathBuf> {
-    dirs.scan(folder).fallback_dir().filter(|fb| written.starts_with(fb)).map(Path::to_path_buf)
+    dirs.scan(folder)
+        .fallback_dir()
+        .filter(|fb| written.starts_with(fb))
+        .map(Path::to_path_buf)
 }
 
-pub fn delete_variant(dirs: &Dirs, folder: &Path, variant: &halid_core::model::VariantId) -> Result<(), StoreError> {
+pub fn delete_variant(
+    dirs: &Dirs,
+    folder: &Path,
+    variant: &halid_core::model::VariantId,
+) -> Result<(), StoreError> {
     dirs.scan(folder).delete_variant(variant)
 }
 
@@ -147,14 +193,36 @@ impl ReadScan {
 /// scan get IDs from `ids`.
 pub fn read_scan(dirs: &Dirs, folder: &Path, ids: &mut dyn IdSource) -> ReadScan {
     match dirs.scan(folder).load(ids) {
-        Ok(None) => ReadScan { state: FolderState::Fresh, restored: Vec::new(), kept_at: None, failed: None },
+        Ok(None) => ReadScan {
+            state: FolderState::Fresh,
+            restored: Vec::new(),
+            kept_at: None,
+            failed: None,
+        },
         Ok(Some(saved)) => {
-            let state = FolderState::Saved { scan: Box::new(ExistingScan { file: saved.file, variants: saved.variants }) };
-            ReadScan { state, restored: saved.restored, kept_at: saved.kept_at, failed: None }
+            let state = FolderState::Saved {
+                scan: Box::new(ExistingScan {
+                    file: saved.file,
+                    variants: saved.variants,
+                }),
+            };
+            ReadScan {
+                state,
+                restored: saved.restored,
+                kept_at: saved.kept_at,
+                failed: None,
+            }
         }
         Err(e) => {
             let failed = Some(e.to_string());
-            ReadScan { state: FolderState::Unreadable { problem: state_problem(e) }, restored: Vec::new(), kept_at: None, failed }
+            ReadScan {
+                state: FolderState::Unreadable {
+                    problem: state_problem(e),
+                },
+                restored: Vec::new(),
+                kept_at: None,
+                failed,
+            }
         }
     }
 }
@@ -175,7 +243,9 @@ pub fn peek_settings(dirs: &Dirs, folder: &Path) -> Option<FolderSettings> {
 /// with `whole`, every variant too, any of which can make them unreadable.
 fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
     let read = || -> Result<Option<ScanFile>, StoreError> {
-        let Some(file) = store.peek_scan()? else { return Ok(None) };
+        let Some(file) = store.peek_scan()? else {
+            return Ok(None);
+        };
         if whole {
             for id in store.variant_ids()? {
                 store.peek_variant(&id)?;
@@ -186,10 +256,18 @@ fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
     match read() {
         Ok(None) => None,
         Ok(Some(file)) => {
-            let saved = store.last_saved().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs());
-            Some(FolderSettings::Saved { scan: Box::new(ScanBrief::of(&file)), saved })
+            let saved = store
+                .last_saved()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            Some(FolderSettings::Saved {
+                scan: Box::new(ScanBrief::of(&file)),
+                saved,
+            })
         }
-        Err(e) => Some(FolderSettings::Unreadable { problem: state_problem(e) }),
+        Err(e) => Some(FolderSettings::Unreadable {
+            problem: state_problem(e),
+        }),
     }
 }
 
@@ -198,9 +276,23 @@ fn peek(store: &ScanStore, whole: bool) -> Option<FolderSettings> {
 /// saved first, those that can't be read last.
 pub fn earlier_settings(dirs: &Dirs, folder: &Path) -> Vec<EarlierSettings> {
     let store = dirs.scan(folder);
-    let mut earlier: Vec<EarlierSettings> =
-        store.earlier_names().into_iter().filter_map(|name| Some(EarlierSettings { settings: peek(&store.earlier(&name), true)?, name })).collect();
-    let saved = |e: &EarlierSettings| if let FolderSettings::Saved { saved, .. } = e.settings { saved } else { None };
+    let mut earlier: Vec<EarlierSettings> = store
+        .earlier_names()
+        .into_iter()
+        .filter_map(|name| {
+            Some(EarlierSettings {
+                settings: peek(&store.earlier(&name), true)?,
+                name,
+            })
+        })
+        .collect();
+    let saved = |e: &EarlierSettings| {
+        if let FolderSettings::Saved { saved, .. } = e.settings {
+            saved
+        } else {
+            None
+        }
+    };
     earlier.sort_by_key(|e| std::cmp::Reverse(saved(e)));
     earlier
 }
@@ -220,7 +312,11 @@ pub fn bring_back(dirs: &Dirs, folder: &Path, name: &str) -> Result<Option<Strin
 /// The RAW files in `folder` now, each with what it is ([`identify`]).
 pub fn raw_files(folder: &Path, known: &[ScanFrame]) -> Vec<RawFile> {
     let names: Vec<String> = halid_io::folder::list_raw_files(folder, None)
-        .map(|fs| fs.iter().filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned())).collect())
+        .map(|fs| {
+            fs.iter()
+                .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
+                .collect()
+        })
         .unwrap_or_default();
     identify(folder, &names, known)
 }
@@ -235,11 +331,18 @@ pub fn identify(folder: &Path, names: &[String], known: &[ScanFrame]) -> Vec<Raw
         .filter_map(|name| {
             let path = folder.join(name);
             let size = std::fs::metadata(&path).ok()?.len();
-            let captured = match known.iter().find(|f| &f.file == name).and_then(|f| f.identity) {
+            let captured = match known
+                .iter()
+                .find(|f| &f.file == name)
+                .and_then(|f| f.identity)
+            {
                 Some(id) if id.size == size => id.captured,
                 _ => halid_raw::captured(&path).ok().flatten(),
             };
-            Some(RawFile { name: name.clone(), identity: RawIdentity { size, captured } })
+            Some(RawFile {
+                name: name.clone(),
+                identity: RawIdentity { size, captured },
+            })
         })
         .collect()
 }
@@ -258,10 +361,23 @@ pub fn file_problem(e: &StoreError) -> FileProblem {
 pub fn state_problem(e: StoreError) -> StateProblem {
     let problem = file_problem(&e);
     match e {
-        StoreError::TooNew { path, found, supported } => StateProblem::Newer { file: path, found, supported },
+        StoreError::TooNew {
+            path,
+            found,
+            supported,
+        } => StateProblem::Newer {
+            file: path,
+            found,
+            supported,
+        },
         StoreError::Invalid { path, .. } => StateProblem::Damaged { file: path },
         // Read-only: only a migration writes as it reads, an M0 folder that can't take its new files.
-        StoreError::Io { path, .. } | StoreError::ReadOnly { path } | StoreError::Missing { path } => StateProblem::Unreadable { file: path, problem },
+        StoreError::Io { path, .. }
+        | StoreError::ReadOnly { path }
+        | StoreError::Missing { path } => StateProblem::Unreadable {
+            file: path,
+            problem,
+        },
     }
 }
 
@@ -288,9 +404,16 @@ mod tests {
     fn a_folder_is_writable_where_it_or_its_parent_takes_a_file() {
         let d = tempfile::tempdir().unwrap();
         assert!(writable(d.path()));
-        assert!(writable(&d.path().join("not/there/yet")), "made in its nearest parent");
+        assert!(
+            writable(&d.path().join("not/there/yet")),
+            "made in its nearest parent"
+        );
         assert!(!d.path().join("not").exists(), "nothing is made");
-        assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 0, "nothing is left behind");
+        assert_eq!(
+            std::fs::read_dir(d.path()).unwrap().count(),
+            0,
+            "nothing is left behind"
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

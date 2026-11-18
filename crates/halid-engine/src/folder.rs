@@ -47,8 +47,15 @@ pub struct Reader {
 impl Reader {
     /// `progress` gets each [`Fact::FolderProgress`] as files are read;
     /// `done`, the whole read, once every file has been.
-    pub fn new(progress: impl Fn(Fact) + Send + Sync + 'static, done: impl Fn(Read) + Send + Sync + 'static) -> Self {
-        Self { wanted: Arc::default(), progress: Arc::new(progress), done: Arc::new(done) }
+    pub fn new(
+        progress: impl Fn(Fact) + Send + Sync + 'static,
+        done: impl Fn(Read) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            wanted: Arc::default(),
+            progress: Arc::new(progress),
+            done: Arc::new(done),
+        }
     }
 
     /// Read each of `files` in `path`: its metadata and embedded
@@ -56,24 +63,46 @@ impl Reader {
     pub fn read(&self, path: PathBuf, rev: u64, files: Vec<String>) {
         self.wanted.store(rev, Ordering::SeqCst);
         DECODES.wake();
-        let (wanted, progress, done) = (self.wanted.clone(), self.progress.clone(), self.done.clone());
-        let spawned = std::thread::Builder::new().name("halid-folder".into()).spawn(move || {
-            let current = || wanted.load(Ordering::SeqCst) == rev;
-            let paths: Vec<PathBuf> = files.iter().map(|f| path.join(f)).collect();
-            let read = AtomicU32::new(0);
-            let looked = on_threads(&paths, |p| {
-                let looked = current().then(|| look_at(p, &current))?;
-                let n = read.fetch_add(1, Ordering::SeqCst) + 1;
-                if current() {
-                    progress(Fact::FolderProgress { rev, read: n });
-                }
-                Some(looked)
+        let (wanted, progress, done) = (
+            self.wanted.clone(),
+            self.progress.clone(),
+            self.done.clone(),
+        );
+        let spawned = std::thread::Builder::new()
+            .name("halid-folder".into())
+            .spawn(move || {
+                let current = || wanted.load(Ordering::SeqCst) == rev;
+                let paths: Vec<PathBuf> = files.iter().map(|f| path.join(f)).collect();
+                let read = AtomicU32::new(0);
+                let looked = on_threads(&paths, |p| {
+                    let looked = current().then(|| look_at(p, &current))?;
+                    let n = read.fetch_add(1, Ordering::SeqCst) + 1;
+                    if current() {
+                        progress(Fact::FolderProgress { rev, read: n });
+                    }
+                    Some(looked)
+                });
+                let Some(looked) = looked
+                    .into_iter()
+                    .collect::<Option<Vec<_>>>()
+                    .filter(|_| current())
+                else {
+                    return;
+                };
+                let (files, thumbnails): (Vec<RawGlance>, Vec<Option<Vec<u8>>>) =
+                    looked.into_iter().unzip();
+                let thumbnails = files
+                    .iter()
+                    .zip(thumbnails)
+                    .filter_map(|(f, t)| Some((f.name.clone(), t?)))
+                    .collect();
+                done(Read {
+                    path,
+                    rev,
+                    files,
+                    thumbnails,
+                });
             });
-            let Some(looked) = looked.into_iter().collect::<Option<Vec<_>>>().filter(|_| current()) else { return };
-            let (files, thumbnails): (Vec<RawGlance>, Vec<Option<Vec<u8>>>) = looked.into_iter().unzip();
-            let thumbnails = files.iter().zip(thumbnails).filter_map(|(f, t)| Some((f.name.clone(), t?))).collect();
-            done(Read { path, rev, files, thumbnails });
-        });
         if let Err(e) = spawned {
             log::error!("couldn't start reading a folder to import: {e}");
         }
@@ -90,15 +119,28 @@ impl Reader {
 /// can't be listed is refused as having none.
 pub fn names(path: &Path) -> Result<Vec<String>, CommandError> {
     let files = folder::list_raw_files(path, None).map_err(|_| CommandError::EmptyFolder)?;
-    Ok(files.iter().filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect())
+    Ok(files
+        .iter()
+        .filter_map(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .collect())
 }
 
 /// The folders beside one to import: its parent's, its own among them,
 /// each with how many RAW files it holds (FR-IMP-01). None at a drive's
 /// root, or when the parent can't be read.
 pub fn beside(path: &Path) -> Vec<Neighbour> {
-    let found = path.parent().and_then(|parent| folder::folders_in(parent).ok()).unwrap_or_default();
-    found.into_iter().map(|(path, n)| Neighbour { path, files: n as u32 }).collect()
+    let found = path
+        .parent()
+        .and_then(|parent| folder::folders_in(parent).ok())
+        .unwrap_or_default();
+    found
+        .into_iter()
+        .map(|(path, n)| Neighbour {
+            path,
+            files: n as u32,
+        })
+        .collect()
 }
 
 /// The names of a folder's RAW files, to import: one with none is refused.
@@ -120,19 +162,47 @@ pub fn camera(raw: &Path) -> Option<String> {
 /// else its RAW data at proxy size, how even it is: unless the read is no
 /// longer `wanted` by the time the decode's budget allows it.
 fn look_at(path: &Path, wanted: &dyn Fn() -> bool) -> (RawGlance, Option<Vec<u8>>) {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let glance = halid_raw::glance(path).ok();
     let embedded = glance.as_ref().and_then(|g| g.thumbnail.as_ref());
     // The camera's own image, the negative as it saw it: no thumbnail is
     // made from the RAW data, which would need converting to be shown.
-    let thumbnail = embedded.and_then(|p| halid_io::encode_jpeg(halid_io::Layout::rgb(p.width as u32, p.height as u32), &p.rgb, JPEG_QUALITY, &halid_io::Embedded::NONE).ok());
+    let thumbnail = embedded.and_then(|p| {
+        halid_io::encode_jpeg(
+            halid_io::Layout::rgb(p.width as u32, p.height as u32),
+            &p.rgb,
+            JPEG_QUALITY,
+            &halid_io::Embedded::NONE,
+        )
+        .ok()
+    });
     // No embedded preview: decoded, under the decodes' budget (budget.rs).
     let image = embedded.map(linear).or_else(|| {
         let _held = DECODES.take_unless(decode_bytes(path), || !wanted())?;
-        halid_raw::decode_file(path, &DecodeOptions::proxy()).ok().map(|d| d.frame.downsample(halid_raw::GLANCE_LONG_EDGE as usize).image)
+        halid_raw::decode_file(path, &DecodeOptions::proxy())
+            .ok()
+            .map(|d| {
+                d.frame
+                    .downsample(halid_raw::GLANCE_LONG_EDGE as usize)
+                    .image
+            })
     });
-    let (camera, captured, exposure) = glance.map(|g| (g.camera, g.captured, g.exposure)).unwrap_or_default();
-    (RawGlance { name, camera, captured, exposure, unevenness: image.as_ref().and_then(unevenness) }, thumbnail)
+    let (camera, captured, exposure) = glance
+        .map(|g| (g.camera, g.captured, g.exposure))
+        .unwrap_or_default();
+    (
+        RawGlance {
+            name,
+            camera,
+            captured,
+            exposure,
+            unevenness: image.as_ref().and_then(unevenness),
+        },
+        thumbnail,
+    )
 }
 
 /// An embedded thumbnail, sRGB-decoded to linear light.
@@ -145,7 +215,16 @@ fn linear(p: &Preview) -> RgbImage {
             ((v + 0.055) / 1.055).powf(2.4)
         }
     };
-    RgbImage::from_vec(p.width, p.height, p.rgb.as_chunks::<3>().0.iter().map(|&[r, g, b]| [lin(r), lin(g), lin(b)]).collect())
+    RgbImage::from_vec(
+        p.width,
+        p.height,
+        p.rgb
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| [lin(r), lin(g), lin(b)])
+            .collect(),
+    )
 }
 
 /// A flat-field frame as checked (FR-LENS-03): what is wrong with it, its
@@ -167,16 +246,32 @@ pub fn check_flat(flat: &Path, path: Option<&Path>) -> Result<FlatReport, Comman
         if problem != FileProblem::NotFound {
             log::warn!("couldn't read {} to check it: {error}", file.display());
         }
-        CommandError::Unreadable { file: file.display().to_string(), problem }
+        CommandError::Unreadable {
+            file: file.display().to_string(),
+            problem,
+        }
     };
     let (f, decoded) = analysis::read_flat(flat).map_err(|e| unreadable(flat, e.problem(), &e))?;
     let peak = f.field.stats.peak.iter().copied().fold(0.0, f32::max);
     let picture = crate::previews::flat_picture(&decoded, &f.meta);
-    let Some(path) = path else { return Ok(FlatReport { warnings: halid_core::flatfield::validate_exposure(&f.field), peak, camera: None, picture }) };
+    let Some(path) = path else {
+        return Ok(FlatReport {
+            warnings: halid_core::flatfield::validate_exposure(&f.field),
+            peak,
+            camera: None,
+            picture,
+        });
+    };
     let files = folder::list_raw_files(path, Some(flat)).map_err(|_| CommandError::EmptyFolder)?;
     let first = files.first().ok_or(CommandError::EmptyFolder)?;
-    let frame = halid_raw::probe_file(first).map_err(|e| unreadable(first, analysis::raw_problem(&e), &e))?;
+    let frame = halid_raw::probe_file(first)
+        .map_err(|e| unreadable(first, analysis::raw_problem(&e), &e))?;
     let scans = frame.source_info();
     let camera = format!("{} {}", scans.make, scans.model).trim().to_owned();
-    Ok(FlatReport { warnings: validate_flat(&f.field, &f.meta.source_info(), &scans), peak, camera: Some(camera).filter(|c| !c.is_empty()), picture })
+    Ok(FlatReport {
+        warnings: validate_flat(&f.field, &f.meta.source_info(), &scans),
+        peak,
+        camera: Some(camera).filter(|c| !c.is_empty()),
+        picture,
+    })
 }

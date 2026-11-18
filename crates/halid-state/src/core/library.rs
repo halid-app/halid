@@ -4,7 +4,10 @@
 //! the library's wins over; the library keeps a summary of each scan, which
 //! the library and the roll page show.
 
-use halid_core::model::{KeyOverride, Pick, Preferences, Process, SkipBy, RollId, RollMeta, ScanId, ScanSummary, Stock, VariantId};
+use halid_core::model::{
+    KeyOverride, Pick, Preferences, Process, RollId, RollMeta, ScanId, ScanSummary, SkipBy, Stock,
+    VariantId,
+};
 
 use super::{not_found, Core, Result, Tx};
 use crate::contract::*;
@@ -16,27 +19,50 @@ impl Core {
         tx.events.push(Event::Library {
             rolls: self.rolls.clone(),
             offline: self.offline.iter().cloned().collect(),
-            unreadable: self.unreadable.iter().map(|(scan, problem)| UnreadableScan { scan: scan.clone(), problem: problem.clone() }).collect(),
+            unreadable: self
+                .unreadable
+                .iter()
+                .map(|(scan, problem)| UnreadableScan {
+                    scan: scan.clone(),
+                    problem: problem.clone(),
+                })
+                .collect(),
             custom_stocks: self.custom_stocks.clone(),
             setups: self.last_setups.clone(),
             flats: self.flat_checks(),
         });
-        tx.events.push(Event::Preferences { preferences: self.prefs.clone(), controls: controls::values(&self.prefs, &()) });
-        tx.events.push(Event::KeyMap { overrides: self.keymap.clone() });
+        tx.events.push(Event::Preferences {
+            preferences: self.prefs.clone(),
+            controls: controls::values(&self.prefs, &()),
+        });
+        tx.events.push(Event::KeyMap {
+            overrides: self.keymap.clone(),
+        });
         tx.events.push(self.recipes_event());
         tx.events.push(self.presets_event());
-        tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
+        tx.events.push(Event::PreviewMode {
+            mode: self.preview_mode(),
+        });
         self.last_view = None;
         tx.view = true;
         if let Some(snapshot) = self.scan_snapshot() {
-            tx.events.push(Event::ScanOpened { snapshot: Box::new(snapshot) });
+            tx.events.push(Event::ScanOpened {
+                snapshot: Box::new(snapshot),
+            });
         }
         tx.events.extend(self.clipboard_event());
-        tx.events.push(Event::Exports { jobs: self.exports.views() });
+        tx.events.push(Event::Exports {
+            jobs: self.exports.views(),
+        });
         tx.events.extend(self.folder_events());
     }
 
-    pub(super) fn update_roll_meta(&mut self, roll: &RollId, patch: RollPatch, tx: &mut Tx) -> Result<Reply> {
+    pub(super) fn update_roll_meta(
+        &mut self,
+        roll: &RollId,
+        patch: RollPatch,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         let i = self.roll_index(roll)?;
         let mut meta = self.rolls[i].meta.clone();
         if let Some(name) = patch.name {
@@ -58,7 +84,11 @@ impl Core {
         if let Some(seq) = patch.seq {
             meta.seq = seq;
         }
-        for (field, value) in [(&mut meta.camera, patch.camera), (&mut meta.lens, patch.lens), (&mut meta.notes, patch.notes)] {
+        for (field, value) in [
+            (&mut meta.camera, patch.camera),
+            (&mut meta.lens, patch.lens),
+            (&mut meta.notes, patch.notes),
+        ] {
             if let Some(v) = value {
                 *field = v;
             }
@@ -85,31 +115,52 @@ impl Core {
     pub(super) fn set_preferences(&mut self, preferences: Preferences, tx: &mut Tx) {
         let mut preferences = controls::clamp_preferences(preferences);
         // A preset chosen is one there is (FR-EXP-08).
-        if preferences.export_preset.as_ref().is_some_and(|n| !self.export_presets.iter().any(|p| &p.name == n)) {
+        if preferences
+            .export_preset
+            .as_ref()
+            .is_some_and(|n| !self.export_presets.iter().any(|p| &p.name == n))
+        {
             preferences.export_preset = None;
         }
         if preferences == self.prefs {
             return;
         }
-        tx.presets |= preferences.export != self.prefs.export || preferences.export_preset != self.prefs.export_preset;
+        tx.presets |= preferences.export != self.prefs.export
+            || preferences.export_preset != self.prefs.export_preset;
         let renders = preferences.lab != self.prefs.lab;
         let reads = preferences.steps != self.prefs.steps;
         let previews = preferences.preview != self.prefs.preview;
         let blanks = preferences.skip_blanks != self.prefs.skip_blanks;
         tx.dirty.insert(DocRef::Preferences);
-        tx.events.push(Event::Preferences { preferences: preferences.clone(), controls: controls::values(&preferences, &()) });
+        tx.events.push(Event::Preferences {
+            preferences: preferences.clone(),
+            controls: controls::values(&preferences, &()),
+        });
         self.prefs = preferences;
         if previews {
-            tx.events.push(Event::PreviewMode { mode: self.preview_mode() });
+            tx.events.push(Event::PreviewMode {
+                mode: self.preview_mode(),
+            });
         }
         // The open frames' readouts, in the new convention.
         if reads && !renders {
             if let Some(snapshot) = self.scan_snapshot() {
-                tx.events.push(Event::FramesChanged { frames: snapshot.frames });
+                tx.events.push(Event::FramesChanged {
+                    frames: snapshot.frames,
+                });
             }
         }
         if renders {
-            let loaded: Vec<(ScanId, Vec<VariantId>)> = self.docs.iter().map(|(s, d)| (s.clone(), d.variants.iter().map(|v| v.meta.id.clone()).collect())).collect();
+            let loaded: Vec<(ScanId, Vec<VariantId>)> = self
+                .docs
+                .iter()
+                .map(|(s, d)| {
+                    (
+                        s.clone(),
+                        d.variants.iter().map(|v| v.meta.id.clone()).collect(),
+                    )
+                })
+                .collect();
             for (scan, variants) in loaded {
                 for variant in variants {
                     self.render_all(&scan, &variant, tx);
@@ -126,7 +177,16 @@ impl Core {
     /// the frames the app skipped open again. Every loaded variant is
     /// analysed again, its base and levels with or without them.
     fn skip_blanks_changed(&mut self, tx: &mut Tx) {
-        let loaded: Vec<(ScanId, Vec<VariantId>)> = self.docs.iter().map(|(s, d)| (s.clone(), d.variants.iter().map(|v| v.meta.id.clone()).collect())).collect();
+        let loaded: Vec<(ScanId, Vec<VariantId>)> = self
+            .docs
+            .iter()
+            .map(|(s, d)| {
+                (
+                    s.clone(),
+                    d.variants.iter().map(|v| v.meta.id.clone()).collect(),
+                )
+            })
+            .collect();
         for (scan, variants) in loaded {
             for variant in variants {
                 if !self.prefs.skip_blanks {
@@ -134,7 +194,16 @@ impl Core {
                         .docs
                         .get(&scan)
                         .and_then(|d| d.variant(&variant))
-                        .map(|v| v.frames.iter().filter(|(_, e)| matches!(e.skip_by, SkipBy::App(_))).map(|(id, _)| FoundBlank { frame: id.clone(), blank: None }).collect())
+                        .map(|v| {
+                            v.frames
+                                .iter()
+                                .filter(|(_, e)| matches!(e.skip_by, SkipBy::App(_)))
+                                .map(|(id, _)| FoundBlank {
+                                    frame: id.clone(),
+                                    blank: None,
+                                })
+                                .collect()
+                        })
                         .unwrap_or_default();
                     self.found_blanks(&scan, &variant, found, tx);
                 }
@@ -150,7 +219,9 @@ impl Core {
             return;
         }
         tx.dirty.insert(DocRef::KeyMap);
-        tx.events.push(Event::KeyMap { overrides: overrides.clone() });
+        tx.events.push(Event::KeyMap {
+            overrides: overrides.clone(),
+        });
         self.keymap = overrides;
     }
 
@@ -171,11 +242,19 @@ impl Core {
             None => self.custom_stocks.push(stock.clone()),
         }
         tx.dirty.insert(DocRef::CustomStocks);
-        tx.events.push(Event::CustomStocks { stocks: self.custom_stocks.clone() });
+        tx.events.push(Event::CustomStocks {
+            stocks: self.custom_stocks.clone(),
+        });
     }
 
     /// A custom stock entered by hand (FR-LIB-03), saved for reuse.
-    pub(super) fn add_custom_stock(&mut self, name: &str, process: Process, iso: Option<u32>, tx: &mut Tx) -> Result<Reply> {
+    pub(super) fn add_custom_stock(
+        &mut self,
+        name: &str,
+        process: Process,
+        iso: Option<u32>,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         if name.trim().is_empty() {
             return Err(CommandError::EmptyName);
         }
@@ -190,7 +269,10 @@ impl Core {
         let exists = self.rolls[i].scans.iter().any(|s| s.id == pick.scan)
             && match self.docs.get(&pick.scan) {
                 Some(d) => d.variants.iter().any(|v| v.meta.id == pick.variant),
-                None => self.scan_entry(&pick.scan).and_then(|(_, e)| e.summary.as_ref()).is_some_and(|s| s.variants.iter().any(|v| v.id == pick.variant)),
+                None => self
+                    .scan_entry(&pick.scan)
+                    .and_then(|(_, e)| e.summary.as_ref())
+                    .is_some_and(|s| s.variants.iter().any(|v| v.id == pick.variant)),
             };
         if !exists {
             return Err(not_found(Thing::Variant, &pick.variant));
@@ -206,26 +288,38 @@ impl Core {
     /// every frame a crop at its aspect (FR-GEO-02): every variant is
     /// analysed and rendered again.
     pub(super) fn sync_roll_copy(&mut self, scan: &ScanId, tx: &mut Tx) {
-        let Some((roll, _)) = self.scan_entry(scan) else { return };
+        let Some((roll, _)) = self.scan_entry(scan) else {
+            return;
+        };
         let meta = roll.meta.clone();
-        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let Some(docs) = self.docs.get_mut(scan) else {
+            return;
+        };
         if docs.file.roll == meta {
             return;
         }
-        let film = |m: &RollMeta| m.stock.as_ref().map(|s| s.process.film_type()).unwrap_or_default();
+        let film = |m: &RollMeta| {
+            m.stock
+                .as_ref()
+                .map(|s| s.process.film_type())
+                .unwrap_or_default()
+        };
         let (old, new) = (film(&docs.file.roll), film(&meta));
         let reformatted = docs.file.roll.format.aspect() != meta.format.aspect();
         docs.file.roll = meta;
         tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
         if reformatted {
-            let variants: Vec<VariantId> = docs.variants.iter().map(|v| v.meta.id.clone()).collect();
+            let variants: Vec<VariantId> =
+                docs.variants.iter().map(|v| v.meta.id.clone()).collect();
             for variant in variants {
                 tx.analyse(scan, &variant);
                 self.render_all(scan, &variant, tx);
             }
             self.refresh_summary(scan, tx);
         }
-        let Some(docs) = self.docs.get_mut(scan) else { return };
+        let Some(docs) = self.docs.get_mut(scan) else {
+            return;
+        };
         if old == new {
             return;
         }
@@ -235,7 +329,10 @@ impl Core {
             moved.push(v.meta.id.clone());
         }
         for variant in moved {
-            tx.dirty.insert(DocRef::Variant { scan: scan.clone(), variant: variant.clone() });
+            tx.dirty.insert(DocRef::Variant {
+                scan: scan.clone(),
+                variant: variant.clone(),
+            });
             tx.analyse(scan, &variant);
             self.show_variant(scan, &variant, tx);
             self.render_all(scan, &variant, tx);
@@ -245,10 +342,22 @@ impl Core {
 
     /// Rebuild a scan's cached summary in the library (§9.6).
     pub(super) fn refresh_summary(&mut self, scan: &ScanId, tx: &mut Tx) {
-        let Some(docs) = self.docs.get(scan) else { return };
-        let Some(source) = self.source(scan) else { return };
-        let summary = ScanSummary::of(&docs.file.scan, &docs.variants, &self.prefs.lab, source.flat.as_deref(), &source.optics);
-        let Some((roll, entry)) = self.entry_mut(scan) else { return };
+        let Some(docs) = self.docs.get(scan) else {
+            return;
+        };
+        let Some(source) = self.source(scan) else {
+            return;
+        };
+        let summary = ScanSummary::of(
+            &docs.file.scan,
+            &docs.variants,
+            &self.prefs.lab,
+            source.flat.as_deref(),
+            &source.optics,
+        );
+        let Some((roll, entry)) = self.entry_mut(scan) else {
+            return;
+        };
         if entry.summary.as_ref() != Some(&summary) {
             entry.summary = Some(summary);
             tx.roll(&roll);
@@ -259,15 +368,28 @@ impl Core {
         let (roll, scans): (RollId, Vec<ScanId>) = match &target {
             RemoveTarget::Roll { roll } => {
                 let i = self.roll_index(roll)?;
-                (roll.clone(), self.rolls[i].scans.iter().map(|s| s.id.clone()).collect())
+                (
+                    roll.clone(),
+                    self.rolls[i].scans.iter().map(|s| s.id.clone()).collect(),
+                )
             }
             RemoveTarget::Scan { scan } => (self.roll_of(scan)?, vec![scan.clone()]),
         };
         // Their previews go too, while their folders and files are known (§9.4).
         for scan in &scans {
-            let Some(folder) = self.folder(scan) else { continue };
-            let files = self.docs.get(scan).map(|d| d.file.scan.frames.iter().map(|f| f.file.clone()).collect()).unwrap_or_default();
-            tx.effects.push(Effect::DropPreviews { scan: scan.clone(), folder, files });
+            let Some(folder) = self.folder(scan) else {
+                continue;
+            };
+            let files = self
+                .docs
+                .get(scan)
+                .map(|d| d.file.scan.frames.iter().map(|f| f.file.clone()).collect())
+                .unwrap_or_default();
+            tx.effects.push(Effect::DropPreviews {
+                scan: scan.clone(),
+                folder,
+                files,
+            });
         }
         let i = self.roll_index(&roll)?;
         self.rolls[i].scans.retain(|s| !scans.contains(&s.id));
@@ -280,7 +402,10 @@ impl Core {
             if entry.pick.as_ref().is_some_and(|p| scans.contains(&p.scan)) {
                 entry.pick = entry.scans.iter().find_map(|s| {
                     let first = s.summary.as_ref()?.variants.first()?;
-                    Some(Pick { scan: s.id.clone(), variant: first.id.clone() })
+                    Some(Pick {
+                        scan: s.id.clone(),
+                        variant: first.id.clone(),
+                    })
                 });
             }
             tx.roll(&roll);

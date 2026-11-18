@@ -19,7 +19,9 @@ const HEADER: &str = "\
 
 fn generate() -> String {
     let dir = tempfile::tempdir().unwrap();
-    let cfg = Config::new().with_out_dir(dir.path()).with_large_int("number");
+    let cfg = Config::new()
+        .with_out_dir(dir.path())
+        .with_large_int("number");
     // What the UI sends: the core's commands and the shell's.
     halid_state::Request::export_all(&cfg).unwrap();
     halid_state::Input::export_all(&cfg).unwrap();
@@ -48,7 +50,14 @@ fn generate() -> String {
         .iter()
         .map(|p| {
             let text = std::fs::read_to_string(p).unwrap();
-            text.lines().filter(|l| !l.starts_with("// This file was generated") && !l.starts_with("import type")).collect::<Vec<_>>().join("\n").trim().to_owned()
+            text.lines()
+                .filter(|l| {
+                    !l.starts_with("// This file was generated") && !l.starts_with("import type")
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+                .trim()
+                .to_owned()
         })
         .collect();
     // The files' schema versions, so the mock writes what Rust does.

@@ -26,13 +26,13 @@
 
 mod activity;
 pub mod analysis;
-pub mod export;
 mod autosave;
 mod budget;
 mod cache;
+pub mod export;
 mod files;
-mod frames;
 pub mod folder;
+mod frames;
 pub mod previews;
 mod shell;
 
@@ -46,13 +46,13 @@ use std::time::{Duration, Instant};
 pub use autosave::DELAY as AUTOSAVE_DELAY;
 /// Where previews and thumbnails are kept: a large library's are made ahead (`halid golden library`).
 pub use cache::Cache;
-pub use halid_io::StoreError;
-use halid_core::model::ScanId;
-use halid_state::{Batch, Doc, DocRef, Fact, Request, Response};
 pub use files::{Dirs, DIR_VAR};
-pub use previews::{Ask, FrameKey, PreviewSize, Previews, SampleError, Size, View};
+use halid_core::model::ScanId;
 /// What the previews' requests name: a before, a region, a clipping mask's end.
 pub use halid_core::{geometry::Crop, gpu::Parity, model::BeforeShows, render::ClipEnd};
+pub use halid_io::StoreError;
+use halid_state::{Batch, Doc, DocRef, Fact, Request, Response};
+pub use previews::{Ask, FrameKey, PreviewSize, Previews, SampleError, Size, View};
 use shell::Shell;
 
 enum Msg {
@@ -114,7 +114,11 @@ pub struct Tuning {
 
 impl Default for Tuning {
     fn default() -> Self {
-        Self { print: None, outlier_rejection: true, draft: false }
+        Self {
+            print: None,
+            outlier_rejection: true,
+            draft: false,
+        }
     }
 }
 
@@ -131,7 +135,12 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { workers: Previews::default_workers(), exports: export::Sizing::here(), saving: Saving::AsYouGo, tuning: Tuning::default() }
+        Self {
+            workers: Previews::default_workers(),
+            exports: export::Sizing::here(),
+            saving: Saving::AsYouGo,
+            tuning: Tuning::default(),
+        }
     }
 }
 
@@ -145,15 +154,32 @@ pub struct Engine {
 impl Engine {
     /// Start on the files in `dirs`. `on_batch` gets every batch of events,
     /// in order, on the engine's thread.
-    pub fn start(dirs: Dirs, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
+    pub fn start(
+        dirs: Dirs,
+        on_batch: impl FnMut(Batch) + Send + 'static,
+    ) -> Result<Self, StoreError> {
         Self::start_with(dirs, Options::default(), on_batch)
     }
 
     /// [`Engine::start`], run as `options` say.
-    pub fn start_with(dirs: Dirs, options: Options, on_batch: impl FnMut(Batch) + Send + 'static) -> Result<Self, StoreError> {
+    pub fn start_with(
+        dirs: Dirs,
+        options: Options,
+        on_batch: impl FnMut(Batch) + Send + 'static,
+    ) -> Result<Self, StoreError> {
         let (tx, rx) = mpsc::channel::<Msg>();
-        let previews = Arc::new(Previews::start_with(dirs.cache.clone(), options.workers, options.tuning, report_to(tx.clone())));
-        let exports = Arc::new(export::Exports::start(previews.clone(), options.exports, options.tuning, report_to(tx.clone())));
+        let previews = Arc::new(Previews::start_with(
+            dirs.cache.clone(),
+            options.workers,
+            options.tuning,
+            report_to(tx.clone()),
+        ));
+        let exports = Arc::new(export::Exports::start(
+            previews.clone(),
+            options.exports,
+            options.tuning,
+            report_to(tx.clone()),
+        ));
         let done = tx.clone();
         let folders = folder::Reader::new(report_to(tx.clone()), move |read| {
             let _ = done.send(Msg::FolderRead(Box::new(read)));
@@ -164,7 +190,14 @@ impl Engine {
         let thread = std::thread::Builder::new()
             .name("halid-engine".into())
             .spawn(move || {
-                let mut shell = match Shell::start(dirs, options.saving, shell_previews, shell_exports, folders, Box::new(on_batch)) {
+                let mut shell = match Shell::start(
+                    dirs,
+                    options.saving,
+                    shell_previews,
+                    shell_exports,
+                    folders,
+                    Box::new(on_batch),
+                ) {
                     Ok(shell) => {
                         let _ = started.send(Ok(()));
                         shell
@@ -178,7 +211,12 @@ impl Engine {
             })
             .expect("can spawn the engine thread");
         ready.recv().expect("the engine reports its start")?;
-        Ok(Self { tx, thread: Mutex::new(Some(thread)), previews, exports })
+        Ok(Self {
+            tx,
+            thread: Mutex::new(Some(thread)),
+            previews,
+            exports,
+        })
     }
 
     /// The frames' previews, for the protocol that serves them (§9.4).
@@ -223,7 +261,10 @@ impl Engine {
     pub fn wait_idle(&self, at_most: Duration) -> Result<bool, Stopped> {
         let until = Instant::now() + at_most;
         loop {
-            if !self.previews.wait_idle(until.saturating_duration_since(Instant::now())) {
+            if !self
+                .previews
+                .wait_idle(until.saturating_duration_since(Instant::now()))
+            {
                 return Ok(false);
             }
             // What the work found was sent before this: once it's handled,
@@ -244,7 +285,9 @@ impl Engine {
 
     /// Save everything and stop. Later calls do nothing.
     pub fn shutdown(&self) {
-        let Some(thread) = self.thread.lock().expect("not poisoned").take() else { return };
+        let Some(thread) = self.thread.lock().expect("not poisoned").take() else {
+            return;
+        };
         let (done, wait) = mpsc::channel();
         if self.tx.send(Msg::Shutdown(done)).is_ok() {
             let _ = wait.recv();
@@ -338,13 +381,34 @@ mod tests {
     fn a_panic_in_the_engine_thread_saves_what_was_due_then_stops() {
         let root = tempfile::tempdir().unwrap();
         let dirs = Dirs::under(root.path());
-        let stocks = dirs.config.join(<halid_core::model::StocksFile as halid_io::library_store::AppFile>::NAME);
-        let engine = Engine::start_with(dirs, Options { workers: 1, ..Options::default() }, |_| {}).unwrap();
+        let stocks = dirs
+            .config
+            .join(<halid_core::model::StocksFile as halid_io::library_store::AppFile>::NAME);
+        let engine = Engine::start_with(
+            dirs,
+            Options {
+                workers: 1,
+                ..Options::default()
+            },
+            |_| {},
+        )
+        .unwrap();
         // A change autosave would write in 500 ms.
-        engine.dispatch(Command::AddCustomStock { name: "Lomo 400".into(), process: Process::C41, iso: Some(400) }).unwrap();
+        engine
+            .dispatch(Command::AddCustomStock {
+                name: "Lomo 400".into(),
+                process: Process::C41,
+                iso: Some(400),
+            })
+            .unwrap();
         assert!(!stocks.exists());
         engine.tx.send(Msg::Panic).unwrap();
         assert!(matches!(engine.dispatch(Command::Snapshot), Err(Stopped)));
-        assert!(std::fs::read_to_string(&stocks).unwrap().contains("Lomo 400"), "saved before it stopped");
+        assert!(
+            std::fs::read_to_string(&stocks)
+                .unwrap()
+                .contains("Lomo 400"),
+            "saved before it stopped"
+        );
     }
 }

@@ -65,14 +65,19 @@ web port='5173':
 cli *args:
     @cargo run --release --quiet -p halid-cli -- "$@"
 
-# Before pushing: the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
+# Before pushing: the spec's issue links, the Rust's format, clippy, the Rust tests, the contract and the UI's checks, all as CI runs them
 [group('check')]
-check: spec clippy test contract check-ui
+check: spec fmt clippy test contract check-ui
 
 # SPEC.md links an issue only for what isn't built yet, and in full (AGENTS.md, "The spec follows the code")
 [group('check')]
 spec:
     @if grep -nE '(^|[^[])#[0-9]{1,5}([^0-9A-Za-z_-]|$)' SPEC.md; then echo "SPEC.md: an issue number that isn't a full link. What's built carries none; what isn't links its issue in full (AGENTS.md, \"The spec follows the code\")." >&2; exit 1; fi
+
+# The Rust is formatted as rustfmt formats it (rustfmt.toml); `just format` formats it
+[group('check')]
+fmt:
+    cargo fmt --all --check
 
 # Clippy, with warnings as errors
 [group('check')]
@@ -103,11 +108,11 @@ check-ui:
     npm run check
     npm run knip
 
-# Formats the UI's code with Prettier
+# Formats the Rust with rustfmt and the UI's code with Prettier
 [group('check')]
-[working-directory('ui')]
 format:
-    npm run format
+    cargo fmt --all
+    npm --prefix ui run format
 
 # The UI's keyboard tests in Chrome and WebKit, on the mock backend; they use a Vite server already on 5173, whichever checkout it serves
 [group('check')]

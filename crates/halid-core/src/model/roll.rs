@@ -25,9 +25,18 @@ impl ShotDates {
     /// start swaps the two, and an end alone becomes the start.
     pub fn new(start: Option<Date>, end: Option<Date>) -> Self {
         match (start, end) {
-            (Some(s), Some(e)) if e < s => Self { start: Some(e), end: Some(s) },
-            (Some(s), Some(e)) if e == s => Self { start: Some(s), end: None },
-            (None, Some(e)) => Self { start: Some(e), end: None },
+            (Some(s), Some(e)) if e < s => Self {
+                start: Some(e),
+                end: Some(s),
+            },
+            (Some(s), Some(e)) if e == s => Self {
+                start: Some(s),
+                end: None,
+            },
+            (None, Some(e)) => Self {
+                start: Some(e),
+                end: None,
+            },
             _ => Self { start, end },
         }
     }
@@ -102,18 +111,40 @@ mod tests {
     #[test]
     fn shot_dates_are_put_in_order() {
         let (a, b) = (day("2026-08-12"), day("2026-08-19"));
-        assert_eq!(ShotDates::new(Some(b), Some(a)), ShotDates { start: Some(a), end: Some(b) });
-        assert_eq!(ShotDates::new(None, Some(b)), ShotDates { start: Some(b), end: None });
-        assert_eq!(ShotDates::new(Some(a), Some(a)), ShotDates { start: Some(a), end: None });
+        assert_eq!(
+            ShotDates::new(Some(b), Some(a)),
+            ShotDates {
+                start: Some(a),
+                end: Some(b)
+            }
+        );
+        assert_eq!(
+            ShotDates::new(None, Some(b)),
+            ShotDates {
+                start: Some(b),
+                end: None
+            }
+        );
+        assert_eq!(
+            ShotDates::new(Some(a), Some(a)),
+            ShotDates {
+                start: Some(a),
+                end: None
+            }
+        );
         assert!(ShotDates::new(Some(a), None).is_single_day());
         assert!(!ShotDates::new(Some(a), Some(b)).is_single_day());
     }
 
     #[test]
     fn minimal_metadata_parses_with_defaults() {
-        let m: RollMeta = serde_json::from_str(r#"{"id": "r-81d0e4", "name": "Portra 400 · Aug 2026"}"#).unwrap();
+        let m: RollMeta =
+            serde_json::from_str(r#"{"id": "r-81d0e4", "name": "Portra 400 · Aug 2026"}"#).unwrap();
         assert_eq!(m, RollMeta::new("r-81d0e4".into(), "Portra 400 · Aug 2026"));
         let json = serde_json::to_string(&m).unwrap();
-        assert!(json.contains(r#""shot":{}"#) && !json.contains("seq"), "{json}");
+        assert!(
+            json.contains(r#""shot":{}"#) && !json.contains("seq"),
+            "{json}"
+        );
     }
 }

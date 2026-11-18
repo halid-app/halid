@@ -40,11 +40,18 @@ pub struct Embedded<'a> {
 
 impl<'a> Embedded<'a> {
     /// Nothing: previews and thumbnails.
-    pub const NONE: Self = Self { icc: None, exif: None, xmp: None };
+    pub const NONE: Self = Self {
+        icc: None,
+        exif: None,
+        xmp: None,
+    };
 
     /// Only a profile.
     pub fn icc(icc: &'a [u8]) -> Self {
-        Self { icc: Some(icc), ..Self::NONE }
+        Self {
+            icc: Some(icc),
+            ..Self::NONE
+        }
     }
 }
 
@@ -74,7 +81,11 @@ fn tag(n: u16) -> Tag {
 
 /// An ASCII tag. Left out when empty, or when it isn't ASCII, which EXIF's
 /// ASCII type can't hold.
-fn ascii<W: Write + Seek>(dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>, tag: Tag, text: &str) -> TiffResult<()> {
+fn ascii<W: Write + Seek>(
+    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
+    tag: Tag,
+    text: &str,
+) -> TiffResult<()> {
     let text = text.trim();
     if text.is_empty() || !text.is_ascii() || text.contains('\0') {
         return Ok(());
@@ -87,18 +98,28 @@ fn rational(f: Fraction) -> Rational {
 }
 
 /// The main IFD's tags for the scanning camera: its make and model.
-pub(crate) fn write_camera<W: Write + Seek>(dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>, exif: &ScanExif) -> TiffResult<()> {
+pub(crate) fn write_camera<W: Write + Seek>(
+    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
+    exif: &ScanExif,
+) -> TiffResult<()> {
     ascii(dir, Tag::Make, &exif.make)?;
     ascii(dir, Tag::Model, &exif.model)
 }
 
 /// The EXIF IFD, written apart from the main IFD; the main IFD points to
 /// it with the returned offset (`ExifDirectory`).
-pub(crate) fn write_exif_ifd<W: Write + Seek>(enc: &mut TiffEncoder<W>, exif: &ScanExif) -> TiffResult<u32> {
+pub(crate) fn write_exif_ifd<W: Write + Seek>(
+    enc: &mut TiffEncoder<W>,
+    exif: &ScanExif,
+) -> TiffResult<u32> {
     let mut dir = enc.extra_directory()?;
     let version = dir.write_entry_bytes(Type::UNDEFINED, EXIF_VERSION)?;
     dir.extend_from(&[(Tag::ExifVersion, version)].into_iter().collect());
-    for (n, value) in [(tags::EXPOSURE_TIME, exif.exposure_time), (tags::F_NUMBER, exif.f_number), (tags::FOCAL_LENGTH, exif.focal_length)] {
+    for (n, value) in [
+        (tags::EXPOSURE_TIME, exif.exposure_time),
+        (tags::F_NUMBER, exif.f_number),
+        (tags::FOCAL_LENGTH, exif.focal_length),
+    ] {
         if let Some(value) = value.filter(|f| f.den != 0) {
             dir.write_tag(tag(n), rational(value))?;
         }
@@ -116,13 +137,24 @@ pub(crate) fn write_exif_ifd<W: Write + Seek>(enc: &mut TiffEncoder<W>, exif: &S
             ascii(&mut dir, tag(tags::OFFSET_TIME_DIGITIZED), offset)?;
         }
     }
-    ascii(&mut dir, tag(tags::LENS_MAKE), exif.lens_make.as_deref().unwrap_or_default())?;
-    ascii(&mut dir, tag(tags::LENS_MODEL), exif.lens_model.as_deref().unwrap_or_default())?;
+    ascii(
+        &mut dir,
+        tag(tags::LENS_MAKE),
+        exif.lens_make.as_deref().unwrap_or_default(),
+    )?;
+    ascii(
+        &mut dir,
+        tag(tags::LENS_MODEL),
+        exif.lens_model.as_deref().unwrap_or_default(),
+    )?;
     Ok(dir.finish_with_offsets()?.offset)
 }
 
 /// The main IFD's tag holding an XMP packet.
-pub(crate) fn write_xmp<W: Write + Seek>(dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>, xmp: &str) -> TiffResult<()> {
+pub(crate) fn write_xmp<W: Write + Seek>(
+    dir: &mut DirectoryEncoder<'_, W, TiffKindStandard>,
+    xmp: &str,
+) -> TiffResult<()> {
     let entry = dir.write_entry_bytes(Type::BYTE, xmp.as_bytes())?;
     dir.extend_from(&[(tag(tags::XMP), entry)].into_iter().collect());
     Ok(())
@@ -160,11 +192,20 @@ pub fn xmp(roll: &RollMeta, frame: u32) -> String {
     if let Some(stock) = &roll.stock {
         prop("stock", &stock.name);
         prop("process", process(stock.process));
-        prop("iso", &stock.iso.map(|iso| iso.to_string()).unwrap_or_default());
+        prop(
+            "iso",
+            &stock.iso.map(|iso| iso.to_string()).unwrap_or_default(),
+        );
     }
     prop("format", format(roll.format));
-    prop("shotStart", &roll.shot.start.map(|d| d.to_string()).unwrap_or_default());
-    prop("shotEnd", &roll.shot.end.map(|d| d.to_string()).unwrap_or_default());
+    prop(
+        "shotStart",
+        &roll.shot.start.map(|d| d.to_string()).unwrap_or_default(),
+    );
+    prop(
+        "shotEnd",
+        &roll.shot.end.map(|d| d.to_string()).unwrap_or_default(),
+    );
     prop("camera", &roll.camera);
     prop("lens", &roll.lens);
     prop("notes", &roll.notes);
@@ -273,7 +314,11 @@ pub(crate) mod tests {
                 let e = at + 2 + k * 12;
                 let (ty, count) = (u16_at(e + 2), u32_at(e + 4));
                 let size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][ty as usize] * count as usize;
-                let data = if size <= 4 { tiff[e + 8..e + 8 + size].to_vec() } else { tiff[u32_at(e + 8) as usize..][..size].to_vec() };
+                let data = if size <= 4 {
+                    tiff[e + 8..e + 8 + size].to_vec()
+                } else {
+                    tiff[u32_at(e + 8) as usize..][..size].to_vec()
+                };
                 (u16_at(e), (ty, count, data))
             })
             .collect()
@@ -292,7 +337,10 @@ pub(crate) mod tests {
 
     pub(crate) fn rational_of(f: &Field) -> (u32, u32) {
         assert_eq!((f.0, f.1), (5, 1), "one RATIONAL");
-        (u32::from_le_bytes(f.2[..4].try_into().unwrap()), u32::from_le_bytes(f.2[4..].try_into().unwrap()))
+        (
+            u32::from_le_bytes(f.2[..4].try_into().unwrap()),
+            u32::from_le_bytes(f.2[4..].try_into().unwrap()),
+        )
     }
 
     /// The camera in the main IFD, the rest in the EXIF IFD it points to.
@@ -300,10 +348,21 @@ pub(crate) mod tests {
         assert_eq!(ascii_of(&ifd0[&271]), "Panasonic");
         assert_eq!(ascii_of(&ifd0[&272]), "DC-G9");
         assert_eq!(ifd0[&0x8769].0, 4, "ExifDirectory is a LONG");
-        let exif = ifd(tiff, u32::from_le_bytes(ifd0[&0x8769].2[..4].try_into().unwrap()) as usize);
+        let exif = ifd(
+            tiff,
+            u32::from_le_bytes(ifd0[&0x8769].2[..4].try_into().unwrap()) as usize,
+        );
         assert_eq!(exif[&0x9000], (7, 4, b"0232".to_vec()), "ExifVersion");
-        assert_eq!(ascii_of(&exif[&0x9003]), "2026:10:12 21:04:09", "DateTimeOriginal: the scan");
-        assert_eq!(ascii_of(&exif[&0x9004]), "2026:10:12 21:04:09", "DateTimeDigitized");
+        assert_eq!(
+            ascii_of(&exif[&0x9003]),
+            "2026:10:12 21:04:09",
+            "DateTimeOriginal: the scan"
+        );
+        assert_eq!(
+            ascii_of(&exif[&0x9004]),
+            "2026:10:12 21:04:09",
+            "DateTimeDigitized"
+        );
         assert_eq!(ascii_of(&exif[&0x9011]), "+02:00");
         assert_eq!(rational_of(&exif[&0x829a]), (1, 160));
         assert_eq!(rational_of(&exif[&0x829d]), (56, 10));
@@ -325,19 +384,33 @@ pub(crate) mod tests {
 
     #[test]
     fn what_the_raw_file_lacks_is_left_out() {
-        let bare = ScanExif { make: "Ünïcode".into(), model: "Z 6II".into(), ..ScanExif::default() };
+        let bare = ScanExif {
+            make: "Ünïcode".into(),
+            model: "Z 6II".into(),
+            ..ScanExif::default()
+        };
         let block = exif_block(&bare).unwrap();
         let ifd0 = ifd(&block, first_ifd(&block));
         assert!(!ifd0.contains_key(&271), "a make that isn't ASCII");
         assert_eq!(ascii_of(&ifd0[&272]), "Z 6II");
-        let exif = ifd(&block, u32::from_le_bytes(ifd0[&0x8769].2[..4].try_into().unwrap()) as usize);
-        assert_eq!(exif.keys().copied().collect::<Vec<_>>(), [0x9000], "only the version");
+        let exif = ifd(
+            &block,
+            u32::from_le_bytes(ifd0[&0x8769].2[..4].try_into().unwrap()) as usize,
+        );
+        assert_eq!(
+            exif.keys().copied().collect::<Vec<_>>(),
+            [0x9000],
+            "only the version"
+        );
     }
 
     #[test]
     fn the_xmp_holds_the_roll_with_the_stock_as_a_keyword() {
         let packet = xmp(&roll(), 12);
-        assert!(packet.starts_with("<?xpacket begin=\"\u{feff}\"") && packet.ends_with("<?xpacket end=\"w\"?>"));
+        assert!(
+            packet.starts_with("<?xpacket begin=\"\u{feff}\"")
+                && packet.ends_with("<?xpacket end=\"w\"?>")
+        );
         for line in [
             &format!("xmlns:halid=\"{XMP_NAMESPACE}\""),
             "<dc:subject>\n    <rdf:Bag>\n     <rdf:li>Kodak Portra 400</rdf:li>",
@@ -356,7 +429,10 @@ pub(crate) mod tests {
         ] {
             assert!(packet.contains(line), "{line} in\n{packet}");
         }
-        assert!(!packet.contains("Exif") && !packet.contains("DateCreated"), "the scan's date is EXIF's alone");
+        assert!(
+            !packet.contains("Exif") && !packet.contains("DateCreated"),
+            "the scan's date is EXIF's alone"
+        );
     }
 
     #[test]
@@ -365,8 +441,18 @@ pub(crate) mod tests {
         roll.format = Format::Other(5);
         roll.notes = "\u{7}".into();
         let packet = xmp(&roll, 1);
-        let props: Vec<&str> = packet.lines().filter(|l| l.trim_start().starts_with("<halid:")).map(str::trim).collect();
-        assert_eq!(props, ["<halid:roll>Roll</halid:roll>", "<halid:frame>1</halid:frame>"]);
+        let props: Vec<&str> = packet
+            .lines()
+            .filter(|l| l.trim_start().starts_with("<halid:"))
+            .map(str::trim)
+            .collect();
+        assert_eq!(
+            props,
+            [
+                "<halid:roll>Roll</halid:roll>",
+                "<halid:frame>1</halid:frame>"
+            ]
+        );
         assert!(!packet.contains("dc:subject"), "no stock, no keyword");
     }
 }

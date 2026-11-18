@@ -41,7 +41,14 @@ pub fn roll(source: &Path, dir: &Path, n: u32) -> PathBuf {
 
 /// How many of these frames have been rendered since the analysis.
 pub fn rendered(events: &Seen, frames: &[FrameId]) -> usize {
-    frames.iter().filter(|f| events.iter().any(|(_, e)| matches!(e, Event::FrameRendered { frame, .. } if frame == *f))).count()
+    frames
+        .iter()
+        .filter(|f| {
+            events
+                .iter()
+                .any(|(_, e)| matches!(e, Event::FrameRendered { frame, .. } if frame == *f))
+        })
+        .count()
 }
 
 pub fn ms(d: Duration) -> f64 {

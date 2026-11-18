@@ -53,7 +53,12 @@ impl Autosave {
     /// The documents due by `now`, in document order: the library before
     /// the scans, a scan before its variants.
     pub fn take_due(&mut self, now: Instant) -> Vec<DocRef> {
-        let due: Vec<DocRef> = self.pending.iter().filter(|(_, at)| **at <= now).map(|(k, _)| k.clone()).collect();
+        let due: Vec<DocRef> = self
+            .pending
+            .iter()
+            .filter(|(_, at)| **at <= now)
+            .map(|(k, _)| k.clone())
+            .collect();
         for k in &due {
             self.pending.remove(k);
         }
@@ -63,7 +68,8 @@ impl Autosave {
     /// The pending and failed documents `which` picks, in document order: a
     /// scan's, saved when asked.
     pub fn take_where(&mut self, which: impl Fn(&DocRef) -> bool) -> Vec<DocRef> {
-        let mut picked: BTreeSet<DocRef> = self.failed.iter().filter(|d| which(d)).cloned().collect();
+        let mut picked: BTreeSet<DocRef> =
+            self.failed.iter().filter(|d| which(d)).cloned().collect();
         picked.extend(self.pending.keys().filter(|d| which(d)).cloned());
         for doc in &picked {
             self.failed.remove(doc);
@@ -92,7 +98,10 @@ mod tests {
         let mut a = Autosave::default();
         a.schedule(LIBRARY, t0);
         a.schedule(LIBRARY, t0 + Duration::from_millis(300));
-        assert!(a.take_due(t0 + DELAY).is_empty(), "the second change restarted the wait");
+        assert!(
+            a.take_due(t0 + DELAY).is_empty(),
+            "the second change restarted the wait"
+        );
         assert_eq!(a.next_due(), Some(t0 + Duration::from_millis(300) + DELAY));
         assert_eq!(a.take_due(t0 + Duration::from_millis(800)), vec![LIBRARY]);
         assert_eq!(a.next_due(), None);
@@ -116,7 +125,10 @@ mod tests {
         a.schedule(LIBRARY, t0);
         a.schedule(DocRef::Setups, t0);
         a.failed(DocRef::CustomStocks);
-        assert_eq!(a.take_where(|d| *d != LIBRARY), vec![DocRef::CustomStocks, DocRef::Setups]);
+        assert_eq!(
+            a.take_where(|d| *d != LIBRARY),
+            vec![DocRef::CustomStocks, DocRef::Setups]
+        );
         assert_eq!(a.take_all(), vec![LIBRARY]);
     }
 

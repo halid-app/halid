@@ -29,7 +29,10 @@ struct Stacks<T> {
 
 impl<T> Default for Stacks<T> {
     fn default() -> Self {
-        Self { undo: Vec::new(), redo: Vec::new() }
+        Self {
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
     }
 }
 
@@ -43,12 +46,21 @@ impl<T> Stacks<T> {
     }
 
     fn top(&self, undo: bool) -> Option<u64> {
-        if undo { self.undo.last() } else { self.redo.last() }.map(|e| e.batch)
+        if undo {
+            self.undo.last()
+        } else {
+            self.redo.last()
+        }
+        .map(|e| e.batch)
     }
 
     /// The top entry undone (`undo`) or redone: moved to the other stack.
     fn shift(&mut self, undo: bool) -> &Entry<T> {
-        let (from, to) = if undo { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+        let (from, to) = if undo {
+            (&mut self.undo, &mut self.redo)
+        } else {
+            (&mut self.redo, &mut self.undo)
+        };
         to.push(from.pop().expect("the top entry exists"));
         to.last().expect("just moved")
     }
@@ -69,7 +81,11 @@ impl<T: PartialEq> Stacks<T> {
 impl<T> Entry<T> {
     /// The settings an undo restores, or a redo.
     fn restores(&self, undo: bool) -> &T {
-        if undo { &self.before } else { &self.after }
+        if undo {
+            &self.before
+        } else {
+            &self.after
+        }
     }
 }
 
@@ -98,28 +114,51 @@ impl History {
     /// change to other frames (apply to remaining) leaves it alone, but the
     /// change is recorded on it too, so undoing from the frame the user was
     /// on undoes it.
-    pub fn record(&mut self, from: Option<(&FrameId, &FrameEdit)>, changes: &[(FrameId, FrameEdit, FrameEdit)]) {
+    pub fn record(
+        &mut self,
+        from: Option<(&FrameId, &FrameEdit)>,
+        changes: &[(FrameId, FrameEdit, FrameEdit)],
+    ) {
         if changes.is_empty() {
             return;
         }
         self.next_batch += 1;
-        let source = from.filter(|(id, _)| changes.iter().all(|(c, _, _)| c != *id)).map(|(id, edit)| (id.clone(), edit.clone(), edit.clone()));
+        let source = from
+            .filter(|(id, _)| changes.iter().all(|(c, _, _)| c != *id))
+            .map(|(id, edit)| (id.clone(), edit.clone(), edit.clone()));
         for (id, before, after) in changes.iter().chain(source.as_ref()) {
-            self.frames.entry(id.clone()).or_default().push(Entry { batch: self.next_batch, before: before.clone(), after: after.clone() });
+            self.frames.entry(id.clone()).or_default().push(Entry {
+                batch: self.next_batch,
+                before: before.clone(),
+                after: after.clone(),
+            });
         }
     }
 
     /// Record a drag's later step: it amends the change the drag began with
     /// when that is the latest change and made to these frames alone, so a
     /// drag is one step to undo; otherwise it is a change of its own.
-    pub fn amend(&mut self, from: Option<(&FrameId, &FrameEdit)>, changes: &[(FrameId, FrameEdit, FrameEdit)]) {
-        let latest = |s: &Stacks<FrameEdit>| s.undo.last().is_some_and(|e| e.batch == self.next_batch);
+    pub fn amend(
+        &mut self,
+        from: Option<(&FrameId, &FrameEdit)>,
+        changes: &[(FrameId, FrameEdit, FrameEdit)],
+    ) {
+        let latest =
+            |s: &Stacks<FrameEdit>| s.undo.last().is_some_and(|e| e.batch == self.next_batch);
         let touched = self.frames.values().filter(|s| latest(s)).count();
-        if changes.is_empty() || touched != changes.len() || !changes.iter().all(|(id, _, _)| self.frames.get(id).is_some_and(latest)) {
+        if changes.is_empty()
+            || touched != changes.len()
+            || !changes
+                .iter()
+                .all(|(id, _, _)| self.frames.get(id).is_some_and(latest))
+        {
             return self.record(from, changes);
         }
         for (id, _, after) in changes {
-            self.frames.get_mut(id).expect("checked above").amend_top(after.clone());
+            self.frames
+                .get_mut(id)
+                .expect("checked above")
+                .amend_top(after.clone());
         }
     }
 
@@ -128,7 +167,11 @@ impl History {
     /// scan's captures are mirrored the other way, so is each frame's flip
     /// (FR-GEO-03).
     pub fn rebase(&mut self, which: impl Fn(&FrameId) -> bool, f: impl Fn(&mut FrameEdit)) {
-        let stacks = self.frames.iter_mut().filter(|(id, _)| which(id)).map(|(_, s)| s);
+        let stacks = self
+            .frames
+            .iter_mut()
+            .filter(|(id, _)| which(id))
+            .map(|(_, s)| s);
         for entry in stacks.flat_map(|s| s.undo.iter_mut().chain(s.redo.iter_mut())) {
             f(&mut entry.before);
             f(&mut entry.after);
@@ -137,7 +180,11 @@ impl History {
 
     pub fn record_variant(&mut self, before: VariantLook, after: VariantLook) {
         self.next_batch += 1;
-        self.variant.push(Entry { batch: self.next_batch, before, after });
+        self.variant.push(Entry {
+            batch: self.next_batch,
+            before,
+            after,
+        });
     }
 
     /// A drag's later step on the variant's settings, as [`Self::amend`].
@@ -160,7 +207,11 @@ impl History {
     /// The batch an undo (or redo) on `frame` would step, and whether it is
     /// the variant's: the newest change touching it, or the one undone last.
     fn next(&self, frame: &FrameId, undo: bool) -> Option<(u64, bool)> {
-        let own = self.frames.get(frame).and_then(|s| s.top(undo)).map(|b| (b, false));
+        let own = self
+            .frames
+            .get(frame)
+            .and_then(|s| s.top(undo))
+            .map(|b| (b, false));
         let variant = self.variant.top(undo).map(|b| (b, true));
         let pick = |a: (u64, bool), b: (u64, bool)| if (a.0 > b.0) == undo { a } else { b };
         match (own, variant) {
@@ -185,7 +236,9 @@ impl History {
     fn step(&mut self, frame: &FrameId, undo: bool) -> Option<Step> {
         let (batch, variant) = self.next(frame, undo)?;
         if variant {
-            return Some(Step::Variant(self.variant.shift(undo).restores(undo).clone()));
+            return Some(Step::Variant(
+                self.variant.shift(undo).restores(undo).clone(),
+            ));
         }
         let mut out = Vec::new();
         for (id, stacks) in &mut self.frames {
@@ -211,8 +264,19 @@ mod tests {
     use super::*;
 
     fn steps(d: i32) -> FrameEdit {
-        let state = if d == 0 { FrameState::Auto } else { FrameState::Corrected };
-        FrameEdit { state, lab: LabCorrection { d, ..Default::default() }, ..Default::default() }
+        let state = if d == 0 {
+            FrameState::Auto
+        } else {
+            FrameState::Corrected
+        };
+        FrameEdit {
+            state,
+            lab: LabCorrection {
+                d,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
     }
 
     fn id(n: u32) -> FrameId {
@@ -265,7 +329,13 @@ mod tests {
 
     #[test]
     fn a_variant_drag_is_one_step() {
-        let look = |clip: f32| VariantLook { levels: halid_core::model::LevelsSettings { clip_low: clip, ..Default::default() }, ..Default::default() };
+        let look = |clip: f32| VariantLook {
+            levels: halid_core::model::LevelsSettings {
+                clip_low: clip,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         let mut h = History::default();
         h.record_variant(look(0.001), look(0.002));
         h.amend_variant(look(0.002), look(0.003));
@@ -291,13 +361,26 @@ mod tests {
     #[test]
     fn a_batch_undoes_where_it_is_still_the_latest_change() {
         let mut h = History::default();
-        h.record(None, &[(id(1), steps(0), steps(2)), (id(2), steps(0), steps(2)), (id(3), steps(0), steps(2))]);
+        h.record(
+            None,
+            &[
+                (id(1), steps(0), steps(2)),
+                (id(2), steps(0), steps(2)),
+                (id(3), steps(0), steps(2)),
+            ],
+        );
         // Frame 3 changed again since.
         h.record(None, &[(id(3), steps(2), steps(4))]);
-        assert_eq!(frames(h.undo(&id(1))), [(id(1), steps(0)), (id(2), steps(0))]);
+        assert_eq!(
+            frames(h.undo(&id(1))),
+            [(id(1), steps(0)), (id(2), steps(0))]
+        );
         assert!(h.can_undo(&id(3)), "frame 3's own change is left");
         // Redo brings the batch back on the frames it was undone on.
-        assert_eq!(frames(h.redo(&id(2))), [(id(1), steps(2)), (id(2), steps(2))]);
+        assert_eq!(
+            frames(h.redo(&id(2))),
+            [(id(1), steps(2)), (id(2), steps(2))]
+        );
     }
 
     /// Apply to remaining, run from frame 1: frame 1 itself doesn't change,
@@ -306,16 +389,32 @@ mod tests {
     fn a_change_undoes_from_the_frame_it_was_made_from() {
         let mut h = History::default();
         let source = steps(3);
-        h.record(Some((&id(1), &source)), &[(id(2), steps(0), steps(3)), (id(3), steps(0), steps(3))]);
+        h.record(
+            Some((&id(1), &source)),
+            &[(id(2), steps(0), steps(3)), (id(3), steps(0), steps(3))],
+        );
         assert!(h.can_undo(&id(1)));
-        assert_eq!(frames(h.undo(&id(1))), [(id(2), steps(0)), (id(3), steps(0))], "frame 1 itself has nothing to restore");
-        assert_eq!(frames(h.redo(&id(1))), [(id(2), steps(3)), (id(3), steps(3))]);
+        assert_eq!(
+            frames(h.undo(&id(1))),
+            [(id(2), steps(0)), (id(3), steps(0))],
+            "frame 1 itself has nothing to restore"
+        );
+        assert_eq!(
+            frames(h.redo(&id(1))),
+            [(id(2), steps(3)), (id(3), steps(3))]
+        );
     }
 
     #[test]
     fn a_frame_undoes_the_newest_change_that_touched_it_its_own_or_its_variants() {
         let mut h = History::default();
-        let look = |d: f32| VariantLook { levels: halid_core::model::LevelsSettings { clip_low: d, ..Default::default() }, ..Default::default() };
+        let look = |d: f32| VariantLook {
+            levels: halid_core::model::LevelsSettings {
+                clip_low: d,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         h.record(None, &[(id(1), steps(0), steps(1))]);
         h.record_variant(look(0.1), look(0.2));
         h.record(None, &[(id(2), steps(0), steps(2))]);

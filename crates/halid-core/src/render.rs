@@ -32,7 +32,10 @@ pub struct ColorParams {
 
 impl Default for ColorParams {
     fn default() -> Self {
-        Self { cam_to_2020: color::IDENTITY, saturation: 1.0 }
+        Self {
+            cam_to_2020: color::IDENTITY,
+            saturation: 1.0,
+        }
     }
 }
 
@@ -57,17 +60,36 @@ impl OutputTransform {
         }
         let working = mat_mul(&sat, &params.cam_to_2020);
         let m = mat_mul(&space.from_rec2020(), &working);
-        Self { matrix: color::mat_to_f32(&m), space, mono: false }
+        Self {
+            matrix: color::mat_to_f32(&m),
+            space,
+            mono: false,
+        }
     }
 
     pub fn mono(space: OutputSpace) -> Self {
-        Self { matrix: color::mat_to_f32(&color::IDENTITY), space, mono: true }
+        Self {
+            matrix: color::mat_to_f32(&color::IDENTITY),
+            space,
+            mono: true,
+        }
     }
 
     /// Stages 9–10 for a film: B&W skips stage 9, and `saturation` with it.
-    pub fn for_film(film: FilmType, cam_to_2020: &Mat3, saturation: f32, space: OutputSpace) -> Self {
+    pub fn for_film(
+        film: FilmType,
+        cam_to_2020: &Mat3,
+        saturation: f32,
+        space: OutputSpace,
+    ) -> Self {
         match film {
-            FilmType::C41 => Self::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation }, space),
+            FilmType::C41 => Self::color(
+                &ColorParams {
+                    cam_to_2020: *cam_to_2020,
+                    saturation,
+                },
+                space,
+            ),
             FilmType::Bw => Self::mono(space),
         }
     }
@@ -93,12 +115,23 @@ impl OutputTransform {
 /// colour, the holder as black. A flat-field's picture is drawn the same
 /// way, from its stage 1: the bare light, white where it's brightest
 /// (FR-IMP-06).
-pub fn negative_preview(img: &RgbImage, clipped: &crate::image::Mask, cam_to_2020: &Mat3) -> RgbImage {
+pub fn negative_preview(
+    img: &RgbImage,
+    clipped: &crate::image::Mask,
+    cam_to_2020: &Mat3,
+) -> RgbImage {
     // Each channel's 99.9th percentile of unclipped pixels, on a subsample.
     let step = (img.data.len() / 200_000).max(1);
     let mut white = [1f32; 3];
     for (c, w) in white.iter_mut().enumerate() {
-        let mut v: Vec<f32> = img.data.iter().zip(&clipped.data).step_by(step).filter(|(_, &clip)| !clip).map(|(p, _)| p[c]).collect();
+        let mut v: Vec<f32> = img
+            .data
+            .iter()
+            .zip(&clipped.data)
+            .step_by(step)
+            .filter(|(_, &clip)| !clip)
+            .map(|(p, _)| p[c])
+            .collect();
         if v.is_empty() {
             continue;
         }
@@ -108,8 +141,18 @@ pub fn negative_preview(img: &RgbImage, clipped: &crate::image::Mask, cam_to_202
             *w = 1.0;
         }
     }
-    let xf = OutputTransform::color(&ColorParams { cam_to_2020: *cam_to_2020, saturation: 1.0 }, OutputSpace::Srgb);
-    let data = img.data.par_iter().map(|p| xf.apply_rgb([p[0] / white[0], p[1] / white[1], p[2] / white[2]])).collect();
+    let xf = OutputTransform::color(
+        &ColorParams {
+            cam_to_2020: *cam_to_2020,
+            saturation: 1.0,
+        },
+        OutputSpace::Srgb,
+    );
+    let data = img
+        .data
+        .par_iter()
+        .map(|p| xf.apply_rgb([p[0] / white[0], p[1] / white[1], p[2] / white[2]]))
+        .collect();
     RgbImage::from_vec(img.width, img.height, data)
 }
 
@@ -119,7 +162,11 @@ fn pixel(density: &DensityImage, lut: &Lut, xf: &OutputTransform, i: usize) -> [
     match density {
         DensityImage::Rgb(img) => {
             let d = img.data[i];
-            let p = [lut.channels[0].eval(d[0]), lut.channels[1].eval(d[1]), lut.channels[2].eval(d[2])];
+            let p = [
+                lut.channels[0].eval(d[0]),
+                lut.channels[1].eval(d[1]),
+                lut.channels[2].eval(d[2]),
+            ];
             xf.apply_rgb(p)
         }
         DensityImage::Gray(img) => {
@@ -132,7 +179,10 @@ fn pixel(density: &DensityImage, lut: &Lut, xf: &OutputTransform, i: usize) -> [
 /// Stages 6–10, output as encoded `f32` RGB in [0, 1].
 pub fn render_encoded(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> RgbImage {
     let (w, h) = density.dims();
-    let data = (0..w * h).into_par_iter().map(|i| pixel(density, lut, xf, i)).collect();
+    let data = (0..w * h)
+        .into_par_iter()
+        .map(|i| pixel(density, lut, xf, i))
+        .collect();
     RgbImage::from_vec(w, h, data)
 }
 
@@ -142,14 +192,22 @@ pub fn render_encoded(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -
 pub fn render_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform) -> Vec<u16> {
     let (w, h) = density.dims();
     let mut out = vec![0u16; w * h * density.channels()];
-    out.par_chunks_mut(w * density.channels()).enumerate().for_each(|(y, row)| render_rows_u16(density, lut, xf, y, row));
+    out.par_chunks_mut(w * density.channels())
+        .enumerate()
+        .for_each(|(y, row)| render_rows_u16(density, lut, xf, y, row));
     out
 }
 
 /// Stages 6–10 for rows `row0..` into `out`: interleaved 16-bit samples of
 /// the frame's own channels, a whole number of rows. Lets an encoder render
 /// strip by strip without a full-frame output buffer.
-pub fn render_rows_u16(density: &DensityImage, lut: &Lut, xf: &OutputTransform, row0: usize, out: &mut [u16]) {
+pub fn render_rows_u16(
+    density: &DensityImage,
+    lut: &Lut,
+    xf: &OutputTransform,
+    row0: usize,
+    out: &mut [u16],
+) {
     let (w, _) = density.dims();
     let n = density.channels();
     for (dy, row) in out.chunks_exact_mut(w * n).enumerate() {
@@ -235,7 +293,11 @@ pub fn clip_mask(encoded: &RgbImage, end: ClipEnd) -> Vec<u8> {
         .iter()
         .map(|&p| {
             let (lo, hi) = clips(p);
-            if (end == ClipEnd::Shadows && lo) || (end == ClipEnd::Highlights && hi) { 255 } else { 0 }
+            if (end == ClipEnd::Shadows && lo) || (end == ClipEnd::Highlights && hi) {
+                255
+            } else {
+                0
+            }
         })
         .collect()
 }
@@ -243,7 +305,12 @@ pub fn clip_mask(encoded: &RgbImage, end: ClipEnd) -> Vec<u8> {
 /// [`OutputStats`] of an encoded render, from every `step`th pixel in each
 /// direction (a subsample, §9.4). `mono`: one channel (B&W renders write
 /// equal R, G and B).
-pub fn output_stats(encoded: &RgbImage, space: OutputSpace, mono: bool, step: usize) -> OutputStats {
+pub fn output_stats(
+    encoded: &RgbImage,
+    space: OutputSpace,
+    mono: bool,
+    step: usize,
+) -> OutputStats {
     let channels = if mono { 1 } else { 3 };
     let mut histogram = vec![vec![0f32; HISTOGRAM_BINS]; channels];
     let (mut low, mut high, mut n, mut luma) = (0usize, 0usize, 0usize, 0f64);
@@ -256,7 +323,13 @@ pub fn output_stats(encoded: &RgbImage, space: OutputSpace, mono: bool, step: us
             let (lo, hi) = clips(p);
             low += lo as usize;
             high += hi as usize;
-            luma += if mono { space.decode(p[0]) as f64 } else { (0..3).map(|c| weights[c] * space.decode(p[c]) as f64).sum::<f64>() };
+            luma += if mono {
+                space.decode(p[0]) as f64
+            } else {
+                (0..3)
+                    .map(|c| weights[c] * space.decode(p[c]) as f64)
+                    .sum::<f64>()
+            };
             if lo || hi {
                 continue;
             }
@@ -267,7 +340,12 @@ pub fn output_stats(encoded: &RgbImage, space: OutputSpace, mono: bool, step: us
     }
     let n_f = n.max(1) as f64;
     let mean = (luma / n_f).max(1e-6);
-    OutputStats { histogram, clip_low: (low as f64 / n_f) as f32, clip_high: (high as f64 / n_f) as f32, ev: (mean / 0.18).log2() as f32 }
+    OutputStats {
+        histogram,
+        clip_low: (low as f64 / n_f) as f32,
+        clip_high: (high as f64 / n_f) as f32,
+        ev: (mean / 0.18).log2() as f32,
+    }
 }
 
 /// The densities a levels view draws (§9.4): 0 to this, above the base.
@@ -277,11 +355,18 @@ pub const DENSITY_HISTOGRAM_MAX: f32 = 2.2;
 /// `D`, what levels are taken from), from every `step`th pixel in each
 /// direction, leaving out excluded pixels: `HISTOGRAM_BINS` bins from 0 to
 /// [`DENSITY_HISTOGRAM_MAX`], the ends taking what lies beyond.
-pub fn density_histogram(density: &DensityImage, excluded: &crate::image::Mask, step: usize) -> Vec<Vec<f32>> {
+pub fn density_histogram(
+    density: &DensityImage,
+    excluded: &crate::image::Mask,
+    step: usize,
+) -> Vec<Vec<f32>> {
     let (w, h) = density.dims();
     let channels = density.channels();
     let mut out = vec![vec![0f32; HISTOGRAM_BINS]; channels];
-    let bin = |d: f32| ((d / DENSITY_HISTOGRAM_MAX * HISTOGRAM_BINS as f32).max(0.0) as usize).min(HISTOGRAM_BINS - 1);
+    let bin = |d: f32| {
+        ((d / DENSITY_HISTOGRAM_MAX * HISTOGRAM_BINS as f32).max(0.0) as usize)
+            .min(HISTOGRAM_BINS - 1)
+    };
     for y in (0..h).step_by(step.max(1)) {
         for x in (0..w).step_by(step.max(1)) {
             let i = y * w + x;
@@ -315,7 +400,11 @@ fn hash32(mut x: u32) -> u32 {
 /// Triangular-PDF dither noise in (−1, 1) LSB.
 #[inline]
 pub fn tpdf_noise(x: u32, y: u32, c: u32, seed: u32) -> f32 {
-    let k = hash32(x.wrapping_mul(0x9e37_79b9) ^ hash32(y.wrapping_add(seed.wrapping_mul(0x85eb_ca6b))) ^ c.wrapping_mul(0xc2b2_ae35));
+    let k = hash32(
+        x.wrapping_mul(0x9e37_79b9)
+            ^ hash32(y.wrapping_add(seed.wrapping_mul(0x85eb_ca6b)))
+            ^ c.wrapping_mul(0xc2b2_ae35),
+    );
     let a = (k & 0xffff) as f32 / 65536.0;
     let b = (k >> 16) as f32 / 65536.0;
     a + b - 1.0
@@ -324,7 +413,9 @@ pub fn tpdf_noise(x: u32, y: u32, c: u32, seed: u32) -> f32 {
 #[inline]
 pub fn quantize_u8_dither(v: f32, x: u32, y: u32, c: u32, seed: u32) -> u8 {
     let n = tpdf_noise(x, y, c, seed);
-    (v.clamp(0.0, 1.0) * 255.0 + 0.5 + n).floor().clamp(0.0, 255.0) as u8
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5 + n)
+        .floor()
+        .clamp(0.0, 255.0) as u8
 }
 
 #[cfg(test)]
@@ -335,7 +426,10 @@ mod tests {
     fn neutral_stays_neutral_through_stage_9_and_10() {
         let xf = OutputTransform::color(&ColorParams::default(), OutputSpace::ProPhoto);
         let out = xf.apply_rgb([0.18, 0.18, 0.18]);
-        assert!((out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4, "{out:?}");
+        assert!(
+            (out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4,
+            "{out:?}"
+        );
         assert!((out[0] - OutputSpace::ProPhoto.encode(0.18)).abs() < 1e-4);
     }
 
@@ -345,7 +439,17 @@ mod tests {
         // holder.
         let light = [0.5, 0.9, 0.6];
         let base = [0.45, 0.4, 0.15];
-        let px: Vec<[f32; 3]> = (0..2000).map(|i| if i < 10 { light } else if i < 1000 { base } else { [0.0; 3] }).collect();
+        let px: Vec<[f32; 3]> = (0..2000)
+            .map(|i| {
+                if i < 10 {
+                    light
+                } else if i < 1000 {
+                    base
+                } else {
+                    [0.0; 3]
+                }
+            })
+            .collect();
         let img = RgbImage::from_vec(2000, 1, px);
         let out = negative_preview(&img, &crate::image::Mask::none(2000, 1), &color::IDENTITY);
         let [l, b, h] = [out.data[0], out.data[500], out.data[1500]];
@@ -362,18 +466,37 @@ mod tests {
 
     #[test]
     fn zero_saturation_is_grey_and_keeps_luminance() {
-        let xf = OutputTransform::color(&ColorParams { saturation: 0.0, ..Default::default() }, OutputSpace::Srgb);
+        let xf = OutputTransform::color(
+            &ColorParams {
+                saturation: 0.0,
+                ..Default::default()
+            },
+            OutputSpace::Srgb,
+        );
         let p = [0.4, 0.1, 0.05];
         let out = xf.apply_rgb(p);
         assert!((out[0] - out[1]).abs() < 1e-4 && (out[1] - out[2]).abs() < 1e-4);
-        let y: f32 = color::rec2020_luma().iter().zip(p).map(|(a, b)| a * b).sum();
+        let y: f32 = color::rec2020_luma()
+            .iter()
+            .zip(p)
+            .map(|(a, b)| a * b)
+            .sum();
         assert!((OutputSpace::Srgb.decode(out[0]) - y).abs() < 1e-4);
     }
 
     #[test]
     fn row_render_matches_full_render() {
-        let d = DensityImage::Rgb(RgbImage::from_vec(7, 5, (0..35).map(|i| [i as f32 * 0.03, 0.5, 1.0 - i as f32 * 0.02]).collect()));
-        let lv = crate::levels::Levels { lo: [0.0; 3], hi: [1.0; 3] };
+        let d = DensityImage::Rgb(RgbImage::from_vec(
+            7,
+            5,
+            (0..35)
+                .map(|i| [i as f32 * 0.03, 0.5, 1.0 - i as f32 * 0.02])
+                .collect(),
+        ));
+        let lv = crate::levels::Levels {
+            lo: [0.0; 3],
+            hi: [1.0; 3],
+        };
         let lab = crate::lab::LabCorrection::default();
         let lut = crate::lut::bake(&crate::lut::LutParams {
             levels: &lv,
@@ -391,8 +514,17 @@ mod tests {
 
     #[test]
     fn quantising_the_encoded_render_is_render_u8() {
-        let d = DensityImage::Rgb(RgbImage::from_vec(9, 4, (0..36).map(|i| [i as f32 * 0.02, 0.4, 1.0 - i as f32 * 0.01]).collect()));
-        let lv = crate::levels::Levels { lo: [0.0; 3], hi: [1.0; 3] };
+        let d = DensityImage::Rgb(RgbImage::from_vec(
+            9,
+            4,
+            (0..36)
+                .map(|i| [i as f32 * 0.02, 0.4, 1.0 - i as f32 * 0.01])
+                .collect(),
+        ));
+        let lv = crate::levels::Levels {
+            lo: [0.0; 3],
+            hi: [1.0; 3],
+        };
         let lut = crate::lut::bake(&crate::lut::LutParams {
             levels: &lv,
             lab: &crate::lab::LabCorrection::default(),
@@ -401,7 +533,10 @@ mod tests {
             film: crate::model::FilmType::C41,
         });
         let xf = OutputTransform::color(&ColorParams::default(), OutputSpace::Srgb);
-        assert_eq!(quantize_u8(&render_encoded(&d, &lut, &xf), 3), render_u8(&d, &lut, &xf, 3));
+        assert_eq!(
+            quantize_u8(&render_encoded(&d, &lut, &xf), 3),
+            render_u8(&d, &lut, &xf, 3)
+        );
     }
 
     #[test]
@@ -412,8 +547,17 @@ mod tests {
         let s = output_stats(&img, OutputSpace::Srgb, false, 1);
         assert_eq!((s.clip_low, s.clip_high), (0.25, 0.25));
         assert_eq!(s.histogram.len(), 3);
-        assert_eq!(s.histogram[0].iter().sum::<f32>(), 2.0, "clipped pixels are left out");
-        let all_grey = output_stats(&RgbImage::from_vec(1, 1, vec![[grey; 3]]), OutputSpace::Srgb, true, 1);
+        assert_eq!(
+            s.histogram[0].iter().sum::<f32>(),
+            2.0,
+            "clipped pixels are left out"
+        );
+        let all_grey = output_stats(
+            &RgbImage::from_vec(1, 1, vec![[grey; 3]]),
+            OutputSpace::Srgb,
+            true,
+            1,
+        );
         assert!(all_grey.ev.abs() < 1e-3, "{}", all_grey.ev);
         assert_eq!(all_grey.histogram.len(), 1);
     }
@@ -434,15 +578,31 @@ mod tests {
     fn a_bw_render_has_one_channel_and_a_ramp_survives_both_depths() {
         let (w, h) = (1024usize, 64usize);
         // Linear positive 0.20 → 0.22: about 3 levels apart in 8-bit sRGB.
-        let density = DensityImage::Gray(crate::image::GrayImage::from_vec(w, h, (0..w * h).map(|i| 0.20 + 0.02 * (i % w) as f32 / (w - 1) as f32).collect()));
+        let density = DensityImage::Gray(crate::image::GrayImage::from_vec(
+            w,
+            h,
+            (0..w * h)
+                .map(|i| 0.20 + 0.02 * (i % w) as f32 / (w - 1) as f32)
+                .collect(),
+        ));
         // The identity, so the density is the linear positive.
-        let lut = Lut { channels: vec![crate::lut::ChannelLut { d0: 0.0, inv_step: 1.0, table: vec![0.0, 1.0] }] };
+        let lut = Lut {
+            channels: vec![crate::lut::ChannelLut {
+                d0: 0.0,
+                inv_step: 1.0,
+                table: vec![0.0, 1.0],
+            }],
+        };
         let xf = OutputTransform::mono(OutputSpace::Srgb);
         assert_eq!(density.layout(), crate::image::Channels::Grey);
         let u16s = render_u16(&density, &lut, &xf);
         assert_eq!(u16s.len(), w * h, "one sample per pixel");
         let row: std::collections::BTreeSet<u16> = u16s[..w].iter().copied().collect();
-        assert!(row.len() > 900, "16-bit keeps the ramp's levels: {}", row.len());
+        assert!(
+            row.len() > 900,
+            "16-bit keeps the ramp's levels: {}",
+            row.len()
+        );
         let mut rows = vec![0u16; w * 2];
         render_rows_u16(&density, &lut, &xf, 3, &mut rows);
         assert_eq!(rows, u16s[3 * w..5 * w], "strips render the same samples");
@@ -453,7 +613,8 @@ mod tests {
         let worst = (0..w)
             .map(|x| {
                 let mean = (0..h).map(|y| u8s[y * w + x] as f32).sum::<f32>() / h as f32;
-                let want = OutputSpace::Srgb.encode(0.20 + 0.02 * x as f32 / (w - 1) as f32) * 255.0;
+                let want =
+                    OutputSpace::Srgb.encode(0.20 + 0.02 * x as f32 / (w - 1) as f32) * 255.0;
                 (mean - want).abs()
             })
             .fold(0f32, f32::max);
@@ -481,6 +642,9 @@ mod tests {
             assert!(t > -1.0 && t < 1.0);
         }
         // Deterministic.
-        assert_eq!(quantize_u8_dither(0.3, 5, 9, 2, 1), quantize_u8_dither(0.3, 5, 9, 2, 1));
+        assert_eq!(
+            quantize_u8_dither(0.3, 5, 9, 2, 1),
+            quantize_u8_dither(0.3, 5, 9, 2, 1)
+        );
     }
 }

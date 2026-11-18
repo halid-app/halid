@@ -48,8 +48,22 @@ fn look(base: Option<[f32; 3]>) -> VariantLook {
     VariantLook {
         film_type: FilmType::C41,
         bw_source: Default::default(),
-        base: BaseSettings { mode: if base.is_some() { BaseMode::Manual } else { BaseMode::Auto }, rgb: base, frame: None },
-        levels: LevelsSettings { roll: Some(Levels { lo: [0.1; 3], hi: [1.4; 3] }), ..Default::default() },
+        base: BaseSettings {
+            mode: if base.is_some() {
+                BaseMode::Manual
+            } else {
+                BaseMode::Auto
+            },
+            rgb: base,
+            frame: None,
+        },
+        levels: LevelsSettings {
+            roll: Some(Levels {
+                lo: [0.1; 3],
+                hi: [1.4; 3],
+            }),
+            ..Default::default()
+        },
         recipe: None,
     }
 }
@@ -70,8 +84,16 @@ fn preview(c: &mut Criterion, name: &str, (w, h): (usize, usize)) {
     };
     let mut edit = FrameEdit::default();
     edit.lab.d = 2;
-    let settings = look(Some(film.base)).conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default()).unwrap();
-    let prepared = frame.prepare(&PrepareParams { stage3: Stage3::cropped(&Geometry::default(), ScanOptics::default()), base: film.base, film: FilmType::C41, bw_source: settings.bw_source, luma: meta.luma });
+    let settings = look(Some(film.base))
+        .conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default())
+        .unwrap();
+    let prepared = frame.prepare(&PrepareParams {
+        stage3: Stage3::cropped(&Geometry::default(), ScanOptics::default()),
+        base: film.base,
+        film: FilmType::C41,
+        bw_source: settings.bw_source,
+        luma: meta.luma,
+    });
     c.bench_function(name, |b| {
         b.iter(|| {
             let r = render_frame(black_box(&prepared), &meta, &settings, 1);
@@ -89,7 +111,18 @@ fn previews(c: &mut Criterion) {
 fn synthetic_raw(path: &Path) {
     let (w, h) = (6000, 4000);
     let img = SyntheticFilm::c41().expose(&textured_scene(w, h, 3, 0.5, 0.5), w, h, 0.9, 0.3);
-    halid_io::dng::write_linear(path, &img, &Synthetic { cfa: Cfa::Bayer, make: "bench", model: "synthetic 24 MP", captured: None, exposure: None }).unwrap();
+    halid_io::dng::write_linear(
+        path,
+        &img,
+        &Synthetic {
+            cfa: Cfa::Bayer,
+            make: "bench",
+            model: "synthetic 24 MP",
+            captured: None,
+            exposure: None,
+        },
+    )
+    .unwrap();
 }
 
 fn import(c: &mut Criterion) {
@@ -105,12 +138,22 @@ fn import(c: &mut Criterion) {
             p
         }
     };
-    let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("dng").to_owned();
+    let ext = source
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("dng")
+        .to_owned();
     let frames: Vec<AnalyseFrame> = (1..=FRAMES as u32)
         .map(|i| {
             let file = format!("DSC_{i:04}.{ext}");
             std::fs::copy(&source, folder.join(&file)).unwrap();
-            AnalyseFrame { frame: FrameId::for_index(i), file, geometry: Geometry::default(), skipped: false, find_blank: false }
+            AnalyseFrame {
+                frame: FrameId::for_index(i),
+                file,
+                geometry: Geometry::default(),
+                skipped: false,
+                find_blank: false,
+            }
         })
         .collect();
     let mut g = c.benchmark_group("import");
@@ -123,9 +166,23 @@ fn import(c: &mut Criterion) {
                 let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
                     let _ = tx.send(f);
                 });
-                previews.analyse("s-1".into(), "default".into(), 1, Source { folder: folder.clone(), flat: None, optics: Default::default() }, look(None), frames.clone());
+                previews.analyse(
+                    "s-1".into(),
+                    "default".into(),
+                    1,
+                    Source {
+                        folder: folder.clone(),
+                        flat: None,
+                        optics: Default::default(),
+                    },
+                    look(None),
+                    frames.clone(),
+                );
                 loop {
-                    match rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+                    match rx
+                        .recv_timeout(Duration::from_secs(120))
+                        .expect("the analysis reports")
+                    {
                         Fact::Analysed { .. } => break,
                         _ => continue,
                     }
@@ -142,11 +199,25 @@ fn import(c: &mut Criterion) {
     let previews = Previews::start(cache.path().to_owned(), 1, move |f| {
         let _ = tx.send(f);
     });
-    let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
+    let source = Source {
+        folder: folder.clone(),
+        flat: None,
+        optics: Default::default(),
+    };
     let analysed = |frames: Vec<AnalyseFrame>| {
-        previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None), frames);
+        previews.analyse(
+            "s-1".into(),
+            "default".into(),
+            1,
+            source.clone(),
+            look(None),
+            frames,
+        );
         loop {
-            if let Fact::Analysed { .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+            if let Fact::Analysed { .. } = rx
+                .recv_timeout(Duration::from_secs(120))
+                .expect("the analysis reports")
+            {
                 break;
             }
         }
@@ -157,7 +228,12 @@ fn import(c: &mut Criterion) {
         b.iter(|| {
             n += 1;
             let mut frames = frames.clone();
-            frames[0].geometry.crop = Some(halid_core::geometry::Crop { x: 0.0, y: 0.0, w: 0.5 + 0.0001 * (n % 1000) as f32, h: 0.5 });
+            frames[0].geometry.crop = Some(halid_core::geometry::Crop {
+                x: 0.0,
+                y: 0.0,
+                w: 0.5 + 0.0001 * (n % 1000) as f32,
+                h: 0.5,
+            });
             analysed(frames);
         })
     });
@@ -175,15 +251,46 @@ fn crop_commit(c: &mut Criterion) {
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
         let _ = tx.send(f);
     });
-    let source = Source { folder: folder.clone(), flat: None, optics: Default::default() };
-    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
-    previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None), vec![frame]);
+    let source = Source {
+        folder: folder.clone(),
+        flat: None,
+        optics: Default::default(),
+    };
+    let frame = AnalyseFrame {
+        frame: FrameId::for_index(1),
+        file: "DSC_0001.dng".into(),
+        geometry: Geometry::default(),
+        skipped: false,
+        find_blank: false,
+    };
+    previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source.clone(),
+        look(None),
+        vec![frame],
+    );
     let (base, roll) = loop {
-        if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+        if let Fact::Analysed { base, roll, .. } = rx
+            .recv_timeout(Duration::from_secs(120))
+            .expect("the analysis reports")
+        {
             break (base, roll);
         }
     };
-    let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..look(None) };
+    let look = VariantLook {
+        base: BaseSettings {
+            mode: BaseMode::Manual,
+            rgb: base,
+            frame: None,
+        },
+        levels: LevelsSettings {
+            roll,
+            ..Default::default()
+        },
+        ..look(None)
+    };
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
     let mut rev = 0;
     let mut g = c.benchmark_group("crop");
@@ -192,10 +299,38 @@ fn crop_commit(c: &mut Criterion) {
         b.iter(|| {
             rev += 1;
             let mut edit = FrameEdit::default();
-            edit.geometry.crop = Some(halid_core::geometry::Crop { x: 0.0, y: 0.0, w: 0.6 + 0.0001 * (rev % 1000) as f32, h: 0.6 });
-            let job = halid_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev, edit, look: format!("look{rev}") };
-            previews.render("s-1".into(), "default".into(), source.clone(), look.clone(), LabConfig::default(), vec![job]);
-            previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(10)).expect("the detail")
+            edit.geometry.crop = Some(halid_core::geometry::Crop {
+                x: 0.0,
+                y: 0.0,
+                w: 0.6 + 0.0001 * (rev % 1000) as f32,
+                h: 0.6,
+            });
+            let job = halid_state::RenderFrame {
+                frame: FrameId::for_index(1),
+                index: 1,
+                file: "DSC_0001.dng".into(),
+                rev,
+                edit,
+                look: format!("look{rev}"),
+            };
+            previews.render(
+                "s-1".into(),
+                "default".into(),
+                source.clone(),
+                look.clone(),
+                LabConfig::default(),
+                vec![job],
+            );
+            previews
+                .frame(
+                    &key,
+                    Size::Detail,
+                    rev,
+                    None,
+                    View::Final,
+                    Duration::from_secs(10),
+                )
+                .expect("the detail")
         })
     });
     g.finish();
@@ -204,7 +339,16 @@ fn crop_commit(c: &mut Criterion) {
 
 /// A frame of a synthetic 24 MP DNG, rendered once and analysed: its key and
 /// its density's digest, and the previews.
-fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid_core::model::VariantId, FrameId), String) {
+fn rendered() -> (
+    tempfile::TempDir,
+    Previews,
+    (
+        halid_core::model::ScanId,
+        halid_core::model::VariantId,
+        FrameId,
+    ),
+    String,
+) {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("roll");
     std::fs::create_dir_all(&folder).unwrap();
@@ -213,20 +357,74 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
     let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
         let _ = tx.send(f);
     });
-    let source = Source { folder, flat: None, optics: Default::default() };
-    let frame = AnalyseFrame { frame: FrameId::for_index(1), file: "DSC_0001.dng".into(), geometry: Geometry::default(), skipped: false, find_blank: false };
-    previews.analyse("s-1".into(), "default".into(), 1, source.clone(), look(None), vec![frame]);
+    let source = Source {
+        folder,
+        flat: None,
+        optics: Default::default(),
+    };
+    let frame = AnalyseFrame {
+        frame: FrameId::for_index(1),
+        file: "DSC_0001.dng".into(),
+        geometry: Geometry::default(),
+        skipped: false,
+        find_blank: false,
+    };
+    previews.analyse(
+        "s-1".into(),
+        "default".into(),
+        1,
+        source.clone(),
+        look(None),
+        vec![frame],
+    );
     let (base, roll) = loop {
-        if let Fact::Analysed { base, roll, .. } = rx.recv_timeout(Duration::from_secs(120)).expect("the analysis reports") {
+        if let Fact::Analysed { base, roll, .. } = rx
+            .recv_timeout(Duration::from_secs(120))
+            .expect("the analysis reports")
+        {
             break (base, roll);
         }
     };
-    let look = VariantLook { base: BaseSettings { mode: BaseMode::Manual, rgb: base, frame: None }, levels: LevelsSettings { roll, ..Default::default() }, ..look(None) };
-    let job = halid_state::RenderFrame { frame: FrameId::for_index(1), index: 1, file: "DSC_0001.dng".into(), rev: 1, edit: FrameEdit::default(), look: "look".into() };
+    let look = VariantLook {
+        base: BaseSettings {
+            mode: BaseMode::Manual,
+            rgb: base,
+            frame: None,
+        },
+        levels: LevelsSettings {
+            roll,
+            ..Default::default()
+        },
+        ..look(None)
+    };
+    let job = halid_state::RenderFrame {
+        frame: FrameId::for_index(1),
+        index: 1,
+        file: "DSC_0001.dng".into(),
+        rev: 1,
+        edit: FrameEdit::default(),
+        look: "look".into(),
+    };
     let digest = look.density_digest(&job.edit, source.flat.as_deref(), &source.optics);
-    previews.render("s-1".into(), "default".into(), source, look, LabConfig::default(), vec![job]);
+    previews.render(
+        "s-1".into(),
+        "default".into(),
+        source,
+        look,
+        LabConfig::default(),
+        vec![job],
+    );
     let key = ("s-1".into(), "default".into(), FrameId::for_index(1));
-    previews.frame(&key, Size::Detail, 1, None, View::Final, Duration::from_secs(60)).expect("the detail");
+    previews
+        .frame(
+            &key,
+            Size::Detail,
+            1,
+            None,
+            View::Final,
+            Duration::from_secs(60),
+        )
+        .expect("the detail");
     (dir, previews, key, digest)
 }
 
@@ -234,19 +432,62 @@ fn rendered() -> (tempfile::TempDir, Previews, (halid_core::model::ScanId, halid
 /// middle; and fit on a 2× screen, the whole frame at its canvas's pixels.
 fn region(c: &mut Criterion) {
     let (_dir, previews, key, digest) = rendered();
-    let rect = halid_core::geometry::Crop { x: 0.45, y: 0.43, w: 512.0 / 6000.0, h: 512.0 / 4000.0 };
-    previews.region(&key, rect, [512, 512], None, None).expect("a region");
+    let rect = halid_core::geometry::Crop {
+        x: 0.45,
+        y: 0.43,
+        w: 512.0 / 6000.0,
+        h: 512.0 / 4000.0,
+    };
+    previews
+        .region(&key, rect, [512, 512], None, None)
+        .expect("a region");
     let mut g = c.benchmark_group("region");
     g.sample_size(20);
-    g.bench_function("region_100", |b| b.iter(|| black_box(previews.region(&key, rect, [512, 512], None, None).expect("a region"))));
+    g.bench_function("region_100", |b| {
+        b.iter(|| {
+            black_box(
+                previews
+                    .region(&key, rect, [512, 512], None, None)
+                    .expect("a region"),
+            )
+        })
+    });
     // Review's Strip layout on a 2× screen: a frame at its own 1140 × 760 pixels, from its detail proxy. Asked for
     // with its before, which isn't kept as the frame is: every run renders it. With no correction, it's the frame.
     let before = Some(BeforeShows::Auto);
-    g.bench_function("sized_strip", |b| b.iter(|| black_box(previews.sized(&key, [1140, 760], 1, before, View::Final).expect("a strip's frame"))));
-    previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density");
-    g.bench_function("sharp_fit", |b| b.iter(|| black_box(previews.sharp_density(&key, &digest, [2100, 1400], false).expect("fit's sharp density"))));
-    previews.sized(&key, [2100, 1400], 1, before, View::Final).expect("fit's picture");
-    g.bench_function("fit_correction", |b| b.iter(|| black_box(previews.sized(&key, [2100, 1400], 1, before, View::Final).expect("fit's picture"))));
+    g.bench_function("sized_strip", |b| {
+        b.iter(|| {
+            black_box(
+                previews
+                    .sized(&key, [1140, 760], 1, before, View::Final)
+                    .expect("a strip's frame"),
+            )
+        })
+    });
+    previews
+        .sharp_density(&key, &digest, [2100, 1400], false)
+        .expect("fit's sharp density");
+    g.bench_function("sharp_fit", |b| {
+        b.iter(|| {
+            black_box(
+                previews
+                    .sharp_density(&key, &digest, [2100, 1400], false)
+                    .expect("fit's sharp density"),
+            )
+        })
+    });
+    previews
+        .sized(&key, [2100, 1400], 1, before, View::Final)
+        .expect("fit's picture");
+    g.bench_function("fit_correction", |b| {
+        b.iter(|| {
+            black_box(
+                previews
+                    .sized(&key, [2100, 1400], 1, before, View::Final)
+                    .expect("fit's picture"),
+            )
+        })
+    });
     g.finish();
     previews.stop();
 }

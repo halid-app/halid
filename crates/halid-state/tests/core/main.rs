@@ -4,12 +4,13 @@
 //! The tests are in modules by area, as the core's rules are; the fixtures
 //! here are theirs to share.
 
-use halid_core::model::{
-    stock::catalog, CountingIds, FilmType, Format, FrameEdit, FrameId, FrameState, LibraryFile, Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry,
-    ScanFile, ScanId, ScanSetup, ShotDates, SkipBy, Stock, Variant, VariantId, VariantMeta,
-};
 use halid_core::geometry::{CornerOrigin, Corners, Crop, CropHold};
 use halid_core::model::BaseMode;
+use halid_core::model::{
+    stock::catalog, CountingIds, FilmType, Format, FrameEdit, FrameId, FrameState, LibraryFile,
+    Pick, Process, RollEntry, RollId, RollMeta, Scan, ScanEntry, ScanFile, ScanId, ScanSetup,
+    ShotDates, SkipBy, Stock, Variant, VariantId, VariantMeta,
+};
 use halid_core::synth::SplitMix64;
 use halid_core::{Geometry, LabControl, LabCorrection, Levels};
 use halid_state::template::{TemplateProblem, Token};
@@ -39,7 +40,10 @@ fn stock(id: &str) -> Stock {
 fn meta() -> RollMeta {
     let mut m = RollMeta::new(ROLL.into(), "Portra 400 · Aug 2026");
     m.stock = Some(stock("kodak-portra-400"));
-    m.shot = ShotDates { start: Some("2026-08-12".parse().unwrap()), end: None };
+    m.shot = ShotDates {
+        start: Some("2026-08-12".parse().unwrap()),
+        end: None,
+    };
     m
 }
 
@@ -49,12 +53,30 @@ fn scan_file(frames: u32) -> ScanFile {
 }
 
 fn variant(id: &str, file: &ScanFile) -> Variant {
-    Variant::new(VariantMeta { id: id.into(), name: id.into(), film_type: FilmType::C41, bw_source: Default::default() }, &file.scan)
+    Variant::new(
+        VariantMeta {
+            id: id.into(),
+            name: id.into(),
+            film_type: FilmType::C41,
+            bw_source: Default::default(),
+        },
+        &file.scan,
+    )
 }
 
 /// RAW files a folder holds, by name, each of its own size.
 fn raws<S: AsRef<str>>(names: impl IntoIterator<Item = S>) -> Vec<RawFile> {
-    names.into_iter().enumerate().map(|(i, n)| RawFile { name: n.as_ref().into(), identity: RawIdentity { size: 1000 + i as u64, captured: None } }).collect()
+    names
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| RawFile {
+            name: n.as_ref().into(),
+            identity: RawIdentity {
+                size: 1000 + i as u64,
+                captured: None,
+            },
+        })
+        .collect()
 }
 
 /// A scan's folder with all of its RAW files there.
@@ -73,8 +95,15 @@ fn unloaded() -> Core {
         Init {
             library: LibraryFile::new(vec![RollEntry {
                 meta: meta(),
-                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
-                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+                scans: vec![ScanEntry {
+                    id: SCAN.into(),
+                    path: "/scans/portra".into(),
+                    summary: None,
+                }],
+                pick: Some(Pick {
+                    scan: SCAN.into(),
+                    variant: VariantId::first(),
+                }),
             }]),
             ..Default::default()
         },
@@ -99,14 +128,34 @@ fn opening_with(frames: u32, edit: impl FnOnce(&mut Variant)) -> (Core, u64) {
     let file = scan_file(frames);
     let mut v = variant("default", &file);
     edit(&mut v);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
-    let out = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: present(&file),
+        file: Box::new(file),
+        variants: vec![v],
+    })));
+    let out = ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
     (core, analysis(&out))
 }
 
 /// The revision of the analysis `out` asks for.
 fn analysis(out: &Output) -> u64 {
-    out.effects.iter().find_map(|e| if let Effect::Analyse { rev, .. } = e { Some(*rev) } else { None }).expect("an analysis")
+    out.effects
+        .iter()
+        .find_map(|e| {
+            if let Effect::Analyse { rev, .. } = e {
+                Some(*rev)
+            } else {
+                None
+            }
+        })
+        .expect("an analysis")
 }
 
 fn command(core: &mut Core, c: Command) -> Output {
@@ -114,7 +163,11 @@ fn command(core: &mut Core, c: Command) -> Output {
 }
 
 fn ok(out: Output) -> Output {
-    assert!(matches!(out.response.outcome, Outcome::Ok(_)), "{:?}", out.response.outcome);
+    assert!(
+        matches!(out.response.outcome, Outcome::Ok(_)),
+        "{:?}",
+        out.response.outcome
+    );
     out
 }
 
@@ -126,11 +179,26 @@ fn err(out: &Output) -> &CommandError {
 }
 
 fn act(core: &mut Core, frame: u32, action: Action) -> Output {
-    command(core, Command::ApplyAction { frame: FrameId::for_index(frame), action })
+    command(
+        core,
+        Command::ApplyAction {
+            frame: FrameId::for_index(frame),
+            action,
+        },
+    )
 }
 
 fn step(control: LabControl, up: bool) -> Action {
-    Action::Step { control, direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false, run: false }
+    Action::Step {
+        control,
+        direction: if up {
+            Direction::Increase
+        } else {
+            Direction::Decrease
+        },
+        coarse: false,
+        run: false,
+    }
 }
 
 /// Every frame's settings, from a full snapshot.
@@ -140,14 +208,27 @@ fn frames(core: &mut Core) -> Vec<FrameEdit> {
         .events
         .into_iter()
         .find_map(|e| match e {
-            Event::ScanOpened { snapshot } => Some(snapshot.frames.into_iter().map(|f| f.edit).collect()),
+            Event::ScanOpened { snapshot } => {
+                Some(snapshot.frames.into_iter().map(|f| f.edit).collect())
+            }
             _ => None,
         })
         .expect("a scan is open")
 }
 
 fn changed_frames(out: &Output) -> Vec<FrameView> {
-    out.batch.events.iter().filter_map(|e| if let Event::FramesChanged { frames } = e { Some(frames.clone()) } else { None }).flatten().collect()
+    out.batch
+        .events
+        .iter()
+        .filter_map(|e| {
+            if let Event::FramesChanged { frames } = e {
+                Some(frames.clone())
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .collect()
 }
 
 /// What `pick` takes from the first of `out`'s events it takes anything
@@ -157,31 +238,74 @@ fn event_of<'a, T>(out: &'a Output, pick: impl FnMut(&'a Event) -> Option<T>) ->
 }
 
 fn writes(out: &Output) -> Vec<DocRef> {
-    out.effects.iter().filter_map(|e| if let Effect::Write { doc } = e { Some(doc.clone()) } else { None }).collect()
+    out.effects
+        .iter()
+        .filter_map(|e| {
+            if let Effect::Write { doc } = e {
+                Some(doc.clone())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// What `out` saves, as the shell writes it: the core's content now.
 fn written(core: &Core, out: &Output) -> Vec<Doc> {
-    writes(out).iter().filter_map(|d| core.document(d)).collect()
+    writes(out)
+        .iter()
+        .filter_map(|d| core.document(d))
+        .collect()
 }
 
 fn library(core: &mut Core) -> Vec<RollEntry> {
     let out = command(core, Command::Snapshot);
-    out.batch.events.into_iter().find_map(|e| if let Event::Library { rolls, .. } = e { Some(rolls) } else { None }).unwrap()
+    out.batch
+        .events
+        .into_iter()
+        .find_map(|e| {
+            if let Event::Library { rolls, .. } = e {
+                Some(rolls)
+            } else {
+                None
+            }
+        })
+        .unwrap()
 }
 
 fn control(control: Control, op: Op) -> Action {
-    Action::Control { control, op, drag: false }
+    Action::Control {
+        control,
+        op,
+        drag: false,
+    }
 }
 
 fn nudge(up: bool) -> Op {
-    Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+    Op::Nudge {
+        direction: if up {
+            Direction::Increase
+        } else {
+            Direction::Decrease
+        },
+        coarse: false,
+    }
 }
 
 /// The open variant's own settings, from a full snapshot.
 fn variant_view(core: &mut Core) -> VariantView {
     let out = command(core, Command::Snapshot);
-    out.batch.events.into_iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.variant) } else { None }).expect("a scan is open")
+    out.batch
+        .events
+        .into_iter()
+        .find_map(|e| {
+            if let Event::ScanOpened { snapshot } = e {
+                Some(snapshot.variant)
+            } else {
+                None
+            }
+        })
+        .expect("a scan is open")
 }
 
 fn created(out: &Output) -> VariantId {
@@ -201,7 +325,15 @@ const FLAT: &str = "/flats/flat.NEF";
 /// The shell found flat-field files there, before reading them: the
 /// analyses and renders of scans that waited to hear of them go out.
 fn flats_found(core: &mut Core, flats: &[&str]) -> Output {
-    ok(core.handle(Input::Fact(Fact::FlatsChecked { flats: flats.iter().map(|&f| FlatCheck { flat: f.into(), state: FlatState::Found }).collect() })))
+    ok(core.handle(Input::Fact(Fact::FlatsChecked {
+        flats: flats
+            .iter()
+            .map(|&f| FlatCheck {
+                flat: f.into(),
+                state: FlatState::Found,
+            })
+            .collect(),
+    })))
 }
 
 /// A folder to import, as the shell found it. One that carries its state is
@@ -222,16 +354,26 @@ fn folder_with(path: &str, target: ImportTarget, files: u32, state: FolderState)
 
 /// A folder's state: its scan's, or none.
 fn saved(existing: Option<ExistingScan>) -> FolderState {
-    existing.map_or(FolderState::Fresh, |scan| FolderState::Saved { scan: Box::new(scan) })
+    existing.map_or(FolderState::Fresh, |scan| FolderState::Saved {
+        scan: Box::new(scan),
+    })
 }
 
 /// A `scan.json` a newer build wrote.
 fn newer() -> StateProblem {
-    StateProblem::Newer { file: "/old/gold/.halid/scan.json".into(), found: 9, supported: 4 }
+    StateProblem::Newer {
+        file: "/old/gold/.halid/scan.json".into(),
+        found: 9,
+        supported: 4,
+    }
 }
 
 fn draft(name: &str, flat: Option<&str>) -> SetupDraft {
-    SetupDraft { name: name.into(), flat: flat.map(Into::into), mirrored: None }
+    SetupDraft {
+        name: name.into(),
+        flat: flat.map(Into::into),
+        mirrored: None,
+    }
 }
 
 fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
@@ -241,52 +383,117 @@ fn import(core: &mut Core, target: ImportTarget, files: u32) -> Output {
 /// The scan setups' IDs, the last used first.
 fn setups(core: &mut Core) -> Vec<String> {
     let out = command(core, Command::Snapshot);
-    event_of(&out, |e| if let Event::Library { setups, .. } = e { Some(setups.iter().map(|s| s.setup.id.clone()).collect()) } else { None }).unwrap()
+    event_of(&out, |e| {
+        if let Event::Library { setups, .. } = e {
+            Some(setups.iter().map(|s| s.setup.id.clone()).collect())
+        } else {
+            None
+        }
+    })
+    .unwrap()
 }
 
 fn import_with(core: &mut Core, setup: Option<SetupDraft>) -> Output {
-    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    let Input::Fact(Fact::Import(mut f)) = folder(
+        "/scans/new",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        2,
+        None,
+    ) else {
+        unreachable!()
+    };
     f.setup = setup;
     f.path = format!("/scans/{}", core.seq()).into();
     ok(core.handle(Input::Fact(Fact::Import(f))))
 }
 
 fn corners(x: f32, origin: CornerOrigin) -> Corners {
-    Corners { points: [[x, 10.0], [500.0, 10.0], [500.0, 300.0], [x, 300.0]], origin }
+    Corners {
+        points: [[x, 10.0], [500.0, 10.0], [500.0, 300.0], [x, 300.0]],
+        origin,
+    }
 }
 
 /// Where the `default` variant's analysis at `rev` found a frame.
 fn detected(core: &mut Core, rev: u64, frame: u32, corners: Corners) -> Output {
-    ok(core.handle(Input::Fact(Fact::FrameDetected { scan: SCAN.into(), variant: VariantId::first(), rev, frame: FrameId::for_index(frame), corners: Some(corners) })))
+    ok(core.handle(Input::Fact(Fact::FrameDetected {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        frame: FrameId::for_index(frame),
+        corners: Some(corners),
+    })))
 }
 
 /// The open scan's frames as the UI gets them.
 fn frame_views(core: &mut Core) -> Vec<FrameView> {
     let out = command(core, Command::Snapshot);
-    out.batch.events.into_iter().find_map(|e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.frames) } else { None }).expect("a scan is open")
+    out.batch
+        .events
+        .into_iter()
+        .find_map(|e| {
+            if let Event::ScanOpened { snapshot } = e {
+                Some(snapshot.frames)
+            } else {
+                None
+            }
+        })
+        .expect("a scan is open")
 }
 
 fn stats(ev: f32) -> RenderStats {
-    RenderStats { histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]], clip_low: 0.0, clip_high: 0.01, ev, levels: None, points: None, density: Vec::new() }
+    RenderStats {
+        histogram: vec![vec![1.0, 2.0], vec![1.0, 2.0], vec![1.0, 2.0]],
+        clip_low: 0.0,
+        clip_high: 0.01,
+        ev,
+        levels: None,
+        points: None,
+        density: Vec::new(),
+    }
 }
 
 /// Whether each frame of the open variant shows flipped: its own flip on
 /// top of the scan's mirror (FR-GEO-03).
 fn shown_flipped(core: &mut Core) -> Vec<bool> {
     let out = command(core, Command::Snapshot);
-    let snapshot = event_of(&out, |e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).expect("a scan is open");
+    let snapshot = event_of(&out, |e| {
+        if let Event::ScanOpened { snapshot } = e {
+            Some(snapshot.clone())
+        } else {
+            None
+        }
+    })
+    .expect("a scan is open");
     let mirrored = snapshot.scan.setup.as_ref().is_some_and(|s| s.mirrored);
-    snapshot.frames.iter().map(|f| f.edit.geometry.flipped(mirrored)).collect()
+    snapshot
+        .frames
+        .iter()
+        .map(|f| f.edit.geometry.flipped(mirrored))
+        .collect()
 }
 
 fn renders(out: &Output) -> Vec<&RenderFrame> {
-    out.effects.iter().filter_map(|e| if let Effect::Render { frames, .. } = e { Some(frames) } else { None }).flatten().collect()
+    out.effects
+        .iter()
+        .filter_map(|e| {
+            if let Effect::Render { frames, .. } = e {
+                Some(frames)
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .collect()
 }
 
 /// A roll whose variant has been analysed: its base and roll levels known.
 fn analysed(frames: u32) -> Core {
     opened_with(frames, |v| {
         v.base.rgb = Some([0.8, 0.5, 0.3]);
-        v.levels.roll = Some(Levels { lo: [0.0; 3], hi: [1.2; 3] });
+        v.levels.roll = Some(Levels {
+            lo: [0.0; 3],
+            hi: [1.2; 3],
+        });
     })
 }

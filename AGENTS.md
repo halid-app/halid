@@ -163,12 +163,11 @@ them:
 
 - **Write like the code around it:** its names, its idioms, its comment
   density.
-- **Rust:** clippy is clean with `-D warnings`. The libraries' errors are
-  `thiserror` enums; `anyhow` stays in the CLI. The workspace isn't formatted
-  with `cargo fmt` and its lines are long: don't reformat lines you aren't
-  changing.
-- **TypeScript:** Prettier (`just format`). A commit that only reformats
-  goes in `.git-blame-ignore-revs`.
+- **Rust:** rustfmt (`just format`) at its defaults, and clippy clean with
+  `-D warnings`. The libraries' errors are `thiserror` enums; `anyhow` stays
+  in the CLI.
+- **TypeScript:** Prettier (`just format`).
+- A commit that only reformats goes in `.git-blame-ignore-revs`.
 - **Names** come from the spec's glossary (§15): roll, scan, variant, frame,
   capture, flat-field, pick, recipe, strip, sleeve, the Lab steps. The same
   word in the code, the UI and the docs.
@@ -247,7 +246,7 @@ them:
 The commands are in the [justfile](justfile):
 
 ```sh
-just check   # the spec's issue links, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
+just check   # the spec's issue links, the Rust's format, clippy, the Rust tests, the contract and the UI's checks, as CI runs them
 just e2e     # read "Ports" below first
 ```
 

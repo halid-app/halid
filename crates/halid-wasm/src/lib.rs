@@ -67,7 +67,10 @@ fn parse<T: DeserializeOwned>(input: &[u8]) -> Result<T, String> {
 }
 
 /// `input` as a `T`, handed to the core with `f`, and `f`'s result.
-fn call<T: DeserializeOwned, R: Serialize>(input: &[u8], f: impl FnOnce(&mut Core, T) -> R) -> Vec<u8> {
+fn call<T: DeserializeOwned, R: Serialize>(
+    input: &[u8],
+    f: impl FnOnce(&mut Core, T) -> R,
+) -> Vec<u8> {
     reply(parse(input).and_then(|t| {
         CORE.with(|c| match c.borrow_mut().as_mut() {
             Some(core) => serde_json::to_value(f(core, t)).map_err(|e| e.to_string()),
@@ -112,7 +115,12 @@ struct Moved {
 
 /// Where the other offline scans would be if they moved with a scan ("Locate…").
 pub fn relink_candidates_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, m: Moved| core.relink_candidates(&m.scan, &m.path).into_iter().map(|(scan, path)| json!({ "scan": scan, "path": path })).collect::<Vec<_>>())
+    call(input, |core, m: Moved| {
+        core.relink_candidates(&m.scan, &m.path)
+            .into_iter()
+            .map(|(scan, path)| json!({ "scan": scan, "path": path }))
+            .collect::<Vec<_>>()
+    })
 }
 
 #[derive(Deserialize)]
@@ -122,7 +130,9 @@ struct StartingOver {
 }
 
 pub fn starting_over_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, s: StartingOver| outcome(core.starting_over(&s.scan, &s.files)))
+    call(input, |core, s: StartingOver| {
+        outcome(core.starting_over(&s.scan, &s.files))
+    })
 }
 
 #[derive(Deserialize)]
@@ -132,7 +142,9 @@ struct ImportingOver {
 }
 
 pub fn importing_over_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, s: ImportingOver| outcome(core.importing_over(&s.settings, &s.import)))
+    call(input, |core, s: ImportingOver| {
+        outcome(core.importing_over(&s.settings, &s.import))
+    })
 }
 
 #[derive(Deserialize)]
@@ -142,7 +154,9 @@ struct BringingBack {
 }
 
 pub fn bringing_back_json(input: &[u8]) -> Vec<u8> {
-    call(input, |core, s: BringingBack| outcome(core.bringing_back(&s.scan, &s.settings)))
+    call(input, |core, s: BringingBack| {
+        outcome(core.bringing_back(&s.scan, &s.settings))
+    })
 }
 
 fn set_output(bytes: Vec<u8>) {
@@ -218,19 +232,48 @@ mod tests {
 
     #[test]
     fn json_round_trip_through_the_core() {
-        assert_eq!(parse(handle_json(br#"{"kind":"command","input":{"type":"snapshot"}}"#))["error"], "call init first");
-        assert_eq!(parse(init_json(br#"{"init": {}, "idSeed": 100}"#)), json!({ "ok": null }));
-        let out = parse(handle_json(br#"{"kind":"command","input":{"type":"snapshot"}}"#));
+        assert_eq!(
+            parse(handle_json(
+                br#"{"kind":"command","input":{"type":"snapshot"}}"#
+            ))["error"],
+            "call init first"
+        );
+        assert_eq!(
+            parse(init_json(br#"{"init": {}, "idSeed": 100}"#)),
+            json!({ "ok": null })
+        );
+        let out = parse(handle_json(
+            br#"{"kind":"command","input":{"type":"snapshot"}}"#,
+        ));
         assert_eq!(out["ok"]["response"]["seq"], 1);
         assert_eq!(out["ok"]["response"]["outcome"]["status"], "ok");
         assert_eq!(out["ok"]["batch"]["events"][0]["type"], "library");
-        let out = parse(handle_json(br#"{"kind":"command","input":{"type":"getCatalog"}}"#));
-        assert_eq!(out["ok"]["response"]["outcome"]["value"]["formats"][0]["framesPerStrip"], 6);
+        let out = parse(handle_json(
+            br#"{"kind":"command","input":{"type":"getCatalog"}}"#,
+        ));
+        assert_eq!(
+            out["ok"]["response"]["outcome"]["value"]["formats"][0]["framesPerStrip"],
+            6
+        );
         assert!(parse(handle_json(b"not json"))["error"].is_string());
-        assert_eq!(parse(needs_json(br#"{"type":"openScan","scan":"s-1","variant":"default"}"#)), json!({ "ok": { "scans": [], "writable": null } }));
-        assert_eq!(parse(document_json(br#"{"type":"library"}"#))["ok"]["type"], "library");
-        assert_eq!(parse(document_json(br#"{"type":"scan","scan":"s-1"}"#)), json!({ "ok": null }));
-        assert_eq!(parse(relink_candidates_json(br#"{"scan":"s-1","path":"/x"}"#)), json!({ "ok": [] }));
+        assert_eq!(
+            parse(needs_json(
+                br#"{"type":"openScan","scan":"s-1","variant":"default"}"#
+            )),
+            json!({ "ok": { "scans": [], "writable": null } })
+        );
+        assert_eq!(
+            parse(document_json(br#"{"type":"library"}"#))["ok"]["type"],
+            "library"
+        );
+        assert_eq!(
+            parse(document_json(br#"{"type":"scan","scan":"s-1"}"#)),
+            json!({ "ok": null })
+        );
+        assert_eq!(
+            parse(relink_candidates_json(br#"{"scan":"s-1","path":"/x"}"#)),
+            json!({ "ok": [] })
+        );
     }
 
     #[test]

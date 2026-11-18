@@ -37,8 +37,26 @@ impl ScanSetup {
             s if s.is_empty() => "setup".to_owned(),
             s => s,
         };
-        let id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|id| !existing.iter().any(|s| &s.id == id)).expect("unbounded");
-        Self { id, name, flat_field, lens: None, magnification: None, k1: 0.0, mirrored: false, edits: 0 }
+        let id = (1..)
+            .map(|n| {
+                if n == 1 {
+                    base.clone()
+                } else {
+                    format!("{base}-{n}")
+                }
+            })
+            .find(|id| !existing.iter().any(|s| &s.id == id))
+            .expect("unbounded");
+        Self {
+            id,
+            name,
+            flat_field,
+            lens: None,
+            magnification: None,
+            k1: 0.0,
+            mirrored: false,
+            edits: 0,
+        }
     }
 }
 
@@ -48,8 +66,15 @@ mod tests {
 
     #[test]
     fn a_new_setup_is_named_and_given_a_free_id() {
-        let a = ScanSetup::new("  Copy stand ·  LED panel ", Some("/flats/a.NEF".into()), &[]);
-        assert_eq!((a.id.as_str(), a.name.as_str()), ("copy-stand-led-panel", "Copy stand · LED panel"));
+        let a = ScanSetup::new(
+            "  Copy stand ·  LED panel ",
+            Some("/flats/a.NEF".into()),
+            &[],
+        );
+        assert_eq!(
+            (a.id.as_str(), a.name.as_str()),
+            ("copy-stand-led-panel", "Copy stand · LED panel")
+        );
         let b = ScanSetup::new("Copy stand · LED panel", None, std::slice::from_ref(&a));
         assert_eq!(b.id, "copy-stand-led-panel-2");
         assert_eq!(ScanSetup::new("··", None, &[]).id, "setup");

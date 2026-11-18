@@ -67,7 +67,12 @@ impl Stock {
     /// name always gives the same stock.
     pub fn custom(name: &str, process: Process, iso: Option<u32>) -> Self {
         let name = super::tidy_name(name);
-        Self { id: format!("custom-{}", super::slug(&name)), name, process, iso }
+        Self {
+            id: format!("custom-{}", super::slug(&name)),
+            name,
+            process,
+            iso,
+        }
     }
 
     pub fn is_custom(&self) -> bool {
@@ -92,12 +97,20 @@ pub struct CatalogStock {
 impl CatalogStock {
     /// The copy a roll keeps.
     pub fn stock(&self) -> Stock {
-        Stock { id: self.id.clone(), name: self.name.clone(), process: self.process, iso: Some(self.iso) }
+        Stock {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            process: self.process,
+            iso: Some(self.iso),
+        }
     }
 
     /// The name without the manufacturer: "Portra 400".
     pub fn short_name(&self) -> &str {
-        self.name.strip_prefix(&self.manufacturer).map(str::trim_start).unwrap_or(&self.name)
+        self.name
+            .strip_prefix(&self.manufacturer)
+            .map(str::trim_start)
+            .unwrap_or(&self.name)
     }
 }
 
@@ -110,7 +123,8 @@ struct CatalogFile {
 pub fn catalog() -> &'static [CatalogStock] {
     static CATALOG: OnceLock<Vec<CatalogStock>> = OnceLock::new();
     CATALOG.get_or_init(|| {
-        let file: CatalogFile = serde_json::from_str(include_str!("../../data/stocks.json")).expect("data/stocks.json is valid (tested)");
+        let file: CatalogFile = serde_json::from_str(include_str!("../../data/stocks.json"))
+            .expect("data/stocks.json is valid (tested)");
         file.stocks
     })
 }
@@ -120,12 +134,19 @@ pub fn catalog() -> &'static [CatalogStock] {
 /// ignoring case and spacing. Used to migrate M0 rolls, whose stock was a
 /// free-text name (§9.6).
 pub fn find_by_name(name: &str) -> Option<&'static CatalogStock> {
-    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let norm = |s: &str| {
+        s.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
     let wanted = norm(name);
     if wanted.is_empty() {
         return None;
     }
-    catalog().iter().find(|c| norm(&c.name) == wanted || norm(c.short_name()) == wanted)
+    catalog()
+        .iter()
+        .find(|c| norm(&c.name) == wanted || norm(c.short_name()) == wanted)
 }
 
 #[cfg(test)]
@@ -143,7 +164,11 @@ mod tests {
         let names: HashSet<String> = cat.iter().map(|c| c.name.to_lowercase()).collect();
         assert_eq!(names.len(), cat.len(), "names are unique");
         for c in cat {
-            assert!(c.name.starts_with(&c.manufacturer), "{} names its manufacturer", c.id);
+            assert!(
+                c.name.starts_with(&c.manufacturer),
+                "{} names its manufacturer",
+                c.id
+            );
             assert!(!c.formats.is_empty() && c.iso > 0, "{}", c.id);
             assert!(!c.id.starts_with("custom-"), "{}", c.id);
         }
@@ -155,8 +180,14 @@ mod tests {
 
     #[test]
     fn finds_by_full_or_short_name() {
-        assert_eq!(find_by_name("Kodak Portra 400").unwrap().id, "kodak-portra-400");
-        assert_eq!(find_by_name("  portra   400 ").unwrap().id, "kodak-portra-400");
+        assert_eq!(
+            find_by_name("Kodak Portra 400").unwrap().id,
+            "kodak-portra-400"
+        );
+        assert_eq!(
+            find_by_name("  portra   400 ").unwrap().id,
+            "kodak-portra-400"
+        );
         assert_eq!(find_by_name("HP5 Plus").unwrap().id, "ilford-hp5-plus");
         assert_eq!(find_by_name("CineStill 400D").unwrap().id, "cinestill-400d");
         assert!(find_by_name("Portra").is_none(), "no partial matches");
@@ -175,10 +206,19 @@ mod tests {
     #[test]
     fn custom_stocks_get_ids_from_their_names() {
         let s = Stock::custom("  Rollei  Retro 80S ", Process::Bw, Some(80));
-        assert_eq!((s.id.as_str(), s.name.as_str()), ("custom-rollei-retro-80s", "Rollei Retro 80S"));
+        assert_eq!(
+            (s.id.as_str(), s.name.as_str()),
+            ("custom-rollei-retro-80s", "Rollei Retro 80S")
+        );
         assert!(s.is_custom());
-        assert_eq!(Stock::custom("Rollei Retro 80S", Process::Bw, None).id, s.id);
+        assert_eq!(
+            Stock::custom("Rollei Retro 80S", Process::Bw, None).id,
+            s.id
+        );
         assert!(!catalog()[0].stock().is_custom());
-        assert_eq!(serde_json::to_string(&catalog()[1].stock()).unwrap(), r#"{"id":"kodak-portra-400","name":"Kodak Portra 400","process":"c41","iso":400}"#);
+        assert_eq!(
+            serde_json::to_string(&catalog()[1].stock()).unwrap(),
+            r#"{"id":"kodak-portra-400","name":"Kodak Portra 400","process":"c41","iso":400}"#
+        );
     }
 }

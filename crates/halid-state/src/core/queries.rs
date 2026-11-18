@@ -18,7 +18,10 @@ impl Core {
     /// Every scan in the library, with its folder: the shell checks them at
     /// start-up (FR-LIB-11).
     pub fn scans(&self) -> Vec<(ScanId, PathBuf)> {
-        self.rolls.iter().flat_map(|r| r.scans.iter().map(|s| (s.id.clone(), s.path.clone()))).collect()
+        self.rolls
+            .iter()
+            .flat_map(|r| r.scans.iter().map(|s| (s.id.clone(), s.path.clone())))
+            .collect()
     }
 
     /// Where a scan's folder was last seen.
@@ -60,7 +63,10 @@ impl Core {
     /// The loaded scans' flat-field files, with their folders: one missing
     /// from where its setup says may be beside the scan's RAWs.
     pub fn scan_flats(&self) -> Vec<(ScanId, PathBuf, PathBuf)> {
-        self.docs.iter().filter_map(|(id, d)| Some((id.clone(), d.flat_field()?, self.folder(id)?))).collect()
+        self.docs
+            .iter()
+            .filter_map(|(id, d)| Some((id.clone(), d.flat_field()?, self.folder(id)?)))
+            .collect()
     }
 
     /// The scan open in Review and Edit.

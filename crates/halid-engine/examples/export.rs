@@ -94,11 +94,23 @@ fn main() {
     let events: Arc<Mutex<Seen>> = Arc::default();
     let sink = events.clone();
     // The library is the run's own; the preview cache is kept with the roll.
-    let dirs = Dirs { cache: kept.join("cache"), ..Dirs::under(&tmp.path().join("app")) };
-    let engine = Engine::start_with(dirs, halid_engine::Options { exports: o.sizing, ..Default::default() }, move |b| {
-        let now = Instant::now();
-        sink.lock().unwrap().extend(b.events.into_iter().map(|e| (now, e)));
-    })
+    let dirs = Dirs {
+        cache: kept.join("cache"),
+        ..Dirs::under(&tmp.path().join("app"))
+    };
+    let engine = Engine::start_with(
+        dirs,
+        halid_engine::Options {
+            exports: o.sizing,
+            ..Default::default()
+        },
+        move |b| {
+            let now = Instant::now();
+            sink.lock()
+                .unwrap()
+                .extend(b.events.into_iter().map(|e| (now, e)));
+        },
+    )
     .unwrap();
     let send = |c: Command| match engine.dispatch(c).unwrap().outcome {
         Outcome::Ok(r) => r,
@@ -116,7 +128,12 @@ fn main() {
         }
     };
 
-    let first = std::fs::read_dir(&folder).unwrap().next().unwrap().unwrap().path();
+    let first = std::fs::read_dir(&folder)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
     println!(
         "{n} frames like {} ({} MB) · {} cores: {} at once on {} threads, budget {} MB",
         first.file_name().unwrap().to_string_lossy(),
@@ -129,17 +146,40 @@ fn main() {
 
     // The roll, imported and analysed, its tiles rendered, as before an export.
     let t = Instant::now();
-    let target = ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") };
-    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan { settings: None, path: folder.clone(), target, setup: None, recipe: None, scan_date: None }) else { panic!() };
+    let target = ImportTarget::NewRoll {
+        meta: RollMeta::new("".into(), ""),
+    };
+    let Reply::Imported { scan, .. } = shell(ShellCommand::ImportScan {
+        settings: None,
+        path: folder.clone(),
+        target,
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    }) else {
+        panic!()
+    };
     let frames: Vec<FrameId> = (1..=n).map(FrameId::for_index).collect();
-    send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() });
+    send(Command::OpenScan {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+    });
     wait("every tile", &|ev| rendered(ev, &frames) == frames.len());
-    println!("import, analysis and tiles  {:>8.2} s  (done at {:.2} s)", t.elapsed().as_secs_f64(), launched.elapsed().as_secs_f64());
+    println!(
+        "import, analysis and tiles  {:>8.2} s  (done at {:.2} s)",
+        t.elapsed().as_secs_f64(),
+        launched.elapsed().as_secs_f64()
+    );
     if o.import_only {
         return;
     }
     if o.jpeg {
-        send(Command::SetPreference { control: Control::ExportFormat, op: Op::Set { value: ControlValue::Text("jpeg".into()) } });
+        send(Command::SetPreference {
+            control: Control::ExportFormat,
+            op: Op::Set {
+                value: ControlValue::Text("jpeg".into()),
+            },
+        });
     }
 
     // A moment for the import's memory to go back, so the export's own shows.
@@ -148,7 +188,13 @@ fn main() {
     // The export: every frame.
     events.lock().unwrap().clear();
     let t = Instant::now();
-    let Reply::ExportStarted { job } = send(Command::Export { scan: scan.clone(), variant: VariantId::first(), offer: ExportOffer::All }) else { panic!() };
+    let Reply::ExportStarted { job } = send(Command::Export {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+        offer: ExportOffer::All,
+    }) else {
+        panic!()
+    };
 
     // Keypresses while it runs (FR-EXP-05), on frame 7 as M1 measured.
     let (mut tile, mut detail) = (Vec::new(), Vec::new());
@@ -158,20 +204,56 @@ fn main() {
         let key = (scan.clone(), VariantId::first(), frame.clone());
         let mut i = 0;
         while !finished(&events.lock().unwrap(), job) {
-            let direction = if i % 2 == 0 { Direction::Increase } else { Direction::Decrease };
+            let direction = if i % 2 == 0 {
+                Direction::Increase
+            } else {
+                Direction::Decrease
+            };
             i += 1;
             let t = Instant::now();
-            send(Command::ApplyAction { frame: frame.clone(), action: Action::Step { control: LabControl::D, direction, coarse: false, run: false } });
+            send(Command::ApplyAction {
+                frame: frame.clone(),
+                action: Action::Step {
+                    control: LabControl::D,
+                    direction,
+                    coarse: false,
+                    run: false,
+                },
+            });
             let rev = events
                 .lock()
                 .unwrap()
                 .iter()
                 .rev()
-                .find_map(|(_, e)| if let Event::FramesChanged { frames } = e { frames.iter().find(|f| f.id == frame).map(|f| f.rev) } else { None })
+                .find_map(|(_, e)| {
+                    if let Event::FramesChanged { frames } = e {
+                        frames.iter().find(|f| f.id == frame).map(|f| f.rev)
+                    } else {
+                        None
+                    }
+                })
                 .expect("the step changed the frame");
-            previews.frame(&key, Size::Tile, rev, None, View::Final, Duration::from_secs(5)).expect("its tile");
+            previews
+                .frame(
+                    &key,
+                    Size::Tile,
+                    rev,
+                    None,
+                    View::Final,
+                    Duration::from_secs(5),
+                )
+                .expect("its tile");
             tile.push(ms(t.elapsed()));
-            previews.frame(&key, Size::Detail, rev, None, View::Final, Duration::from_secs(5)).expect("its detail");
+            previews
+                .frame(
+                    &key,
+                    Size::Detail,
+                    rev,
+                    None,
+                    View::Final,
+                    Duration::from_secs(5),
+                )
+                .expect("its detail");
             detail.push(ms(t.elapsed()));
             // A person's pace: about eight keys a second.
             std::thread::sleep(Duration::from_millis(120));
@@ -183,7 +265,12 @@ fn main() {
     let seen = events.lock().unwrap();
     let per_frame = frame_times(&seen, job);
     let end = last_view(&seen, job).expect("the job's views");
-    assert_eq!((end.state, end.written as usize, end.failed.len()), (JobState::Done, n as usize, 0), "{:?}", end.failed);
+    assert_eq!(
+        (end.state, end.written as usize, end.failed.len()),
+        (JobState::Done, n as usize, 0),
+        "{:?}",
+        end.failed
+    );
     let first_file = per_frame.iter().map(|f| f.1).fold(f64::MAX, f64::min);
     let times: Vec<f64> = per_frame.iter().map(|f| f.1 - f.0).collect();
     println!(
@@ -194,13 +281,33 @@ fn main() {
         (t - launched).as_secs_f64(),
         (t - launched + total).as_secs_f64()
     );
-    println!("one frame, start to file    p50 {:>6.0} ms  p95 {:>6.0} ms  max {:>6.0} ms", pct(&times, 50.0), pct(&times, 95.0), pct(&times, 100.0));
-    let bytes: u64 = std::fs::read_dir(folder.join("export")).map(|d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum()).unwrap_or(0);
-    println!("files                       {:>8.1} MB a frame", bytes as f64 / n as f64 / 1e6);
+    println!(
+        "one frame, start to file    p50 {:>6.0} ms  p95 {:>6.0} ms  max {:>6.0} ms",
+        pct(&times, 50.0),
+        pct(&times, 95.0),
+        pct(&times, 100.0)
+    );
+    let bytes: u64 = std::fs::read_dir(folder.join("export"))
+        .map(|d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum())
+        .unwrap_or(0);
+    println!(
+        "files                       {:>8.1} MB a frame",
+        bytes as f64 / n as f64 / 1e6
+    );
     if o.keys {
         println!("while exporting, {} keys:", tile.len());
-        println!("  keypress → tile JPEG      p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&tile, 50.0), pct(&tile, 95.0), pct(&tile, 100.0));
-        println!("  keypress → detail JPEG    p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms", pct(&detail, 50.0), pct(&detail, 95.0), pct(&detail, 100.0));
+        println!(
+            "  keypress → tile JPEG      p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms",
+            pct(&tile, 50.0),
+            pct(&tile, 95.0),
+            pct(&tile, 100.0)
+        );
+        println!(
+            "  keypress → detail JPEG    p50 {:>5.1} ms  p95 {:>5.1} ms  max {:>5.1} ms",
+            pct(&detail, 50.0),
+            pct(&detail, 95.0),
+            pct(&detail, 100.0)
+        );
     }
     drop(seen);
     engine.shutdown();
@@ -220,12 +327,16 @@ fn finished(events: &Seen, job: JobId) -> bool {
 /// Each frame's start and end, in ms from the first event: from when the
 /// queue shows it being written to when it no longer does.
 fn frame_times(events: &Seen, job: JobId) -> Vec<(f64, f64)> {
-    let Some(t0) = events.first().map(|(t, _)| *t) else { return Vec::new() };
+    let Some(t0) = events.first().map(|(t, _)| *t) else {
+        return Vec::new();
+    };
     let mut started: HashMap<u32, f64> = HashMap::new();
     let mut ended: HashMap<u32, f64> = HashMap::new();
     for (t, e) in events {
         let Event::Exports { jobs } = e else { continue };
-        let Some(j) = jobs.iter().find(|j| j.job == job) else { continue };
+        let Some(j) = jobs.iter().find(|j| j.job == job) else {
+            continue;
+        };
         let at = ms(t.duration_since(t0));
         for w in &j.writing {
             started.entry(w.number).or_insert(at);
@@ -236,7 +347,10 @@ fn frame_times(events: &Seen, job: JobId) -> Vec<(f64, f64)> {
             }
         }
     }
-    let mut v: Vec<(f64, f64)> = started.iter().filter_map(|(n, s)| ended.get(n).map(|e| (*s, *e))).collect();
+    let mut v: Vec<(f64, f64)> = started
+        .iter()
+        .filter_map(|(n, s)| ended.get(n).map(|e| (*s, *e)))
+        .collect();
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     v
 }

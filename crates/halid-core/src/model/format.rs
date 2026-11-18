@@ -39,7 +39,14 @@ pub enum Format {
 
 impl Format {
     /// Every named format, in the order the UI lists them.
-    pub const NAMED: [Format; 6] = [Format::Mm35, Format::HalfFrame, Format::M645, Format::M66, Format::M67, Format::M69];
+    pub const NAMED: [Format; 6] = [
+        Format::Mm35,
+        Format::HalfFrame,
+        Format::M645,
+        Format::M66,
+        Format::M67,
+        Format::M69,
+    ];
 
     /// Frames per strip, as cut for a binder sleeve (§5.1).
     pub fn frames_per_strip(self) -> u32 {
@@ -96,23 +103,53 @@ mod tests {
         let per: Vec<u32> = Format::NAMED.iter().map(|f| f.frames_per_strip()).collect();
         assert_eq!(per, [6, 12, 4, 3, 3, 2]);
         assert_eq!(Format::Other(8).frames_per_strip(), 8);
-        assert_eq!(Format::Other(0).frames_per_strip(), 1, "a strip always holds a frame");
+        assert_eq!(
+            Format::Other(0).frames_per_strip(),
+            1,
+            "a strip always holds a frame"
+        );
     }
 
     #[test]
     fn stored_names() {
-        let names: Vec<String> = Format::NAMED.iter().map(|f| serde_json::to_string(f).unwrap()).collect();
-        assert_eq!(names, ["\"35mm\"", "\"half-frame\"", "\"6x4.5\"", "\"6x6\"", "\"6x7\"", "\"6x9\""]);
-        assert_eq!(serde_json::to_string(&Format::Other(5)).unwrap(), r#"{"other":5}"#);
-        assert_eq!(serde_json::from_str::<Format>(r#"{"other":5}"#).unwrap(), Format::Other(5));
+        let names: Vec<String> = Format::NAMED
+            .iter()
+            .map(|f| serde_json::to_string(f).unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "\"35mm\"",
+                "\"half-frame\"",
+                "\"6x4.5\"",
+                "\"6x6\"",
+                "\"6x7\"",
+                "\"6x9\""
+            ]
+        );
+        assert_eq!(
+            serde_json::to_string(&Format::Other(5)).unwrap(),
+            r#"{"other":5}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<Format>(r#"{"other":5}"#).unwrap(),
+            Format::Other(5)
+        );
     }
 
     #[test]
     fn shapes() {
         assert_eq!(Format::Mm35.aspect(), Some(1.5));
         assert_eq!(Format::M66.aspect(), Some(1.0));
-        assert!(Format::M645.aspect().unwrap() < 1.0, "6×4.5 frames stand upright on the strip");
-        assert!(Format::Mm35.has_sprockets() && Format::HalfFrame.has_sprockets() && !Format::M67.has_sprockets());
+        assert!(
+            Format::M645.aspect().unwrap() < 1.0,
+            "6×4.5 frames stand upright on the strip"
+        );
+        assert!(
+            Format::Mm35.has_sprockets()
+                && Format::HalfFrame.has_sprockets()
+                && !Format::M67.has_sprockets()
+        );
         assert_eq!(Format::Other(6).aspect(), None);
     }
 }

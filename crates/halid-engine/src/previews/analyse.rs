@@ -3,16 +3,16 @@
 //! found (FR-LAB-19), and the roll's base and levels.
 
 use halid_core::detect::{Detection, Prior};
-use halid_core::model::BaseMode;
 use halid_core::geometry::{CornerOrigin, Stage3};
+use halid_core::model::BaseMode;
 use halid_core::{FrameStats, Geometry, LinearFrame};
 use halid_state::{AnalysisProblem, Fact, FoundBlank};
 
+use super::thumbs::embedded_first;
+use super::{AnalyseJob, Shared, Size};
 use crate::analysis::{self, FrameMeta, StatsParams};
 use crate::budget::{decode_bytes, on_threads, DECODES};
 use crate::frames::{frame_stats, linear, proxies, stats_params, RenderError};
-use super::{AnalyseJob, Shared, Size};
-use super::thumbs::embedded_first;
 
 /// A frame's detection with this prior: from the cache, or found on its
 /// detail proxy (`fresh` when it was just made) and cached, so it runs once
@@ -44,13 +44,25 @@ fn detection(s: &Shared, key: &str, fresh: Option<&LinearFrame>, prior: Prior) -
 
 /// A frame's base sample (see [`analysis::base_sample`]). One from outside
 /// corners placed by hand is kept by them.
-fn base_sample(s: &Shared, key: &str, geometry: &Geometry, detection: &Detection) -> Option<[f32; 3]> {
-    let Some(placed) = geometry.corners.filter(|c| c.origin == CornerOrigin::Placed) else { return detection.base };
+fn base_sample(
+    s: &Shared,
+    key: &str,
+    geometry: &Geometry,
+    detection: &Detection,
+) -> Option<[f32; 3]> {
+    let Some(placed) = geometry
+        .corners
+        .filter(|c| c.origin == CornerOrigin::Placed)
+    else {
+        return detection.base;
+    };
     let k = (key.to_owned(), halid_core::digest::digest(&placed.points));
     if let Some(&b) = s.bases.lock().unwrap().get(&k) {
         return b;
     }
-    let b = analysis::base_sample(geometry, detection, || linear(&s.frames, key, Size::Detail).ok());
+    let b = analysis::base_sample(geometry, detection, || {
+        linear(&s.frames, key, Size::Detail).ok()
+    });
     s.bases.lock().unwrap().insert(k, b);
     b
 }
@@ -76,20 +88,41 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
             return None;
         }
         let raw = job.source.folder.join(&f.file);
-        let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) { 0 } else { decode_bytes(&raw) });
+        let _held = DECODES.take(if s.frames.cache.has_proxies(&raw, flat_path) {
+            0
+        } else {
+            decode_bytes(&raw)
+        });
         let made = proxies(&s.frames, &raw, flat_path);
         if let Err(e) = &made {
             log::warn!("couldn't analyse {}: {e}", f.file);
         }
         let problem = made.as_ref().err().map(RenderError::problem);
-        (s.report)(Fact::FrameRead { scan: job.scan.clone(), frame: f.frame.clone(), problem });
+        (s.report)(Fact::FrameRead {
+            scan: job.scan.clone(),
+            frame: f.frame.clone(),
+            problem,
+        });
         let p = made.ok()?;
         let d = detection(s, &p.key, p.detail.as_ref(), prior);
-        Some((Read { key: p.key, meta: p.meta.frame }, d))
+        Some((
+            Read {
+                key: p.key,
+                meta: p.meta.frame,
+            },
+            d,
+        ))
     });
     // The roll's second look, with the frame size its sure frames agree on.
-    let mut detections: Vec<Option<Detection>> = made.iter().map(|m| m.as_ref().map(|(_, d)| d.clone())).collect();
-    analysis::look_again(&mut detections, prior, |i, again| made[i].as_ref().map(|(p, _)| detection(s, &p.key, None, again)));
+    let mut detections: Vec<Option<Detection>> = made
+        .iter()
+        .map(|m| m.as_ref().map(|(_, d)| d.clone()))
+        .collect();
+    analysis::look_again(&mut detections, prior, |i, again| {
+        made[i]
+            .as_ref()
+            .map(|(p, _)| detection(s, &p.key, None, again))
+    });
     // Superseded while it read: it says nothing, and leaves the statistics.
     if s.superseded(job) {
         return None;
@@ -99,13 +132,29 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     // every analysis, a change to the levels too.
     for (f, d) in job.frames.iter().zip(&detections) {
         if let Some(d) = d {
-            (s.report)(Fact::FrameDetected { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, frame: f.frame.clone(), corners: d.corners });
+            (s.report)(Fact::FrameDetected {
+                scan: job.scan.clone(),
+                variant: job.variant.clone(),
+                rev: job.rev,
+                frame: f.frame.clone(),
+                corners: d.corners,
+            });
         }
     }
     // The statistics are taken inside the crops the core now has.
-    let geometries: Vec<Geometry> = job.frames.iter().zip(&detections).map(|(f, d)| analysis::detected_geometry(&f.geometry, d.as_ref())).collect();
+    let geometries: Vec<Geometry> = job
+        .frames
+        .iter()
+        .zip(&detections)
+        .map(|(f, d)| analysis::detected_geometry(&f.geometry, d.as_ref()))
+        .collect();
     // A frame the analysis decides the skip of counts until it's found blank.
-    let mut skipped: Vec<bool> = job.frames.iter().zip(&made).map(|(f, p)| (f.skipped && !f.find_blank) || p.is_none()).collect();
+    let mut skipped: Vec<bool> = job
+        .frames
+        .iter()
+        .zip(&made)
+        .map(|(f, p)| (f.skipped && !f.find_blank) || p.is_none())
+        .collect();
     let samples: Vec<Option<[f32; 3]>> = made
         .iter()
         .zip(&detections)
@@ -116,10 +165,24 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         })
         .collect();
     let auto = job.look.base.mode == BaseMode::Auto || job.look.base.rgb.is_none();
-    let base_of = |skipped: &[bool]| if auto { analysis::roll_base(&samples, skipped) } else { job.look.base.rgb };
+    let base_of = |skipped: &[bool]| {
+        if auto {
+            analysis::roll_base(&samples, skipped)
+        } else {
+            job.look.base.rgb
+        }
+    };
     let Some(mut base) = base_of(&skipped) else {
-        log::warn!("no film base could be sampled in {}", job.source.folder.display());
-        return Some(Fact::AnalysisFailed { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, problem: AnalysisProblem::NoBase });
+        log::warn!(
+            "no film base could be sampled in {}",
+            job.source.folder.display()
+        );
+        return Some(Fact::AnalysisFailed {
+            scan: job.scan.clone(),
+            variant: job.variant.clone(),
+            rev: job.rev,
+            problem: AnalysisProblem::NoBase,
+        });
     };
     let flat = flat_path.is_some();
     let params_for = |base| {
@@ -132,7 +195,18 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     let stats_for = |params: &StatsParams| -> Vec<Option<FrameStats>> {
         made.par_iter()
             .zip(&geometries)
-            .map(|(p, g)| p.as_ref().and_then(|(p, _)| frame_stats(&s.frames, &p.key, &p.meta, Stage3::cropped(g, job.source.optics), params).ok()))
+            .map(|(p, g)| {
+                p.as_ref().and_then(|(p, _)| {
+                    frame_stats(
+                        &s.frames,
+                        &p.key,
+                        &p.meta,
+                        Stage3::cropped(g, job.source.optics),
+                        params,
+                    )
+                    .ok()
+                })
+            })
             .collect()
     };
     let mut params = params_for(base);
@@ -145,10 +219,16 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         .iter()
         .zip(&stats)
         .filter(|(f, _)| f.find_blank)
-        .map(|(f, st)| FoundBlank { frame: f.frame.clone(), blank: st.as_ref().and_then(halid_core::blank::blank) })
+        .map(|(f, st)| FoundBlank {
+            frame: f.frame.clone(),
+            blank: st.as_ref().and_then(halid_core::blank::blank),
+        })
         .collect();
     for (i, f) in job.frames.iter().enumerate() {
-        if blanks.iter().any(|b| b.frame == f.frame && b.blank.is_some()) {
+        if blanks
+            .iter()
+            .any(|b| b.frame == f.frame && b.blank.is_some())
+        {
             skipped[i] = true;
         }
     }
@@ -159,14 +239,26 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
     }
     let detailed = analysis::roll_levels(&stats, &skipped, &params);
     if let Some(d) = &detailed {
-        let frames = |of: &[usize]| of.iter().map(|&i| job.frames[i].frame.as_str()).collect::<Vec<_>>().join(", ");
+        let frames = |of: &[usize]| {
+            of.iter()
+                .map(|&i| job.frames[i].frame.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
         for (point, left_out) in [("black", &d.excluded_low), ("white", &d.excluded_high)] {
             if !left_out.is_empty() {
                 log::info!("roll levels: {point} point ignores outlier frame(s) {} (still rendered with the roll levels)", frames(left_out));
             }
         }
         if let Some(n) = &d.neutral {
-            let (a, used) = (n.axis, if n.is_clear() { "red's and blue's points are on it" } else { "unclear, so each channel's own percentiles" });
+            let (a, used) = (
+                n.axis,
+                if n.is_clear() {
+                    "red's and blue's points are on it"
+                } else {
+                    "unclear, so each channel's own percentiles"
+                },
+            );
             log::info!(
                 "roll levels: neutral axis red = {:.3} + {:.3}·green, blue = {:.3} + {:.3}·green ({:.0}% of pixels near it, {} bands of tone): {used}",
                 a.offset[0], a.slope[0], a.offset[2], a.slope[2], n.near * 100.0, n.bands
@@ -174,7 +266,14 @@ pub(super) fn analyse(s: &Shared, job: &AnalyseJob) -> Option<Fact> {
         }
     }
     let roll = detailed.map(|r| r.levels);
-    Some(Fact::Analysed { scan: job.scan.clone(), variant: job.variant.clone(), rev: job.rev, base: auto.then_some(base), roll, blanks })
+    Some(Fact::Analysed {
+        scan: job.scan.clone(),
+        variant: job.variant.clone(),
+        rev: job.rev,
+        base: auto.then_some(base),
+        roll,
+        blanks,
+    })
 }
 
 #[cfg(test)]
@@ -192,7 +291,18 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let grey = halid_core::RgbImage::from_vec(48, 32, vec![[0.2198; 3]; 48 * 32]);
         for name in ["A.dng", "B.dng"] {
-            halid_io::dng::write_linear(&folder.join(name), &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
+            halid_io::dng::write_linear(
+                &folder.join(name),
+                &grey,
+                &Synthetic {
+                    cfa: Cfa::Bayer,
+                    make: "Halid",
+                    model: "synthetic",
+                    captured: None,
+                    exposure: None,
+                },
+            )
+            .unwrap();
         }
         let (tx, facts) = std::sync::mpsc::channel();
         let previews = Previews::start(dir.path().join("cache"), 1, move |f| {
@@ -201,15 +311,49 @@ mod tests {
         let frames: Vec<AnalyseFrame> = ["A.dng", "B.dng"]
             .iter()
             .enumerate()
-            .map(|(i, file)| AnalyseFrame { frame: FrameId::for_index(i as u32 + 1), file: (*file).into(), geometry: Default::default(), skipped: false, find_blank: false })
+            .map(|(i, file)| AnalyseFrame {
+                frame: FrameId::for_index(i as u32 + 1),
+                file: (*file).into(),
+                geometry: Default::default(),
+                skipped: false,
+                find_blank: false,
+            })
             .collect();
-        let job = |rev| AnalyseJob { scan: "s-1".into(), variant: "default".into(), rev, source: Source { folder: folder.clone(), flat: None, optics: Default::default() }, look: VariantLook::default(), frames: frames.clone() };
+        let job = |rev| AnalyseJob {
+            scan: "s-1".into(),
+            variant: "default".into(),
+            rev,
+            source: Source {
+                folder: folder.clone(),
+                flat: None,
+                optics: Default::default(),
+            },
+            look: VariantLook::default(),
+            frames: frames.clone(),
+        };
         // Revision 2 asked for: a change made while revision 1 ran.
-        previews.shared.analyses.lock().unwrap().insert(("s-1".into(), "default".into()), 2);
-        assert_eq!(analyse(&previews.shared, &job(1)), None, "superseded: nothing found");
+        previews
+            .shared
+            .analyses
+            .lock()
+            .unwrap()
+            .insert(("s-1".into(), "default".into()), 2);
+        assert_eq!(
+            analyse(&previews.shared, &job(1)),
+            None,
+            "superseded: nothing found"
+        );
         assert_eq!(facts.try_iter().count(), 0, "no frame read or detected");
         let latest = analyse(&previews.shared, &job(2));
-        assert!(matches!(latest, Some(Fact::Analysed { rev: 2, .. } | Fact::AnalysisFailed { rev: 2, .. })), "the latest goes on: {latest:?}");
-        assert!(facts.try_iter().any(|f| matches!(f, Fact::FrameRead { .. })));
+        assert!(
+            matches!(
+                latest,
+                Some(Fact::Analysed { rev: 2, .. } | Fact::AnalysisFailed { rev: 2, .. })
+            ),
+            "the latest goes on: {latest:?}"
+        );
+        assert!(facts
+            .try_iter()
+            .any(|f| matches!(f, Fact::FrameRead { .. })));
     }
 }

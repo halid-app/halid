@@ -41,14 +41,26 @@ impl Channels {
 
 impl<T: Clone> Image<T> {
     pub fn new_filled(width: usize, height: usize, value: T) -> Self {
-        Self { width, height, data: vec![value; width * height] }
+        Self {
+            width,
+            height,
+            data: vec![value; width * height],
+        }
     }
 }
 
 impl<T> Image<T> {
     pub fn from_vec(width: usize, height: usize, data: Vec<T>) -> Self {
-        assert_eq!(data.len(), width * height, "image data length does not match {width}x{height}");
-        Self { width, height, data }
+        assert_eq!(
+            data.len(),
+            width * height,
+            "image data length does not match {width}x{height}"
+        );
+        Self {
+            width,
+            height,
+            data,
+        }
     }
 
     #[inline]
@@ -82,7 +94,11 @@ impl<T> Image<T> {
     }
 
     pub fn map<U>(&self, f: impl Fn(&T) -> U) -> Image<U> {
-        Image { width: self.width, height: self.height, data: self.data.iter().map(f).collect() }
+        Image {
+            width: self.width,
+            height: self.height,
+            data: self.data.iter().map(f).collect(),
+        }
     }
 }
 
@@ -209,7 +225,10 @@ pub fn median_in_place(values: &mut [f32]) -> Option<f32> {
     if n % 2 == 1 {
         Some(upper)
     } else {
-        let lower = values[..mid].iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let lower = values[..mid]
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
         Some(0.5 * (lower + upper))
     }
 }

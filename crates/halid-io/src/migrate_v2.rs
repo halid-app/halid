@@ -37,14 +37,18 @@ pub(crate) fn variant_v2_to_v3(mut file: Value) -> Result<Value, String> {
     let roll_span = file.pointer("/levels/roll").and_then(span);
     if let Some(frames) = file.get_mut("frames").and_then(Value::as_object_mut) {
         for frame in frames.values_mut() {
-            let Some(frame) = frame.as_object_mut() else { return Err("a frame is not an object".into()) };
+            let Some(frame) = frame.as_object_mut() else {
+                return Err("a frame is not an object".into());
+            };
             frame.remove("adjust");
             if let Some(geometry) = frame.get_mut("geometry").and_then(Value::as_object_mut) {
                 migrate_geometry(geometry);
             }
             // The levels it rendered with: its own when locked, else the roll's.
             let levels = frame.get("levels").and_then(span).or(roll_span);
-            if let (Some(lab), Some(levels)) = (frame.get_mut("lab").and_then(Value::as_object_mut), levels) {
+            if let (Some(lab), Some(levels)) =
+                (frame.get_mut("lab").and_then(Value::as_object_mut), levels)
+            {
                 migrate_steps(lab, levels, bw);
             }
         }
@@ -55,8 +59,13 @@ pub(crate) fn variant_v2_to_v3(mut file: Value) -> Result<Value, String> {
 /// Each channel's levels span, `hi − lo`.
 fn span(levels: &Value) -> Option<[f64; 3]> {
     let channel = |key: &str, c: usize| levels.get(key)?.get(c)?.as_f64();
-    let spans: Option<Vec<f64>> = (0..3).map(|c| Some(channel("hi", c)? - channel("lo", c)?)).collect();
-    spans?.try_into().ok().filter(|s: &[f64; 3]| s.iter().all(|v| *v > 0.0))
+    let spans: Option<Vec<f64>> = (0..3)
+        .map(|c| Some(channel("hi", c)? - channel("lo", c)?))
+        .collect();
+    spans?
+        .try_into()
+        .ok()
+        .filter(|s: &[f64; 3]| s.iter().all(|v| *v > 0.0))
 }
 
 /// A frame's D, C, M and Y steps from M1's unit to v3's. Each channel's
@@ -64,17 +73,41 @@ fn span(levels: &Value) -> Option<[f64; 3]> {
 /// mid-grey: the neutral part of that becomes D steps, the rest C, M and Y.
 fn migrate_steps(lab: &mut Map<String, Value>, span: [f64; 3], bw: bool) {
     let step = |key: &str| lab.get(key).and_then(Value::as_i64).unwrap_or(0) as f64;
-    let (d, color) = (step("d"), if bw { [0.0; 3] } else { [step("c"), step("m"), step("y")] });
+    let (d, color) = (
+        step("d"),
+        if bw {
+            [0.0; 3]
+        } else {
+            [step("c"), step("m"), step("y")]
+        },
+    );
     let gain = PrintCurve::default().mid_grey_gain();
-    let print: [f64; 3] = std::array::from_fn(|c| (M1_STEP_DENSITY * d + M1_STEP_COLOR * color[c]) / span[c] * gain);
+    let print: [f64; 3] =
+        std::array::from_fn(|c| (M1_STEP_DENSITY * d + M1_STEP_COLOR * color[c]) / span[c] * gain);
     let cfg = LabConfig::default();
-    let whole = |v: f64, control: LabControl| v.round().clamp(-control.limit() as f64, control.limit() as f64) as i64;
-    let d = whole(print.iter().sum::<f64>() / 3.0 / cfg.step_density as f64, LabControl::D);
+    let whole = |v: f64, control: LabControl| {
+        v.round()
+            .clamp(-control.limit() as f64, control.limit() as f64) as i64
+    };
+    let d = whole(
+        print.iter().sum::<f64>() / 3.0 / cfg.step_density as f64,
+        LabControl::D,
+    );
     lab.insert("d".into(), d.into());
     if !bw {
-        for (c, (key, control)) in [("c", LabControl::C), ("m", LabControl::M), ("y", LabControl::Y)].into_iter().enumerate() {
+        for (c, (key, control)) in [
+            ("c", LabControl::C),
+            ("m", LabControl::M),
+            ("y", LabControl::Y),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let rest = print[c] - cfg.step_density as f64 * d as f64;
-            lab.insert(key.into(), whole(rest / cfg.step_color as f64, control).into());
+            lab.insert(
+                key.into(),
+                whole(rest / cfg.step_color as f64, control).into(),
+            );
         }
     }
 }
@@ -83,11 +116,18 @@ fn migrate_geometry(g: &mut Map<String, Value>) {
     g.remove("k1");
     // Flipped then turned by r is turned by r + 2, then flipped, when r is odd.
     let flipped = g.get("flip").and_then(Value::as_bool) == Some(true);
-    if let Some(r) = g.get("rotate90").and_then(Value::as_i64).filter(|r| flipped && r.rem_euclid(2) == 1) {
+    if let Some(r) = g
+        .get("rotate90")
+        .and_then(Value::as_i64)
+        .filter(|r| flipped && r.rem_euclid(2) == 1)
+    {
         g.insert("rotate90".into(), (r + 2).rem_euclid(4).into());
     }
     if let Some(quad) = g.remove("quad").filter(|q| !q.is_null()) {
-        g.insert("corners".into(), json!({ "points": quad, "origin": "placed" }));
+        g.insert(
+            "corners".into(),
+            json!({ "points": quad, "origin": "placed" }),
+        );
     }
     if let Some(angle) = g.remove("fineRotate") {
         g.insert("straighten".into(), angle);
@@ -138,22 +178,45 @@ mod tests {
 
     #[test]
     fn an_m1_variant_keeps_its_steps_states_levels_and_geometry() {
-        let file: VariantFile = parse_variant(V2_VARIANT.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
+        let file: VariantFile =
+            parse_variant(V2_VARIANT.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
         assert_eq!(file.schema_version, SCHEMA_VERSION);
         let v = &file.variant;
-        assert_eq!((v.strip.active_frame, v.levels.roll.unwrap().hi[1]), (14, 1.38));
+        assert_eq!(
+            (v.strip.active_frame, v.levels.roll.unwrap().hi[1]),
+            (14, 1.38)
+        );
         let f12 = v.frame(&FrameId::for_index(12)).unwrap();
         // D+2 M−1 Y+1 in M1's steps, through the roll's levels (below).
-        assert_eq!((f12.state, f12.lab), (FrameState::Accepted, LabCorrection { d: 5, c: 1, m: -4, y: 1, ..Default::default() }));
+        assert_eq!(
+            (f12.state, f12.lab),
+            (
+                FrameState::Accepted,
+                LabCorrection {
+                    d: 5,
+                    c: 1,
+                    m: -4,
+                    y: 1,
+                    ..Default::default()
+                }
+            )
+        );
         let g = &f12.geometry;
         // Flipped, then turned once, in M1: turned three times, then flipped,
         // now; and −0.4° as shown is 0.4° before the flip (v4).
         assert_eq!((g.rotate90, g.flip, g.straighten), (3, true, 0.4));
         let corners = g.corners.unwrap();
-        assert_eq!((corners.origin, corners.points[2]), (CornerOrigin::Placed, [5886.0, 3930.0]));
+        assert_eq!(
+            (corners.origin, corners.points[2]),
+            (CornerOrigin::Placed, [5886.0, 3930.0])
+        );
         assert_eq!(g.crop, None);
         let f13 = v.frame(&FrameId::for_index(13)).unwrap();
-        assert_eq!(f13.levels.unwrap().lo, [0.1; 3], "locked levels stay locked");
+        assert_eq!(
+            f13.levels.unwrap().lo,
+            [0.1; 3],
+            "locked levels stay locked"
+        );
         assert_eq!(f13.geometry.corners, None, "no quad, no corners");
         assert!(f13.fine_tune.is_zero());
     }
@@ -167,12 +230,14 @@ mod tests {
 
     fn v3_print(lab: LabCorrection) -> [f64; 3] {
         let cfg = LabConfig::default();
-        [lab.c, lab.m, lab.y].map(|k| (cfg.step_density * lab.d as f32 + cfg.step_color * k as f32) as f64)
+        [lab.c, lab.m, lab.y]
+            .map(|k| (cfg.step_density * lab.d as f32 + cfg.step_color * k as f32) as f64)
     }
 
     #[test]
     fn m1_steps_become_v3_steps_that_look_the_same_to_half_a_step() {
-        let file: VariantFile = parse_variant(V2_VARIANT.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
+        let file: VariantFile =
+            parse_variant(V2_VARIANT.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
         let v = &file.variant;
         // f012 rendered with the roll's levels; f013 with its own, locked.
         let roll = [1.21 - 0.02, 1.38 - 0.03, 1.52 - 0.05];
@@ -180,10 +245,18 @@ mod tests {
             let lab = v.frame(&FrameId::for_index(index)).unwrap().lab;
             let (before, after) = (m1_print(m1, span), v3_print(lab));
             for c in 0..3 {
-                assert!((before[c] - after[c]).abs() <= 0.5 * LabConfig::default().step_color as f64 + 1e-6, "f{index:03}, channel {c}: {before:?} → {after:?} ({lab:?})");
+                assert!(
+                    (before[c] - after[c]).abs()
+                        <= 0.5 * LabConfig::default().step_color as f64 + 1e-6,
+                    "f{index:03}, channel {c}: {before:?} → {after:?} ({lab:?})"
+                );
             }
         }
-        assert_eq!(v.frame(&FrameId::for_index(13)).unwrap().lab.k, 2, "K keeps its unit");
+        assert_eq!(
+            v.frame(&FrameId::for_index(13)).unwrap().lab.k,
+            2,
+            "K keeps its unit"
+        );
     }
 
     #[test]
@@ -199,7 +272,8 @@ mod tests {
             "f002": { "state": "corrected", "lab": { "d": -6, "c": 0, "m": 0, "y": 0, "k": 0 }, "levels": null }
           }
         }"#;
-        let file: VariantFile = parse_variant(v2.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
+        let file: VariantFile =
+            parse_variant(v2.as_bytes(), "v.json".as_ref(), &|| Ok(false)).unwrap();
         let d = |i| file.variant.frame(&FrameId::for_index(i)).unwrap().lab.d;
         assert_eq!((d(1), d(2)), (-17, -8));
         // No levels saved: nothing to convert through.
@@ -211,14 +285,37 @@ mod tests {
 
     #[test]
     fn an_m1_scan_file_reads_with_no_setup_copy() {
-        let file: ScanFile = versioned::parse(V2_SCAN.as_bytes(), "scan.json".as_ref(), SCAN_MIGRATIONS, SCHEMA_VERSION).unwrap();
-        assert_eq!((file.schema_version, file.scan.scan_setup_id.as_deref(), file.scan.setup.as_ref()), (SCHEMA_VERSION, Some("macro100"), None));
+        let file: ScanFile = versioned::parse(
+            V2_SCAN.as_bytes(),
+            "scan.json".as_ref(),
+            SCAN_MIGRATIONS,
+            SCHEMA_VERSION,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                file.schema_version,
+                file.scan.scan_setup_id.as_deref(),
+                file.scan.setup.as_ref()
+            ),
+            (SCHEMA_VERSION, Some("macro100"), None)
+        );
     }
 
     #[test]
     fn a_flipped_frame_turned_an_odd_number_of_times_gains_a_half_turn() {
-        for (r, flip, want) in [(0, true, 0), (1, true, 3), (2, true, 2), (3, true, 1), (1, false, 1), (3, false, 3)] {
-            let mut g = serde_json::json!({ "rotate90": r, "flip": flip }).as_object().unwrap().clone();
+        for (r, flip, want) in [
+            (0, true, 0),
+            (1, true, 3),
+            (2, true, 2),
+            (3, true, 1),
+            (1, false, 1),
+            (3, false, 3),
+        ] {
+            let mut g = serde_json::json!({ "rotate90": r, "flip": flip })
+                .as_object()
+                .unwrap()
+                .clone();
             super::migrate_geometry(&mut g);
             assert_eq!(g["rotate90"], want, "rotate90 {r}, flip {flip}");
         }

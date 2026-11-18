@@ -88,7 +88,10 @@ pub struct Prior {
 
 impl Prior {
     pub fn of(optics: ScanOptics) -> Self {
-        Self { aspect: optics.aspect, size: None }
+        Self {
+            aspect: optics.aspect,
+            size: None,
+        }
     }
 }
 
@@ -110,7 +113,10 @@ impl Detection {
     pub fn size(&self) -> Option<[f32; 2]> {
         let c = self.corners?.points;
         let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
-        let (w, h) = ((len(c[0], c[1]) + len(c[3], c[2])) / 2.0, (len(c[0], c[3]) + len(c[1], c[2])) / 2.0);
+        let (w, h) = (
+            (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
+            (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
+        );
         let inset = 2.0 * INSET * w.min(h) / (1.0 - 2.0 * INSET);
         Some([w + inset, h + inset])
     }
@@ -119,7 +125,9 @@ impl Detection {
     /// detection was unsure, or found a frame of another size.
     pub fn needs_size(&self, size: [f32; 2]) -> bool {
         match (self.corners, self.size()) {
-            (Some(c), Some(own)) => c.origin != CornerOrigin::Detected || size_error(own, size) > SIZE_TOLERANCE,
+            (Some(c), Some(own)) => {
+                c.origin != CornerOrigin::Detected || size_error(own, size) > SIZE_TOLERANCE
+            }
             _ => true,
         }
     }
@@ -130,11 +138,23 @@ impl Detection {
 /// sides and of their short, to the pixel, the way round most of them lie.
 /// Each holds where a sure detection or two is wrong.
 pub fn roll_size<'a>(detections: impl IntoIterator<Item = &'a Detection>) -> Option<[f32; 2]> {
-    let sizes: Vec<[f32; 2]> = detections.into_iter().filter(|d| d.corners.is_some_and(|c| c.origin == CornerOrigin::Detected)).filter_map(Detection::size).collect();
+    let sizes: Vec<[f32; 2]> = detections
+        .into_iter()
+        .filter(|d| {
+            d.corners
+                .is_some_and(|c| c.origin == CornerOrigin::Detected)
+        })
+        .filter_map(Detection::size)
+        .collect();
     if sizes.len() < 2 {
         return None;
     }
-    let median = |side: fn(f32, f32) -> f32| crate::image::median_in_place(&mut sizes.iter().map(|s| side(s[0], s[1])).collect::<Vec<_>>()).map(f32::round);
+    let median = |side: fn(f32, f32) -> f32| {
+        crate::image::median_in_place(
+            &mut sizes.iter().map(|s| side(s[0], s[1])).collect::<Vec<_>>(),
+        )
+        .map(f32::round)
+    };
     let (long, short) = (median(f32::max)?, median(f32::min)?);
     let across = 2 * sizes.iter().filter(|s| s[0] >= s[1]).count() >= sizes.len();
     Some(if across { [long, short] } else { [short, long] })
@@ -149,11 +169,25 @@ fn size_error(a: [f32; 2], b: [f32; 2]) -> f32 {
 /// Detect the frame on a capture (its flat-fielded proxy, ideally the
 /// detail one).
 pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
-    let Some(plane) = Plane::new(frame) else { return Detection { corners: None, base: None } };
-    let Some(found) = plane.find(prior) else { return Detection { corners: None, base: plane.levels.thinnest(frame) } };
+    let Some(plane) = Plane::new(frame) else {
+        return Detection {
+            corners: None,
+            base: None,
+        };
+    };
+    let Some(found) = plane.find(prior) else {
+        return Detection {
+            corners: None,
+            base: plane.levels.thinnest(frame),
+        };
+    };
     let quad = refine(frame, &plane, &found);
-    let base = rebate_base(frame, &plane.levels, &crop::kept_lines(frame, &quad)).or_else(|| plane.levels.thinnest(frame));
-    Detection { corners: crop::corners(frame, &quad), base }
+    let base = rebate_base(frame, &plane.levels, &crop::kept_lines(frame, &quad))
+        .or_else(|| plane.levels.thinnest(frame));
+    Detection {
+        corners: crop::corners(frame, &quad),
+        base,
+    }
 }
 
 /// A frame as detection finds it: its four edges in detail pixels, and
@@ -188,9 +222,15 @@ mod tests {
     use classes::log_density;
 
     /// A synthetic capture as a detail proxy of a capture twice its size.
-    pub(super) fn proxy(spec: &CaptureSpec, film: &SyntheticFilm) -> (LinearFrame, crate::synth::SynthCapture) {
+    pub(super) fn proxy(
+        spec: &CaptureSpec,
+        film: &SyntheticFilm,
+    ) -> (LinearFrame, crate::synth::SynthCapture) {
         let c = spec.render(film);
-        (LinearFrame::new(c.image.clone(), Some(c.clipped.clone()), 0.5), c)
+        (
+            LinearFrame::new(c.image.clone(), Some(c.clipped.clone()), 0.5),
+            c,
+        )
     }
 
     /// The true corners, inset as detection insets its own, in detail pixels.
@@ -199,8 +239,16 @@ mod tests {
     }
 
     fn worst_corner(d: &Detection, c: &crate::synth::SynthCapture) -> f32 {
-        let found = d.corners.expect("corners").points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
-        found.iter().zip(inset_truth(c)).map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()).fold(0.0, f32::max)
+        let found = d
+            .corners
+            .expect("corners")
+            .points
+            .map(|p| [p[0] * 0.5, p[1] * 0.5]);
+        found
+            .iter()
+            .zip(inset_truth(c))
+            .map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt())
+            .fold(0.0, f32::max)
     }
 
     fn assert_found(spec: CaptureSpec, aspect: f32) {
@@ -211,17 +259,38 @@ mod tests {
         let film = SyntheticFilm::c41();
         let (frame, truth) = proxy(&spec, &film);
         let spec = &spec;
-        let d = detect(&frame, Prior { aspect: Some(aspect), size: None });
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(aspect),
+                size: None,
+            },
+        );
         let worst = worst_corner(&d, &truth);
-        assert!(worst <= 2.0, "corners off by {worst:.2} px: {:?} vs {:?}", d.corners, truth.corners);
+        assert!(
+            worst <= 2.0,
+            "corners off by {worst:.2} px: {:?} vs {:?}",
+            d.corners,
+            truth.corners
+        );
         assert_eq!(d.corners.unwrap().origin, CornerOrigin::Detected, "sure");
         let base = d.base.expect("a base");
         if base_in_view {
-            assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.005), "{base:?} vs {:?}", truth.base);
+            assert!(
+                base.iter()
+                    .zip(truth.base)
+                    .all(|(b, t)| (b / t - 1.0).abs() < 0.005),
+                "{base:?} vs {:?}",
+                truth.base
+            );
         } else {
             // The thinnest film: the picture's deepest shadows.
-            let shadow = SyntheticFilm::c41().signal([spec.n_centre - spec.n_spread; 3], spec.light);
-            assert!((log_density(base) - log_density(shadow)).abs() < 0.08, "{base:?} vs {shadow:?}");
+            let shadow =
+                SyntheticFilm::c41().signal([spec.n_centre - spec.n_spread; 3], spec.light);
+            assert!(
+                (log_density(base) - log_density(shadow)).abs() < 0.08,
+                "{base:?} vs {shadow:?}"
+            );
         }
     }
 
@@ -232,87 +301,228 @@ mod tests {
 
     #[test]
     fn a_turned_keystoned_35mm_frame() {
-        assert_found(CaptureSpec { angle: 1.7, keystone: 0.015, offset: [12.0, -9.0], ..CaptureSpec::mm35(1260, 900) }, 1.5);
-        assert_found(CaptureSpec { angle: -2.0, ..CaptureSpec::mm35(1260, 900) }, 1.5);
+        assert_found(
+            CaptureSpec {
+                angle: 1.7,
+                keystone: 0.015,
+                offset: [12.0, -9.0],
+                ..CaptureSpec::mm35(1260, 900)
+            },
+            1.5,
+        );
+        assert_found(
+            CaptureSpec {
+                angle: -2.0,
+                ..CaptureSpec::mm35(1260, 900)
+            },
+            1.5,
+        );
     }
 
     #[test]
     fn a_35mm_strip_down_the_capture_with_its_holes_in_view() {
-        let spec = CaptureSpec { vertical: true, holder_mm: Some([41.0, 34.0]), px_per_mm: 900.0 / 42.0, ..CaptureSpec::mm35(900, 1260) };
+        let spec = CaptureSpec {
+            vertical: true,
+            holder_mm: Some([41.0, 34.0]),
+            px_per_mm: 900.0 / 42.0,
+            ..CaptureSpec::mm35(900, 1260)
+        };
         assert_found(spec, 1.5);
     }
 
     #[test]
     fn medium_format_frames() {
-        assert_found(CaptureSpec { angle: 0.8, ..CaptureSpec::mm120(1100, 1100, [56.0, 56.0]) }, 1.0);
-        assert_found(CaptureSpec { angle: -1.2, keystone: 0.01, ..CaptureSpec::mm120(1300, 1040, [69.5, 56.0]) }, 69.5 / 56.0);
+        assert_found(
+            CaptureSpec {
+                angle: 0.8,
+                ..CaptureSpec::mm120(1100, 1100, [56.0, 56.0])
+            },
+            1.0,
+        );
+        assert_found(
+            CaptureSpec {
+                angle: -1.2,
+                keystone: 0.01,
+                ..CaptureSpec::mm120(1300, 1040, [69.5, 56.0])
+            },
+            69.5 / 56.0,
+        );
     }
 
     #[test]
     fn a_holder_tight_on_the_frame() {
         // (A picture dark and even all along an edge would be unsure: it
         // can't be told from the rebate.)
-        let spec = CaptureSpec { holder_mm: Some([36.0, 24.0]), n_centre: 0.6, ..CaptureSpec::mm35(1260, 900) };
+        let spec = CaptureSpec {
+            holder_mm: Some([36.0, 24.0]),
+            n_centre: 0.6,
+            ..CaptureSpec::mm35(1260, 900)
+        };
         assert_found_with(spec, 1.5, false);
     }
 
     #[test]
     fn a_thin_dark_frame_with_faint_edges() {
         // Shadows 0.03 above the base, and a picture barely above that.
-        let film = SyntheticFilm { lo: [0.03; 3], ..SyntheticFilm::c41() };
-        let spec = CaptureSpec { n_centre: 0.05, n_spread: 0.05, ..CaptureSpec::mm35(1260, 900) };
+        let film = SyntheticFilm {
+            lo: [0.03; 3],
+            ..SyntheticFilm::c41()
+        };
+        let spec = CaptureSpec {
+            n_centre: 0.05,
+            n_spread: 0.05,
+            ..CaptureSpec::mm35(1260, 900)
+        };
         let (frame, truth) = proxy(&spec, &film);
-        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
-        assert!(worst_corner(&d, &truth) <= 2.0, "{:?} vs {:?}", d.corners, truth.corners);
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
+        assert!(
+            worst_corner(&d, &truth) <= 2.0,
+            "{:?} vs {:?}",
+            d.corners,
+            truth.corners
+        );
     }
 
     #[test]
     fn a_night_frame_with_no_edge_needs_a_check() {
-        let film = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
-        let spec = CaptureSpec { n_centre: 0.0, n_spread: 0.0, ..CaptureSpec::mm35(1260, 900) };
+        let film = SyntheticFilm {
+            lo: [0.0; 3],
+            ..SyntheticFilm::c41()
+        };
+        let spec = CaptureSpec {
+            n_centre: 0.0,
+            n_spread: 0.0,
+            ..CaptureSpec::mm35(1260, 900)
+        };
         let (frame, truth) = proxy(&spec, &film);
-        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
-        assert_eq!(d.corners.expect("still corners: the film").origin, CornerOrigin::Unsure);
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
+        assert_eq!(
+            d.corners.expect("still corners: the film").origin,
+            CornerOrigin::Unsure
+        );
         let base = d.base.expect("a base");
-        assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.01), "{base:?} vs {:?}", truth.base);
+        assert!(
+            base.iter()
+                .zip(truth.base)
+                .all(|(b, t)| (b / t - 1.0).abs() < 0.01),
+            "{base:?} vs {:?}",
+            truth.base
+        );
     }
 
     #[test]
     fn a_rolls_frame_size_lies_the_way_most_of_its_frames_do() {
-        let sure = |w: f32, h: f32| Detection { corners: Some(Corners { points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], origin: CornerOrigin::Detected }), base: None };
+        let sure = |w: f32, h: f32| Detection {
+            corners: Some(Corners {
+                points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
+                origin: CornerOrigin::Detected,
+            }),
+            base: None,
+        };
         // Four sure frames, two of them wrong: one with the holes in, one the
         // other way round (a dark frame's window taken for it). Medians across
         // and down would make the frames too tall; the long and short sides'
         // hold, and the roll lies the way most of its frames do.
-        let [across, down] = roll_size(&[sure(4860.0, 3200.0), sure(4900.0, 3180.0), sure(5130.0, 3640.0), sure(2490.0, 3640.0)]).unwrap();
-        assert!((across / 4900.0 - 1.0).abs() < 0.01 && (down / 3210.0 - 1.0).abs() < 0.01, "{across} × {down}");
-        let [across, down] = roll_size(&[sure(3200.0, 4860.0), sure(3180.0, 4900.0), sure(3640.0, 5130.0), sure(3640.0, 2490.0)]).unwrap();
-        assert!((across / 3210.0 - 1.0).abs() < 0.01 && (down / 4900.0 - 1.0).abs() < 0.01, "down the capture: {across} × {down}");
+        let [across, down] = roll_size(&[
+            sure(4860.0, 3200.0),
+            sure(4900.0, 3180.0),
+            sure(5130.0, 3640.0),
+            sure(2490.0, 3640.0),
+        ])
+        .unwrap();
+        assert!(
+            (across / 4900.0 - 1.0).abs() < 0.01 && (down / 3210.0 - 1.0).abs() < 0.01,
+            "{across} × {down}"
+        );
+        let [across, down] = roll_size(&[
+            sure(3200.0, 4860.0),
+            sure(3180.0, 4900.0),
+            sure(3640.0, 5130.0),
+            sure(3640.0, 2490.0),
+        ])
+        .unwrap();
+        assert!(
+            (across / 3210.0 - 1.0).abs() < 0.01 && (down / 4900.0 - 1.0).abs() < 0.01,
+            "down the capture: {across} × {down}"
+        );
     }
 
     #[test]
     fn a_frame_with_two_blank_edges_is_found_from_its_rolls_frame_size() {
         // A night frame whose left part has nothing on it: on its own, the
         // gap and the sliver beside it pass for the frame.
-        let film = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
-        let roll: Vec<CaptureSpec> = (0..4).map(|i| CaptureSpec { seed: 7 + i, offset: [i as f32 * 9.0 - 12.0, 4.0 - i as f32 * 3.0], ..CaptureSpec::mm35(1260, 900) }).collect();
-        let night = CaptureSpec { blank: 0.4, n_centre: 0.15, n_spread: 0.15, ..roll[1].clone() };
-        let prior = Prior { aspect: Some(1.5), size: None };
-        let found: Vec<Detection> = roll.iter().map(|spec| detect(&proxy(spec, &film).0, prior)).collect();
+        let film = SyntheticFilm {
+            lo: [0.0; 3],
+            ..SyntheticFilm::c41()
+        };
+        let roll: Vec<CaptureSpec> = (0..4)
+            .map(|i| CaptureSpec {
+                seed: 7 + i,
+                offset: [i as f32 * 9.0 - 12.0, 4.0 - i as f32 * 3.0],
+                ..CaptureSpec::mm35(1260, 900)
+            })
+            .collect();
+        let night = CaptureSpec {
+            blank: 0.4,
+            n_centre: 0.15,
+            n_spread: 0.15,
+            ..roll[1].clone()
+        };
+        let prior = Prior {
+            aspect: Some(1.5),
+            size: None,
+        };
+        let found: Vec<Detection> = roll
+            .iter()
+            .map(|spec| detect(&proxy(spec, &film).0, prior))
+            .collect();
         let size = roll_size(&found).expect("the roll's sure frames agree");
         let (frame, truth) = proxy(&night, &film);
         let alone = detect(&frame, prior);
         assert!(alone.needs_size(size), "{alone:?}");
-        let again = detect(&frame, Prior { size: Some(size), ..prior });
+        let again = detect(
+            &frame,
+            Prior {
+                size: Some(size),
+                ..prior
+            },
+        );
         // Its blank edge is placed by the size alone: to within a work pixel.
-        assert!(worst_corner(&again, &truth) <= 4.0, "{:?} vs {:?}", again.corners, truth.corners);
+        assert!(
+            worst_corner(&again, &truth) <= 4.0,
+            "{:?} vs {:?}",
+            again.corners,
+            truth.corners
+        );
         assert!(!again.needs_size(size) || again.corners.unwrap().origin == CornerOrigin::Unsure);
     }
 
     #[test]
     fn a_frame_that_fills_the_capture_is_the_whole_capture() {
-        let spec = CaptureSpec { holder_mm: None, px_per_mm: 1260.0 / 32.0, ..CaptureSpec::mm35(1260, 900) };
-        let d = detect(&proxy(&spec, &SyntheticFilm::c41()).0, Prior { aspect: Some(1.5), size: None });
+        let spec = CaptureSpec {
+            holder_mm: None,
+            px_per_mm: 1260.0 / 32.0,
+            ..CaptureSpec::mm35(1260, 900)
+        };
+        let d = detect(
+            &proxy(&spec, &SyntheticFilm::c41()).0,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
         assert_eq!(d.corners, None);
         assert!(d.base.is_some());
     }
@@ -320,38 +530,87 @@ mod tests {
     #[test]
     fn a_frame_cut_by_the_capture_keeps_the_captures_border() {
         // 34 mm of the frame's 36 across, with the rebate above and below.
-        let spec = CaptureSpec { px_per_mm: 1260.0 / 34.0, ..CaptureSpec::mm35(1260, 900) };
+        let spec = CaptureSpec {
+            px_per_mm: 1260.0 / 34.0,
+            ..CaptureSpec::mm35(1260, 900)
+        };
         let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
-        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
-        let c = d.corners.expect("corners").points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
+        let c = d
+            .corners
+            .expect("corners")
+            .points
+            .map(|p| [p[0] * 0.5, p[1] * 0.5]);
         let inset = inset_truth(&truth);
-        assert!(c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99), "the capture's sides: {c:?}");
-        assert!((c[0][1] - inset[0][1]).abs() <= 2.0 && (c[2][1] - inset[2][1]).abs() <= 2.0, "the frame's top and bottom: {c:?} vs {inset:?}");
+        assert!(
+            c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99),
+            "the capture's sides: {c:?}"
+        );
+        assert!(
+            (c[0][1] - inset[0][1]).abs() <= 2.0 && (c[2][1] - inset[2][1]).abs() <= 2.0,
+            "the frame's top and bottom: {c:?} vs {inset:?}"
+        );
     }
 
     /// A 35 mm frame shot tight, with no holder: the strip fills the capture
     /// from border to border, its holes in view along the top and bottom,
     /// with the light through them left unclipped (#277).
     fn tight(width: usize) -> CaptureSpec {
-        CaptureSpec { holder_mm: None, px_per_mm: width as f32 / 40.0, light: 0.9, ..CaptureSpec::mm35(width, (width as f32 * 33.0 / 40.0) as usize) }
+        CaptureSpec {
+            holder_mm: None,
+            px_per_mm: width as f32 / 40.0,
+            light: 0.9,
+            ..CaptureSpec::mm35(width, (width as f32 * 33.0 / 40.0) as usize)
+        }
     }
 
     /// A C-41 mask as dense as a real roll's under its light: 0.66 above it
     /// in mean density, where the light through the holes is far thinner
     /// than any film.
     fn dense_mask() -> SyntheticFilm {
-        SyntheticFilm { base: [0.45, 0.15, 0.05], ..SyntheticFilm::c41() }
+        SyntheticFilm {
+            base: [0.45, 0.15, 0.05],
+            ..SyntheticFilm::c41()
+        }
     }
 
     #[test]
     fn unclipped_light_through_the_holes_is_not_the_base() {
         let spec = tight(1260);
         let (frame, truth) = proxy(&spec, &dense_mask());
-        let d = detect(&frame, Prior { aspect: Some(1.5), size: None });
-        assert_eq!(d.corners.expect("corners").origin, CornerOrigin::Detected, "{:?}", d.corners);
-        assert!(worst_corner(&d, &truth) <= 2.0, "{:?} vs {:?}", d.corners, inset_truth(&truth));
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
+        assert_eq!(
+            d.corners.expect("corners").origin,
+            CornerOrigin::Detected,
+            "{:?}",
+            d.corners
+        );
+        assert!(
+            worst_corner(&d, &truth) <= 2.0,
+            "{:?} vs {:?}",
+            d.corners,
+            inset_truth(&truth)
+        );
         let base = d.base.expect("a base");
-        assert!(base.iter().zip(truth.base).all(|(b, t)| (b / t - 1.0).abs() < 0.005), "{base:?} vs {:?}", truth.base);
+        assert!(
+            base.iter()
+                .zip(truth.base)
+                .all(|(b, t)| (b / t - 1.0).abs() < 0.005),
+            "{base:?} vs {:?}",
+            truth.base
+        );
     }
 
     #[test]
@@ -365,13 +624,25 @@ mod tests {
         let (frame, truth) = proxy(&spec, &dense_mask());
         // Full-resolution pixels: the capture is this proxy at twice the size.
         let roll = [36.0, 24.0].map(|mm| mm * spec.px_per_mm * 2.0 * 1.03);
-        let d = detect(&frame, Prior { aspect: Some(1.5), size: Some(roll) });
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(1.5),
+                size: Some(roll),
+            },
+        );
         let corners = d.corners.expect("corners");
         assert_eq!(corners.origin, CornerOrigin::Unsure);
         let c = corners.points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
         let inset = inset_truth(&truth);
-        assert!(c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99), "the capture's sides: {c:?}");
-        assert!((0..4).all(|i| (c[i][1] - inset[i][1]).abs() <= 2.0), "the frame's top and bottom: {c:?} vs {inset:?}");
+        assert!(
+            c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99),
+            "the capture's sides: {c:?}"
+        );
+        assert!(
+            (0..4).all(|i| (c[i][1] - inset[i][1]).abs() <= 2.0),
+            "the frame's top and bottom: {c:?} vs {inset:?}"
+        );
     }
 
     #[test]
@@ -382,17 +653,40 @@ mod tests {
         // format's aspect: the frame's edge is the one with the rebate
         // outside it.
         let (w, h) = (1280, 960);
-        let frame = [[184.0, 180.0], [1096.0, 180.0], [1096.0, 780.0], [184.0, 780.0]];
+        let frame = [
+            [184.0, 180.0],
+            [1096.0, 180.0],
+            [1096.0, 780.0],
+            [184.0, 780.0],
+        ];
         let density = |x: usize, y: usize| match (x, y) {
             (184..1066, 180..780) => 0.9,
             (1066..1096, 180..780) => 0.5,
             _ => 0.3,
         };
-        let data = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| [10f32.powf(-density(x, y)); 3]).collect();
-        let d = detect(&LinearFrame::new(RgbImage::from_vec(w, h, data), None, 1.0), Prior { aspect: Some(1.5), size: None });
+        let data = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .map(|(x, y)| [10f32.powf(-density(x, y)); 3])
+            .collect();
+        let d = detect(
+            &LinearFrame::new(RgbImage::from_vec(w, h, data), None, 1.0),
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
         let corners = d.corners.expect("corners");
         assert_eq!(corners.origin, CornerOrigin::Detected);
-        let worst = corners.points.iter().zip(inset(frame)).map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()).fold(0.0, f32::max);
-        assert!(worst <= 2.0, "corners off by {worst:.1} px: {:?}", corners.points);
+        let worst = corners
+            .points
+            .iter()
+            .zip(inset(frame))
+            .map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt())
+            .fold(0.0, f32::max);
+        assert!(
+            worst <= 2.0,
+            "corners off by {worst:.1} px: {:?}",
+            corners.points
+        );
     }
 }

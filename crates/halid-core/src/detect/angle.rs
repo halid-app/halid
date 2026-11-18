@@ -18,7 +18,8 @@ impl Plane {
         let (cx, cy) = (self.w as f32 / 2.0, self.h as f32 / 2.0);
         let reach = ((self.w * self.w + self.h * self.h) as f32).sqrt() as usize / 2 + 2;
         let n = 2 * reach;
-        let (mut su, mut nu, mut sv, mut nv) = (vec![0f64; n], vec![0u32; n], vec![0f64; n], vec![0u32; n]);
+        let (mut su, mut nu, mut sv, mut nv) =
+            (vec![0f64; n], vec![0u32; n], vec![0f64; n], vec![0u32; n]);
         for y in 0..self.h {
             for x in 0..self.w {
                 let i = y * self.w + x;
@@ -39,9 +40,20 @@ impl Plane {
         // in that cover, where the film starts (a holder tight on the frame).
         let score = |s: &[f64], c: &[u32]| {
             let full = c.iter().copied().max().unwrap_or(0).max(1) as f64;
-            let p: Vec<f64> = s.iter().zip(c).map(|(&s, &c)| if c > 0 { s / c as f64 } else { 0.0 }).collect();
-            let density: f64 = (STEP..p.len() - STEP).map(|i| (c[i + STEP].min(c[i - STEP]) as f64 / full) * (p[i + STEP] - p[i - STEP]).powi(2)).sum();
-            let cover: f64 = (STEP..c.len() - STEP).map(|i| ((c[i + STEP] as f64 - c[i - STEP] as f64) / full).powi(2)).sum();
+            let p: Vec<f64> = s
+                .iter()
+                .zip(c)
+                .map(|(&s, &c)| if c > 0 { s / c as f64 } else { 0.0 })
+                .collect();
+            let density: f64 = (STEP..p.len() - STEP)
+                .map(|i| {
+                    (c[i + STEP].min(c[i - STEP]) as f64 / full)
+                        * (p[i + STEP] - p[i - STEP]).powi(2)
+                })
+                .sum();
+            let cover: f64 = (STEP..c.len() - STEP)
+                .map(|i| ((c[i + STEP] as f64 - c[i - STEP] as f64) / full).powi(2))
+                .sum();
             density + COVER_WEIGHT * cover
         };
         score(&su, &nu) + score(&sv, &nv)
@@ -51,7 +63,11 @@ impl Plane {
     pub(super) fn angle(&self) -> f32 {
         let best = |from: f32, to: f32, step: f32| {
             let n = ((to - from) / step).round() as i32;
-            (0..=n).map(|i| from + i as f32 * step).map(|a| (a, self.sharpness(a))).max_by(|a, b| a.1.total_cmp(&b.1)).map_or(0.0, |(a, _)| a)
+            (0..=n)
+                .map(|i| from + i as f32 * step)
+                .map(|a| (a, self.sharpness(a)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map_or(0.0, |(a, _)| a)
         };
         let coarse = best(-MAX_ANGLE, MAX_ANGLE, 0.5);
         let fine = best(coarse - 0.5, coarse + 0.5, 0.1);

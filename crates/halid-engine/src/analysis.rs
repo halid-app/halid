@@ -21,7 +21,10 @@ use halid_core::detect::{self, Detection, Prior};
 use halid_core::geometry::{CornerOrigin, Stage3};
 use halid_core::levels::{OutlierRejection, RollLevels};
 use halid_core::pipeline::roll_levels_detailed;
-use halid_core::{BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, Geometry, LinearFrame, PrepareParams, SourceInfo};
+use halid_core::{
+    BwSource, ClipFractions, FilmType, FlatField, FlatFieldParams, FrameStats, Geometry,
+    LinearFrame, PrepareParams, SourceInfo,
+};
 use halid_raw::{DecodeOptions, RawInfo};
 use serde::{Deserialize, Serialize};
 
@@ -41,7 +44,10 @@ pub enum AnalysisError {
     #[error(transparent)]
     Raw(#[from] halid_raw::RawError),
     #[error("flat-field {path}: {error}")]
-    Flat { path: String, error: halid_core::flatfield::FlatFieldError },
+    Flat {
+        path: String,
+        error: halid_core::flatfield::FlatFieldError,
+    },
 }
 
 impl AnalysisError {
@@ -58,7 +64,9 @@ impl AnalysisError {
 pub fn raw_problem(e: &halid_raw::RawError) -> halid_state::FileProblem {
     match e {
         halid_raw::RawError::Io { error, .. } => halid_state::FileProblem::of(error),
-        halid_raw::RawError::Decode { .. } | halid_raw::RawError::Unsupported { .. } => halid_state::FileProblem::NotRaw,
+        halid_raw::RawError::Decode { .. } | halid_raw::RawError::Unsupported { .. } => {
+            halid_state::FileProblem::NotRaw
+        }
     }
 }
 
@@ -93,7 +101,12 @@ impl FrameMeta {
     }
 
     pub fn source_info(&self) -> SourceInfo {
-        SourceInfo { make: self.make.clone(), model: self.model.clone(), width: self.width, height: self.height }
+        SourceInfo {
+            make: self.make.clone(),
+            model: self.model.clone(),
+            width: self.width,
+            height: self.height,
+        }
     }
 }
 
@@ -111,9 +124,23 @@ pub fn load_flat(path: &Path) -> Result<Flat, AnalysisError> {
 /// from that: its check makes its picture from the same decode.
 pub fn read_flat(path: &Path) -> Result<(Flat, LinearFrame), AnalysisError> {
     let d = halid_raw::decode_file(path, &DecodeOptions::proxy())?;
-    let field = FlatField::from_linear(&d.frame.image, Some(&d.frame.clipped), (d.info.width, d.info.height), FlatFieldParams::default())
-        .map_err(|error| AnalysisError::Flat { path: path.display().to_string(), error })?;
-    Ok((Flat { field, meta: FrameMeta::of(&d.info) }, d.frame))
+    let field = FlatField::from_linear(
+        &d.frame.image,
+        Some(&d.frame.clipped),
+        (d.info.width, d.info.height),
+        FlatFieldParams::default(),
+    )
+    .map_err(|error| AnalysisError::Flat {
+        path: path.display().to_string(),
+        error,
+    })?;
+    Ok((
+        Flat {
+            field,
+            meta: FrameMeta::of(&d.info),
+        },
+        d.frame,
+    ))
 }
 
 /// A frame at proxy resolution (stages 1–2): the superpixel decode,
@@ -132,7 +159,11 @@ pub fn decode_full(path: &Path, flat: Option<&Flat>) -> Result<LinearFrame, Anal
 /// Stages 1–2 with the pixels `scale` (per full-resolution pixel) needs:
 /// the superpixel decode when it has them, a fraction of the time, else
 /// [`decode_full`].
-pub fn decode_at(path: &Path, flat: Option<&Flat>, scale: f32) -> Result<LinearFrame, AnalysisError> {
+pub fn decode_at(
+    path: &Path,
+    flat: Option<&Flat>,
+    scale: f32,
+) -> Result<LinearFrame, AnalysisError> {
     // A superpixel is 2 × 2 photosites (3 × 3 for X-Trans): at most half.
     if scale <= 0.5 {
         let (proxy, _) = decode(path, flat)?;
@@ -150,7 +181,11 @@ pub fn covers(have: f32, want: f32) -> bool {
 }
 
 /// Stages 1–2 as `opts` say, flat-fielded.
-fn decode_with(path: &Path, flat: Option<&Flat>, opts: &DecodeOptions) -> Result<halid_raw::Decoded, AnalysisError> {
+fn decode_with(
+    path: &Path,
+    flat: Option<&Flat>,
+    opts: &DecodeOptions,
+) -> Result<halid_raw::Decoded, AnalysisError> {
     let mut d = halid_raw::decode_file(path, opts)?;
     if let Some(flat) = flat {
         d.frame.apply_flat(&flat.field);
@@ -180,8 +215,16 @@ impl FrameAnalysis {
         let detail = detail(proxy);
         let detection = detect::detect(&detail, prior);
         let base_sample = base_sample(geometry, &detection, || Some(&detail));
-        let sure = detection.corners.is_some_and(|c| c.origin == CornerOrigin::Detected);
-        Self { meta, small: tile(proxy), detection, base_sample, detail: (!sure).then_some(detail) }
+        let sure = detection
+            .corners
+            .is_some_and(|c| c.origin == CornerOrigin::Detected);
+        Self {
+            meta,
+            small: tile(proxy),
+            detection,
+            base_sample,
+            detail: (!sure).then_some(detail),
+        }
     }
 
     /// Find the frame again on its detail-size image, with what the roll
@@ -195,7 +238,11 @@ impl FrameAnalysis {
 /// A frame's film base sample (FR-CONV-02): its detection's, from its
 /// rebate; or from outside its corners, on its detail-size image, when they
 /// were placed by hand.
-pub fn base_sample<D: std::ops::Deref<Target = LinearFrame>>(geometry: &Geometry, detection: &Detection, detail: impl FnOnce() -> Option<D>) -> Option<[f32; 3]> {
+pub fn base_sample<D: std::ops::Deref<Target = LinearFrame>>(
+    geometry: &Geometry,
+    detection: &Detection,
+    detail: impl FnOnce() -> Option<D>,
+) -> Option<[f32; 3]> {
     match geometry.corners {
         Some(c) if c.origin == CornerOrigin::Placed => detect::base_outside(&*detail()?, c.points),
         _ => detection.base,
@@ -217,17 +264,40 @@ pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> 
 /// them, or found another size), and the prior to do it with.
 fn second_look(detections: &[Option<&Detection>], prior: Prior) -> Option<(Prior, Vec<usize>)> {
     let size = detect::roll_size(detections.iter().flatten().copied())?;
-    let again: Vec<usize> = detections.iter().enumerate().filter(|(_, d)| d.is_some_and(|d| d.needs_size(size))).map(|(i, _)| i).collect();
-    (!again.is_empty()).then_some((Prior { size: Some(size), ..prior }, again))
+    let again: Vec<usize> = detections
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.is_some_and(|d| d.needs_size(size)))
+        .map(|(i, _)| i)
+        .collect();
+    (!again.is_empty()).then_some((
+        Prior {
+            size: Some(size),
+            ..prior
+        },
+        again,
+    ))
 }
 
 /// The roll's second look, taken: each frame it names found again by
 /// `find` (its index, and the prior with the roll's frame size), in
 /// parallel. A frame `find` can't find keeps its first look.
-pub fn look_again(detections: &mut [Option<Detection>], prior: Prior, find: impl Fn(usize, Prior) -> Option<Detection> + Sync) {
+pub fn look_again(
+    detections: &mut [Option<Detection>],
+    prior: Prior,
+    find: impl Fn(usize, Prior) -> Option<Detection> + Sync,
+) {
     use rayon::prelude::*;
-    let Some((again, frames)) = second_look(&detections.iter().map(Option::as_ref).collect::<Vec<_>>(), prior) else { return };
-    let found: Vec<(usize, Detection)> = frames.into_par_iter().filter_map(|i| Some((i, find(i, again)?))).collect();
+    let Some((again, frames)) = second_look(
+        &detections.iter().map(Option::as_ref).collect::<Vec<_>>(),
+        prior,
+    ) else {
+        return;
+    };
+    let found: Vec<(usize, Detection)> = frames
+        .into_par_iter()
+        .filter_map(|i| Some((i, find(i, again)?)))
+        .collect();
     for (i, d) in found {
         detections[i] = Some(d);
     }
@@ -254,7 +324,12 @@ pub fn tile(proxy: &LinearFrame) -> LinearFrame {
 /// The roll's film base: the median of the frames' base samples, the
 /// skipped frames left out (FR-CONV-02, FR-LAB-08).
 pub fn roll_base(samples: &[Option<[f32; 3]>], skipped: &[bool]) -> Option<[f32; 3]> {
-    let used: Vec<[f32; 3]> = samples.iter().zip(skipped).filter(|(_, &skip)| !skip).filter_map(|(s, _)| *s).collect();
+    let used: Vec<[f32; 3]> = samples
+        .iter()
+        .zip(skipped)
+        .filter(|(_, &skip)| !skip)
+        .filter_map(|(s, _)| *s)
+        .collect();
     halid_core::base::roll_base(&used)
 }
 
@@ -272,12 +347,29 @@ pub struct StatsParams {
 
 /// One frame's statistics, from its small image after stages 3–5: inside
 /// its crop (FR-LVL-05).
-pub fn frame_stats(small: &LinearFrame, meta: &FrameMeta, stage3: Stage3, p: &StatsParams) -> FrameStats {
-    small.prepare(&PrepareParams { stage3, base: p.base, film: p.film, bw_source: p.bw_source, luma: meta.luma }).stats(p.has_flat)
+pub fn frame_stats(
+    small: &LinearFrame,
+    meta: &FrameMeta,
+    stage3: Stage3,
+    p: &StatsParams,
+) -> FrameStats {
+    small
+        .prepare(&PrepareParams {
+            stage3,
+            base: p.base,
+            film: p.film,
+            bw_source: p.bw_source,
+            luma: meta.luma,
+        })
+        .stats(p.has_flat)
 }
 
 /// The roll's levels from each frame's statistics; skipped frames are left
 /// out (FR-LAB-08), and the steps aren't an input (FR-LVL-06).
-pub fn roll_levels(stats: &[Option<FrameStats>], skipped: &[bool], p: &StatsParams) -> Option<RollLevels> {
+pub fn roll_levels(
+    stats: &[Option<FrameStats>],
+    skipped: &[bool],
+    p: &StatsParams,
+) -> Option<RollLevels> {
     roll_levels_detailed(stats, skipped, p.clip, p.rejection)
 }

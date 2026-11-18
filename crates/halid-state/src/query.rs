@@ -110,85 +110,189 @@ pub fn is_done(roll: &RollEntry) -> bool {
 fn pick_counts(roll: &RollEntry) -> Option<halid_core::model::StateCounts> {
     let pick = roll.pick.as_ref()?;
     let scan = roll.scans.iter().find(|s| s.id == pick.scan)?;
-    scan.summary.as_ref()?.variants.iter().find(|v| v.id == pick.variant).map(|v| v.counts())
+    scan.summary
+        .as_ref()?
+        .variants
+        .iter()
+        .find(|v| v.id == pick.variant)
+        .map(|v| v.counts())
 }
 
 /// The rolls `query` selects, in order.
-pub fn view(rolls: &[RollEntry], offline: &dyn Fn(&ScanId) -> bool, query: &LibraryQuery) -> LibraryView {
-    let words: Vec<String> = fold(&query.search).split_whitespace().map(str::to_owned).collect();
+pub fn view(
+    rolls: &[RollEntry],
+    offline: &dyn Fn(&ScanId) -> bool,
+    query: &LibraryQuery,
+) -> LibraryView {
+    let words: Vec<String> = fold(&query.search)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
     let f = &query.filters;
     let mut hits: Vec<&RollEntry> = rolls
         .iter()
-        .filter(|r| f.process.is_none_or(|p| r.meta.stock.as_ref().is_some_and(|s| s.process == p)))
-        .filter(|r| f.format.is_none_or(|size| r.meta.format.film_size() == Some(size)))
+        .filter(|r| {
+            f.process
+                .is_none_or(|p| r.meta.stock.as_ref().is_some_and(|s| s.process == p))
+        })
+        .filter(|r| {
+            f.format
+                .is_none_or(|size| r.meta.format.film_size() == Some(size))
+        })
         .filter(|r| match f.status {
             None => true,
             Some(Status::Done) => is_done(r),
             Some(Status::InProgress) => !is_done(r),
             Some(Status::Offline) => r.scans.iter().any(|s| offline(&s.id)),
         })
-        .filter(|r| f.stock.as_ref().is_none_or(|id| r.meta.stock.as_ref().is_some_and(|s| &s.id == id)))
-        .filter(|r| f.camera.as_ref().is_none_or(|c| fold(r.meta.camera.trim()) == fold(c.trim())))
-        .filter(|r| f.year.is_none_or(|y| r.meta.shot.start.is_some_and(|d| d.year() == y)))
         .filter(|r| {
-            let fields = [r.meta.name.as_str(), r.meta.stock.as_ref().map_or("", |s| s.name.as_str()), &r.meta.camera, &r.meta.lens, &r.meta.notes];
+            f.stock
+                .as_ref()
+                .is_none_or(|id| r.meta.stock.as_ref().is_some_and(|s| &s.id == id))
+        })
+        .filter(|r| {
+            f.camera
+                .as_ref()
+                .is_none_or(|c| fold(r.meta.camera.trim()) == fold(c.trim()))
+        })
+        .filter(|r| {
+            f.year
+                .is_none_or(|y| r.meta.shot.start.is_some_and(|d| d.year() == y))
+        })
+        .filter(|r| {
+            let fields = [
+                r.meta.name.as_str(),
+                r.meta.stock.as_ref().map_or("", |s| s.name.as_str()),
+                &r.meta.camera,
+                &r.meta.lens,
+                &r.meta.notes,
+            ];
             let haystack: Vec<String> = fields.iter().map(|s| fold(s)).collect();
-            words.iter().all(|w| haystack.iter().any(|h| h.contains(w.as_str())))
+            words
+                .iter()
+                .all(|w| haystack.iter().any(|h| h.contains(w.as_str())))
         })
         .collect();
     hits.sort_by(|a, b| compare(a, b, query.sort));
-    LibraryView { query: query.clone(), rolls: hits.iter().map(|r| r.meta.id.clone()).collect(), values: values(rolls) }
+    LibraryView {
+        query: query.clone(),
+        rolls: hits.iter().map(|r| r.meta.id.clone()).collect(),
+        values: values(rolls),
+    }
 }
 
 fn compare(a: &RollEntry, b: &RollEntry, sort: Sort) -> std::cmp::Ordering {
-    let newest_shot = || b.meta.shot.start.cmp(&a.meta.shot.start).then(b.meta.seq.unwrap_or(0).cmp(&a.meta.seq.unwrap_or(0)));
-    let last_scan = |r: &RollEntry| r.scans.iter().filter_map(|s| s.summary.as_ref()?.scan_date).max();
+    let newest_shot = || {
+        b.meta
+            .shot
+            .start
+            .cmp(&a.meta.shot.start)
+            .then(b.meta.seq.unwrap_or(0).cmp(&a.meta.seq.unwrap_or(0)))
+    };
+    let last_scan = |r: &RollEntry| {
+        r.scans
+            .iter()
+            .filter_map(|s| s.summary.as_ref()?.scan_date)
+            .max()
+    };
     let text = |s: &str| s.to_lowercase();
     match sort {
         Sort::Shot => newest_shot(),
         Sort::Scan => last_scan(b).cmp(&last_scan(a)).then_with(newest_shot),
         Sort::Stock => {
-            let name = |r: &RollEntry| r.meta.stock.as_ref().map(|s| text(&s.name)).unwrap_or_default();
+            let name = |r: &RollEntry| {
+                r.meta
+                    .stock
+                    .as_ref()
+                    .map(|s| text(&s.name))
+                    .unwrap_or_default()
+            };
             name(a).cmp(&name(b)).then_with(newest_shot)
         }
-        Sort::Name => text(&a.meta.name).cmp(&text(&b.meta.name)).then_with(newest_shot),
+        Sort::Name => text(&a.meta.name)
+            .cmp(&text(&b.meta.name))
+            .then_with(newest_shot),
     }
 }
 
 fn values(rolls: &[RollEntry]) -> FilterValues {
-    let mut stocks: Vec<StockValue> = rolls.iter().filter_map(|r| r.meta.stock.as_ref()).map(|s| StockValue { id: s.id.clone(), name: s.name.clone() }).collect();
+    let mut stocks: Vec<StockValue> = rolls
+        .iter()
+        .filter_map(|r| r.meta.stock.as_ref())
+        .map(|s| StockValue {
+            id: s.id.clone(),
+            name: s.name.clone(),
+        })
+        .collect();
     stocks.sort_by_key(|s| (s.name.to_lowercase(), s.id.clone()));
     stocks.dedup_by(|a, b| a.id == b.id);
     // "Leica M6" and "leica m6 " are one camera, by its first spelling in the library.
-    let mut cameras: Vec<String> = rolls.iter().map(|r| r.meta.camera.trim().to_owned()).filter(|c| !c.is_empty()).collect();
+    let mut cameras: Vec<String> = rolls
+        .iter()
+        .map(|r| r.meta.camera.trim().to_owned())
+        .filter(|c| !c.is_empty())
+        .collect();
     cameras.sort_by_cached_key(|c| fold(c));
     cameras.dedup_by(|a, b| fold(a) == fold(b));
-    let mut years: Vec<u16> = rolls.iter().filter_map(|r| r.meta.shot.start).map(|d| d.year()).collect();
+    let mut years: Vec<u16> = rolls
+        .iter()
+        .filter_map(|r| r.meta.shot.start)
+        .map(|d| d.year())
+        .collect();
     years.sort_unstable_by(|a, b| b.cmp(a));
     years.dedup();
-    FilterValues { stocks, cameras, years }
+    FilterValues {
+        stocks,
+        cameras,
+        years,
+    }
 }
 
 /// Lower case without accents: "Ilford Delta" and "Café" match "ilford
 /// delta" and "cafe".
 fn fold(s: &str) -> String {
-    s.nfd().filter(|c| !matches!(*c as u32, 0x300..=0x36F)).flat_map(char::to_lowercase).collect()
+    s.nfd()
+        .filter(|c| !matches!(*c as u32, 0x300..=0x36F))
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use halid_core::model::{Date, Format, FrameId, FrameState, Pick, RollMeta, ScanEntry, ScanSummary, ShotDates, Stock, VariantSummary};
+    use halid_core::model::{
+        Date, Format, FrameId, FrameState, Pick, RollMeta, ScanEntry, ScanSummary, ShotDates,
+        Stock, VariantSummary,
+    };
     use halid_core::FilmType;
 
     use super::*;
 
-    fn roll(id: &str, name: &str, stock: (&str, &str, Process), format: Format, shot: Option<&str>, camera: &str) -> RollEntry {
+    fn roll(
+        id: &str,
+        name: &str,
+        stock: (&str, &str, Process),
+        format: Format,
+        shot: Option<&str>,
+        camera: &str,
+    ) -> RollEntry {
         let mut meta = RollMeta::new(id.into(), name);
-        meta.stock = Some(Stock { id: stock.0.into(), name: stock.1.into(), process: stock.2, iso: None });
+        meta.stock = Some(Stock {
+            id: stock.0.into(),
+            name: stock.1.into(),
+            process: stock.2,
+            iso: None,
+        });
         meta.format = format;
-        meta.shot = ShotDates { start: shot.map(|s| s.parse::<Date>().unwrap()), end: None };
+        meta.shot = ShotDates {
+            start: shot.map(|s| s.parse::<Date>().unwrap()),
+            end: None,
+        };
         meta.camera = camera.into();
-        RollEntry { meta, scans: Vec::new(), pick: None }
+        RollEntry {
+            meta,
+            scans: Vec::new(),
+            pick: None,
+        }
     }
 
     fn with_progress(mut r: RollEntry, accepted: u32, of: u32, scan_date: &str) -> RollEntry {
@@ -204,22 +308,81 @@ mod tests {
                     id: "default".into(),
                     name: "default".into(),
                     film_type: FilmType::C41,
-                    states: (0..of).map(|i| if i < accepted { FrameState::Accepted } else { FrameState::Auto }).collect(),
+                    states: (0..of)
+                        .map(|i| {
+                            if i < accepted {
+                                FrameState::Accepted
+                            } else {
+                                FrameState::Auto
+                            }
+                        })
+                        .collect(),
                     looks: Vec::new(),
                 }],
             }),
         };
-        r.pick = Some(Pick { scan: scan.id.clone(), variant: "default".into() });
+        r.pick = Some(Pick {
+            scan: scan.id.clone(),
+            variant: "default".into(),
+        });
         r.scans.push(scan);
         r
     }
 
     fn library() -> Vec<RollEntry> {
         vec![
-            with_progress(roll("pt", "Portra 400 · Aug 2026", ("kodak-portra-400", "Kodak Portra 400", Process::C41), Format::Mm35, Some("2026-08-12"), "Nikon FM2"), 36, 36, "2026-09-02"),
-            with_progress(roll("hp", "HP5 · 3 Jul 2026", ("ilford-hp5-plus", "Ilford HP5 Plus", Process::Bw), Format::M66, Some("2026-07-03"), "Hasselblad"), 12, 12, "2026-07-08"),
-            with_progress(roll("hp2", "Harbour", ("ilford-hp5-plus", "Ilford HP5 Plus", Process::Bw), Format::M66, Some("2026-07-03"), "Rolleiflex"), 8, 12, "2026-07-09"),
-            with_progress(roll("cs", "CineStill 400D · Sep 2026", ("cinestill-400d", "CineStill 400D", Process::C41), Format::Mm35, Some("2026-09-05"), "Leica M6"), 14, 36, "2026-09-24"),
+            with_progress(
+                roll(
+                    "pt",
+                    "Portra 400 · Aug 2026",
+                    ("kodak-portra-400", "Kodak Portra 400", Process::C41),
+                    Format::Mm35,
+                    Some("2026-08-12"),
+                    "Nikon FM2",
+                ),
+                36,
+                36,
+                "2026-09-02",
+            ),
+            with_progress(
+                roll(
+                    "hp",
+                    "HP5 · 3 Jul 2026",
+                    ("ilford-hp5-plus", "Ilford HP5 Plus", Process::Bw),
+                    Format::M66,
+                    Some("2026-07-03"),
+                    "Hasselblad",
+                ),
+                12,
+                12,
+                "2026-07-08",
+            ),
+            with_progress(
+                roll(
+                    "hp2",
+                    "Harbour",
+                    ("ilford-hp5-plus", "Ilford HP5 Plus", Process::Bw),
+                    Format::M66,
+                    Some("2026-07-03"),
+                    "Rolleiflex",
+                ),
+                8,
+                12,
+                "2026-07-09",
+            ),
+            with_progress(
+                roll(
+                    "cs",
+                    "CineStill 400D · Sep 2026",
+                    ("cinestill-400d", "CineStill 400D", Process::C41),
+                    Format::Mm35,
+                    Some("2026-09-05"),
+                    "Leica M6",
+                ),
+                14,
+                36,
+                "2026-09-24",
+            ),
         ]
     }
 
@@ -236,8 +399,14 @@ mod tests {
         let mut lib = library();
         lib[1].meta.seq = Some(1);
         lib[2].meta.seq = Some(2);
-        assert_eq!(ids(&run(&lib, LibraryQuery::default())), ["cs", "pt", "hp2", "hp"]);
-        let q = |sort| LibraryQuery { sort, ..Default::default() };
+        assert_eq!(
+            ids(&run(&lib, LibraryQuery::default())),
+            ["cs", "pt", "hp2", "hp"]
+        );
+        let q = |sort| LibraryQuery {
+            sort,
+            ..Default::default()
+        };
         assert_eq!(ids(&run(&lib, q(Sort::Scan))), ["cs", "pt", "hp2", "hp"]);
         assert_eq!(ids(&run(&lib, q(Sort::Stock))), ["cs", "hp2", "hp", "pt"]);
         assert_eq!(ids(&run(&lib, q(Sort::Name))), ["cs", "hp2", "hp", "pt"]);
@@ -246,33 +415,135 @@ mod tests {
     #[test]
     fn undated_rolls_sort_last() {
         let mut lib = library();
-        lib.push(roll("nd", "No date", ("x", "X", Process::C41), Format::Mm35, None, ""));
+        lib.push(roll(
+            "nd",
+            "No date",
+            ("x", "X", Process::C41),
+            Format::Mm35,
+            None,
+            "",
+        ));
         assert_eq!(ids(&run(&lib, LibraryQuery::default())).last(), Some(&"nd"));
     }
 
     #[test]
     fn filters() {
         let lib = library();
-        let q = |filters| LibraryQuery { filters, ..Default::default() };
-        assert_eq!(ids(&run(&lib, q(Filters { process: Some(Process::Bw), ..Default::default() }))), ["hp", "hp2"]);
-        assert_eq!(ids(&run(&lib, q(Filters { format: Some(FilmSize::Mm120), ..Default::default() }))), ["hp", "hp2"]);
-        assert_eq!(ids(&run(&lib, q(Filters { status: Some(Status::Done), ..Default::default() }))), ["pt", "hp"]);
-        assert_eq!(ids(&run(&lib, q(Filters { status: Some(Status::InProgress), ..Default::default() }))), ["cs", "hp2"]);
-        assert_eq!(ids(&run(&lib, q(Filters { status: Some(Status::Offline), ..Default::default() }))), ["hp2"]);
-        assert_eq!(ids(&run(&lib, q(Filters { stock: Some("ilford-hp5-plus".into()), ..Default::default() }))), ["hp", "hp2"]);
-        assert_eq!(ids(&run(&lib, q(Filters { camera: Some("Leica M6".into()), ..Default::default() }))), ["cs"]);
-        assert_eq!(ids(&run(&lib, q(Filters { year: Some(2026), process: Some(Process::C41), ..Default::default() }))), ["cs", "pt"]);
-        assert!(run(&lib, q(Filters { year: Some(2025), ..Default::default() })).rolls.is_empty());
+        let q = |filters| LibraryQuery {
+            filters,
+            ..Default::default()
+        };
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    process: Some(Process::Bw),
+                    ..Default::default()
+                })
+            )),
+            ["hp", "hp2"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    format: Some(FilmSize::Mm120),
+                    ..Default::default()
+                })
+            )),
+            ["hp", "hp2"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    status: Some(Status::Done),
+                    ..Default::default()
+                })
+            )),
+            ["pt", "hp"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    status: Some(Status::InProgress),
+                    ..Default::default()
+                })
+            )),
+            ["cs", "hp2"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    status: Some(Status::Offline),
+                    ..Default::default()
+                })
+            )),
+            ["hp2"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    stock: Some("ilford-hp5-plus".into()),
+                    ..Default::default()
+                })
+            )),
+            ["hp", "hp2"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    camera: Some("Leica M6".into()),
+                    ..Default::default()
+                })
+            )),
+            ["cs"]
+        );
+        assert_eq!(
+            ids(&run(
+                &lib,
+                q(Filters {
+                    year: Some(2026),
+                    process: Some(Process::C41),
+                    ..Default::default()
+                })
+            )),
+            ["cs", "pt"]
+        );
+        assert!(run(
+            &lib,
+            q(Filters {
+                year: Some(2025),
+                ..Default::default()
+            })
+        )
+        .rolls
+        .is_empty());
     }
 
     #[test]
     fn every_search_word_must_match_a_field() {
         let mut lib = library();
         lib[2].meta.notes = "Après-midi at the harbour, orange filter".into();
-        let q = |s: &str| LibraryQuery { search: s.into(), ..Default::default() };
+        let q = |s: &str| LibraryQuery {
+            search: s.into(),
+            ..Default::default()
+        };
         assert_eq!(ids(&run(&lib, q("hp5"))), ["hp", "hp2"]);
-        assert_eq!(ids(&run(&lib, q("hp5 rollei"))), ["hp2"], "stock and camera");
-        assert_eq!(ids(&run(&lib, q("APRES orange"))), ["hp2"], "notes, ignoring case and accents");
+        assert_eq!(
+            ids(&run(&lib, q("hp5 rollei"))),
+            ["hp2"],
+            "stock and camera"
+        );
+        assert_eq!(
+            ids(&run(&lib, q("APRES orange"))),
+            ["hp2"],
+            "notes, ignoring case and accents"
+        );
         assert!(run(&lib, q("hp5 leica")).rolls.is_empty());
         assert_eq!(run(&lib, q("   ")).rolls.len(), 4);
     }
@@ -282,17 +553,38 @@ mod tests {
         let mut lib = library();
         lib[1].meta.camera = "nikon fm2 ".into();
         let v = run(&lib, LibraryQuery::default()).values;
-        assert_eq!(v.cameras.iter().filter(|c| c.to_lowercase() == "nikon fm2").count(), 1);
-        let only = |camera: &str| LibraryQuery { filters: Filters { camera: Some(camera.into()), ..Default::default() }, ..Default::default() };
-        assert_eq!(run(&lib, only("Nikon FM2")).rolls.len(), run(&lib, only("NIKON FM2")).rolls.len());
+        assert_eq!(
+            v.cameras
+                .iter()
+                .filter(|c| c.to_lowercase() == "nikon fm2")
+                .count(),
+            1
+        );
+        let only = |camera: &str| LibraryQuery {
+            filters: Filters {
+                camera: Some(camera.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(
+            run(&lib, only("Nikon FM2")).rolls.len(),
+            run(&lib, only("NIKON FM2")).rolls.len()
+        );
         assert!(run(&lib, only("Nikon FM2")).rolls.len() >= 2);
     }
 
     #[test]
     fn values_come_from_the_library() {
         let v = run(&library(), LibraryQuery::default()).values;
-        assert_eq!(v.stocks.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["cinestill-400d", "ilford-hp5-plus", "kodak-portra-400"]);
-        assert_eq!(v.cameras, ["Hasselblad", "Leica M6", "Nikon FM2", "Rolleiflex"]);
+        assert_eq!(
+            v.stocks.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["cinestill-400d", "ilford-hp5-plus", "kodak-portra-400"]
+        );
+        assert_eq!(
+            v.cameras,
+            ["Hasselblad", "Leica M6", "Nikon FM2", "Rolleiflex"]
+        );
         assert_eq!(v.years, [2026]);
     }
 }

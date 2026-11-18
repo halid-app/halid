@@ -11,8 +11,13 @@ use crate::names;
 
 impl Core {
     pub(super) fn presets_event(&self) -> Event {
-        let changed = self.chosen_preset().is_some_and(|p| p.settings != self.prefs.export);
-        Event::ExportPresets { presets: self.export_presets.clone(), changed }
+        let changed = self
+            .chosen_preset()
+            .is_some_and(|p| p.settings != self.prefs.export);
+        Event::ExportPresets {
+            presets: self.export_presets.clone(),
+            changed,
+        }
     }
 
     fn chosen_preset(&self) -> Option<&ExportPreset> {
@@ -21,7 +26,10 @@ impl Core {
     }
 
     fn preset_index(&self, name: &str) -> Result<usize> {
-        self.export_presets.iter().position(|p| p.name == name).ok_or_else(|| not_found(Thing::ExportPreset, name))
+        self.export_presets
+            .iter()
+            .position(|p| p.name == name)
+            .ok_or_else(|| not_found(Thing::ExportPreset, name))
     }
 
     /// The presets changed: saved, and the UI told.
@@ -32,7 +40,10 @@ impl Core {
 
     /// Which preset the preferences name as chosen, the settings as they are.
     fn mark_chosen(&mut self, name: Option<String>, tx: &mut Tx) {
-        let preferences = Preferences { export_preset: name, ..self.prefs.clone() };
+        let preferences = Preferences {
+            export_preset: name,
+            ..self.prefs.clone()
+        };
         self.set_preferences(preferences, tx);
     }
 
@@ -41,7 +52,10 @@ impl Core {
     pub(super) fn create_preset(&mut self, name: &str, tx: &mut Tx) -> Result<Reply> {
         let base = names::given(name)?;
         let name = names::numbered(&base, |n| self.export_presets.iter().any(|p| p.name == n));
-        let preset = ExportPreset { name: name.clone(), settings: self.prefs.export.clone() };
+        let preset = ExportPreset {
+            name: name.clone(),
+            settings: self.prefs.export.clone(),
+        };
         self.export_presets.push(preset.clone());
         self.presets_changed(tx);
         self.mark_chosen(Some(name), tx);
@@ -94,9 +108,16 @@ impl Core {
         let preferences = match name {
             Some(n) => {
                 let preset = &self.export_presets[self.preset_index(n)?];
-                Preferences { export: preset.settings.clone(), export_preset: Some(preset.name.clone()), ..self.prefs.clone() }
+                Preferences {
+                    export: preset.settings.clone(),
+                    export_preset: Some(preset.name.clone()),
+                    ..self.prefs.clone()
+                }
             }
-            None => Preferences { export_preset: None, ..self.prefs.clone() },
+            None => Preferences {
+                export_preset: None,
+                ..self.prefs.clone()
+            },
         };
         self.set_preferences(preferences, tx);
         Ok(Reply::Done)

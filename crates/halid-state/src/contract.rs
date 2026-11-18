@@ -14,23 +14,25 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use halid_core::levels::Levels;
-use halid_core::model::{
-    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize, Format, FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences, Recipe,
-    PreferencesFile, Process, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant, VariantId,
-    VariantLook, VariantMeta,
-};
 pub use halid_core::blank::Blank;
 pub use halid_core::detect::Surface;
-pub use halid_core::model::{Exposure, RawFile, RawIdentity};
 use halid_core::geometry::{Corners, Crop, CropHold, FrameLayout, ScanOptics, ViewTurn};
+use halid_core::levels::Levels;
+use halid_core::model::{
+    BaseSettings, CatalogStock, Date, DateTime, ExportPreset, ExportPresetsFile, FilmSize, Format,
+    FrameEdit, FrameId, KeyMapFile, KeyOverride, LevelsSettings, LibraryFile, Pick, Preferences,
+    PreferencesFile, Process, Recipe, RecipesFile, RollEntry, RollId, RollMeta, Scan, ScanFile,
+    ScanFrame, ScanId, ScanSetup, SetupsFile, ShotDates, Stock, StocksFile, StripState, Variant,
+    VariantId, VariantLook, VariantMeta,
+};
+pub use halid_core::model::{Exposure, RawFile, RawIdentity};
 use halid_core::{FlatWarning, Geometry, LabConfig, LabControl, LabCorrection};
 use serde::{Deserialize, Serialize};
 
 use crate::controls::{Control, ControlSpec, Op, PasteGroup, Scope, Values};
-use crate::query::{LibraryQuery, LibraryView};
 use crate::export::{ExportBlock, ExportOffer, ExportPlan, ExportScope};
 use crate::jobs::{ExportJob, FrameOutcome, JobId, JobView};
+use crate::query::{LibraryQuery, LibraryView};
 use crate::template::{NamePreview, TokenSpec};
 
 #[cfg(feature = "ts")]
@@ -67,7 +69,11 @@ impl From<ShellCommand> for Request {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ShellCommand {
     /// List a folder before importing it (FR-IMP-01, -02): the shell finds
     /// its RAW files ([`Fact::FolderFound`]), and the core has them read in
@@ -99,23 +105,41 @@ pub enum ShellCommand {
     /// ([`crate::Core::importing_over`]), and the folder is imported as new.
     /// Without an answer, a folder that has settings is refused
     /// ([`CommandError::SettingsFound`]), and nothing changes.
-    ImportScan { path: PathBuf, target: ImportTarget, setup: Option<SetupDraft>, recipe: Option<String>, scan_date: Option<Date>, settings: Option<SettingsChoice> },
+    ImportScan {
+        path: PathBuf,
+        target: ImportTarget,
+        setup: Option<SetupDraft>,
+        recipe: Option<String>,
+        scan_date: Option<Date>,
+        settings: Option<SettingsChoice>,
+    },
     /// Check a flat-field frame (FR-LENS-03): its exposure, and against a
     /// folder's frames when there is one. The reply is
     /// [`Reply::FlatChecked`]. The shell keeps the flat's picture from the
     /// same read, for the import's setup step: `fc://flat` serves it once
     /// the reply has come (§9.4, FR-IMP-06).
-    CheckFlat { flat: PathBuf, folder: Option<PathBuf> },
+    CheckFlat {
+        flat: PathBuf,
+        folder: Option<PathBuf>,
+    },
     /// Pick neutral (FR-LAB-18) on a region of a frame, normalised in its
     /// final view. The shell samples it and reports [`Fact::NeutralSampled`];
     /// the reply is the core's to that. Without `apply`, nothing changes:
     /// the reply says what the steps would be.
-    PickNeutral { frame: FrameId, region: Crop, apply: bool },
+    PickNeutral {
+        frame: FrameId,
+        region: Crop,
+        apply: bool,
+    },
     /// The base eyedropper (FR-CONV-03) on a region of a frame's capture,
     /// normalised. The shell samples it and reports [`Fact::BaseSampled`];
     /// the reply is the core's to that. Without `apply`, nothing changes:
     /// the reply says what the region lies on.
-    SampleBase { frame: FrameId, region: Crop, apply: bool },
+    SampleBase {
+        frame: FrameId,
+        region: Crop,
+        apply: bool,
+    },
     /// Write the user's key map changes to a file the user chose (FR-KEY-06).
     ExportKeyMap { path: PathBuf },
     /// Read a key map from a file the user chose; nothing changes. The reply
@@ -144,7 +168,11 @@ pub enum ShellCommand {
 /// The core's commands (SPEC §9.3).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Command {
     /// The whole state again, as one batch: at start-up, or to resync after
     /// a missed batch.
@@ -155,11 +183,19 @@ pub enum Command {
     /// Filter, sort and search the library (FR-LIB-09, -10). The result
     /// arrives as [`Event::LibraryView`], and again whenever the library
     /// changes.
-    SetLibraryQuery { query: LibraryQuery },
+    SetLibraryQuery {
+        query: LibraryQuery,
+    },
     /// The default name for a new roll (FR-LIB-06), with the same-day suffix
     /// and order.
-    SuggestRollName { stock: Option<Stock>, shot: ShotDates },
-    UpdateRollMeta { roll: RollId, patch: RollPatch },
+    SuggestRollName {
+        stock: Option<Stock>,
+        shot: ShotDates,
+    },
+    UpdateRollMeta {
+        roll: RollId,
+        patch: RollPatch,
+    },
     /// Save a custom stock for reuse (FR-LIB-03). The core gives it its ID,
     /// from the name; the reply is the stock, to set on a roll.
     AddCustomStock {
@@ -171,67 +207,139 @@ pub enum Command {
     },
     /// The user's preferences, all of them (FR-DATA-06): step sizes, the
     /// step convention and the key preset.
-    SetPreferences { preferences: Preferences },
+    SetPreferences {
+        preferences: Preferences,
+    },
     /// One preference changed with its control (the Preferences sheet): set,
     /// nudged or reset, as its declaration allows.
-    SetPreference { control: Control, op: Op },
+    SetPreference {
+        control: Control,
+        op: Op,
+    },
     /// The user's key map changes, all of them (FR-KEY-06): kept and saved
     /// as they are; what they mean is the UI's.
-    SetKeyMap { overrides: Vec<KeyOverride> },
+    SetKeyMap {
+        overrides: Vec<KeyOverride>,
+    },
     /// The scan-setup library (FR-LENS-02): a new setup, its fields, its
     /// flat-field (checked first), and deleting it. Scans keep their own
     /// copies, so none of these changes a scan.
-    CreateSetup { name: String },
-    UpdateSetup { setup: String, patch: SetupPatch },
-    SetSetupFlat { setup: String, flat: Option<PathBuf> },
-    DeleteSetup { setup: String },
+    CreateSetup {
+        name: String,
+    },
+    UpdateSetup {
+        setup: String,
+        patch: SetupPatch,
+    },
+    SetSetupFlat {
+        setup: String,
+        flat: Option<PathBuf>,
+    },
+    DeleteSetup {
+        setup: String,
+    },
     /// "Change setup…": copy a setup into a scan, and render every variant
     /// of it again. A frame flipped by hand looks as it did when the mirror
     /// changes (FR-GEO-03).
-    SetScanSetup { scan: ScanId, setup: String },
+    SetScanSetup {
+        scan: ScanId,
+        setup: String,
+    },
     /// The scan keeps its copy of its setup over the setup as edited since
     /// ([`NewerSetup`]): it isn't asked again until the next edit.
-    KeepScanSetup { scan: ScanId },
+    KeepScanSetup {
+        scan: ScanId,
+    },
     /// The recipe library (FR-ADJ-06): a new recipe (its name made unique),
     /// its name or steps, and deleting it, each by its name. Variants keep
     /// their own copies, so none of these changes a variant.
-    CreateRecipe { name: String, steps: LabCorrection },
-    UpdateRecipe { recipe: String, patch: RecipePatch },
-    DeleteRecipe { recipe: String },
+    CreateRecipe {
+        name: String,
+        steps: LabCorrection,
+    },
+    UpdateRecipe {
+        recipe: String,
+        patch: RecipePatch,
+    },
+    DeleteRecipe {
+        recipe: String,
+    },
     /// A copy of a recipe into a variant, or none: a change to the whole
     /// variant, undone as its own settings are (§5.3). Every frame renders
     /// again and keeps its state. It becomes the recipe last used with the
     /// roll's stock. The reply is [`Reply::Variant`].
-    SetVariantRecipe { scan: ScanId, variant: VariantId, recipe: Option<String> },
+    SetVariantRecipe {
+        scan: ScanId,
+        variant: VariantId,
+        recipe: Option<String>,
+    },
     /// The export presets (FR-EXP-08), each by its name: a new one from the
     /// settings in use (its name made unique), which it becomes the chosen
     /// one of; a new name; the settings in use saved into one; and deleting
     /// one. None of these changes the settings in use.
-    CreateExportPreset { name: String },
-    RenameExportPreset { preset: String, name: String },
-    SaveExportPreset { preset: String },
-    DeleteExportPreset { preset: String },
+    CreateExportPreset {
+        name: String,
+    },
+    RenameExportPreset {
+        preset: String,
+        name: String,
+    },
+    SaveExportPreset {
+        preset: String,
+    },
+    DeleteExportPreset {
+        preset: String,
+    },
     /// Choose a preset: every export setting becomes its. `None` chooses
     /// none, and leaves the settings as they are.
-    ChooseExportPreset { preset: Option<String> },
+    ChooseExportPreset {
+        preset: Option<String>,
+    },
     /// "Locate…": where a scan's missing flat-field file is now. The scan's
     /// copy of its setup points to it, and the scan renders with it again.
-    RelinkFlat { scan: ScanId, flat: PathBuf },
+    RelinkFlat {
+        scan: ScanId,
+        flat: PathBuf,
+    },
     /// A new variant: a duplicate of another, or from auto (FR-VER-02).
-    CreateVariant { scan: ScanId, from: VariantSource, name: Option<String> },
+    CreateVariant {
+        scan: ScanId,
+        from: VariantSource,
+        name: Option<String>,
+    },
     /// A variant's own settings, open or not: what the roll page's
     /// Conversion section shows (FR-LIB-13). The reply is [`Reply::Variant`].
-    GetVariant { scan: ScanId, variant: VariantId },
+    GetVariant {
+        scan: ScanId,
+        variant: VariantId,
+    },
     /// Change a variant's own setting from the roll page; the reply is the
     /// variant as it is then.
-    VariantControl { scan: ScanId, variant: VariantId, control: Control, op: Op },
-    RenameVariant { scan: ScanId, variant: VariantId, name: String },
+    VariantControl {
+        scan: ScanId,
+        variant: VariantId,
+        control: Control,
+        op: Op,
+    },
+    RenameVariant {
+        scan: ScanId,
+        variant: VariantId,
+        name: String,
+    },
     /// Delete a variant (not a scan's last one). Undone by [`Command::LibraryUndo`].
-    DeleteVariant { scan: ScanId, variant: VariantId },
-    SetPick { roll: RollId, pick: Pick },
+    DeleteVariant {
+        scan: ScanId,
+        variant: VariantId,
+    },
+    SetPick {
+        roll: RollId,
+        pick: Pick,
+    },
     /// Remove a roll or a scan from the library. Files are never deleted
     /// (FR-LIB-02).
-    RemoveFromLibrary { target: RemoveTarget },
+    RemoveFromLibrary {
+        target: RemoveTarget,
+    },
     /// Undo or redo the last deleted variant (the roll page's Ctrl Z).
     LibraryUndo,
     LibraryRedo,
@@ -241,12 +349,20 @@ pub enum Command {
     CloseFolder,
     /// Open a scan's variant in Review and Edit. A full snapshot arrives as
     /// [`Event::ScanOpened`]; the reply is [`Reply::Opened`].
-    OpenScan { scan: ScanId, variant: VariantId },
+    OpenScan {
+        scan: ScanId,
+        variant: VariantId,
+    },
     CloseScan,
     /// A Lab-mode action on a frame of the open scan (§5.3).
-    ApplyAction { frame: FrameId, action: Action },
+    ApplyAction {
+        frame: FrameId,
+        action: Action,
+    },
     /// Keep a frame's settings to paste (FR-ROLL-01), for the session.
-    CopySettings { frame: FrameId },
+    CopySettings {
+        frame: FrameId,
+    },
     /// Paste the kept settings onto frames of the open variant (FR-ROLL-02):
     /// the groups given, or the last ones (every group at first). The crop
     /// and the corners are never pasted. One change, undone on all of them.
@@ -271,7 +387,10 @@ pub enum Command {
     /// crop goes as it's kept, a share of the straightened frame, so it
     /// lands on each frame's own picture; each keeps its own corners. One
     /// change, undone on all.
-    ApplyGeometry { from: FrameId, frames: Vec<FrameId> },
+    ApplyGeometry {
+        from: FrameId,
+        frames: Vec<FrameId>,
+    },
     /// Crop mode's draft (FR-GEO-02): a crop drawn in a frame's frame view,
     /// at the format's aspect inside the picture, holding what the hand did:
     /// a moved box keeps its size, a dragged edge or corner the opposite one.
@@ -292,37 +411,59 @@ pub enum Command {
     /// Put frames of the open variant back on the corners detection found
     /// ("Detect frame again", FR-GEO-01): corners placed by hand go. One
     /// change, undone on all of them.
-    DetectAgain { frames: Vec<FrameId> },
+    DetectAgain {
+        frames: Vec<FrameId>,
+    },
     /// "Flip the whole scan" (FR-GEO-03), from Edit's frame: the open
     /// scan's captures mirrored the other way. The frames flipped by hand
     /// keep how they look and the rest flip, in every variant: one change,
     /// undone on all. The library's setup the scan was made with takes the
     /// side too, for the next import.
-    FlipScan { frame: FrameId },
+    FlipScan {
+        frame: FrameId,
+    },
     /// Undo or redo the last change to a frame (FR-LAB-11). A change made to
     /// several frames at once is undone on all of them.
-    Undo { frame: FrameId },
-    Redo { frame: FrameId },
+    Undo {
+        frame: FrameId,
+    },
+    Redo {
+        frame: FrameId,
+    },
     /// The frame the UI shows as active, saved so reopening returns to it
     /// (FR-DATA-04). The UI owns the cursor; this only writes it through.
-    SetActiveFrame { frame: FrameId },
+    SetActiveFrame {
+        frame: FrameId,
+    },
     /// A frame of the open scan, named by the export settings' template:
     /// each token's value and the name, or what's wrong with the template
     /// (FR-EXP-04; the Export tab's token list and result).
-    NamePreview { frame: FrameId },
+    NamePreview {
+        frame: FrameId,
+    },
     /// What exporting a variant's whole roll, or some of its frames, would
     /// do (§6.9): the export guard's offers (FR-LAB-12), the destination
     /// and the file names, or what stops it. It changes nothing; the scan
     /// is read first when it isn't loaded (the library's `Ctrl+E` on a
     /// roll's pick).
-    PlanExport { scan: ScanId, variant: VariantId, scope: ExportScope },
+    PlanExport {
+        scan: ScanId,
+        variant: VariantId,
+        scope: ExportScope,
+    },
     /// Export a variant's frames as an offer of its plan says (FR-EXP-05):
     /// the plan is made again, and the job takes everything it needs now,
     /// so a later change never alters it. It waits its turn in the queue.
-    Export { scan: ScanId, variant: VariantId, offer: ExportOffer },
+    Export {
+        scan: ScanId,
+        variant: VariantId,
+        offer: ExportOffer,
+    },
     /// Cancel an export: a waiting one is dropped, the running one stops
     /// after the frames being written. The frames written stay.
-    CancelJob { job: JobId },
+    CancelJob {
+        job: JobId,
+    },
     /// Cancel every export, before quitting.
     CancelAll,
     /// Finished exports leave the queue.
@@ -331,7 +472,9 @@ pub enum Command {
     /// renderer takes them.
     GpuFixtures,
     /// What the UI found out about the GPU; the preview mode follows.
-    ReportGpu { report: GpuReport },
+    ReportGpu {
+        report: GpuReport,
+    },
 }
 
 /// A scan setup's fields to change; those left out stay. An empty lens, or
@@ -389,7 +532,11 @@ pub struct SetupView {
 /// A flat-field file as the shell found it (FR-LENS-03).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FlatState {
     /// There, its exposure not checked yet: scans render with it.
     Found,
@@ -413,14 +560,23 @@ pub struct FlatCheck {
 /// What the UI found out about the GPU (FR-VIEW-05, §9.4).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum GpuReport {
     /// No WebGL2, or no renderer could be made on it.
     Unavailable { reason: String },
     /// The self-test: the renderer's read-back pixels of the
     /// [`Command::GpuFixtures`] patches, 8-bit RGBA with the rows top first;
     /// the GPU's name, and how long it takes to draw a detail-size frame.
-    SelfTest { renderer: String, ms: f32, c41: Vec<u8>, bw: Vec<u8> },
+    SelfTest {
+        renderer: String,
+        ms: f32,
+        c41: Vec<u8>,
+        bw: Vec<u8>,
+    },
     /// The renderer's context was lost.
     Lost,
 }
@@ -428,14 +584,26 @@ pub enum GpuReport {
 /// The GPU as the core knows it (FR-VIEW-05).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum GpuStatus {
     /// Not reported yet.
     Untested,
-    Unavailable { reason: String },
+    Unavailable {
+        reason: String,
+    },
     /// The self-test ran: how close the renderer came to the CPU, in
     /// ΔE2000, and whether that is within §12's limits.
-    Tested { renderer: String, ms: f32, mean: f32, max: f32, passed: bool },
+    Tested {
+        renderer: String,
+        ms: f32,
+        mean: f32,
+        max: f32,
+        passed: bool,
+    },
     /// The context was lost since.
     Lost,
 }
@@ -484,11 +652,20 @@ pub struct Init {
 /// The facts the shell reports: results of file I/O and background work.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Fact {
     /// A scan's files, read from its folder, and the RAW files in it now,
     /// which its frames are matched to (FR-DATA-07).
-    ScanLoaded { scan: ScanId, file: Box<ScanFile>, variants: Vec<Variant>, files: Vec<RawFile> },
+    ScanLoaded {
+        scan: ScanId,
+        file: Box<ScanFile>,
+        variants: Vec<Variant>,
+        files: Vec<RawFile>,
+    },
     /// A scan's folder is missing (FR-LIB-11).
     ScanUnavailable { scan: ScanId },
     /// Which scans' folders are there, looked for again
@@ -499,13 +676,22 @@ pub enum Fact {
     ScanUnreadable { scan: ScanId, problem: StateProblem },
     /// "Locate…": the folder chosen for `scan`, and the folders the other
     /// offline scans would be at if they moved with it.
-    Relink { scan: ScanId, chosen: Box<FoundFolder>, others: Vec<FoundScan> },
+    Relink {
+        scan: ScanId,
+        chosen: Box<FoundFolder>,
+        others: Vec<FoundScan>,
+    },
     /// A folder to import, as the shell found it ([`ShellCommand::ScanFolder`]):
     /// its RAW files by name, the settings it already has, and `beside`, its
     /// parent's folders, its own among them, each with how many RAW files it
     /// holds (none when it has no parent). The core has the files read next
     /// ([`Effect::ReadFolder`]).
-    FolderFound { path: PathBuf, files: Vec<String>, settings: Option<FolderSettings>, beside: Vec<Neighbour> },
+    FolderFound {
+        path: PathBuf,
+        files: Vec<String>,
+        settings: Option<FolderSettings>,
+        beside: Vec<Neighbour>,
+    },
     /// `read` of the files of the folder being read at revision `rev`
     /// ([`Effect::ReadFolder`]) have been read.
     FolderProgress {
@@ -548,7 +734,13 @@ pub enum Fact {
     /// A scan's earlier settings brought back ([`ShellCommand::BringBack`]):
     /// its folder's RAW files and the state it carries now, the settings it
     /// had set aside as `set_aside` (if it had any).
-    BroughtBack { scan: ScanId, path: PathBuf, files: Vec<RawFile>, state: Box<ExistingScan>, set_aside: Option<String> },
+    BroughtBack {
+        scan: ScanId,
+        path: PathBuf,
+        files: Vec<RawFile>,
+        state: Box<ExistingScan>,
+        set_aside: Option<String>,
+    },
     /// A variant's analysis at revision `rev`: the film base sampled from
     /// its frames (when its base is automatic) and the roll levels
     /// (FR-CONV-02, FR-LVL-01), and what it found of the frames it was to
@@ -566,7 +758,11 @@ pub enum Fact {
     /// An analysis read a frame's RAW file: its proxies were made or found
     /// in the cache, or the file couldn't be read (`problem`). What an
     /// import's progress counts (FR-IMP-04).
-    FrameRead { scan: ScanId, frame: FrameId, problem: Option<FileProblem> },
+    FrameRead {
+        scan: ScanId,
+        frame: FrameId,
+        problem: Option<FileProblem>,
+    },
     /// A frame couldn't be rendered at revision `rev` (NFR-REL-03).
     RenderFailed {
         scan: ScanId,
@@ -598,10 +794,23 @@ pub enum Fact {
     },
     /// Pick neutral's sample of a region (FR-LAB-18): its mean `N` per
     /// channel with the frame's levels and no Lab steps.
-    NeutralSampled { scan: ScanId, variant: VariantId, frame: FrameId, n: [f32; 3], apply: bool },
+    NeutralSampled {
+        scan: ScanId,
+        variant: VariantId,
+        frame: FrameId,
+        n: [f32; 3],
+        apply: bool,
+    },
     /// The base eyedropper's sample of a region (FR-CONV-03): what it lies
     /// on, and its base when there is film.
-    BaseSampled { scan: ScanId, variant: VariantId, frame: FrameId, on: Surface, base: Option<[f32; 3]>, apply: bool },
+    BaseSampled {
+        scan: ScanId,
+        variant: VariantId,
+        frame: FrameId,
+        on: Surface,
+        base: Option<[f32; 3]>,
+        apply: bool,
+    },
     /// Flat-field files the core asked about ([`Effect::CheckFlats`]), or
     /// all of them again: whether each is there ([`FlatState::Found`] or
     /// missing), then how each one there is exposed.
@@ -613,7 +822,11 @@ pub enum Fact {
     /// The shell started writing a frame of an export.
     ExportFrameStarted { job: JobId, frame: FrameId },
     /// A frame of an export ended.
-    ExportFrameEnded { job: JobId, frame: FrameId, outcome: FrameOutcome },
+    ExportFrameEnded {
+        job: JobId,
+        frame: FrameId,
+        outcome: FrameOutcome,
+    },
 }
 
 /// What a command needs from the shell before the core sees it
@@ -678,7 +891,11 @@ pub enum Input {
 /// correction itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Action {
     /// D, C, M, Y or K up or down a step; `coarse` (Shift) gives ×4.
     Step {
@@ -778,7 +995,9 @@ pub struct RollPatch {
 
 /// A field that is present, `null` included: `Some(None)`. Serde would
 /// otherwise read a present `null` as a missing field.
-fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 
@@ -843,7 +1062,11 @@ pub enum SettingsChoice {
 /// What a folder holds of its own saved state (FR-LIB-12, NFR-REL-02).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FolderState {
     /// None yet: a scan made from its RAW files.
     Fresh,
@@ -856,7 +1079,11 @@ pub enum FolderState {
 /// Why a folder's saved state can't be read (NFR-REL-02).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum StateProblem {
     /// Written by a newer version of the app: its schema version is
     /// `found`, and this one reads up to `supported`.
@@ -905,7 +1132,11 @@ impl FileProblem {
 /// Why a document couldn't be saved (FR-DATA-03), for the UI to word.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum SaveProblem {
     /// Writing its file failed.
     File { problem: FileProblem },
@@ -923,7 +1154,11 @@ pub enum SaveProblem {
 /// Why a frame shows no picture (NFR-REL-03), for the UI to word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FrameProblem {
     /// Its RAW file can't be read.
     Unreadable { problem: FileProblem },
@@ -987,7 +1222,11 @@ pub struct FoundScan {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ImportTarget {
     /// A new roll with this metadata. Its ID is assigned on import, so the
     /// `id` given here is ignored.
@@ -998,7 +1237,11 @@ pub enum ImportTarget {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum VariantSource {
     /// A copy of another variant of the same scan.
     Duplicate { variant: VariantId },
@@ -1008,7 +1251,11 @@ pub enum VariantSource {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum RemoveTarget {
     Roll { roll: RollId },
     Scan { scan: ScanId },
@@ -1035,74 +1282,144 @@ pub enum Outcome {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Reply {
     Done,
     /// A scan opened. `newer_setup`: its setup was edited since it was made,
     /// which the scan asks about as the user comes to it (FR-LENS-02).
-    Opened { newer_setup: Option<NewerSetup> },
+    Opened {
+        newer_setup: Option<NewerSetup>,
+    },
     /// What the app knows about film and files: the formats, the stock
     /// catalog, the RAW file types it imports (FR-IMP-02), every control
     /// the UI builds (the settings registry), and the template's tokens.
-    Catalog { formats: Vec<FormatInfo>, stocks: Vec<CatalogStock>, raw_extensions: Vec<String>, controls: Vec<ControlSpec>, tokens: Vec<TokenSpec> },
+    Catalog {
+        formats: Vec<FormatInfo>,
+        stocks: Vec<CatalogStock>,
+        raw_extensions: Vec<String>,
+        controls: Vec<ControlSpec>,
+        tokens: Vec<TokenSpec>,
+    },
     RollName {
         name: String,
         /// Its order among the rolls shot that day, when there are others.
         seq: Option<u32>,
     },
     /// A custom stock, saved.
-    Stock { stock: Stock },
+    Stock {
+        stock: Stock,
+    },
     /// What is wrong with a flat-field frame, if anything (FR-LENS-03); its
     /// brightest channel's peak, as a share of full scale; and, checked
     /// against a folder, the camera of its frames.
-    FlatChecked { warnings: Vec<FlatWarning>, peak: f32, camera: Option<String> },
+    FlatChecked {
+        warnings: Vec<FlatWarning>,
+        peak: f32,
+        camera: Option<String>,
+    },
     /// The open scan's camera, if a scan is open and its metadata names one.
-    ScanCamera { camera: Option<String> },
-    Imported { roll: RollId, scan: ScanId },
+    ScanCamera {
+        camera: Option<String>,
+    },
+    Imported {
+        roll: RollId,
+        scan: ScanId,
+    },
     /// A library scan's earlier settings (FR-DATA-08), the newest saved first.
-    EarlierSettings { earlier: Vec<EarlierSettings> },
+    EarlierSettings {
+        earlier: Vec<EarlierSettings>,
+    },
     /// Earlier settings brought back: the scan they are, in its roll, in
     /// the library now; the settings the scan had were set aside as
     /// `set_aside`, if it had any.
-    BroughtBack { roll: RollId, scan: ScanId, set_aside: Option<String> },
+    BroughtBack {
+        roll: RollId,
+        scan: ScanId,
+        set_aside: Option<String>,
+    },
     /// "Locate…" found the scan, and these other offline scans where they
     /// moved with it. `wrote_state`: the folder had its RAW files but not
     /// its saved state, which was written there.
-    Relinked { scan: ScanId, others: Vec<ScanId>, wrote_state: bool },
+    Relinked {
+        scan: ScanId,
+        others: Vec<ScanId>,
+        wrote_state: bool,
+    },
     /// Pick neutral, not applied: the steps it would set, as the user reads
     /// them (FR-LAB-05).
-    NeutralPicked { steps: LabCorrection },
+    NeutralPicked {
+        steps: LabCorrection,
+    },
     /// The base eyedropper, not applied: what the region lies on, and its
     /// base when there is film. Only the rebate can be used.
-    BaseProbed { on: Surface, base: Option<[f32; 3]> },
+    BaseProbed {
+        on: Surface,
+        base: Option<[f32; 3]>,
+    },
     /// A crop in the frame view, as the frame would keep it, and how that
     /// view is turned.
-    Crop { crop: Crop, turn: ViewTurn },
-    VariantCreated { variant: VariantId },
+    Crop {
+        crop: Crop,
+        turn: ViewTurn,
+    },
+    VariantCreated {
+        variant: VariantId,
+    },
     /// A library undo or redo restored or deleted this variant again.
-    VariantRestored { scan: ScanId, variant: VariantId },
-    VariantDeleted { scan: ScanId, variant: VariantId },
+    VariantRestored {
+        scan: ScanId,
+        variant: VariantId,
+    },
+    VariantDeleted {
+        scan: ScanId,
+        variant: VariantId,
+    },
     /// An undo or redo with nothing to undo or redo.
     Nothing,
     /// How many frames an action, undo or redo changed.
-    Changed { frames: u32 },
+    Changed {
+        frames: u32,
+    },
     /// The GPU self-test's patches.
-    GpuFixtures { c41: GpuPatch, bw: GpuPatch },
+    GpuFixtures {
+        c41: GpuPatch,
+        bw: GpuPatch,
+    },
     /// A new scan setup.
-    Setup { setup: ScanSetup },
+    Setup {
+        setup: ScanSetup,
+    },
     /// A new recipe, as the library keeps it.
-    Recipe { recipe: Recipe },
+    Recipe {
+        recipe: Recipe,
+    },
     /// A new export preset.
-    ExportPreset { preset: ExportPreset },
-    Variant { variant: VariantView },
+    ExportPreset {
+        preset: ExportPreset,
+    },
+    Variant {
+        variant: VariantView,
+    },
     /// A frame's name by the template.
-    NamePreview { preview: NamePreview },
+    NamePreview {
+        preview: NamePreview,
+    },
     /// What an export would do.
-    ExportPlan { plan: Box<ExportPlan> },
+    ExportPlan {
+        plan: Box<ExportPlan>,
+    },
     /// An export is queued.
-    ExportStarted { job: JobId },
+    ExportStarted {
+        job: JobId,
+    },
     /// A key map read from a file (`ReadKeyMap`).
-    KeyMap { overrides: Vec<KeyOverride> },
+    KeyMap {
+        overrides: Vec<KeyOverride>,
+    },
 }
 
 /// A RAW file in a folder to import, as the shell read it (FR-IMP-02): its
@@ -1178,7 +1495,11 @@ pub struct FolderListing {
 /// (FR-LIB-12): the core makes them [`FoundSettings`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FolderSettings {
     /// A scan's: its roll, its frames and when it was scanned. `saved` is
     /// when they were last written, in seconds since 1970 (UTC): the newest
@@ -1209,7 +1530,11 @@ pub struct EarlierSettings {
 /// library.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FoundSettings {
     /// A scan's, not in the library: kept, the scan and its roll coming
     /// back as they were, or set aside and the folder imported as new.
@@ -1259,7 +1584,11 @@ pub struct CaptureWindow {
 /// Why a command was refused. The UI words the message.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum CommandError {
     #[error("no such {what:?}: {id}")]
     NotFound { what: Thing, id: String },
@@ -1335,7 +1664,10 @@ pub enum CommandError {
     /// "Locate…" chose a folder that holds another scan, or RAW files that
     /// aren't this scan's.
     #[error("the folder holds a different scan")]
-    NotThisScan { expected: Box<ScanBrief>, found: Box<ScanBrief> },
+    NotThisScan {
+        expected: Box<ScanBrief>,
+        found: Box<ScanBrief>,
+    },
     /// A folder's saved state can't be read (NFR-REL-02): a scan to open,
     /// a folder to import or "Locate…"'s choice. Nothing is written there.
     #[error("the saved state can't be read: {problem:?}")]
@@ -1374,7 +1706,12 @@ pub struct ScanBrief {
 impl ScanBrief {
     /// The scan a folder's saved state describes.
     pub fn of(file: &ScanFile) -> Self {
-        Self { roll: Some(file.roll.name.clone()), scan: Some(file.scan.id.clone()), files: file.scan.frames.len() as u32, scanned: file.scan.scan_date }
+        Self {
+            roll: Some(file.roll.name.clone()),
+            scan: Some(file.scan.id.clone()),
+            files: file.scan.frames.len() as u32,
+            scanned: file.scan.scan_date,
+        }
     }
 }
 
@@ -1408,7 +1745,11 @@ pub struct Batch {
 /// What the core offers the user ([`Event::Suggested`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Suggestion {
     /// A second frame of the open variant flipped by hand: the scan's
     /// captures may be mirrored, which `flip_scan` puts right (FR-GEO-03).
@@ -1431,7 +1772,11 @@ pub struct NewerSetup {
 /// How a setup renders differently from a scan's copy of it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum SetupChange {
     /// Its captures are mirror images now, or no longer (FR-GEO-03).
     Mirrored { now: bool },
@@ -1443,57 +1788,113 @@ pub enum SetupChange {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Event {
     /// The whole library: every roll, which scans are offline and which
     /// can't be read, the custom stocks, the scan setups, and the
     /// flat-field files the setups and scans use, as checked.
-    Library { rolls: Vec<RollEntry>, offline: Vec<ScanId>, unreadable: Vec<UnreadableScan>, custom_stocks: Vec<Stock>, setups: Vec<SetupView>, flats: Vec<FlatCheck> },
+    Library {
+        rolls: Vec<RollEntry>,
+        offline: Vec<ScanId>,
+        unreadable: Vec<UnreadableScan>,
+        custom_stocks: Vec<Stock>,
+        setups: Vec<SetupView>,
+        flats: Vec<FlatCheck>,
+    },
     /// These rolls changed (`library_updated`).
-    RollsChanged { rolls: Vec<RollEntry> },
-    RollsRemoved { rolls: Vec<RollId> },
+    RollsChanged {
+        rolls: Vec<RollEntry>,
+    },
+    RollsRemoved {
+        rolls: Vec<RollId>,
+    },
     /// A scan went offline or came back (`scan_offline` / `scan_online`).
-    ScanStatus { scan: ScanId, offline: bool },
+    ScanStatus {
+        scan: ScanId,
+        offline: bool,
+    },
     /// A scan's saved state can't be read (NFR-REL-02), or reads again
     /// (`problem` none): the scan doesn't open until it does.
-    ScanUnreadable { scan: ScanId, problem: Option<StateProblem> },
-    CustomStocks { stocks: Vec<Stock> },
+    ScanUnreadable {
+        scan: ScanId,
+        problem: Option<StateProblem>,
+    },
+    CustomStocks {
+        stocks: Vec<Stock>,
+    },
     /// The scan setups, the last used first (FR-IMP-06).
-    Setups { setups: Vec<SetupView> },
+    Setups {
+        setups: Vec<SetupView>,
+    },
     /// The recipes, in the order they were made, and the one last used with
     /// each stock, by its ID (FR-ADJ-06): at start-up, and whenever they
     /// change.
-    Recipes { recipes: Vec<Recipe>, by_stock: BTreeMap<String, String> },
+    Recipes {
+        recipes: Vec<Recipe>,
+        by_stock: BTreeMap<String, String>,
+    },
     /// The export presets (FR-EXP-08), and whether the settings in use have
     /// changed since the chosen one (the preferences name it): at start-up,
     /// and whenever either changes.
-    ExportPresets { presets: Vec<ExportPreset>, changed: bool },
+    ExportPresets {
+        presets: Vec<ExportPreset>,
+        changed: bool,
+    },
     /// Flat-field files checked again (FR-LENS-03).
-    Flats { flats: Vec<FlatCheck> },
+    Flats {
+        flats: Vec<FlatCheck>,
+    },
     /// The user's preferences: at start-up, and whenever they change.
-    Preferences { preferences: Preferences, controls: Values },
+    Preferences {
+        preferences: Preferences,
+        controls: Values,
+    },
     /// An import's progress (FR-IMP-04), by stage: of its `total` frames,
     /// how many were read, found on their captures (`check` has those
     /// detection was unsure of, FR-GEO-01) and rendered. The files that
     /// couldn't be read (`failed`) count in every stage. It is done when
     /// every frame is rendered.
-    ImportProgress { scan: ScanId, total: u32, read: u32, detected: u32, rendered: u32, failed: Vec<String>, check: Vec<FrameId> },
+    ImportProgress {
+        scan: ScanId,
+        total: u32,
+        read: u32,
+        detected: u32,
+        rendered: u32,
+        failed: Vec<String>,
+        check: Vec<FrameId>,
+    },
     /// The folder being read to import, and how far it has got (FR-IMP-01):
     /// from when it's chosen until it's summed up, another is chosen, or
     /// the import lets it go (none).
-    FolderReading { reading: Option<FolderReading> },
+    FolderReading {
+        reading: Option<FolderReading>,
+    },
     /// The folder to import, summed up once it's read (FR-IMP-02): it stays
     /// until another is, or the import lets it go (none).
-    FolderListed { listing: Option<FolderListing> },
+    FolderListed {
+        listing: Option<FolderListing>,
+    },
     /// The library query's result.
-    LibraryView { view: LibraryView },
+    LibraryView {
+        view: LibraryView,
+    },
     /// A scan was opened: its full state.
-    ScanOpened { snapshot: Box<ScanSnapshot> },
+    ScanOpened {
+        snapshot: Box<ScanSnapshot>,
+    },
     ScanClosed,
     /// These frames of the open scan changed (`frame_updated`).
-    FramesChanged { frames: Vec<FrameView> },
+    FramesChanged {
+        frames: Vec<FrameView>,
+    },
     /// The open variant's own settings changed.
-    VariantChanged { variant: VariantView },
+    VariantChanged {
+        variant: VariantView,
+    },
     /// A frame of the open scan was rendered (`frame_rendered`).
     FrameRendered {
         frame: FrameId,
@@ -1503,27 +1904,49 @@ pub enum Event {
     },
     /// A document couldn't be saved (FR-DATA-03): the change stays in
     /// memory, and the shell tries again with the next change.
-    SaveFailed { doc: DocRef, problem: SaveProblem },
+    SaveFailed {
+        doc: DocRef,
+        problem: SaveProblem,
+    },
     /// Where a scan's state is kept when its folder can't take it, or
     /// `None` once it's in the folder again (FR-DATA-02).
-    ScanKeptAt { scan: ScanId, at: Option<PathBuf> },
+    ScanKeptAt {
+        scan: ScanId,
+        at: Option<PathBuf>,
+    },
     /// Files that were damaged came back from their `.bak` (NFR-REL-02):
     /// the last change before the damage may be missing.
-    Restored { files: Vec<PathBuf> },
+    Restored {
+        files: Vec<PathBuf>,
+    },
     /// Something to offer the user, once, as it becomes likely they want it.
-    Suggested { suggestion: Suggestion },
+    Suggested {
+        suggestion: Suggestion,
+    },
     /// Where previews render: at start-up, and whenever that changes.
-    PreviewMode { mode: PreviewMode },
+    PreviewMode {
+        mode: PreviewMode,
+    },
     /// What "Copy" kept, and the groups a plain paste takes (FR-ROLL-01,
     /// -02): when a frame is copied, and when a paste chooses other groups.
-    Clipboard { copied: Box<Copied> },
+    Clipboard {
+        copied: Box<Copied>,
+    },
     /// The user's key map changes (FR-KEY-06): at start-up, and whenever they change.
-    KeyMap { overrides: Vec<KeyOverride> },
+    KeyMap {
+        overrides: Vec<KeyOverride>,
+    },
     /// Every export job: running, waiting, then finished (FR-EXP-05).
-    Exports { jobs: Vec<JobView> },
+    Exports {
+        jobs: Vec<JobView>,
+    },
     /// A frame of an export job ended: where its file went, or why it
     /// didn't. `halid convert` reports each file by it.
-    FrameExported { job: JobId, frame: FrameId, outcome: FrameOutcome },
+    FrameExported {
+        job: JobId,
+        frame: FrameId,
+        outcome: FrameOutcome,
+    },
 }
 
 /// A frame's settings kept to paste (FR-ROLL-01), as the paste dialog shows
@@ -1647,14 +2070,24 @@ pub struct FormatInfo {
 
 impl FormatInfo {
     pub fn of(format: Format) -> Self {
-        Self { format, frames_per_strip: format.frames_per_strip(), film_size: format.film_size(), aspect: format.aspect(), sprockets: format.has_sprockets() }
+        Self {
+            format,
+            frames_per_strip: format.frames_per_strip(),
+            film_size: format.film_size(),
+            aspect: format.aspect(),
+            sprockets: format.has_sprockets(),
+        }
     }
 }
 
 /// Which document a [`Doc`] is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum DocRef {
     Library,
     CustomStocks,
@@ -1670,7 +2103,11 @@ pub enum DocRef {
 /// A document to save, with its content: the core's, when the shell writes it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Doc {
     /// `library.json` (FR-LIB-02).
     Library { file: LibraryFile },
@@ -1687,9 +2124,16 @@ pub enum Doc {
     /// The config directory's `keymap.json` (FR-KEY-06).
     KeyMap { file: KeyMapFile },
     /// `<folder>/.halid/scan.json`.
-    Scan { folder: PathBuf, file: Box<ScanFile> },
+    Scan {
+        folder: PathBuf,
+        file: Box<ScanFile>,
+    },
     /// `<folder>/.halid/variants/<id>.json`.
-    Variant { folder: PathBuf, scan: ScanId, variant: Variant },
+    Variant {
+        folder: PathBuf,
+        scan: ScanId,
+        variant: Variant,
+    },
 }
 
 impl Doc {
@@ -1702,8 +2146,13 @@ impl Doc {
             Doc::ExportPresets { .. } => DocRef::ExportPresets,
             Doc::Preferences { .. } => DocRef::Preferences,
             Doc::KeyMap { .. } => DocRef::KeyMap,
-            Doc::Scan { file, .. } => DocRef::Scan { scan: file.scan.id.clone() },
-            Doc::Variant { scan, variant, .. } => DocRef::Variant { scan: scan.clone(), variant: variant.meta.id.clone() },
+            Doc::Scan { file, .. } => DocRef::Scan {
+                scan: file.scan.id.clone(),
+            },
+            Doc::Variant { scan, variant, .. } => DocRef::Variant {
+                scan: scan.clone(),
+                variant: variant.meta.id.clone(),
+            },
         }
     }
 }
@@ -1711,7 +2160,11 @@ impl Doc {
 /// A side effect for the shell to carry out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Effect {
     /// Save a document. The shell debounces (FR-DATA-03), and takes its
     /// content from the core ([`Core::document`]) when it writes: a change
@@ -1723,10 +2176,18 @@ pub enum Effect {
     /// A scan removed from the library: its previews leave the cache (§9.4).
     /// Its RAW files are `files` in `folder`, or, when the core never had
     /// them loaded, none: the shell looks.
-    DropPreviews { scan: ScanId, folder: PathBuf, files: Vec<String> },
+    DropPreviews {
+        scan: ScanId,
+        folder: PathBuf,
+        files: Vec<String>,
+    },
     /// Delete a variant's file (FR-VER-02). Removing a roll or a scan from
     /// the library never deletes files (FR-LIB-02).
-    DeleteVariant { folder: PathBuf, scan: ScanId, variant: VariantId },
+    DeleteVariant {
+        folder: PathBuf,
+        scan: ScanId,
+        variant: VariantId,
+    },
     /// Read a scan's folder: it is back, and the core hasn't loaded the
     /// scan (FR-LIB-11). The shell reports [`Fact::ScanLoaded`], or why it
     /// couldn't, after the batch that asked.
@@ -1747,13 +2208,24 @@ pub enum Effect {
     },
     /// Render these frames of a variant, each at its revision, with these
     /// settings (§9.4). The shell reports [`Fact::Rendered`] for each.
-    Render { scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame> },
+    Render {
+        scan: ScanId,
+        variant: VariantId,
+        source: Source,
+        look: VariantLook,
+        lab: LabConfig,
+        frames: Vec<RenderFrame>,
+    },
     /// Where a scan's frames' RAW files are, in `folder`: what a frame's
     /// embedded preview is read from (FR-IMP-03). An analysis or a render
     /// says so too, but while they wait for the scan's flat-field file to be
     /// found (§9.6) this does, since a preview needs no flat-field: the shell
     /// knows a frame before the UI can ask for its preview.
-    FrameFiles { scan: ScanId, folder: PathBuf, frames: Vec<ScanFrame> },
+    FrameFiles {
+        scan: ScanId,
+        folder: PathBuf,
+        frames: Vec<ScanFrame>,
+    },
     /// Check these flat-field files: are they there, and how are they
     /// exposed? The shell reports [`Fact::FlatsChecked`], first as soon as
     /// it knows which are there, without reading them: the analyses and
@@ -1853,7 +2325,10 @@ pub struct Output {
 /// A contract enum's value by its name in the contract: what a choice or
 /// a template's token is called.
 pub(crate) fn contract_name(value: impl Serialize) -> String {
-    serde_json::to_value(value).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default()
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -1863,19 +2338,43 @@ mod tests {
     #[test]
     fn a_patch_tells_left_out_from_cleared() {
         let p: RollPatch = serde_json::from_str(r#"{"notes": "x"}"#).unwrap();
-        assert_eq!((p.stock, p.seq, p.notes.as_deref()), (None, None, Some("x")));
+        assert_eq!(
+            (p.stock, p.seq, p.notes.as_deref()),
+            (None, None, Some("x"))
+        );
         let p: RollPatch = serde_json::from_str(r#"{"stock": null, "seq": null}"#).unwrap();
         assert_eq!((p.stock, p.seq), (Some(None), Some(None)), "null clears");
         let p: RollPatch = serde_json::from_str(r#"{"seq": 2}"#).unwrap();
         assert_eq!(p.seq, Some(Some(2)));
-        assert_eq!(serde_json::to_string(&RollPatch { seq: Some(None), ..Default::default() }).unwrap(), r#"{"seq":null}"#);
+        assert_eq!(
+            serde_json::to_string(&RollPatch {
+                seq: Some(None),
+                ..Default::default()
+            })
+            .unwrap(),
+            r#"{"seq":null}"#
+        );
     }
 
     #[test]
     fn commands_have_a_stable_shape() {
-        let c = Command::ApplyAction { frame: FrameId::for_index(12), action: Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: true, run: false } };
+        let c = Command::ApplyAction {
+            frame: FrameId::for_index(12),
+            action: Action::Step {
+                control: LabControl::D,
+                direction: Direction::Increase,
+                coarse: true,
+                run: false,
+            },
+        };
         let json = serde_json::to_string(&Input::Command(c.clone())).unwrap();
-        assert_eq!(json, r#"{"kind":"command","input":{"type":"applyAction","frame":"f012","action":{"type":"step","control":"d","direction":"increase","coarse":true}}}"#);
-        assert_eq!(serde_json::from_str::<Input>(&json).unwrap(), Input::Command(c));
+        assert_eq!(
+            json,
+            r#"{"kind":"command","input":{"type":"applyAction","frame":"f012","action":{"type":"step","control":"d","direction":"increase","coarse":true}}}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<Input>(&json).unwrap(),
+            Input::Command(c)
+        );
     }
 }

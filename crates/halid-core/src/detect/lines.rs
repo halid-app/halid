@@ -20,7 +20,10 @@ impl Line {
         if n[0] * (inside[0] - a[0]) + n[1] * (inside[1] - a[1]) < 0.0 {
             n = [-n[0], -n[1]];
         }
-        Self { n, d: n[0] * a[0] + n[1] * a[1] }
+        Self {
+            n,
+            d: n[0] * a[0] + n[1] * a[1],
+        }
     }
 
     /// How far `p` is inside.
@@ -30,7 +33,10 @@ impl Line {
 
     /// Moved inwards by `by`.
     pub(super) fn moved(self, by: f32) -> Self {
-        Self { d: self.d + by, ..self }
+        Self {
+            d: self.d + by,
+            ..self
+        }
     }
 }
 
@@ -39,24 +45,45 @@ fn intersect(a: Line, b: Line) -> [f32; 2] {
     if det.abs() < 1e-9 {
         return [f32::NAN; 2];
     }
-    [(a.d * b.n[1] - b.d * a.n[1]) / det, (a.n[0] * b.d - b.n[0] * a.d) / det]
+    [
+        (a.d * b.n[1] - b.d * a.n[1]) / det,
+        (a.n[0] * b.d - b.n[0] * a.d) / det,
+    ]
 }
 
 /// TL, TR, BR, BL from the lines of the sides.
 pub(super) fn corners_of(lines: &Sides<Line>) -> [[f32; 2]; 4] {
-    let Sides { top, right, bottom, left } = *lines;
-    [intersect(left, top), intersect(top, right), intersect(right, bottom), intersect(bottom, left)]
+    let Sides {
+        top,
+        right,
+        bottom,
+        left,
+    } = *lines;
+    [
+        intersect(left, top),
+        intersect(top, right),
+        intersect(right, bottom),
+        intersect(bottom, left),
+    ]
 }
 
 /// Each side of a quad (TL, TR, BR, BL) from corner to corner, clockwise.
 pub(super) fn sides_of(q: [[f32; 2]; 4]) -> Sides<[[f32; 2]; 2]> {
     let [tl, tr, br, bl] = q;
-    Sides { top: [tl, tr], right: [tr, br], bottom: [br, bl], left: [bl, tl] }
+    Sides {
+        top: [tl, tr],
+        right: [tr, br],
+        bottom: [br, bl],
+        left: [bl, tl],
+    }
 }
 
 /// The lines of a quad's sides (TL, TR, BR, BL), the frame inside them.
 pub(super) fn lines_of(q: [[f32; 2]; 4]) -> Sides<Line> {
-    let centre = [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0];
+    let centre = [
+        (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0,
+        (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0,
+    ];
     sides_of(q).map(|[a, b]| Line::through(a, b, centre))
 }
 
@@ -64,11 +91,31 @@ pub(super) fn lines_of(q: [[f32; 2]; 4]) -> Sides<Line> {
 pub(super) fn short_side(lines: &Sides<Line>) -> f32 {
     let c = corners_of(lines);
     let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
-    sides_of(c).iter().map(|&[a, b]| len(a, b)).fold(f32::INFINITY, f32::min)
+    sides_of(c)
+        .iter()
+        .map(|&[a, b]| len(a, b))
+        .fold(f32::INFINITY, f32::min)
 }
 
 /// The capture's own border, in detail pixels.
 pub(super) fn capture_lines(frame: &LinearFrame) -> Sides<Line> {
     let (w, h) = (frame.image.width as f32, frame.image.height as f32);
-    Sides { top: Line { n: [0.0, 1.0], d: 0.0 }, right: Line { n: [-1.0, 0.0], d: -w }, bottom: Line { n: [0.0, -1.0], d: -h }, left: Line { n: [1.0, 0.0], d: 0.0 } }
+    Sides {
+        top: Line {
+            n: [0.0, 1.0],
+            d: 0.0,
+        },
+        right: Line {
+            n: [-1.0, 0.0],
+            d: -w,
+        },
+        bottom: Line {
+            n: [0.0, -1.0],
+            d: -h,
+        },
+        left: Line {
+            n: [1.0, 0.0],
+            d: 0.0,
+        },
+    }
 }

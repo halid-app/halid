@@ -29,8 +29,14 @@ fn folder_of(path: &Path) -> &Path {
 
 /// The file written, in full and on disk, as a temporary file beside
 /// `path`. Dropped, it's removed.
-fn written(path: &Path, write: impl FnOnce(&mut Writer) -> io::Result<()>) -> io::Result<tempfile::NamedTempFile> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+fn written(
+    path: &Path,
+    write: impl FnOnce(&mut Writer) -> io::Result<()>,
+) -> io::Result<tempfile::NamedTempFile> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let prefix = format!(".{name}.");
     let mut builder = tempfile::Builder::new();
     builder.prefix(&prefix).suffix(".tmp");
@@ -49,10 +55,17 @@ fn written(path: &Path, write: impl FnOnce(&mut Writer) -> io::Result<()>) -> io
     Ok(tmp)
 }
 
-pub fn write_atomic(path: &Path, overwrite: Overwrite, write: impl FnOnce(&mut Writer) -> io::Result<()>) -> io::Result<()> {
+pub fn write_atomic(
+    path: &Path,
+    overwrite: Overwrite,
+    write: impl FnOnce(&mut Writer) -> io::Result<()>,
+) -> io::Result<()> {
     let dir = folder_of(path);
     if overwrite == Overwrite::Refuse && path.exists() {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already exists", path.display())));
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("{} already exists", path.display()),
+        ));
     }
     let tmp = written(path, write)?;
     match overwrite {
@@ -84,7 +97,10 @@ pub enum Placed {
 
 /// `path` with `_n` before its extension: `a/dsc_0001_2.tif`.
 pub fn numbered(path: &Path, n: u32) -> PathBuf {
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let name = match path.extension() {
         Some(ext) => format!("{stem}_{n}.{}", ext.to_string_lossy()),
         None => format!("{stem}_{n}"),
@@ -96,7 +112,11 @@ pub fn numbered(path: &Path, n: u32) -> PathBuf {
 /// when one is there: decided at the rename itself, so nothing can appear
 /// between a check and the write. A file to be skipped isn't written at
 /// all.
-pub fn write_new(path: &Path, if_exists: IfExists, write: impl FnOnce(&mut Writer) -> io::Result<()>) -> io::Result<Placed> {
+pub fn write_new(
+    path: &Path,
+    if_exists: IfExists,
+    write: impl FnOnce(&mut Writer) -> io::Result<()>,
+) -> io::Result<Placed> {
     if if_exists == IfExists::Skip && path.exists() {
         return Ok(Placed::Skipped(path.to_owned()));
     }
@@ -105,11 +125,17 @@ pub fn write_new(path: &Path, if_exists: IfExists, write: impl FnOnce(&mut Write
         IfExists::Replace => {
             let there = path.exists();
             tmp.persist(path).map_err(|e| e.error)?;
-            if there { Placed::Replaced(path.to_owned()) } else { Placed::Written(path.to_owned()) }
+            if there {
+                Placed::Replaced(path.to_owned())
+            } else {
+                Placed::Written(path.to_owned())
+            }
         }
         IfExists::Skip => match tmp.persist_noclobber(path) {
             Ok(_) => Placed::Written(path.to_owned()),
-            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => Placed::Skipped(path.to_owned()),
+            Err(e) if e.error.kind() == io::ErrorKind::AlreadyExists => {
+                Placed::Skipped(path.to_owned())
+            }
             Err(e) => return Err(e.error),
         },
         IfExists::KeepBoth => {
@@ -158,7 +184,10 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read(&p).unwrap(), b"two");
         // No temporary files are left behind.
-        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(names.len(), 1, "{names:?}");
     }
 
@@ -167,24 +196,48 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("dsc_0001.tif");
         let w = |text: &'static [u8]| move |out: &mut Writer| out.write_all(text);
-        assert_eq!(write_new(&p, IfExists::KeepBoth, w(b"one")).unwrap(), Placed::Written(p.clone()));
+        assert_eq!(
+            write_new(&p, IfExists::KeepBoth, w(b"one")).unwrap(),
+            Placed::Written(p.clone())
+        );
         let second = dir.path().join("dsc_0001_2.tif");
-        assert_eq!(write_new(&p, IfExists::KeepBoth, w(b"two")).unwrap(), Placed::KeptBoth(second.clone()));
-        assert_eq!(write_new(&p, IfExists::KeepBoth, w(b"three")).unwrap(), Placed::KeptBoth(dir.path().join("dsc_0001_3.tif")));
+        assert_eq!(
+            write_new(&p, IfExists::KeepBoth, w(b"two")).unwrap(),
+            Placed::KeptBoth(second.clone())
+        );
+        assert_eq!(
+            write_new(&p, IfExists::KeepBoth, w(b"three")).unwrap(),
+            Placed::KeptBoth(dir.path().join("dsc_0001_3.tif"))
+        );
         assert_eq!(std::fs::read(&second).unwrap(), b"two");
         let wrote = std::cell::Cell::new(false);
         let skipped = write_new(&p, IfExists::Skip, |out| {
             wrote.set(true);
             out.write_all(b"four")
         });
-        assert_eq!((skipped.unwrap(), wrote.get()), (Placed::Skipped(p.clone()), false), "nothing written");
-        assert_eq!(write_new(&p, IfExists::Replace, w(b"five")).unwrap(), Placed::Replaced(p.clone()));
+        assert_eq!(
+            (skipped.unwrap(), wrote.get()),
+            (Placed::Skipped(p.clone()), false),
+            "nothing written"
+        );
+        assert_eq!(
+            write_new(&p, IfExists::Replace, w(b"five")).unwrap(),
+            Placed::Replaced(p.clone())
+        );
         assert_eq!(std::fs::read(&p).unwrap(), b"five");
-        assert_eq!(write_new(&dir.path().join("x.tif"), IfExists::Replace, w(b"x")).unwrap(), Placed::Written(dir.path().join("x.tif")));
+        assert_eq!(
+            write_new(&dir.path().join("x.tif"), IfExists::Replace, w(b"x")).unwrap(),
+            Placed::Written(dir.path().join("x.tif"))
+        );
         // A failed write leaves nothing: no file, no temporary file.
-        let failed = write_new(&dir.path().join("y.tif"), IfExists::KeepBoth, |_| Err(io::Error::from(io::ErrorKind::Interrupted)));
+        let failed = write_new(&dir.path().join("y.tif"), IfExists::KeepBoth, |_| {
+            Err(io::Error::from(io::ErrorKind::Interrupted))
+        });
         assert!(failed.is_err() && !dir.path().join("y.tif").exists());
-        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         assert!(names.iter().all(|n| !n.ends_with(".tmp")), "{names:?}");
         assert_eq!(numbered(Path::new("a/b.tif"), 4), Path::new("a/b_4.tif"));
     }

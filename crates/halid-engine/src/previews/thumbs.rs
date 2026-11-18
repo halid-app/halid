@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 use halid_core::model::{FrameId, ScanId};
 use halid_state::AnalyseFrame;
 
+use super::render::{Pixels, RgbFrame, Sized};
+use super::{AnalyseJob, ListedFolder, Previews, Shared, Size, View};
 use crate::analysis::{self, THUMB_LONG_EDGE};
 use crate::budget::on_threads;
 use crate::frames::{linear, Job, RenderError};
-use super::{AnalyseJob, ListedFolder, Previews, Shared, Size, View};
-use super::render::{Pixels, RgbFrame, Sized};
 
 impl Previews {
     /// A thumbnail by its look, from the cache (offline too, FR-LIB-11).
@@ -23,7 +23,11 @@ impl Previews {
     /// before serves.
     pub fn thumb(&self, scan: &str, frame: &str, look: &str, timeout: Duration) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let coming = || s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look);
+        let coming = || {
+            s.jobs.lock().unwrap().iter().any(|((sc, _, fr), job)| {
+                sc.as_str() == scan && fr.as_str() == frame && job.frame.look == look
+            })
+        };
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(t) = s.frames.cache.thumb(scan, frame, look) {
@@ -34,7 +38,11 @@ impl Previews {
                 return s.frames.cache.older_thumb(scan, frame, look);
             }
             let done = s.done.lock().unwrap();
-            drop(s.finished.wait_timeout(done, (deadline - now).min(Duration::from_millis(250))).unwrap());
+            drop(
+                s.finished
+                    .wait_timeout(done, (deadline - now).min(Duration::from_millis(250)))
+                    .unwrap(),
+            );
         }
     }
 
@@ -74,14 +82,26 @@ impl Previews {
     /// `None` in any other folder, or for a file without one.
     pub fn listed(&self, folder: &Path, file: &str) -> Option<Vec<u8>> {
         let listed = self.shared.listed.lock().unwrap();
-        listed.as_ref().filter(|l| l.folder == folder)?.thumbnails.get(file).cloned()
+        listed
+            .as_ref()
+            .filter(|l| l.folder == folder)?
+            .thumbnails
+            .get(file)
+            .cloned()
     }
 }
 
 /// A RAW file's embedded preview, ~1024 px, as a JPEG.
 fn embedded_jpeg(raw: &Path) -> Option<Arc<Vec<u8>>> {
     let p = halid_raw::embedded_preview(raw, analysis::TILE_LONG_EDGE as u32).ok()??;
-    RgbFrame { width: p.width, height: p.height, data: p.rgb }.jpeg().ok().map(Arc::new)
+    RgbFrame {
+        width: p.width,
+        height: p.height,
+        data: p.rgb,
+    }
+    .jpeg()
+    .ok()
+    .map(Arc::new)
 }
 
 /// The embedded previews of the frames read for the first time, all of them
@@ -102,12 +122,18 @@ fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + 
     let key = |f: &AnalyseFrame| (job.scan.clone(), f.frame.clone());
     let marked: Vec<&AnalyseFrame> = {
         let mut e = s.embedded.lock().unwrap();
-        job.frames.iter().filter(|f| e.made.get(&key(f)).is_none() && e.making.insert(key(f))).collect()
+        job.frames
+            .iter()
+            .filter(|f| e.made.get(&key(f)).is_none() && e.making.insert(key(f)))
+            .collect()
     };
     let cached = on_threads(&marked, |f| cached(&job.source.folder.join(&f.file)));
     // One whose proxies are cached shows them instead: a request for it
     // makes its preview itself, if it comes.
-    let (new, shown): (Vec<_>, Vec<_>) = marked.into_iter().zip(cached).partition(|(_, cached)| !cached);
+    let (new, shown): (Vec<_>, Vec<_>) = marked
+        .into_iter()
+        .zip(cached)
+        .partition(|(_, cached)| !cached);
     if !shown.is_empty() {
         let mut e = s.embedded.lock().unwrap();
         for (f, _) in shown {
@@ -116,7 +142,16 @@ fn make_embedded(s: &Shared, job: &AnalyseJob, cached: impl Fn(&Path) -> bool + 
         drop(e);
         s.embedded_made.notify_all();
     }
-    let new: Vec<(ScanId, FrameId, PathBuf)> = new.into_iter().map(|(f, _)| (job.scan.clone(), f.frame.clone(), job.source.folder.join(&f.file))).collect();
+    let new: Vec<(ScanId, FrameId, PathBuf)> = new
+        .into_iter()
+        .map(|(f, _)| {
+            (
+                job.scan.clone(),
+                f.frame.clone(),
+                job.source.folder.join(&f.file),
+            )
+        })
+        .collect();
     new.into_par_iter().for_each(|(scan, frame, raw)| {
         let made = embedded_jpeg(&raw);
         let mut e = s.embedded.lock().unwrap();
@@ -152,14 +187,42 @@ mod tests {
     fn a_frame_told_of_by_its_file_alone_has_its_embedded_preview_read() {
         let dir = tempfile::tempdir().unwrap();
         let grey = halid_core::RgbImage::from_vec(48, 32, vec![[0.2198; 3]; 48 * 32]);
-        halid_io::dng::write_linear(&dir.path().join("DSC_0001.dng"), &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
+        halid_io::dng::write_linear(
+            &dir.path().join("DSC_0001.dng"),
+            &grey,
+            &Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model: "synthetic",
+                captured: None,
+                exposure: None,
+            },
+        )
+        .unwrap();
         let previews = Previews::start(dir.path().join("cache"), 1, |_| {});
         let (scan, frame) = (ScanId::from("s-1"), FrameId::for_index(1));
-        let read = |p: &Previews| p.shared.embedded.lock().unwrap().made.get(&(scan.clone(), frame.clone())).is_some();
+        let read = |p: &Previews| {
+            p.shared
+                .embedded
+                .lock()
+                .unwrap()
+                .made
+                .get(&(scan.clone(), frame.clone()))
+                .is_some()
+        };
         // Unknown: refused at once, its file not read.
         assert!(previews.embedded(&scan, &frame, Duration::ZERO).is_none());
         assert!(!read(&previews));
-        previews.frame_files(&scan, dir.path(), &[ScanFrame { id: frame.clone(), file: "DSC_0001.dng".into(), index: 1, identity: None }]);
+        previews.frame_files(
+            &scan,
+            dir.path(),
+            &[ScanFrame {
+                id: frame.clone(),
+                file: "DSC_0001.dng".into(),
+                index: 1,
+                identity: None,
+            }],
+        );
         // Known: read (a synthetic DNG has no preview).
         assert!(previews.embedded(&scan, &frame, Duration::ZERO).is_none());
         assert!(read(&previews), "read from its file");
@@ -177,9 +240,28 @@ mod tests {
         // Another scan's frame, its embedded preview made: what a request serves.
         let other = (ScanId::from("s-2"), FrameId::for_index(1));
         s.embedded.lock().unwrap().made.insert(other.clone(), None);
-        let frames = (1..=2).map(|i| AnalyseFrame { frame: FrameId::for_index(i), file: format!("DSC_{i:04}.dng"), geometry: Default::default(), skipped: false, find_blank: false }).collect();
-        let source = Source { folder: dir.path().to_owned(), flat: None, optics: Default::default() };
-        let job = AnalyseJob { scan: "s-1".into(), variant: "default".into(), rev: 1, source, look: VariantLook::default(), frames };
+        let frames = (1..=2)
+            .map(|i| AnalyseFrame {
+                frame: FrameId::for_index(i),
+                file: format!("DSC_{i:04}.dng"),
+                geometry: Default::default(),
+                skipped: false,
+                find_blank: false,
+            })
+            .collect();
+        let source = Source {
+            folder: dir.path().to_owned(),
+            flat: None,
+            optics: Default::default(),
+        };
+        let job = AnalyseJob {
+            scan: "s-1".into(),
+            variant: "default".into(),
+            rev: 1,
+            source,
+            look: VariantLook::default(),
+            frames,
+        };
         // Each lookup waits, under way, until the test lets it go: how many
         // are under way, and whether they may go.
         let lookups = (Mutex::new((0, false)), Condvar::new());
@@ -191,14 +273,30 @@ mod tests {
                     let mut st = state.lock().unwrap();
                     st.0 += 1;
                     changed.notify_all();
-                    drop(changed.wait_timeout_while(st, Duration::from_secs(30), |st| !st.1).unwrap());
+                    drop(
+                        changed
+                            .wait_timeout_while(st, Duration::from_secs(30), |st| !st.1)
+                            .unwrap(),
+                    );
                     // The second's proxies are cached.
                     raw.ends_with("DSC_0002.dng")
                 })
             });
             let (state, changed) = &lookups;
-            let at_once = changed.wait_timeout_while(state.lock().unwrap(), Duration::from_secs(10), |st| st.0 < together).unwrap().0 .0;
-            let marked = (1..=2).all(|i| s.embedded.lock().unwrap().making.contains(&("s-1".into(), FrameId::for_index(i))));
+            let at_once = changed
+                .wait_timeout_while(state.lock().unwrap(), Duration::from_secs(10), |st| {
+                    st.0 < together
+                })
+                .unwrap()
+                .0
+                 .0;
+            let marked = (1..=2).all(|i| {
+                s.embedded
+                    .lock()
+                    .unwrap()
+                    .making
+                    .contains(&("s-1".into(), FrameId::for_index(i)))
+            });
             let (tx, rx) = std::sync::mpsc::channel();
             let (p, other) = (&previews, other.clone());
             scope.spawn(move || drop(tx.send(p.embedded(&other.0, &other.1, Duration::ZERO))));
@@ -212,7 +310,10 @@ mod tests {
         assert!(served, "a request served while the lookups were under way");
         // Then the first is made (its file has none), and the second, cached, is left to a request.
         let mut e = s.embedded.lock().unwrap();
-        let (first, second) = (("s-1".into(), FrameId::for_index(1)), ("s-1".into(), FrameId::for_index(2)));
+        let (first, second) = (
+            ("s-1".into(), FrameId::for_index(1)),
+            ("s-1".into(), FrameId::for_index(2)),
+        );
         assert_eq!(e.made.get(&first), Some(None));
         assert!(e.made.get(&second).is_none() && !e.making.contains(&second));
     }

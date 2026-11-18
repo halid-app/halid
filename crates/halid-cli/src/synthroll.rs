@@ -60,26 +60,70 @@ impl Chart {
         let px = |f: f32| (f * w) as usize;
         let py = |f: f32| (f * h) as usize;
         // Extremes: 10% of the frame each.
-        patches.push(Patch { x0: px(0.04), y0: py(0.06), x1: px(0.29), y1: py(0.46), n: [0.0; 3] });
-        patches.push(Patch { x0: px(0.71), y0: py(0.06), x1: px(0.96), y1: py(0.46), n: [1.0; 3] });
+        patches.push(Patch {
+            x0: px(0.04),
+            y0: py(0.06),
+            x1: px(0.29),
+            y1: py(0.46),
+            n: [0.0; 3],
+        });
+        patches.push(Patch {
+            x0: px(0.71),
+            y0: py(0.06),
+            x1: px(0.96),
+            y1: py(0.46),
+            n: [1.0; 3],
+        });
         // Grey scale.
         for i in 0..11 {
             let x0 = 0.04 + i as f32 * (0.92 / 11.0);
-            patches.push(Patch { x0: px(x0 + 0.004), y0: py(0.52), x1: px(x0 + 0.92 / 11.0 - 0.004), y1: py(0.70), n: [i as f32 / 10.0; 3] });
+            patches.push(Patch {
+                x0: px(x0 + 0.004),
+                y0: py(0.52),
+                x1: px(x0 + 0.92 / 11.0 - 0.004),
+                y1: py(0.70),
+                n: [i as f32 / 10.0; 3],
+            });
         }
         // Colour patches.
         for i in 0..8 {
             let x0 = 0.04 + i as f32 * (0.92 / 8.0);
-            let n = [0.15 + 0.7 * rng.next_f32(), 0.15 + 0.7 * rng.next_f32(), 0.15 + 0.7 * rng.next_f32()];
-            patches.push(Patch { x0: px(x0 + 0.006), y0: py(0.76), x1: px(x0 + 0.92 / 8.0 - 0.006), y1: py(0.94), n });
+            let n = [
+                0.15 + 0.7 * rng.next_f32(),
+                0.15 + 0.7 * rng.next_f32(),
+                0.15 + 0.7 * rng.next_f32(),
+            ];
+            patches.push(Patch {
+                x0: px(x0 + 0.006),
+                y0: py(0.76),
+                x1: px(x0 + 0.92 / 8.0 - 0.006),
+                y1: py(0.94),
+                n,
+            });
         }
         // Mid-tone colour in the centre block.
-        patches.push(Patch { x0: px(0.33), y0: py(0.10), x1: px(0.67), y1: py(0.42), n: [0.62, 0.48, 0.35] });
-        Chart { width, height, background: [0.45, 0.5, 0.55], patches }
+        patches.push(Patch {
+            x0: px(0.33),
+            y0: py(0.10),
+            x1: px(0.67),
+            y1: py(0.42),
+            n: [0.62, 0.48, 0.35],
+        });
+        Chart {
+            width,
+            height,
+            background: [0.45, 0.5, 0.55],
+            patches,
+        }
     }
 
     pub fn n_at(&self, x: usize, y: usize) -> [f32; 3] {
-        self.patches.iter().rev().find(|p| x >= p.x0 && x < p.x1 && y >= p.y0 && y < p.y1).map(|p| p.n).unwrap_or(self.background)
+        self.patches
+            .iter()
+            .rev()
+            .find(|p| x >= p.x0 && x < p.x1 && y >= p.y0 && y < p.y1)
+            .map(|p| p.n)
+            .unwrap_or(self.background)
     }
 
     /// Patch interiors (shrunk by `margin` px) for comparisons away from
@@ -89,10 +133,22 @@ impl Chart {
             .patches
             .iter()
             .filter(|p| p.x1 > p.x0 + 2 * margin && p.y1 > p.y0 + 2 * margin)
-            .map(|p| Patch { x0: p.x0 + margin, y0: p.y0 + margin, x1: p.x1 - margin, y1: p.y1 - margin, n: p.n })
+            .map(|p| Patch {
+                x0: p.x0 + margin,
+                y0: p.y0 + margin,
+                x1: p.x1 - margin,
+                y1: p.y1 - margin,
+                n: p.n,
+            })
             .collect();
         // A strip of background at the top.
-        out.push(Patch { x0: margin, y0: margin.min(self.height / 50), x1: self.width - margin, y1: self.height / 25, n: self.background });
+        out.push(Patch {
+            x0: margin,
+            y0: margin.min(self.height / 50),
+            x1: self.width - margin,
+            y1: self.height / 25,
+            n: self.background,
+        });
         out
     }
 }
@@ -123,7 +179,15 @@ pub struct SynthSpec {
 
 impl SynthSpec {
     pub fn c41(frames: usize, width: usize, height: usize) -> Self {
-        Self { film: FilmType::C41, cfa: Cfa::Bayer, frames, width, height, vignetting: 0.35, exposure: 0.95 }
+        Self {
+            film: FilmType::C41,
+            cfa: Cfa::Bayer,
+            frames,
+            width,
+            height,
+            vignetting: 0.35,
+            exposure: 0.95,
+        }
     }
 }
 
@@ -142,7 +206,9 @@ fn mosaic(img: &halid_core::RgbImage, cfa: Cfa) -> (Vec<u16>, &'static [u8], (u1
         .map(|(i, p)| {
             let (x, y) = (i % w, i / w);
             let v = p[pattern[(y % pr) * pc + (x % pc)] as usize];
-            (BLACK as f32 + v * (WHITE - BLACK) as f32).round().clamp(0.0, WHITE as f32) as u16
+            (BLACK as f32 + v * (WHITE - BLACK) as f32)
+                .round()
+                .clamp(0.0, WHITE as f32) as u16
         })
         .collect();
     (data, pattern, dim)
@@ -216,7 +282,14 @@ pub fn write_roll(dir: &Path, spec: &SynthSpec) -> Result<SynthRoll> {
     let flat_img = SyntheticFilm::flat(w, h, [0.9, 0.86, 0.82], spec.vignetting);
     let flat = dir.join("flat.dng");
     write_dng(&flat, &flat_img, spec.cfa, model)?;
-    Ok(SynthRoll { roll_dir, flat, film: spec.film, synthetic_film: film, charts, files })
+    Ok(SynthRoll {
+        roll_dir,
+        flat,
+        film: spec.film,
+        synthetic_film: film,
+        charts,
+        files,
+    })
 }
 
 /// A roll of synthetic captures (FR-GEO-01 fixtures), with what detection
@@ -240,11 +313,20 @@ pub struct CaptureTruth {
 /// Write a roll of `frames` captures laid out as `spec`, each shifted and
 /// turned a little (by up to `spec.angle`, which stays within 2°): the
 /// DNGs, the roll's format in `.halid/scan.json`, and `truth.json`.
-pub fn write_capture_roll(dir: &Path, format: Format, spec: &CaptureSpec, frames: usize) -> Result<CaptureRoll> {
+pub fn write_capture_roll(
+    dir: &Path,
+    format: Format,
+    spec: &CaptureSpec,
+    frames: usize,
+) -> Result<CaptureRoll> {
     let roll_dir = dir.join("roll");
     std::fs::create_dir_all(&roll_dir)?;
     let film = SyntheticFilm::c41();
-    let spec = CaptureSpec { width: spec.width / 6 * 6, height: spec.height / 6 * 6, ..spec.clone() };
+    let spec = CaptureSpec {
+        width: spec.width / 6 * 6,
+        height: spec.height / 6 * 6,
+        ..spec.clone()
+    };
     let mut truth = Vec::with_capacity(frames);
     for i in 0..frames {
         let k = i as f32 - (frames as f32 - 1.0) / 2.0;
@@ -256,31 +338,93 @@ pub fn write_capture_roll(dir: &Path, format: Format, spec: &CaptureSpec, frames
         };
         let capture = each.render(&film);
         let file = format!("CAP_{:04}.dng", i + 1);
-        write_dng(&roll_dir.join(&file), &capture.image, Cfa::Bayer, "synthetic capture")?;
-        truth.push(CaptureTruth { file, corners: capture.corners, base: capture.base });
+        write_dng(
+            &roll_dir.join(&file),
+            &capture.image,
+            Cfa::Bayer,
+            "synthetic capture",
+        )?;
+        truth.push(CaptureTruth {
+            file,
+            corners: capture.corners,
+            base: capture.base,
+        });
     }
     let names: Vec<String> = truth.iter().map(|t| t.file.clone()).collect();
     let mut meta = RollMeta::new(RollId::from("r-synthcapture"), "synthetic captures");
     meta.format = format;
-    halid_io::ScanStore::new(&roll_dir, None).save_scan(&ScanFile::new(Scan::new(ScanId::from("s-synthcapture"), &names), meta))?;
-    std::fs::write(roll_dir.join("truth.json"), serde_json::to_vec_pretty(&truth)?)?;
-    Ok(CaptureRoll { roll_dir, format, frames: truth })
+    halid_io::ScanStore::new(&roll_dir, None).save_scan(&ScanFile::new(
+        Scan::new(ScanId::from("s-synthcapture"), &names),
+        meta,
+    ))?;
+    std::fs::write(
+        roll_dir.join("truth.json"),
+        serde_json::to_vec_pretty(&truth)?,
+    )?;
+    Ok(CaptureRoll {
+        roll_dir,
+        format,
+        frames: truth,
+    })
 }
 
 /// The capture fixtures: 35mm in a holder that shows a little rebate and
 /// the neighbouring frames; a 35mm strip down the capture with its holes in
 /// view; 6×6; and 6×7, keystoned.
-pub fn write_capture_set(dir: &Path, width: usize, height: usize, frames: usize) -> Result<Vec<(String, CaptureRoll)>> {
+pub fn write_capture_set(
+    dir: &Path,
+    width: usize,
+    height: usize,
+    frames: usize,
+) -> Result<Vec<(String, CaptureRoll)>> {
     let square = width.min(height);
     let specs = [
-        ("35mm", Format::Mm35, CaptureSpec { angle: 1.2, keystone: 0.01, ..CaptureSpec::mm35(width, height) }),
-        ("35mm-sprockets", Format::Mm35, CaptureSpec { vertical: true, holder_mm: Some([41.0, 34.0]), angle: -0.8, px_per_mm: height as f32 / 42.0, ..CaptureSpec::mm35(height, width) }),
-        ("6x6", Format::M66, CaptureSpec { angle: 0.6, ..CaptureSpec::mm120(square, square, [56.0, 56.0]) }),
-        ("6x7", Format::M67, CaptureSpec { angle: -1.5, keystone: 0.012, ..CaptureSpec::mm120(width, height, [69.5, 56.0]) }),
+        (
+            "35mm",
+            Format::Mm35,
+            CaptureSpec {
+                angle: 1.2,
+                keystone: 0.01,
+                ..CaptureSpec::mm35(width, height)
+            },
+        ),
+        (
+            "35mm-sprockets",
+            Format::Mm35,
+            CaptureSpec {
+                vertical: true,
+                holder_mm: Some([41.0, 34.0]),
+                angle: -0.8,
+                px_per_mm: height as f32 / 42.0,
+                ..CaptureSpec::mm35(height, width)
+            },
+        ),
+        (
+            "6x6",
+            Format::M66,
+            CaptureSpec {
+                angle: 0.6,
+                ..CaptureSpec::mm120(square, square, [56.0, 56.0])
+            },
+        ),
+        (
+            "6x7",
+            Format::M67,
+            CaptureSpec {
+                angle: -1.5,
+                keystone: 0.012,
+                ..CaptureSpec::mm120(width, height, [69.5, 56.0])
+            },
+        ),
     ];
     specs
         .into_iter()
-        .map(|(name, format, spec)| Ok((name.to_string(), write_capture_roll(&dir.join(name), format, &spec, frames)?)))
+        .map(|(name, format, spec)| {
+            Ok((
+                name.to_string(),
+                write_capture_roll(&dir.join(name), format, &spec, frames)?,
+            ))
+        })
         .collect()
 }
 
@@ -302,7 +446,13 @@ fn print_k0(n: f64, print: &PrintCurve) -> f64 {
 /// Expected encoded output for scene value `n` (stages 6–10 with auto
 /// levels landing exactly on N = 0 and N = 1, identity camera matrix and
 /// neutral adjustments).
-pub fn expected_encoded(n: [f32; 3], film_type: FilmType, lab: &LabCorrection, cfg: &LabConfig, space: OutputSpace) -> [f32; 3] {
+pub fn expected_encoded(
+    n: [f32; 3],
+    film_type: FilmType,
+    lab: &LabCorrection,
+    cfg: &LabConfig,
+    space: OutputSpace,
+) -> [f32; 3] {
     let print = PrintCurve::default();
     // Stages 6–7 written out from §8 rather than taken from halid-core, so a
     // sign error there can't cancel out here: Δ_c = s_D·d + s_col·k_c with
@@ -311,7 +461,11 @@ pub fn expected_encoded(n: [f32; 3], film_type: FilmType, lab: &LabCorrection, c
     let sd = cfg.step_density as f64 * lab.d as f64;
     let sc = cfg.step_color as f64;
     let delta: [f64; 3] = match film_type {
-        FilmType::C41 => [sd + sc * lab.c as f64, sd + sc * lab.m as f64, sd + sc * lab.y as f64],
+        FilmType::C41 => [
+            sd + sc * lab.c as f64,
+            sd + sc * lab.m as f64,
+            sd + sc * lab.y as f64,
+        ],
         FilmType::Bw => [sd; 3],
     };
     let contrast = (cfg.step_contrast as f64).powi(lab.k);
@@ -344,25 +498,52 @@ fn mid_grey_n(print: &PrintCurve) -> f64 {
     let (mut lo, mut hi) = (-1.0, 2.0);
     for _ in 0..100 {
         let n = 0.5 * (lo + hi);
-        if print_k0(n, print) < 0.18 { lo = n } else { hi = n }
+        if print_k0(n, print) < 0.18 {
+            lo = n
+        } else {
+            hi = n
+        }
     }
     0.5 * (lo + hi)
 }
 
 /// The synthetic fixture set, by name: a C-41 Bayer roll of `c41_frames`
 /// frames, a 4-frame C-41 X-Trans roll and a 4-frame B&W roll.
-pub fn fixture_specs(width: usize, height: usize, c41_frames: usize) -> [(&'static str, SynthSpec); 3] {
+pub fn fixture_specs(
+    width: usize,
+    height: usize,
+    c41_frames: usize,
+) -> [(&'static str, SynthSpec); 3] {
     [
         ("c41-bayer", SynthSpec::c41(c41_frames, width, height)),
-        ("c41-xtrans", SynthSpec { cfa: Cfa::XTrans, frames: 4, ..SynthSpec::c41(4, width, height) }),
-        ("bw-bayer", SynthSpec { film: FilmType::Bw, frames: 4, ..SynthSpec::c41(4, width, height) }),
+        (
+            "c41-xtrans",
+            SynthSpec {
+                cfa: Cfa::XTrans,
+                frames: 4,
+                ..SynthSpec::c41(4, width, height)
+            },
+        ),
+        (
+            "bw-bayer",
+            SynthSpec {
+                film: FilmType::Bw,
+                frames: 4,
+                ..SynthSpec::c41(4, width, height)
+            },
+        ),
     ]
 }
 
 /// Write the whole synthetic fixture set used by `golden synth` and the
 /// exit-criterion demo ([`fixture_specs`], the C-41 Bayer roll of `frames`
 /// frames), each roll with its flat.
-pub fn write_fixture_set(dir: &Path, width: usize, height: usize, frames: usize) -> Result<Vec<(String, SynthRoll)>> {
+pub fn write_fixture_set(
+    dir: &Path,
+    width: usize,
+    height: usize,
+    frames: usize,
+) -> Result<Vec<(String, SynthRoll)>> {
     fixture_specs(width, height, frames)
         .into_iter()
         .map(|(name, spec)| {

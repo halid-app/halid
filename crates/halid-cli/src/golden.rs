@@ -48,9 +48,24 @@ impl DeltaE {
 
 /// Compare two interleaved 16-bit RGB images in `space`, optionally only
 /// where `select(x, y)` is true.
-pub fn compare_u16(a: &[u16], b: &[u16], width: usize, space: OutputSpace, select: Option<&(dyn Fn(usize, usize) -> bool + Sync)>) -> DeltaE {
+pub fn compare_u16(
+    a: &[u16],
+    b: &[u16],
+    width: usize,
+    space: OutputSpace,
+    select: Option<&(dyn Fn(usize, usize) -> bool + Sync)>,
+) -> DeltaE {
     assert_eq!(a.len(), b.len());
-    let lab = |px: &[u16]| encoded_to_lab(space, [px[0] as f32 / 65535.0, px[1] as f32 / 65535.0, px[2] as f32 / 65535.0]);
+    let lab = |px: &[u16]| {
+        encoded_to_lab(
+            space,
+            [
+                px[0] as f32 / 65535.0,
+                px[1] as f32 / 65535.0,
+                px[2] as f32 / 65535.0,
+            ],
+        )
+    };
     let (sum, max, n) = a
         .par_chunks_exact(3)
         .zip(b.par_chunks_exact(3))
@@ -60,8 +75,15 @@ pub fn compare_u16(a: &[u16], b: &[u16], width: usize, space: OutputSpace, selec
             let d = delta_e_2000(lab(p), lab(q));
             (d, d, 1usize)
         })
-        .reduce(|| (0.0, 0.0, 0), |x, y| (x.0 + y.0, x.1.max(y.1), x.2 + y.2));
-    DeltaE { mean: if n > 0 { sum / n as f64 } else { 0.0 }, max, pixels: n }
+        .reduce(
+            || (0.0, 0.0, 0),
+            |x, y| (x.0 + y.0, x.1.max(y.1), x.2 + y.2),
+        );
+    DeltaE {
+        mean: if n > 0 { sum / n as f64 } else { 0.0 },
+        max,
+        pixels: n,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -76,12 +98,24 @@ pub struct CaseResult {
 impl CaseResult {
     /// A frame that couldn't be compared, and why.
     fn failed(case: &str, frame: impl Into<String>, note: impl Into<String>) -> Self {
-        CaseResult { case: case.to_owned(), frame: frame.into(), delta_e: None, passed: false, note: Some(note.into()) }
+        CaseResult {
+            case: case.to_owned(),
+            frame: frame.into(),
+            delta_e: None,
+            passed: false,
+            note: Some(note.into()),
+        }
     }
 
     /// A frame compared: it passes within the mean's and the max's limits.
     fn compared(case: &str, frame: impl Into<String>, de: DeltaE, (mean, max): (f64, f64)) -> Self {
-        CaseResult { case: case.to_owned(), frame: frame.into(), passed: de.passes(mean, max), delta_e: Some(de), note: None }
+        CaseResult {
+            case: case.to_owned(),
+            frame: frame.into(),
+            passed: de.passes(mean, max),
+            delta_e: Some(de),
+            note: None,
+        }
     }
 }
 
@@ -89,7 +123,11 @@ impl std::fmt::Display for CaseResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let status = if self.passed { "PASS" } else { "FAIL" };
         match &self.delta_e {
-            Some(d) => write!(f, "{status} {:<11} {:<24} ΔE2000 mean {:.3} max {:.3} ({} px)", self.case, self.frame, d.mean, d.max, d.pixels)?,
+            Some(d) => write!(
+                f,
+                "{status} {:<11} {:<24} ΔE2000 mean {:.3} max {:.3} ({} px)",
+                self.case, self.frame, d.mean, d.max, d.pixels
+            )?,
             None => write!(f, "{status} {:<11} {:<24}", self.case, self.frame)?,
         }
         if let Some(n) = &self.note {
@@ -107,7 +145,13 @@ pub const SYNTHETIC_STEPS: &str = "f002:c=3,y=-2;f003:k=4,d=-3;f012:d=2,m=-1";
 /// path, and compare every frame against its analytic expectation. Every
 /// case is compared: one that can't be is a failed result with what went
 /// wrong, and the others go on.
-pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSpace, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<CaseResult>> {
+pub fn check_synthetic(
+    work: &Path,
+    width: usize,
+    height: usize,
+    space: OutputSpace,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<Vec<CaseResult>> {
     let mut results = Vec::new();
     for (name, spec) in synthroll::fixture_specs(width, height, 12) {
         match check_case(work, name, &spec, space, log) {
@@ -119,22 +163,39 @@ pub fn check_synthetic(work: &Path, width: usize, height: usize, space: OutputSp
 }
 
 /// One synthetic case: its roll converted, each frame compared.
-fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<CaseResult>> {
+fn check_case(
+    work: &Path,
+    name: &str,
+    spec: &SynthSpec,
+    space: OutputSpace,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<Vec<CaseResult>> {
     let mut results = Vec::new();
     {
         let dir = work.join(name);
         let roll = synthroll::write_roll(&dir, spec)?;
         // A chart fills its whole capture and is no film format's frame: its
         // scan says "other", so no format's aspect crops it (FR-GEO-02).
-        let names: Vec<String> = roll.files.iter().filter_map(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
+        let names: Vec<String> = roll
+            .files
+            .iter()
+            .filter_map(|f| f.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .collect();
         let mut meta = halid_core::model::RollMeta::new("r-synthgolden".into(), name);
         meta.format = halid_core::model::Format::Other(spec.frames as u32);
         let scan = halid_core::model::Scan::new("s-synthgolden".into(), &names);
-        halid_io::ScanStore::new(&roll.roll_dir, None).save_scan(&halid_core::model::ScanFile::new(scan, meta))?;
+        halid_io::ScanStore::new(&roll.roll_dir, None)
+            .save_scan(&halid_core::model::ScanFile::new(scan, meta))?;
         let step_specs: Vec<_> = steps::parse(SYNTHETIC_STEPS)
             .map_err(anyhow::Error::msg)?
             .into_iter()
-            .filter(|s| s.frame.trim_start_matches('f').parse::<usize>().is_ok_and(|n| n <= spec.frames))
+            .filter(|s| {
+                s.frame
+                    .trim_start_matches('f')
+                    .parse::<usize>()
+                    .is_ok_and(|n| n <= spec.frames)
+            })
             .collect();
         let mut opts = ConvertOptions::new(&roll.roll_dir, dir.join("out"));
         opts.film = Some(spec.film);
@@ -145,13 +206,23 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
         opts.if_exists = halid_core::model::IfExists::Replace;
         let report = convert::convert(&opts, log)?;
         for (i, fr) in report.frames.iter().enumerate() {
-            let out = fr.output.as_ref().context("synthetic frame was not exported")?;
+            let out = fr
+                .output
+                .as_ref()
+                .context("synthetic frame was not exported")?;
             let tiff = read_tiff16(out)?;
             let chart = &roll.charts[i];
             let (width, height) = (tiff.layout.width as usize, tiff.layout.height as usize);
             if (width, height) != (chart.width, chart.height) {
-                let note = format!("output is {width}x{height}, expected {}x{}", chart.width, chart.height);
-                results.push(CaseResult::failed(name, format!("{} {}", fr.id, fr.readout), note));
+                let note = format!(
+                    "output is {width}x{height}, expected {}x{}",
+                    chart.width, chart.height
+                );
+                results.push(CaseResult::failed(
+                    name,
+                    format!("{} {}", fr.id, fr.readout),
+                    note,
+                ));
                 continue;
             }
             let img = tiff.rgb();
@@ -160,7 +231,8 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
             let interiors = chart.interiors(chart.width / 150 + 4);
             let mut inside = vec![false; chart.width * chart.height];
             for p in &interiors {
-                let e = synthroll::expected_encoded(p.n, spec.film, &lab, &LabConfig::default(), space);
+                let e =
+                    synthroll::expected_encoded(p.n, spec.film, &lab, &LabConfig::default(), space);
                 let q = e.map(halid_core::render::quantize_u16);
                 for y in p.y0..p.y1 {
                     for x in p.x0..p.x1 {
@@ -172,7 +244,12 @@ fn check_case(work: &Path, name: &str, spec: &SynthSpec, space: OutputSpace, log
             }
             let w = chart.width;
             let de = compare_u16(&img, &expected, w, space, Some(&|x, y| inside[y * w + x]));
-            results.push(CaseResult::compared(name, format!("{} {}", fr.id, fr.readout), de, (MEAN_LIMIT, MAX_LIMIT)));
+            results.push(CaseResult::compared(
+                name,
+                format!("{} {}", fr.id, fr.readout),
+                de,
+                (MEAN_LIMIT, MAX_LIMIT),
+            ));
         }
     }
     Ok(results)
@@ -202,7 +279,10 @@ pub struct Defaults {
 
 impl Default for Defaults {
     fn default() -> Self {
-        Self { mean_de_max: MEAN_LIMIT, max_de_max: MAX_LIMIT }
+        Self {
+            mean_de_max: MEAN_LIMIT,
+            max_de_max: MAX_LIMIT,
+        }
     }
 }
 
@@ -229,7 +309,8 @@ pub struct Case {
 }
 
 pub fn load_manifest(path: &Path) -> Result<Manifest> {
-    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
@@ -237,7 +318,9 @@ pub fn load_manifest(path: &Path) -> Result<Manifest> {
 pub fn is_lfs_pointer(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 64];
-    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
     let n = f.read(&mut head).unwrap_or(0);
     head[..n].starts_with(b"version https://git-lfs.github.com/spec/")
 }
@@ -247,13 +330,20 @@ fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> 
     opts.film = Some(case.film.parse().map_err(anyhow::Error::msg)?);
     opts.flat = case.flat.as_ref().map(|f| base.join(f));
     for s in &case.steps {
-        opts.steps.extend(steps::parse(s).map_err(anyhow::Error::msg)?);
+        opts.steps
+            .extend(steps::parse(s).map_err(anyhow::Error::msg)?);
     }
     // Spelt as the flags spell them, the space in upper or lower case.
     let levels = case.levels.as_deref().unwrap_or("roll");
-    opts.levels = Some(Levels::from_str(levels, false).map_err(|_| anyhow!("{}: unknown levels mode '{levels}'", case.name))?.into());
+    opts.levels = Some(
+        Levels::from_str(levels, false)
+            .map_err(|_| anyhow!("{}: unknown levels mode '{levels}'", case.name))?
+            .into(),
+    );
     let space = case.space.as_deref().unwrap_or("srgb");
-    opts.space = Space::from_str(space, true).map_err(|_| anyhow!("unknown space '{}'", space.to_ascii_lowercase()))?.into();
+    opts.space = Space::from_str(space, true)
+        .map_err(|_| anyhow!("unknown space '{}'", space.to_ascii_lowercase()))?
+        .into();
     opts.format = ExportFormat::Tiff16;
     opts.if_exists = halid_core::model::IfExists::Replace;
     Ok(opts)
@@ -261,7 +351,11 @@ fn case_options(case: &Case, base: &Path, out: &Path) -> Result<ConvertOptions> 
 
 /// Run every case of a manifest. Cases whose fixtures are missing or are
 /// un-pulled LFS pointers are reported as such (not silently passed).
-pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<CaseResult>> {
+pub fn check_manifest(
+    manifest_path: &Path,
+    work: &Path,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<Vec<CaseResult>> {
     let manifest = load_manifest(manifest_path)?;
     let base = manifest_path.parent().unwrap_or(Path::new("."));
     let mut results = Vec::new();
@@ -269,12 +363,17 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
         let roll_dir = base.join(&case.roll);
         let fail = |note: String| CaseResult::failed(&case.name, "-", note);
         if !roll_dir.is_dir() {
-            results.push(fail(format!("fixture folder {} is missing", roll_dir.display())));
+            results.push(fail(format!(
+                "fixture folder {} is missing",
+                roll_dir.display()
+            )));
             continue;
         }
         let raws = halid_io::folder::list_raw_files(&roll_dir, None)?;
         if raws.iter().any(|p| is_lfs_pointer(p)) {
-            results.push(fail("fixtures are Git LFS pointers; run `git lfs install && git lfs pull`".into()));
+            results.push(fail(
+                "fixtures are Git LFS pointers; run `git lfs install && git lfs pull`".into(),
+            ));
             continue;
         }
         let out = work.join(&case.name);
@@ -286,17 +385,36 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
             let Some(output) = &fr.output else { continue };
             let reference = base.join(&case.reference).join(output.file_name().unwrap());
             let r = if !reference.exists() {
-                CaseResult::failed(&case.name, &fr.id, format!("no reference {}; review the output and run `halid golden bless`", reference.display()))
+                CaseResult::failed(
+                    &case.name,
+                    &fr.id,
+                    format!(
+                        "no reference {}; review the output and run `halid golden bless`",
+                        reference.display()
+                    ),
+                )
             } else if is_lfs_pointer(&reference) {
-                CaseResult::failed(&case.name, &fr.id, "reference is a Git LFS pointer; run `git lfs pull`")
+                CaseResult::failed(
+                    &case.name,
+                    &fr.id,
+                    "reference is a Git LFS pointer; run `git lfs pull`",
+                )
             } else {
                 let got = read_tiff16(output)?;
                 let want = read_tiff16(&reference)?;
                 let (g, w) = (got.layout, want.layout);
                 if (g.width, g.height) != (w.width, w.height) {
-                    CaseResult::failed(&case.name, &fr.id, format!("size {}x{} vs reference {}x{}", g.width, g.height, w.width, w.height))
+                    CaseResult::failed(
+                        &case.name,
+                        &fr.id,
+                        format!(
+                            "size {}x{} vs reference {}x{}",
+                            g.width, g.height, w.width, w.height
+                        ),
+                    )
                 } else {
-                    let de = compare_u16(&got.rgb(), &want.rgb(), g.width as usize, opts.space, None);
+                    let de =
+                        compare_u16(&got.rgb(), &want.rgb(), g.width as usize, opts.space, None);
                     CaseResult::compared(&case.name, &fr.id, de, (mean_max, max_max))
                 }
             };
@@ -308,11 +426,19 @@ pub fn check_manifest(manifest_path: &Path, work: &Path, log: &(dyn Fn(&str) + S
 
 /// Convert every case (or one) and store the outputs as the new
 /// references. Only run this after reviewing the outputs.
-pub fn bless(manifest_path: &Path, only: Option<&str>, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<PathBuf>> {
+pub fn bless(
+    manifest_path: &Path,
+    only: Option<&str>,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<Vec<PathBuf>> {
     let manifest = load_manifest(manifest_path)?;
     let base = manifest_path.parent().unwrap_or(Path::new("."));
     let mut written = Vec::new();
-    for case in manifest.cases.iter().filter(|c| only.is_none_or(|n| n == c.name)) {
+    for case in manifest
+        .cases
+        .iter()
+        .filter(|c| only.is_none_or(|n| n == c.name))
+    {
         let reference = base.join(&case.reference);
         std::fs::create_dir_all(&reference)?;
         let tmp = tempfile::tempdir_in(&reference)?;
@@ -343,7 +469,13 @@ mod tests {
         b[0] = b[0].saturating_add(3000);
         let de = compare_u16(&a, &b, 10, OutputSpace::Srgb, None);
         assert!(de.max > 0.0 && de.mean < de.max);
-        let only_first = compare_u16(&a, &b, 10, OutputSpace::Srgb, Some(&|x, y| x == 0 && y == 0));
+        let only_first = compare_u16(
+            &a,
+            &b,
+            10,
+            OutputSpace::Srgb,
+            Some(&|x, y| x == 0 && y == 0),
+        );
         assert_eq!(only_first.pixels, 1);
     }
 
@@ -351,7 +483,11 @@ mod tests {
     fn lfs_pointer_detection() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("x.NEF");
-        std::fs::write(&p, "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 123\n").unwrap();
+        std::fs::write(
+            &p,
+            "version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 123\n",
+        )
+        .unwrap();
         assert!(is_lfs_pointer(&p));
         std::fs::write(&p, [0x49, 0x49, 0x2a, 0x00]).unwrap();
         assert!(!is_lfs_pointer(&p));
@@ -359,7 +495,11 @@ mod tests {
 
     #[test]
     fn limits_left_out_of_a_manifest_are_the_specs() {
-        let limits = |toml: &str| toml::from_str::<Manifest>(toml).map(|m| (m.defaults.mean_de_max, m.defaults.max_de_max)).unwrap();
+        let limits = |toml: &str| {
+            toml::from_str::<Manifest>(toml)
+                .map(|m| (m.defaults.mean_de_max, m.defaults.max_de_max))
+                .unwrap()
+        };
         assert_eq!(limits(""), (MEAN_LIMIT, MAX_LIMIT));
         assert_eq!(limits("[defaults]\nmax_de_max = 2.0\n"), (MEAN_LIMIT, 2.0));
         assert!(toml::from_str::<Manifest>("[defaults]\nbogus = 1\n").is_err());

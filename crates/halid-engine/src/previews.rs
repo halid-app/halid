@@ -37,10 +37,10 @@ mod samplers;
 mod serve;
 mod thumbs;
 
+pub(crate) use flats::flat_picture;
 /// A frame rendered as the views get it: what the benchmarks time.
 pub use render::{render_frame, Rendered, RgbFrame};
 pub use serve::Ask;
-pub(crate) use flats::flat_picture;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -276,7 +276,9 @@ impl InFlight {
     fn wait_none(&self, until: Instant, stop: &AtomicBool) {
         let mut count = self.count.lock().unwrap();
         while *count > 0 && !stop.load(Ordering::SeqCst) {
-            let Some(left) = until.checked_duration_since(Instant::now()) else { return };
+            let Some(left) = until.checked_duration_since(Instant::now()) else {
+                return;
+            };
             count = self.none.wait_timeout(count, left).unwrap().0;
         }
     }
@@ -326,31 +328,49 @@ impl Shared {
     /// it was: a change made while it ran. The core drops what it finds,
     /// so it reads and reports no more; the newer one does it all.
     fn superseded(&self, job: &AnalyseJob) -> bool {
-        self.analyses.lock().unwrap().get(&(job.scan.clone(), job.variant.clone())).is_some_and(|&latest| latest > job.rev)
+        self.analyses
+            .lock()
+            .unwrap()
+            .get(&(job.scan.clone(), job.variant.clone()))
+            .is_some_and(|&latest| latest > job.rev)
     }
 
     /// Let what a view is waiting to have worked out go first, for up to
     /// `at_most`: a worker's next task waits.
     fn yield_to_views(&self, at_most: Duration) {
-        self.computing.wait_none(Instant::now() + at_most, &self.stop);
+        self.computing
+            .wait_none(Instant::now() + at_most, &self.stop);
     }
 
     /// Wait until no render a view is waiting on is in flight or queued.
     fn wait_quiet(&self) {
         // The views first, then the queue: the order the locks are taken in.
-        self.views.wait_none_while(|| !self.queue.lock().unwrap().tasks.is_empty(), Duration::from_millis(20), &self.stop);
+        self.views.wait_none_while(
+            || !self.queue.lock().unwrap().tasks.is_empty(),
+            Duration::from_millis(20),
+            &self.stop,
+        );
     }
 }
 
 impl Previews {
     /// Start `workers` threads on the cache in `cache_dir`. Results go to
     /// `report`, from the worker threads.
-    pub fn start(cache_dir: PathBuf, workers: usize, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+    pub fn start(
+        cache_dir: PathBuf,
+        workers: usize,
+        report: impl Fn(Fact) + Send + Sync + 'static,
+    ) -> Self {
         Self::start_with(cache_dir, workers, Tuning::default(), report)
     }
 
     /// [`Previews::start`], analysing as `tuning` says.
-    pub fn start_with(cache_dir: PathBuf, workers: usize, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+    pub fn start_with(
+        cache_dir: PathBuf,
+        workers: usize,
+        tuning: Tuning,
+        report: impl Fn(Fact) + Send + Sync + 'static,
+    ) -> Self {
         let shared = Arc::new(Shared {
             frames: Arc::new(Frames::new(Cache::new(cache_dir))),
             queue: Mutex::default(),
@@ -365,7 +385,10 @@ impl Previews {
             bases: Mutex::default(),
             files: Mutex::default(),
             analyses: Mutex::default(),
-            embedded: Mutex::new(Embedded { made: Lru::new(EMBEDDED), making: HashSet::new() }),
+            embedded: Mutex::new(Embedded {
+                made: Lru::new(EMBEDDED),
+                making: HashSet::new(),
+            }),
             embedded_made: Condvar::new(),
             listed: Mutex::default(),
             flat_pictures: Mutex::new(Lru::new(FLAT_PICTURES)),
@@ -374,7 +397,9 @@ impl Previews {
             computing: InFlight::default(),
             region_turn: Mutex::new(()),
             region_pool: rayon::ThreadPoolBuilder::new()
-                .num_threads(std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 2)))
+                .num_threads(
+                    std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 2)),
+                )
                 .thread_name(|i| format!("fc-region-{i}"))
                 .build()
                 .expect("can build the regions' threads"),
@@ -387,13 +412,24 @@ impl Previews {
         let mut workers: Vec<JoinHandle<()>> = (0..workers.max(1))
             .map(|i| {
                 let shared = shared.clone();
-                std::thread::Builder::new().name(format!("fc-previews-{i}")).spawn(move || work(&shared)).expect("can spawn a worker")
+                std::thread::Builder::new()
+                    .name(format!("fc-previews-{i}"))
+                    .spawn(move || work(&shared))
+                    .expect("can spawn a worker")
             })
             .collect();
         // The cache to its budget, from the start.
         let trimming = shared.clone();
-        workers.push(std::thread::Builder::new().name("fc-cache-trim".into()).spawn(move || trim(&trimming)).expect("can spawn the trim"));
-        Self { shared, workers: Mutex::new(workers) }
+        workers.push(
+            std::thread::Builder::new()
+                .name("fc-cache-trim".into())
+                .spawn(move || trim(&trimming))
+                .expect("can spawn the trim"),
+        );
+        Self {
+            shared,
+            workers: Mutex::new(workers),
+        }
     }
 
     /// Only these scans' thumbnails stay in the cache: the library's (§9.4).
@@ -438,7 +474,9 @@ impl Previews {
     /// Wait, at most `at_most`, until no render a view is waiting on is in
     /// flight: an export lets them go first (FR-EXP-05).
     pub(crate) fn wait_for_views(&self, at_most: Duration) {
-        self.shared.views.wait_none(Instant::now() + at_most, &self.shared.stop);
+        self.shared
+            .views
+            .wait_none(Instant::now() + at_most, &self.shared.stop);
     }
 
     /// Whether no analysis or render is queued or under way.
@@ -457,7 +495,9 @@ impl Previews {
             if s.stop.load(Ordering::SeqCst) {
                 return false;
             }
-            let Some(left) = until.checked_duration_since(Instant::now()) else { return false };
+            let Some(left) = until.checked_duration_since(Instant::now()) else {
+                return false;
+            };
             queue = s.rested.wait_timeout(queue, left).unwrap().0;
         }
         true
@@ -472,10 +512,19 @@ impl Previews {
     /// Where a scan's frames' RAW files are (an `Effect::FrameFiles`), for
     /// their embedded previews.
     pub fn frame_files(&self, scan: &ScanId, folder: &Path, frames: &[ScanFrame]) {
-        self.learn_files(scan, folder, frames.iter().map(|f| (&f.id, f.file.as_str())));
+        self.learn_files(
+            scan,
+            folder,
+            frames.iter().map(|f| (&f.id, f.file.as_str())),
+        );
     }
 
-    fn learn_files<'a>(&self, scan: &ScanId, folder: &Path, frames: impl Iterator<Item = (&'a FrameId, &'a str)>) {
+    fn learn_files<'a>(
+        &self,
+        scan: &ScanId,
+        folder: &Path,
+        frames: impl Iterator<Item = (&'a FrameId, &'a str)>,
+    ) {
         let mut files = self.shared.files.lock().unwrap();
         for (frame, file) in frames {
             files.insert((scan.clone(), frame.clone()), folder.join(file));
@@ -483,9 +532,21 @@ impl Previews {
     }
 
     /// Render these frames of a variant (an `Effect::Render`).
-    pub fn render(&self, scan: ScanId, variant: VariantId, source: Source, look: VariantLook, lab: LabConfig, frames: Vec<RenderFrame>) {
+    pub fn render(
+        &self,
+        scan: ScanId,
+        variant: VariantId,
+        source: Source,
+        look: VariantLook,
+        lab: LabConfig,
+        frames: Vec<RenderFrame>,
+    ) {
         let s = &self.shared;
-        self.learn_files(&scan, &source.folder, frames.iter().map(|f| (&f.frame, f.file.as_str())));
+        self.learn_files(
+            &scan,
+            &source.folder,
+            frames.iter().map(|f| (&f.frame, f.file.as_str())),
+        );
         let mut jobs = s.jobs.lock().unwrap();
         let mut queue = s.queue.lock().unwrap();
         for frame in frames {
@@ -503,15 +564,39 @@ impl Previews {
 
     /// Analyse a variant (an `Effect::Analyse`) at revision `rev`. It goes
     /// ahead of renders: they need its base and levels.
-    pub fn analyse(&self, scan: ScanId, variant: VariantId, rev: u64, source: Source, look: VariantLook, frames: Vec<AnalyseFrame>) {
+    pub fn analyse(
+        &self,
+        scan: ScanId,
+        variant: VariantId,
+        rev: u64,
+        source: Source,
+        look: VariantLook,
+        frames: Vec<AnalyseFrame>,
+    ) {
         let s = &self.shared;
-        self.learn_files(&scan, &source.folder, frames.iter().map(|f| (&f.frame, f.file.as_str())));
+        self.learn_files(
+            &scan,
+            &source.folder,
+            frames.iter().map(|f| (&f.frame, f.file.as_str())),
+        );
         // One under way stops: see [`Shared::superseded`].
-        s.analyses.lock().unwrap().insert((scan.clone(), variant.clone()), rev);
+        s.analyses
+            .lock()
+            .unwrap()
+            .insert((scan.clone(), variant.clone()), rev);
         let mut queue = s.queue.lock().unwrap();
         // A newer analysis of the same variant replaces one still waiting.
-        queue.tasks.retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
-        queue.tasks.push_front(Task::Analyse(AnalyseJob { scan, variant, rev, source, look, frames }));
+        queue
+            .tasks
+            .retain(|t| !matches!(t, Task::Analyse(j) if j.scan == scan && j.variant == variant));
+        queue.tasks.push_front(Task::Analyse(AnalyseJob {
+            scan,
+            variant,
+            rev,
+            source,
+            look,
+            frames,
+        }));
         queue.settle(&s.activity);
         drop(queue);
         s.wake.notify_all();
@@ -546,15 +631,29 @@ impl Previews {
                         scope.spawn(move || {
                             let state = flat_found(&flat);
                             let there = state == FlatState::Found;
-                            (s.report)(Fact::FlatsChecked { flats: vec![FlatCheck { flat: flat.clone(), state }] });
+                            (s.report)(Fact::FlatsChecked {
+                                flats: vec![FlatCheck {
+                                    flat: flat.clone(),
+                                    state,
+                                }],
+                            });
                             there.then_some(flat)
                         })
                     })
                     .collect();
-                looks.into_iter().filter_map(|look| look.join().unwrap()).collect()
+                looks
+                    .into_iter()
+                    .filter_map(|look| look.join().unwrap())
+                    .collect()
             });
             if !there.is_empty() {
-                let flats = there.into_iter().map(|flat| FlatCheck { state: flat_state(&s, &flat), flat }).collect();
+                let flats = there
+                    .into_iter()
+                    .map(|flat| FlatCheck {
+                        state: flat_state(&s, &flat),
+                        flat,
+                    })
+                    .collect();
                 (s.report)(Fact::FlatsChecked { flats });
             }
         });

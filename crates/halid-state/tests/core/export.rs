@@ -7,36 +7,118 @@ use super::*;
 #[test]
 fn a_frame_is_named_by_the_template() {
     let mut core = opened(12);
-    let preview = |core: &mut Core| match ok(command(core, Command::NamePreview { frame: FrameId::for_index(7) })).response.outcome {
+    let preview = |core: &mut Core| match ok(command(
+        core,
+        Command::NamePreview {
+            frame: FrameId::for_index(7),
+        },
+    ))
+    .response
+    .outcome
+    {
         Outcome::Ok(Reply::NamePreview { preview }) => preview,
         other => panic!("{other:?}"),
     };
     let first = preview(&mut core);
-    assert_eq!(first.name.as_deref(), Some("dsc_0007.tif"), "{{original}} by default");
-    assert_eq!((first.destination.as_deref(), first.writable), (Some(std::path::Path::new("/scans/portra/export")), None));
+    assert_eq!(
+        first.name.as_deref(),
+        Some("dsc_0007.tif"),
+        "{{original}} by default"
+    );
+    assert_eq!(
+        (first.destination.as_deref(), first.writable),
+        (Some(std::path::Path::new("/scans/portra/export")), None)
+    );
     // The shell checks where it would go before the preview.
-    assert_eq!(core.needs(&Command::NamePreview { frame: FrameId::for_index(7) }).writable.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
-    ok(core.handle(Input::Fact(Fact::DestinationChecked { folder: "/scans/portra/export".into(), writable: false })));
+    assert_eq!(
+        core.needs(&Command::NamePreview {
+            frame: FrameId::for_index(7)
+        })
+        .writable
+        .as_deref(),
+        Some(std::path::Path::new("/scans/portra/export"))
+    );
+    ok(core.handle(Input::Fact(Fact::DestinationChecked {
+        folder: "/scans/portra/export".into(),
+        writable: false,
+    })));
     assert_eq!(preview(&mut core).writable, Some(false));
-    let set = |core: &mut Core, control, value: ControlValue| ok(command(core, Command::SetPreference { control, op: Op::Set { value } }));
-    set(&mut core, Control::ExportTemplate, ControlValue::Text("{roll}_{frame:02}".into()));
-    set(&mut core, Control::ExportFormat, ControlValue::Text("jpeg".into()));
+    let set = |core: &mut Core, control, value: ControlValue| {
+        ok(command(
+            core,
+            Command::SetPreference {
+                control,
+                op: Op::Set { value },
+            },
+        ))
+    };
+    set(
+        &mut core,
+        Control::ExportTemplate,
+        ControlValue::Text("{roll}_{frame:02}".into()),
+    );
+    set(
+        &mut core,
+        Control::ExportFormat,
+        ControlValue::Text("jpeg".into()),
+    );
     let p = preview(&mut core);
     assert_eq!(p.name.as_deref(), Some("portra_400_aug_2026_07.jpg"));
-    let value = |token| p.tokens.iter().find(|t| t.token == token).unwrap().value.clone();
-    assert_eq!((value(Token::Scan), value(Token::ShotDate), value(Token::Stock)), ("1".into(), "2026_08_12".into(), "kodak_portra_400".into()));
-    set(&mut core, Control::ExportTemplate, ControlValue::Text("{rol}".into()));
+    let value = |token| {
+        p.tokens
+            .iter()
+            .find(|t| t.token == token)
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert_eq!(
+        (
+            value(Token::Scan),
+            value(Token::ShotDate),
+            value(Token::Stock)
+        ),
+        ("1".into(), "2026_08_12".into(), "kodak_portra_400".into())
+    );
+    set(
+        &mut core,
+        Control::ExportTemplate,
+        ControlValue::Text("{rol}".into()),
+    );
     let broken = preview(&mut core);
     assert_eq!(broken.name, None);
-    assert!(matches!(broken.error.unwrap().problem, TemplateProblem::UnknownToken { suggestion: Some(Token::Roll), .. }));
+    assert!(matches!(
+        broken.error.unwrap().problem,
+        TemplateProblem::UnknownToken {
+            suggestion: Some(Token::Roll),
+            ..
+        }
+    ));
     // The catalog carries every token, with its kind.
-    let Outcome::Ok(Reply::Catalog { tokens, .. }) = ok(command(&mut core, Command::GetCatalog)).response.outcome else { panic!() };
+    let Outcome::Ok(Reply::Catalog { tokens, .. }) =
+        ok(command(&mut core, Command::GetCatalog)).response.outcome
+    else {
+        panic!()
+    };
     assert_eq!(tokens.len(), Token::ALL.len());
     assert!(tokens.iter().any(|t| t.name == "shotDate"));
 }
 
-fn plan(core: &mut Core, scope: halid_state::export::ExportScope) -> halid_state::export::ExportPlan {
-    match ok(command(core, Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope })).response.outcome {
+fn plan(
+    core: &mut Core,
+    scope: halid_state::export::ExportScope,
+) -> halid_state::export::ExportPlan {
+    match ok(command(
+        core,
+        Command::PlanExport {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            scope,
+        },
+    ))
+    .response
+    .outcome
+    {
         Outcome::Ok(Reply::ExportPlan { plan }) => *plan,
         other => panic!("{other:?}"),
     }
@@ -52,19 +134,59 @@ fn the_plan_offers_what_the_guard_allows_and_names_the_files() {
     ok(act(&mut core, 3, Action::ToggleSkip));
     ok(act(&mut core, 5, step(LabControl::D, true)));
     let p = plan(&mut core, ExportScope::Roll);
-    assert_eq!((p.accepted.clone(), p.corrected.clone(), p.auto.clone(), p.skipped.clone()), (vec![1, 2, 4], vec![5], vec![6], vec![3]));
-    let offers: Vec<(ExportOffer, u32)> = p.offers.iter().map(|o| (o.offer.clone(), o.count)).collect();
-    assert_eq!(offers, [(ExportOffer::Accepted, 3), (ExportOffer::All, 6)], "all: the skipped frame too");
+    assert_eq!(
+        (
+            p.accepted.clone(),
+            p.corrected.clone(),
+            p.auto.clone(),
+            p.skipped.clone()
+        ),
+        (vec![1, 2, 4], vec![5], vec![6], vec![3])
+    );
+    let offers: Vec<(ExportOffer, u32)> = p
+        .offers
+        .iter()
+        .map(|o| (o.offer.clone(), o.count))
+        .collect();
+    assert_eq!(
+        offers,
+        [(ExportOffer::Accepted, 3), (ExportOffer::All, 6)],
+        "all: the skipped frame too"
+    );
     assert_eq!(p.note, None);
-    assert_eq!(p.names, ["dsc_0001.tif", "dsc_0002.tif", "dsc_0004.tif"], "the main offer's files");
+    assert_eq!(
+        p.names,
+        ["dsc_0001.tif", "dsc_0002.tif", "dsc_0004.tif"],
+        "the main offer's files"
+    );
     // The file name field's preview: the first of them, with its tokens.
     let preview = p.preview.as_ref().unwrap();
-    assert_eq!((preview.name.as_deref(), preview.destination.as_deref()), (Some("dsc_0001.tif"), Some(std::path::Path::new("/scans/portra/export"))));
-    assert!(preview.tokens.iter().any(|t| t.token == halid_state::template::Token::Frame && t.value == "1"));
-    assert_eq!(p.destination.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
-    assert_eq!((p.scan_number, p.pick, p.greyscale, p.blocked.clone()), (1, true, false, None));
+    assert_eq!(
+        (preview.name.as_deref(), preview.destination.as_deref()),
+        (
+            Some("dsc_0001.tif"),
+            Some(std::path::Path::new("/scans/portra/export"))
+        )
+    );
+    assert!(preview
+        .tokens
+        .iter()
+        .any(|t| t.token == halid_state::template::Token::Frame && t.value == "1"));
+    assert_eq!(
+        p.destination.as_deref(),
+        Some(std::path::Path::new("/scans/portra/export"))
+    );
+    assert_eq!(
+        (p.scan_number, p.pick, p.greyscale, p.blocked.clone()),
+        (1, true, false, None)
+    );
     // One frame, even a skipped one.
-    let one = plan(&mut core, ExportScope::Frame { frame: FrameId::for_index(3) });
+    let one = plan(
+        &mut core,
+        ExportScope::Frame {
+            frame: FrameId::for_index(3),
+        },
+    );
     assert_eq!(one.offers.len(), 1);
     assert_eq!(one.names, ["dsc_0003.tif"]);
     // The plan changes nothing.
@@ -76,34 +198,93 @@ fn the_plan_says_what_stops_an_export() {
     use halid_state::export::{ExportBlock, ExportScope};
     // Not analysed yet: no base, no roll levels.
     let mut fresh = opened(3);
-    assert_eq!(plan(&mut fresh, ExportScope::Roll).blocked, Some(ExportBlock::NotAnalysed));
+    assert_eq!(
+        plan(&mut fresh, ExportScope::Roll).blocked,
+        Some(ExportBlock::NotAnalysed)
+    );
 
     let mut core = analysed(3);
-    let set = |core: &mut Core, control, value: &str| ok(command(core, Command::SetPreference { control, op: Op::Set { value: ControlValue::Text(value.into()) } }));
+    let set = |core: &mut Core, control, value: &str| {
+        ok(command(
+            core,
+            Command::SetPreference {
+                control,
+                op: Op::Set {
+                    value: ControlValue::Text(value.into()),
+                },
+            },
+        ))
+    };
     // A broken template.
     set(&mut core, Control::ExportTemplate, "{rol}");
     let p = plan(&mut core, ExportScope::Roll);
-    assert!(matches!(p.blocked, Some(ExportBlock::Template { .. })) && p.names.is_empty(), "{:?}", p.blocked);
-    assert!(p.preview.unwrap().error.is_some(), "the field shows what's wrong");
+    assert!(
+        matches!(p.blocked, Some(ExportBlock::Template { .. })) && p.names.is_empty(),
+        "{:?}",
+        p.blocked
+    );
+    assert!(
+        p.preview.unwrap().error.is_some(),
+        "the field shows what's wrong"
+    );
     set(&mut core, Control::ExportTemplate, "{roll}_{frame:02}");
-    assert_eq!(plan(&mut core, ExportScope::Roll).names, ["portra_400_aug_2026_01.tif", "portra_400_aug_2026_02.tif", "portra_400_aug_2026_03.tif"]);
+    assert_eq!(
+        plan(&mut core, ExportScope::Roll).names,
+        [
+            "portra_400_aug_2026_01.tif",
+            "portra_400_aug_2026_02.tif",
+            "portra_400_aug_2026_03.tif"
+        ]
+    );
     // "A folder…" with none chosen.
     set(&mut core, Control::ExportDestination, "folder");
     let p = plan(&mut core, ExportScope::Roll);
-    assert_eq!((p.blocked, p.destination), (Some(ExportBlock::NoFolder), None));
+    assert_eq!(
+        (p.blocked, p.destination),
+        (Some(ExportBlock::NoFolder), None)
+    );
     set(&mut core, Control::ExportFolder, "/Volumes/Prints");
     // The shell checks the destination before the plan; a read-only one stops it.
-    let needs = core.needs(&Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope: ExportScope::Roll });
-    assert_eq!(needs.writable.as_deref(), Some(std::path::Path::new("/Volumes/Prints")));
-    ok(core.handle(Input::Fact(Fact::DestinationChecked { folder: "/Volumes/Prints".into(), writable: false })));
-    assert_eq!(plan(&mut core, ExportScope::Roll).blocked, Some(ExportBlock::NotWritable { folder: "/Volumes/Prints".into() }));
-    ok(core.handle(Input::Fact(Fact::DestinationChecked { folder: "/Volumes/Prints".into(), writable: true })));
+    let needs = core.needs(&Command::PlanExport {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        scope: ExportScope::Roll,
+    });
+    assert_eq!(
+        needs.writable.as_deref(),
+        Some(std::path::Path::new("/Volumes/Prints"))
+    );
+    ok(core.handle(Input::Fact(Fact::DestinationChecked {
+        folder: "/Volumes/Prints".into(),
+        writable: false,
+    })));
+    assert_eq!(
+        plan(&mut core, ExportScope::Roll).blocked,
+        Some(ExportBlock::NotWritable {
+            folder: "/Volumes/Prints".into()
+        })
+    );
+    ok(core.handle(Input::Fact(Fact::DestinationChecked {
+        folder: "/Volumes/Prints".into(),
+        writable: true,
+    })));
     assert_eq!(plan(&mut core, ExportScope::Roll).blocked, None);
     // An offline scan comes first, and its folder isn't checked.
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert_eq!(plan(&mut core, ExportScope::Roll).blocked, Some(ExportBlock::Offline));
+    assert_eq!(
+        plan(&mut core, ExportScope::Roll).blocked,
+        Some(ExportBlock::Offline)
+    );
     set(&mut core, Control::ExportDestination, "beside");
-    assert_eq!(core.needs(&Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope: ExportScope::Roll }).writable, None);
+    assert_eq!(
+        core.needs(&Command::PlanExport {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            scope: ExportScope::Roll
+        })
+        .writable,
+        None
+    );
 }
 
 #[test]
@@ -111,12 +292,18 @@ fn none_accepted_offers_all_skipped_frames_included() {
     use halid_state::export::{ExportNote, ExportOffer, ExportScope};
     let mut core = analysed(2);
     let p = plan(&mut core, ExportScope::Roll);
-    assert_eq!((p.offers[0].offer.clone(), p.offers[0].count, p.note), (ExportOffer::All, 2, Some(ExportNote::NoneAccepted)));
+    assert_eq!(
+        (p.offers[0].offer.clone(), p.offers[0].count, p.note),
+        (ExportOffer::All, 2, Some(ExportNote::NoneAccepted))
+    );
     ok(act(&mut core, 1, Action::ToggleSkip));
     ok(act(&mut core, 2, Action::ToggleSkip));
     let p = plan(&mut core, ExportScope::Roll);
     // Every frame skipped: "all" still exports them (#137).
-    assert_eq!((p.offers[0].offer.clone(), p.offers[0].count, p.note), (ExportOffer::All, 2, Some(ExportNote::NoneAccepted)));
+    assert_eq!(
+        (p.offers[0].offer.clone(), p.offers[0].count, p.note),
+        (ExportOffer::All, 2, Some(ExportNote::NoneAccepted))
+    );
     assert_eq!(p.names, ["dsc_0001.tif", "dsc_0002.tif"]);
     assert_eq!(p.preview.unwrap().name.as_deref(), Some("dsc_0001.tif"));
 }
@@ -130,35 +317,92 @@ fn an_unloaded_scan_is_read_before_its_plan() {
         Init {
             library: LibraryFile::new(vec![RollEntry {
                 meta: meta(),
-                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
-                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+                scans: vec![ScanEntry {
+                    id: SCAN.into(),
+                    path: "/scans/portra".into(),
+                    summary: None,
+                }],
+                pick: Some(Pick {
+                    scan: SCAN.into(),
+                    variant: VariantId::first(),
+                }),
             }]),
             ..Default::default()
         },
         Box::new(CountingIds::default()),
     );
-    let cmd = Command::PlanExport { scan: SCAN.into(), variant: VariantId::first(), scope: ExportScope::Roll };
+    let cmd = Command::PlanExport {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        scope: ExportScope::Roll,
+    };
     let needs = core.needs(&cmd);
-    assert_eq!(needs.scans, [ScanToLoad { scan: SCAN.into(), folder: "/scans/portra".into() }]);
-    assert_eq!(needs.writable.as_deref(), Some(std::path::Path::new("/scans/portra/export")));
-    assert!(matches!(err(&command(&mut core, cmd.clone())), CommandError::NotLoaded { .. }));
+    assert_eq!(
+        needs.scans,
+        [ScanToLoad {
+            scan: SCAN.into(),
+            folder: "/scans/portra".into()
+        }]
+    );
+    assert_eq!(
+        needs.writable.as_deref(),
+        Some(std::path::Path::new("/scans/portra/export"))
+    );
+    assert!(matches!(
+        err(&command(&mut core, cmd.clone())),
+        CommandError::NotLoaded { .. }
+    ));
     // Its folder gone: offline, not "not loaded".
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert!(matches!(err(&command(&mut core, cmd.clone())), CommandError::Offline { .. }));
-    ok(core.handle(Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: None }] })));
+    assert!(matches!(
+        err(&command(&mut core, cmd.clone())),
+        CommandError::Offline { .. }
+    ));
+    ok(core.handle(Input::Fact(Fact::FoldersChecked {
+        folders: vec![FolderCheck {
+            scan: SCAN.into(),
+            there: true,
+            files: None,
+        }],
+    })));
     let file = scan_file(4);
     let v = variant("default", &file);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: present(&file),
+        file: Box::new(file),
+        variants: vec![v],
+    })));
     let p = plan(&mut core, ExportScope::Roll);
     assert_eq!(p.auto, [1, 2, 3, 4]);
 }
 
 fn export_effects(out: &Output) -> Vec<halid_state::jobs::ExportJob> {
-    out.effects.iter().filter_map(|e| if let Effect::Export { job } = e { Some((**job).clone()) } else { None }).collect()
+    out.effects
+        .iter()
+        .filter_map(|e| {
+            if let Effect::Export { job } = e {
+                Some((**job).clone())
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 fn jobs_event(out: &Output) -> Vec<halid_state::jobs::JobView> {
-    out.batch.events.iter().rev().find_map(|e| if let Event::Exports { jobs } = e { Some(jobs.clone()) } else { None }).expect("an exports event")
+    out.batch
+        .events
+        .iter()
+        .rev()
+        .find_map(|e| {
+            if let Event::Exports { jobs } = e {
+                Some(jobs.clone())
+            } else {
+                None
+            }
+        })
+        .expect("an exports event")
 }
 
 #[test]
@@ -170,40 +414,99 @@ fn an_export_is_a_snapshot_that_waits_its_turn() {
         ok(act(&mut core, f, Action::Accept));
     }
     ok(act(&mut core, 3, step(LabControl::D, true)));
-    let export = |core: &mut Core, offer| ok(command(core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer }));
+    let export = |core: &mut Core, offer| {
+        ok(command(
+            core,
+            Command::Export {
+                scan: SCAN.into(),
+                variant: VariantId::first(),
+                offer,
+            },
+        ))
+    };
     let out = export(&mut core, ExportOffer::Accepted);
-    let Outcome::Ok(Reply::ExportStarted { job: a }) = out.response.outcome else { panic!() };
+    let Outcome::Ok(Reply::ExportStarted { job: a }) = out.response.outcome else {
+        panic!()
+    };
     let started = export_effects(&out);
     assert_eq!(started.len(), 1, "it runs at once");
     let job = &started[0];
     assert_eq!(job.job, a);
-    assert_eq!(job.frames.iter().map(|f| (f.render.index, f.name.as_str())).collect::<Vec<_>>(), [(1, "dsc_0001.tif"), (2, "dsc_0002.tif")]);
-    assert_eq!(job.destination, std::path::PathBuf::from("/scans/portra/export"));
+    assert_eq!(
+        job.frames
+            .iter()
+            .map(|f| (f.render.index, f.name.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "dsc_0001.tif"), (2, "dsc_0002.tif")]
+    );
+    assert_eq!(
+        job.destination,
+        std::path::PathBuf::from("/scans/portra/export")
+    );
     assert_eq!(jobs_event(&out)[0].state, JobState::Running);
     assert!(core.exporting());
 
     // A second waits; a change made meanwhile doesn't alter it.
     let out = export(&mut core, ExportOffer::All);
-    let Outcome::Ok(Reply::ExportStarted { job: b }) = out.response.outcome else { panic!() };
+    let Outcome::Ok(Reply::ExportStarted { job: b }) = out.response.outcome else {
+        panic!()
+    };
     assert!(export_effects(&out).is_empty(), "it waits");
     assert_eq!(jobs_event(&out)[1].state, JobState::Waiting { place: 1 });
     ok(act(&mut core, 3, step(LabControl::D, true)));
 
     // The shell reports the first job's frames; finishing it starts the second.
     let fact = |core: &mut Core, f: Fact| ok(core.handle(Input::Fact(f)));
-    let disk_full = ExportFailure::NotWritten { problem: FileProblem::DiskFull };
-    let out = fact(&mut core, Fact::ExportFrameStarted { job: a, frame: FrameId::for_index(1) });
+    let disk_full = ExportFailure::NotWritten {
+        problem: FileProblem::DiskFull,
+    };
+    let out = fact(
+        &mut core,
+        Fact::ExportFrameStarted {
+            job: a,
+            frame: FrameId::for_index(1),
+        },
+    );
     assert_eq!(jobs_event(&out)[0].writing.len(), 1);
-    let written = |n: u32| FrameOutcome::Written { path: format!("/scans/portra/export/dsc_{n:04}.tif").into(), renamed: false };
-    fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(1), outcome: written(1) });
-    let out = fact(&mut core, Fact::ExportFrameEnded { job: a, frame: FrameId::for_index(2), outcome: FrameOutcome::Failed { reason: disk_full.clone() } });
+    let written = |n: u32| FrameOutcome::Written {
+        path: format!("/scans/portra/export/dsc_{n:04}.tif").into(),
+        renamed: false,
+    };
+    fact(
+        &mut core,
+        Fact::ExportFrameEnded {
+            job: a,
+            frame: FrameId::for_index(1),
+            outcome: written(1),
+        },
+    );
+    let out = fact(
+        &mut core,
+        Fact::ExportFrameEnded {
+            job: a,
+            frame: FrameId::for_index(2),
+            outcome: FrameOutcome::Failed {
+                reason: disk_full.clone(),
+            },
+        },
+    );
     let next = export_effects(&out);
     assert_eq!(next.iter().map(|j| j.job).collect::<Vec<_>>(), [b]);
     let f3 = next[0].frames.iter().find(|f| f.render.index == 3).unwrap();
-    assert_eq!(f3.render.edit.lab.d, 1, "taken when Export was pressed, before the second step");
+    assert_eq!(
+        f3.render.edit.lab.d, 1,
+        "taken when Export was pressed, before the second step"
+    );
     let jobs = jobs_event(&out);
-    assert_eq!((jobs[0].state, jobs[0].written, jobs[0].failed.len()), (JobState::Running, 0, 0), "the second, now running, comes first");
-    assert_eq!((jobs[1].state, jobs[1].written, &jobs[1].failed[0].reason), (JobState::Done, 1, &disk_full));
+    assert_eq!(
+        (jobs[0].state, jobs[0].written, jobs[0].failed.len()),
+        (JobState::Running, 0, 0),
+        "the second, now running, comes first"
+    );
+    assert_eq!(
+        (jobs[1].state, jobs[1].written, &jobs[1].failed[0].reason),
+        (JobState::Done, 1, &disk_full)
+    );
 }
 
 #[test]
@@ -211,18 +514,40 @@ fn cancelling_an_export_stops_it_and_clearing_forgets_it() {
     use halid_state::export::ExportOffer;
     use halid_state::jobs::JobState;
     let mut core = analysed(3);
-    let out = ok(command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::All }));
-    let Outcome::Ok(Reply::ExportStarted { job }) = out.response.outcome else { panic!() };
-    ok(core.handle(Input::Fact(Fact::ExportFrameStarted { job, frame: FrameId::for_index(1) })));
+    let out = ok(command(
+        &mut core,
+        Command::Export {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            offer: ExportOffer::All,
+        },
+    ));
+    let Outcome::Ok(Reply::ExportStarted { job }) = out.response.outcome else {
+        panic!()
+    };
+    ok(core.handle(Input::Fact(Fact::ExportFrameStarted {
+        job,
+        frame: FrameId::for_index(1),
+    })));
     let out = ok(command(&mut core, Command::CancelJob { job }));
     assert!(out.effects.contains(&Effect::CancelExport { job }));
     assert!(core.exporting(), "until the frame being written ends");
-    let out = ok(core.handle(Input::Fact(Fact::ExportFrameEnded { job, frame: FrameId::for_index(1), outcome: halid_state::jobs::FrameOutcome::Cancelled })));
+    let out = ok(core.handle(Input::Fact(Fact::ExportFrameEnded {
+        job,
+        frame: FrameId::for_index(1),
+        outcome: halid_state::jobs::FrameOutcome::Cancelled,
+    })));
     assert_eq!(jobs_event(&out)[0].state, JobState::Cancelled);
     assert!(!core.exporting());
     let out = ok(command(&mut core, Command::ClearJobs));
     assert!(jobs_event(&out).is_empty());
-    assert!(matches!(err(&command(&mut core, Command::CancelJob { job })), CommandError::NotFound { what: Thing::Job, .. }));
+    assert!(matches!(
+        err(&command(&mut core, Command::CancelJob { job })),
+        CommandError::NotFound {
+            what: Thing::Job,
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -230,9 +555,39 @@ fn an_export_that_cant_start_is_refused() {
     use halid_state::export::{ExportBlock, ExportOffer};
     let mut core = analysed(2);
     // Nothing accepted: there's no "accepted" offer.
-    assert_eq!(err(&command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::Accepted })), &CommandError::NothingToExport);
-    ok(command(&mut core, Command::SetPreference { control: Control::ExportTemplate, op: Op::Set { value: ControlValue::Text("{rol}".into()) } }));
-    let out = command(&mut core, Command::Export { scan: SCAN.into(), variant: VariantId::first(), offer: ExportOffer::All });
-    assert!(matches!(err(&out), CommandError::ExportBlocked { block: ExportBlock::Template { .. } }));
+    assert_eq!(
+        err(&command(
+            &mut core,
+            Command::Export {
+                scan: SCAN.into(),
+                variant: VariantId::first(),
+                offer: ExportOffer::Accepted
+            }
+        )),
+        &CommandError::NothingToExport
+    );
+    ok(command(
+        &mut core,
+        Command::SetPreference {
+            control: Control::ExportTemplate,
+            op: Op::Set {
+                value: ControlValue::Text("{rol}".into()),
+            },
+        },
+    ));
+    let out = command(
+        &mut core,
+        Command::Export {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            offer: ExportOffer::All,
+        },
+    );
+    assert!(matches!(
+        err(&out),
+        CommandError::ExportBlocked {
+            block: ExportBlock::Template { .. }
+        }
+    ));
     assert!(out.effects.is_empty() && !core.exporting());
 }

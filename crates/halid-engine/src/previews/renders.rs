@@ -62,7 +62,15 @@ impl Renders {
             self.bytes -= was.png.len();
         }
         while self.bytes > budget {
-            let Some(oldest) = self.kept.iter().filter(|(k, _)| **k != key).min_by_key(|(_, (_, used))| *used).map(|(k, _)| k.clone()) else { break };
+            let Some(oldest) = self
+                .kept
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
             let (was, _) = self.kept.remove(&oldest).expect("found");
             self.bytes -= was.png.len();
             self.gone.insert(oldest);
@@ -96,11 +104,17 @@ mod tests {
     use crate::previews::Size;
 
     fn key(scan: &str, frame: u32, size: Size) -> Key {
-        ((scan.into(), "default".into(), FrameId::for_index(frame)), PreviewSize::Proxy(size))
+        (
+            (scan.into(), "default".into(), FrameId::for_index(frame)),
+            PreviewSize::Proxy(size),
+        )
     }
 
     fn done(rev: u64, bytes: usize) -> Done {
-        Done { rev, png: Arc::new(vec![0; bytes]) }
+        Done {
+            rev,
+            png: Arc::new(vec![0; bytes]),
+        }
     }
 
     #[test]
@@ -108,10 +122,16 @@ mod tests {
         let mut r = Renders::default();
         r.store(key("s-1", 1, Size::Tile), done(1, 40), 100);
         r.store(key("s-1", 2, Size::Tile), done(1, 40), 100);
-        assert!(r.get(&key("s-1", 1, Size::Tile)).is_some(), "used: kept longer");
+        assert!(
+            r.get(&key("s-1", 1, Size::Tile)).is_some(),
+            "used: kept longer"
+        );
         r.store(key("s-1", 1, Size::Detail), done(1, 40), 100);
         assert_eq!(r.bytes(), 80);
-        assert!(r.get(&key("s-1", 2, Size::Tile)).is_none() && r.gone(&key("s-1", 2, Size::Tile)), "the least recent went");
+        assert!(
+            r.get(&key("s-1", 2, Size::Tile)).is_none() && r.gone(&key("s-1", 2, Size::Tile)),
+            "the least recent went"
+        );
         assert!(r.get(&key("s-1", 1, Size::Tile)).is_some() && !r.gone(&key("s-1", 1, Size::Tile)));
         // Made again, it's no longer gone; a later revision replaces, an earlier one doesn't.
         r.store(key("s-1", 2, Size::Tile), done(2, 10), 100);

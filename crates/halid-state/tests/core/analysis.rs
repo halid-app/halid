@@ -7,13 +7,36 @@ use super::*;
 fn a_detection_is_written_into_the_frame_and_is_not_a_change_to_undo() {
     let (mut core, rev) = opening(2);
     let out = detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Unsure));
-    assert_eq!(frames(&mut core)[0].geometry.corners, Some(corners(20.0, CornerOrigin::Unsure)));
-    assert_eq!(changed_frames(&out).len(), 1, "the open frame's overlays move");
+    assert_eq!(
+        frames(&mut core)[0].geometry.corners,
+        Some(corners(20.0, CornerOrigin::Unsure))
+    );
+    assert_eq!(
+        changed_frames(&out).len(),
+        1,
+        "the open frame's overlays move"
+    );
     assert_eq!(renders(&out).len(), 1, "and it renders again");
-    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
-    assert_eq!(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }).response.outcome, Outcome::Ok(Reply::Nothing));
+    assert!(writes(&out).contains(&DocRef::Variant {
+        scan: SCAN.into(),
+        variant: VariantId::first()
+    }));
+    assert_eq!(
+        command(
+            &mut core,
+            Command::Undo {
+                frame: FrameId::for_index(1)
+            }
+        )
+        .response
+        .outcome,
+        Outcome::Ok(Reply::Nothing)
+    );
     let out = detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Unsure));
-    assert!(out.effects.is_empty() && out.batch.events.is_empty(), "the same again changes nothing");
+    assert!(
+        out.effects.is_empty() && out.batch.events.is_empty(),
+        "the same again changes nothing"
+    );
 }
 
 #[test]
@@ -23,9 +46,17 @@ fn an_undo_never_brings_back_an_older_detection() {
     ok(act(&mut core, 1, step(LabControl::D, true)));
     // The roll's second look finds it again.
     detected(&mut core, rev, 1, corners(30.0, CornerOrigin::Detected));
-    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(1),
+        },
+    ));
     let f = &frames(&mut core)[0];
-    assert_eq!((f.lab.d, f.geometry.corners), (0, Some(corners(30.0, CornerOrigin::Detected))));
+    assert_eq!(
+        (f.lab.d, f.geometry.corners),
+        (0, Some(corners(30.0, CornerOrigin::Detected)))
+    );
 }
 
 #[test]
@@ -35,30 +66,70 @@ fn a_late_detection_leaves_an_accepted_frame_alone_until_it_changes_again() {
     // Detection comes in after frame 1 was accepted: its crop stays as it
     // was accepted (§5.3); frame 2, not accepted, takes its detection.
     let out = detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Detected));
-    assert!(out.effects.is_empty() && out.batch.events.is_empty(), "nothing moves");
+    assert!(
+        out.effects.is_empty() && out.batch.events.is_empty(),
+        "nothing moves"
+    );
     detected(&mut core, rev, 2, corners(20.0, CornerOrigin::Detected));
     let f = frames(&mut core);
-    assert_eq!((f[0].state, f[0].geometry.corners), (FrameState::Accepted, None));
-    assert_eq!(f[1].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
+    assert_eq!(
+        (f[0].state, f[0].geometry.corners),
+        (FrameState::Accepted, None)
+    );
+    assert_eq!(
+        f[1].geometry.corners,
+        Some(corners(20.0, CornerOrigin::Detected))
+    );
     // Changed again, it opens and takes the detection with the change.
     ok(act(&mut core, 1, step(LabControl::D, true)));
     let f = &frames(&mut core)[0];
-    assert_eq!((f.state, f.geometry.corners), (FrameState::Corrected, Some(corners(20.0, CornerOrigin::Detected))));
+    assert_eq!(
+        (f.state, f.geometry.corners),
+        (
+            FrameState::Corrected,
+            Some(corners(20.0, CornerOrigin::Detected))
+        )
+    );
 }
 
 #[test]
 fn placed_corners_stay_until_the_frame_is_detected_again() {
     let placed = Geometry::placed_rect(40.0, 40.0, 480.0, 280.0);
-    let (mut core, rev) = opening_with(2, |v| v.frame_mut(&FrameId::for_index(1)).unwrap().geometry.corners = Some(placed));
+    let (mut core, rev) = opening_with(2, |v| {
+        v.frame_mut(&FrameId::for_index(1))
+            .unwrap()
+            .geometry
+            .corners = Some(placed)
+    });
     detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Detected));
     assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
     // "Detect frame again": back on the detection, which changes the frame's
     // base and levels; one change, undone like any other.
-    let out = ok(command(&mut core, Command::DetectAgain { frames: vec![FrameId::for_index(1), FrameId::for_index(2)] }));
-    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Changed { frames: 1 }), "frame 2 had no placed corners");
-    assert_eq!(frames(&mut core)[0].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
-    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })));
-    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    let out = ok(command(
+        &mut core,
+        Command::DetectAgain {
+            frames: vec![FrameId::for_index(1), FrameId::for_index(2)],
+        },
+    ));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Changed { frames: 1 }),
+        "frame 2 had no placed corners"
+    );
+    assert_eq!(
+        frames(&mut core)[0].geometry.corners,
+        Some(corners(20.0, CornerOrigin::Detected))
+    );
+    assert!(out
+        .effects
+        .iter()
+        .any(|e| matches!(e, Effect::Analyse { .. })));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(1),
+        },
+    ));
     assert_eq!(frames(&mut core)[0].geometry.corners, Some(placed));
 }
 
@@ -66,28 +137,96 @@ fn placed_corners_stay_until_the_frame_is_detected_again() {
 fn the_preview_mode_follows_the_gpu_reports_and_the_preference() {
     let mut core = opened(1);
     let modes = |out: &Output| -> Vec<PreviewMode> {
-        out.batch.events.iter().filter_map(|e| if let Event::PreviewMode { mode } = e { Some(mode.clone()) } else { None }).collect()
+        out.batch
+            .events
+            .iter()
+            .filter_map(|e| {
+                if let Event::PreviewMode { mode } = e {
+                    Some(mode.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
     };
     // Untested: the CPU, without the badge.
     let snap = ok(command(&mut core, Command::Snapshot));
-    assert_eq!(modes(&snap), [PreviewMode { gpu: false, fallback: false, status: GpuStatus::Untested }]);
+    assert_eq!(
+        modes(&snap),
+        [PreviewMode {
+            gpu: false,
+            fallback: false,
+            status: GpuStatus::Untested
+        }]
+    );
     // The fixtures, read back exactly as the CPU renders them: passed.
-    let Outcome::Ok(Reply::GpuFixtures { c41, bw }) = command(&mut core, Command::GpuFixtures).response.outcome else { panic!() };
-    assert_eq!((&c41.density[..4], &bw.look[..4]), (&b"FCDN"[..], &b"FCLK"[..]));
+    let Outcome::Ok(Reply::GpuFixtures { c41, bw }) =
+        command(&mut core, Command::GpuFixtures).response.outcome
+    else {
+        panic!()
+    };
+    assert_eq!(
+        (&c41.density[..4], &bw.look[..4]),
+        (&b"FCDN"[..], &b"FCLK"[..])
+    );
     let read_back = |film| {
         let cpu = halid_core::gpu::Fixture::new(film).render();
-        cpu.data.iter().flat_map(|p| [p[0], p[1], p[2]].map(|v| (v * 255.0).round() as u8).into_iter().chain([255])).collect::<Vec<u8>>()
+        cpu.data
+            .iter()
+            .flat_map(|p| {
+                [p[0], p[1], p[2]]
+                    .map(|v| (v * 255.0).round() as u8)
+                    .into_iter()
+                    .chain([255])
+            })
+            .collect::<Vec<u8>>()
     };
-    let report = GpuReport::SelfTest { renderer: "test".into(), ms: 3.0, c41: read_back(FilmType::C41), bw: read_back(FilmType::Bw) };
+    let report = GpuReport::SelfTest {
+        renderer: "test".into(),
+        ms: 3.0,
+        c41: read_back(FilmType::C41),
+        bw: read_back(FilmType::Bw),
+    };
     let out = ok(command(&mut core, Command::ReportGpu { report }));
     assert!(modes(&out)[0].gpu);
     // Forced to the CPU, then back to Auto.
-    let cpu = ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Set { value: ControlValue::Text("cpu".into()) } }));
-    assert_eq!(modes(&cpu).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, false)]);
-    ok(command(&mut core, Command::SetPreference { control: Control::PreviewRendering, op: Op::Reset }));
+    let cpu = ok(command(
+        &mut core,
+        Command::SetPreference {
+            control: Control::PreviewRendering,
+            op: Op::Set {
+                value: ControlValue::Text("cpu".into()),
+            },
+        },
+    ));
+    assert_eq!(
+        modes(&cpu)
+            .iter()
+            .map(|m| (m.gpu, m.fallback))
+            .collect::<Vec<_>>(),
+        [(false, false)]
+    );
+    ok(command(
+        &mut core,
+        Command::SetPreference {
+            control: Control::PreviewRendering,
+            op: Op::Reset,
+        },
+    ));
     // A lost context: the CPU, with the badge.
-    let lost = ok(command(&mut core, Command::ReportGpu { report: GpuReport::Lost }));
-    assert_eq!(modes(&lost).iter().map(|m| (m.gpu, m.fallback)).collect::<Vec<_>>(), [(false, true)]);
+    let lost = ok(command(
+        &mut core,
+        Command::ReportGpu {
+            report: GpuReport::Lost,
+        },
+    ));
+    assert_eq!(
+        modes(&lost)
+            .iter()
+            .map(|m| (m.gpu, m.fallback))
+            .collect::<Vec<_>>(),
+        [(false, true)]
+    );
 }
 
 #[test]
@@ -95,21 +234,57 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
     let mut core = opened(2);
     let out = ok(act(&mut core, 1, Action::Accept));
     let rev = changed_frames(&out)[0].rev;
-    let rendered = |rev| Input::Fact(Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), rev, stats: stats(0.5), capture: [6000, 4000] });
+    let rendered = |rev| {
+        Input::Fact(Fact::Rendered {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            frame: FrameId::for_index(1),
+            rev,
+            stats: stats(0.5),
+            capture: [6000, 4000],
+        })
+    };
     let out = ok(core.handle(rendered(rev)));
     // The first render says how big the capture is: the frame comes again,
     // with where its overlays sit (a 6000 × 4000 capture, 35mm: 3:2).
-    let [Event::FramesChanged { frames }, last] = out.batch.events.as_slice() else { panic!("{:?}", out.batch.events) };
-    assert_eq!(frames[0].layout.as_ref().map(|l| l.output_size), Some([6000.0, 4000.0]));
-    assert_eq!(last, &Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) });
+    let [Event::FramesChanged { frames }, last] = out.batch.events.as_slice() else {
+        panic!("{:?}", out.batch.events)
+    };
+    assert_eq!(
+        frames[0].layout.as_ref().map(|l| l.output_size),
+        Some([6000.0, 4000.0])
+    );
+    assert_eq!(
+        last,
+        &Event::FrameRendered {
+            frame: FrameId::for_index(1),
+            rev,
+            stats: stats(0.5)
+        }
+    );
     let out = ok(core.handle(rendered(rev)));
-    assert_eq!(out.batch.events, [Event::FrameRendered { frame: FrameId::for_index(1), rev, stats: stats(0.5) }], "the size is known now");
+    assert_eq!(
+        out.batch.events,
+        [Event::FrameRendered {
+            frame: FrameId::for_index(1),
+            rev,
+            stats: stats(0.5)
+        }],
+        "the size is known now"
+    );
     // A render of an older revision arrives late: dropped.
     let out = ok(core.handle(rendered(rev - 1)));
     assert!(out.batch.events.is_empty());
     // The latest stats come with the frame from then on.
     let out = ok(command(&mut core, Command::Snapshot));
-    let snapshot = event_of(&out, |e| if let Event::ScanOpened { snapshot } = e { Some(snapshot.clone()) } else { None }).unwrap();
+    let snapshot = event_of(&out, |e| {
+        if let Event::ScanOpened { snapshot } = e {
+            Some(snapshot.clone())
+        } else {
+            None
+        }
+    })
+    .unwrap();
     assert_eq!(snapshot.frames[0].stats, Some(stats(0.5)));
 }
 
@@ -117,7 +292,18 @@ fn renders_of_the_open_scan_reach_the_ui_and_stale_ones_are_dropped() {
 fn a_render_carries_each_frames_settings_and_look() {
     let mut core = opened(3);
     let out = ok(act(&mut core, 2, step(LabControl::D, true)));
-    let Some(Effect::Render { source, look, frames, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Render { .. })) else { panic!() };
+    let Some(Effect::Render {
+        source,
+        look,
+        frames,
+        ..
+    }) = out
+        .effects
+        .iter()
+        .find(|e| matches!(e, Effect::Render { .. }))
+    else {
+        panic!()
+    };
     assert_eq!(source.folder, std::path::PathBuf::from("/scans/portra"));
     assert_eq!(look.film_type, FilmType::C41);
     assert_eq!(frames.len(), 1);
@@ -135,13 +321,32 @@ fn a_render_carries_each_frames_settings_and_look() {
 #[test]
 fn an_analysis_sets_the_base_and_levels_and_renders_every_frame_again() {
     let (mut core, rev) = opening(3);
-    let levels = halid_core::Levels { lo: [0.1; 3], hi: [1.2; 3] };
-    let analysed = |base| Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), rev, base, roll: Some(levels), blanks: Vec::new() });
+    let levels = halid_core::Levels {
+        lo: [0.1; 3],
+        hi: [1.2; 3],
+    };
+    let analysed = |base| {
+        Input::Fact(Fact::Analysed {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            rev,
+            base,
+            roll: Some(levels),
+            blanks: Vec::new(),
+        })
+    };
     let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
     assert_eq!(renders(&out).len(), 3, "a new look for every frame");
-    assert_eq!(changed_frames(&out).len(), 3, "the open variant's frames, with new revisions");
+    assert_eq!(
+        changed_frames(&out).len(),
+        3,
+        "the open variant's frames, with new revisions"
+    );
     assert!(out.batch.events.iter().any(|e| matches!(e, Event::VariantChanged { variant } if variant.base.rgb == Some([0.8, 0.5, 0.3]) && variant.levels.roll == Some(levels))));
-    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    assert!(writes(&out).contains(&DocRef::Variant {
+        scan: SCAN.into(),
+        variant: VariantId::first()
+    }));
     // The same analysis again changes nothing.
     let out = ok(core.handle(analysed(Some([0.8, 0.5, 0.3]))));
     assert!(out.effects.is_empty() && out.batch.events.is_empty());
@@ -152,12 +357,37 @@ fn skipping_asks_for_new_roll_levels_and_keeps_every_frames_steps() {
     let mut core = opened(3);
     ok(act(&mut core, 1, step(LabControl::D, true)));
     let out = ok(act(&mut core, 2, Action::ToggleSkip));
-    let Some(Effect::Analyse { frames: analysed, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Analyse { .. })) else { panic!("FR-LVL-06") };
-    assert_eq!(analysed.iter().map(|f| f.skipped).collect::<Vec<_>>(), [false, true, false]);
-    let roll = Some(halid_core::Levels { lo: [0.2; 3], hi: [1.1; 3] });
-    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), rev: analysis(&out), base: None, roll, blanks: Vec::new() })));
+    let Some(Effect::Analyse {
+        frames: analysed, ..
+    }) = out
+        .effects
+        .iter()
+        .find(|e| matches!(e, Effect::Analyse { .. }))
+    else {
+        panic!("FR-LVL-06")
+    };
+    assert_eq!(
+        analysed.iter().map(|f| f.skipped).collect::<Vec<_>>(),
+        [false, true, false]
+    );
+    let roll = Some(halid_core::Levels {
+        lo: [0.2; 3],
+        hi: [1.1; 3],
+    });
+    ok(core.handle(Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev: analysis(&out),
+        base: None,
+        roll,
+        blanks: Vec::new(),
+    })));
     let edits = frames(&mut core);
-    assert_eq!(edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(), [1, 0, 0], "the steps stay (FR-LVL-06)");
+    assert_eq!(
+        edits.iter().map(|e| e.lab.d).collect::<Vec<_>>(),
+        [1, 0, 0],
+        "the steps stay (FR-LVL-06)"
+    );
 }
 
 #[test]
@@ -165,40 +395,120 @@ fn a_frame_that_cant_be_read_or_rendered_says_why() {
     let mut core = opened(2);
     let f = FrameId::for_index;
     let problem = |out: &Output| changed_frames(out).first().map(|v| v.problem);
-    let read = |core: &mut Core, problem| ok(core.handle(Input::Fact(Fact::FrameRead { scan: SCAN.into(), frame: f(1), problem })));
-    assert_eq!(problem(&read(&mut core, Some(FileProblem::NotRaw))), Some(Some(FrameProblem::Unreadable { problem: FileProblem::NotRaw })));
-    assert_eq!(problem(&read(&mut core, None)), Some(None), "read again, it's back");
+    let read = |core: &mut Core, problem| {
+        ok(core.handle(Input::Fact(Fact::FrameRead {
+            scan: SCAN.into(),
+            frame: f(1),
+            problem,
+        })))
+    };
+    assert_eq!(
+        problem(&read(&mut core, Some(FileProblem::NotRaw))),
+        Some(Some(FrameProblem::Unreadable {
+            problem: FileProblem::NotRaw
+        }))
+    );
+    assert_eq!(
+        problem(&read(&mut core, None)),
+        Some(None),
+        "read again, it's back"
+    );
     // A render of frame 2 fails at its revision, then one succeeds.
     let rev = frame_views(&mut core)[1].rev;
-    let failed = |core: &mut Core, rev| ok(core.handle(Input::Fact(Fact::RenderFailed { scan: SCAN.into(), variant: VariantId::first(), frame: f(2), rev, problem: FileProblem::Other })));
-    assert_eq!(problem(&failed(&mut core, rev)), Some(Some(FrameProblem::NotRendered { problem: FileProblem::Other })));
+    let failed = |core: &mut Core, rev| {
+        ok(core.handle(Input::Fact(Fact::RenderFailed {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            frame: f(2),
+            rev,
+            problem: FileProblem::Other,
+        })))
+    };
+    assert_eq!(
+        problem(&failed(&mut core, rev)),
+        Some(Some(FrameProblem::NotRendered {
+            problem: FileProblem::Other
+        }))
+    );
     let out = ok(act(&mut core, 2, step(LabControl::D, true)));
     let rev = changed_frames(&out)[0].rev;
-    assert!(failed(&mut core, rev - 1).batch.events.is_empty(), "an older revision's failure is superseded");
-    let rendered = Fact::Rendered { scan: SCAN.into(), variant: VariantId::first(), frame: f(2), rev, stats: stats(0.5), capture: [6000, 4000] };
+    assert!(
+        failed(&mut core, rev - 1).batch.events.is_empty(),
+        "an older revision's failure is superseded"
+    );
+    let rendered = Fact::Rendered {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: f(2),
+        rev,
+        stats: stats(0.5),
+        capture: [6000, 4000],
+    };
     assert_eq!(problem(&ok(core.handle(Input::Fact(rendered)))), Some(None));
 }
 
 #[test]
 fn an_analysis_that_finds_no_base_says_so_until_one_does() {
     let (mut core, rev) = opening(2);
-    let variant = |out: &Output| event_of(out, |e| if let Event::VariantChanged { variant } = e { Some(variant.problem) } else { None });
-    let out = ok(core.handle(Input::Fact(Fact::AnalysisFailed { scan: SCAN.into(), variant: VariantId::first(), rev, problem: AnalysisProblem::NoBase })));
+    let variant = |out: &Output| {
+        event_of(out, |e| {
+            if let Event::VariantChanged { variant } = e {
+                Some(variant.problem)
+            } else {
+                None
+            }
+        })
+    };
+    let out = ok(core.handle(Input::Fact(Fact::AnalysisFailed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        problem: AnalysisProblem::NoBase,
+    })));
     assert_eq!(variant(&out), Some(Some(AnalysisProblem::NoBase)));
-    assert_eq!(variant_view(&mut core).problem, Some(AnalysisProblem::NoBase));
-    let out = ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), rev, base: Some([0.8, 0.45, 0.25]), roll: None, blanks: Vec::new() })));
+    assert_eq!(
+        variant_view(&mut core).problem,
+        Some(AnalysisProblem::NoBase)
+    );
+    let out = ok(core.handle(Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: Some([0.8, 0.45, 0.25]),
+        roll: None,
+        blanks: Vec::new(),
+    })));
     assert_eq!(variant(&out), Some(None));
 }
 
 /// What the analysis at `rev` found of frames it was to decide the skip of.
 fn found(core: &mut Core, rev: u64, blanks: &[(u32, Option<Blank>)]) -> Output {
-    let blanks = blanks.iter().map(|&(i, blank)| FoundBlank { frame: FrameId::for_index(i), blank }).collect();
-    ok(core.handle(Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), rev, base: None, roll: None, blanks })))
+    let blanks = blanks
+        .iter()
+        .map(|&(i, blank)| FoundBlank {
+            frame: FrameId::for_index(i),
+            blank,
+        })
+        .collect();
+    ok(core.handle(Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: None,
+        roll: None,
+        blanks,
+    })))
 }
 
 /// Which frames the next analysis is to decide the skip of.
 fn finds(out: &Output) -> Vec<bool> {
-    let Some(Effect::Analyse { frames, .. }) = out.effects.iter().find(|e| matches!(e, Effect::Analyse { .. })) else { panic!("an analysis") };
+    let Some(Effect::Analyse { frames, .. }) = out
+        .effects
+        .iter()
+        .find(|e| matches!(e, Effect::Analyse { .. }))
+    else {
+        panic!("an analysis")
+    };
     frames.iter().map(|f| f.find_blank).collect()
 }
 
@@ -210,25 +520,57 @@ fn blank_frames_start_skipped_by_the_app_and_the_operator_wins() {
     ok(act(&mut core, 3, step(LabControl::D, true)));
     ok(act(&mut core, 3, step(LabControl::D, false)));
     // The analysis found frame 1 blank and frame 4 fogged leader.
-    let out = found(&mut core, rev, &[(1, Some(Blank::Unexposed)), (4, Some(Blank::Leader))]);
+    let out = found(
+        &mut core,
+        rev,
+        &[(1, Some(Blank::Unexposed)), (4, Some(Blank::Leader))],
+    );
     let edits = frames(&mut core);
-    assert_eq!((edits[0].state, edits[0].skip_by), (FrameState::Skipped, SkipBy::App(Blank::Unexposed)));
-    assert_eq!((edits[3].state, edits[3].skip_by), (FrameState::Skipped, SkipBy::App(Blank::Leader)));
+    assert_eq!(
+        (edits[0].state, edits[0].skip_by),
+        (FrameState::Skipped, SkipBy::App(Blank::Unexposed))
+    );
+    assert_eq!(
+        (edits[3].state, edits[3].skip_by),
+        (FrameState::Skipped, SkipBy::App(Blank::Leader))
+    );
     assert_eq!(changed_frames(&out).len(), 2, "the UI hears of them");
-    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }));
+    assert!(writes(&out).contains(&DocRef::Variant {
+        scan: SCAN.into(),
+        variant: VariantId::first()
+    }));
     // Not a change to undo: undo takes back the operator's last step (frame 3 at D+1 again).
-    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(3) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(3),
+        },
+    ));
     assert_eq!(frames(&mut core)[0].state, FrameState::Skipped);
     // X brings frame 1 back, and it's the operator's from then on.
     let out = ok(act(&mut core, 1, Action::ToggleSkip));
-    assert_eq!((frames(&mut core)[0].state, frames(&mut core)[0].skip_by), (FrameState::Auto, SkipBy::Operator));
-    assert_eq!(finds(&out), [false, false, false, true], "the operator's, the corrected ones, then the analysis's");
+    assert_eq!(
+        (frames(&mut core)[0].state, frames(&mut core)[0].skip_by),
+        (FrameState::Auto, SkipBy::Operator)
+    );
+    assert_eq!(
+        finds(&out),
+        [false, false, false, true],
+        "the operator's, the corrected ones, then the analysis's"
+    );
     let rev = analysis(&out);
     found(&mut core, rev, &[(1, Some(Blank::Unexposed))]);
-    assert_eq!(frames(&mut core)[0].state, FrameState::Auto, "an analysis that still finds it blank leaves it be");
+    assert_eq!(
+        frames(&mut core)[0].state,
+        FrameState::Auto,
+        "an analysis that still finds it blank leaves it be"
+    );
     // Frame 4, found not blank after all, opens again.
     found(&mut core, rev, &[(4, None)]);
-    assert_eq!((frames(&mut core)[3].state, frames(&mut core)[3].skip_by), (FrameState::Auto, SkipBy::Nobody));
+    assert_eq!(
+        (frames(&mut core)[3].state, frames(&mut core)[3].skip_by),
+        (FrameState::Auto, SkipBy::Nobody)
+    );
 }
 
 #[test]
@@ -236,11 +578,23 @@ fn the_operators_skip_is_theirs_and_an_undo_puts_back_who_decided() {
     let (mut core, rev) = opening(2);
     found(&mut core, rev, &[(1, Some(Blank::Unexposed))]);
     ok(act(&mut core, 1, Action::ToggleSkip));
-    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
-    assert_eq!(frames(&mut core)[0].skip_by, SkipBy::App(Blank::Unexposed), "skipped by the app again");
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(1),
+        },
+    ));
+    assert_eq!(
+        frames(&mut core)[0].skip_by,
+        SkipBy::App(Blank::Unexposed),
+        "skipped by the app again"
+    );
     // A frame the operator skips is theirs too.
     ok(act(&mut core, 2, Action::ToggleSkip));
-    assert_eq!((frames(&mut core)[1].state, frames(&mut core)[1].skip_by), (FrameState::Skipped, SkipBy::Operator));
+    assert_eq!(
+        (frames(&mut core)[1].state, frames(&mut core)[1].skip_by),
+        (FrameState::Skipped, SkipBy::Operator)
+    );
 }
 
 #[test]
@@ -250,19 +604,39 @@ fn turned_off_the_frames_the_app_skipped_open_again() {
     let mut p = Preferences::default();
     assert!(p.skip_blanks, "on unless turned off");
     p.skip_blanks = false;
-    let out = ok(command(&mut core, Command::SetPreferences { preferences: p }));
-    assert_eq!((frames(&mut core)[0].state, frames(&mut core)[0].skip_by), (FrameState::Auto, SkipBy::Nobody));
-    assert_eq!(finds(&out), [false, false], "and analysed again, finding none");
+    let out = ok(command(
+        &mut core,
+        Command::SetPreferences { preferences: p },
+    ));
+    assert_eq!(
+        (frames(&mut core)[0].state, frames(&mut core)[0].skip_by),
+        (FrameState::Auto, SkipBy::Nobody)
+    );
+    assert_eq!(
+        finds(&out),
+        [false, false],
+        "and analysed again, finding none"
+    );
 }
 
 /// The `default` variant's roll levels, with this white point.
 fn roll(hi: f32) -> Option<Levels> {
-    Some(Levels { lo: [0.1; 3], hi: [hi; 3] })
+    Some(Levels {
+        lo: [0.1; 3],
+        hi: [hi; 3],
+    })
 }
 
 /// The base and the roll levels the analysis at `rev` found.
 fn analysed_at(rev: u64, base: [f32; 3], hi: f32) -> Input {
-    Input::Fact(Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), rev, base: Some(base), roll: roll(hi), blanks: Vec::new() })
+    Input::Fact(Fact::Analysed {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        rev,
+        base: Some(base),
+        roll: roll(hi),
+        blanks: Vec::new(),
+    })
 }
 
 /// #246: a change made while an analysis runs asks for another, and the
@@ -274,15 +648,35 @@ fn an_analysis_a_change_superseded_is_dropped_whichever_finishes_first() {
     // The colour analysis opening the scan asked for, then a B&W one.
     let racing = || {
         let (mut core, colour) = opening(3);
-        let bw = Command::VariantControl { scan: SCAN.into(), variant: VariantId::first(), control: Control::Process, op: Op::Set { value: ControlValue::named(FilmType::Bw) } };
+        let bw = Command::VariantControl {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            control: Control::Process,
+            op: Op::Set {
+                value: ControlValue::named(FilmType::Bw),
+            },
+        };
         let bw = analysis(&ok(command(&mut core, bw)));
         assert!(bw > colour, "a newer revision");
-        (core, analysed_at(colour, [0.8, 0.5, 0.3], 1.3), analysed_at(bw, [0.6; 3], 1.1))
+        (
+            core,
+            analysed_at(colour, [0.8, 0.5, 0.3], 1.3),
+            analysed_at(bw, [0.6; 3], 1.1),
+        )
     };
-    let dropped = |out: Output| assert!(out.effects.is_empty() && out.batch.events.is_empty(), "superseded: nothing renders again");
+    let dropped = |out: Output| {
+        assert!(
+            out.effects.is_empty() && out.batch.events.is_empty(),
+            "superseded: nothing renders again"
+        )
+    };
     let bws = |core: &mut Core| {
         let v = variant_view(core);
-        assert_eq!((v.base.rgb, v.levels.roll), (Some([0.6; 3]), roll(1.1)), "the B&W analysis's");
+        assert_eq!(
+            (v.base.rgb, v.levels.roll),
+            (Some([0.6; 3]), roll(1.1)),
+            "the B&W analysis's"
+        );
     };
     // The B&W analysis finishes first, the colour one last.
     let (mut core, colour, bw) = racing();
@@ -302,21 +696,64 @@ fn an_analysis_a_change_superseded_is_dropped_whichever_finishes_first() {
 #[test]
 fn nothing_a_superseded_analysis_found_is_kept() {
     let (mut core, old) = opening(2);
-    let new = analysis(&ok(act(&mut core, 1, control(Control::Straighten, Op::Set { value: ControlValue::Number(2.0) }))));
+    let new = analysis(&ok(act(
+        &mut core,
+        1,
+        control(
+            Control::Straighten,
+            Op::Set {
+                value: ControlValue::Number(2.0),
+            },
+        ),
+    )));
     let late = [
-        Fact::Analysed { scan: SCAN.into(), variant: VariantId::first(), rev: old, base: None, roll: None, blanks: vec![FoundBlank { frame: FrameId::for_index(2), blank: Some(Blank::Unexposed) }] },
-        Fact::AnalysisFailed { scan: SCAN.into(), variant: VariantId::first(), rev: old, problem: AnalysisProblem::NoBase },
-        Fact::FrameDetected { scan: SCAN.into(), variant: VariantId::first(), rev: old, frame: FrameId::for_index(2), corners: Some(corners(20.0, CornerOrigin::Detected)) },
+        Fact::Analysed {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            rev: old,
+            base: None,
+            roll: None,
+            blanks: vec![FoundBlank {
+                frame: FrameId::for_index(2),
+                blank: Some(Blank::Unexposed),
+            }],
+        },
+        Fact::AnalysisFailed {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            rev: old,
+            problem: AnalysisProblem::NoBase,
+        },
+        Fact::FrameDetected {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+            rev: old,
+            frame: FrameId::for_index(2),
+            corners: Some(corners(20.0, CornerOrigin::Detected)),
+        },
     ];
     for fact in late {
         let out = ok(core.handle(Input::Fact(fact)));
-        assert!(out.effects.is_empty() && out.batch.events.is_empty(), "dropped");
+        assert!(
+            out.effects.is_empty() && out.batch.events.is_empty(),
+            "dropped"
+        );
     }
     let f = frames(&mut core);
-    assert_eq!((f[1].state, f[1].geometry.corners, variant_view(&mut core).problem), (FrameState::Auto, None, None));
+    assert_eq!(
+        (
+            f[1].state,
+            f[1].geometry.corners,
+            variant_view(&mut core).problem
+        ),
+        (FrameState::Auto, None, None)
+    );
     // The newer one's are taken.
     detected(&mut core, new, 2, corners(20.0, CornerOrigin::Detected));
-    assert_eq!(frames(&mut core)[1].geometry.corners, Some(corners(20.0, CornerOrigin::Detected)));
+    assert_eq!(
+        frames(&mut core)[1].geometry.corners,
+        Some(corners(20.0, CornerOrigin::Detected))
+    );
 }
 
 /// #246 as `halid convert --straighten` met it: each frame's edit asks for
@@ -325,7 +762,18 @@ fn nothing_a_superseded_analysis_found_is_kept() {
 #[test]
 fn the_last_edits_analysis_sets_the_roll_levels() {
     let (mut core, _) = opening(2);
-    let straighten = |core: &mut Core, frame| analysis(&ok(act(core, frame, control(Control::Straighten, Op::Set { value: ControlValue::Number(3.0) }))));
+    let straighten = |core: &mut Core, frame| {
+        analysis(&ok(act(
+            core,
+            frame,
+            control(
+                Control::Straighten,
+                Op::Set {
+                    value: ControlValue::Number(3.0),
+                },
+            ),
+        )))
+    };
     let first = straighten(&mut core, 1);
     let second = straighten(&mut core, 2);
     ok(core.handle(analysed_at(second, [0.8, 0.5, 0.3], 1.1)));

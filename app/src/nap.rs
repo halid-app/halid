@@ -20,7 +20,10 @@ pub fn hold(busy: bool) {
     HELD.with_borrow_mut(|held| match (busy, held.take()) {
         (true, None) => {
             let reason = ns_string!("Converting film: an import, analysis or export");
-            *held = Some(NSProcessInfo::processInfo().beginActivityWithOptions_reason(NSActivityOptions::UserInitiated, reason));
+            *held = Some(
+                NSProcessInfo::processInfo()
+                    .beginActivityWithOptions_reason(NSActivityOptions::UserInitiated, reason),
+            );
         }
         (true, Some(activity)) => *held = Some(activity),
         // SAFETY: the activity is the one `beginActivityWithOptions:reason:` returned.

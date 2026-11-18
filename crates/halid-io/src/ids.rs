@@ -28,7 +28,12 @@ mod tests {
         let b = RollId::generate(&mut RandomIds);
         assert_ne!(a, b);
         assert_eq!(a.as_str().len(), 14);
-        assert!(a.as_str()[2..].bytes().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{a}");
+        assert!(
+            a.as_str()[2..]
+                .bytes()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+            "{a}"
+        );
         assert_eq!(RandomIds.hex(7).len(), 7);
     }
 }

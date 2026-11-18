@@ -40,6 +40,11 @@ impl ConversionSettings {
 
     /// Resolve stages 9–10. B&W skips stage 9.
     pub fn output_transform(&self, cam_to_2020: &Mat3, space: OutputSpace) -> OutputTransform {
-        OutputTransform::for_film(self.film, cam_to_2020, self.lab.saturation_factor(&self.lab_config), space)
+        OutputTransform::for_film(
+            self.film,
+            cam_to_2020,
+            self.lab.saturation_factor(&self.lab_config),
+            space,
+        )
     }
 }

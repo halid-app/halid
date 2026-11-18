@@ -7,21 +7,29 @@ use std::path::{Path, PathBuf};
 use halid_core::render::{negative_preview, quantize_u8};
 use halid_core::{LinearFrame, RgbImage};
 
-use crate::analysis::FrameMeta;
 use super::render::RgbFrame;
 use super::Previews;
+use crate::analysis::FrameMeta;
 
 impl Previews {
     /// A flat-field file's picture, as a JPEG, made by its check: the
     /// import's setup step shows it (FR-IMP-06). It takes the place of the
     /// one its last check made, and the last few files checked are kept.
     pub fn keep_flat(&self, flat: PathBuf, picture: Vec<u8>) {
-        self.shared.flat_pictures.lock().unwrap().insert(flat, picture);
+        self.shared
+            .flat_pictures
+            .lock()
+            .unwrap()
+            .insert(flat, picture);
     }
 
     /// A flat-field file's picture, if it's one of those checked last.
     pub fn flat(&self, flat: &Path) -> Option<Vec<u8>> {
-        self.shared.flat_pictures.lock().unwrap().get(&flat.to_owned())
+        self.shared
+            .flat_pictures
+            .lock()
+            .unwrap()
+            .get(&flat.to_owned())
     }
 }
 
@@ -34,7 +42,13 @@ const FLAT_PICTURE_LONG_EDGE: usize = 512;
 /// (FR-IMP-06), as a JPEG: [`flat_positive`].
 pub(crate) fn flat_picture(decoded: &LinearFrame, meta: &FrameMeta) -> Option<Vec<u8>> {
     let rgb = flat_positive(decoded, meta);
-    RgbFrame { width: rgb.width, height: rgb.height, data: quantize_u8(&rgb, 0) }.jpeg().ok()
+    RgbFrame {
+        width: rgb.width,
+        height: rgb.height,
+        data: quantize_u8(&rgb, 0),
+    }
+    .jpeg()
+    .ok()
 }
 
 /// The light a flat-field frame recorded, as a positive: its decode
@@ -59,20 +73,42 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("flat.dng");
         let light = halid_core::synth::SyntheticFilm::flat(192, 128, [0.6, 0.5, 0.35], 0.3);
-        halid_io::dng::write_linear(&path, &light, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
+        halid_io::dng::write_linear(
+            &path,
+            &light,
+            &Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model: "synthetic",
+                captured: None,
+                exposure: None,
+            },
+        )
+        .unwrap();
         let (flat, decoded) = crate::analysis::read_flat(&path).unwrap();
         let picture = flat_positive(&decoded, &flat.meta);
-        assert_eq!((picture.width, picture.height), (decoded.image.width, decoded.image.height), "small enough to keep whole");
+        assert_eq!(
+            (picture.width, picture.height),
+            (decoded.image.width, decoded.image.height),
+            "small enough to keep whole"
+        );
         // Balanced on its brightest light: the middle is white, whatever the light's colour.
         let middle = *picture.get(picture.width / 2, picture.height / 2);
         assert!(middle.iter().all(|&c| c > 0.95), "{middle:?}");
         // Nothing inverted: the corners the light falls off to are darker, and still light.
         let corner = *picture.get(0, 0);
-        assert!(corner.iter().all(|&c| (0.5..middle[1] - 0.05).contains(&c)), "{corner:?} against {middle:?}");
+        assert!(
+            corner.iter().all(|&c| (0.5..middle[1] - 0.05).contains(&c)),
+            "{corner:?} against {middle:?}"
+        );
         let jpeg = flat_picture(&decoded, &flat.meta).unwrap();
         assert_eq!(&jpeg[..2], [0xFF, 0xD8], "a JPEG");
         // A flat decoded bigger than the setup step shows is made small.
-        let big = LinearFrame::new(RgbImage::from_vec(2592, 1944, vec![[0.5; 3]; 2592 * 1944]), None, 0.5);
+        let big = LinearFrame::new(
+            RgbImage::from_vec(2592, 1944, vec![[0.5; 3]; 2592 * 1944]),
+            None,
+            0.5,
+        );
         let small = flat_positive(&big, &flat.meta);
         assert_eq!((small.width, small.height), (432, 324));
     }

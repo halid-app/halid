@@ -38,7 +38,13 @@ impl Plane {
         let size = prior.size.map(|s| s.map(|v| v * self.scale));
         if let Some([across, down]) = size {
             // The frame `d` across from each of `from`'s best edges.
-            let implied = |from: &[Candidate], ev: &Evidence, to: &[Candidate], band, inside: i8, d: f32| -> Vec<Candidate> {
+            let implied = |from: &[Candidate],
+                           ev: &Evidence,
+                           to: &[Candidate],
+                           band,
+                           inside: i8,
+                           d: f32|
+             -> Vec<Candidate> {
                 from.iter()
                     .take(3)
                     .map(|c| c.e as f32 - inside as f32 * d)
@@ -48,8 +54,14 @@ impl Plane {
                     .map(|e| ev.candidate(e, band, inside))
                     .collect()
             };
-            let (l, rt) = (implied(&right, &vertical, &left, rows, 1, across), implied(&left, &vertical, &right, rows, -1, across));
-            let (t, b) = (implied(&bottom, &horizontal, &top, cols, 1, down), implied(&top, &horizontal, &bottom, cols, -1, down));
+            let (l, rt) = (
+                implied(&right, &vertical, &left, rows, 1, across),
+                implied(&left, &vertical, &right, rows, -1, across),
+            );
+            let (t, b) = (
+                implied(&bottom, &horizontal, &top, cols, 1, down),
+                implied(&top, &horizontal, &bottom, cols, -1, down),
+            );
             left.extend(l);
             right.extend(rt);
             top.extend(t);
@@ -70,7 +82,12 @@ impl Plane {
                             (a + m, b.saturating_sub(m).max(a + m + 1))
                         };
                         let (span_v, span_h) = (trim(t.e, b.e), trim(l.e, rt.e));
-                        let edges = Sides { top: *t, right: *rt, bottom: *b, left: *l };
+                        let edges = Sides {
+                            top: *t,
+                            right: *rt,
+                            bottom: *b,
+                            left: *l,
+                        };
                         let ev = Sides {
                             top: horizontal.at(t, span_h, 1),
                             right: vertical.at(rt, span_v, -1),
@@ -79,25 +96,46 @@ impl Plane {
                         };
                         // A frame cut by the capture's border shows less of
                         // itself across that way, never more.
-                        let cut = |a: &Candidate, b: &Candidate| [a, b].iter().any(|c| c.outside == Outside::Border);
-                        let shown = Shown { w: width as f32, h: height as f32, cut_w: cut(l, rt), cut_h: cut(t, b) };
+                        let cut = |a: &Candidate, b: &Candidate| {
+                            [a, b].iter().any(|c| c.outside == Outside::Border)
+                        };
+                        let shown = Shown {
+                            w: width as f32,
+                            h: height as f32,
+                            cut_w: cut(l, rt),
+                            cut_h: cut(t, b),
+                        };
                         let aspect_error = prior.aspect.map(|a| shown.aspect_error(a));
                         let size_error = size.map(|s| shown.size_error(s));
-                        let penalty = aspect_error.map_or(0.0, |e| (e - ASPECT_TOLERANCE).max(0.0) * ASPECT_WEIGHT)
-                            + size_error.map_or(0.0, |e| (e - SIZE_TOLERANCE).max(0.0) * SIZE_WEIGHT);
+                        let penalty = aspect_error
+                            .map_or(0.0, |e| (e - ASPECT_TOLERANCE).max(0.0) * ASPECT_WEIGHT)
+                            + size_error
+                                .map_or(0.0, |e| (e - SIZE_TOLERANCE).max(0.0) * SIZE_WEIGHT);
                         // Summed in this order on purpose: two rectangles tie
                         // only when their scores are equal to the bit (see
                         // `thinner_outside`), and an f32 sum in another order
                         // can round another way.
                         let score = ev.left + ev.top + ev.right + ev.bottom - penalty;
-                        if best.as_ref().is_none_or(|f| score > f.score || (score == f.score && thinner_outside(&edges, &f.edges))) {
-                            let sure = ev.iter().all(|&e| e >= SURE) && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE) && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
+                        if best.as_ref().is_none_or(|f| {
+                            score > f.score
+                                || (score == f.score && thinner_outside(&edges, &f.edges))
+                        }) {
+                            let sure = ev.iter().all(|&e| e >= SURE)
+                                && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE)
+                                && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
                             let safe = edges.zip(ev).map(|(c, ev)| match c.outside {
                                 Outside::Border => true,
                                 Outside::Film { holes } => holes && ev >= SURE,
                                 Outside::Holder | Outside::Light => false,
                             });
-                            best = Some(Found { score, sure, edges, safe, corners: r.corners(edges.map(|c| c.e as f32)), film_to_border: false });
+                            best = Some(Found {
+                                score,
+                                sure,
+                                edges,
+                                safe,
+                                corners: r.corners(edges.map(|c| c.e as f32)),
+                                film_to_border: false,
+                            });
                         }
                     }
                 }
@@ -105,8 +143,13 @@ impl Plane {
         }
         // Whether the film reaches the capture's border on every side (along
         // at least half of it, the rebate inside or not).
-        let film_to_border = [&left, &top, &right, &bottom].iter().all(|side| side.iter().any(|c| c.border >= 0.5 * start_weight(true)));
-        best.map(|f| Found { film_to_border, ..f })
+        let film_to_border = [&left, &top, &right, &bottom]
+            .iter()
+            .all(|side| side.iter().any(|c| c.border >= 0.5 * start_weight(true)));
+        best.map(|f| Found {
+            film_to_border,
+            ..f
+        })
     }
 }
 
@@ -185,7 +228,17 @@ impl Raster {
         let (pw, ph) = (p.w as f32, p.h as f32);
         let w = (pw * cos.abs() + ph * sin.abs()).ceil() as usize;
         let h = (pw * sin.abs() + ph * cos.abs()).ceil() as usize;
-        let mut r = Self { w, h, l: vec![f32::NAN; w * h], class: vec![Class::Outside; w * h], sin, cos, centre: [w as f32 / 2.0, h as f32 / 2.0], work_centre: [pw / 2.0, ph / 2.0], k: p.k };
+        let mut r = Self {
+            w,
+            h,
+            l: vec![f32::NAN; w * h],
+            class: vec![Class::Outside; w * h],
+            sin,
+            cos,
+            centre: [w as f32 / 2.0, h as f32 / 2.0],
+            work_centre: [pw / 2.0, ph / 2.0],
+            k: p.k,
+        };
         for v in 0..h {
             for u in 0..w {
                 let [x, y] = r.to_work([u as f32 + 0.5, v as f32 + 0.5]);
@@ -197,13 +250,17 @@ impl Raster {
                 let (x1, y1) = ((x0 + 1).min(p.w - 1), (y0 + 1).min(p.h - 1));
                 let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
                 let at = |x: usize, y: usize| y * p.w + x;
-                let near = at(if ax < 0.5 { x0 } else { x1 }, if ay < 0.5 { y0 } else { y1 });
+                let near = at(
+                    if ax < 0.5 { x0 } else { x1 },
+                    if ay < 0.5 { y0 } else { y1 },
+                );
                 let i = v * w + u;
                 r.class[i] = p.class[near];
                 let four = [at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1)];
                 if r.class[i] == Class::Film && four.iter().all(|&j| p.class[j] == Class::Film) {
                     let [a, b, c, d] = four.map(|j| p.l[j]);
-                    r.l[i] = (a * (1.0 - ax) + b * ax) * (1.0 - ay) + (c * (1.0 - ax) + d * ax) * ay;
+                    r.l[i] =
+                        (a * (1.0 - ax) + b * ax) * (1.0 - ay) + (c * (1.0 - ax) + d * ax) * ay;
                 } else if r.class[i] == Class::Film {
                     r.l[i] = p.l[near];
                 }
@@ -215,7 +272,10 @@ impl Raster {
     /// A raster point on the work image.
     fn to_work(&self, p: [f32; 2]) -> [f32; 2] {
         let (du, dv) = (p[0] - self.centre[0], p[1] - self.centre[1]);
-        [self.work_centre[0] + du * self.cos - dv * self.sin, self.work_centre[1] + du * self.sin + dv * self.cos]
+        [
+            self.work_centre[0] + du * self.cos - dv * self.sin,
+            self.work_centre[1] + du * self.sin + dv * self.cos,
+        ]
     }
 
     fn at(&self, u: usize, v: usize) -> (f32, Class) {
@@ -226,7 +286,12 @@ impl Raster {
     /// The corners of a rectangle whose edges lie at `edges`, TL, TR, BR,
     /// BL, in detail pixels.
     fn corners(&self, edges: Sides<f32>) -> [[f32; 2]; 4] {
-        let Sides { top: t, right: r, bottom: b, left: l } = edges;
+        let Sides {
+            top: t,
+            right: r,
+            bottom: b,
+            left: l,
+        } = edges;
         [[l, t], [r, t], [r, b], [l, b]].map(|p| self.to_work(p).map(|v| v * self.k))
     }
 }
@@ -254,13 +319,39 @@ mod tests {
 
     #[test]
     fn modes_and_aspects() {
-        let v: Vec<f32> = (0..1000).map(|i| if i % 3 == 0 { 2.0 + i as f32 * 1e-4 } else { 1.0 }).collect();
+        let v: Vec<f32> = (0..1000)
+            .map(|i| {
+                if i % 3 == 0 {
+                    2.0 + i as f32 * 1e-4
+                } else {
+                    1.0
+                }
+            })
+            .collect();
         assert!((mode(&v).unwrap() - 1.0).abs() < 0.01);
-        let whole = |w, h| Shown { w, h, cut_w: false, cut_h: false };
+        let whole = |w, h| Shown {
+            w,
+            h,
+            cut_w: false,
+            cut_h: false,
+        };
         assert!(whole(2.0, 3.0).aspect_error(1.5) < 1e-6, "either way up");
         assert!((whole(1.6, 1.0).aspect_error(1.5) - (1.6f32 / 1.5).ln()).abs() < 1e-6);
-        let cut = Shown { cut_w: true, ..whole(1.2, 1.0) };
+        let cut = Shown {
+            cut_w: true,
+            ..whole(1.2, 1.0)
+        };
         assert_eq!(cut.aspect_error(1.5), 0.0, "cut short across");
-        assert!((Shown { cut_w: true, ..whole(1.8, 1.0) }.aspect_error(1.5) - 0.2f32.ln_1p()).abs() < 1e-6, "but never longer");
+        assert!(
+            (Shown {
+                cut_w: true,
+                ..whole(1.8, 1.0)
+            }
+            .aspect_error(1.5)
+                - 0.2f32.ln_1p())
+            .abs()
+                < 1e-6,
+            "but never longer"
+        );
     }
 }

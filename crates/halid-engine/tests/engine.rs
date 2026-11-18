@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::App;
-use halid_core::model::{FrameId, FrameState, Pick, Process, RollEntry, RollId, RollMeta, ScanId, ShotDates, Stock, VariantId};
+use halid_core::model::{
+    FrameId, FrameState, Pick, Process, RollEntry, RollId, RollMeta, ScanId, ShotDates, Stock,
+    VariantId,
+};
 use halid_core::{LabControl, RgbImage};
 use halid_engine::{Dirs, AUTOSAVE_DELAY};
 use halid_io::dng::{Cfa, Synthetic};
@@ -25,7 +28,10 @@ impl Lab {
     fn new() -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().to_owned();
-        Self { _root: Some(tmp), root }
+        Self {
+            _root: Some(tmp),
+            root,
+        }
     }
 
     /// The same machine, from another process.
@@ -55,20 +61,30 @@ impl Lab {
 
 impl App {
     fn act(&self, frame: u32, action: Action) {
-        self.ok(Command::ApplyAction { frame: FrameId::for_index(frame), action });
+        self.ok(Command::ApplyAction {
+            frame: FrameId::for_index(frame),
+            action,
+        });
     }
 
     fn library(&self) -> (Vec<RollEntry>, Vec<Stock>) {
         self.ok(Command::Snapshot);
         self.last(|e| match e {
-            Event::Library { rolls, custom_stocks, .. } => Some((rolls.clone(), custom_stocks.clone())),
+            Event::Library {
+                rolls,
+                custom_stocks,
+                ..
+            } => Some((rolls.clone(), custom_stocks.clone())),
             _ => None,
         })
         .unwrap()
     }
 
     fn open(&self, scan: &ScanId, variant: &str) -> ScanSnapshot {
-        self.ok(Command::OpenScan { scan: scan.clone(), variant: variant.into() });
+        self.ok(Command::OpenScan {
+            scan: scan.clone(),
+            variant: variant.into(),
+        });
         self.last(|e| match e {
             Event::ScanOpened { snapshot } => Some((**snapshot).clone()),
             _ => None,
@@ -80,11 +96,21 @@ impl App {
 fn import(app: &App, folder: &Path, stock: Option<Stock>) -> (RollId, ScanId) {
     let mut meta = RollMeta::new("".into(), "");
     meta.stock = stock;
-    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
+    meta.shot = ShotDates {
+        start: Some("2026-09-20".parse().unwrap()),
+        end: None,
+    };
     let target = ImportTarget::NewRoll { meta };
     // Keep: a folder with settings comes back with them, as the person
     // would choose; one without is imported as new.
-    match app.ok(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: folder.to_owned(), target, setup: None, recipe: None, scan_date: None }) {
+    match app.ok(ShellCommand::ImportScan {
+        settings: Some(SettingsChoice::Keep),
+        path: folder.to_owned(),
+        target,
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    }) {
         Reply::Imported { roll, scan } => (roll, scan),
         other => panic!("{other:?}"),
     }
@@ -100,7 +126,10 @@ fn move_folder(from: impl AsRef<Path>, to: impl AsRef<Path>) {
     loop {
         match std::fs::rename(from, to) {
             Ok(()) => return,
-            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && start.elapsed() < Duration::from_secs(10) => {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::PermissionDenied
+                    && start.elapsed() < Duration::from_secs(10) =>
+            {
                 std::thread::sleep(Duration::from_millis(50));
             }
             Err(e) => panic!("{} → {}: {e}", from.display(), to.display()),
@@ -108,7 +137,12 @@ fn move_folder(from: impl AsRef<Path>, to: impl AsRef<Path>) {
     }
 }
 
-const STEP_D: Action = Action::Step { control: LabControl::D, direction: Direction::Increase, coarse: false, run: false };
+const STEP_D: Action = Action::Step {
+    control: LabControl::D,
+    direction: Direction::Increase,
+    coarse: false,
+    run: false,
+};
 
 fn states(s: &ScanSnapshot) -> Vec<FrameState> {
     s.frames.iter().map(|f| f.edit.state).collect()
@@ -121,8 +155,22 @@ fn everything_comes_back_after_quitting() {
     let (roll, scan, warm) = {
         let app = lab.start();
         let listing = app.listing(&folder).unwrap();
-        assert_eq!(listing.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "DSC_0004.NEF", "DSC_0005.NEF", "DSC_0006.NEF"]);
-        let stock = match app.ok(Command::AddCustomStock { name: "Rollei Retro 80S".into(), process: Process::Bw, iso: Some(80) }) {
+        assert_eq!(
+            listing.files,
+            [
+                "DSC_0001.NEF",
+                "DSC_0002.NEF",
+                "DSC_0003.NEF",
+                "DSC_0004.NEF",
+                "DSC_0005.NEF",
+                "DSC_0006.NEF"
+            ]
+        );
+        let stock = match app.ok(Command::AddCustomStock {
+            name: "Rollei Retro 80S".into(),
+            process: Process::Bw,
+            iso: Some(80),
+        }) {
             Reply::Stock { stock } => stock,
             other => panic!("{other:?}"),
         };
@@ -131,12 +179,26 @@ fn everything_comes_back_after_quitting() {
         app.act(1, STEP_D);
         app.act(2, Action::Accept);
         app.act(3, Action::ToggleSkip);
-        app.ok(Command::SetActiveFrame { frame: FrameId::for_index(3) });
-        let warm = match app.ok(Command::CreateVariant { scan: scan.clone(), from: VariantSource::Duplicate { variant: VariantId::first() }, name: Some("warm".into()) }) {
+        app.ok(Command::SetActiveFrame {
+            frame: FrameId::for_index(3),
+        });
+        let warm = match app.ok(Command::CreateVariant {
+            scan: scan.clone(),
+            from: VariantSource::Duplicate {
+                variant: VariantId::first(),
+            },
+            name: Some("warm".into()),
+        }) {
             Reply::VariantCreated { variant } => variant,
             other => panic!("{other:?}"),
         };
-        app.ok(Command::SetPick { roll: roll.clone(), pick: Pick { scan: scan.clone(), variant: warm.clone() } });
+        app.ok(Command::SetPick {
+            roll: roll.clone(),
+            pick: Pick {
+                scan: scan.clone(),
+                variant: warm.clone(),
+            },
+        });
         app.engine.shutdown();
         (roll, scan, warm)
     };
@@ -146,14 +208,32 @@ fn everything_comes_back_after_quitting() {
     assert_eq!(rolls.len(), 1);
     assert_eq!(rolls[0].meta.id, roll);
     assert_eq!(rolls[0].meta.name, "Rollei Retro 80S · Sep 2026");
-    assert_eq!(rolls[0].pick, Some(Pick { scan: scan.clone(), variant: warm.clone() }));
-    assert_eq!(stocks.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Rollei Retro 80S"]);
+    assert_eq!(
+        rolls[0].pick,
+        Some(Pick {
+            scan: scan.clone(),
+            variant: warm.clone()
+        })
+    );
+    assert_eq!(
+        stocks.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+        ["Rollei Retro 80S"]
+    );
     let opened = app.open(&scan, "default");
     use FrameState::*;
-    assert_eq!(states(&opened), [Corrected, Accepted, Skipped, Auto, Auto, Auto]);
+    assert_eq!(
+        states(&opened),
+        [Corrected, Accepted, Skipped, Auto, Auto, Auto]
+    );
     assert_eq!(opened.frames[0].edit.lab.d, 1);
-    assert_eq!(opened.variant.strip.active_frame, 3, "the strip position (FR-DATA-04)");
-    assert_eq!(states(&app.open(&scan, warm.as_str())), [Corrected, Accepted, Skipped, Auto, Auto, Auto]);
+    assert_eq!(
+        opened.variant.strip.active_frame, 3,
+        "the strip position (FR-DATA-04)"
+    );
+    assert_eq!(
+        states(&app.open(&scan, warm.as_str())),
+        [Corrected, Accepted, Skipped, Auto, Auto, Auto]
+    );
 }
 
 #[test]
@@ -161,8 +241,14 @@ fn preferences_come_back_after_quitting() {
     let lab = Lab::new();
     let prefs = Preferences {
         keys: KeyPreset::Numpad,
-        steps: halid_core::StepConvention { invert_density: true, ..Default::default() },
-        lab: halid_core::LabConfig { step_density: 0.04, ..Default::default() },
+        steps: halid_core::StepConvention {
+            invert_density: true,
+            ..Default::default()
+        },
+        lab: halid_core::LabConfig {
+            step_density: 0.04,
+            ..Default::default()
+        },
         preview: halid_core::model::PreviewRendering::Cpu,
         before: halid_core::model::BeforeShows::Uncorrected,
         theme: halid_core::model::Theme::HighContrast,
@@ -184,13 +270,22 @@ fn preferences_come_back_after_quitting() {
     };
     {
         let app = lab.start();
-        app.ok(Command::SetPreferences { preferences: prefs.clone() });
+        app.ok(Command::SetPreferences {
+            preferences: prefs.clone(),
+        });
         app.engine.shutdown();
     }
     assert!(lab.dirs().config.join("preferences.json").is_file());
     let app = lab.start();
     app.ok(Command::Snapshot);
-    assert_eq!(app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.clone()) } else { None }), Some(prefs));
+    assert_eq!(
+        app.last(|e| if let Event::Preferences { preferences, .. } = e {
+            Some(preferences.clone())
+        } else {
+            None
+        }),
+        Some(prefs)
+    );
 }
 
 #[test]
@@ -206,29 +301,61 @@ fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
     let exported = lab.root.join("halid keys.json");
     {
         let app = lab.start();
-        app.ok(Command::SetKeyMap { overrides: overrides.clone() });
-        assert_eq!(app.ok(ShellCommand::ExportKeyMap { path: exported.clone() }), Reply::Done);
+        app.ok(Command::SetKeyMap {
+            overrides: overrides.clone(),
+        });
+        assert_eq!(
+            app.ok(ShellCommand::ExportKeyMap {
+                path: exported.clone()
+            }),
+            Reply::Done
+        );
         app.engine.shutdown();
     }
     assert!(lab.dirs().config.join("keymap.json").is_file());
     let app = lab.start();
     app.ok(Command::Snapshot);
-    assert_eq!(app.last(|e| if let Event::KeyMap { overrides } = e { Some(overrides.clone()) } else { None }), Some(overrides.clone()));
+    assert_eq!(
+        app.last(|e| if let Event::KeyMap { overrides } = e {
+            Some(overrides.clone())
+        } else {
+            None
+        }),
+        Some(overrides.clone())
+    );
 
     // Read back, it's the same; reading changes nothing until the UI sends it.
     app.ok(Command::SetKeyMap { overrides: vec![] });
-    assert_eq!(app.ok(ShellCommand::ReadKeyMap { path: exported.clone() }), Reply::KeyMap { overrides });
-    assert!(!lab.root.join("halid keys.json.bak").exists(), "an export is the user's file: no backup beside it");
+    assert_eq!(
+        app.ok(ShellCommand::ReadKeyMap {
+            path: exported.clone()
+        }),
+        Reply::KeyMap { overrides }
+    );
+    assert!(
+        !lab.root.join("halid keys.json.bak").exists(),
+        "an export is the user's file: no backup beside it"
+    );
 
     // A file that isn't a key map, one that isn't there, a folder that isn't there.
     std::fs::write(lab.root.join("notes.json"), b"{ not json").unwrap();
-    let refused = |r: Result<Reply, CommandError>| matches!(r, Err(CommandError::UnreadableState { .. }));
-    assert!(refused(app.send(ShellCommand::ReadKeyMap { path: lab.root.join("notes.json") })));
-    assert!(refused(app.send(ShellCommand::ReadKeyMap { path: lab.root.join("gone.json") })));
+    let refused =
+        |r: Result<Reply, CommandError>| matches!(r, Err(CommandError::UnreadableState { .. }));
+    assert!(refused(app.send(ShellCommand::ReadKeyMap {
+        path: lab.root.join("notes.json")
+    })));
+    assert!(refused(app.send(ShellCommand::ReadKeyMap {
+        path: lab.root.join("gone.json")
+    })));
     let nowhere = lab.root.join("no such folder").join("keys.json");
     assert_eq!(
-        app.send(ShellCommand::ExportKeyMap { path: nowhere.clone() }),
-        Err(CommandError::NotWritten { file: nowhere, problem: FileProblem::NotFound })
+        app.send(ShellCommand::ExportKeyMap {
+            path: nowhere.clone()
+        }),
+        Err(CommandError::NotWritten {
+            file: nowhere,
+            problem: FileProblem::NotFound
+        })
     );
 }
 
@@ -236,15 +363,33 @@ fn the_key_map_comes_back_after_quitting_and_goes_out_and_in_through_a_file() {
 fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
     let lab = Lab::new();
     let folder = lab.folder("portra", 2);
-    let steps = halid_core::LabCorrection { m: -2, d: 1, ..Default::default() };
-    let portra = halid_core::model::stock::catalog().iter().find(|c| c.id == "kodak-portra-400").unwrap().stock();
+    let steps = halid_core::LabCorrection {
+        m: -2,
+        d: 1,
+        ..Default::default()
+    };
+    let portra = halid_core::model::stock::catalog()
+        .iter()
+        .find(|c| c.id == "kodak-portra-400")
+        .unwrap()
+        .stock();
     let scan = {
         let app = lab.start();
-        app.ok(Command::CreateRecipe { name: "LED panel".into(), steps });
+        app.ok(Command::CreateRecipe {
+            name: "LED panel".into(),
+            steps,
+        });
         let mut meta = RollMeta::new("".into(), "");
         meta.stock = Some(portra);
         let target = ImportTarget::NewRoll { meta };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target, setup: None, recipe: Some("LED panel".into()), scan_date: None }) else {
+        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan {
+            settings: None,
+            path: folder.clone(),
+            target,
+            setup: None,
+            recipe: Some("LED panel".into()),
+            scan_date: None,
+        }) else {
             panic!()
         };
         app.engine.shutdown();
@@ -253,12 +398,34 @@ fn recipes_come_back_after_quitting_and_a_variant_keeps_its_copy() {
     assert!(lab.dirs().config.join("recipes.json").is_file());
     let app = lab.start();
     app.ok(Command::Snapshot);
-    let (recipes, by_stock) = app.last(|e| if let Event::Recipes { recipes, by_stock } = e { Some((recipes.clone(), by_stock.clone())) } else { None }).unwrap();
-    assert_eq!(recipes, [halid_core::model::Recipe { name: "LED panel".into(), steps }]);
-    assert_eq!(by_stock.get("kodak-portra-400").map(String::as_str), Some("LED panel"));
+    let (recipes, by_stock) = app
+        .last(|e| {
+            if let Event::Recipes { recipes, by_stock } = e {
+                Some((recipes.clone(), by_stock.clone()))
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        recipes,
+        [halid_core::model::Recipe {
+            name: "LED panel".into(),
+            steps
+        }]
+    );
+    assert_eq!(
+        by_stock.get("kodak-portra-400").map(String::as_str),
+        Some("LED panel")
+    );
     // Deleted from the library, it stays with the roll that used it.
-    app.ok(Command::DeleteRecipe { recipe: "LED panel".into() });
-    assert_eq!(app.open(&scan, "default").variant.recipe.map(|r| r.steps), Some(steps));
+    app.ok(Command::DeleteRecipe {
+        recipe: "LED panel".into(),
+    });
+    assert_eq!(
+        app.open(&scan, "default").variant.recipe.map(|r| r.steps),
+        Some(steps)
+    );
 }
 
 #[test]
@@ -275,9 +442,33 @@ fn export_presets_and_the_chosen_one_come_back_after_quitting() {
     assert!(lab.dirs().config.join("export-presets.json").is_file());
     let app = lab.start();
     app.ok(Command::Snapshot);
-    let presets = app.last(|e| if let Event::ExportPresets { presets, changed } = e { Some((presets.clone(), *changed)) } else { None }).unwrap();
-    assert_eq!((presets.0.len(), presets.0[0].name.as_str(), presets.0[0].settings.format, presets.1), (1, "Web", halid_core::model::ExportFormat::Jpeg, false));
-    let chosen = app.last(|e| if let Event::Preferences { preferences, .. } = e { Some(preferences.export_preset.clone()) } else { None }).unwrap();
+    let presets = app
+        .last(|e| {
+            if let Event::ExportPresets { presets, changed } = e {
+                Some((presets.clone(), *changed))
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        (
+            presets.0.len(),
+            presets.0[0].name.as_str(),
+            presets.0[0].settings.format,
+            presets.1
+        ),
+        (1, "Web", halid_core::model::ExportFormat::Jpeg, false)
+    );
+    let chosen = app
+        .last(|e| {
+            if let Event::Preferences { preferences, .. } = e {
+                Some(preferences.export_preset.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap();
     assert_eq!(chosen.as_deref(), Some("Web"));
 }
 
@@ -298,7 +489,11 @@ fn a_save_waits_for_the_last_change() {
         app.act(1, STEP_D);
         std::thread::sleep(AUTOSAVE_DELAY / 5);
     }
-    assert_eq!(std::fs::metadata(&variant).unwrap().modified().unwrap(), saved, "not while keys are still coming");
+    assert_eq!(
+        std::fs::metadata(&variant).unwrap().modified().unwrap(),
+        saved,
+        "not while keys are still coming"
+    );
     saved_with(&variant, "\"d\": 5");
 }
 
@@ -310,11 +505,20 @@ fn a_scan_removed_from_the_library_keeps_its_last_change() {
     let (roll, scan) = import(&app, &folder, None);
     // A second scan, so the roll stays.
     let other = lab.folder("portra again", 2);
-    app.ok(ShellCommand::ImportScan { settings: None, path: other, target: ImportTarget::ExistingRoll { roll }, setup: None, recipe: None, scan_date: None });
+    app.ok(ShellCommand::ImportScan {
+        settings: None,
+        path: other,
+        target: ImportTarget::ExistingRoll { roll },
+        setup: None,
+        recipe: None,
+        scan_date: None,
+    });
     app.open(&scan, "default");
     app.act(1, STEP_D);
     // At once, before its autosave: the core forgets the scan, and the change is written first.
-    app.ok(Command::RemoveFromLibrary { target: RemoveTarget::Scan { scan } });
+    app.ok(Command::RemoveFromLibrary {
+        target: RemoveTarget::Scan { scan },
+    });
     let text = std::fs::read_to_string(folder.join(".halid/variants/default.json")).unwrap();
     assert!(text.contains("\"d\": 1"), "{text}");
 }
@@ -343,7 +547,12 @@ fn a_killed_engine_comes_back_with_its_last_autosave() {
     let lab = Lab::new();
     lab.folder("crash", 3);
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "a_killed_engine_comes_back_with_its_last_autosave", "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            "a_killed_engine_comes_back_with_its_last_autosave",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env("FC_ENGINE_CRASH", &lab.root)
         .stdout(std::process::Stdio::piped())
         .spawn()
@@ -362,7 +571,11 @@ fn a_killed_engine_comes_back_with_its_last_autosave() {
     let (rolls, _) = app.library();
     let scan = rolls[0].scans[0].id.clone();
     let opened = app.open(&scan, "default");
-    assert_eq!(states(&opened), [FrameState::Accepted, FrameState::Auto, FrameState::Auto], "the skip came after the last save");
+    assert_eq!(
+        states(&opened),
+        [FrameState::Accepted, FrameState::Auto, FrameState::Auto],
+        "the skip came after the last save"
+    );
 }
 
 /// M0's `roll.json` (SPEC §9.6's v1 example, cut down).
@@ -389,12 +602,21 @@ fn an_m0_folder_migrates_without_losing_state() {
     let (rolls, _) = app.library();
     let entry = rolls.iter().find(|r| r.meta.id == roll).unwrap();
     assert_eq!(entry.meta.name, "2026-09 Portra 400");
-    assert_eq!(entry.meta.stock.as_ref().map(|s| s.id.as_str()), Some("kodak-portra-400"));
+    assert_eq!(
+        entry.meta.stock.as_ref().map(|s| s.id.as_str()),
+        Some("kodak-portra-400")
+    );
     let opened = app.open(&scan, "default");
     assert_eq!(states(&opened), [FrameState::Accepted, FrameState::Skipped]);
-    assert_eq!((opened.frames[0].edit.lab.d, opened.frames[0].edit.lab.m), (2, -1));
+    assert_eq!(
+        (opened.frames[0].edit.lab.d, opened.frames[0].edit.lab.m),
+        (2, -1)
+    );
     assert_eq!(opened.variant.strip.active_frame, 2);
-    assert!(folder.join(".halid/roll.json.v1").exists(), "M0's file is kept");
+    assert!(
+        folder.join(".halid/roll.json.v1").exists(),
+        "M0's file is kept"
+    );
     assert!(folder.join(".halid/scan.json").exists());
     assert!(!folder.join(".filmconv").exists(), "moved to the new name");
 }
@@ -415,12 +637,19 @@ fn a_scan_saved_under_the_old_name_keeps_its_state() {
     };
     move_folder(folder.join(".halid"), folder.join(".filmconv"));
     let app = lab.start();
-    assert_eq!(app.open(&scan, "default").frames[0].edit.lab.d, 1, "read from .filmconv");
+    assert_eq!(
+        app.open(&scan, "default").frames[0].edit.lab.d,
+        1,
+        "read from .filmconv"
+    );
     app.act(2, Action::Accept);
     let saved = saved_with(&folder.join(".halid/variants/default.json"), "accepted");
     assert!(!folder.join(".filmconv").exists());
     assert!(saved.contains("\"d\": 1"), "{saved}");
-    assert!(folder.join(".halid/variants/default.json.bak").exists(), "its .bak moved with it");
+    assert!(
+        folder.join(".halid/variants/default.json.bak").exists(),
+        "its .bak moved with it"
+    );
 }
 
 #[cfg(unix)]
@@ -443,7 +672,10 @@ fn a_read_only_folder_saves_to_the_data_directory() {
         app.engine.shutdown();
         scan
     };
-    assert!(!folder.join(".halid").exists(), "nothing was written into the folder");
+    assert!(
+        !folder.join(".halid").exists(),
+        "nothing was written into the folder"
+    );
     let app = lab.start();
     let opened = app.open(&scan, "default");
     assert_eq!(states(&opened), [FrameState::Auto, FrameState::Accepted]);
@@ -457,14 +689,23 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
     let (roll, scan) = {
         let app = lab.start();
         let (roll, scan) = import(&app, &folder, None);
-        app.ok(Command::UpdateRollMeta { roll: roll.clone(), patch: RollPatch { notes: Some("Lisbon".into()), ..Default::default() } });
+        app.ok(Command::UpdateRollMeta {
+            roll: roll.clone(),
+            patch: RollPatch {
+                notes: Some("Lisbon".into()),
+                ..Default::default()
+            },
+        });
         app.open(&scan, "default");
         app.act(1, Action::Accept);
         app.engine.shutdown();
         (roll, scan)
     };
     let scan_json = std::fs::read_to_string(folder.join(".halid/scan.json")).unwrap();
-    assert!(scan_json.contains(roll.as_str()) && scan_json.contains("Lisbon"), "{scan_json}");
+    assert!(
+        scan_json.contains(roll.as_str()) && scan_json.contains("Lisbon"),
+        "{scan_json}"
+    );
 
     // A new library on another machine: the folder brings its roll back (FR-LIB-12).
     let other = Lab::new();
@@ -473,8 +714,23 @@ fn a_scan_folder_carries_its_roll_to_another_library() {
     assert_eq!((again, same_scan.clone()), (roll, scan));
     let (rolls, _) = app.library();
     assert_eq!(rolls[0].meta.notes, "Lisbon");
-    assert_eq!(states(&app.open(&same_scan, "default")), [FrameState::Accepted, FrameState::Auto]);
-    assert_eq!(app.send(ShellCommand::ImportScan { settings: Some(SettingsChoice::Keep), path: folder, target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None }), Err(CommandError::AlreadyInLibrary { scan: same_scan }));
+    assert_eq!(
+        states(&app.open(&same_scan, "default")),
+        [FrameState::Accepted, FrameState::Auto]
+    );
+    assert_eq!(
+        app.send(ShellCommand::ImportScan {
+            settings: Some(SettingsChoice::Keep),
+            path: folder,
+            target: ImportTarget::NewRoll {
+                meta: RollMeta::new("".into(), "")
+            },
+            setup: None,
+            recipe: None,
+            scan_date: None
+        }),
+        Err(CommandError::AlreadyInLibrary { scan: same_scan })
+    );
 }
 
 #[test]
@@ -491,12 +747,30 @@ fn a_missing_folder_is_offline_and_comes_back() {
     move_folder(&folder, &moved);
     let app = lab.start();
     app.ok(Command::Snapshot);
-    assert_eq!(app.last(|e| if let Event::Library { offline, .. } = e { Some(offline.clone()) } else { None }), Some(vec![scan.clone()]));
-    assert_eq!(app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }), Err(CommandError::Offline { scan: scan.clone() }));
+    assert_eq!(
+        app.last(|e| if let Event::Library { offline, .. } = e {
+            Some(offline.clone())
+        } else {
+            None
+        }),
+        Some(vec![scan.clone()])
+    );
+    assert_eq!(
+        app.send(Command::OpenScan {
+            scan: scan.clone(),
+            variant: VariantId::first()
+        }),
+        Err(CommandError::Offline { scan: scan.clone() })
+    );
     // The drive is back.
     move_folder(&moved, &folder);
     app.ok(ShellCommand::CheckScans);
-    assert!(app.send(Command::OpenScan { scan, variant: VariantId::first() }).is_ok());
+    assert!(app
+        .send(Command::OpenScan {
+            scan,
+            variant: VariantId::first()
+        })
+        .is_ok());
 }
 
 // ---- offline scans and "Locate…" (FR-LIB-11) -------------------------------
@@ -504,17 +778,34 @@ fn a_missing_folder_is_offline_and_comes_back() {
 impl App {
     fn offline(&self) -> Vec<ScanId> {
         self.ok(Command::Snapshot);
-        let mut offline = self.last(|e| if let Event::Library { offline, .. } = e { Some(offline.clone()) } else { None }).unwrap();
+        let mut offline = self
+            .last(|e| {
+                if let Event::Library { offline, .. } = e {
+                    Some(offline.clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap();
         offline.sort();
         offline
     }
 
     fn relink(&self, scan: &ScanId, path: &Path) -> Result<Reply, CommandError> {
-        self.send(ShellCommand::RelinkScan { scan: scan.clone(), path: path.to_owned() })
+        self.send(ShellCommand::RelinkScan {
+            scan: scan.clone(),
+            path: path.to_owned(),
+        })
     }
 
     fn path_of(&self, scan: &ScanId) -> PathBuf {
-        self.library().0.into_iter().flat_map(|r| r.scans).find(|s| &s.id == scan).unwrap().path
+        self.library()
+            .0
+            .into_iter()
+            .flat_map(|r| r.scans)
+            .find(|s| &s.id == scan)
+            .unwrap()
+            .path
     }
 }
 
@@ -528,8 +819,17 @@ fn saved_variant(folder: &Path) -> String {
 /// A file's text once it holds `wanted`, waiting for its autosave as long
 /// as a slow machine may take, and no longer than it does.
 fn saved_with(path: &Path, wanted: &str) -> String {
-    eventually(|| std::fs::read_to_string(path).ok().filter(|t| t.contains(wanted))).unwrap_or_else(|| {
-        panic!("{} never held {wanted}: {}", path.display(), std::fs::read_to_string(path).unwrap_or_default())
+    eventually(|| {
+        std::fs::read_to_string(path)
+            .ok()
+            .filter(|t| t.contains(wanted))
+    })
+    .unwrap_or_else(|| {
+        panic!(
+            "{} never held {wanted}: {}",
+            path.display(),
+            std::fs::read_to_string(path).unwrap_or_default()
+        )
     })
 }
 
@@ -563,11 +863,21 @@ fn a_moved_scan_is_relinked_with_all_its_settings() {
     move_folder(&folder, &moved);
     app.ok(ShellCommand::CheckScans);
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
-    assert_eq!(app.relink(&scan, &moved), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: false }));
+    assert_eq!(
+        app.relink(&scan, &moved),
+        Ok(Reply::Relinked {
+            scan: scan.clone(),
+            others: vec![],
+            wrote_state: false
+        })
+    );
     assert!(app.offline().is_empty());
     assert_eq!(app.path_of(&scan), moved);
     let opened = app.open(&scan, "default");
-    assert_eq!(states(&opened), [FrameState::Corrected, FrameState::Accepted]);
+    assert_eq!(
+        states(&opened),
+        [FrameState::Corrected, FrameState::Accepted]
+    );
     assert_eq!(opened.frames[0].edit.lab.d, 1);
 }
 
@@ -590,7 +900,14 @@ fn after_a_relink_the_other_scans_on_a_renamed_drive_follow() {
     both.sort();
     assert_eq!(app.offline(), both);
     let reply = app.relink(&scan_a, &drive.join("2026/trix"));
-    assert_eq!(reply, Ok(Reply::Relinked { scan: scan_a.clone(), others: vec![scan_b.clone()], wrote_state: false }));
+    assert_eq!(
+        reply,
+        Ok(Reply::Relinked {
+            scan: scan_a.clone(),
+            others: vec![scan_b.clone()],
+            wrote_state: false
+        })
+    );
     assert!(app.offline().is_empty());
     assert_eq!(app.path_of(&scan_b), drive.join("2026/gold"));
     // And they stay found after a restart.
@@ -617,7 +934,11 @@ fn a_folder_that_holds_another_scan_is_refused() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(app.offline(), std::slice::from_ref(&scan_a), "still offline");
+    assert_eq!(
+        app.offline(),
+        std::slice::from_ref(&scan_a),
+        "still offline"
+    );
     assert_eq!(app.path_of(&scan_a), a);
 }
 
@@ -634,11 +955,22 @@ fn a_folder_of_its_raw_files_only_is_relinked_and_gets_the_scans_state() {
     let copy = lab.root.join("usb/portra");
     std::fs::create_dir_all(&copy).unwrap();
     for i in 1..=2 {
-        std::fs::copy(folder.join(format!("DSC_{i:04}.NEF")), copy.join(format!("DSC_{i:04}.NEF"))).unwrap();
+        std::fs::copy(
+            folder.join(format!("DSC_{i:04}.NEF")),
+            copy.join(format!("DSC_{i:04}.NEF")),
+        )
+        .unwrap();
     }
     std::fs::remove_dir_all(&folder).unwrap();
     app.ok(ShellCommand::CheckScans);
-    assert_eq!(app.relink(&scan, &copy), Ok(Reply::Relinked { scan: scan.clone(), others: vec![], wrote_state: true }));
+    assert_eq!(
+        app.relink(&scan, &copy),
+        Ok(Reply::Relinked {
+            scan: scan.clone(),
+            others: vec![],
+            wrote_state: true
+        })
+    );
     saved_with(&copy.join(".halid/variants/default.json"), "\"d\": 1");
     assert!(copy.join(".halid/scan.json").is_file());
 }
@@ -660,7 +992,10 @@ fn raw_files_without_the_saved_state_the_library_has_not_got_are_refused() {
     std::fs::remove_dir_all(&folder).unwrap();
     // A new session: the scan's files were never loaded.
     let app = lab.start();
-    assert_eq!(app.relink(&scan, &copy), Err(CommandError::NoSavedState { scan: scan.clone() }));
+    assert_eq!(
+        app.relink(&scan, &copy),
+        Err(CommandError::NoSavedState { scan: scan.clone() })
+    );
     assert!(!copy.join(".halid").exists(), "nothing written");
 }
 
@@ -677,8 +1012,20 @@ fn a_folder_gone_while_open_is_offline_and_comes_back_with_the_metadata_edited_m
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     // Edits are refused, the roll's metadata isn't.
     let frame = FrameId::for_index(1);
-    assert_eq!(app.send(Command::ApplyAction { frame: frame.clone(), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
-    app.ok(Command::UpdateRollMeta { roll, patch: RollPatch { notes: Some("Back from the lab".into()), ..Default::default() } });
+    assert_eq!(
+        app.send(Command::ApplyAction {
+            frame: frame.clone(),
+            action: STEP_D
+        }),
+        Err(CommandError::Offline { scan: scan.clone() })
+    );
+    app.ok(Command::UpdateRollMeta {
+        roll,
+        patch: RollPatch {
+            notes: Some("Back from the lab".into()),
+            ..Default::default()
+        },
+    });
     // Plugged in again: its files are the core's, and the folder gets the notes (§9.6).
     move_folder(&away, &folder);
     app.ok(ShellCommand::CheckScans);
@@ -698,7 +1045,13 @@ fn an_edit_after_the_folder_went_is_refused_at_once_and_makes_no_folder() {
     app.open(&scan, "default");
     move_folder(&folder, lab.root.join("unplugged"));
     // No CheckScans: the window hasn't had focus since.
-    assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan: scan.clone() }));
+    assert_eq!(
+        app.send(Command::ApplyAction {
+            frame: FrameId::for_index(1),
+            action: STEP_D
+        }),
+        Err(CommandError::Offline { scan: scan.clone() })
+    );
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     assert!(!folder.exists(), "no folder made in its place");
@@ -719,7 +1072,10 @@ fn a_change_just_before_the_folder_went_is_saved_once_it_is_back_not_into_a_new_
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     assert!(!folder.exists(), "no folder made in its place");
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
-    assert!(!saved_variant(&away).contains("\"d\": 1"), "not saved anywhere yet");
+    assert!(
+        !saved_variant(&away).contains("\"d\": 1"),
+        "not saved anywhere yet"
+    );
     // Back: the step is saved where the folder is.
     move_folder(&away, &folder);
     app.ok(ShellCommand::CheckScans);
@@ -741,9 +1097,23 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     write_flat(&flat);
     let app = lab.start();
     let mut meta = RollMeta::new("".into(), "");
-    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
-    let setup = SetupDraft { name: "In the folder".into(), flat: Some(flat.clone()), mirrored: None };
-    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
+    meta.shot = ShotDates {
+        start: Some("2026-09-20".parse().unwrap()),
+        end: None,
+    };
+    let setup = SetupDraft {
+        name: "In the folder".into(),
+        flat: Some(flat.clone()),
+        mirrored: None,
+    };
+    let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan {
+        settings: None,
+        path: folder.clone(),
+        target: ImportTarget::NewRoll { meta },
+        setup: Some(setup),
+        recipe: None,
+        scan_date: None,
+    }) else {
         panic!()
     };
     let moved = lab.root.join("scans").join("fotos");
@@ -753,19 +1123,42 @@ fn a_flat_field_in_a_relinked_folder_moves_with_it_and_one_gone_is_noticed_on_fo
     // The scan's copy of its setup, and the library's setup, point where the
     // flat-field is now; the scan's file keeps it by its path from the folder.
     let now = moved.join("flat.dng").display().to_string();
-    saved_with(&moved.join(".halid/scan.json"), r#""flatField": "flat.dng""#);
-    let setups = saved_with(&lab.dirs().config.join("setups.json"), &json_path(&moved.join("flat.dng")));
+    saved_with(
+        &moved.join(".halid/scan.json"),
+        r#""flatField": "flat.dng""#,
+    );
+    let setups = saved_with(
+        &lab.dirs().config.join("setups.json"),
+        &json_path(&moved.join("flat.dng")),
+    );
     assert!(!setups.contains(&json_path(&flat)), "{setups}");
     // Found there, and read.
-    let state = |app: &App| app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat.display().to_string() == now).map(|f| f.state.clone()) } else { None });
+    let state = |app: &App| {
+        app.last(|e| {
+            if let Event::Flats { flats } = e {
+                flats
+                    .iter()
+                    .find(|f| f.flat.display().to_string() == now)
+                    .map(|f| f.state.clone())
+            } else {
+                None
+            }
+        })
+    };
     let until = |app: &App, missing: bool| {
         let end = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < end && state(app).is_none_or(|s| (s == FlatState::Missing) != missing) {
+        while Instant::now() < end
+            && state(app).is_none_or(|s| (s == FlatState::Missing) != missing)
+        {
             std::thread::sleep(Duration::from_millis(20));
         }
         state(app)
     };
-    assert!(until(&app, false).is_some_and(|s| s != FlatState::Missing), "{:?}", state(&app));
+    assert!(
+        until(&app, false).is_some_and(|s| s != FlatState::Missing),
+        "{:?}",
+        state(&app)
+    );
     // The flat-field moved away on its own: noticed when the window gets focus.
     std::fs::rename(moved.join("flat.dng"), lab.root.join("flat.dng")).unwrap();
     app.ok(ShellCommand::CheckScans);
@@ -780,9 +1173,23 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     let scan = {
         let app = lab.start();
         let mut meta = RollMeta::new("".into(), "");
-        meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
-        let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join("flat.dng")), mirrored: None };
-        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None }) else {
+        meta.shot = ShotDates {
+            start: Some("2026-09-20".parse().unwrap()),
+            end: None,
+        };
+        let setup = SetupDraft {
+            name: "In the folder".into(),
+            flat: Some(folder.join("flat.dng")),
+            mirrored: None,
+        };
+        let Reply::Imported { scan, .. } = app.ok(ShellCommand::ImportScan {
+            settings: None,
+            path: folder.clone(),
+            target: ImportTarget::NewRoll { meta },
+            setup: Some(setup),
+            recipe: None,
+            scan_date: None,
+        }) else {
             panic!()
         };
         app.engine.shutdown();
@@ -803,12 +1210,22 @@ fn a_flat_field_beside_the_scans_raws_is_found_there_though_its_setup_says_other
     let kept = r#""flatField": "flat.dng""#;
     let text = std::fs::read_to_string(&scan_file).unwrap();
     assert!(text.contains(kept), "{text}");
-    std::fs::write(&scan_file, text.replace(kept, &format!("\"flatField\": {}", json_path(&folder.join("flat.dng"))))).unwrap();
+    std::fs::write(
+        &scan_file,
+        text.replace(
+            kept,
+            &format!("\"flatField\": {}", json_path(&folder.join("flat.dng"))),
+        ),
+    )
+    .unwrap();
     // Opened: the flat-field is found beside its RAWs, and every setup that used it follows.
     let app = lab.start();
     app.open(&scan, "default");
     saved_with(&scan_file, kept);
-    saved_with(&lab.dirs().config.join("setups.json"), &json_path(&renamed.join("flat.dng")));
+    saved_with(
+        &lab.dirs().config.join("setups.json"),
+        &json_path(&renamed.join("flat.dng")),
+    );
 }
 
 /// A folder scanned and saved on another computer, with the flat-field
@@ -820,9 +1237,23 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
     write_flat(&folder.join(flat));
     let app = there.start();
     let mut meta = RollMeta::new("".into(), "");
-    meta.shot = ShotDates { start: Some("2026-09-20".parse().unwrap()), end: None };
-    let setup = SetupDraft { name: "In the folder".into(), flat: Some(folder.join(flat)), mirrored: None };
-    app.ok(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta }, setup: Some(setup), recipe: None, scan_date: None });
+    meta.shot = ShotDates {
+        start: Some("2026-09-20".parse().unwrap()),
+        end: None,
+    };
+    let setup = SetupDraft {
+        name: "In the folder".into(),
+        flat: Some(folder.join(flat)),
+        mirrored: None,
+    };
+    app.ok(ShellCommand::ImportScan {
+        settings: None,
+        path: folder.clone(),
+        target: ImportTarget::NewRoll { meta },
+        setup: Some(setup),
+        recipe: None,
+        scan_date: None,
+    });
     app.engine.shutdown();
     let arrived = here.root.join("Volumes").join("Photos").join("negatives 2");
     std::fs::create_dir_all(arrived.parent().unwrap()).unwrap();
@@ -834,10 +1265,25 @@ fn scanned_on_another_computer(flat: &str, here: &Lab) -> PathBuf {
 /// file was found there and read.
 fn renders_with_flat(app: &App, scan: &ScanId, flat: &Path) {
     let opened = app.open(scan, "default");
-    assert_eq!(opened.scan.setup.and_then(|s| s.flat_field), Some(flat.display().to_string()));
+    assert_eq!(
+        opened.scan.setup.and_then(|s| s.flat_field),
+        Some(flat.display().to_string())
+    );
     app.engine.wait_idle(Duration::from_secs(30)).unwrap();
-    let state = app.last(|e| if let Event::Flats { flats } = e { flats.iter().find(|f| f.flat == flat).map(|f| f.state.clone()) } else { None });
-    assert!(state.as_ref().is_some_and(|s| *s != FlatState::Missing), "{state:?}");
+    let state = app.last(|e| {
+        if let Event::Flats { flats } = e {
+            flats
+                .iter()
+                .find(|f| f.flat == flat)
+                .map(|f| f.state.clone())
+        } else {
+            None
+        }
+    });
+    assert!(
+        state.as_ref().is_some_and(|s| *s != FlatState::Missing),
+        "{state:?}"
+    );
 }
 
 /// A scan saved on another computer keeps the flat-field in its folder
@@ -863,7 +1309,14 @@ fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
     let kept = r#""flatField": "_1122942.dng""#;
     let text = std::fs::read_to_string(&scan_file).unwrap();
     assert!(text.contains(kept), "{text}");
-    std::fs::write(&scan_file, text.replace(kept, r#""flatField": "Z:\\Photos\\negatives\\2\\_1122942.dng""#)).unwrap();
+    std::fs::write(
+        &scan_file,
+        text.replace(
+            kept,
+            r#""flatField": "Z:\\Photos\\negatives\\2\\_1122942.dng""#,
+        ),
+    )
+    .unwrap();
     let app = here.start();
     let (_, scan) = import(&app, &folder, None);
     renders_with_flat(&app, &scan, &folder.join("_1122942.dng"));
@@ -874,7 +1327,18 @@ fn a_flat_field_by_another_computers_path_is_found_beside_the_raws() {
 fn write_flat(path: &Path) {
     let (w, h) = (64, 48);
     let grey = RgbImage::from_vec(w, h, vec![[0.4718; 3]; w * h]);
-    halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
+    halid_io::dng::write_linear(
+        path,
+        &grey,
+        &Synthetic {
+            cfa: Cfa::Bayer,
+            make: "Halid",
+            model: "synthetic",
+            captured: None,
+            exposure: None,
+        },
+    )
+    .unwrap();
 }
 
 #[test]
@@ -889,7 +1353,13 @@ fn a_folder_gone_since_it_was_looked_at_is_offline_before_it_opens() {
     let opened = app.open(&scan, "default");
     assert!(opened.offline);
     assert_eq!(app.offline(), std::slice::from_ref(&scan));
-    assert_eq!(app.send(Command::ApplyAction { frame: FrameId::for_index(1), action: STEP_D }), Err(CommandError::Offline { scan }));
+    assert_eq!(
+        app.send(Command::ApplyAction {
+            frame: FrameId::for_index(1),
+            action: STEP_D
+        }),
+        Err(CommandError::Offline { scan })
+    );
 }
 
 // ---- saved state that can't be read (NFR-REL-02) ----------------------------
@@ -930,23 +1400,58 @@ const NEWER: &[u8] = br#"{ "schemaVersion": 99, "scan": { "id": "s-000000000099"
 fn a_folder_whose_state_cant_be_read_is_never_imported_over() {
     let lab = Lab::new();
     let app = lab.start();
-    let damage: [(&str, &str, &[u8]); 3] = [("newer", "scan.json", NEWER), ("scan", "scan.json", b"{ \"schemaVersion\": 4, \"sc"), ("variant", "variants/default.json", b"")];
+    let damage: [(&str, &str, &[u8]); 3] = [
+        ("newer", "scan.json", NEWER),
+        ("scan", "scan.json", b"{ \"schemaVersion\": 4, \"sc"),
+        ("variant", "variants/default.json", b""),
+    ];
     for (name, file, bytes) in damage {
         let (folder, _) = corrected_elsewhere(&lab, name);
         let state = folder.join(".halid");
         std::fs::write(state.join(file), bytes).unwrap();
         let _ = std::fs::remove_file(state.join(format!("{file}.bak")));
         let before = contents(&folder);
-        let refused = app.send(ShellCommand::ImportScan { settings: None, path: folder.clone(), target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, setup: None, recipe: None, scan_date: None });
+        let refused = app.send(ShellCommand::ImportScan {
+            settings: None,
+            path: folder.clone(),
+            target: ImportTarget::NewRoll {
+                meta: RollMeta::new("".into(), ""),
+            },
+            setup: None,
+            recipe: None,
+            scan_date: None,
+        });
         match (name, refused) {
-            ("newer", Err(CommandError::UnreadableState { problem: StateProblem::Newer { file, found: 99, supported } })) => {
-                assert_eq!((file, supported), (state.join("scan.json"), halid_core::model::SCHEMA_VERSION));
+            (
+                "newer",
+                Err(CommandError::UnreadableState {
+                    problem:
+                        StateProblem::Newer {
+                            file,
+                            found: 99,
+                            supported,
+                        },
+                }),
+            ) => {
+                assert_eq!(
+                    (file, supported),
+                    (state.join("scan.json"), halid_core::model::SCHEMA_VERSION)
+                );
             }
-            (_, Err(CommandError::UnreadableState { problem: StateProblem::Damaged { file: damaged, .. } })) => assert_eq!(damaged, state.join(file)),
+            (
+                _,
+                Err(CommandError::UnreadableState {
+                    problem: StateProblem::Damaged { file: damaged, .. },
+                }),
+            ) => assert_eq!(damaged, state.join(file)),
             (_, other) => panic!("{name}: {other:?}"),
         }
         std::thread::sleep(AUTOSAVE_DELAY * 3);
-        assert_eq!(contents(&folder), before, "{name}: nothing in the folder changed");
+        assert_eq!(
+            contents(&folder),
+            before,
+            "{name}: nothing in the folder changed"
+        );
     }
     assert!(app.library().0.is_empty(), "nothing imported");
 }
@@ -971,10 +1476,30 @@ fn a_damaged_file_comes_back_from_its_bak_and_says_so() {
     std::fs::write(&variant, &damaged).unwrap();
     let app = lab.start();
     let opened = app.open(&scan, "default");
-    assert_eq!(states(&opened), [FrameState::Corrected, FrameState::Auto], "the save before the last");
-    assert_eq!(app.last(|e| if let Event::Restored { files } = e { Some(files.clone()) } else { None }), Some(vec![variant.clone()]));
-    assert_eq!(std::fs::read(folder.join(".halid/variants/default.json.damaged")).unwrap(), damaged, "kept");
-    assert!(std::fs::read_to_string(&variant).unwrap().contains("\"d\": 1"), "repaired");
+    assert_eq!(
+        states(&opened),
+        [FrameState::Corrected, FrameState::Auto],
+        "the save before the last"
+    );
+    assert_eq!(
+        app.last(|e| if let Event::Restored { files } = e {
+            Some(files.clone())
+        } else {
+            None
+        }),
+        Some(vec![variant.clone()])
+    );
+    assert_eq!(
+        std::fs::read(folder.join(".halid/variants/default.json.damaged")).unwrap(),
+        damaged,
+        "kept"
+    );
+    assert!(
+        std::fs::read_to_string(&variant)
+            .unwrap()
+            .contains("\"d\": 1"),
+        "repaired"
+    );
 }
 
 #[test]
@@ -990,8 +1515,13 @@ fn a_scan_a_newer_version_saved_doesnt_open_and_is_left_alone() {
     std::fs::write(folder.join(".halid/scan.json"), NEWER).unwrap();
     let before = contents(&folder);
     let app = lab.start();
-    match app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }) {
-        Err(CommandError::UnreadableState { problem: StateProblem::Newer { found: 99, .. } }) => {}
+    match app.send(Command::OpenScan {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+    }) {
+        Err(CommandError::UnreadableState {
+            problem: StateProblem::Newer { found: 99, .. },
+        }) => {}
         other => panic!("{other:?}"),
     }
     assert!(app.offline().is_empty(), "its folder is there");
@@ -1020,24 +1550,49 @@ fn a_damaged_scan_starts_over_and_keeps_what_was_damaged() {
         std::fs::write(state.join(file), &cut).unwrap();
     }
     let app = lab.start();
-    match app.send(Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }) {
-        Err(CommandError::UnreadableState { problem: StateProblem::Damaged { .. } }) => {}
+    match app.send(Command::OpenScan {
+        scan: scan.clone(),
+        variant: VariantId::first(),
+    }) {
+        Err(CommandError::UnreadableState {
+            problem: StateProblem::Damaged { .. },
+        }) => {}
         other => panic!("{other:?}"),
     }
     app.ok(ShellCommand::StartOver { scan: scan.clone() });
     let aside = folder.join(".halid.damaged");
-    assert_eq!(std::fs::read(aside.join("scan.json")).unwrap(), cut, "kept as it was");
+    assert_eq!(
+        std::fs::read(aside.join("scan.json")).unwrap(),
+        cut,
+        "kept as it was"
+    );
     assert!(aside.join("variants/default.json").exists());
     let opened = app.open(&scan, "default");
-    assert_eq!(states(&opened), [FrameState::Auto, FrameState::Auto], "every frame from auto");
+    assert_eq!(
+        states(&opened),
+        [FrameState::Auto, FrameState::Auto],
+        "every frame from auto"
+    );
     let (rolls, _) = app.library();
-    assert_eq!(rolls.iter().map(|r| r.scans.len()).collect::<Vec<_>>(), [1], "the same scan of the same roll");
+    assert_eq!(
+        rolls.iter().map(|r| r.scans.len()).collect::<Vec<_>>(),
+        [1],
+        "the same scan of the same roll"
+    );
     app.engine.shutdown();
-    assert!(std::fs::read_to_string(state.join("scan.json")).unwrap().contains(scan.as_str()), "saved anew");
+    assert!(
+        std::fs::read_to_string(state.join("scan.json"))
+            .unwrap()
+            .contains(scan.as_str()),
+        "saved anew"
+    );
     // Once it reads, there's nothing to start over.
     let app = lab.start();
     app.open(&scan, "default");
-    assert!(matches!(app.send(ShellCommand::StartOver { scan: scan.clone() }), Err(CommandError::NotDamaged { .. })));
+    assert!(matches!(
+        app.send(ShellCommand::StartOver { scan: scan.clone() }),
+        Err(CommandError::NotDamaged { .. })
+    ));
 }
 
 /// Importing a folder that has settings (FR-IMP-09): listing it says whose,
@@ -1052,9 +1607,15 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
     let (folder, scan) = corrected_elsewhere(&lab, "trip");
     let before = contents(&folder);
     let listed = || app.listing(&folder).unwrap().settings;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
     match listed() {
-        Some(FoundSettings::Saved { scan: brief, saved: Some(saved) }) => {
+        Some(FoundSettings::Saved {
+            scan: brief,
+            saved: Some(saved),
+        }) => {
             assert_eq!((brief.scan, brief.files), (Some(scan.clone()), 2));
             assert!(now.abs_diff(saved) < 600, "saved just now: {saved}, {now}");
         }
@@ -1064,23 +1625,48 @@ fn a_folder_with_settings_says_whose_and_changes_only_when_told() {
     let import = |settings| ShellCommand::ImportScan {
         settings,
         path: folder.clone(),
-        target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") },
+        target: ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), ""),
+        },
         setup: None,
         recipe: None,
         scan_date: None,
     };
-    assert_eq!(app.send(import(None)), Err(CommandError::SettingsFound), "not asked: refused");
+    assert_eq!(
+        app.send(import(None)),
+        Err(CommandError::SettingsFound),
+        "not asked: refused"
+    );
     assert_eq!(contents(&folder), before, "and not changed");
     assert!(app.library().0.is_empty());
-    let Reply::Imported { roll, scan: new } = app.ok(import(Some(SettingsChoice::StartOver))) else { panic!() };
+    let Reply::Imported { roll, scan: new } = app.ok(import(Some(SettingsChoice::StartOver)))
+    else {
+        panic!()
+    };
     assert_ne!(new, scan, "a new scan");
-    assert!(std::fs::read_to_string(folder.join(".halid.previous/scan.json")).unwrap().contains(scan.as_str()), "the old settings, kept");
+    assert!(
+        std::fs::read_to_string(folder.join(".halid.previous/scan.json"))
+            .unwrap()
+            .contains(scan.as_str()),
+        "the old settings, kept"
+    );
     std::thread::sleep(AUTOSAVE_DELAY * 3);
-    assert_eq!(listed(), Some(FoundSettings::InLibrary { roll, scan: new.clone() }), "the library's now");
+    assert_eq!(
+        listed(),
+        Some(FoundSettings::InLibrary {
+            roll,
+            scan: new.clone()
+        }),
+        "the library's now"
+    );
     let before = contents(&folder);
     assert_eq!(app.send(import(None)), Err(CommandError::SettingsFound));
     for settings in [SettingsChoice::Keep, SettingsChoice::StartOver] {
-        assert_eq!(app.send(import(Some(settings))), Err(CommandError::AlreadyInLibrary { scan: new.clone() }), "{settings:?}");
+        assert_eq!(
+            app.send(import(Some(settings))),
+            Err(CommandError::AlreadyInLibrary { scan: new.clone() }),
+            "{settings:?}"
+        );
     }
     assert_eq!(contents(&folder), before);
 }
@@ -1096,7 +1682,9 @@ fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() 
     let import = |folder: &Path, settings| ShellCommand::ImportScan {
         settings,
         path: folder.to_owned(),
-        target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") },
+        target: ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), ""),
+        },
         setup: None,
         recipe: None,
         scan_date: None,
@@ -1106,17 +1694,44 @@ fn a_damaged_folder_imports_as_new_with_start_over_and_a_newer_one_not_at_all() 
     std::fs::write(cut.join(".halid/scan.json"), b"{").unwrap();
     let _ = std::fs::remove_file(cut.join(".halid/scan.json.bak"));
     assert!(matches!(listed(&cut), Some(FoundSettings::Damaged { .. })));
-    assert!(matches!(app.send(import(&cut, None)), Err(CommandError::UnreadableState { .. })));
-    assert!(matches!(app.send(import(&cut, Some(SettingsChoice::Keep))), Err(CommandError::UnreadableState { .. })));
+    assert!(matches!(
+        app.send(import(&cut, None)),
+        Err(CommandError::UnreadableState { .. })
+    ));
+    assert!(matches!(
+        app.send(import(&cut, Some(SettingsChoice::Keep))),
+        Err(CommandError::UnreadableState { .. })
+    ));
     app.ok(import(&cut, Some(SettingsChoice::StartOver)));
-    assert_eq!(std::fs::read(cut.join(".halid.damaged/scan.json")).unwrap(), b"{", "kept as it was");
+    assert_eq!(
+        std::fs::read(cut.join(".halid.damaged/scan.json")).unwrap(),
+        b"{",
+        "kept as it was"
+    );
 
     let (newer, _) = corrected_elsewhere(&lab, "newer");
     std::fs::write(newer.join(".halid/scan.json"), NEWER).unwrap();
     let before = contents(&newer);
-    assert!(matches!(listed(&newer), Some(FoundSettings::Blocked { problem: StateProblem::Newer { found: 99, .. } })));
-    for settings in [None, Some(SettingsChoice::Keep), Some(SettingsChoice::StartOver)] {
-        assert!(matches!(app.send(import(&newer, settings)), Err(CommandError::UnreadableState { problem: StateProblem::Newer { .. } })), "{settings:?}");
+    assert!(matches!(
+        listed(&newer),
+        Some(FoundSettings::Blocked {
+            problem: StateProblem::Newer { found: 99, .. }
+        })
+    ));
+    for settings in [
+        None,
+        Some(SettingsChoice::Keep),
+        Some(SettingsChoice::StartOver),
+    ] {
+        assert!(
+            matches!(
+                app.send(import(&newer, settings)),
+                Err(CommandError::UnreadableState {
+                    problem: StateProblem::Newer { .. }
+                })
+            ),
+            "{settings:?}"
+        );
     }
     assert_eq!(contents(&newer), before, "never set aside nor written");
 }
@@ -1132,12 +1747,23 @@ fn a_start_over_the_import_refuses_leaves_the_settings_in_place() {
     let refused = app.send(ShellCommand::ImportScan {
         settings: Some(SettingsChoice::StartOver),
         path: folder.clone(),
-        target: ImportTarget::ExistingRoll { roll: "r-00000000dead".into() },
+        target: ImportTarget::ExistingRoll {
+            roll: "r-00000000dead".into(),
+        },
         setup: None,
         recipe: None,
         scan_date: None,
     });
-    assert!(matches!(refused, Err(CommandError::NotFound { what: Thing::Roll, .. })), "{refused:?}");
+    assert!(
+        matches!(
+            refused,
+            Err(CommandError::NotFound {
+                what: Thing::Roll,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
     assert_eq!(contents(&folder), before, "nothing set aside");
     assert!(!folder.join(".halid.previous").exists());
 }
@@ -1154,39 +1780,101 @@ fn earlier_settings_come_back_and_the_scan_they_are_with_them() {
     let import = ShellCommand::ImportScan {
         settings: Some(SettingsChoice::StartOver),
         path: folder.clone(),
-        target: ImportTarget::NewRoll { meta: RollMeta::new("".into(), "Started over") },
+        target: ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), "Started over"),
+        },
         setup: None,
         recipe: None,
         scan_date: None,
     };
-    let Reply::Imported { scan: new, .. } = app.ok(import) else { panic!() };
+    let Reply::Imported { scan: new, .. } = app.ok(import) else {
+        panic!()
+    };
     std::thread::sleep(AUTOSAVE_DELAY * 3);
-    let earlier = |scan: &ScanId| match app.ok(ShellCommand::EarlierSettings { scan: scan.clone() }) {
+    let earlier = |scan: &ScanId| match app.ok(ShellCommand::EarlierSettings { scan: scan.clone() })
+    {
         Reply::EarlierSettings { earlier } => earlier,
         other => panic!("{other:?}"),
     };
     match &earlier(&new)[..] {
-        [EarlierSettings { name, settings: FolderSettings::Saved { scan: brief, saved: Some(_) } }] => {
-            assert_eq!((name.as_str(), brief.scan.as_ref()), ("previous", Some(&old)));
+        [EarlierSettings {
+            name,
+            settings:
+                FolderSettings::Saved {
+                    scan: brief,
+                    saved: Some(_),
+                },
+        }] => {
+            assert_eq!(
+                (name.as_str(), brief.scan.as_ref()),
+                ("previous", Some(&old))
+            );
         }
         other => panic!("{other:?}"),
     }
-    let back = app.ok(ShellCommand::BringBack { scan: new.clone(), name: "previous".into() });
-    let Reply::BroughtBack { roll, scan, set_aside } = back else { panic!("{back:?}") };
+    let back = app.ok(ShellCommand::BringBack {
+        scan: new.clone(),
+        name: "previous".into(),
+    });
+    let Reply::BroughtBack {
+        roll,
+        scan,
+        set_aside,
+    } = back
+    else {
+        panic!("{back:?}")
+    };
     assert_eq!((&scan, set_aside.as_deref()), (&old, Some("previous-2")));
     let (rolls, _) = app.library();
-    assert_eq!(rolls.iter().flat_map(|r| r.scans.iter().map(|s| s.id.clone())).collect::<Vec<_>>(), std::slice::from_ref(&old), "in place of the new one");
-    assert!(rolls.iter().all(|r| r.meta.name != "Started over"), "whose roll had no other scan");
+    assert_eq!(
+        rolls
+            .iter()
+            .flat_map(|r| r.scans.iter().map(|s| s.id.clone()))
+            .collect::<Vec<_>>(),
+        std::slice::from_ref(&old),
+        "in place of the new one"
+    );
+    assert!(
+        rolls.iter().all(|r| r.meta.name != "Started over"),
+        "whose roll had no other scan"
+    );
     assert_eq!(rolls[0].meta.id, roll);
-    assert_ne!(app.open(&old, "default").frames[0].edit.lab, halid_core::LabCorrection::default(), "its corrections, as they were");
+    assert_ne!(
+        app.open(&old, "default").frames[0].edit.lab,
+        halid_core::LabCorrection::default(),
+        "its corrections, as they were"
+    );
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     match &earlier(&old)[..] {
-        [EarlierSettings { name, settings: FolderSettings::Saved { scan: brief, .. } }] => assert_eq!((name.as_str(), brief.scan.as_ref()), ("previous-2", Some(&new))),
+        [EarlierSettings {
+            name,
+            settings: FolderSettings::Saved { scan: brief, .. },
+        }] => assert_eq!(
+            (name.as_str(), brief.scan.as_ref()),
+            ("previous-2", Some(&new))
+        ),
         other => panic!("{other:?}"),
     }
-    let Reply::BroughtBack { scan, set_aside, .. } = app.ok(ShellCommand::BringBack { scan: old.clone(), name: "previous-2".into() }) else { panic!() };
+    let Reply::BroughtBack {
+        scan, set_aside, ..
+    } = app.ok(ShellCommand::BringBack {
+        scan: old.clone(),
+        name: "previous-2".into(),
+    })
+    else {
+        panic!()
+    };
     assert_eq!((scan, set_aside.as_deref()), (new, Some("previous")));
-    assert!(matches!(app.send(ShellCommand::BringBack { scan: old, name: "previous".into() }), Err(CommandError::NotFound { .. })), "it left the library");
+    assert!(
+        matches!(
+            app.send(ShellCommand::BringBack {
+                scan: old,
+                name: "previous".into()
+            }),
+            Err(CommandError::NotFound { .. })
+        ),
+        "it left the library"
+    );
 }
 
 #[test]
@@ -1201,7 +1889,12 @@ fn locate_refuses_a_folder_whose_state_cant_be_read() {
     let before = contents(&other);
     move_folder(&folder, lab.root.join("unplugged"));
     app.ok(ShellCommand::CheckScans);
-    assert!(matches!(app.relink(&scan, &other), Err(CommandError::UnreadableState { problem: StateProblem::Newer { .. } })));
+    assert!(matches!(
+        app.relink(&scan, &other),
+        Err(CommandError::UnreadableState {
+            problem: StateProblem::Newer { .. }
+        })
+    ));
     assert_eq!(app.offline(), std::slice::from_ref(&scan), "still offline");
     std::thread::sleep(AUTOSAVE_DELAY * 3);
     assert_eq!(contents(&other), before);
@@ -1219,7 +1912,15 @@ fn a_save_never_writes_over_a_file_a_newer_version_wrote() {
     // Meanwhile, a newer version of the app opened the folder too.
     std::fs::write(&variant, NEWER).unwrap();
     app.act(1, STEP_D);
-    let failed = eventually(|| app.last(|e| if let Event::SaveFailed { doc, .. } = e { Some(doc.clone()) } else { None }));
+    let failed = eventually(|| {
+        app.last(|e| {
+            if let Event::SaveFailed { doc, .. } = e {
+                Some(doc.clone())
+            } else {
+                None
+            }
+        })
+    });
     assert!(failed.is_some(), "the save says it failed");
     assert_eq!(std::fs::read(&variant).unwrap(), NEWER);
 }
@@ -1232,7 +1933,9 @@ fn a_raw_that_cant_be_read_shows_a_frame_that_says_why() {
     let (_, scan) = import(&app, &lab.folder("broken", 2), None);
     app.open(&scan, "default");
     // Its render may fail first; once the analysis has read it, it can't be read.
-    let unreadable = Some(FrameProblem::Unreadable { problem: FileProblem::NotRaw });
+    let unreadable = Some(FrameProblem::Unreadable {
+        problem: FileProblem::NotRaw,
+    });
     let problem = eventually(|| {
         app.ok(Command::Snapshot);
         let problem = app.last(|e| match e {

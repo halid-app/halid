@@ -44,7 +44,11 @@ pub struct ScanFile {
 
 impl ScanFile {
     pub fn new(scan: Scan, roll: RollMeta) -> Self {
-        Self { schema_version: SCHEMA_VERSION, scan, roll }
+        Self {
+            schema_version: SCHEMA_VERSION,
+            scan,
+            roll,
+        }
     }
 }
 
@@ -60,7 +64,10 @@ pub struct VariantFile {
 
 impl VariantFile {
     pub fn new(variant: Variant) -> Self {
-        Self { schema_version: SCHEMA_VERSION, variant }
+        Self {
+            schema_version: SCHEMA_VERSION,
+            variant,
+        }
     }
 }
 
@@ -76,19 +83,27 @@ pub struct LibraryFile {
 
 impl LibraryFile {
     pub fn new(rolls: Vec<RollEntry>) -> Self {
-        Self { schema_version: LIBRARY_SCHEMA_VERSION, rolls }
+        Self {
+            schema_version: LIBRARY_SCHEMA_VERSION,
+            rolls,
+        }
     }
 
     /// The roll a scan belongs to, and the scan's entry.
     pub fn find_scan(&self, id: &ScanId) -> Option<(&RollEntry, &ScanEntry)> {
-        self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == id).map(|s| (r, s)))
+        self.rolls
+            .iter()
+            .find_map(|r| r.scans.iter().find(|s| &s.id == id).map(|s| (r, s)))
     }
 
     /// The variant of a scan that is its roll's pick, if the scan is in the
     /// library and is the pick's scan (FR-VER-03).
     pub fn picked_variant(&self, scan: &ScanId) -> Option<&VariantId> {
         let (roll, _) = self.find_scan(scan)?;
-        roll.pick.as_ref().filter(|p| &p.scan == scan).map(|p| &p.variant)
+        roll.pick
+            .as_ref()
+            .filter(|p| &p.scan == scan)
+            .map(|p| &p.variant)
     }
 }
 
