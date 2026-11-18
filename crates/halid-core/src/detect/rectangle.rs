@@ -3,7 +3,7 @@
 //! evidence and the prior score best.
 
 use super::classes::{Class, Plane};
-use super::evidence::{start_weight, Candidate, Evidence, Kind, REBATE, STEP, SURE};
+use super::evidence::{start_weight, Candidate, Evidence, Outside, REBATE, STEP, SURE};
 use super::sides::Sides;
 use super::Prior;
 
@@ -70,7 +70,7 @@ impl Plane {
                             (a + m, b.saturating_sub(m).max(a + m + 1))
                         };
                         let (span_v, span_h) = (trim(t.e, b.e), trim(l.e, rt.e));
-                        let edges = Sides { top: t, right: rt, bottom: b, left: l };
+                        let edges = Sides { top: *t, right: *rt, bottom: *b, left: *l };
                         let ev = Sides {
                             top: horizontal.at(t, span_h, 1),
                             right: vertical.at(rt, span_v, -1),
@@ -79,7 +79,7 @@ impl Plane {
                         };
                         // A frame cut by the capture's border shows less of
                         // itself across that way, never more.
-                        let cut = |a: &Candidate, b: &Candidate| [a, b].iter().any(|c| c.kind() == Kind::Border);
+                        let cut = |a: &Candidate, b: &Candidate| [a, b].iter().any(|c| c.outside == Outside::Border);
                         let shown = Shown { w: width as f32, h: height as f32, cut_w: cut(l, rt), cut_h: cut(t, b) };
                         let aspect_error = prior.aspect.map(|a| shown.aspect_error(a));
                         let size_error = size.map(|s| shown.size_error(s));
@@ -90,12 +90,14 @@ impl Plane {
                         // `thinner_outside`), and an f32 sum in another order
                         // can round another way.
                         let score = ev.left + ev.top + ev.right + ev.bottom - penalty;
-                        let outside = edges.map(|c| (c.e, c.level));
-                        if best.as_ref().is_none_or(|f| score > f.score || (score == f.score && thinner_outside(&outside, &f.outside))) {
+                        if best.as_ref().is_none_or(|f| score > f.score || (score == f.score && thinner_outside(&edges, &f.edges))) {
                             let sure = ev.iter().all(|&e| e >= SURE) && aspect_error.is_none_or(|e| e <= ASPECT_TOLERANCE) && size_error.is_none_or(|e| e <= SIZE_TOLERANCE);
-                            let kinds = edges.map(Candidate::kind);
-                            let held = kinds.zip(edges.zip(ev)).map(|(kind, (c, ev))| kind == Kind::Border || (kind == Kind::Step && c.rebate_outside && ev >= SURE));
-                            best = Some(Found { score, sure, kinds, held, corners: r.corners(edges.map(|c| c.e as f32)), outside, film_to_border: false });
+                            let held = edges.zip(ev).map(|(c, ev)| match c.outside {
+                                Outside::Border => true,
+                                Outside::Film { holes } => holes && ev >= SURE,
+                                Outside::Holder | Outside::Light => false,
+                            });
+                            best = Some(Found { score, sure, edges, held, corners: r.corners(edges.map(|c| c.e as f32)), film_to_border: false });
                         }
                     }
                 }
@@ -146,15 +148,15 @@ impl Shown {
     }
 }
 
-/// Whether a rectangle (`a`, each edge's place and the film's density just
-/// outside it) has thinner film outside it than another (`b`) the evidence
-/// scores the same, by more than [`REBATE`] over the edges where they
-/// differ: the film outside a frame is the rebate, where a line in the
-/// picture beside the frame's edge has the picture outside it.
-fn thinner_outside(a: &Sides<(usize, Option<f32>)>, b: &Sides<(usize, Option<f32>)>) -> bool {
+/// Whether a rectangle (`a`, its edges) has thinner film outside it than
+/// another (`b`) the evidence scores the same, by more than [`REBATE`] over
+/// the edges where they differ: the film outside a frame is the rebate,
+/// where a line in the picture beside the frame's edge has the picture
+/// outside it.
+fn thinner_outside(a: &Sides<Candidate>, b: &Sides<Candidate>) -> bool {
     let mut by = 0.0;
-    for (&(_, la), &(_, lb)) in a.iter().zip(b.iter()).filter(|(x, y)| x.0 != y.0) {
-        match (la, lb) {
+    for (ca, cb) in a.iter().zip(b.iter()).filter(|(x, y)| x.e != y.e) {
+        match (ca.level, cb.level) {
             (Some(la), Some(lb)) => by += lb - la,
             _ => return false,
         }
@@ -233,15 +235,13 @@ impl Raster {
 pub(super) struct Found {
     score: f32,
     pub(super) sure: bool,
-    pub(super) kinds: Sides<Kind>,
+    /// Its edges on the raster, each with what lies outside it.
+    pub(super) edges: Sides<Candidate>,
     /// Which edges can't cut the picture: the capture's border, or a step
     /// with a sure frame's evidence from the rebate, with its sprocket
     /// holes' light beyond.
     pub(super) held: Sides<bool>,
     pub(super) corners: [[f32; 2]; 4],
-    /// Each edge's place on the raster, and the film's density just outside
-    /// it.
-    outside: Sides<(usize, Option<f32>)>,
     /// The film reaches the capture's border on every side: nothing around
     /// the frame tells its edges.
     pub(super) film_to_border: bool,

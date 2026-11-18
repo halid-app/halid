@@ -39,35 +39,42 @@ const PROMINENCE: f32 = 2.0;
 /// Edge positions kept per side.
 const CANDIDATES: usize = 6;
 
-/// What makes an edge an edge.
+/// What lies just outside an edge, across the band, by the strongest of its
+/// evidence: what makes it an edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// A step from thinner film outside to denser inside.
-    Step,
-    /// The film starts there: the holder or light is outside.
-    Boundary,
-    /// The film goes on past the capture's border: the frame's edge is out
-    /// of view, and the capture's border is the frame's.
+pub(super) enum Outside {
+    /// Thinner film, and a step from it to denser inside: the rebate or a
+    /// gap, as far as the film is at the base and even. `holes`: it is the
+    /// rebate, with its sprocket holes beyond (see
+    /// [`Evidence::rebate_outside`]).
+    Film { holes: bool },
+    /// The holder: the film starts there, from the holder at least as
+    /// often as from light.
+    Holder,
+    /// Light, through the sprocket holes or past the film's edge: the film
+    /// starts there.
+    Light,
+    /// The capture's border: the film goes on past it, so the frame's edge
+    /// is out of view, and the border stands for it.
     Border,
 }
 
-/// An edge position worth trying, with its evidence across the middle band.
+/// An edge position worth trying: what lies outside it, and its evidence
+/// across the middle band.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Candidate {
     pub(super) e: usize,
+    pub(super) outside: Outside,
+    /// Its evidence: a step there, and the film starting there from the
+    /// holder or light (`boundary`) or from the capture's border (`border`).
     step: f32,
     boundary: f32,
-    /// The film starts at the capture's border: the frame goes on past it.
     pub(super) border: f32,
-    /// How much the film outside looks like the rebate or a gap (0–1).
-    outside: f32,
+    /// What its evidence is weighed by, across the band and along any
+    /// stretch of it.
+    weights: Weights,
     /// The film's density just outside, when there is film there.
     pub(super) level: Option<f32>,
-    /// Film starts here (or at the capture's border), with rebate a little
-    /// inside.
-    rebate_inside: bool,
-    /// The rebate outside, with light beyond it (see [`Evidence::rebate_outside`]).
-    pub(super) rebate_outside: bool,
 }
 
 impl Candidate {
@@ -81,17 +88,18 @@ impl Candidate {
     fn evidence(&self) -> f32 {
         self.step.max(self.start())
     }
+}
 
-    /// What makes it an edge, by its strongest evidence.
-    pub(super) fn kind(&self) -> Kind {
-        if self.border > self.step.max(self.boundary) {
-            Kind::Border
-        } else if self.boundary > self.step {
-            Kind::Boundary
-        } else {
-            Kind::Step
-        }
-    }
+/// What an edge's evidence is weighed by, from the film either side of it
+/// across the band.
+#[derive(Clone, Copy, Debug)]
+struct Weights {
+    /// A step's: how much the film just outside looks like the rebate or a
+    /// gap (0–1, see [`Evidence::step_weight`]).
+    step: f32,
+    /// The film starting there: less with the rebate a little inside (see
+    /// [`start_weight`]).
+    start: f32,
 }
 
 /// What film starting at an edge is worth: less with the rebate inside it
@@ -136,7 +144,6 @@ impl Evidence {
             }
         }
         let film = |e: usize, a: usize| pixel[e * along + a].1 == Class::Film;
-        let border = |e: Option<usize>, a: usize| e.is_none_or(|e| e >= across || pixel[e * along + a].1 == Class::Outside);
         // The step at each position: the mean of the `STEP` pixels after it
         // less the mean of those before, all film.
         let raw: Vec<Option<f64>> = (0..=across)
@@ -148,6 +155,8 @@ impl Evidence {
                 })
             })
             .collect();
+        let holder_or_light = |from: Option<Class>| matches!(from, Some(Class::Holder | Class::Light)) as u32;
+        let border = |from: Option<Class>| (from == Some(Class::Outside)) as u32;
         for e in 0..=across {
             for a in 0..along {
                 let i = e * stride + a;
@@ -156,16 +165,14 @@ impl Evidence {
                     d = step;
                     c = 1;
                 }
-                let starts_up = (e == 0 || !film(e - 1, a)) && e + STEP <= across && (e..e + STEP).all(|x| film(x, a));
-                let starts_down = (e == across || !film(e, a)) && e >= STEP && (e - STEP..e).all(|x| film(x, a));
-                let (border_up, border_down) = (border(e.checked_sub(1), a), border(Some(e), a));
+                let (from_up, from_down) = (film_starts(&pixel, across, along, e, a, 1), film_starts(&pixel, across, along, e, a, -1));
                 s1[i + 1] = s1[i] + d;
                 s2[i + 1] = s2[i] + d * d;
                 n[i + 1] = n[i] + c;
-                up[i + 1] = up[i] + (starts_up && !border_up) as u32;
-                down[i + 1] = down[i] + (starts_down && !border_down) as u32;
-                up_border[i + 1] = up_border[i] + (starts_up && border_up) as u32;
-                down_border[i + 1] = down_border[i] + (starts_down && border_down) as u32;
+                up[i + 1] = up[i] + holder_or_light(from_up);
+                down[i + 1] = down[i] + holder_or_light(from_down);
+                up_border[i + 1] = up_border[i] + border(from_up);
+                down_border[i + 1] = down_border[i] + border(from_down);
             }
         }
         Self { across, along, s1, s2, n, up, down, up_border, down_border, base, pixel }
@@ -182,6 +189,23 @@ impl Evidence {
         let m = (self.s1[i1] - self.s1[i0]) / n;
         let var = ((self.s2[i1] - self.s2[i0]) / n - m * m).max(0.0);
         (inside as f64 * m * n.sqrt() / (var + NOISE * NOISE).sqrt()) as f32
+    }
+
+    /// Whether the film starting at `e` across the band, as
+    /// [`Evidence::starts`] counts it, starts from the holder at least as
+    /// often as from light.
+    fn starts_from_holder(&self, e: usize, (a0, a1): (usize, usize), inside: i8) -> bool {
+        let (mut holder, mut light) = (0, 0);
+        for x in e.saturating_sub(1)..=(e + 1).min(self.across) {
+            for a in a0..a1 {
+                match film_starts(&self.pixel, self.across, self.along, x, a, inside) {
+                    Some(Class::Holder) => holder += 1,
+                    Some(Class::Light) => light += 1,
+                    _ => {}
+                }
+            }
+        }
+        holder >= light
     }
 
     /// How much of `a0..a1` the film starts at `e` (give or take a pixel)
@@ -209,10 +233,10 @@ impl Evidence {
         range.flat_map(|x| (a0..a1).map(move |a| (x, a))).map(|(x, a)| self.pixel[x * self.along + a]).filter(|p| p.1 == Class::Film).map(|p| p.0).collect()
     }
 
-    /// How much the film just outside an edge (its median density and the
-    /// spread between its quartiles) looks like the rebate or a gap (0–1):
-    /// near the base, and even.
-    fn outside(&self, film: Option<(f32, f32)>) -> f32 {
+    /// What a step at an edge is worth: how much the film just outside it
+    /// (its median density and the spread between its quartiles) looks
+    /// like the rebate or a gap (0–1), near the base and even.
+    fn step_weight(&self, film: Option<(f32, f32)>) -> f32 {
         let Some((median, spread)) = film else { return 1.0 };
         let level = ((OUTSIDE_LIMIT - (median - self.base)) / (OUTSIDE_LIMIT - OUTSIDE_EXCESS)).clamp(0.0, 1.0);
         let even = ((OUTSIDE_SPREAD_LIMIT - spread) / (OUTSIDE_SPREAD_LIMIT - OUTSIDE_SPREAD)).clamp(0.0, 1.0);
@@ -270,26 +294,38 @@ impl Evidence {
         if peaks.is_empty() {
             // No edge at all: the far end, for an unsure frame.
             let e = if inside > 0 { from } else { to.min(self.across) };
-            peaks.push(Candidate { e, step: 0.0, boundary: 0.0, border: 0.0, outside: 0.0, level: None, rebate_inside: false, rebate_outside: false });
+            let weights = Weights { step: 0.0, start: start_weight(false) };
+            peaks.push(Candidate { e, outside: Outside::Film { holes: false }, step: 0.0, boundary: 0.0, border: 0.0, weights, level: None });
         }
         peaks
     }
 
     /// The evidence of the steps at `e` over a span, as far as the film
-    /// outside them is the rebate's or a gap's (`outside`).
-    fn step(&self, e: usize, span: (usize, usize), inside: i8, outside: f32) -> f32 {
-        (self.t(e, span, inside) as f64 / T_FULL).clamp(0.0, 1.0) as f32 * outside
+    /// outside them is the rebate's or a gap's (`weight`, see
+    /// [`Evidence::step_weight`]).
+    fn step(&self, e: usize, span: (usize, usize), inside: i8, weight: f32) -> f32 {
+        (self.t(e, span, inside) as f64 / T_FULL).clamp(0.0, 1.0) as f32 * weight
     }
 
     /// An edge at `e`, read across the band.
     pub(super) fn candidate(&self, e: usize, band: (usize, usize), inside: i8) -> Candidate {
         let film = quartiles(self.strip(e, band, inside, true, STEP));
-        let outside = self.outside(film);
         let (starts, border) = (self.starts(e, band, inside, false), self.starts(e, band, inside, true));
         let rebate_inside = starts.max(border) > 0.0 && self.rebate_inside(e, band, inside);
-        let weight = start_weight(rebate_inside);
-        let rebate_outside = self.rebate_outside(e, band, inside);
-        Candidate { e, step: self.step(e, band, inside, outside), boundary: weight * starts, border: weight * border, outside, level: film.map(|f| f.0), rebate_inside, rebate_outside }
+        let weights = Weights { step: self.step_weight(film), start: start_weight(rebate_inside) };
+        let (step, boundary, border) = (self.step(e, band, inside, weights.step), weights.start * starts, weights.start * border);
+        let outside = if border > step.max(boundary) {
+            Outside::Border
+        } else if boundary > step {
+            if self.starts_from_holder(e, band, inside) {
+                Outside::Holder
+            } else {
+                Outside::Light
+            }
+        } else {
+            Outside::Film { holes: self.rebate_outside(e, band, inside) }
+        };
+        Candidate { e, outside, step, boundary, border, weights, level: film.map(|f| f.0) }
     }
 
     /// A candidate's evidence along `span`: its steps there (as far as the
@@ -297,7 +333,24 @@ impl Evidence {
     /// the film starting there.
     pub(super) fn at(&self, c: &Candidate, span: (usize, usize), inside: i8) -> f32 {
         let starts = self.starts(c.e, span, inside, false).max(self.starts(c.e, span, inside, true));
-        self.step(c.e, span, inside, c.outside).max(start_weight(c.rebate_inside) * starts)
+        self.step(c.e, span, inside, c.weights.step).max(c.weights.start * starts)
+    }
+}
+
+/// What the film starting at `e` on row `a` of a raster (`pixel`, across
+/// by along), going towards `inside`, starts from: the holder, light, or
+/// the capture's border (`Class::Outside`, or the raster's end). `None`
+/// where it doesn't start, `STEP` pixels of film on.
+fn film_starts(pixel: &[(f32, Class)], across: usize, along: usize, e: usize, a: usize, inside: i8) -> Option<Class> {
+    let film = |x: usize| pixel[x * along + a].1 == Class::Film;
+    let (starts, before) = if inside > 0 { (e + STEP <= across && (e..e + STEP).all(film), e.checked_sub(1)) } else { (e >= STEP && (e - STEP..e).all(film), (e < across).then_some(e)) };
+    if !starts {
+        return None;
+    }
+    match before.map(|x| pixel[x * along + a].1) {
+        None => Some(Class::Outside),
+        Some(Class::Film) => None,
+        from => from,
     }
 }
 

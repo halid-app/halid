@@ -1,7 +1,7 @@
 //! The refinement (stage 4): each edge found again at detail size.
 
 use super::classes::{log_density, Class, Levels, Plane};
-use super::evidence::{Kind, NOISE, OUTSIDE_EXCESS, STEP};
+use super::evidence::{Outside, NOISE, OUTSIDE_EXCESS, STEP};
 use super::lines::{capture_lines, sides_of, Line, Quad};
 use super::rectangle::Found;
 use crate::pipeline::LinearFrame;
@@ -49,6 +49,15 @@ fn sample(frame: &LinearFrame, levels: &Levels, p: [f32; 2]) -> Option<f32> {
     (levels.class(l, false) == Class::Film).then_some(l)
 }
 
+/// How an edge is found again at detail size: by what lies outside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// A step from thinner film outside to denser inside.
+    Step,
+    /// The film starts there: the holder or light is outside.
+    Boundary,
+}
+
 /// Each edge found again at detail size ([`refine_edge`]), or left where
 /// the coarse search put it when it can't be.
 pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad {
@@ -57,10 +66,13 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
     let reach = ((STEP + 3) as f32 * plane.k).ceil() as i32;
     let capture = capture_lines(frame);
     let mut refined = true;
-    let lines = sides_of(c).zip(coarse).zip(found.kinds.zip(capture)).map(|(([a, b], coarse), (kind, capture))| {
-        if kind == Kind::Border {
-            return capture;
-        }
+    let outside = found.edges.map(|c| c.outside);
+    let lines = sides_of(c).zip(coarse).zip(outside.zip(capture)).map(|(([a, b], coarse), (outside, capture))| {
+        let kind = match outside {
+            Outside::Film { .. } => Kind::Step,
+            Outside::Holder | Outside::Light => Kind::Boundary,
+            Outside::Border => return capture,
+        };
         match refine_edge(frame, &plane.levels, a, b, coarse, kind, reach) {
             Some(line) => line,
             None => {
@@ -69,7 +81,7 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
             }
         }
     });
-    Quad { lines, border: found.kinds.map(|k| k == Kind::Border), refined }
+    Quad { lines, border: outside.map(|o| o == Outside::Border), refined }
 }
 
 /// One edge from `a` to `b` found again, or `None` when too little of it
@@ -125,7 +137,6 @@ fn refine_edge(frame: &LinearFrame, levels: &Levels, a: [f32; 2], b: [f32; 2], l
                 let start = (1..profile.len()).find(|&j| profile[j - 1].is_none() && profile[j..(j + HALF).min(profile.len())].iter().all(Option::is_some));
                 points.extend(start.map(|j| Point { seg, s, d: offsets[j] - 0.5, step: 0.0, outside: None }));
             }
-            Kind::Border => unreachable!("the capture's border needs no finding"),
             Kind::Step => {
                 rebate.extend(profile.iter().flatten().next());
                 // The step between samples `j − 1` and `j`, where `HALF` of
