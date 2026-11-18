@@ -1,6 +1,6 @@
-//! The crop: the corners detection reports for the frame it found, just
-//! inside its edges; or, where an edge is hidden, the format's aspect
-//! inside what shows of the frame.
+//! The crop: the corners detection reports for the frame it found, the
+//! biggest rectangle of the format's aspect just inside its edges, or
+//! inside what shows of it where an edge is hidden.
 
 use super::evidence::Outside;
 use super::lines::{self, capture_lines, corners_of, lines_of, short_side, Line};
@@ -47,11 +47,11 @@ pub fn crop(shown: [[f32; 2]; 4], bounds: [Bound; 4], aspect: Option<f32>) -> [[
 
 /// What the crop keeps of a frame whose sides lie on `lines`, bounded as
 /// `bounds` says: [`INSET`] of its short side inside them, but on the
-/// capture's border, which can't show anything past the frame. Where an
-/// edge is hidden, the frame shows less of itself than the format, and the
-/// crop is the biggest rectangle of the format's `aspect` inside that (see
-/// [`to_aspect`]): never any holder, rebate or sprocket hole, for a strip
-/// of the picture.
+/// capture's border, which can't show anything past the frame; and inside
+/// that, the biggest rectangle of the format's `aspect` (see
+/// [`to_aspect`]), every crop the format's shape (FR-GEO-02). Where an edge
+/// is hidden, that rectangle lies inside what shows: never any holder,
+/// rebate or sprocket hole, for a strip of the picture.
 fn cropped(lines: Sides<Line>, bounds: Sides<Bound>, aspect: Option<f32>) -> Sides<Line> {
     let short = short_side(&lines);
     let inset = lines.zip(bounds).map(|(line, bound)| match bound {
@@ -59,38 +59,25 @@ fn cropped(lines: Sides<Line>, bounds: Sides<Bound>, aspect: Option<f32>) -> Sid
         Bound::Edge | Bound::Holder => line.moved(INSET * short),
     });
     match aspect {
-        Some(aspect) if bounds.iter().any(|&b| b != Bound::Edge) => {
-            to_aspect(inset, bounds, aspect)
-        }
-        _ => inset,
+        Some(aspect) => to_aspect(inset, aspect),
+        None => inset,
     }
 }
 
 /// The biggest rectangle of `aspect` (across over down) inside the sides
-/// `lines`, where a hidden side makes the frame show less of itself than
-/// the format: what is over the other way is trimmed from the two sides
-/// that way equally, or, when only one of them is hidden, from that one
-/// alone, so that the crop keeps to the frame's edge across from it. A
-/// frame that shows as much of itself as the format the way its edge is
-/// hidden is kept as it shows, as one with its four edges in view is: the
-/// holder or the border hides none of it.
-fn to_aspect(lines: Sides<Line>, bounds: Sides<Bound>, aspect: f32) -> Sides<Line> {
+/// `lines`, centred: wider than the format, its full height and a centred
+/// width; narrower, its full width and a centred height.
+fn to_aspect(lines: Sides<Line>, aspect: f32) -> Sides<Line> {
     let [across, down] = lines::size(&lines);
-    let hidden = |a: Bound, b: Bound| a != Bound::Edge || b != Bound::Edge;
-    let split = |over: f32, a: Bound, b: Bound| match (a == Bound::Edge, b == Bound::Edge) {
-        (true, false) => (0.0, over),
-        (false, true) => (over, 0.0),
-        _ => (over / 2.0, over / 2.0),
-    };
     let mut out = lines;
-    if across > aspect * down && hidden(bounds.top, bounds.bottom) {
-        let (l, r) = split(across - aspect * down, bounds.left, bounds.right);
-        out.left = lines.left.moved(l);
-        out.right = lines.right.moved(r);
-    } else if down > across / aspect && hidden(bounds.left, bounds.right) {
-        let (t, b) = split(down - across / aspect, bounds.top, bounds.bottom);
-        out.top = lines.top.moved(t);
-        out.bottom = lines.bottom.moved(b);
+    if across > aspect * down {
+        let half = (across - aspect * down) / 2.0;
+        out.left = lines.left.moved(half);
+        out.right = lines.right.moved(half);
+    } else {
+        let half = (down - across / aspect) / 2.0;
+        out.top = lines.top.moved(half);
+        out.bottom = lines.bottom.moved(half);
     }
     out
 }
@@ -102,16 +89,8 @@ fn to_aspect(lines: Sides<Line>, bounds: Sides<Bound>, aspect: f32) -> Sides<Lin
 /// detection is sure of the frame: it fills the capture.
 pub(super) fn corners(capture: &LinearFrame, quad: &Quad) -> Option<Corners> {
     let bounds = bounds(quad);
-    if bounds.iter().all(|&b| b == Bound::Border) {
-        let [w, h] = [
-            capture.image.width as f32 / capture.scale,
-            capture.image.height as f32 / capture.scale,
-        ];
-        let whole = Corners {
-            points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
-            origin: CornerOrigin::Unsure,
-        };
-        return (!quad.sure).then_some(whole);
+    if quad.sure && bounds.iter().all(|&b| b == Bound::Border) {
+        return None;
     }
     let lines = cropped(kept_lines(capture, quad), bounds, quad.aspect);
     let points = corners_of(&lines).map(|p| [p[0] / capture.scale, p[1] / capture.scale]);
@@ -196,26 +175,43 @@ mod tests {
                 [side, 598.2],
             ],
         );
-        // The bottom hidden, but the frame shows less height than the format
-        // only by its width: none of it is hidden, and it is kept as it shows.
+        // The bottom hidden, and the frame shows taller than 3:2: its full
+        // width and a centred height.
         let tall = [[0.0, 0.0], [800.0, 0.0], [800.0, 600.0], [0.0, 600.0]];
+        let over = (596.4 - 796.4 / 1.5) / 2.0;
         assert_near(
             crop(tall, [Edge, Edge, Holder, Edge], Some(1.5)),
-            inset(tall),
+            [
+                [1.8, 1.8 + over],
+                [798.2, 1.8 + over],
+                [798.2, 598.2 - over],
+                [1.8, 598.2 - over],
+            ],
         );
-        // The border stands for the left, and the top is hidden too: the frame
-        // is trimmed from the left alone, keeping to its right edge.
+        // The border stands for the left, the frame's edge on the right: still
+        // centred, the rule the maintainer set.
+        let over = (998.2 - width) / 2.0;
         assert_near(
             crop(SHOWN, [Holder, Edge, Edge, Border], Some(1.5)),
             [
-                [998.2 - width, 1.8],
-                [998.2, 1.8],
-                [998.2, 598.2],
-                [998.2 - width, 598.2],
+                [over, 1.8],
+                [998.2 - over, 1.8],
+                [998.2 - over, 598.2],
+                [over, 598.2],
             ],
         );
-        // Every edge in view: the frame as found, whatever its aspect.
-        assert_near(crop(SHOWN, [Edge; 4], Some(1.5)), inset(SHOWN));
+        // Every edge in view: the format's shape too, centred.
+        assert_near(
+            crop(SHOWN, [Edge; 4], Some(1.5)),
+            [
+                [side, 1.8],
+                [1000.0 - side, 1.8],
+                [1000.0 - side, 598.2],
+                [side, 598.2],
+            ],
+        );
+        // With no format to keep to, the frame as found.
+        assert_near(crop(SHOWN, [Edge; 4], None), inset(SHOWN));
         // The capture cuts the frame's sides and it shows narrower than 3:2:
         // its top and bottom are trimmed alike.
         let narrow = [[0.0, 0.0], [800.0, 0.0], [800.0, 600.0], [0.0, 600.0]];
@@ -230,5 +226,38 @@ mod tests {
                 [0.0, top + height],
             ],
         );
+    }
+
+    #[test]
+    fn every_crop_has_the_formats_aspect() {
+        // #414: whatever shows and whichever side is hidden, or none, within
+        // 0.5%.
+        use Bound::*;
+        let bounds = [
+            [Edge; 4],
+            [Edge, Edge, Holder, Edge],
+            [Holder, Edge, Holder, Edge],
+            [Edge, Border, Edge, Border],
+            [Edge, Edge, Edge, Border],
+            [Holder, Holder, Holder, Holder],
+        ];
+        for (w, h) in [
+            (1000.0, 600.0),
+            (900.0, 600.0),
+            (800.0, 600.0),
+            (600.0, 900.0),
+        ] {
+            let shown = [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]];
+            for b in bounds {
+                for aspect in [1.5, 56.0 / 41.5, 1.0 / 1.5] {
+                    let c = crop(shown, b, Some(aspect));
+                    let [across, down] = lines::size(&lines_of(c));
+                    assert!(
+                        (across / down / aspect - 1.0).abs() < 0.005,
+                        "{w} × {h}, {b:?}, {aspect}: {across} × {down}"
+                    );
+                }
+            }
+        }
     }
 }
