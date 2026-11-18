@@ -110,9 +110,9 @@ pub struct Detection {
     /// fills the capture.
     pub corners: Option<Corners>,
     /// The frame's size across the capture and down as found, edge to edge,
-    /// in full-resolution pixels: to the holder or the capture's border
-    /// where either hides an edge. Its corners are then a crop inside it,
-    /// so they don't tell it.
+    /// in full-resolution pixels: at the holder to where the film starts,
+    /// its lip included, and to the capture's border where that hides an
+    /// edge. Its corners are a crop inside it, so they don't tell it.
     pub size: Option<[f32; 2]>,
     /// The frame's film base sample (FR-CONV-02).
     pub base: Option<[f32; 3]>,
@@ -206,6 +206,11 @@ struct Edge {
     /// Found again at detail size, or where the coarse search put it when
     /// it couldn't be; the capture's border when the frame goes on past it.
     line: Line,
+    /// Where the film starts outside it at the holder, past the holder's
+    /// lip, as the rectangle search finds an edge there; the edge's own
+    /// line elsewhere. The frame's size is measured to it, so that a roll's
+    /// size is what that search measures its frames by.
+    start: Line,
     outside: Outside,
     /// It can't cut the picture: the capture's border, or a step with a
     /// sure frame's evidence from the rebate, with its sprocket holes'
@@ -626,6 +631,48 @@ mod tests {
             ..CaptureSpec::mm35(1260, 900)
         };
         assert_found(spec, 1.5);
+    }
+
+    #[test]
+    fn a_frame_found_again_with_its_own_size_is_found_the_same() {
+        // #414: the holder hides the frame's top and bottom, its lip inside
+        // both. The rectangle search finds an edge at the holder where the
+        // film starts, outside the lip, so the frame's size is measured
+        // there too: measured inside the lips, the frame between the holder
+        // seemed too tall for its own size, and on a real roll a line in
+        // the picture won instead.
+        let spec = CaptureSpec {
+            holder_mm: Some([41.0, 22.0]),
+            lip_mm: 0.6,
+            ..CaptureSpec::mm35(1260, 900)
+        };
+        let frame = proxy(&spec, &SyntheticFilm::c41()).0;
+        let prior = Prior {
+            aspect: Some(1.5),
+            size: None,
+        };
+        let first = detect(&frame, prior);
+        let size = first.size.expect("a size");
+        let again = detect(
+            &frame,
+            Prior {
+                size: Some(size),
+                ..prior
+            },
+        );
+        let (a, b) = (
+            first.corners.expect("corners"),
+            again.corners.expect("corners"),
+        );
+        assert_eq!(a.origin, CornerOrigin::Detected, "{first:?}");
+        assert_eq!(b.origin, CornerOrigin::Detected, "{again:?}");
+        assert!(
+            a.points
+                .iter()
+                .zip(b.points)
+                .all(|(p, q)| (p[0] - q[0]).abs() < 1.0 && (p[1] - q[1]).abs() < 1.0),
+            "{a:?} vs {b:?}"
+        );
     }
 
     #[test]

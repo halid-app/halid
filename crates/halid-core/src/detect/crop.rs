@@ -5,7 +5,7 @@
 use super::evidence::Outside;
 use super::lines::{self, capture_lines, corners_of, lines_of, short_side, Line};
 use super::sides::Sides;
-use super::Quad;
+use super::{Edge, Quad};
 use crate::geometry::{CornerOrigin, Corners};
 use crate::pipeline::LinearFrame;
 
@@ -103,10 +103,10 @@ pub(super) fn corners(capture: &LinearFrame, quad: &Quad) -> Option<Corners> {
 }
 
 /// The frame's size across the capture and down as found, edge to edge, in
-/// full-resolution pixels: to the holder or the capture's border where
-/// either hides an edge.
+/// full-resolution pixels: at the holder to where the film starts (see
+/// `Edge::start`), and to the capture's border where that hides an edge.
 pub(super) fn size(capture: &LinearFrame, quad: &Quad) -> [f32; 2] {
-    lines::size(&kept_lines(capture, quad)).map(|v| v / capture.scale)
+    lines::size(&kept_by(capture, quad, |e| e.start)).map(|v| v / capture.scale)
 }
 
 /// What bounds each of a frame's sides: its edge, or the holder or the
@@ -134,10 +134,16 @@ fn kept(quad: &Quad) -> Sides<bool> {
 /// for the others: the crop lies just inside them, and the base is sampled
 /// just outside them.
 pub(super) fn kept_lines(capture: &LinearFrame, quad: &Quad) -> Sides<Line> {
+    kept_by(capture, quad, |e| e.line)
+}
+
+/// Each of a frame's edges the crop keeps as `line` takes it, the capture's
+/// border standing for the others.
+fn kept_by(capture: &LinearFrame, quad: &Quad, line: fn(Edge) -> Line) -> Sides<Line> {
     quad.edges
         .zip(kept(quad))
         .zip(capture_lines(capture))
-        .map(|((edge, kept), border)| if kept { edge.line } else { border })
+        .map(|((edge, kept), border)| if kept { line(edge) } else { border })
 }
 
 #[cfg(test)]

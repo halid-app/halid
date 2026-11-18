@@ -96,21 +96,22 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
                 // density, has no lip.
                 Outside::Holder { .. } if plane.levels.opaque => Kind::Holder { lip },
                 Outside::Holder { .. } | Outside::Light => Kind::Boundary,
-                Outside::Border => return capture,
+                Outside::Border => return (capture, capture),
             };
             match refine_edge(frame, &plane.levels, a, b, coarse, kind, reach) {
-                Some(line) => line,
+                Some(lines) => lines,
                 None => {
                     refined = false;
-                    coarse
+                    (coarse, coarse)
                 }
             }
         },
     );
     let edges = lines
         .zip(outside.zip(found.safe))
-        .map(|(line, (outside, safe))| Edge {
+        .map(|((line, start), (outside, safe))| Edge {
             line,
+            start,
             outside,
             safe,
         });
@@ -138,6 +139,10 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
 /// - at the holder, the innermost line within its lip's reach, of steps
 ///   either way, that enough segments lie on: the lip's inner edge, or the
 ///   frame's edge just past it (see [`inside_lip`]).
+///
+/// With the edge comes where the film starts outside it: past the lip at
+/// the holder, as the rectangle search finds an edge there; the edge
+/// itself elsewhere.
 fn refine_edge(
     frame: &LinearFrame,
     levels: &Levels,
@@ -146,7 +151,7 @@ fn refine_edge(
     line: Line,
     kind: Kind,
     reach: i32,
-) -> Option<Line> {
+) -> Option<(Line, Line)> {
     const SEGMENT: f32 = 24.0;
     const HALF: usize = 3;
     let (tx, ty) = (b[0] - a[0], b[1] - a[1]);
@@ -300,11 +305,11 @@ fn refine_edge(
         && on.len() >= SUPPORT
         && span >= SPAN * segments as f32 * SEGMENT;
     let holds = fit.c1.abs() <= MAX_SLOPE && (on.len() as f32 >= SHARE * segments as f32 || faint);
-    let fit = match kind {
+    let edge = match kind {
         Kind::Holder { lip } => inside_lip(&lip_steps, fit, lip as f32, segments).unwrap_or(fit),
         Kind::Step | Kind::Boundary => fit,
     };
-    holds.then(|| {
+    let line = |fit: Fit| {
         let p0 = [a[0] + n[0] * fit.c0, a[1] + n[1] * fit.c0];
         let p1 = [
             a[0] + t[0] * len + n[0] * fit.at(len),
@@ -312,7 +317,8 @@ fn refine_edge(
         ];
         let centre_side = [p0[0] + n[0], p0[1] + n[1]];
         Line::through(p0, p1, centre_side)
-    })
+    };
+    holds.then(|| (line(edge), line(fit)))
 }
 
 /// Where a step `v` lies between its samples, by a parabola through it and
@@ -491,7 +497,7 @@ mod tests {
             opaque: holder.is_finite(),
         };
         let (a, b) = ([40.0, coarse], [760.0, coarse]);
-        let found = refine_edge(
+        let (found, _) = refine_edge(
             &frame,
             &levels,
             a,
