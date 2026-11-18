@@ -4,6 +4,7 @@
 
 use super::classes::{Class, Plane};
 use super::evidence::{start_weight, Candidate, Evidence, Outside, REBATE, STEP, SURE};
+use super::refine::LIP;
 use super::sides::Sides;
 use super::Prior;
 
@@ -11,6 +12,12 @@ use super::Prior;
 const ASPECT_TOLERANCE: f32 = 0.03;
 /// Score lost per unit of aspect error beyond the tolerance.
 const ASPECT_WEIGHT: f32 = 25.0;
+/// How much of a frame the holder may hide, across or down, as a share of
+/// its size that way: an opening is made for its format. On the 2023
+/// holder's captures the sure frames show up to 7% less than the format,
+/// most of them none; those found 27% short or more have a line in the
+/// picture taken for the edge across from the holder.
+const HOLDER_HIDES: f32 = 0.1;
 /// How much more of itself a frame may seem to show, one way round, than a
 /// frame of the format could, and still lie the way it shows: an edge found
 /// a little out, at the holder past the rebate and its edge print, makes a
@@ -105,7 +112,13 @@ impl Plane {
                         // border hides shows less of itself that way, never
                         // more.
                         let cut = |a: &Candidate, b: &Candidate| {
-                            [a, b].iter().any(|c| c.outside.hidden())
+                            if [a, b].iter().any(|c| c.outside == Outside::Border) {
+                                Cut::Border
+                            } else if [a, b].iter().any(|c| c.outside.hidden()) {
+                                Cut::Holder
+                            } else {
+                                Cut::No
+                            }
                         };
                         let shown = Shown {
                             w: width as f32,
@@ -162,34 +175,50 @@ impl Plane {
     }
 }
 
-/// How much of a frame a rectangle shows: its size, and whether the
-/// capture's border cuts it across (`cut_w`) or down (`cut_h`).
+/// What cuts a frame short one way, across or down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cut {
+    /// Nothing: both its edges that way are in view.
+    No,
+    /// The holder hides an edge: the frame may come up a little short that
+    /// way (see [`HOLDER_HIDES`]), or seem a little long, its edge where the
+    /// film starts, outside the holder's lip (see [`LIP`]).
+    Holder,
+    /// The capture's border: the frame may come up any amount short.
+    Border,
+}
+
+/// How much of a frame a rectangle shows: its size, and what cuts it short
+/// across (`cut_w`) and down (`cut_h`).
 struct Shown {
     w: f32,
     h: f32,
-    cut_w: bool,
-    cut_h: bool,
+    cut_w: Cut,
+    cut_h: Cut,
 }
 
 impl Shown {
     /// How far `shown` is from `expected` (log ratio): a cut side may come
-    /// up short, but never over.
-    fn side_error(shown: f32, expected: f32, cut: bool) -> f32 {
+    /// up short, but never over; where the holder cuts it, short by no more
+    /// than a holder hides, and over by its lip.
+    fn side_error(shown: f32, expected: f32, cut: Cut) -> f32 {
         let e = (shown / expected).ln();
-        if cut {
-            e.max(0.0)
-        } else {
-            e.abs()
+        match cut {
+            Cut::No => e.abs(),
+            Cut::Holder => (e - LIP).max(-e - HOLDER_HIDES).max(0.0),
+            Cut::Border => e.max(0.0),
         }
     }
 
     /// How far it is from a frame of `aspect`, across over down.
     fn fit(&self, aspect: f32) -> f32 {
+        let off = (self.w / self.h / aspect).ln();
         match (self.cut_w, self.cut_h) {
-            (false, false) => (self.w / self.h / aspect).ln().abs(),
-            (true, false) => Self::side_error(self.w, aspect * self.h, true),
-            (false, true) => Self::side_error(self.h, self.w / aspect, true),
-            (true, true) => 0.0,
+            (Cut::No, Cut::No) => off.abs(),
+            (cut, Cut::No) => Self::side_error(self.w, aspect * self.h, cut),
+            (Cut::No, cut) => Self::side_error(self.h, self.w / aspect, cut),
+            (Cut::Border, _) | (_, Cut::Border) => 0.0,
+            (Cut::Holder, Cut::Holder) => (off - LIP).max(-off - HOLDER_HIDES).max(0.0),
         }
     }
 
@@ -372,19 +401,19 @@ mod tests {
         let whole = |w, h| Shown {
             w,
             h,
-            cut_w: false,
-            cut_h: false,
+            cut_w: Cut::No,
+            cut_h: Cut::No,
         };
         assert!(whole(2.0, 3.0).aspect_error(1.5) < 1e-6, "either way up");
         assert!((whole(1.6, 1.0).aspect_error(1.5) - (1.6f32 / 1.5).ln()).abs() < 1e-6);
         let cut = Shown {
-            cut_w: true,
+            cut_w: Cut::Border,
             ..whole(1.2, 1.0)
         };
         assert_eq!(cut.aspect_error(1.5), 0.0, "cut short across");
         assert!(
             (Shown {
-                cut_w: true,
+                cut_w: Cut::Border,
                 ..whole(1.8, 1.0)
             }
             .aspect_error(1.5)
@@ -392,6 +421,16 @@ mod tests {
             .abs()
                 < 1e-6,
             "but never longer"
+        );
+        // #414: the holder hides a little of a frame, not a quarter of it.
+        let held = |w| Shown {
+            cut_h: Cut::Holder,
+            ..whole(w, 1.0)
+        };
+        assert_eq!(held(1.55).aspect_error(1.5), 0.0, "a little short down");
+        assert!(
+            (held(2.0).aspect_error(1.5) - ((2.0f32 / 1.5).ln() - HOLDER_HIDES)).abs() < 1e-6,
+            "a quarter short"
         );
     }
 }

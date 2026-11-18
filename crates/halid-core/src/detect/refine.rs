@@ -32,7 +32,7 @@ const TIE: f32 = 0.9;
 /// up to 2.5% on an older holder's captures. The lip is far thinner than
 /// the holder, so it reads as film, and its inner edge, or the frame's
 /// just past it, is the line along it there.
-const LIP: f32 = 0.03;
+pub(super) const LIP: f32 = 0.03;
 /// The least step, in density, that a line within the lip's reach is made
 /// of: the lip's inner edge is a step of 0.3 or more where the picture
 /// isn't as dense as the lip, where the picture's own texture steps far
