@@ -33,6 +33,11 @@
 //! the rebate, with the sprocket holes' light beyond: the others go to the
 //! border, which can't cut the picture.
 //!
+//! Where the picture runs right up to the holder or the capture's border,
+//! the frame's edge is hidden, and it shows less of itself that way. Its
+//! crop is then the format's aspect inside what shows ([`crop`]): a strip
+//! of the picture is lost, and no holder, rebate or hole is in it.
+//!
 //! One setup photographs a whole scan, so its frames are all the same size
 //! on their captures, and the same way round ([`roll_size`]). A frame whose
 //! edges are hard to see (a night frame) is found again with that size
@@ -55,7 +60,7 @@ mod refine;
 mod sides;
 
 pub use base::{base_outside, sample_region, Surface};
-pub use crop::{inset, INSET};
+pub use crop::{crop, inset, Bound, INSET};
 
 use serde::{Deserialize, Serialize};
 
@@ -70,7 +75,7 @@ use refine::refine;
 use sides::Sides;
 
 /// Bumped when detection changes, so cached detections are made again.
-pub const VERSION: u32 = 4;
+pub const VERSION: u32 = 5;
 
 /// What detection knows of a frame's roll.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -103,28 +108,20 @@ pub struct Detection {
     /// aspect didn't fit. `None` when no film was found, or when the frame
     /// fills the capture.
     pub corners: Option<Corners>,
+    /// The frame's size across the capture and down as found, edge to edge,
+    /// in full-resolution pixels: to the holder or the capture's border
+    /// where either hides an edge. Its corners are then a crop inside it,
+    /// so they don't tell it.
+    pub size: Option<[f32; 2]>,
     /// The frame's film base sample (FR-CONV-02).
     pub base: Option<[f32; 3]>,
 }
 
 impl Detection {
-    /// The frame's size across the capture and down, edge to edge (its
-    /// corners' inset added back), in full-resolution pixels.
-    pub fn size(&self) -> Option<[f32; 2]> {
-        let c = self.corners?.points;
-        let len = |a: [f32; 2], b: [f32; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
-        let (w, h) = (
-            (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
-            (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
-        );
-        let inset = 2.0 * INSET * w.min(h) / (1.0 - 2.0 * INSET);
-        Some([w + inset, h + inset])
-    }
-
     /// Whether the frame is to be found again with its roll's frame size:
     /// detection was unsure, or found a frame of another size.
     pub fn needs_size(&self, size: [f32; 2]) -> bool {
-        match (self.corners, self.size()) {
+        match (self.corners, self.size) {
             (Some(c), Some(own)) => {
                 c.origin != CornerOrigin::Detected || size_error(own, size) > SIZE_TOLERANCE
             }
@@ -144,7 +141,7 @@ pub fn roll_size<'a>(detections: impl IntoIterator<Item = &'a Detection>) -> Opt
             d.corners
                 .is_some_and(|c| c.origin == CornerOrigin::Detected)
         })
-        .filter_map(Detection::size)
+        .filter_map(|d| d.size)
         .collect();
     if sizes.len() < 2 {
         return None;
@@ -170,15 +167,12 @@ fn size_error(a: [f32; 2], b: [f32; 2]) -> f32 {
 /// detail one).
 pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
     let Some(plane) = Plane::new(frame) else {
-        return Detection {
-            corners: None,
-            base: None,
-        };
+        return Detection::default();
     };
     let Some(found) = plane.find(prior) else {
         return Detection {
-            corners: None,
             base: plane.levels.thinnest(frame),
+            ..Detection::default()
         };
     };
     let quad = refine(frame, &plane, &found);
@@ -186,6 +180,7 @@ pub fn detect(frame: &LinearFrame, prior: Prior) -> Detection {
         .or_else(|| plane.levels.thinnest(frame));
     Detection {
         corners: crop::corners(frame, &quad),
+        size: Some(crop::size(frame, &quad)),
         base,
     }
 }
@@ -200,6 +195,9 @@ struct Quad {
     /// The film reaches the capture's border on every side: nothing around
     /// the frame tells its edges.
     film_to_border: bool,
+    /// The format's aspect, across over down, the way round the frame lies:
+    /// the crop's, where an edge is hidden.
+    aspect: Option<f32>,
 }
 
 #[derive(Clone, Copy)]
@@ -233,11 +231,6 @@ mod tests {
         )
     }
 
-    /// The true corners, inset as detection insets its own, in detail pixels.
-    fn inset_truth(c: &crate::synth::SynthCapture) -> [[f32; 2]; 4] {
-        inset(c.corners)
-    }
-
     fn worst_corner(d: &Detection, c: &crate::synth::SynthCapture) -> f32 {
         let found = d
             .corners
@@ -246,7 +239,7 @@ mod tests {
             .map(|p| [p[0] * 0.5, p[1] * 0.5]);
         found
             .iter()
-            .zip(inset_truth(c))
+            .zip(c.crop)
             .map(|(a, b)| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt())
             .fold(0.0, f32::max)
     }
@@ -429,6 +422,7 @@ mod tests {
                 points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
                 origin: CornerOrigin::Detected,
             }),
+            size: Some([w, h]),
             base: None,
         };
         // Four sure frames, two of them wrong: one with the holes in, one the
@@ -527,37 +521,6 @@ mod tests {
         assert!(d.base.is_some());
     }
 
-    #[test]
-    fn a_frame_cut_by_the_capture_keeps_the_captures_border() {
-        // 34 mm of the frame's 36 across, with the rebate above and below.
-        let spec = CaptureSpec {
-            px_per_mm: 1260.0 / 34.0,
-            ..CaptureSpec::mm35(1260, 900)
-        };
-        let (frame, truth) = proxy(&spec, &SyntheticFilm::c41());
-        let d = detect(
-            &frame,
-            Prior {
-                aspect: Some(1.5),
-                size: None,
-            },
-        );
-        let c = d
-            .corners
-            .expect("corners")
-            .points
-            .map(|p| [p[0] * 0.5, p[1] * 0.5]);
-        let inset = inset_truth(&truth);
-        assert!(
-            c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99),
-            "the capture's sides: {c:?}"
-        );
-        assert!(
-            (c[0][1] - inset[0][1]).abs() <= 2.0 && (c[2][1] - inset[2][1]).abs() <= 2.0,
-            "the frame's top and bottom: {c:?} vs {inset:?}"
-        );
-    }
-
     /// A 35 mm frame shot tight, with no holder: the strip fills the capture
     /// from border to border, its holes in view along the top and bottom,
     /// with the light through them left unclipped (#277).
@@ -578,6 +541,76 @@ mod tests {
             base: [0.45, 0.15, 0.05],
             ..SyntheticFilm::c41()
         }
+    }
+
+    /// The crop's size across and down, in detail pixels.
+    fn crop_size(d: &Detection) -> [f32; 2] {
+        let c = d.corners.expect("corners").points;
+        let len = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) * 0.5;
+        [
+            (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
+            (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
+        ]
+    }
+
+    #[test]
+    fn a_frame_the_capture_cuts_on_both_sides_is_cropped_to_its_aspect_inside_the_picture() {
+        // #414: shot tight, 34 mm of the frame's 36 across, the holes in
+        // view above and below. Its sides are out of view, its top and bottom
+        // against the rebate: the crop is the format's aspect inside what
+        // shows, its top and bottom trimmed alike. No rebate and no hole.
+        let spec = CaptureSpec {
+            height: 1186,
+            px_per_mm: 1260.0 / 34.0,
+            ..tight(1260)
+        };
+        let (frame, truth) = proxy(&spec, &dense_mask());
+        let d = detect(
+            &frame,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
+        assert_eq!(d.corners.expect("corners").origin, CornerOrigin::Detected);
+        assert!(
+            worst_corner(&d, &truth) <= 2.0,
+            "{:?} vs {:?}",
+            d.corners,
+            truth.crop
+        );
+        let [across, down] = crop_size(&d);
+        assert!(
+            (across / down / 1.5 - 1.0).abs() < 0.002,
+            "{across} × {down}"
+        );
+    }
+
+    #[test]
+    fn a_frame_whose_bottom_the_holder_hides_is_cropped_to_its_aspect_inside_the_picture() {
+        // #414: an older holder, its opening 1 mm short of the frame's bottom
+        // edge. The rebate and the holes show above the frame, and the gaps
+        // either side; below, the picture runs on under the holder. The
+        // crop: the format's aspect inside what shows, its sides trimmed
+        // alike. No holder.
+        let spec = CaptureSpec {
+            holder_mm: Some([41.0, 25.0]),
+            holder_offset_mm: [0.0, -1.5],
+            ..CaptureSpec::mm35(1260, 900)
+        };
+        assert_found(spec.clone(), 1.5);
+        let d = detect(
+            &proxy(&spec, &SyntheticFilm::c41()).0,
+            Prior {
+                aspect: Some(1.5),
+                size: None,
+            },
+        );
+        let [across, down] = crop_size(&d);
+        assert!(
+            (across / down / 1.5 - 1.0).abs() < 0.002,
+            "{across} × {down}"
+        );
     }
 
     #[test]
@@ -601,7 +634,7 @@ mod tests {
             worst_corner(&d, &truth) <= 2.0,
             "{:?} vs {:?}",
             d.corners,
-            inset_truth(&truth)
+            truth.crop
         );
         let base = d.base.expect("a base");
         assert!(
@@ -619,7 +652,8 @@ mod tests {
         // around it but film to the capture's border, its top and bottom stay
         // where they were found, against the rebate and its holes; its sides,
         // against the gaps, which a picture's dark part could pass for, go to
-        // the border. Not the whole capture, holes and all.
+        // the border, and the crop is the format's aspect between them,
+        // centred. Not the whole capture, holes and all.
         let spec = tight(1260);
         let (frame, truth) = proxy(&spec, &dense_mask());
         // Full-resolution pixels: the capture is this proxy at twice the size.
@@ -634,14 +668,19 @@ mod tests {
         let corners = d.corners.expect("corners");
         assert_eq!(corners.origin, CornerOrigin::Unsure);
         let c = corners.points.map(|p| [p[0] * 0.5, p[1] * 0.5]);
-        let inset = inset_truth(&truth);
         assert!(
-            c.iter().all(|p| p[0] < 0.01 || p[0] > 1259.99),
-            "the capture's sides: {c:?}"
+            (0..4).all(|i| (c[i][1] - truth.crop[i][1]).abs() <= 2.0),
+            "the frame's top and bottom: {c:?} vs {:?}",
+            truth.crop
+        );
+        let [across, down] = crop_size(&d);
+        assert!(
+            (across / down / 1.5 - 1.0).abs() < 0.002,
+            "{across} × {down}"
         );
         assert!(
-            (0..4).all(|i| (c[i][1] - inset[i][1]).abs() <= 2.0),
-            "the frame's top and bottom: {c:?} vs {inset:?}"
+            (c[0][0] + c[1][0] - 1260.0).abs() <= 1.0,
+            "centred on the capture: {c:?}"
         );
     }
 

@@ -12,6 +12,7 @@
 //! I_c = illumination · B_c · 10^(−D_c)  (linear camera signal, stage 1)
 //! ```
 
+use crate::detect::{self, Bound};
 use crate::geometry::Homography;
 use crate::image::{Mask, RgbImage};
 
@@ -200,8 +201,13 @@ pub struct CaptureSpec {
     /// 35mm's sprocket holes.
     pub sprockets: bool,
     /// The holder's opening, mm along the strip and across it, centred on
-    /// the frame. `None`: no holder, so light shows past the film's edges.
+    /// the frame (but for `holder_offset_mm`). `None`: no holder, so light
+    /// shows past the film's edges.
     pub holder_mm: Option<[f32; 2]>,
+    /// How far the opening's centre is from the frame's, mm along the strip
+    /// and across it: an opening narrower than the frame on one side hides
+    /// that edge.
+    pub holder_offset_mm: [f32; 2],
     /// Capture pixels per mm at the frame's centre.
     pub px_per_mm: f32,
     /// The frame's centre, offset from the capture's, in pixels.
@@ -238,6 +244,9 @@ pub struct SynthCapture {
     pub clipped: Mask,
     /// The frame's corners as captured, TL, TR, BR, BL, in pixels.
     pub corners: [[f32; 2]; 4],
+    /// The corners detection crops the frame to, in pixels: what shows of
+    /// it, cropped as [`detect::crop`] crops it.
+    pub crop: [[f32; 2]; 4],
     /// The film base's signal.
     pub base: [f32; 3],
 }
@@ -255,6 +264,7 @@ impl CaptureSpec {
             gap_mm: 2.0,
             sprockets: true,
             holder_mm: Some([41.0, 27.0]),
+            holder_offset_mm: [0.0; 2],
             px_per_mm: width as f32 / 42.0,
             offset: [0.0; 2],
             angle: 0.0,
@@ -337,7 +347,9 @@ impl CaptureSpec {
     ) -> ([f32; 3], bool) {
         let light = [self.light; 3];
         if let Some([along, across]) = self.holder_mm {
-            if s.abs() > along / 2.0 || t.abs() > across / 2.0 {
+            let [ds, dt] = self.holder_offset_mm;
+            let (s, t) = ((s - ds).abs(), (t - dt).abs());
+            if s > along / 2.0 || t > across / 2.0 {
                 return (light.map(|v| v * 1e-4), false);
             }
         }
@@ -446,8 +458,95 @@ impl CaptureSpec {
             image: RgbImage::from_vec(w, h, data),
             clipped: Mask::from_vec(w, h, clipped),
             corners: self.corners(),
+            crop: self.crop(),
             base: film.base.map(|b| b * self.light),
         }
+    }
+
+    /// The corners detection crops the frame to (see [`SynthCapture::crop`]):
+    /// on each side, the frame's edge, or the holder's opening or the
+    /// capture's border, where either hides it.
+    fn crop(&self) -> [[f32; 2]; 4] {
+        let [a, b] = self.local_size();
+        // The opening, in the frame's own mm (across, down).
+        let opening = self.holder_mm.map(|[along, across]| {
+            let [ds, dt] = self.holder_offset_mm;
+            let (half, centre) = if self.vertical {
+                ([across, along], [dt, ds])
+            } else {
+                ([along, across], [ds, dt])
+            };
+            let r = half.map(|v| v / 2.0);
+            [
+                centre[1] - r[1],
+                centre[0] + r[0],
+                centre[1] + r[1],
+                centre[0] - r[0],
+            ]
+        });
+        // Top, right, bottom, left: where each side is, mm from the frame's
+        // centre along its outward axis, and what bounds it.
+        let frame = [-b / 2.0, a / 2.0, b / 2.0, -a / 2.0];
+        let inward = [1.0, -1.0, -1.0, 1.0];
+        let mut at = frame;
+        let mut bounds = [Bound::Edge; 4];
+        if let Some(o) = opening {
+            for i in 0..4 {
+                if (o[i] - frame[i]) * inward[i] >= 0.0 {
+                    at[i] = o[i];
+                    bounds[i] = Bound::Holder;
+                }
+            }
+        }
+        // Each side as two points in pixels, along it from corner to corner.
+        let h = self.homography();
+        let px = |x: f32, y: f32| h.apply([x as f64, y as f64]).map(|v| v as f32);
+        let mut sides = [
+            [px(at[3], at[0]), px(at[1], at[0])],
+            [px(at[1], at[0]), px(at[1], at[2])],
+            [px(at[1], at[2]), px(at[3], at[2])],
+            [px(at[3], at[2]), px(at[3], at[0])],
+        ];
+        // The capture's border, where a side lies past it.
+        let (w, hgt) = (self.width as f32, self.height as f32);
+        let border = [
+            [[0.0, 0.0], [w, 0.0]],
+            [[w, 0.0], [w, hgt]],
+            [[w, hgt], [0.0, hgt]],
+            [[0.0, hgt], [0.0, 0.0]],
+        ];
+        for i in 0..4 {
+            let mid = [
+                (sides[i][0][0] + sides[i][1][0]) / 2.0,
+                (sides[i][0][1] + sides[i][1][1]) / 2.0,
+            ];
+            let past = match i {
+                0 => mid[1] < 0.0,
+                1 => mid[0] > w,
+                2 => mid[1] > hgt,
+                _ => mid[0] < 0.0,
+            };
+            if past {
+                sides[i] = border[i];
+                bounds[i] = Bound::Border;
+            }
+        }
+        let meet = |p: [[f32; 2]; 2], q: [[f32; 2]; 2]| {
+            let (d1, d2) = (
+                [p[1][0] - p[0][0], p[1][1] - p[0][1]],
+                [q[1][0] - q[0][0], q[1][1] - q[0][1]],
+            );
+            let den = d1[0] * d2[1] - d1[1] * d2[0];
+            let t = ((q[0][0] - p[0][0]) * d2[1] - (q[0][1] - p[0][1]) * d2[0]) / den;
+            [p[0][0] + t * d1[0], p[0][1] + t * d1[1]]
+        };
+        let shown = [
+            meet(sides[3], sides[0]),
+            meet(sides[0], sides[1]),
+            meet(sides[1], sides[2]),
+            meet(sides[2], sides[3]),
+        ];
+        detect::crop(shown, bounds, Some(a / b))
     }
 }
 

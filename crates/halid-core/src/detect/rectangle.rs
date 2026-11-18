@@ -11,6 +11,13 @@ use super::Prior;
 const ASPECT_TOLERANCE: f32 = 0.03;
 /// Score lost per unit of aspect error beyond the tolerance.
 const ASPECT_WEIGHT: f32 = 25.0;
+/// How much more of itself a frame may seem to show, one way round, than a
+/// frame of the format could, and still lie the way it shows: an edge found
+/// a little out, at the holder past the rebate and its edge print, makes a
+/// 120 frame seem up to 12% taller. One cut short by the capture, with a
+/// line in the picture taken for its edge across from that, can seem 35%
+/// wider than it could be standing up.
+const WAY_SLACK: f32 = 0.2;
 /// The size error a scan's frames stay within (they agree to 0.1% or so),
 /// and the score lost per unit beyond it.
 pub(super) const SIZE_TOLERANCE: f32 = 0.01;
@@ -24,8 +31,8 @@ impl Plane {
         }
         let theta = self.angle();
         let r = Raster::new(self, theta);
-        let vertical = Evidence::new(r.w, r.h, |e, a| r.at(e, a), self.levels.base);
-        let horizontal = Evidence::new(r.h, r.w, |e, a| r.at(a, e), self.levels.base);
+        let vertical = Evidence::new(r.w, r.h, |e, a| r.at(e, a), self.levels);
+        let horizontal = Evidence::new(r.h, r.w, |e, a| r.at(a, e), self.levels);
         // Candidates from the middle of the capture, where the frame is.
         let band = |len: usize| ((len as f32 * 0.3) as usize, (len as f32 * 0.7) as usize);
         let (rows, cols) = (band(r.h), band(r.w));
@@ -94,10 +101,11 @@ impl Plane {
                             bottom: horizontal.at(b, span_h, -1),
                             left: vertical.at(l, span_v, 1),
                         };
-                        // A frame cut by the capture's border shows less of
-                        // itself across that way, never more.
+                        // A frame whose edge the holder or the capture's
+                        // border hides shows less of itself that way, never
+                        // more.
                         let cut = |a: &Candidate, b: &Candidate| {
-                            [a, b].iter().any(|c| c.outside == Outside::Border)
+                            [a, b].iter().any(|c| c.outside.hidden())
                         };
                         let shown = Shown {
                             w: width as f32,
@@ -126,7 +134,7 @@ impl Plane {
                             let safe = edges.zip(ev).map(|(c, ev)| match c.outside {
                                 Outside::Border => true,
                                 Outside::Film { holes } => holes && ev >= SURE,
-                                Outside::Holder | Outside::Light => false,
+                                Outside::Holder { .. } | Outside::Light => false,
                             });
                             best = Some(Found {
                                 score,
@@ -135,6 +143,7 @@ impl Plane {
                                 safe,
                                 corners: r.corners(edges.map(|c| c.e as f32)),
                                 film_to_border: false,
+                                aspect: prior.aspect.map(|a| shown.way_round(a, size)),
                             });
                         }
                     }
@@ -174,15 +183,44 @@ impl Shown {
         }
     }
 
-    /// How far it is from a format's aspect, either way up.
-    fn aspect_error(&self, format: f32) -> f32 {
-        let fit = |aspect: f32| match (self.cut_w, self.cut_h) {
+    /// How far it is from a frame of `aspect`, across over down.
+    fn fit(&self, aspect: f32) -> f32 {
+        match (self.cut_w, self.cut_h) {
             (false, false) => (self.w / self.h / aspect).ln().abs(),
             (true, false) => Self::side_error(self.w, aspect * self.h, true),
             (false, true) => Self::side_error(self.h, self.w / aspect, true),
             (true, true) => 0.0,
+        }
+    }
+
+    /// How far it is from a format's aspect, either way up.
+    fn aspect_error(&self, format: f32) -> f32 {
+        self.fit(format).min(self.fit(1.0 / format))
+    }
+
+    /// A format's aspect, across over down, the way round the frame lies: as
+    /// the roll's frames lie, once their size (`size`, across and down) is
+    /// known. Otherwise the way it shows, unless it shows more of itself
+    /// than a frame of the format could, that way round, by more than
+    /// [`WAY_SLACK`] (cut short across by the capture and an edge across from
+    /// that found in the picture, it may show taller than wide). Not simply
+    /// the way it fits best: a frame cut short one way fits either way round
+    /// as long as it is longest that way.
+    fn way_round(&self, format: f32, size: Option<[f32; 2]>) -> f32 {
+        let (wide, tall) = (format.max(1.0 / format), format.min(1.0 / format));
+        if let Some([across, down]) = size {
+            return if across >= down { wide } else { tall };
+        }
+        let (shows, other) = if self.w >= self.h {
+            (wide, tall)
+        } else {
+            (tall, wide)
         };
-        fit(format).min(fit(1.0 / format))
+        if self.fit(shows) > WAY_SLACK && self.fit(other) < self.fit(shows) {
+            other
+        } else {
+            shows
+        }
     }
 
     /// How far it is from a frame size, across and down.
@@ -310,6 +348,8 @@ pub(super) struct Found {
     /// The film reaches the capture's border on every side: nothing around
     /// the frame tells its edges.
     pub(super) film_to_border: bool,
+    /// The format's aspect, across over down, the way round the frame lies.
+    pub(super) aspect: Option<f32>,
 }
 
 #[cfg(test)]

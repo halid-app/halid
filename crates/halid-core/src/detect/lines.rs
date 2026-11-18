@@ -97,6 +97,17 @@ pub(super) fn short_side(lines: &Sides<Line>) -> f32 {
         .fold(f32::INFINITY, f32::min)
 }
 
+/// The size across and down of the frame whose sides are `lines`: the mean
+/// length of its top and bottom, and of its left and right.
+pub(super) fn size(lines: &Sides<Line>) -> [f32; 2] {
+    let c = corners_of(lines);
+    let len = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    [
+        (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
+        (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
+    ]
+}
+
 /// The capture's own border, in detail pixels.
 pub(super) fn capture_lines(frame: &LinearFrame) -> Sides<Line> {
     let (w, h) = (frame.image.width as f32, frame.image.height as f32);

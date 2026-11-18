@@ -1,8 +1,9 @@
 //! The crop: the corners detection reports for the frame it found, just
-//! inside its edges.
+//! inside its edges; or, where an edge is hidden, the format's aspect
+//! inside what shows of the frame.
 
 use super::evidence::Outside;
-use super::lines::{capture_lines, corners_of, lines_of, short_side, Line};
+use super::lines::{self, capture_lines, corners_of, lines_of, short_side, Line};
 use super::sides::Sides;
 use super::Quad;
 use crate::geometry::{CornerOrigin, Corners};
@@ -12,26 +13,91 @@ use crate::pipeline::LinearFrame;
 /// short side: the crop never shows the edge.
 pub const INSET: f32 = 0.003;
 
+/// What bounds what shows of a frame on one side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bound {
+    /// The frame's own edge.
+    Edge,
+    /// The holder: the frame may go on under it.
+    Holder,
+    /// The capture's border: the frame may go on past it.
+    Border,
+}
+
 /// The corners detection reports for a frame whose edges meet at `quad`
 /// (TL, TR, BR, BL): inset by [`INSET`] of its short side.
 pub fn inset(quad: [[f32; 2]; 4]) -> [[f32; 2]; 4] {
-    let lines = lines_of(quad);
+    crop(quad, [Bound::Edge; 4], None)
+}
+
+/// The corners detection reports for a frame of which `shown` shows (TL,
+/// TR, BR, BL), bounded on each side (top, right, bottom, left) as `bounds`
+/// says, in a format of `aspect` (across over down, the way round the frame
+/// lies): see [`cropped`].
+pub fn crop(shown: [[f32; 2]; 4], bounds: [Bound; 4], aspect: Option<f32>) -> [[f32; 2]; 4] {
+    let [top, right, bottom, left] = bounds;
+    let bounds = Sides {
+        top,
+        right,
+        bottom,
+        left,
+    };
+    corners_of(&cropped(lines_of(shown), bounds, aspect))
+}
+
+/// What the crop keeps of a frame whose sides lie on `lines`, bounded as
+/// `bounds` says: [`INSET`] of its short side inside them, but on the
+/// capture's border, which can't show anything past the frame. Where an
+/// edge is hidden, the frame shows less of itself than the format, and the
+/// crop is the biggest rectangle of the format's `aspect` inside that (see
+/// [`to_aspect`]): never any holder, rebate or sprocket hole, for a strip
+/// of the picture.
+fn cropped(lines: Sides<Line>, bounds: Sides<Bound>, aspect: Option<f32>) -> Sides<Line> {
     let short = short_side(&lines);
-    corners_of(&lines.map(|l| l.moved(INSET * short)))
+    let inset = lines.zip(bounds).map(|(line, bound)| match bound {
+        Bound::Border => line,
+        Bound::Edge | Bound::Holder => line.moved(INSET * short),
+    });
+    match aspect {
+        Some(aspect) if bounds.iter().any(|&b| b != Bound::Edge) => {
+            to_aspect(inset, bounds, aspect)
+        }
+        _ => inset,
+    }
+}
+
+/// The biggest rectangle of `aspect` (across over down) inside the sides
+/// `lines`: what is over is trimmed from the two sides that way equally,
+/// or, when only one of them is hidden, from that one alone, so that the
+/// crop keeps to the frame's edge across from it.
+fn to_aspect(lines: Sides<Line>, bounds: Sides<Bound>, aspect: f32) -> Sides<Line> {
+    let [across, down] = lines::size(&lines);
+    let split = |over: f32, a: Bound, b: Bound| match (a == Bound::Edge, b == Bound::Edge) {
+        (true, false) => (0.0, over),
+        (false, true) => (over, 0.0),
+        _ => (over / 2.0, over / 2.0),
+    };
+    let mut out = lines;
+    if across > aspect * down {
+        let (l, r) = split(across - aspect * down, bounds.left, bounds.right);
+        out.left = lines.left.moved(l);
+        out.right = lines.right.moved(r);
+    } else {
+        let (t, b) = split(down - across / aspect, bounds.top, bounds.bottom);
+        out.top = lines.top.moved(t);
+        out.bottom = lines.bottom.moved(b);
+    }
+    out
 }
 
 /// The corners a frame found on `capture` is cropped to, in
-/// full-resolution pixels: inset from its edges by [`INSET`] of its short
-/// side, but on the capture's border where the frame goes on past it or
-/// doesn't keep its edge, for the border can't cut the picture. `None`
-/// when that is every side and detection is sure of the frame: it fills
-/// the capture.
+/// full-resolution pixels (see [`cropped`]): the capture's border stands
+/// for an edge the frame goes on past, or one the crop doesn't keep, for
+/// the border can't cut the picture. `None` when that is every side and
+/// detection is sure of the frame: it fills the capture.
 pub(super) fn corners(capture: &LinearFrame, quad: &Quad) -> Option<Corners> {
-    let border = quad
-        .edges
-        .zip(kept(quad))
-        .map(|(e, kept)| e.outside == Outside::Border || !kept);
-    if border.iter().all(|&b| b) {
+    let bounds = bounds(quad);
+    if bounds.iter().all(|&b| b == Bound::Border) {
         let [w, h] = [
             capture.image.width as f32 / capture.scale,
             capture.image.height as f32 / capture.scale,
@@ -42,22 +108,33 @@ pub(super) fn corners(capture: &LinearFrame, quad: &Quad) -> Option<Corners> {
         };
         return (!quad.sure).then_some(whole);
     }
-    let lines = kept_lines(capture, quad);
-    let short = short_side(&lines);
-    let inset = lines.zip(border).map(|(line, border)| {
-        if border {
-            line
-        } else {
-            line.moved(INSET * short)
-        }
-    });
-    let points = corners_of(&inset).map(|p| [p[0] / capture.scale, p[1] / capture.scale]);
+    let lines = cropped(kept_lines(capture, quad), bounds, quad.aspect);
+    let points = corners_of(&lines).map(|p| [p[0] / capture.scale, p[1] / capture.scale]);
     let origin = if quad.sure {
         CornerOrigin::Detected
     } else {
         CornerOrigin::Unsure
     };
     Some(Corners { points, origin })
+}
+
+/// The frame's size across the capture and down as found, edge to edge, in
+/// full-resolution pixels: to the holder or the capture's border where
+/// either hides an edge.
+pub(super) fn size(capture: &LinearFrame, quad: &Quad) -> [f32; 2] {
+    lines::size(&kept_lines(capture, quad)).map(|v| v / capture.scale)
+}
+
+/// What bounds each of a frame's sides: its edge, or the holder or the
+/// capture's border hiding it. The border stands too for an edge the crop
+/// doesn't keep.
+fn bounds(quad: &Quad) -> Sides<Bound> {
+    quad.edges.zip(kept(quad)).map(|(e, kept)| match e.outside {
+        _ if !kept => Bound::Border,
+        Outside::Border => Bound::Border,
+        Outside::Holder { hides: true } => Bound::Holder,
+        Outside::Holder { hides: false } | Outside::Film { .. } | Outside::Light => Bound::Edge,
+    })
 }
 
 /// Which of a frame's edges the crop keeps where they were found. An unsure
@@ -77,4 +154,69 @@ pub(super) fn kept_lines(capture: &LinearFrame, quad: &Quad) -> Sides<Line> {
         .zip(kept(quad))
         .zip(capture_lines(capture))
         .map(|((edge, kept), border)| if kept { edge.line } else { border })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What shows of a frame: 1000 × 600 pixels, wider than 3:2.
+    const SHOWN: [[f32; 2]; 4] = [[0.0, 0.0], [1000.0, 0.0], [1000.0, 600.0], [0.0, 600.0]];
+
+    fn assert_near(a: [[f32; 2]; 4], b: [[f32; 2]; 4]) {
+        assert!(
+            a.iter()
+                .zip(b)
+                .all(|(p, q)| (p[0] - q[0]).abs() < 0.01 && (p[1] - q[1]).abs() < 0.01),
+            "{a:?} vs {b:?}"
+        );
+    }
+
+    #[test]
+    fn where_an_edge_is_hidden_the_crop_is_the_formats_aspect_inside_what_shows() {
+        use Bound::*;
+        // #414: inset 1.8 px (0.3% of 600) from the frame's edges and the
+        // holder, not from the capture's border. Then 3:2 inside that.
+        //
+        // The holder hides the bottom: the sides across from it are trimmed
+        // alike.
+        let width = 1.5 * (600.0 - 3.6);
+        let side = (1000.0 - width) / 2.0;
+        assert_near(
+            crop(SHOWN, [Edge, Edge, Holder, Edge], Some(1.5)),
+            [
+                [side, 1.8],
+                [1000.0 - side, 1.8],
+                [1000.0 - side, 598.2],
+                [side, 598.2],
+            ],
+        );
+        // The border stands for the left, past which there's more than the
+        // frame: trimmed from there alone, keeping to the frame's right edge.
+        assert_near(
+            crop(SHOWN, [Edge, Edge, Edge, Border], Some(1.5)),
+            [
+                [998.2 - width, 1.8],
+                [998.2, 1.8],
+                [998.2, 598.2],
+                [998.2 - width, 598.2],
+            ],
+        );
+        // Every edge in view: the frame as found, whatever its aspect.
+        assert_near(crop(SHOWN, [Edge; 4], Some(1.5)), inset(SHOWN));
+        // The capture cuts the frame's sides and it shows narrower than 3:2:
+        // its top and bottom are trimmed alike.
+        let narrow = [[0.0, 0.0], [800.0, 0.0], [800.0, 600.0], [0.0, 600.0]];
+        let height = 800.0 / 1.5;
+        let top = 1.8 + (596.4 - height) / 2.0;
+        assert_near(
+            crop(narrow, [Edge, Border, Edge, Border], Some(1.5)),
+            [
+                [0.0, top],
+                [800.0, top],
+                [800.0, top + height],
+                [0.0, top + height],
+            ],
+        );
+    }
 }

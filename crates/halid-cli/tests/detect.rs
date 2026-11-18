@@ -41,7 +41,7 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
             let worst = corners
                 .points
                 .iter()
-                .zip(detect::inset(t.corners))
+                .zip(t.crop)
                 .map(|(&a, b)| distance(a, b) * detail.scale)
                 .fold(0.0, f32::max);
             assert!(

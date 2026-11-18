@@ -76,7 +76,7 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
         |(([a, b], coarse), (outside, capture))| {
             let kind = match outside {
                 Outside::Film { .. } => Kind::Step,
-                Outside::Holder | Outside::Light => Kind::Boundary,
+                Outside::Holder { .. } | Outside::Light => Kind::Boundary,
                 Outside::Border => return capture,
             };
             match refine_edge(frame, &plane.levels, a, b, coarse, kind, reach) {
@@ -99,6 +99,7 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
         edges,
         sure: found.sure && refined,
         film_to_border: found.film_to_border,
+        aspect: found.aspect,
     }
 }
 
@@ -382,6 +383,7 @@ mod tests {
         let levels = Levels {
             base: 0.3,
             holder: f32::INFINITY,
+            opaque: false,
         };
         let (a, b) = ([40.0, coarse], [760.0, coarse]);
         let found = refine_edge(

@@ -499,12 +499,12 @@ fn a_frame_the_second_look_finds_again_is_reported_once_as_found_then() {
     };
     let first = found();
     assert_eq!(first.len(), 1, "once: {first:?}");
-    let [across, down] = halid_core::detect::Detection {
-        corners: Some(first[0]),
-        base: None,
-    }
-    .size()
-    .unwrap();
+    let c = first[0].points;
+    let len = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let (across, down) = (
+        (len(c[0], c[1]) + len(c[3], c[2])) / 2.0,
+        (len(c[0], c[3]) + len(c[1], c[2])) / 2.0,
+    );
     assert!(
         (across / down - 1.5).abs() < 0.02,
         "at the roll's frame size: {first:?}"
