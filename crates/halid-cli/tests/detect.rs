@@ -27,12 +27,35 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
         for t in &roll.frames {
             let (proxy, _) = analysis::decode(&roll.roll_dir.join(&t.file), None).unwrap();
             let detail = analysis::detail(&proxy);
-            let found = detect::detect(&detail, Prior { aspect: roll.format.aspect(), size: None });
-            let corners = found.corners.unwrap_or_else(|| panic!("{name} {}: no frame", t.file));
+            let found = detect::detect(
+                &detail,
+                Prior {
+                    aspect: roll.format.aspect(),
+                    size: None,
+                },
+            );
+            let corners = found
+                .corners
+                .unwrap_or_else(|| panic!("{name} {}: no frame", t.file));
             assert_eq!(corners.origin, CornerOrigin::Detected, "{name} {}", t.file);
-            let worst = corners.points.iter().zip(detect::inset(t.corners)).map(|(&a, b)| distance(a, b) * detail.scale).fold(0.0, f32::max);
-            assert!(worst <= 2.0, "{name} {}: off by {worst:.2} detail px", t.file);
-            assert!(close(found.base.unwrap(), t.base, 0.005), "{name} {}: base {:?} vs {:?}", t.file, found.base, t.base);
+            let worst = corners
+                .points
+                .iter()
+                .zip(detect::inset(t.corners))
+                .map(|(&a, b)| distance(a, b) * detail.scale)
+                .fold(0.0, f32::max);
+            assert!(
+                worst <= 2.0,
+                "{name} {}: off by {worst:.2} detail px",
+                t.file
+            );
+            assert!(
+                close(found.base.unwrap(), t.base, 0.005),
+                "{name} {}: base {:?} vs {:?}",
+                t.file,
+                found.base,
+                t.base
+            );
         }
     }
 }
@@ -45,21 +68,51 @@ fn every_capture_is_found_to_within_two_detail_pixels() {
 #[test]
 fn the_detection_check_finds_the_synthetic_captures_sure_and_right() {
     let d = tempfile::tempdir().unwrap();
-    for (roll, truth) in detect_check::synthetic(d.path(), 1800, 1200, 3).unwrap().into_iter().filter(|(r, _)| r.name != "6x7") {
+    for (roll, truth) in detect_check::synthetic(d.path(), 1800, 1200, 3)
+        .unwrap()
+        .into_iter()
+        .filter(|(r, _)| r.name != "6x7")
+    {
         let found = detect_check::find(&roll).unwrap();
         let result = detect_check::score(&roll.name, &found, &truth, detect_check::TOLERANCE);
-        assert!(result.frames.len() == 3 && result.frames.iter().all(|f| f.sure && f.verdict == Verdict::Right), "{}", detect_check::report(&result));
-        assert!(detect_check::sheets(&roll, &found, &truth).unwrap().iter().all(|j| j.starts_with(&[0xFF, 0xD8])), "two JPEGs");
+        assert!(
+            result.frames.len() == 3
+                && result
+                    .frames
+                    .iter()
+                    .all(|f| f.sure && f.verdict == Verdict::Right),
+            "{}",
+            detect_check::report(&result)
+        );
+        assert!(
+            detect_check::sheets(&roll, &found, &truth)
+                .unwrap()
+                .iter()
+                .all(|j| j.starts_with(&[0xFF, 0xD8])),
+            "two JPEGs"
+        );
     }
 }
 
 /// The largest rectangle inside every frame of a roll, shrunk by `margin`
 /// of its size: a crop placed by hand that fits them all.
 fn inside_all(frames: &[CaptureTruth], margin: f32) -> [f32; 4] {
-    let x0 = frames.iter().map(|t| t.corners[0][0].max(t.corners[3][0])).fold(f32::MIN, f32::max);
-    let y0 = frames.iter().map(|t| t.corners[0][1].max(t.corners[1][1])).fold(f32::MIN, f32::max);
-    let x1 = frames.iter().map(|t| t.corners[1][0].min(t.corners[2][0])).fold(f32::MAX, f32::min);
-    let y1 = frames.iter().map(|t| t.corners[2][1].min(t.corners[3][1])).fold(f32::MAX, f32::min);
+    let x0 = frames
+        .iter()
+        .map(|t| t.corners[0][0].max(t.corners[3][0]))
+        .fold(f32::MIN, f32::max);
+    let y0 = frames
+        .iter()
+        .map(|t| t.corners[0][1].max(t.corners[1][1]))
+        .fold(f32::MIN, f32::max);
+    let x1 = frames
+        .iter()
+        .map(|t| t.corners[1][0].min(t.corners[2][0]))
+        .fold(f32::MAX, f32::min);
+    let y1 = frames
+        .iter()
+        .map(|t| t.corners[2][1].min(t.corners[3][1]))
+        .fold(f32::MAX, f32::min);
     let (mx, my) = ((x1 - x0) * margin, (y1 - y0) * margin);
     [x0 + mx, y0 + my, x1 - mx, y1 - my]
 }
@@ -82,11 +135,21 @@ fn a_roll_in_its_holder_converts_as_one_cropped_by_hand() {
     // Levels are densities: within 1% of their range.
     for c in 0..3 {
         let range = b.hi[c] - b.lo[c];
-        assert!((a.lo[c] - b.lo[c]).abs() <= 0.01 * range && (a.hi[c] - b.hi[c]).abs() <= 0.01 * range, "{a:?} vs {b:?}");
+        assert!(
+            (a.lo[c] - b.lo[c]).abs() <= 0.01 * range && (a.hi[c] - b.hi[c]).abs() <= 0.01 * range,
+            "{a:?} vs {b:?}"
+        );
     }
     // The base from the rebate, against the film's.
     let base = detected.variant.base.rgb.unwrap();
-    assert!(close(base, roll.frames[0].base, 0.005), "{base:?} vs {:?}", roll.frames[0].base);
+    assert!(
+        close(base, roll.frames[0].base, 0.005),
+        "{base:?} vs {:?}",
+        roll.frames[0].base
+    );
     // Every frame was found, and is cropped at the format's aspect.
-    assert!(detected.variant.frames.values().all(|f| f.geometry.corners.is_some_and(|c| c.origin == CornerOrigin::Detected)));
+    assert!(detected.variant.frames.values().all(|f| f
+        .geometry
+        .corners
+        .is_some_and(|c| c.origin == CornerOrigin::Detected)));
 }

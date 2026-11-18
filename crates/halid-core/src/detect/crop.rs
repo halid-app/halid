@@ -27,17 +27,36 @@ pub fn inset(quad: [[f32; 2]; 4]) -> [[f32; 2]; 4] {
 /// when that is every side and detection is sure of the frame: it fills
 /// the capture.
 pub(super) fn corners(capture: &LinearFrame, quad: &Quad) -> Option<Corners> {
-    let border = quad.edges.zip(kept(quad)).map(|(e, kept)| e.outside == Outside::Border || !kept);
+    let border = quad
+        .edges
+        .zip(kept(quad))
+        .map(|(e, kept)| e.outside == Outside::Border || !kept);
     if border.iter().all(|&b| b) {
-        let [w, h] = [capture.image.width as f32 / capture.scale, capture.image.height as f32 / capture.scale];
-        let whole = Corners { points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]], origin: CornerOrigin::Unsure };
+        let [w, h] = [
+            capture.image.width as f32 / capture.scale,
+            capture.image.height as f32 / capture.scale,
+        ];
+        let whole = Corners {
+            points: [[0.0, 0.0], [w, 0.0], [w, h], [0.0, h]],
+            origin: CornerOrigin::Unsure,
+        };
         return (!quad.sure).then_some(whole);
     }
     let lines = kept_lines(capture, quad);
     let short = short_side(&lines);
-    let inset = lines.zip(border).map(|(line, border)| if border { line } else { line.moved(INSET * short) });
+    let inset = lines.zip(border).map(|(line, border)| {
+        if border {
+            line
+        } else {
+            line.moved(INSET * short)
+        }
+    });
     let points = corners_of(&inset).map(|p| [p[0] / capture.scale, p[1] / capture.scale]);
-    let origin = if quad.sure { CornerOrigin::Detected } else { CornerOrigin::Unsure };
+    let origin = if quad.sure {
+        CornerOrigin::Detected
+    } else {
+        CornerOrigin::Unsure
+    };
     Some(Corners { points, origin })
 }
 
@@ -46,12 +65,16 @@ pub(super) fn corners(capture: &LinearFrame, quad: &Quad) -> Option<Corners> {
 /// those that can't cut the picture (see `Edge::safe`), for any other could
 /// be a line in it: the others go to the capture's border.
 fn kept(quad: &Quad) -> Sides<bool> {
-    quad.edges.map(|e| e.safe || quad.sure || !quad.film_to_border)
+    quad.edges
+        .map(|e| e.safe || quad.sure || !quad.film_to_border)
 }
 
 /// A frame's edges as the crop keeps them, the capture's border standing
 /// for the others: the crop lies just inside them, and the base is sampled
 /// just outside them.
 pub(super) fn kept_lines(capture: &LinearFrame, quad: &Quad) -> Sides<Line> {
-    quad.edges.zip(kept(quad)).zip(capture_lines(capture)).map(|((edge, kept), border)| if kept { edge.line } else { border })
+    quad.edges
+        .zip(kept(quad))
+        .zip(capture_lines(capture))
+        .map(|((edge, kept), border)| if kept { edge.line } else { border })
 }

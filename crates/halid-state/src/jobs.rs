@@ -55,7 +55,11 @@ pub struct ExportFrame {
 /// How a frame's export ended, as the shell reports it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FrameOutcome {
     /// Written. `renamed`: a file was there, and both were kept, the new
     /// one under the next free `_N`.
@@ -75,7 +79,11 @@ pub enum FrameOutcome {
 /// the system said, if anything, is in the log (FR-HELP-04).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ExportFailure {
     /// Its RAW file isn't there: its drive or folder is gone.
     RawGone { file: String },
@@ -91,11 +99,17 @@ pub enum ExportFailure {
 /// A job as the queue shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum JobState {
     Running,
     /// Its place among the waiting jobs, from 1.
-    Waiting { place: u32 },
+    Waiting {
+        place: u32,
+    },
     Done,
     Cancelled,
 }
@@ -185,7 +199,9 @@ struct Job {
 
 impl Job {
     fn finished(&self) -> bool {
-        self.frames.iter().all(|f| matches!(f.status, Status::Finished(_)))
+        self.frames
+            .iter()
+            .all(|f| matches!(f.status, Status::Finished(_)))
     }
 }
 
@@ -229,14 +245,41 @@ impl Queue {
         self.next_id += 1;
         let id = self.next_id;
         effect.job = id;
-        let frames = effect.frames.iter().map(|f| JobFrame { id: f.render.frame.clone(), number: f.render.index, name: f.name.clone(), status: Status::Queued }).collect();
-        self.jobs.push(Job { id, title, frames, pending: Some(effect), started: false, cancelled: false });
-        (id, Next { cancel: Vec::new(), start: self.start_next() })
+        let frames = effect
+            .frames
+            .iter()
+            .map(|f| JobFrame {
+                id: f.render.frame.clone(),
+                number: f.render.index,
+                name: f.name.clone(),
+                status: Status::Queued,
+            })
+            .collect();
+        self.jobs.push(Job {
+            id,
+            title,
+            frames,
+            pending: Some(effect),
+            started: false,
+            cancelled: false,
+        });
+        (
+            id,
+            Next {
+                cancel: Vec::new(),
+                start: self.start_next(),
+            },
+        )
     }
 
     /// The shell started writing a frame. False if the job is gone.
     pub fn started(&mut self, job: JobId, frame: &FrameId) -> bool {
-        let Some(f) = self.job_mut(job).and_then(|j| j.frames.iter_mut().find(|f| &f.id == frame)) else { return false };
+        let Some(f) = self
+            .job_mut(job)
+            .and_then(|j| j.frames.iter_mut().find(|f| &f.id == frame))
+        else {
+            return false;
+        };
         if f.status == Status::Queued {
             f.status = Status::Writing;
         }
@@ -245,12 +288,19 @@ impl Queue {
 
     /// A frame ended. When its job is then finished, the next one starts.
     pub fn ended(&mut self, job: JobId, frame: &FrameId, outcome: FrameOutcome) -> Option<Next> {
-        let f = self.job_mut(job)?.frames.iter_mut().find(|f| &f.id == frame)?;
+        let f = self
+            .job_mut(job)?
+            .frames
+            .iter_mut()
+            .find(|f| &f.id == frame)?;
         if matches!(f.status, Status::Finished(_)) {
             return None;
         }
         f.status = Status::Finished(outcome);
-        Some(Next { cancel: Vec::new(), start: self.start_next() })
+        Some(Next {
+            cancel: Vec::new(),
+            start: self.start_next(),
+        })
     }
 
     /// Cancel a job. A waiting one is dropped; the running one stops after
@@ -270,12 +320,20 @@ impl Queue {
             }
         }
         let cancel = if running { vec![job] } else { Vec::new() };
-        Some(Next { cancel, start: self.start_next() })
+        Some(Next {
+            cancel,
+            start: self.start_next(),
+        })
     }
 
     /// Cancel every job not finished (before quitting).
     pub fn cancel_all(&mut self) -> Next {
-        let ids: Vec<JobId> = self.jobs.iter().filter(|j| !j.finished()).map(|j| j.id).collect();
+        let ids: Vec<JobId> = self
+            .jobs
+            .iter()
+            .filter(|j| !j.finished())
+            .map(|j| j.id)
+            .collect();
         let mut next = Next::default();
         // The waiting ones first, so none starts as the running one stops.
         for id in ids.into_iter().rev() {
@@ -307,14 +365,23 @@ impl Queue {
             .chain(finished.into_iter().rev())
             .map(|j| {
                 let state = if j.finished() {
-                    if j.cancelled { JobState::Cancelled } else { JobState::Done }
+                    if j.cancelled {
+                        JobState::Cancelled
+                    } else {
+                        JobState::Done
+                    }
                 } else if Some(j.id) == running {
                     JobState::Running
                 } else {
                     place += 1;
                     JobState::Waiting { place }
                 };
-                let count = |want: fn(&FrameOutcome) -> bool| j.frames.iter().filter(|f| matches!(&f.status, Status::Finished(o) if want(o))).count() as u32;
+                let count = |want: fn(&FrameOutcome) -> bool| {
+                    j.frames
+                        .iter()
+                        .filter(|f| matches!(&f.status, Status::Finished(o) if want(o)))
+                        .count() as u32
+                };
                 JobView {
                     job: j.id,
                     title: j.title.clone(),
@@ -322,8 +389,21 @@ impl Queue {
                     started: j.started,
                     total: j.frames.len() as u32,
                     finished: count(|_| true),
-                    writing: j.frames.iter().filter(|f| f.status == Status::Writing).map(|f| Writing { number: f.number, name: f.name.clone() }).collect(),
-                    written: count(|o| matches!(o, FrameOutcome::Written { .. } | FrameOutcome::Replaced { .. })),
+                    writing: j
+                        .frames
+                        .iter()
+                        .filter(|f| f.status == Status::Writing)
+                        .map(|f| Writing {
+                            number: f.number,
+                            name: f.name.clone(),
+                        })
+                        .collect(),
+                    written: count(|o| {
+                        matches!(
+                            o,
+                            FrameOutcome::Written { .. } | FrameOutcome::Replaced { .. }
+                        )
+                    }),
                     kept_both: count(|o| matches!(o, FrameOutcome::Written { renamed: true, .. })),
                     replaced: count(|o| matches!(o, FrameOutcome::Replaced { .. })),
                     skipped: count(|o| matches!(o, FrameOutcome::Skipped { .. })),
@@ -332,7 +412,13 @@ impl Queue {
                         .frames
                         .iter()
                         .filter_map(|f| match &f.status {
-                            Status::Finished(FrameOutcome::Failed { reason }) => Some(FailedFrame { number: f.number, name: f.name.clone(), reason: reason.clone() }),
+                            Status::Finished(FrameOutcome::Failed { reason }) => {
+                                Some(FailedFrame {
+                                    number: f.number,
+                                    name: f.name.clone(),
+                                    reason: reason.clone(),
+                                })
+                            }
                             _ => None,
                         })
                         .collect(),
@@ -363,12 +449,23 @@ mod tests {
     /// A job of `n` frames.
     fn effect(n: u32) -> ExportJob {
         let frame = |i: u32| ExportFrame {
-            render: RenderFrame { frame: FrameId::for_index(i), index: i, file: format!("DSC_{i:04}.dng"), rev: 1, edit: FrameEdit::default(), look: String::new() },
+            render: RenderFrame {
+                frame: FrameId::for_index(i),
+                index: i,
+                file: format!("DSC_{i:04}.dng"),
+                rev: 1,
+                edit: FrameEdit::default(),
+                look: String::new(),
+            },
             name: format!("dsc_{i:04}.tif"),
         };
         ExportJob {
             job: 0,
-            source: Source { folder: "/scan".into(), flat: None, optics: ScanOptics::default() },
+            source: Source {
+                folder: "/scan".into(),
+                flat: None,
+                optics: ScanOptics::default(),
+            },
             look: VariantLook::default(),
             lab: LabConfig::default(),
             destination: "/out".into(),
@@ -380,7 +477,10 @@ mod tests {
     }
 
     fn written() -> FrameOutcome {
-        FrameOutcome::Written { path: "/out/x.tif".into(), renamed: false }
+        FrameOutcome::Written {
+            path: "/out/x.tif".into(),
+            renamed: false,
+        }
     }
 
     fn states(q: &Queue) -> Vec<JobState> {
@@ -395,19 +495,61 @@ mod tests {
     fn jobs_run_one_at_a_time_in_order() {
         let mut q = Queue::default();
         let (a, next) = q.add(title(), effect(2));
-        assert_eq!(next.start.map(|e| e.job), Some(a), "the first starts at once");
+        assert_eq!(
+            next.start.map(|e| e.job),
+            Some(a),
+            "the first starts at once"
+        );
         let (b, next) = q.add(title(), effect(1));
         assert_eq!(next.start, None, "the second waits");
-        assert_eq!(states(&q), [JobState::Running, JobState::Waiting { place: 1 }]);
+        assert_eq!(
+            states(&q),
+            [JobState::Running, JobState::Waiting { place: 1 }]
+        );
         assert!(q.started(a, &FrameId::for_index(1)));
-        assert_eq!(view(&q, a).writing, [Writing { number: 1, name: "dsc_0001.tif".into() }]);
-        assert_eq!(q.ended(a, &FrameId::for_index(1), written()).unwrap().start, None);
-        let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Failed { reason: ExportFailure::NotWritten { problem: FileProblem::DiskFull } }).unwrap();
+        assert_eq!(
+            view(&q, a).writing,
+            [Writing {
+                number: 1,
+                name: "dsc_0001.tif".into()
+            }]
+        );
+        assert_eq!(
+            q.ended(a, &FrameId::for_index(1), written()).unwrap().start,
+            None
+        );
+        let next = q
+            .ended(
+                a,
+                &FrameId::for_index(2),
+                FrameOutcome::Failed {
+                    reason: ExportFailure::NotWritten {
+                        problem: FileProblem::DiskFull,
+                    },
+                },
+            )
+            .unwrap();
         assert_eq!(next.start.map(|e| e.job), Some(b), "the next one's turn");
         let v = view(&q, a);
-        assert_eq!((v.state, v.finished, v.written, v.failed.len()), (JobState::Done, 2, 1, 1));
-        assert_eq!(states(&q), [JobState::Running, JobState::Done], "the running one first");
-        assert_eq!(v.failed[0], FailedFrame { number: 2, name: "dsc_0002.tif".into(), reason: ExportFailure::NotWritten { problem: FileProblem::DiskFull } });
+        assert_eq!(
+            (v.state, v.finished, v.written, v.failed.len()),
+            (JobState::Done, 2, 1, 1)
+        );
+        assert_eq!(
+            states(&q),
+            [JobState::Running, JobState::Done],
+            "the running one first"
+        );
+        assert_eq!(
+            v.failed[0],
+            FailedFrame {
+                number: 2,
+                name: "dsc_0002.tif".into(),
+                reason: ExportFailure::NotWritten {
+                    problem: FileProblem::DiskFull
+                }
+            }
+        );
         assert!(q.busy());
         q.ended(b, &FrameId::for_index(1), written());
         assert!(!q.busy());
@@ -417,13 +559,39 @@ mod tests {
     fn outcomes_are_counted() {
         let mut q = Queue::default();
         let (a, _) = q.add(title(), effect(4));
-        q.ended(a, &FrameId::for_index(1), FrameOutcome::Written { path: "/out/a_2.tif".into(), renamed: true });
-        q.ended(a, &FrameId::for_index(2), FrameOutcome::Replaced { path: "/out/b.tif".into() });
-        q.ended(a, &FrameId::for_index(3), FrameOutcome::Skipped { path: "/out/c.tif".into() });
+        q.ended(
+            a,
+            &FrameId::for_index(1),
+            FrameOutcome::Written {
+                path: "/out/a_2.tif".into(),
+                renamed: true,
+            },
+        );
+        q.ended(
+            a,
+            &FrameId::for_index(2),
+            FrameOutcome::Replaced {
+                path: "/out/b.tif".into(),
+            },
+        );
+        q.ended(
+            a,
+            &FrameId::for_index(3),
+            FrameOutcome::Skipped {
+                path: "/out/c.tif".into(),
+            },
+        );
         q.ended(a, &FrameId::for_index(4), written());
         let v = view(&q, a);
-        assert_eq!((v.written, v.kept_both, v.replaced, v.skipped, v.finished), (3, 1, 1, 1, 4));
-        assert_eq!(q.ended(a, &FrameId::for_index(4), written()), None, "an outcome counts once");
+        assert_eq!(
+            (v.written, v.kept_both, v.replaced, v.skipped, v.finished),
+            (3, 1, 1, 1, 4)
+        );
+        assert_eq!(
+            q.ended(a, &FrameId::for_index(4), written()),
+            None,
+            "an outcome counts once"
+        );
     }
 
     #[test]
@@ -439,16 +607,35 @@ mod tests {
         assert_eq!((next.cancel, next.start), (Vec::new(), None));
         // The running one stops after the frame in flight.
         let next = q.cancel(a).unwrap();
-        assert_eq!((next.cancel, next.start), (vec![a], None), "frame 2 is still being written");
-        assert_eq!(states(&q), [JobState::Running, JobState::Waiting { place: 1 }, JobState::Cancelled]);
+        assert_eq!(
+            (next.cancel, next.start),
+            (vec![a], None),
+            "frame 2 is still being written"
+        );
+        assert_eq!(
+            states(&q),
+            [
+                JobState::Running,
+                JobState::Waiting { place: 1 },
+                JobState::Cancelled
+            ]
+        );
         assert_eq!(view(&q, c).state, JobState::Cancelled);
-        let next = q.ended(a, &FrameId::for_index(2), FrameOutcome::Cancelled).unwrap();
+        let next = q
+            .ended(a, &FrameId::for_index(2), FrameOutcome::Cancelled)
+            .unwrap();
         assert_eq!(next.start.map(|e| e.job), Some(b));
         let v = view(&q, a);
-        assert_eq!((v.state, v.written, v.cancelled, v.started), (JobState::Cancelled, 1, 2, true));
+        assert_eq!(
+            (v.state, v.written, v.cancelled, v.started),
+            (JobState::Cancelled, 1, 2, true)
+        );
         assert!(!view(&q, c).started, "cancelled while it waited");
         // Finished ones last, the newest first.
-        assert_eq!(q.views().iter().map(|v| v.job).collect::<Vec<_>>(), [b, c, a]);
+        assert_eq!(
+            q.views().iter().map(|v| v.job).collect::<Vec<_>>(),
+            [b, c, a]
+        );
         q.clear();
         assert_eq!(q.views().len(), 1, "only the running job is left");
     }

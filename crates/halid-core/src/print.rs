@@ -34,7 +34,11 @@ pub const MID_GREY: f64 = 0.18;
 impl PrintCurve {
     /// The starting point from §8 (γ = 4, N₀ = 0.5, Dp_range = 2.1), before
     /// M0 tuning.
-    pub const SPEC_INITIAL: PrintCurve = PrintCurve { gamma: 4.0, n0: 0.5, dp_range: 2.1 };
+    pub const SPEC_INITIAL: PrintCurve = PrintCurve {
+        gamma: 4.0,
+        n0: 0.5,
+        dp_range: 2.1,
+    };
 
     /// `g`, how fast print density falls as `N` rises at mid-grey, on this
     /// curve with no K. A Lab step of `s` moves `N` by `s / g`, so it moves
@@ -78,7 +82,11 @@ impl Default for PrintCurve {
     ///
     /// Re-tune with more rolls and a ColorChecker on film (§12).
     fn default() -> Self {
-        Self { gamma: 4.5, n0: 0.1, dp_range: 3.0 }
+        Self {
+            gamma: 4.5,
+            n0: 0.1,
+            dp_range: 3.0,
+        }
     }
 }
 
@@ -91,7 +99,11 @@ impl PrintCurve {
         // γ·(N_m + c·(N − N_m) − N₀) = γc·(N − N_c): the same logistic, steeper
         // or flatter about N_m. At c = 1 it is K0's exactly.
         let (c, pivot) = (contrast as f64, self.mid_grey_n());
-        PreparedCurve { g: k0.g * c, n0: k0.n0 + (pivot - k0.n0) * (1.0 - 1.0 / c), ..k0 }
+        PreparedCurve {
+            g: k0.g * c,
+            n0: k0.n0 + (pivot - k0.n0) * (1.0 - 1.0 / c),
+            ..k0
+        }
     }
 
     /// The curve with no K.
@@ -99,7 +111,13 @@ impl PrintCurve {
         let (g, n0) = (self.gamma as f64, self.n0 as f64);
         let l0 = logistic(g * (0.0 - n0));
         let l1 = logistic(g * (1.0 - n0));
-        PreparedCurve { g, n0, l0, inv_span: 1.0 / (l1 - l0), dp_range: self.dp_range as f64 }
+        PreparedCurve {
+            g,
+            n0,
+            l0,
+            inv_span: 1.0 / (l1 - l0),
+            dp_range: self.dp_range as f64,
+        }
     }
 
     /// Evaluate `P(N)` directly (reference path, `f64` inside).
@@ -183,13 +201,29 @@ mod tests {
     #[test]
     fn tuned_defaults() {
         let c = PrintCurve::default();
-        assert_eq!(c, PrintCurve { gamma: 4.5, n0: 0.1, dp_range: 3.0 });
+        assert_eq!(
+            c,
+            PrintCurve {
+                gamma: 4.5,
+                n0: 0.1,
+                dp_range: 3.0
+            }
+        );
         assert!((c.eval(0.0, 1.0) - 1e-3).abs() < 1e-9);
         assert!((c.eval(1.0, 1.0) - 1.0).abs() < 1e-6);
-        let l_star = |y: f64| if y > 0.008856 { 116.0 * y.cbrt() - 16.0 } else { 903.3 * y };
+        let l_star = |y: f64| {
+            if y > 0.008856 {
+                116.0 * y.cbrt() - 16.0
+            } else {
+                903.3 * y
+            }
+        };
         let mid = l_star(c.eval(0.5, 1.0) as f64);
         let old = l_star(PrintCurve::SPEC_INITIAL.eval(0.5, 1.0) as f64);
-        assert!((mid - 55.5).abs() < 0.5 && (old - 35.8).abs() < 0.5, "N = 0.5: L* {mid:.1} (was {old:.1})");
+        assert!(
+            (mid - 55.5).abs() < 0.5 && (old - 35.8).abs() < 0.5,
+            "N = 0.5: L* {mid:.1} (was {old:.1})"
+        );
     }
 
     #[test]
@@ -220,13 +254,27 @@ mod tests {
             for k in [-10, -3, 1, 4, 10] {
                 let scale = 1.05f32.powi(k);
                 let p = c.eval_prepared(scale);
-                assert!((p.positive(n_m) / MID_GREY - 1.0).abs() < 1e-9, "{c:?} k={k}: mid-grey moved");
-                assert!((slope(scale) / (slope(1.0) * scale as f64) - 1.0).abs() < 1e-6, "{c:?} k={k}: slope at mid-grey");
+                assert!(
+                    (p.positive(n_m) / MID_GREY - 1.0).abs() < 1e-9,
+                    "{c:?} k={k}: mid-grey moved"
+                );
+                assert!(
+                    (slope(scale) / (slope(1.0) * scale as f64) - 1.0).abs() < 1e-6,
+                    "{c:?} k={k}: slope at mid-grey"
+                );
                 // The ends move: K+ deepens the black and lifts the white, K−
                 // gives a flatter print.
                 let k0 = c.eval_prepared(1.0);
-                assert_eq!(p.positive(0.0) < k0.positive(0.0), k > 0, "{c:?} k={k}: black end");
-                assert_eq!(p.positive(1.0) > k0.positive(1.0), k > 0, "{c:?} k={k}: white end");
+                assert_eq!(
+                    p.positive(0.0) < k0.positive(0.0),
+                    k > 0,
+                    "{c:?} k={k}: black end"
+                );
+                assert_eq!(
+                    p.positive(1.0) > k0.positive(1.0),
+                    k > 0,
+                    "{c:?} k={k}: white end"
+                );
             }
         }
         // With the tuned defaults the pivot sits mid-range, not at N₀ = 0.1.
@@ -252,11 +300,19 @@ mod tests {
             let (mut lo, mut hi) = (-1.0, 2.0);
             for _ in 0..100 {
                 let n = 0.5 * (lo + hi);
-                if p.positive(n) < MID_GREY { lo = n } else { hi = n }
+                if p.positive(n) < MID_GREY {
+                    lo = n
+                } else {
+                    hi = n
+                }
             }
             let (n, h) = (0.5 * (lo + hi), 1e-6);
             let slope = (p.print_density(n - h) - p.print_density(n + h)) / (2.0 * h);
-            assert!((c.mid_grey_gain() / slope - 1.0).abs() < 1e-6, "{c:?}: {} vs {slope}", c.mid_grey_gain());
+            assert!(
+                (c.mid_grey_gain() / slope - 1.0).abs() < 1e-6,
+                "{c:?}: {} vs {slope}",
+                c.mid_grey_gain()
+            );
         }
         assert!((PrintCurve::default().mid_grey_gain() - 3.13).abs() < 0.01);
     }

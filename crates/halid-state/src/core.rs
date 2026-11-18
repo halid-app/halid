@@ -29,15 +29,18 @@ use std::path::PathBuf;
 
 use halid_core::geometry::Corners;
 use halid_core::model::{
-    ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride, LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId, ScanEntry, ScanFile, ScanFrame,
-    ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant, VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION,
+    ExportPreset, ExportPresetsFile, FrameEdit, FrameId, IdSource, KeyMapFile, KeyOverride,
+    LibraryFile, Pick, Preferences, PreferencesFile, Recipe, RecipesFile, RollEntry, RollId,
+    ScanEntry, ScanFile, ScanFrame, ScanId, ScanSetup, SetupsFile, Stock, StocksFile, Variant,
+    VariantId, VariantLook, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION,
+    PREFERENCES_SCHEMA_VERSION,
 };
 
 use crate::contract::*;
 use crate::controls::{self, Control, PasteGroup};
 use crate::history::History;
-use crate::preview;
 use crate::names;
+use crate::preview;
 use crate::query::{self, LibraryQuery, LibraryView};
 use crate::template::Token;
 
@@ -99,7 +102,10 @@ impl ScanDocs {
     /// A variant's session; `None` for a variant the scan doesn't have, so
     /// a late report about a deleted one leaves nothing behind.
     fn session(&mut self, variant: &VariantId) -> Option<&mut Session> {
-        self.variants.iter().any(|v| &v.meta.id == variant).then(|| self.sessions.entry(variant.clone()).or_default())
+        self.variants
+            .iter()
+            .any(|v| &v.meta.id == variant)
+            .then(|| self.sessions.entry(variant.clone()).or_default())
     }
 
     fn stats(&self, variant: &VariantId, frame: &FrameId) -> Option<&RenderStats> {
@@ -126,11 +132,20 @@ impl ScanDocs {
 
     /// The flat-field file of its own copy of its setup.
     fn flat_field(&self) -> Option<PathBuf> {
-        self.file.scan.setup.as_ref()?.flat_field.as_ref().map(PathBuf::from)
+        self.file
+            .scan
+            .setup
+            .as_ref()?
+            .flat_field
+            .as_ref()
+            .map(PathBuf::from)
     }
 
     fn frame(&self, id: &FrameId) -> Result<&ScanFrame> {
-        self.file.scan.frame(id).ok_or_else(|| not_found(Thing::Frame, id))
+        self.file
+            .scan
+            .frame(id)
+            .ok_or_else(|| not_found(Thing::Frame, id))
     }
 
     /// What a frame's settings read and change by in one of the scan's
@@ -148,7 +163,11 @@ impl ScanDocs {
     /// order. A variant is conformed to its scan's frames when it is loaded
     /// or made, so it has settings for every one.
     fn edits<'a>(&'a self, v: &'a Variant) -> impl Iterator<Item = (&'a ScanFrame, &'a FrameEdit)> {
-        self.file.scan.frames.iter().map(move |f| (f, v.frame(&f.id).expect("conformed")))
+        self.file
+            .scan
+            .frames
+            .iter()
+            .map(move |f| (f, v.frame(&f.id).expect("conformed")))
     }
 }
 
@@ -237,8 +256,17 @@ impl Tx {
         self.work.analyses.insert((scan.clone(), variant.clone()));
     }
 
-    fn render(&mut self, scan: &ScanId, variant: &VariantId, frames: impl IntoIterator<Item = FrameId>) {
-        self.work.renders.entry((scan.clone(), variant.clone())).or_default().extend(frames);
+    fn render(
+        &mut self,
+        scan: &ScanId,
+        variant: &VariantId,
+        frames: impl IntoIterator<Item = FrameId>,
+    ) {
+        self.work
+            .renders
+            .entry((scan.clone(), variant.clone()))
+            .or_default()
+            .extend(frames);
     }
 }
 
@@ -260,14 +288,28 @@ impl Work {
 
     /// The scans it's for.
     fn scans(&self) -> BTreeSet<&ScanId> {
-        self.analyses.iter().map(|(scan, _)| scan).chain(self.renders.keys().map(|(scan, _)| scan)).collect()
+        self.analyses
+            .iter()
+            .map(|(scan, _)| scan)
+            .chain(self.renders.keys().map(|(scan, _)| scan))
+            .collect()
     }
 
     /// The work of the scans `ready` takes, and the rest.
     fn split(self, ready: impl Fn(&ScanId) -> bool) -> (Work, Work) {
-        let (analyses, waiting_analyses) = self.analyses.into_iter().partition(|(scan, _)| ready(scan));
-        let (renders, waiting_renders) = self.renders.into_iter().partition(|((scan, _), _)| ready(scan));
-        (Work { analyses, renders }, Work { analyses: waiting_analyses, renders: waiting_renders })
+        let (analyses, waiting_analyses) =
+            self.analyses.into_iter().partition(|(scan, _)| ready(scan));
+        let (renders, waiting_renders) = self
+            .renders
+            .into_iter()
+            .partition(|((scan, _), _)| ready(scan));
+        (
+            Work { analyses, renders },
+            Work {
+                analyses: waiting_analyses,
+                renders: waiting_renders,
+            },
+        )
     }
 }
 
@@ -349,7 +391,10 @@ struct Rendering {
 }
 
 fn not_found(what: Thing, id: impl ToString) -> CommandError {
-    CommandError::NotFound { what, id: id.to_string() }
+    CommandError::NotFound {
+        what,
+        id: id.to_string(),
+    }
 }
 
 impl Core {
@@ -394,8 +439,15 @@ impl Core {
     pub fn needs(&self, command: &Command) -> Needs {
         // The Export tab's preview: where the open scan's files would go.
         if let (Command::NamePreview { .. }, Some((scan, _))) = (command, &self.open) {
-            let writable = if self.offline.contains(scan) { None } else { self.export_destination(scan) };
-            return Needs { scans: Vec::new(), writable };
+            let writable = if self.offline.contains(scan) {
+                None
+            } else {
+                self.export_destination(scan)
+            };
+            return Needs {
+                scans: Vec::new(),
+                writable,
+            };
         }
         let scan = match command {
             Command::OpenScan { scan, .. }
@@ -413,11 +465,16 @@ impl Core {
             _ => return Needs::default(),
         };
         let scans = match self.scan_entry(scan) {
-            Some((_, e)) if !self.docs.contains_key(scan) => vec![ScanToLoad { scan: scan.clone(), folder: e.path.clone() }],
+            Some((_, e)) if !self.docs.contains_key(scan) => vec![ScanToLoad {
+                scan: scan.clone(),
+                folder: e.path.clone(),
+            }],
             _ => Vec::new(),
         };
         let writable = match command {
-            Command::PlanExport { .. } | Command::Export { .. } if !self.offline.contains(scan) => self.export_destination(scan),
+            Command::PlanExport { .. } | Command::Export { .. } if !self.offline.contains(scan) => {
+                self.export_destination(scan)
+            }
             _ => None,
         };
         Needs { scans, writable }
@@ -435,17 +492,32 @@ impl Core {
             Err(e) => Outcome::Error(e),
         };
         self.finish(&mut tx);
-        Output { response: Response { seq: self.seq, outcome }, batch: Batch { seq: self.seq, events: tx.events }, effects: tx.effects }
+        Output {
+            response: Response {
+                seq: self.seq,
+                outcome,
+            },
+            batch: Batch {
+                seq: self.seq,
+                events: tx.events,
+            },
+            effects: tx.effects,
+        }
     }
 
     // ---- lookups ------------------------------------------------------------
 
     fn roll_index(&self, roll: &RollId) -> Result<usize> {
-        self.rolls.iter().position(|r| &r.meta.id == roll).ok_or_else(|| not_found(Thing::Roll, roll))
+        self.rolls
+            .iter()
+            .position(|r| &r.meta.id == roll)
+            .ok_or_else(|| not_found(Thing::Roll, roll))
     }
 
     fn scan_entry(&self, scan: &ScanId) -> Option<(&RollEntry, &ScanEntry)> {
-        self.rolls.iter().find_map(|r| r.scans.iter().find(|s| &s.id == scan).map(|s| (r, s)))
+        self.rolls
+            .iter()
+            .find_map(|r| r.scans.iter().find(|s| &s.id == scan).map(|s| (r, s)))
     }
 
     fn entry_mut(&mut self, scan: &ScanId) -> Option<(RollId, &mut ScanEntry)> {
@@ -456,11 +528,14 @@ impl Core {
     }
 
     fn roll_of(&self, scan: &ScanId) -> Result<RollId> {
-        self.scan_entry(scan).map(|(r, _)| r.meta.id.clone()).ok_or_else(|| not_found(Thing::Scan, scan))
+        self.scan_entry(scan)
+            .map(|(r, _)| r.meta.id.clone())
+            .ok_or_else(|| not_found(Thing::Scan, scan))
     }
 
     fn docs(&self, scan: &ScanId) -> Result<&ScanDocs> {
-        self.scan_entry(scan).ok_or_else(|| not_found(Thing::Scan, scan))?;
+        self.scan_entry(scan)
+            .ok_or_else(|| not_found(Thing::Scan, scan))?;
         self.docs.get(scan).ok_or_else(|| self.not_loaded(scan))
     }
 
@@ -468,20 +543,28 @@ impl Core {
     /// read, or the shell hasn't read them yet.
     fn not_loaded(&self, scan: &ScanId) -> CommandError {
         match self.unreadable.get(scan) {
-            Some(problem) => CommandError::UnreadableState { problem: problem.clone() },
+            Some(problem) => CommandError::UnreadableState {
+                problem: problem.clone(),
+            },
             None => CommandError::NotLoaded { scan: scan.clone() },
         }
     }
 
     fn is_open(&self, scan: &ScanId, variant: &VariantId) -> bool {
-        self.open.as_ref().is_some_and(|(s, v)| s == scan && v == variant)
+        self.open
+            .as_ref()
+            .is_some_and(|(s, v)| s == scan && v == variant)
     }
 
     /// The open scan, and its open variant.
     fn opened(&self) -> Result<(&ScanId, &ScanDocs, &Variant)> {
         let (scan, variant) = self.open.as_ref().ok_or(CommandError::NoOpenScan)?;
         let docs = self.docs.get(scan).ok_or(CommandError::NoOpenScan)?;
-        Ok((scan, docs, docs.variant(variant).ok_or(CommandError::NoOpenScan)?))
+        Ok((
+            scan,
+            docs,
+            docs.variant(variant).ok_or(CommandError::NoOpenScan)?,
+        ))
     }
 
     /// The open scan and variant, to change its frames: not while it's
@@ -501,7 +584,11 @@ impl Core {
     }
 
     fn variant_mut(&mut self, scan: &ScanId, variant: &VariantId) -> Option<&mut Variant> {
-        self.docs.get_mut(scan)?.variants.iter_mut().find(|v| &v.meta.id == variant)
+        self.docs
+            .get_mut(scan)?
+            .variants
+            .iter_mut()
+            .find(|v| &v.meta.id == variant)
     }
 
     // ---- commands -----------------------------------------------------------
@@ -512,8 +599,15 @@ impl Core {
                 self.snapshot(tx);
                 Ok(Reply::Done)
             }
-            Command::GetVariant { scan, variant } => self.variant_view(&scan, &variant).map(|variant| Reply::Variant { variant }),
-            Command::VariantControl { scan, variant, control, op } => self.variant_control(&scan, &variant, control, &op, tx),
+            Command::GetVariant { scan, variant } => self
+                .variant_view(&scan, &variant)
+                .map(|variant| Reply::Variant { variant }),
+            Command::VariantControl {
+                scan,
+                variant,
+                control,
+                op,
+            } => self.variant_control(&scan, &variant, control, &op, tx),
             Command::CreateSetup { name } => self.create_setup(&name, tx),
             Command::UpdateSetup { setup, patch } => self.update_setup(&setup, patch, tx),
             Command::SetSetupFlat { setup, flat } => self.set_setup_flat(&setup, flat, tx),
@@ -524,7 +618,11 @@ impl Core {
             Command::CreateRecipe { name, steps } => self.create_recipe(&name, steps, tx),
             Command::UpdateRecipe { recipe, patch } => self.update_recipe(&recipe, patch, tx),
             Command::DeleteRecipe { recipe } => self.delete_recipe(&recipe, tx),
-            Command::SetVariantRecipe { scan, variant, recipe } => self.set_variant_recipe(&scan, &variant, recipe.as_deref(), tx),
+            Command::SetVariantRecipe {
+                scan,
+                variant,
+                recipe,
+            } => self.set_variant_recipe(&scan, &variant, recipe.as_deref(), tx),
             Command::CreateExportPreset { name } => self.create_preset(&name, tx),
             Command::RenameExportPreset { preset, name } => self.rename_preset(&preset, &name, tx),
             Command::SaveExportPreset { preset } => self.save_preset(&preset, tx),
@@ -539,16 +637,37 @@ impl Core {
                 Ok(Reply::Done)
             }
             Command::GetCatalog => Ok(Reply::Catalog {
-                formats: halid_core::model::Format::NAMED.into_iter().map(FormatInfo::of).collect(),
+                formats: halid_core::model::Format::NAMED
+                    .into_iter()
+                    .map(FormatInfo::of)
+                    .collect(),
                 stocks: halid_core::model::stock::catalog().to_vec(),
-                raw_extensions: halid_core::model::RAW_EXTENSIONS.iter().map(|e| e.to_string()).collect(),
+                raw_extensions: halid_core::model::RAW_EXTENSIONS
+                    .iter()
+                    .map(|e| e.to_string())
+                    .collect(),
                 controls: Control::ALL.map(Control::spec).to_vec(),
                 tokens: Token::ALL.map(Token::spec).to_vec(),
             }),
-            Command::PlanExport { scan, variant, scope } => self.plan_export(&scan, &variant, &scope).map(|plan| Reply::ExportPlan { plan: Box::new(plan) }),
-            Command::Export { scan, variant, offer } => self.export(&scan, &variant, offer, tx),
+            Command::PlanExport {
+                scan,
+                variant,
+                scope,
+            } => self
+                .plan_export(&scan, &variant, &scope)
+                .map(|plan| Reply::ExportPlan {
+                    plan: Box::new(plan),
+                }),
+            Command::Export {
+                scan,
+                variant,
+                offer,
+            } => self.export(&scan, &variant, offer, tx),
             Command::CancelJob { job } => {
-                let next = self.exports.cancel(job).ok_or_else(|| not_found(Thing::Job, job))?;
+                let next = self
+                    .exports
+                    .cancel(job)
+                    .ok_or_else(|| not_found(Thing::Job, job))?;
                 self.queue_changed(next, tx);
                 Ok(Reply::Done)
             }
@@ -564,7 +683,9 @@ impl Core {
             }
             Command::NamePreview { frame } => {
                 let (scan, _, v) = self.opened()?;
-                let preview = self.name_preview(scan, &v.meta.id, &frame).ok_or_else(|| not_found(Thing::Frame, &frame))?;
+                let preview = self
+                    .name_preview(scan, &v.meta.id, &frame)
+                    .ok_or_else(|| not_found(Thing::Frame, &frame))?;
                 Ok(Reply::NamePreview { preview })
             }
             Command::SetLibraryQuery { query } => {
@@ -577,7 +698,9 @@ impl Core {
                 Ok(Reply::RollName { name, seq })
             }
             Command::UpdateRollMeta { roll, patch } => self.update_roll_meta(&roll, patch, tx),
-            Command::AddCustomStock { name, process, iso } => self.add_custom_stock(&name, process, iso, tx),
+            Command::AddCustomStock { name, process, iso } => {
+                self.add_custom_stock(&name, process, iso, tx)
+            }
             Command::SetPreferences { preferences } => {
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
@@ -591,8 +714,14 @@ impl Core {
                 self.set_preferences(preferences, tx);
                 Ok(Reply::Done)
             }
-            Command::CreateVariant { scan, from, name } => self.create_variant(&scan, from, name, tx),
-            Command::RenameVariant { scan, variant, name } => self.rename_variant(&scan, &variant, &name, tx),
+            Command::CreateVariant { scan, from, name } => {
+                self.create_variant(&scan, from, name, tx)
+            }
+            Command::RenameVariant {
+                scan,
+                variant,
+                name,
+            } => self.rename_variant(&scan, &variant, &name, tx),
             Command::DeleteVariant { scan, variant } => self.delete_variant(&scan, &variant, tx),
             Command::SetPick { roll, pick } => self.set_pick(&roll, pick, tx),
             Command::RemoveFromLibrary { target } => self.remove(target, tx),
@@ -612,10 +741,19 @@ impl Core {
             Command::ApplyAction { frame, action } => self.apply_action(&frame, action, tx),
             Command::DetectAgain { frames } => self.detect_again(&frames, tx),
             Command::FlipScan { frame } => self.flip_scan(&frame, tx),
-            Command::FitCrop { frame, crop, hold, drawn_in } => self.fit_crop(&frame, crop, hold, drawn_in),
+            Command::FitCrop {
+                frame,
+                crop,
+                hold,
+                drawn_in,
+            } => self.fit_crop(&frame, crop, hold, drawn_in),
             Command::CopySettings { frame } => self.copy_settings(frame, tx),
             Command::Paste { frames, groups } => self.paste(&frames, groups, tx),
-            Command::Sync { from, frames, groups } => self.sync(&from, &frames, groups, tx),
+            Command::Sync {
+                from,
+                frames,
+                groups,
+            } => self.sync(&from, &frames, groups, tx),
             Command::ApplyGeometry { from, frames } => self.apply_geometry(&from, &frames, tx),
             Command::Undo { frame } => self.undo(&frame, true, tx),
             Command::Redo { frame } => self.undo(&frame, false, tx),
@@ -627,8 +765,14 @@ impl Core {
 
     fn fact(&mut self, fact: Fact, tx: &mut Tx) -> Result<Reply> {
         match fact {
-            Fact::ScanLoaded { scan, file, variants, files } => {
-                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+            Fact::ScanLoaded {
+                scan,
+                file,
+                variants,
+                files,
+            } => {
+                self.scan_entry(&scan)
+                    .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.load(&scan, *file, variants, tx);
                 self.take_files(&scan, &files, tx);
                 Ok(Reply::Done)
@@ -650,16 +794,29 @@ impl Core {
                 }
                 Ok(Reply::Done)
             }
-            Fact::ExportFrameEnded { job, frame, outcome } => {
-                tx.events.push(Event::FrameExported { job, frame: frame.clone(), outcome: outcome.clone() });
+            Fact::ExportFrameEnded {
+                job,
+                frame,
+                outcome,
+            } => {
+                tx.events.push(Event::FrameExported {
+                    job,
+                    frame: frame.clone(),
+                    outcome: outcome.clone(),
+                });
                 if let Some(next) = self.exports.ended(job, &frame, outcome) {
                     self.queue_changed(next, tx);
                 }
                 Ok(Reply::Done)
             }
-            Fact::Relink { scan, chosen, others } => self.relink(&scan, *chosen, others, tx),
+            Fact::Relink {
+                scan,
+                chosen,
+                others,
+            } => self.relink(&scan, *chosen, others, tx),
             Fact::ScanUnavailable { scan } => {
-                self.scan_entry(&scan).ok_or_else(|| not_found(Thing::Scan, &scan))?;
+                self.scan_entry(&scan)
+                    .ok_or_else(|| not_found(Thing::Scan, &scan))?;
                 self.set_offline(&scan, true, tx);
                 Ok(Reply::Done)
             }
@@ -671,12 +828,23 @@ impl Core {
             }
             Fact::ScanUnreadable { scan, problem } => self.scan_unreadable(scan, problem, tx),
             Fact::StartedOver { scan, files } => self.started_over(scan, files, tx),
-            Fact::BroughtBack { scan, path, files, state, set_aside } => self.brought_back(scan, path, &files, *state, set_aside, tx),
+            Fact::BroughtBack {
+                scan,
+                path,
+                files,
+                state,
+                set_aside,
+            } => self.brought_back(scan, path, &files, *state, set_aside, tx),
             Fact::Restored { files } => {
                 tx.events.push(Event::Restored { files });
                 Ok(Reply::Done)
             }
-            Fact::FolderFound { path, files, settings, beside } => self.folder_found(path, files, settings, beside, tx),
+            Fact::FolderFound {
+                path,
+                files,
+                settings,
+                beside,
+            } => self.folder_found(path, files, settings, beside, tx),
             Fact::FolderProgress { rev, read } => {
                 self.folder_progress(rev, read, tx);
                 Ok(Reply::Done)
@@ -694,28 +862,76 @@ impl Core {
                 tx.events.push(Event::SaveFailed { doc, problem });
                 Ok(Reply::Done)
             }
-            Fact::Analysed { scan, variant, rev, base, roll, blanks } => Ok(self.analysed(&scan, &variant, rev, base, roll, blanks, tx)),
-            Fact::FrameRead { scan, frame, problem } => {
+            Fact::Analysed {
+                scan,
+                variant,
+                rev,
+                base,
+                roll,
+                blanks,
+            } => Ok(self.analysed(&scan, &variant, rev, base, roll, blanks, tx)),
+            Fact::FrameRead {
+                scan,
+                frame,
+                problem,
+            } => {
                 self.frame_read(&scan, frame, problem, tx);
                 Ok(Reply::Done)
             }
-            Fact::RenderFailed { scan, variant, frame, rev, problem } => {
+            Fact::RenderFailed {
+                scan,
+                variant,
+                frame,
+                rev,
+                problem,
+            } => {
                 self.render_failed(&scan, &variant, frame, rev, problem, tx);
                 Ok(Reply::Done)
             }
-            Fact::AnalysisFailed { scan, variant, rev, problem } => {
+            Fact::AnalysisFailed {
+                scan,
+                variant,
+                rev,
+                problem,
+            } => {
                 self.analysis_failed(&scan, &variant, rev, problem, tx);
                 Ok(Reply::Done)
             }
-            Fact::FrameDetected { scan, variant, rev, frame, corners } => {
+            Fact::FrameDetected {
+                scan,
+                variant,
+                rev,
+                frame,
+                corners,
+            } => {
                 self.detected(scan, &variant, rev, frame, corners, tx);
                 Ok(Reply::Done)
             }
-            Fact::NeutralSampled { scan, variant, frame, n, apply } => self.neutral_sampled(&scan, &variant, frame, n, apply, tx),
-            Fact::BaseSampled { scan, variant, frame, on, base, apply: true } => self.base_sampled(&scan, &variant, &frame, on, base, tx),
+            Fact::NeutralSampled {
+                scan,
+                variant,
+                frame,
+                n,
+                apply,
+            } => self.neutral_sampled(&scan, &variant, frame, n, apply, tx),
+            Fact::BaseSampled {
+                scan,
+                variant,
+                frame,
+                on,
+                base,
+                apply: true,
+            } => self.base_sampled(&scan, &variant, &frame, on, base, tx),
             // Nothing changes: the reply says what the region lies on.
             Fact::BaseSampled { on, base, .. } => Ok(Reply::BaseProbed { on, base }),
-            Fact::Rendered { scan, variant, frame, rev, stats, capture } => {
+            Fact::Rendered {
+                scan,
+                variant,
+                frame,
+                rev,
+                stats,
+                capture,
+            } => {
                 self.rendered(&scan, &variant, frame, rev, stats, capture, tx);
                 Ok(Reply::Done)
             }
@@ -726,13 +942,19 @@ impl Core {
 
     /// Turn what the input changed into events and effects.
     fn finish(&mut self, tx: &mut Tx) {
-        let changed: Vec<RollEntry> = tx.rolls.iter().filter_map(|id| self.rolls.iter().find(|r| &r.meta.id == id).cloned()).collect();
+        let changed: Vec<RollEntry> = tx
+            .rolls
+            .iter()
+            .filter_map(|id| self.rolls.iter().find(|r| &r.meta.id == id).cloned())
+            .collect();
         if !changed.is_empty() {
             tx.events.push(Event::RollsChanged { rolls: changed });
             tx.view = true;
         }
         if !tx.removed.is_empty() {
-            tx.events.push(Event::RollsRemoved { rolls: std::mem::take(&mut tx.removed) });
+            tx.events.push(Event::RollsRemoved {
+                rolls: std::mem::take(&mut tx.removed),
+            });
             tx.view = true;
         }
         if tx.view {
@@ -755,7 +977,11 @@ impl Core {
         let asked = std::mem::take(&mut tx.work);
         // Its frames' files don't wait: their embedded previews need no
         // flat-field (FR-IMP-03).
-        for scan in asked.scans().into_iter().filter(|scan| self.awaits_flat(scan)) {
+        for scan in asked
+            .scans()
+            .into_iter()
+            .filter(|scan| self.awaits_flat(scan))
+        {
             tx.effects.extend(self.frame_files_effect(scan));
         }
         work.add(asked);
@@ -765,7 +991,8 @@ impl Core {
             tx.effects.extend(self.analyse_effect(&scan, &variant));
         }
         for ((scan, variant), frames) in ready.renders {
-            tx.effects.extend(self.render_effect(&scan, &variant, &frames));
+            tx.effects
+                .extend(self.render_effect(&scan, &variant, &frames));
         }
         // The setups, and how much they're used, as the library now has them.
         if tx.dirty.contains(&DocRef::Setups) || !tx.rolls.is_empty() {
@@ -789,16 +1016,50 @@ impl Core {
     /// library, a variant deleted).
     pub fn document(&self, doc: &DocRef) -> Option<Doc> {
         Some(match doc {
-            DocRef::Library => Doc::Library { file: LibraryFile::new(self.rolls.clone()) },
-            DocRef::CustomStocks => Doc::CustomStocks { file: StocksFile { schema_version: CONFIG_SCHEMA_VERSION, stocks: self.custom_stocks.clone() } },
-            DocRef::Setups => Doc::Setups { file: SetupsFile { schema_version: CONFIG_SCHEMA_VERSION, setups: self.setups.clone() } },
-            DocRef::ExportPresets => Doc::ExportPresets { file: ExportPresetsFile { schema_version: CONFIG_SCHEMA_VERSION, presets: self.export_presets.clone() } },
-            DocRef::Recipes => Doc::Recipes {
-                file: RecipesFile { schema_version: CONFIG_SCHEMA_VERSION, recipes: self.recipes.clone(), by_stock: self.recipe_by_stock.clone() },
+            DocRef::Library => Doc::Library {
+                file: LibraryFile::new(self.rolls.clone()),
             },
-            DocRef::Preferences => Doc::Preferences { file: PreferencesFile { schema_version: PREFERENCES_SCHEMA_VERSION, preferences: self.prefs.clone() } },
-            DocRef::KeyMap => Doc::KeyMap { file: KeyMapFile { schema_version: KEYMAP_SCHEMA_VERSION, overrides: self.keymap.clone() } },
-            DocRef::Scan { scan } => Doc::Scan { folder: self.folder(scan)?, file: Box::new(self.docs.get(scan)?.file.clone()) },
+            DocRef::CustomStocks => Doc::CustomStocks {
+                file: StocksFile {
+                    schema_version: CONFIG_SCHEMA_VERSION,
+                    stocks: self.custom_stocks.clone(),
+                },
+            },
+            DocRef::Setups => Doc::Setups {
+                file: SetupsFile {
+                    schema_version: CONFIG_SCHEMA_VERSION,
+                    setups: self.setups.clone(),
+                },
+            },
+            DocRef::ExportPresets => Doc::ExportPresets {
+                file: ExportPresetsFile {
+                    schema_version: CONFIG_SCHEMA_VERSION,
+                    presets: self.export_presets.clone(),
+                },
+            },
+            DocRef::Recipes => Doc::Recipes {
+                file: RecipesFile {
+                    schema_version: CONFIG_SCHEMA_VERSION,
+                    recipes: self.recipes.clone(),
+                    by_stock: self.recipe_by_stock.clone(),
+                },
+            },
+            DocRef::Preferences => Doc::Preferences {
+                file: PreferencesFile {
+                    schema_version: PREFERENCES_SCHEMA_VERSION,
+                    preferences: self.prefs.clone(),
+                },
+            },
+            DocRef::KeyMap => Doc::KeyMap {
+                file: KeyMapFile {
+                    schema_version: KEYMAP_SCHEMA_VERSION,
+                    overrides: self.keymap.clone(),
+                },
+            },
+            DocRef::Scan { scan } => Doc::Scan {
+                folder: self.folder(scan)?,
+                file: Box::new(self.docs.get(scan)?.file.clone()),
+            },
             DocRef::Variant { scan, variant } => Doc::Variant {
                 folder: self.folder(scan)?,
                 scan: scan.clone(),
@@ -810,10 +1071,20 @@ impl Core {
     /// Whether there's a document to save, without making its content.
     fn has_document(&self, doc: &DocRef) -> bool {
         match doc {
-            DocRef::Library | DocRef::CustomStocks | DocRef::Setups | DocRef::Recipes | DocRef::ExportPresets | DocRef::Preferences | DocRef::KeyMap => true,
+            DocRef::Library
+            | DocRef::CustomStocks
+            | DocRef::Setups
+            | DocRef::Recipes
+            | DocRef::ExportPresets
+            | DocRef::Preferences
+            | DocRef::KeyMap => true,
             DocRef::Scan { scan } => self.folder(scan).is_some() && self.docs.contains_key(scan),
             DocRef::Variant { scan, variant } => {
-                self.folder(scan).is_some() && self.docs.get(scan).is_some_and(|d| d.variants.iter().any(|v| &v.meta.id == variant))
+                self.folder(scan).is_some()
+                    && self
+                        .docs
+                        .get(scan)
+                        .is_some_and(|d| d.variants.iter().any(|v| &v.meta.id == variant))
             }
         }
     }

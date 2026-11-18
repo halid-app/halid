@@ -3,16 +3,20 @@
 
 use std::sync::{Arc, Mutex};
 
-use halid_core::model::BeforeShows;
 use halid_core::geometry::{Extent, ScanOptics, Stage3};
+use halid_core::model::BeforeShows;
 use halid_core::render::{negative_preview, output_stats, quantize_u8, render_encoded};
-use halid_core::{ConversionSettings, FilmType, Geometry, LinearFrame, OutputSpace, PreparedFrame, RgbImage};
+use halid_core::{
+    ConversionSettings, FilmType, Geometry, LinearFrame, OutputSpace, PreparedFrame, RgbImage,
+};
 use halid_state::RenderStats;
 
+use super::{Shared, Size, View, JPEG_QUALITY};
 use crate::analysis::FrameMeta;
 use crate::cache::Lru;
-use crate::frames::{linear, prepare_key, prepare_params, proxies, resolve, Job, RenderError, Resolved};
-use super::{Shared, Size, View, JPEG_QUALITY};
+use crate::frames::{
+    linear, prepare_key, prepare_params, proxies, resolve, Job, RenderError, Resolved,
+};
 
 /// The capture as captured: no corners, turns or lens correction.
 fn whole_capture() -> Stage3<'static> {
@@ -25,30 +29,58 @@ fn whole_capture() -> Stage3<'static> {
 pub(super) fn stage3_of(view: View, settings: &ConversionSettings) -> Stage3<'_> {
     match view {
         View::Final => Stage3::cropped(&settings.geometry, settings.optics),
-        View::Frame => Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Frame },
+        View::Frame => Stage3 {
+            geometry: &settings.geometry,
+            optics: settings.optics,
+            extent: Extent::Frame,
+        },
         View::CaptureNegative | View::CaptureConverted => whole_capture(),
     }
 }
 
 /// Stages 3–10 of a frame at a proxy's size, as a view: the PNG and its
 /// statistics; a before's when asked for one.
-pub(super) fn render(s: &Shared, job: &Job, size: Size, view: View, before: Option<BeforeShows>) -> Result<Rendering, RenderError> {
+pub(super) fn render(
+    s: &Shared,
+    job: &Job,
+    size: Size,
+    view: View,
+    before: Option<BeforeShows>,
+) -> Result<Rendering, RenderError> {
     let seed = job.frame.index;
     let (r, meta) = if view == View::CaptureNegative {
         // Stage 2 as it is: no base, levels or geometry needed.
         let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
         let lin = linear(&s.frames, &p.key, size)?;
-        (shown(negative_preview(&lin.image, &lin.clipped, &p.meta.frame.cam_to_2020), false, seed), p.meta.frame)
+        (
+            shown(
+                negative_preview(&lin.image, &lin.clipped, &p.meta.frame.cam_to_2020),
+                false,
+                seed,
+            ),
+            p.meta.frame,
+        )
     } else {
-        let Resolved { key, meta, settings, in_use } = resolve(&s.frames, job, before)?;
+        let Resolved {
+            key,
+            meta,
+            settings,
+            in_use,
+        } = resolve(&s.frames, job, before)?;
         let prepared = density(s, &key, size, &meta, stage3_of(view, &settings), &settings)?;
         let mut r = render_frame(&prepared, &meta, &settings, seed);
         r.stats.levels = Some(in_use);
         r.stats.points = Some(settings.levels);
-        r.stats.density = halid_core::render::density_histogram(&prepared.density, &prepared.excluded, 2);
+        r.stats.density =
+            halid_core::render::density_histogram(&prepared.density, &prepared.excluded, 2);
         (r, meta)
     };
-    Ok(Rendering { png: r.rgb.png()?, stats: r.stats, capture: capture_of(&meta), encoded: r.encoded })
+    Ok(Rendering {
+        png: r.rgb.png()?,
+        stats: r.stats,
+        capture: capture_of(&meta),
+        encoded: r.encoded,
+    })
 }
 
 /// A view of a frame at exactly the pixels it's shown at (§9.4): what it
@@ -85,12 +117,23 @@ pub(super) enum Pixels {
 
 impl Sized {
     /// A frame's `view` at `px` pixels as shown, a before's when asked for.
-    pub(super) fn new(s: &Shared, job: &Job, view: View, before: Option<BeforeShows>, px: Pixels) -> Result<Self, RenderError> {
+    pub(super) fn new(
+        s: &Shared,
+        job: &Job,
+        view: View,
+        before: Option<BeforeShows>,
+        px: Pixels,
+    ) -> Result<Self, RenderError> {
         let (key, meta, settings) = if view == View::CaptureNegative {
             let p = proxies(&s.frames, &job.raw, job.flat.as_deref())?;
             (p.key, p.meta.frame, None)
         } else {
-            let Resolved { key, meta, settings, .. } = resolve(&s.frames, job, before)?;
+            let Resolved {
+                key,
+                meta,
+                settings,
+                ..
+            } = resolve(&s.frames, job, before)?;
             (key, meta, Some(settings))
         };
         let shown = match &settings {
@@ -98,7 +141,15 @@ impl Sized {
             None => shown_size(&meta, &whole_capture()),
         };
         let (px, scale) = fitted(px, shown);
-        Ok(Self { key, meta, settings, view, px, scale, seed: job.frame.index })
+        Ok(Self {
+            key,
+            meta,
+            settings,
+            view,
+            px,
+            scale,
+            seed: job.frame.index,
+        })
     }
 
     /// At most `scale` output pixels per full-resolution pixel: no more
@@ -114,7 +165,16 @@ impl Sized {
 
     /// What its stage-5 density is kept by, through `settings`.
     fn density_key(&self, settings: &ConversionSettings) -> SizedKey {
-        (self.key.clone(), self.px, prepare_key(&stage3_of(self.view, settings), settings.base, settings.film, settings.bw_source))
+        (
+            self.key.clone(),
+            self.px,
+            prepare_key(
+                &stage3_of(self.view, settings),
+                settings.base,
+                settings.film,
+                settings.bw_source,
+            ),
+        )
     }
 
     /// Stages 6–10 from its stage-5 density, if `kept` has it: a change to
@@ -131,15 +191,31 @@ impl Sized {
     pub(super) fn render(&self, source: &LinearFrame, kept: Option<&Densities>) -> RgbFrame {
         match &self.settings {
             Some(settings) => {
-                let prepared = Arc::new(source.prepare_sized(&prepare_params(stage3_of(self.view, settings), settings, &self.meta), self.px));
+                let prepared = Arc::new(source.prepare_sized(
+                    &prepare_params(stage3_of(self.view, settings), settings, &self.meta),
+                    self.px,
+                ));
                 if let Some(kept) = kept {
-                    kept.lock().unwrap().insert(self.density_key(settings), prepared.clone());
+                    kept.lock()
+                        .unwrap()
+                        .insert(self.density_key(settings), prepared.clone());
                 }
                 render_frame(&prepared, &self.meta, settings, self.seed).rgb
             }
             None => {
-                let (image, clipped) = halid_core::geometry::apply_sized(&whole_capture(), &source.image, &source.clipped, source.scale, self.px);
-                shown(negative_preview(&image, &clipped, &self.meta.cam_to_2020), false, self.seed).rgb
+                let (image, clipped) = halid_core::geometry::apply_sized(
+                    &whole_capture(),
+                    &source.image,
+                    &source.clipped,
+                    source.scale,
+                    self.px,
+                );
+                shown(
+                    negative_preview(&image, &clipped, &self.meta.cam_to_2020),
+                    false,
+                    self.seed,
+                )
+                .rgb
             }
         }
     }
@@ -148,7 +224,10 @@ impl Sized {
 /// What `stage3` shows of a frame, as shown (turned), in full-resolution
 /// pixels.
 pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
-    stage3.geometry.resolve([meta.width as f64, meta.height as f64], stage3.optics).shown_size(stage3.extent)
+    stage3
+        .geometry
+        .resolve([meta.width as f64, meta.height as f64], stage3.optics)
+        .shown_size(stage3.extent)
 }
 
 /// A view's pixels for an output `shown` full-resolution pixels across and
@@ -156,7 +235,9 @@ pub(super) fn shown_size(meta: &FrameMeta, stage3: &Stage3) -> [f64; 2] {
 pub(super) fn fitted(px: Pixels, shown: [f64; 2]) -> ([usize; 2], f32) {
     let px = match px {
         Pixels::Exactly(px) => px,
-        Pixels::LongEdge(n) => shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32),
+        Pixels::LongEdge(n) => {
+            shown.map(|v| (v * n as f64 / shown[0].max(shown[1])).round() as u32)
+        }
     };
     let scale = (px[0] as f64 / shown[0]).max(px[1] as f64 / shown[1]);
     if scale <= 1.0 {
@@ -192,24 +273,60 @@ pub struct Rendered {
 /// Stages 6–10 of a prepared frame (its stage-5 density) with these
 /// settings, to sRGB, dithered with `seed`: what a preview shows, before
 /// JPEG encoding. The CLI's renders run the same stages.
-pub fn render_frame(prepared: &PreparedFrame, meta: &FrameMeta, settings: &ConversionSettings, seed: u32) -> Rendered {
+pub fn render_frame(
+    prepared: &PreparedFrame,
+    meta: &FrameMeta,
+    settings: &ConversionSettings,
+    seed: u32,
+) -> Rendered {
     let lut = settings.lut();
     let xf = settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb);
-    shown(render_encoded(&prepared.density, &lut, &xf), settings.film == FilmType::Bw, seed)
+    shown(
+        render_encoded(&prepared.density, &lut, &xf),
+        settings.film == FilmType::Bw,
+        seed,
+    )
 }
 
 /// A render encoded to sRGB as the screen shows it: dithered to 8 bits with
 /// `seed`, and its statistics, a B&W frame's when `bw`.
 fn shown(encoded: RgbImage, bw: bool, seed: u32) -> Rendered {
     let st = output_stats(&encoded, OutputSpace::Srgb, bw, 2);
-    let rgb = RgbFrame { width: encoded.width, height: encoded.height, data: quantize_u8(&encoded, seed) };
-    Rendered { rgb, stats: RenderStats { histogram: st.histogram, clip_low: st.clip_low, clip_high: st.clip_high, ev: st.ev, levels: None, points: None, density: Vec::new() }, encoded }
+    let rgb = RgbFrame {
+        width: encoded.width,
+        height: encoded.height,
+        data: quantize_u8(&encoded, seed),
+    };
+    Rendered {
+        rgb,
+        stats: RenderStats {
+            histogram: st.histogram,
+            clip_low: st.clip_low,
+            clip_high: st.clip_high,
+            ev: st.ev,
+            levels: None,
+            points: None,
+            density: Vec::new(),
+        },
+        encoded,
+    }
 }
 
 /// Stage 5 of a frame through `stage3`, with the base, film and B&W source
 /// `settings` have (cached for the current strip and the next).
-pub(super) fn density(s: &Shared, key: &str, size: Size, meta: &FrameMeta, stage3: Stage3, settings: &ConversionSettings) -> Result<Arc<PreparedFrame>, RenderError> {
-    let k = (key.to_owned(), size, prepare_key(&stage3, settings.base, settings.film, settings.bw_source));
+pub(super) fn density(
+    s: &Shared,
+    key: &str,
+    size: Size,
+    meta: &FrameMeta,
+    stage3: Stage3,
+    settings: &ConversionSettings,
+) -> Result<Arc<PreparedFrame>, RenderError> {
+    let k = (
+        key.to_owned(),
+        size,
+        prepare_key(&stage3, settings.base, settings.film, settings.bw_source),
+    );
     if let Some(d) = s.densities.lock().unwrap().get(&k) {
         return Ok(d);
     }
@@ -235,6 +352,11 @@ impl RgbFrame {
 
     /// As a thumbnail is kept: a quality-90 JPEG.
     pub fn jpeg(&self) -> std::io::Result<Vec<u8>> {
-        halid_io::encode_jpeg(halid_io::Layout::rgb(self.width as u32, self.height as u32), &self.data, JPEG_QUALITY, &halid_io::Embedded::NONE)
+        halid_io::encode_jpeg(
+            halid_io::Layout::rgb(self.width as u32, self.height as u32),
+            &self.data,
+            JPEG_QUALITY,
+            &halid_io::Embedded::NONE,
+        )
     }
 }

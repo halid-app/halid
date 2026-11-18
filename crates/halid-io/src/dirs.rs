@@ -19,14 +19,20 @@ const APP: &str = "halid";
 const OLD_APP: &str = "film-converter";
 
 fn env(key: &str) -> Option<PathBuf> {
-    std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(key)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
 }
 
 fn home() -> Option<PathBuf> {
     env("HOME")
 }
 
-fn for_this_os(macos: Option<PathBuf>, windows: Option<PathBuf>, linux: Option<PathBuf>) -> Option<PathBuf> {
+fn for_this_os(
+    macos: Option<PathBuf>,
+    windows: Option<PathBuf>,
+    linux: Option<PathBuf>,
+) -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         macos
     } else if cfg!(windows) {
@@ -53,7 +59,11 @@ fn config_base() -> Option<PathBuf> {
 }
 
 fn cache_base() -> Option<PathBuf> {
-    for_this_os(home().map(|h| h.join("Library/Caches")), env("LOCALAPPDATA"), env("XDG_CACHE_HOME").or_else(|| home().map(|h| h.join(".cache"))))
+    for_this_os(
+        home().map(|h| h.join("Library/Caches")),
+        env("LOCALAPPDATA"),
+        env("XDG_CACHE_HOME").or_else(|| home().map(|h| h.join(".cache"))),
+    )
 }
 
 /// `library.json` and the state of read-only scan folders.
@@ -76,7 +86,9 @@ pub fn log_dir() -> Option<PathBuf> {
     for_this_os(
         home().map(|h| h.join("Library/Logs").join(APP)),
         env("LOCALAPPDATA").map(|b| b.join(APP).join("logs")),
-        env("XDG_STATE_HOME").or_else(|| home().map(|h| h.join(".local/state"))).map(|b| b.join(APP)),
+        env("XDG_STATE_HOME")
+            .or_else(|| home().map(|h| h.join(".local/state")))
+            .map(|b| b.join(APP)),
     )
 }
 
@@ -89,7 +101,10 @@ fn renamed(base: &Path) -> Renamed {
 /// what the app does once at start, before it reads them. One that
 /// can't be moved stays where it is, and is used there.
 pub fn move_from_old_name() {
-    for base in [data_base(), config_base(), cache_base()].into_iter().flatten() {
+    for base in [data_base(), config_base(), cache_base()]
+        .into_iter()
+        .flatten()
+    {
         renamed(&base).settle();
     }
 }
@@ -106,7 +121,10 @@ pub(crate) struct Renamed {
 impl Renamed {
     /// `parent`'s directory `name`, which was `old_name`.
     pub fn new(parent: &Path, name: &str, old_name: &str) -> Self {
-        Self { new: parent.join(name), old: parent.join(old_name) }
+        Self {
+            new: parent.join(name),
+            old: parent.join(old_name),
+        }
     }
 
     /// Whether only the old name is there: what's to be moved.
@@ -144,19 +162,36 @@ mod tests {
     #[test]
     fn the_old_names_directory_is_used_until_it_is_moved() {
         let base = tempfile::tempdir().unwrap();
-        assert_eq!(renamed(base.path()).current(), base.path().join("halid"), "neither there: the new name");
+        assert_eq!(
+            renamed(base.path()).current(),
+            base.path().join("halid"),
+            "neither there: the new name"
+        );
         let old = base.path().join("film-converter");
         std::fs::create_dir(&old).unwrap();
         std::fs::write(old.join("library.json"), b"{}").unwrap();
-        assert_eq!(renamed(base.path()).current(), old, "only the old one: used where it is, not moved");
+        assert_eq!(
+            renamed(base.path()).current(),
+            old,
+            "only the old one: used where it is, not moved"
+        );
         assert!(old.exists());
-        assert_eq!(renamed(base.path()).settle(), (base.path().join("halid"), true));
+        assert_eq!(
+            renamed(base.path()).settle(),
+            (base.path().join("halid"), true)
+        );
         assert_eq!(renamed(base.path()).current(), base.path().join("halid"));
-        assert_eq!(std::fs::read(base.path().join("halid/library.json")).unwrap(), b"{}");
+        assert_eq!(
+            std::fs::read(base.path().join("halid/library.json")).unwrap(),
+            b"{}"
+        );
         assert!(!old.exists());
         // Both there (an old build run since): the new one is kept, and nothing moves.
         std::fs::create_dir(&old).unwrap();
-        assert_eq!(renamed(base.path()).settle(), (base.path().join("halid"), false));
+        assert_eq!(
+            renamed(base.path()).settle(),
+            (base.path().join("halid"), false)
+        );
         assert_eq!(renamed(base.path()).current(), base.path().join("halid"));
         assert!(old.exists());
     }

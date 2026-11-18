@@ -33,24 +33,38 @@ use crate::image::Channels;
 
 pub use date::{Date, DateError, DateTime};
 pub use exif::{Exposure, Fraction, ScanExif};
-pub use export::{Destination, ExportFormat, ExportPreset, ExportSettings, ExportSize, IfExists, OutputSpec, TiffCompression, DEFAULT_TEMPLATE};
-pub use files::{ExportPresetsFile, LibraryFile, RecipesFile, ScanFile, SetupsFile, StocksFile, VariantFile, CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION, PREFERENCES_SCHEMA_VERSION, SCHEMA_VERSION};
+pub use export::{
+    Destination, ExportFormat, ExportPreset, ExportSettings, ExportSize, IfExists, OutputSpec,
+    TiffCompression, DEFAULT_TEMPLATE,
+};
+pub use files::{
+    ExportPresetsFile, LibraryFile, RecipesFile, ScanFile, SetupsFile, StocksFile, VariantFile,
+    CONFIG_SCHEMA_VERSION, KEYMAP_SCHEMA_VERSION, LIBRARY_SCHEMA_VERSION,
+    PREFERENCES_SCHEMA_VERSION, SCHEMA_VERSION,
+};
 pub use format::{FilmSize, Format};
 pub use ids::{CountingIds, FrameId, IdSource, RollId, ScanId, VariantId};
 pub use keymap::{KeyMapFile, KeyOverride};
 pub use library::{RollEntry, ScanEntry, ScanSummary, VariantSummary};
+pub use preferences::{
+    BeforeShows, KeyPreset, Preferences, PreferencesFile, PreviewRendering, Theme, UiScale,
+};
 pub use recipe::Recipe;
-pub use preferences::{BeforeShows, KeyPreset, Preferences, PreferencesFile, PreviewRendering, Theme, UiScale};
 pub use roll::{Pick, RollMeta, ShotDates};
 pub use scan::{FrameRemap, RawFile, RawIdentity, Reconciled, Scan, ScanFrame};
 pub use settings::ConversionSettings;
 pub use setup::ScanSetup;
 pub use stock::{CatalogStock, Process, ProcessNotice, Stock};
-pub use variant::{BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, SkipBy, StateCounts, StripState, Variant, VariantLook, VariantMeta};
+pub use variant::{
+    BaseMode, BaseSettings, FineTune, FrameEdit, LevelsMode, LevelsSettings, SkipBy, StateCounts,
+    StripState, Variant, VariantLook, VariantMeta,
+};
 
 /// The RAW file types the app reads, by extension: FR-IMP-02's, plus NRW,
 /// Nikon's compact-camera NEF.
-pub const RAW_EXTENSIONS: &[&str] = &["cr2", "cr3", "nef", "nrw", "arw", "raf", "orf", "rw2", "pef", "dng"];
+pub const RAW_EXTENSIONS: &[&str] = &[
+    "cr2", "cr3", "nef", "nrw", "arw", "raf", "orf", "rw2", "pef", "dng",
+];
 
 /// A name as typed, its runs of whitespace made single spaces.
 pub(crate) fn tidy_name(name: &str) -> String {
@@ -60,8 +74,15 @@ pub(crate) fn tidy_name(name: &str) -> String {
 /// The readable part of an ID made from a name: "Copy stand · LED panel"
 /// is `copy-stand-led-panel`.
 pub(crate) fn slug(name: &str) -> String {
-    let s: String = name.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
-    s.split('-').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("-")
+    let s: String = name
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
+    s.split('-')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -116,7 +137,9 @@ mod tests {
     const SCAN_EXAMPLE: &str = include_str!("examples/scan.json");
     const VARIANT_EXAMPLE: &str = include_str!("examples/variant.json");
 
-    fn round_trips<T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug>(json: &str) -> (T, String) {
+    fn round_trips<T: Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug>(
+        json: &str,
+    ) -> (T, String) {
         let value: T = serde_json::from_str(json).unwrap();
         let out = serde_json::to_string_pretty(&value).unwrap();
         assert_eq!(serde_json::from_str::<T>(&out).unwrap(), value);
@@ -130,8 +153,17 @@ mod tests {
         assert_eq!(roll.meta.stock.as_ref().unwrap().iso, Some(400));
         assert_eq!(roll.meta.format, Format::Mm35);
         assert_eq!(roll.meta.shot.end.unwrap().to_string(), "2026-08-19");
-        assert_eq!(roll.scans[1].path.to_str(), Some("/Volumes/Film/2026/portra-aug/scan-2"));
-        assert_eq!(roll.pick, Some(Pick { scan: "s-a41b77".into(), variant: "v-neutral".into() }));
+        assert_eq!(
+            roll.scans[1].path.to_str(),
+            Some("/Volumes/Film/2026/portra-aug/scan-2")
+        );
+        assert_eq!(
+            roll.pick,
+            Some(Pick {
+                scan: "s-a41b77".into(),
+                variant: "v-neutral".into()
+            })
+        );
         for key in ["schemaVersion", "\"shot\"", "\"pick\""] {
             assert!(json.contains(key), "missing {key} in\n{json}");
         }
@@ -143,25 +175,47 @@ mod tests {
         assert_eq!(file.schema_version, 4);
         assert_eq!(file.scan.frames[0].id, FrameId::for_index(12));
         let setup = file.scan.setup.as_ref().unwrap();
-        assert_eq!((setup.id.as_str(), setup.magnification, setup.k1), ("macro100-1to1-panel", Some(1.0), 0.0));
+        assert_eq!(
+            (setup.id.as_str(), setup.magnification, setup.k1),
+            ("macro100-1to1-panel", Some(1.0), 0.0)
+        );
         assert_eq!(file.scan.scan_date.unwrap().to_string(), "2026-09-02");
         assert_eq!(file.roll.id.as_str(), "r-81d0e4");
-        assert_eq!(file.roll.camera, "", "fields the example leaves out default");
+        assert_eq!(
+            file.roll.camera, "",
+            "fields the example leaves out default"
+        );
     }
 
     #[test]
     fn variant_example() {
         let (file, json): (VariantFile, _) = round_trips(VARIANT_EXAMPLE);
         let v = &file.variant;
-        assert_eq!((v.meta.id.as_str(), v.meta.name.as_str(), v.meta.film_type), ("v-neutral", "neutral", FilmType::C41));
+        assert_eq!(
+            (v.meta.id.as_str(), v.meta.name.as_str(), v.meta.film_type),
+            ("v-neutral", "neutral", FilmType::C41)
+        );
         assert_eq!(v.base.rgb, Some([0.842, 0.463, 0.271]));
         assert_eq!(v.levels.roll.unwrap().hi[2], 1.52);
         assert_eq!(v.strip.active_frame, 14);
         let f = v.frame(&FrameId::for_index(12)).unwrap();
         assert_eq!(f.state, FrameState::Accepted);
-        assert_eq!(f.lab, LabCorrection { d: 2, c: 0, m: -1, y: 1, k: 0, s: 3 });
+        assert_eq!(
+            f.lab,
+            LabCorrection {
+                d: 2,
+                c: 0,
+                m: -1,
+                y: 1,
+                k: 0,
+                s: 3
+            }
+        );
         assert_eq!(f.geometry.straighten, -0.4);
-        assert_eq!(f.geometry.corners.unwrap().origin, crate::geometry::CornerOrigin::Detected);
+        assert_eq!(
+            f.geometry.corners.unwrap().origin,
+            crate::geometry::CornerOrigin::Detected
+        );
         assert!(f.fine_tune.is_zero() && f.fine_tune.linked);
         // Key names on disk match the spec.
         for key in [

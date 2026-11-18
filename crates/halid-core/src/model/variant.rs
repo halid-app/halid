@@ -82,13 +82,21 @@ pub struct LevelsSettings {
 impl Default for LevelsSettings {
     fn default() -> Self {
         let clip = ClipFractions::default();
-        Self { mode: LevelsMode::Roll, clip_low: clip.clip_low, clip_high: clip.clip_high, roll: None }
+        Self {
+            mode: LevelsMode::Roll,
+            clip_low: clip.clip_low,
+            clip_high: clip.clip_high,
+            roll: None,
+        }
     }
 }
 
 impl LevelsSettings {
     pub fn clip(&self) -> ClipFractions {
-        ClipFractions { clip_low: self.clip_low, clip_high: self.clip_high }
+        ClipFractions {
+            clip_low: self.clip_low,
+            clip_high: self.clip_high,
+        }
     }
 }
 
@@ -152,7 +160,11 @@ pub struct FineTune {
 
 impl Default for FineTune {
     fn default() -> Self {
-        Self { black: [0.0; 3], white: [0.0; 3], linked: true }
+        Self {
+            black: [0.0; 3],
+            white: [0.0; 3],
+            linked: true,
+        }
     }
 }
 
@@ -165,7 +177,10 @@ impl FineTune {
     /// Levels with the points moved: `Lo` by the black offsets and `Hi` by
     /// the white, per channel (FR-ADJ-03).
     pub fn apply(&self, levels: Levels) -> Levels {
-        Levels { lo: std::array::from_fn(|c| levels.lo[c] + self.black[c]), hi: std::array::from_fn(|c| levels.hi[c] + self.white[c]) }
+        Levels {
+            lo: std::array::from_fn(|c| levels.lo[c] + self.black[c]),
+            hi: std::array::from_fn(|c| levels.hi[c] + self.white[c]),
+        }
     }
 }
 
@@ -283,8 +298,18 @@ pub struct Variant {
 impl Variant {
     /// A variant of `scan` with every frame at auto.
     pub fn new(meta: VariantMeta, scan: &Scan) -> Self {
-        let frames = scan.frame_ids().map(|id| (id.clone(), FrameEdit::default())).collect();
-        Self { meta, base: BaseSettings::default(), levels: LevelsSettings::default(), strip: StripState::default(), frames, recipe: None }
+        let frames = scan
+            .frame_ids()
+            .map(|id| (id.clone(), FrameEdit::default()))
+            .collect();
+        Self {
+            meta,
+            base: BaseSettings::default(),
+            levels: LevelsSettings::default(),
+            strip: StripState::default(),
+            frames,
+            recipe: None,
+        }
     }
 
     pub fn frame(&self, id: &FrameId) -> Option<&FrameEdit> {
@@ -300,7 +325,8 @@ impl Variant {
     /// changed.
     pub fn conform(&mut self, scan: &Scan) -> bool {
         let before = self.frames.len();
-        self.frames.retain(|id, _| scan.frame_ids().any(|f| f == id));
+        self.frames
+            .retain(|id, _| scan.frame_ids().any(|f| f == id));
         let mut changed = self.frames.len() != before;
         for id in scan.frame_ids() {
             if !self.frames.contains_key(id) {
@@ -330,7 +356,9 @@ impl Variant {
     /// Each scan frame's skip flag, in frame order: skipped frames are left
     /// out of export and of roll-wide statistics (FR-LAB-08).
     pub fn skipped(&self, scan: &Scan) -> Vec<bool> {
-        scan.frame_ids().map(|id| self.frame(id).is_some_and(FrameEdit::is_skipped)).collect()
+        scan.frame_ids()
+            .map(|id| self.frame(id).is_some_and(FrameEdit::is_skipped))
+            .collect()
     }
 
     pub fn counts(&self) -> StateCounts {
@@ -339,7 +367,13 @@ impl Variant {
 
     /// What the variant's own settings bring to every frame's render.
     pub fn look(&self) -> VariantLook {
-        VariantLook { film_type: self.meta.film_type, bw_source: self.meta.bw_source, base: self.base, levels: self.levels, recipe: self.recipe.clone() }
+        VariantLook {
+            film_type: self.meta.film_type,
+            bw_source: self.meta.bw_source,
+            base: self.base,
+            levels: self.levels,
+            recipe: self.recipe.clone(),
+        }
     }
 
     /// Set the variant's own settings (what a variant-wide control
@@ -353,14 +387,25 @@ impl Variant {
     }
 
     /// Levels a frame renders with; see [`VariantLook::levels_for`].
-    pub fn levels_for(&self, frame: &FrameEdit, auto_frame_levels: Option<Levels>) -> Option<Levels> {
+    pub fn levels_for(
+        &self,
+        frame: &FrameEdit,
+        auto_frame_levels: Option<Levels>,
+    ) -> Option<Levels> {
         self.look().levels_for(frame, auto_frame_levels)
     }
 
     /// Resolve everything needed to render one frame of a scan with these
     /// optics.
-    pub fn conversion_settings(&self, frame: &FrameId, auto_frame_levels: Option<Levels>, lab_config: LabConfig, optics: ScanOptics) -> Option<ConversionSettings> {
-        self.look().conversion_settings(self.frame(frame)?, auto_frame_levels, lab_config, optics)
+    pub fn conversion_settings(
+        &self,
+        frame: &FrameId,
+        auto_frame_levels: Option<Levels>,
+        lab_config: LabConfig,
+        optics: ScanOptics,
+    ) -> Option<ConversionSettings> {
+        self.look()
+            .conversion_settings(self.frame(frame)?, auto_frame_levels, lab_config, optics)
     }
 }
 
@@ -387,7 +432,11 @@ impl VariantLook {
     /// per-frame auto levels when the variant is in frame mode, else the
     /// roll levels. The fine-tune goes on top of them (see
     /// [`Self::conversion_settings`]); locking takes them as they are.
-    pub fn levels_for(&self, frame: &FrameEdit, auto_frame_levels: Option<Levels>) -> Option<Levels> {
+    pub fn levels_for(
+        &self,
+        frame: &FrameEdit,
+        auto_frame_levels: Option<Levels>,
+    ) -> Option<Levels> {
         frame.levels.or(match self.levels.mode {
             LevelsMode::Frame => auto_frame_levels.or(self.levels.roll),
             LevelsMode::Roll => self.levels.roll,
@@ -396,12 +445,23 @@ impl VariantLook {
 
     /// Resolve everything needed to render one frame. `None` until the
     /// variant has a base and levels (its analysis has run).
-    pub fn conversion_settings(&self, edit: &FrameEdit, auto_frame_levels: Option<Levels>, lab_config: LabConfig, optics: ScanOptics) -> Option<ConversionSettings> {
+    pub fn conversion_settings(
+        &self,
+        edit: &FrameEdit,
+        auto_frame_levels: Option<Levels>,
+        lab_config: LabConfig,
+        optics: ScanOptics,
+    ) -> Option<ConversionSettings> {
         Some(ConversionSettings {
             film: self.film_type,
             base: self.base.rgb?,
-            levels: edit.fine_tune.apply(self.levels_for(edit, auto_frame_levels)?),
-            lab: self.recipe.as_ref().map_or(edit.lab, |r| edit.lab.over(r.steps, self.film_type)),
+            levels: edit
+                .fine_tune
+                .apply(self.levels_for(edit, auto_frame_levels)?),
+            lab: self
+                .recipe
+                .as_ref()
+                .map_or(edit.lab, |r| edit.lab.over(r.steps, self.film_type)),
             lab_config,
             print: PrintCurve::default(),
             geometry: edit.geometry.clone(),
@@ -414,16 +474,41 @@ impl VariantLook {
     /// frame's render would, the pipeline's own changes included, so cached
     /// renders can be named by it (§9.4). `flat` is the scan's flat-field
     /// file, if it has one, and `optics` its lens and format.
-    pub fn digest(&self, edit: &FrameEdit, lab_config: &LabConfig, flat: Option<&std::path::Path>, optics: &ScanOptics) -> String {
-        crate::digest::digest(&(crate::pipeline::VERSION, self, edit, lab_config, flat, optics))
+    pub fn digest(
+        &self,
+        edit: &FrameEdit,
+        lab_config: &LabConfig,
+        flat: Option<&std::path::Path>,
+        optics: &ScanOptics,
+    ) -> String {
+        crate::digest::digest(&(
+            crate::pipeline::VERSION,
+            self,
+            edit,
+            lab_config,
+            flat,
+            optics,
+        ))
     }
 
     /// A frame's stage 5 density, as a digest: it changes whenever the
     /// density would (the frame's geometry, the film base, the film type and
     /// B&W source, the flat-field and the optics), so GPU previews fetch it
     /// again only then (§9.4).
-    pub fn density_digest(&self, edit: &FrameEdit, flat: Option<&std::path::Path>, optics: &ScanOptics) -> String {
-        crate::digest::digest(&(&edit.geometry, self.base.rgb, self.film_type, self.bw_source, flat, optics))
+    pub fn density_digest(
+        &self,
+        edit: &FrameEdit,
+        flat: Option<&std::path::Path>,
+        optics: &ScanOptics,
+    ) -> String {
+        crate::digest::digest(&(
+            &edit.geometry,
+            self.base.rgb,
+            self.film_type,
+            self.bw_source,
+            flat,
+            optics,
+        ))
     }
 }
 
@@ -432,74 +517,248 @@ mod tests {
     use super::*;
 
     fn scan(n: u32) -> Scan {
-        Scan::new("s-1".into(), &(1..=n).map(|i| format!("DSC_{i:04}.NEF")).collect::<Vec<_>>())
+        Scan::new(
+            "s-1".into(),
+            &(1..=n)
+                .map(|i| format!("DSC_{i:04}.NEF"))
+                .collect::<Vec<_>>(),
+        )
     }
 
     fn variant(scan: &Scan) -> Variant {
-        Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: BwSource::default() }, scan)
+        Variant::new(
+            VariantMeta {
+                id: VariantId::first(),
+                name: "default".into(),
+                film_type: FilmType::C41,
+                bw_source: BwSource::default(),
+            },
+            scan,
+        )
     }
 
     #[test]
     fn the_density_digest_follows_stage_5_alone() {
-        let look = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.4, 0.2]), ..Default::default() }, ..Default::default() };
+        let look = VariantLook {
+            base: BaseSettings {
+                rgb: Some([0.8, 0.4, 0.2]),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         let edit = FrameEdit::default();
-        let key = |look: &VariantLook, edit: &FrameEdit| look.density_digest(edit, None, &ScanOptics::default());
+        let key = |look: &VariantLook, edit: &FrameEdit| {
+            look.density_digest(edit, None, &ScanOptics::default())
+        };
         let k = key(&look, &edit);
         // The Lab steps, levels and fine-tune are the look's, not the density's.
-        let stepped = FrameEdit { lab: LabCorrection { d: 3, ..Default::default() }, fine_tune: FineTune { black: [0.1; 3], ..Default::default() }, ..Default::default() };
+        let stepped = FrameEdit {
+            lab: LabCorrection {
+                d: 3,
+                ..Default::default()
+            },
+            fine_tune: FineTune {
+                black: [0.1; 3],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert_eq!(key(&look, &stepped), k);
-        let rotated = FrameEdit { geometry: Geometry { rotate90: 1, ..Default::default() }, ..Default::default() };
+        let rotated = FrameEdit {
+            geometry: Geometry {
+                rotate90: 1,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert_ne!(key(&look, &rotated), k);
-        let based = VariantLook { base: BaseSettings { rgb: Some([0.7, 0.4, 0.2]), ..look.base }, ..look.clone() };
+        let based = VariantLook {
+            base: BaseSettings {
+                rgb: Some([0.7, 0.4, 0.2]),
+                ..look.base
+            },
+            ..look.clone()
+        };
         assert_ne!(key(&based, &edit), k);
-        assert_ne!(look.density_digest(&edit, Some(std::path::Path::new("flat.dng")), &ScanOptics::default()), k);
-        assert_ne!(look.density_digest(&edit, None, &ScanOptics { mirrored: true, ..Default::default() }), k);
+        assert_ne!(
+            look.density_digest(
+                &edit,
+                Some(std::path::Path::new("flat.dng")),
+                &ScanOptics::default()
+            ),
+            k
+        );
+        assert_ne!(
+            look.density_digest(
+                &edit,
+                None,
+                &ScanOptics {
+                    mirrored: true,
+                    ..Default::default()
+                }
+            ),
+            k
+        );
     }
 
     #[test]
     fn a_recipe_sits_under_the_frames_own_steps_and_names_the_render() {
-        let recipe = Recipe { name: "LED + Portra".into(), steps: LabCorrection { d: 1, m: -2, k: 3, ..Default::default() } };
-        let plain = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.4, 0.2]), ..Default::default() }, levels: LevelsSettings { roll: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }), ..Default::default() }, ..Default::default() };
-        let with = VariantLook { recipe: Some(recipe.clone()), ..plain.clone() };
-        let edit = FrameEdit { lab: LabCorrection { d: 2, m: 39, ..Default::default() }, ..Default::default() };
-        let lab = |look: &VariantLook| look.conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default()).unwrap().lab;
+        let recipe = Recipe {
+            name: "LED + Portra".into(),
+            steps: LabCorrection {
+                d: 1,
+                m: -2,
+                k: 3,
+                ..Default::default()
+            },
+        };
+        let plain = VariantLook {
+            base: BaseSettings {
+                rgb: Some([0.8, 0.4, 0.2]),
+                ..Default::default()
+            },
+            levels: LevelsSettings {
+                roll: Some(Levels {
+                    lo: [0.1; 3],
+                    hi: [1.2; 3],
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let with = VariantLook {
+            recipe: Some(recipe.clone()),
+            ..plain.clone()
+        };
+        let edit = FrameEdit {
+            lab: LabCorrection {
+                d: 2,
+                m: 39,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let lab = |look: &VariantLook| {
+            look.conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default())
+                .unwrap()
+                .lab
+        };
         assert_eq!(lab(&plain), edit.lab);
-        assert_eq!(lab(&with), LabCorrection { d: 3, m: 37, k: 3, ..Default::default() }, "added, each in its range");
-        let bw = VariantLook { film_type: FilmType::Bw, ..with.clone() };
-        assert_eq!(lab(&bw), LabCorrection { d: 3, m: 39, k: 3, ..Default::default() }, "on B&W, its D and K only");
-        let digest = |look: &VariantLook| look.digest(&edit, &LabConfig::default(), None, &ScanOptics::default());
-        assert_ne!(digest(&with), digest(&plain), "a render with it is another render");
+        assert_eq!(
+            lab(&with),
+            LabCorrection {
+                d: 3,
+                m: 37,
+                k: 3,
+                ..Default::default()
+            },
+            "added, each in its range"
+        );
+        let bw = VariantLook {
+            film_type: FilmType::Bw,
+            ..with.clone()
+        };
+        assert_eq!(
+            lab(&bw),
+            LabCorrection {
+                d: 3,
+                m: 39,
+                k: 3,
+                ..Default::default()
+            },
+            "on B&W, its D and K only"
+        );
+        let digest = |look: &VariantLook| {
+            look.digest(&edit, &LabConfig::default(), None, &ScanOptics::default())
+        };
+        assert_ne!(
+            digest(&with),
+            digest(&plain),
+            "a render with it is another render"
+        );
     }
 
     #[test]
     fn a_scan_that_isnt_mirrored_keeps_the_digests_it_had() {
         // What optics serialised as before the mirror: cached renders are
         // named by digests of it.
-        let optics = ScanOptics { k1: 0.004, aspect: Some(1.5), mirrored: false };
-        assert_eq!(serde_json::to_string(&optics).unwrap(), r#"{"k1":0.004,"aspect":1.5}"#);
-        let mirrored: ScanOptics = serde_json::from_str(r#"{"k1":0.004,"aspect":1.5,"mirrored":true}"#).unwrap();
-        assert_eq!(mirrored, ScanOptics { mirrored: true, ..optics });
+        let optics = ScanOptics {
+            k1: 0.004,
+            aspect: Some(1.5),
+            mirrored: false,
+        };
+        assert_eq!(
+            serde_json::to_string(&optics).unwrap(),
+            r#"{"k1":0.004,"aspect":1.5}"#
+        );
+        let mirrored: ScanOptics =
+            serde_json::from_str(r#"{"k1":0.004,"aspect":1.5,"mirrored":true}"#).unwrap();
+        assert_eq!(
+            mirrored,
+            ScanOptics {
+                mirrored: true,
+                ..optics
+            }
+        );
     }
 
     #[test]
     fn the_fine_tune_moves_lo_and_hi_by_exactly_its_offsets() {
-        let roll = Levels { lo: [0.1, 0.2, 0.3], hi: [1.1, 1.2, 1.3] };
-        let look = VariantLook { base: BaseSettings { rgb: Some([0.8, 0.4, 0.2]), ..Default::default() }, levels: LevelsSettings { roll: Some(roll), ..Default::default() }, ..Default::default() };
-        let edit = FrameEdit { fine_tune: FineTune { black: [0.05, -0.02, 0.0], white: [-0.1, 0.0, 0.25], linked: false }, ..Default::default() };
-        let s = look.conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default()).unwrap();
-        assert_eq!(s.levels, Levels { lo: [0.15, 0.18, 0.3], hi: [1.0, 1.2, 1.55] });
-        assert_eq!(look.levels_for(&edit, None), Some(roll), "the levels in use, which a lock takes, are without it");
+        let roll = Levels {
+            lo: [0.1, 0.2, 0.3],
+            hi: [1.1, 1.2, 1.3],
+        };
+        let look = VariantLook {
+            base: BaseSettings {
+                rgb: Some([0.8, 0.4, 0.2]),
+                ..Default::default()
+            },
+            levels: LevelsSettings {
+                roll: Some(roll),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let edit = FrameEdit {
+            fine_tune: FineTune {
+                black: [0.05, -0.02, 0.0],
+                white: [-0.1, 0.0, 0.25],
+                linked: false,
+            },
+            ..Default::default()
+        };
+        let s = look
+            .conversion_settings(&edit, None, LabConfig::default(), ScanOptics::default())
+            .unwrap();
+        assert_eq!(
+            s.levels,
+            Levels {
+                lo: [0.15, 0.18, 0.3],
+                hi: [1.0, 1.2, 1.55]
+            }
+        );
+        assert_eq!(
+            look.levels_for(&edit, None),
+            Some(roll),
+            "the levels in use, which a lock takes, are without it"
+        );
     }
 
     #[test]
     fn editing_an_accepted_frame_makes_it_corrected() {
         let mut f = FrameEdit::default();
-        f.set_lab(LabCorrection { d: 1, ..Default::default() });
+        f.set_lab(LabCorrection {
+            d: 1,
+            ..Default::default()
+        });
         assert_eq!(f.state, FrameState::Corrected);
         f.set_lab(LabCorrection::default());
         assert_eq!(f.state, FrameState::Auto);
         f.state = FrameState::Accepted;
-        f.set_lab(LabCorrection { c: -1, ..Default::default() });
+        f.set_lab(LabCorrection {
+            c: -1,
+            ..Default::default()
+        });
         assert_eq!(f.state, FrameState::Corrected);
         // Back at step 0, an edited accepted frame is Auto: its steps say so.
         f.state = FrameState::Accepted;
@@ -514,16 +773,34 @@ mod tests {
     fn levels_resolution_order() {
         let s = scan(2);
         let mut v = variant(&s);
-        let roll_lv = Levels { lo: [0.1; 3], hi: [1.0; 3] };
-        let auto_lv = Levels { lo: [0.2; 3], hi: [1.1; 3] };
-        let locked = Levels { lo: [0.3; 3], hi: [1.2; 3] };
+        let roll_lv = Levels {
+            lo: [0.1; 3],
+            hi: [1.0; 3],
+        };
+        let auto_lv = Levels {
+            lo: [0.2; 3],
+            hi: [1.1; 3],
+        };
+        let locked = Levels {
+            lo: [0.3; 3],
+            hi: [1.2; 3],
+        };
         v.levels.roll = Some(roll_lv);
         let f1 = FrameId::for_index(1);
-        assert_eq!(v.levels_for(v.frame(&f1).unwrap(), Some(auto_lv)), Some(roll_lv));
+        assert_eq!(
+            v.levels_for(v.frame(&f1).unwrap(), Some(auto_lv)),
+            Some(roll_lv)
+        );
         v.levels.mode = LevelsMode::Frame;
-        assert_eq!(v.levels_for(v.frame(&f1).unwrap(), Some(auto_lv)), Some(auto_lv));
+        assert_eq!(
+            v.levels_for(v.frame(&f1).unwrap(), Some(auto_lv)),
+            Some(auto_lv)
+        );
         v.frame_mut(&f1).unwrap().levels = Some(locked);
-        assert_eq!(v.levels_for(v.frame(&f1).unwrap(), Some(auto_lv)), Some(locked));
+        assert_eq!(
+            v.levels_for(v.frame(&f1).unwrap(), Some(auto_lv)),
+            Some(locked)
+        );
     }
 
     #[test]
@@ -535,21 +812,40 @@ mod tests {
         assert_eq!(v.frames.len(), 2);
         assert!(v.conform(&scan(4)));
         assert_eq!(v.frames.len(), 4);
-        assert_eq!(v.frame(&FrameId::for_index(2)).unwrap().state, FrameState::Accepted, "kept");
-        assert_eq!(v.frame(&FrameId::for_index(4)).unwrap().state, FrameState::Auto, "new at auto");
+        assert_eq!(
+            v.frame(&FrameId::for_index(2)).unwrap().state,
+            FrameState::Accepted,
+            "kept"
+        );
+        assert_eq!(
+            v.frame(&FrameId::for_index(4)).unwrap().state,
+            FrameState::Auto,
+            "new at auto"
+        );
     }
 
     #[test]
     fn remap_follows_files_and_the_active_frame() {
-        let mut s = Scan::new("s-1".into(), &["a.nef".into(), "b.nef".into(), "c.nef".into()]);
+        let mut s = Scan::new(
+            "s-1".into(),
+            &["a.nef".into(), "b.nef".into(), "c.nef".into()],
+        );
         let mut v = variant(&s);
         v.frame_mut(&FrameId::for_index(3)).unwrap().lab.d = 5;
         v.strip.active_frame = 3;
         let remap = s.reindex(&["a0.nef".into(), "a.nef".into(), "c.nef".into()]);
         v.remap(&remap);
         assert_eq!(v.frames.len(), 3);
-        assert_eq!(v.frame(&FrameId::for_index(3)).unwrap().lab.d, 5, "c.nef keeps its steps");
-        assert_eq!(v.frame(&FrameId::for_index(1)).unwrap(), &FrameEdit::default(), "a0.nef is new");
+        assert_eq!(
+            v.frame(&FrameId::for_index(3)).unwrap().lab.d,
+            5,
+            "c.nef keeps its steps"
+        );
+        assert_eq!(
+            v.frame(&FrameId::for_index(1)).unwrap(),
+            &FrameEdit::default(),
+            "a0.nef is new"
+        );
         assert_eq!(v.strip.active_frame, 3, "still on c.nef");
         // The active frame's file is gone: back to the first frame.
         let remap = s.reindex(&["a0.nef".into()]);
@@ -564,7 +860,15 @@ mod tests {
         v.frame_mut(&FrameId::for_index(2)).unwrap().state = FrameState::Skipped;
         v.frame_mut(&FrameId::for_index(3)).unwrap().state = FrameState::Accepted;
         assert_eq!(v.skipped(&s), [false, true, false, false]);
-        assert_eq!(v.counts(), StateCounts { auto: 2, corrected: 0, accepted: 1, skipped: 1 });
+        assert_eq!(
+            v.counts(),
+            StateCounts {
+                auto: 2,
+                corrected: 0,
+                accepted: 1,
+                skipped: 1
+            }
+        );
         assert_eq!(v.counts().total(), 4);
     }
 }

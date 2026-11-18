@@ -172,9 +172,16 @@ mod tests {
     fn preferences_without_export_settings_take_the_defaults() {
         let p: Preferences = serde_json::from_str(r#"{"keys": "numpad"}"#).unwrap();
         assert_eq!(p.export, ExportSettings::default());
-        let partial: ExportSettings = serde_json::from_str(r#"{"format": "jpeg", "quality": 80}"#).unwrap();
-        assert_eq!((partial.format, partial.quality, partial.template.as_str()), (ExportFormat::Jpeg, 80, "{original}"));
-        assert!(partial.metadata, "files written before the setting carry metadata");
+        let partial: ExportSettings =
+            serde_json::from_str(r#"{"format": "jpeg", "quality": 80}"#).unwrap();
+        assert_eq!(
+            (partial.format, partial.quality, partial.template.as_str()),
+            (ExportFormat::Jpeg, 80, "{original}")
+        );
+        assert!(
+            partial.metadata,
+            "files written before the setting carry metadata"
+        );
     }
 
     #[test]
@@ -193,7 +200,10 @@ mod tests {
             if_exists: IfExists::Skip,
         };
         let json = serde_json::to_string(&s).unwrap();
-        assert!(json.contains(r#""size":"longEdge""#) && json.contains(r#""ifExists":"skip""#), "{json}");
+        assert!(
+            json.contains(r#""size":"longEdge""#) && json.contains(r#""ifExists":"skip""#),
+            "{json}"
+        );
         assert_eq!(serde_json::from_str::<ExportSettings>(&json).unwrap(), s);
     }
 }

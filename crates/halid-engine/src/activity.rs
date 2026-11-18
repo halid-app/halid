@@ -90,7 +90,11 @@ mod tests {
         previews.set(false, &a);
         exports.set(false, &a);
         previews.set(false, &a);
-        assert_eq!(*heard.lock().unwrap(), [true, false], "busy at once, then idle when both are");
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [true, false],
+            "busy at once, then idle when both are"
+        );
         assert!(!a.busy());
     }
 }

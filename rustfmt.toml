@@ -1,0 +1,3 @@
+# rustfmt's defaults: 100 columns. The style edition is pinned, so a newer
+# rustfmt doesn't reformat the code by itself.
+style_edition = "2021"

@@ -18,7 +18,10 @@ use crate::density::{self, BwSource, DensityImage};
 use crate::flatfield::FlatField;
 use crate::geometry::{self, Stage3};
 use crate::image::{Mask, RgbImage};
-use crate::levels::{roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels, StatsOptions};
+use crate::levels::{
+    roll_levels_robust, ClipFractions, FrameStats, Levels, OutlierRejection, RollLevels,
+    StatsOptions,
+};
 use crate::model::FilmType;
 
 /// Bumped when the same settings render differently, so renders cached by
@@ -59,7 +62,11 @@ pub struct PrepareParams<'a> {
 impl LinearFrame {
     pub fn new(image: RgbImage, clipped: Option<Mask>, scale: f32) -> Self {
         let clipped = clipped.unwrap_or_else(|| Mask::none(image.width, image.height));
-        Self { image, clipped, scale }
+        Self {
+            image,
+            clipped,
+            scale,
+        }
     }
 
     /// Box-downsample by the smallest integer factor that brings the long
@@ -94,7 +101,11 @@ impl LinearFrame {
                 mask.push(m);
             }
         }
-        LinearFrame { image: RgbImage::from_vec(ow, oh, data), clipped: Mask::from_vec(ow, oh, mask), scale: self.scale / k as f32 }
+        LinearFrame {
+            image: RgbImage::from_vec(ow, oh, data),
+            clipped: Mask::from_vec(ow, oh, mask),
+            scale: self.scale / k as f32,
+        }
     }
 
     /// Stage 2.
@@ -112,7 +123,8 @@ impl LinearFrame {
     /// full-resolution pixel, whatever this frame's own scale: a zoomed
     /// view's region from a full-resolution frame.
     pub fn prepare_at(&self, p: &PrepareParams, scale: f32) -> PreparedFrame {
-        let (img, excluded) = geometry::apply_at(&p.stage3, &self.image, &self.clipped, self.scale, scale);
+        let (img, excluded) =
+            geometry::apply_at(&p.stage3, &self.image, &self.clipped, self.scale, scale);
         Self::to_density(img, excluded, p)
     }
 
@@ -120,21 +132,28 @@ impl LinearFrame {
     /// shown, from as many of this frame's pixels as it needs
     /// ([`geometry::apply_sized`]).
     pub fn prepare_sized(&self, p: &PrepareParams, size: [usize; 2]) -> PreparedFrame {
-        let (img, excluded) = geometry::apply_sized(&p.stage3, &self.image, &self.clipped, self.scale, size);
+        let (img, excluded) =
+            geometry::apply_sized(&p.stage3, &self.image, &self.clipped, self.scale, size);
         Self::to_density(img, excluded, p)
     }
 
     /// Stages 3–5, consuming the frame: with identity geometry the linear
     /// buffer becomes the density buffer in place (full-resolution exports).
     pub fn into_prepared(self, p: &PrepareParams) -> PreparedFrame {
-        let (img, excluded) = geometry::apply_owned(&p.stage3, self.image, self.clipped, self.scale);
+        let (img, excluded) =
+            geometry::apply_owned(&p.stage3, self.image, self.clipped, self.scale);
         Self::to_density(img, excluded, p)
     }
 
     fn to_density(img: RgbImage, excluded: Mask, p: &PrepareParams) -> PreparedFrame {
         let density = match p.film {
             FilmType::C41 => DensityImage::Rgb(density::rgb_to_density(img, p.base)),
-            FilmType::Bw => DensityImage::Gray(density::rgb_to_density_bw(&img, p.base, p.bw_source, p.luma)),
+            FilmType::Bw => DensityImage::Gray(density::rgb_to_density_bw(
+                &img,
+                p.base,
+                p.bw_source,
+                p.luma,
+            )),
         };
         PreparedFrame { density, excluded }
     }
@@ -150,7 +169,11 @@ impl PreparedFrame {
 /// Roll-wide levels (FR-LVL-01) from cached per-frame statistics, one entry
 /// per frame in scan order (None = not analysed), with the default
 /// outlier-frame rejection. See [`roll_levels_detailed`].
-pub fn roll_levels(stats: &[Option<FrameStats>], skipped: &[bool], clip: ClipFractions) -> Option<Levels> {
+pub fn roll_levels(
+    stats: &[Option<FrameStats>],
+    skipped: &[bool],
+    clip: ClipFractions,
+) -> Option<Levels> {
     roll_levels_detailed(stats, skipped, clip, Some(OutlierRejection::default())).map(|r| r.levels)
 }
 
@@ -159,15 +182,28 @@ pub fn roll_levels(stats: &[Option<FrameStats>], skipped: &[bool], clip: ClipFra
 /// (FR-LAB-08, [`crate::model::Variant::skipped`]). The Lab steps are
 /// deliberately not an input (FR-LVL-06). `rejection: None` gives plain
 /// FR-LVL-01 pooling.
-pub fn roll_levels_detailed(stats: &[Option<FrameStats>], skipped: &[bool], clip: ClipFractions, rejection: Option<OutlierRejection>) -> Option<RollLevels> {
+pub fn roll_levels_detailed(
+    stats: &[Option<FrameStats>],
+    skipped: &[bool],
+    clip: ClipFractions,
+    rejection: Option<OutlierRejection>,
+) -> Option<RollLevels> {
     assert_eq!(skipped.len(), stats.len());
-    let used: Vec<Option<&FrameStats>> = stats.iter().zip(skipped).map(|(s, &skip)| if skip { None } else { s.as_ref() }).collect();
+    let used: Vec<Option<&FrameStats>> = stats
+        .iter()
+        .zip(skipped)
+        .map(|(s, &skip)| if skip { None } else { s.as_ref() })
+        .collect();
     roll_levels_robust(&used, clip, rejection)
 }
 
 /// Per-frame auto levels (FR-LVL-02), their neutral axis found from the
 /// roll's (`roll`, the roll's levels) when there are any.
-pub fn frame_levels(stats: &FrameStats, clip: ClipFractions, roll: Option<&Levels>) -> Option<Levels> {
+pub fn frame_levels(
+    stats: &FrameStats,
+    clip: ClipFractions,
+    roll: Option<&Levels>,
+) -> Option<Levels> {
     crate::levels::frame_levels(stats, clip, roll)
 }
 
@@ -175,11 +211,11 @@ pub fn frame_levels(stats: &FrameStats, clip: ClipFractions, roll: Option<&Level
 mod tests {
     use super::*;
     use crate::color::{self, OutputSpace};
+    use crate::geometry::Geometry;
     use crate::lab::{LabConfig, LabControl, LabCorrection};
     use crate::lut::{self, LutParams};
     use crate::print::PrintCurve;
     use crate::render::{self, OutputTransform};
-    use crate::geometry::Geometry;
     use crate::synth::{textured_scene, SyntheticFilm};
 
     const W: usize = 320;
@@ -188,7 +224,11 @@ mod tests {
     /// A Nikon-like camera matrix, so colour tests are not trivially
     /// diagonal.
     fn cam_matrix() -> color::Mat3 {
-        let cm = [[0.9376, -0.3276, -0.0386], [-0.4407, 1.2227, 0.2455], [-0.0654, 0.1343, 0.6548]];
+        let cm = [
+            [0.9376, -0.3276, -0.0386],
+            [-0.4407, 1.2227, 0.2455],
+            [-0.0654, 0.1343, 0.6548],
+        ];
         color::camera_to_rec2020(&cm).unwrap()
     }
 
@@ -207,9 +247,26 @@ mod tests {
         (p, lv)
     }
 
-    fn render_u16(p: &PreparedFrame, lv: &Levels, lab: LabCorrection, cfg: LabConfig, film: FilmType) -> Vec<u16> {
-        let lut = lut::bake(&LutParams { levels: lv, lab: &lab, lab_config: &cfg, print: &PrintCurve::default(), film });
-        let xf = OutputTransform::for_film(film, &cam_matrix(), lab.saturation_factor(&cfg), OutputSpace::Srgb);
+    fn render_u16(
+        p: &PreparedFrame,
+        lv: &Levels,
+        lab: LabCorrection,
+        cfg: LabConfig,
+        film: FilmType,
+    ) -> Vec<u16> {
+        let lut = lut::bake(&LutParams {
+            levels: lv,
+            lab: &lab,
+            lab_config: &cfg,
+            print: &PrintCurve::default(),
+            film,
+        });
+        let xf = OutputTransform::for_film(
+            film,
+            &cam_matrix(),
+            lab.saturation_factor(&cfg),
+            OutputSpace::Srgb,
+        );
         render::render_u16(&p.density, &lut, &xf)
     }
 
@@ -239,10 +296,31 @@ mod tests {
     fn plus_d_lowers_mean_luminance() {
         let (p, lv) = prepared(FilmType::C41, 1);
         let cfg = LabConfig::default();
-        let y0 = luminance(mean_linear(&render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41)));
-        let y1 = luminance(mean_linear(&render_u16(&p, &lv, with(LabControl::D, 1), cfg, FilmType::C41)));
-        let ym = luminance(mean_linear(&render_u16(&p, &lv, with(LabControl::D, -1), cfg, FilmType::C41)));
-        assert!(y1 < y0 && ym > y0, "+D darkens, −D lightens: {ym} {y0} {y1}");
+        let y0 = luminance(mean_linear(&render_u16(
+            &p,
+            &lv,
+            LabCorrection::default(),
+            cfg,
+            FilmType::C41,
+        )));
+        let y1 = luminance(mean_linear(&render_u16(
+            &p,
+            &lv,
+            with(LabControl::D, 1),
+            cfg,
+            FilmType::C41,
+        )));
+        let ym = luminance(mean_linear(&render_u16(
+            &p,
+            &lv,
+            with(LabControl::D, -1),
+            cfg,
+            FilmType::C41,
+        )));
+        assert!(
+            y1 < y0 && ym > y0,
+            "+D darkens, −D lightens: {ym} {y0} {y1}"
+        );
     }
 
     /// §5.2: a step moves mid-grey on the print by its size, in print
@@ -252,7 +330,10 @@ mod tests {
     /// than the other (±2.4% for a D step).
     #[test]
     fn a_step_moves_mid_grey_on_the_print_by_its_size_in_every_channel() {
-        let lv = Levels { lo: [0.1, 0.3, 0.5], hi: [0.8, 1.14, 1.5] };
+        let lv = Levels {
+            lo: [0.1, 0.3, 0.5],
+            hi: [0.8, 1.14, 1.5],
+        };
         let cfg = LabConfig::default();
         let print = PrintCurve::default();
         let curve = print.eval_prepared(1.0);
@@ -260,21 +341,39 @@ mod tests {
         let (mut a, mut b) = (-1.0, 2.0);
         for _ in 0..100 {
             let n = 0.5 * (a + b);
-            if curve.positive(n) < crate::print::MID_GREY { a = n } else { b = n }
+            if curve.positive(n) < crate::print::MID_GREY {
+                a = n
+            } else {
+                b = n
+            }
         }
         let mid = |c: usize| lv.lo[c] + (0.5 * (a + b)) as f32 * (lv.hi[c] - lv.lo[c]);
         // Print density added in each channel by `lab`, against none.
         let added = |lab: LabCorrection| -> [f64; 3] {
-            let at = |lab: &LabCorrection| lut::bake(&LutParams { levels: &lv, lab, lab_config: &cfg, print: &print, film: FilmType::C41 });
+            let at = |lab: &LabCorrection| {
+                lut::bake(&LutParams {
+                    levels: &lv,
+                    lab,
+                    lab_config: &cfg,
+                    print: &print,
+                    film: FilmType::C41,
+                })
+            };
             let (zero, with) = (at(&LabCorrection::default()), at(&lab));
-            std::array::from_fn(|c| (zero.channels[c].eval(mid(c)) as f64 / with.channels[c].eval(mid(c)) as f64).log10())
+            std::array::from_fn(|c| {
+                (zero.channels[c].eval(mid(c)) as f64 / with.channels[c].eval(mid(c)) as f64)
+                    .log10()
+            })
         };
         let step = |control, size: f32, expected: [f32; 3]| {
             let (up, down) = (added(with(control, 1)), added(with(control, -1)));
             for c in 0..3 {
                 let measured = (up[c] - down[c]) / 2.0;
                 let want = (size * expected[c]) as f64;
-                assert!((measured - want).abs() < 0.005 * size as f64, "{control:?}, channel {c}: {measured} vs {want}");
+                assert!(
+                    (measured - want).abs() < 0.005 * size as f64,
+                    "{control:?}, channel {c}: {measured} vs {want}"
+                );
             }
         };
         // D moves every channel alike: no colour shift, whatever their ranges.
@@ -289,14 +388,23 @@ mod tests {
     fn color_steps_move_the_complementary_channel() {
         let (p, lv) = prepared(FilmType::C41, 2);
         let cfg = LabConfig::default();
-        let base = mean_linear(&render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41));
+        let base = mean_linear(&render_u16(
+            &p,
+            &lv,
+            LabCorrection::default(),
+            cfg,
+            FilmType::C41,
+        ));
         for (control, ch) in [(LabControl::C, 0), (LabControl::M, 1), (LabControl::Y, 2)] {
             let m = mean_linear(&render_u16(&p, &lv, with(control, 1), cfg, FilmType::C41));
             let others: Vec<usize> = (0..3).filter(|&c| c != ch).collect();
             for &o in &others {
                 let before = base[ch] / base[o];
                 let after = m[ch] / m[o];
-                assert!(after < before, "+{control:?} lowers channel {ch} relative to {o}: {before} → {after}");
+                assert!(
+                    after < before,
+                    "+{control:?} lowers channel {ch} relative to {o}: {before} → {after}"
+                );
             }
             // And the opposite step does the opposite.
             let m = mean_linear(&render_u16(&p, &lv, with(control, -1), cfg, FilmType::C41));
@@ -323,16 +431,49 @@ mod tests {
                 .sum::<f64>()
                 / px.len() as f64
         };
-        let c0 = chroma(&render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41));
-        let up = chroma(&render_u16(&p, &lv, with(LabControl::S, 4), cfg, FilmType::C41));
-        let down = chroma(&render_u16(&p, &lv, with(LabControl::S, -4), cfg, FilmType::C41));
-        assert!(up > c0 && down < c0, "+S more saturated, −S less: {down} {c0} {up}");
+        let c0 = chroma(&render_u16(
+            &p,
+            &lv,
+            LabCorrection::default(),
+            cfg,
+            FilmType::C41,
+        ));
+        let up = chroma(&render_u16(
+            &p,
+            &lv,
+            with(LabControl::S, 4),
+            cfg,
+            FilmType::C41,
+        ));
+        let down = chroma(&render_u16(
+            &p,
+            &lv,
+            with(LabControl::S, -4),
+            cfg,
+            FilmType::C41,
+        ));
+        assert!(
+            up > c0 && down < c0,
+            "+S more saturated, −S less: {down} {c0} {up}"
+        );
         let grey = render_u16(&p, &lv, with(LabControl::S, -40), cfg, FilmType::C41);
         for px in grey.as_chunks::<3>().0 {
-            assert!(px[0].abs_diff(px[1]) <= 2 && px[1].abs_diff(px[2]) <= 2, "{px:?}");
+            assert!(
+                px[0].abs_diff(px[1]) <= 2 && px[1].abs_diff(px[2]) <= 2,
+                "{px:?}"
+            );
         }
         // Luminance stays put: saturation pivots on each pixel's own grey.
-        let (y0, y1) = (luminance(mean_linear(&render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41))), luminance(mean_linear(&grey)));
+        let (y0, y1) = (
+            luminance(mean_linear(&render_u16(
+                &p,
+                &lv,
+                LabCorrection::default(),
+                cfg,
+                FilmType::C41,
+            ))),
+            luminance(mean_linear(&grey)),
+        );
         assert!((y1 / y0 - 1.0).abs() < 0.02, "{y0} {y1}");
     }
 
@@ -342,7 +483,14 @@ mod tests {
         let cfg = LabConfig::default();
         let reference = render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::C41);
         let mut lab = LabCorrection::default();
-        let seq = [(LabControl::D, 3), (LabControl::C, -2), (LabControl::K, 4), (LabControl::Y, 7), (LabControl::M, -40), (LabControl::S, 9)];
+        let seq = [
+            (LabControl::D, 3),
+            (LabControl::C, -2),
+            (LabControl::K, 4),
+            (LabControl::Y, 7),
+            (LabControl::M, -40),
+            (LabControl::S, 9),
+        ];
         for &(c, n) in &seq {
             lab.step(c, n, FilmType::C41);
         }
@@ -355,7 +503,10 @@ mod tests {
         let mut a = LabCorrection::default();
         a.step(LabControl::D, 2, FilmType::C41);
         a.step(LabControl::D, 3, FilmType::C41);
-        assert_eq!(render_u16(&p, &lv, a, cfg, FilmType::C41), render_u16(&p, &lv, with(LabControl::D, 5), cfg, FilmType::C41));
+        assert_eq!(
+            render_u16(&p, &lv, a, cfg, FilmType::C41),
+            render_u16(&p, &lv, with(LabControl::D, 5), cfg, FilmType::C41)
+        );
     }
 
     #[test]
@@ -363,21 +514,50 @@ mod tests {
         use crate::model::{FrameId, FrameState, Scan, Variant, VariantId, VariantMeta};
         let files: Vec<String> = (1..=5).map(|i| format!("{i}.dng")).collect();
         let scan = Scan::new("s-1".into(), &files);
-        let mut variant = Variant::new(VariantMeta { id: VariantId::first(), name: "default".into(), film_type: FilmType::C41, bw_source: Default::default() }, &scan);
+        let mut variant = Variant::new(
+            VariantMeta {
+                id: VariantId::first(),
+                name: "default".into(),
+                film_type: FilmType::C41,
+                bw_source: Default::default(),
+            },
+            &scan,
+        );
         let clip = variant.levels.clip();
-        let stats: Vec<Option<FrameStats>> = (0..5).map(|i| Some(prepared(FilmType::C41, 10 + i).0.stats(true))).collect();
+        let stats: Vec<Option<FrameStats>> = (0..5)
+            .map(|i| Some(prepared(FilmType::C41, 10 + i).0.stats(true)))
+            .collect();
         let before = roll_levels(&stats, &variant.skipped(&scan), clip).unwrap();
-        let per_frame_before: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip, None)).collect();
+        let per_frame_before: Vec<_> = stats
+            .iter()
+            .map(|s| frame_levels(s.as_ref().unwrap(), clip, None))
+            .collect();
         for (i, f) in variant.frames.values_mut().enumerate() {
             let i = i as i32;
-            f.set_lab(LabCorrection { d: 7 * i - 11, c: 40 - i, m: -3 * i, y: i, k: 10 - 4 * i, s: 13 - 9 * i });
+            f.set_lab(LabCorrection {
+                d: 7 * i - 11,
+                c: 40 - i,
+                m: -3 * i,
+                y: i,
+                k: 10 - 4 * i,
+                s: 13 - 9 * i,
+            });
         }
-        assert_eq!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
-        let per_frame_after: Vec<_> = stats.iter().map(|s| frame_levels(s.as_ref().unwrap(), clip, None)).collect();
+        assert_eq!(
+            roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(),
+            before
+        );
+        let per_frame_after: Vec<_> = stats
+            .iter()
+            .map(|s| frame_levels(s.as_ref().unwrap(), clip, None))
+            .collect();
         assert_eq!(per_frame_after, per_frame_before);
         // Skipping a frame, by contrast, is a legitimate input.
         variant.frame_mut(&FrameId::for_index(1)).unwrap().state = FrameState::Skipped;
-        assert_ne!(roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(), before);
+        assert_ne!(
+            roll_levels(&stats, &variant.skipped(&scan), clip).unwrap(),
+            before
+        );
     }
 
     #[test]
@@ -386,10 +566,22 @@ mod tests {
         assert!(matches!(p.density, DensityImage::Gray(_)));
         let cfg = LabConfig::default();
         let reference = render_u16(&p, &lv, LabCorrection::default(), cfg, FilmType::Bw);
-        let cmy = LabCorrection { c: 9, m: -13, y: 40, s: 25, ..Default::default() };
+        let cmy = LabCorrection {
+            c: 9,
+            m: -13,
+            y: 40,
+            s: 25,
+            ..Default::default()
+        };
         assert_eq!(render_u16(&p, &lv, cmy, cfg, FilmType::Bw), reference);
-        assert_ne!(render_u16(&p, &lv, with(LabControl::D, 1), cfg, FilmType::Bw), reference);
-        assert_ne!(render_u16(&p, &lv, with(LabControl::K, 1), cfg, FilmType::Bw), reference);
+        assert_ne!(
+            render_u16(&p, &lv, with(LabControl::D, 1), cfg, FilmType::Bw),
+            reference
+        );
+        assert_ne!(
+            render_u16(&p, &lv, with(LabControl::K, 1), cfg, FilmType::Bw),
+            reference
+        );
         // Grey out: one sample per pixel (FR-EXP-01).
         let (w, h) = p.density.dims();
         assert_eq!(reference.len(), w * h);
@@ -405,7 +597,10 @@ mod tests {
             optics: Default::default(),
             bw_source: BwSource::Luminance,
         };
-        assert_eq!(settings.output_transform(&cam_matrix(), OutputSpace::Srgb), settings.output_transform(&color::IDENTITY, OutputSpace::Srgb));
+        assert_eq!(
+            settings.output_transform(&cam_matrix(), OutputSpace::Srgb),
+            settings.output_transform(&color::IDENTITY, OutputSpace::Srgb)
+        );
     }
 
     #[test]
@@ -422,13 +617,21 @@ mod tests {
                 luma: [0.3, 0.6, 0.1],
             });
             let lv = frame_levels(&p.stats(true), ClipFractions::default(), None).unwrap();
-            render_u16(&p, &lv, LabCorrection::default(), LabConfig::default(), FilmType::C41)
+            render_u16(
+                &p,
+                &lv,
+                LabCorrection::default(),
+                LabConfig::default(),
+                FilmType::C41,
+            )
         };
         let good = run(f.base);
         let off = run([f.base[0] * 1.3, f.base[1] * 0.8, f.base[2] * 1.1]);
         // Mathematically identical; numerically the percentiles differ by up
         // to one histogram bin (0.0006 density), far below one Lab step.
-        let lab = |px: &[u16]| color::encoded_to_lab(OutputSpace::Srgb, [0, 1, 2].map(|c| px[c] as f32 / 65535.0));
+        let lab = |px: &[u16]| {
+            color::encoded_to_lab(OutputSpace::Srgb, [0, 1, 2].map(|c| px[c] as f32 / 65535.0))
+        };
         let max_de = good
             .as_chunks::<3>()
             .0
@@ -443,18 +646,33 @@ mod tests {
     /// shadows reach base + fog and their highlights the top of the range,
     /// like real photographs with a shadow and a specular.
     fn ordinary_roll_stats() -> Vec<Option<FrameStats>> {
-        (0..12).map(|i| Some(prep_synthetic(textured_scene(300, 200, 100 + i, 0.5 + 0.03 * (i as f32 - 6.0) / 6.0, 0.48)).stats(true))).collect()
+        (0..12)
+            .map(|i| {
+                Some(
+                    prep_synthetic(textured_scene(
+                        300,
+                        200,
+                        100 + i,
+                        0.5 + 0.03 * (i as f32 - 6.0) / 6.0,
+                        0.48,
+                    ))
+                    .stats(true),
+                )
+            })
+            .collect()
     }
 
     fn prep_synthetic(scene: Vec<[f32; 3]>) -> PreparedFrame {
         let film = SyntheticFilm::c41();
-        LinearFrame::new(film.expose(&scene, 300, 200, 0.9, 0.0), None, 1.0).prepare(&PrepareParams {
-            stage3: Stage3::cropped(&Geometry::default(), Default::default()),
-            base: film.base,
-            film: FilmType::C41,
-            bw_source: BwSource::Luminance,
-            luma: [0.3, 0.6, 0.1],
-        })
+        LinearFrame::new(film.expose(&scene, 300, 200, 0.9, 0.0), None, 1.0).prepare(
+            &PrepareParams {
+                stage3: Stage3::cropped(&Geometry::default(), Default::default()),
+                base: film.base,
+                film: FilmType::C41,
+                bw_source: BwSource::Luminance,
+                luma: [0.3, 0.6, 0.1],
+            },
+        )
     }
 
     struct OutlierCase {
@@ -473,16 +691,34 @@ mod tests {
         let clip = ClipFractions::default();
         let without = roll_levels(&stats, &[false; 12], clip).unwrap();
         let mut rng = crate::synth::SplitMix64(7);
-        let outlier_stats = prep_synthetic((0..300 * 200).map(|_| outlier(&mut rng)).collect()).stats(true);
+        let outlier_stats =
+            prep_synthetic((0..300 * 200).map(|_| outlier(&mut rng)).collect()).stats(true);
         let own = frame_levels(&outlier_stats, ClipFractions::default(), None).unwrap();
         stats.push(Some(outlier_stats));
         let mut skipped = [false; 13];
-        let plain = roll_levels_detailed(&stats, &skipped, clip, None).unwrap().levels;
-        let robust = roll_levels_detailed(&stats, &skipped, clip, Some(OutlierRejection::default())).unwrap();
-        assert_eq!(roll_levels(&stats, &skipped, clip).unwrap(), robust.levels, "rejection is the default");
+        let plain = roll_levels_detailed(&stats, &skipped, clip, None)
+            .unwrap()
+            .levels;
+        let robust =
+            roll_levels_detailed(&stats, &skipped, clip, Some(OutlierRejection::default()))
+                .unwrap();
+        assert_eq!(
+            roll_levels(&stats, &skipped, clip).unwrap(),
+            robust.levels,
+            "rejection is the default"
+        );
         skipped[12] = true;
-        assert_eq!(roll_levels(&stats, &skipped, clip).unwrap(), without, "skipping the outlier restores the levels exactly");
-        OutlierCase { without, plain, robust, own }
+        assert_eq!(
+            roll_levels(&stats, &skipped, clip).unwrap(),
+            without,
+            "skipping the outlier restores the levels exactly"
+        );
+        OutlierCase {
+            without,
+            plain,
+            robust,
+            own,
+        }
     }
 
     /// Largest level movement as a fraction of the level range.
@@ -521,9 +757,19 @@ mod tests {
     fn rejection_is_a_no_op_on_an_ordinary_roll() {
         let stats = ordinary_roll_stats();
         let (skipped, clip) = ([false; 12], ClipFractions::default());
-        let robust = roll_levels_detailed(&stats, &skipped, clip, Some(OutlierRejection::default())).unwrap();
-        assert!(robust.excluded_low.is_empty() && robust.excluded_high.is_empty(), "{robust:?}");
-        assert_eq!(robust.levels, roll_levels_detailed(&stats, &skipped, clip, None).unwrap().levels);
+        let robust =
+            roll_levels_detailed(&stats, &skipped, clip, Some(OutlierRejection::default()))
+                .unwrap();
+        assert!(
+            robust.excluded_low.is_empty() && robust.excluded_high.is_empty(),
+            "{robust:?}"
+        );
+        assert_eq!(
+            robust.levels,
+            roll_levels_detailed(&stats, &skipped, clip, None)
+                .unwrap()
+                .levels
+        );
     }
 
     /// §12 synthetic test: roll-wide levels barely move when an extreme
@@ -536,7 +782,11 @@ mod tests {
         let case = outlier_case(night);
         let plain = max_shift(&case.without, &case.plain);
         let robust = max_shift(&case.without, &case.robust.levels);
-        eprintln!("night shot: plain pooling moved {:.2}%, with rejection {:.2}% of the range", plain * 100.0, robust * 100.0);
+        eprintln!(
+            "night shot: plain pooling moved {:.2}%, with rejection {:.2}% of the range",
+            plain * 100.0,
+            robust * 100.0
+        );
         assert!(plain < 0.03 && robust < 0.03);
         // The lamps put its white point outward; its shadows are fog, like
         // every other frame's, so it stays in the black-point pool.
@@ -555,9 +805,20 @@ mod tests {
         let case = outlier_case(snow);
         let plain = max_shift(&case.without, &case.plain);
         let robust = max_shift(&case.without, &case.robust.levels);
-        eprintln!("snow scene: plain pooling moved {:.2}%, with rejection {:.2}% of the range", plain * 100.0, robust * 100.0);
-        assert!(plain > 0.10, "the plain-pooling failure this guards against: {plain}");
-        assert!(robust < 0.03, "roll levels moved {:.2}% of the range", robust * 100.0);
+        eprintln!(
+            "snow scene: plain pooling moved {:.2}%, with rejection {:.2}% of the range",
+            plain * 100.0,
+            robust * 100.0
+        );
+        assert!(
+            plain > 0.10,
+            "the plain-pooling failure this guards against: {plain}"
+        );
+        assert!(
+            robust < 0.03,
+            "roll levels moved {:.2}% of the range",
+            robust * 100.0
+        );
         assert_eq!(case.robust.excluded_high, vec![12]);
     }
 

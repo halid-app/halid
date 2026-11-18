@@ -36,7 +36,10 @@ pub(crate) fn on_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sy
             });
         }
     });
-    results.into_iter().map(|r| r.into_inner().unwrap().expect("each item is done")).collect()
+    results
+        .into_iter()
+        .map(|r| r.into_inner().unwrap().expect("each item is done"))
+        .collect()
 }
 
 pub(crate) struct Budget {
@@ -54,7 +57,11 @@ pub(crate) struct Held<'a> {
 
 impl Budget {
     pub(crate) const fn new(bytes: usize) -> Self {
-        Self { bytes, held: Mutex::new(0), freed: Condvar::new() }
+        Self {
+            bytes,
+            held: Mutex::new(0),
+            freed: Condvar::new(),
+        }
     }
 
     pub(crate) fn take(&self, bytes: usize) -> Held<'_> {
@@ -72,7 +79,10 @@ impl Budget {
             return None;
         }
         *held += bytes;
-        Some(Held { budget: self, bytes })
+        Some(Held {
+            budget: self,
+            bytes,
+        })
     }
 
     /// Have what waits ask its `give_up` again: after it says yes.
@@ -109,7 +119,8 @@ mod tests {
         let (small, large) = (AtomicUsize::new(0), AtomicUsize::new(0));
         std::thread::scope(|scope| {
             for bytes in [60, 60, 60, 150] {
-                let (budget, now, most) = (&budget, &now, if bytes == 60 { &small } else { &large });
+                let (budget, now, most) =
+                    (&budget, &now, if bytes == 60 { &small } else { &large });
                 scope.spawn(move || {
                     let _held = budget.take(bytes);
                     let n = now.fetch_add(bytes, Ordering::SeqCst) + bytes;
@@ -129,7 +140,11 @@ mod tests {
         let held = budget.take(80);
         let give_up = AtomicBool::new(false);
         std::thread::scope(|scope| {
-            let waiting = scope.spawn(|| budget.take_unless(50, || give_up.load(Ordering::SeqCst)).is_none());
+            let waiting = scope.spawn(|| {
+                budget
+                    .take_unless(50, || give_up.load(Ordering::SeqCst))
+                    .is_none()
+            });
             std::thread::sleep(Duration::from_millis(20));
             give_up.store(true, Ordering::SeqCst);
             budget.wake();

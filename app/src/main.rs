@@ -61,14 +61,24 @@ struct AppInfo {
 #[tauri::command]
 fn app_info<R: Runtime>(app: AppHandle<R>, log: tauri::State<'_, LogFile>) -> AppInfo {
     let version = app.package_info().version.to_string();
-    AppInfo { version, os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH), log_path: log.0.clone() }
+    AppInfo {
+        version,
+        os: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
+        log_path: log.0.clone(),
+    }
 }
 
 /// The third-party notices the bundle carries, for Help's licences
 /// (FR-HELP-03); none in a build without them (development, e2e).
 #[tauri::command]
 fn third_party_notices<R: Runtime>(app: AppHandle<R>) -> Option<String> {
-    std::fs::read_to_string(app.path().resource_dir().ok()?.join("THIRD-PARTY-NOTICES.md")).ok()
+    std::fs::read_to_string(
+        app.path()
+            .resource_dir()
+            .ok()?
+            .join("THIRD-PARTY-NOTICES.md"),
+    )
+    .ok()
 }
 
 /// The changelog the bundle carries, for Help's What's new and the first
@@ -119,15 +129,32 @@ fn e2e_crash() {
 /// one. Only in `e2e` builds.
 #[cfg(feature = "e2e")]
 #[tauri::command(async)]
-fn e2e_parity(engine: tauri::State<'_, Engine>, request: tauri::ipc::Request<'_>) -> Result<[f32; 2], String> {
-    let tauri::ipc::InvokeBody::Raw(pixels) = request.body() else { return Err("the pixels, as a raw body".into()) };
-    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or(format!("no {name} header"));
-    let key = (header("fc-scan")?.into(), header("fc-variant")?.into(), header("fc-frame")?.into());
+fn e2e_parity(
+    engine: tauri::State<'_, Engine>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<[f32; 2], String> {
+    let tauri::ipc::InvokeBody::Raw(pixels) = request.body() else {
+        return Err("the pixels, as a raw body".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .ok_or(format!("no {name} header"))
+    };
+    let key = (
+        header("fc-scan")?.into(),
+        header("fc-variant")?.into(),
+        header("fc-frame")?.into(),
+    );
     let previews = engine.previews();
     if previews.rev(&key).map(|r| r.to_string()).as_deref() != Some(header("fc-rev")?) {
         return Err("stale".into());
     }
-    let p = previews.parity(&key, pixels).ok_or("no detail render of that size")?;
+    let p = previews
+        .parity(&key, pixels)
+        .ok_or("no detail render of that size")?;
     Ok([p.mean, p.max])
 }
 
@@ -155,16 +182,23 @@ fn main() {
     let context = tauri::generate_context!();
     let version = context.package_info().version.to_string();
     let dirs = Dirs::user_at_start();
-    let log = dirs.as_ref().and_then(|dirs| match halid_io::log::start(&dirs.log) {
-        Ok(path) => {
-            log::info!("Halid {version} on {} {}, logging to {}", std::env::consts::OS, std::env::consts::ARCH, path.display());
-            Some(path)
-        }
-        Err(e) => {
-            eprintln!("halid: no log in {}: {e}", dirs.log.display());
-            None
-        }
-    });
+    let log = dirs
+        .as_ref()
+        .and_then(|dirs| match halid_io::log::start(&dirs.log) {
+            Ok(path) => {
+                log::info!(
+                    "Halid {version} on {} {}, logging to {}",
+                    std::env::consts::OS,
+                    std::env::consts::ARCH,
+                    path.display()
+                );
+                Some(path)
+            }
+            Err(e) => {
+                eprintln!("halid: no log in {}: {e}", dirs.log.display());
+                None
+            }
+        });
     let events = Events::default();
     let sink = events.clone();
     let app = tauri::Builder::default()
@@ -191,7 +225,9 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("fc", |ctx, request, responder| {
             let previews = ctx.app_handle().state::<Engine>().previews();
             // Off the protocol's thread: a tile waits for its render.
-            protocol::answer(previews, request, move |response| responder.respond(response));
+            protocol::answer(previews, request, move |response| {
+                responder.respond(response)
+            });
         })
         .manage(events)
         .manage(LogFile(log))
@@ -237,7 +273,12 @@ mod tests {
     /// package says the same.
     #[test]
     fn the_ui_has_the_apps_version() {
-        let ui: serde_json::Value = serde_json::from_str(include_str!("../../ui/package.json")).unwrap();
-        assert_eq!(ui["version"].as_str(), Some(env!("CARGO_PKG_VERSION")), "ui/package.json's version");
+        let ui: serde_json::Value =
+            serde_json::from_str(include_str!("../../ui/package.json")).unwrap();
+        assert_eq!(
+            ui["version"].as_str(),
+            Some(env!("CARGO_PKG_VERSION")),
+            "ui/package.json's version"
+        );
     }
 }

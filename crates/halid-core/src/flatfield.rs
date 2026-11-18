@@ -32,7 +32,10 @@ pub struct FlatFieldParams {
 
 impl Default for FlatFieldParams {
     fn default() -> Self {
-        Self { grid_long_edge: 128, sigma_cells: 1.5 }
+        Self {
+            grid_long_edge: 128,
+            sigma_cells: 1.5,
+        }
     }
 }
 
@@ -86,7 +89,10 @@ impl FlatField {
             return Err(FlatFieldError::Empty);
         }
         if w < 2 || h < 2 {
-            return Err(FlatFieldError::TooSmall { width: w, height: h });
+            return Err(FlatFieldError::TooSmall {
+                width: w,
+                height: h,
+            });
         }
         let long = w.max(h) as f64;
         let cells = params.grid_long_edge.max(4) as f64;
@@ -131,13 +137,24 @@ impl FlatField {
                 return Err(FlatFieldError::NoSignal(c));
             }
         }
-        let gain = blurred.iter().map(|p| [p[0] / mean[0], p[1] / mean[1], p[2] / mean[2]]).collect();
-        let clipped_fraction = clipped.map(|m| m.count() as f32 / m.len().max(1) as f32).unwrap_or(0.0);
+        let gain = blurred
+            .iter()
+            .map(|p| [p[0] / mean[0], p[1] / mean[1], p[2] / mean[2]])
+            .collect();
+        let clipped_fraction = clipped
+            .map(|m| m.count() as f32 / m.len().max(1) as f32)
+            .unwrap_or(0.0);
         Ok(FlatField {
             grid_w,
             grid_h,
             gain,
-            stats: FlatStats { peak, mean, clipped_fraction, full_width: full_size.0, full_height: full_size.1 },
+            stats: FlatStats {
+                peak,
+                mean,
+                clipped_fraction,
+                full_width: full_size.0,
+                full_height: full_size.1,
+            },
         })
     }
 
@@ -188,7 +205,9 @@ fn gaussian_blur_grid(grid: &[[f32; 3]], w: usize, h: usize, sigma: f32) -> Vec<
         return grid.to_vec();
     }
     let radius = (3.0 * sigma).ceil() as isize;
-    let kernel: Vec<f32> = (-radius..=radius).map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp()).collect();
+    let kernel: Vec<f32> = (-radius..=radius)
+        .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp())
+        .collect();
     let ksum: f32 = kernel.iter().sum();
     let kernel: Vec<f32> = kernel.iter().map(|k| k / ksum).collect();
 
@@ -199,7 +218,13 @@ fn gaussian_blur_grid(grid: &[[f32; 3]], w: usize, h: usize, sigma: f32) -> Vec<
 
 /// One pass of the blur over `lines` lines of `n` values, value `i` of line
 /// `l` at `at(l, i)`.
-fn blur_pass(src: &[[f32; 3]], kernel: &[f32], lines: usize, n: usize, at: impl Fn(usize, usize) -> usize) -> Vec<[f32; 3]> {
+fn blur_pass(
+    src: &[[f32; 3]],
+    kernel: &[f32],
+    lines: usize,
+    n: usize,
+    at: impl Fn(usize, usize) -> usize,
+) -> Vec<[f32; 3]> {
     let radius = (kernel.len() / 2) as isize;
     let mut out = vec![[0f32; 3]; src.len()];
     for l in 0..lines {
@@ -229,7 +254,11 @@ fn reflected(line: impl Fn(usize) -> [f32; 3], n: usize, i: isize) -> [f32; 3] {
         return line(i as usize);
     };
     let (edge, inner) = (line(edge as usize), line(inner as usize));
-    [2.0 * edge[0] - inner[0], 2.0 * edge[1] - inner[1], 2.0 * edge[2] - inner[2]]
+    [
+        2.0 * edge[0] - inner[0],
+        2.0 * edge[1] - inner[1],
+        2.0 * edge[2] - inner[2],
+    ]
 }
 
 /// Camera and size of an image, for matching a flat against a roll.
@@ -244,7 +273,11 @@ pub struct SourceInfo {
 /// FR-LENS-03 warnings. They never block conversion.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum FlatWarning {
     /// This share of its pixels is clipped in the RAW.
     Clipped { fraction: f32 },
@@ -253,8 +286,14 @@ pub enum FlatWarning {
     /// Shot with another camera than the frames.
     CameraMismatch { flat: String, roll: String },
     /// The frames' size turned 90°.
-    OrientationMismatch { flat: (usize, usize), roll: (usize, usize) },
-    SizeMismatch { flat: (usize, usize), roll: (usize, usize) },
+    OrientationMismatch {
+        flat: (usize, usize),
+        roll: (usize, usize),
+    },
+    SizeMismatch {
+        flat: (usize, usize),
+        roll: (usize, usize),
+    },
 }
 
 impl std::fmt::Display for FlatWarning {
@@ -291,7 +330,9 @@ pub const FLAT_MAX_CLIPPED: f32 = 0.001;
 pub fn validate_exposure(flat: &FlatField) -> Vec<FlatWarning> {
     let mut out = Vec::new();
     if flat.stats.clipped_fraction > FLAT_MAX_CLIPPED {
-        out.push(FlatWarning::Clipped { fraction: flat.stats.clipped_fraction });
+        out.push(FlatWarning::Clipped {
+            fraction: flat.stats.clipped_fraction,
+        });
     }
     let brightest = flat.stats.peak.iter().copied().fold(0.0, f32::max);
     if brightest < FLAT_MIN_PEAK {
@@ -311,10 +352,16 @@ pub fn validate_exposure(flat: &FlatField) -> Vec<FlatWarning> {
 /// gap reliably: rawler reports it only for DNG, and on a copy stand
 /// pointing down the camera's orientation sensor is arbitrary. Detecting it
 /// would need content (the falloff pattern of the roll itself).
-pub fn validate_flat(flat: &FlatField, flat_info: &SourceInfo, roll_info: &SourceInfo) -> Vec<FlatWarning> {
+pub fn validate_flat(
+    flat: &FlatField,
+    flat_info: &SourceInfo,
+    roll_info: &SourceInfo,
+) -> Vec<FlatWarning> {
     let mut out = validate_exposure(flat);
     let norm = |s: &str| s.trim().to_ascii_lowercase();
-    if norm(&flat_info.make) != norm(&roll_info.make) || norm(&flat_info.model) != norm(&roll_info.model) {
+    if norm(&flat_info.make) != norm(&roll_info.make)
+        || norm(&flat_info.model) != norm(&roll_info.model)
+    {
         out.push(FlatWarning::CameraMismatch {
             flat: format!("{} {}", flat_info.make, flat_info.model),
             roll: format!("{} {}", roll_info.make, roll_info.model),
@@ -354,7 +401,10 @@ pub fn unevenness(img: &RgbImage) -> Option<f32> {
     if cw < 4 || ch < 4 {
         return None;
     }
-    let (gw, gh) = ((cw * CELLS / long).clamp(4, CELLS), (ch * CELLS / long).clamp(4, CELLS));
+    let (gw, gh) = (
+        (cw * CELLS / long).clamp(4, CELLS),
+        (ch * CELLS / long).clamp(4, CELLS),
+    );
     let mut cells = Vec::with_capacity(gw * gh);
     for gy in 0..gh {
         for gx in 0..gw {
@@ -389,7 +439,17 @@ pub fn unevenness(img: &RgbImage) -> Option<f32> {
         }
     }
     let coef = solve6(a)?;
-    let residual = cells.iter().map(|&(u, v, l)| (l - terms(u, v).iter().zip(&coef).map(|(t, c)| t * c).sum::<f64>()).powi(2)).sum::<f64>();
+    let residual = cells
+        .iter()
+        .map(|&(u, v, l)| {
+            (l - terms(u, v)
+                .iter()
+                .zip(&coef)
+                .map(|(t, c)| t * c)
+                .sum::<f64>())
+            .powi(2)
+        })
+        .sum::<f64>();
     Some(((residual / cells.len() as f64).sqrt() / mean) as f32)
 }
 
@@ -428,7 +488,11 @@ mod tests {
                 let v = radial_falloff(x, y, w, h, strength);
                 // A slight left-to-right tilt from an uneven light panel.
                 let tilt = 1.0 - 0.08 * (x as f32 / w as f32);
-                [level[0] * v * tilt, level[1] * v * tilt, level[2] * v * tilt]
+                [
+                    level[0] * v * tilt,
+                    level[1] * v * tilt,
+                    level[2] * v * tilt,
+                ]
             })
             .collect();
         RgbImage::from_vec(w, h, data)
@@ -457,7 +521,11 @@ mod tests {
             }
         }
         assert!(unevenness(&picture).unwrap() > 5.0 * FLAT_CANDIDATE_MAX_UNEVENNESS);
-        assert_eq!(unevenness(&RgbImage::new_filled(w, h, [0.001; 3])), None, "too dark to tell");
+        assert_eq!(
+            unevenness(&RgbImage::new_filled(w, h, [0.001; 3])),
+            None,
+            "too dark to tell"
+        );
     }
 
     #[test]
@@ -466,12 +534,16 @@ mod tests {
         // difference < 0.01.
         let (w, h) = (1500, 1000);
         let flat_img = falloff_image(w, h, [0.9, 0.8, 0.7], 0.45);
-        let flat = FlatField::from_linear(&flat_img, None, (w, h), FlatFieldParams::default()).unwrap();
+        let flat =
+            FlatField::from_linear(&flat_img, None, (w, h), FlatFieldParams::default()).unwrap();
         // A uniform negative (orange mask plus a mid density), lit the same way.
         let t = [0.30, 0.12, 0.05];
         let mut neg = falloff_image(w, h, t, 0.45);
         let before = corner_center_density_diff(&neg);
-        assert!(before > 0.1, "the synthetic falloff is significant: {before}");
+        assert!(
+            before > 0.1,
+            "the synthetic falloff is significant: {before}"
+        );
         flat.apply(&mut neg);
         let after = corner_center_density_diff(&neg);
         assert!(after < 0.01, "corner-to-centre density difference {after}");
@@ -502,7 +574,8 @@ mod tests {
                 *flat_img.get_mut(x, y) = [0.32, 0.32, 0.32];
             }
         }
-        let flat = FlatField::from_linear(&flat_img, None, (w, h), FlatFieldParams::default()).unwrap();
+        let flat =
+            FlatField::from_linear(&flat_img, None, (w, h), FlatFieldParams::default()).unwrap();
         let mut img = RgbImage::new_filled(w, h, [0.5, 0.5, 0.5]);
         flat.apply(&mut img);
         let spot = transmittance_to_density(img.get(1500, 1000)[1] / 0.5);
@@ -513,16 +586,35 @@ mod tests {
     fn a_flat_too_small_for_its_grid_is_refused() {
         // A pixel wide: no two cells across (#252), refused rather than a panic.
         let thin = RgbImage::new_filled(1, 50, [0.5; 3]);
-        assert_eq!(FlatField::from_linear(&thin, None, (2, 100), FlatFieldParams::default()), Err(FlatFieldError::TooSmall { width: 1, height: 50 }));
+        assert_eq!(
+            FlatField::from_linear(&thin, None, (2, 100), FlatFieldParams::default()),
+            Err(FlatFieldError::TooSmall {
+                width: 1,
+                height: 50
+            })
+        );
         let low = RgbImage::new_filled(50, 1, [0.5; 3]);
-        assert_eq!(FlatField::from_linear(&low, None, (100, 2), FlatFieldParams::default()), Err(FlatFieldError::TooSmall { width: 50, height: 1 }));
-        assert!(FlatField::from_linear(&RgbImage::new_filled(2, 2, [0.5; 3]), None, (4, 4), FlatFieldParams::default()).is_ok());
+        assert_eq!(
+            FlatField::from_linear(&low, None, (100, 2), FlatFieldParams::default()),
+            Err(FlatFieldError::TooSmall {
+                width: 50,
+                height: 1
+            })
+        );
+        assert!(FlatField::from_linear(
+            &RgbImage::new_filled(2, 2, [0.5; 3]),
+            None,
+            (4, 4),
+            FlatFieldParams::default()
+        )
+        .is_ok());
     }
 
     #[test]
     fn gain_is_normalised_per_channel() {
         let img = falloff_image(600, 400, [0.9, 0.5, 0.2], 0.3);
-        let flat = FlatField::from_linear(&img, None, (600, 400), FlatFieldParams::default()).unwrap();
+        let flat =
+            FlatField::from_linear(&img, None, (600, 400), FlatFieldParams::default()).unwrap();
         for c in 0..3 {
             let mean: f32 = flat.gain.iter().map(|g| g[c]).sum::<f32>() / flat.gain.len() as f32;
             assert!((mean - 1.0).abs() < 1e-4);
@@ -534,18 +626,49 @@ mod tests {
         let img = RgbImage::new_filled(300, 200, [0.1, 0.15, 0.2]);
         let mut clipped = Mask::none(300, 200);
         clipped.data[..600].iter_mut().for_each(|m| *m = true);
-        let flat = FlatField::from_linear(&img, Some(&clipped), (6000, 4000), FlatFieldParams::default()).unwrap();
-        let fi = SourceInfo { make: "Nikon".into(), model: "D850".into(), width: 6000, height: 4000 };
+        let flat = FlatField::from_linear(
+            &img,
+            Some(&clipped),
+            (6000, 4000),
+            FlatFieldParams::default(),
+        )
+        .unwrap();
+        let fi = SourceInfo {
+            make: "Nikon".into(),
+            model: "D850".into(),
+            width: 6000,
+            height: 4000,
+        };
         let same = validate_flat(&flat, &fi, &fi);
-        assert!(same.iter().any(|w| matches!(w, FlatWarning::Underexposed { .. })));
-        assert!(same.iter().any(|w| matches!(w, FlatWarning::Clipped { .. })));
-        let rotated = SourceInfo { width: 4000, height: 6000, ..fi.clone() };
-        assert!(validate_flat(&flat, &fi, &rotated).iter().any(|w| matches!(w, FlatWarning::OrientationMismatch { .. })));
-        let other = SourceInfo { model: "Z7".into(), ..fi.clone() };
-        assert!(validate_flat(&flat, &fi, &other).iter().any(|w| matches!(w, FlatWarning::CameraMismatch { .. })));
+        assert!(same
+            .iter()
+            .any(|w| matches!(w, FlatWarning::Underexposed { .. })));
+        assert!(same
+            .iter()
+            .any(|w| matches!(w, FlatWarning::Clipped { .. })));
+        let rotated = SourceInfo {
+            width: 4000,
+            height: 6000,
+            ..fi.clone()
+        };
+        assert!(validate_flat(&flat, &fi, &rotated)
+            .iter()
+            .any(|w| matches!(w, FlatWarning::OrientationMismatch { .. })));
+        let other = SourceInfo {
+            model: "Z7".into(),
+            ..fi.clone()
+        };
+        assert!(validate_flat(&flat, &fi, &other)
+            .iter()
+            .any(|w| matches!(w, FlatWarning::CameraMismatch { .. })));
 
-        let good = FlatField::from_linear(&RgbImage::new_filled(300, 200, [0.9, 0.7, 0.5]), None, (6000, 4000), FlatFieldParams::default())
-            .unwrap();
+        let good = FlatField::from_linear(
+            &RgbImage::new_filled(300, 200, [0.9, 0.7, 0.5]),
+            None,
+            (6000, 4000),
+            FlatFieldParams::default(),
+        )
+        .unwrap();
         assert!(validate_flat(&good, &fi, &fi).is_empty());
     }
 }

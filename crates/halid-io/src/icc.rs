@@ -17,7 +17,11 @@ pub enum IccError {
 }
 
 fn xyy(p: Xy) -> CIExyY {
-    CIExyY { x: p.0, y: p.1, Y: 1.0 }
+    CIExyY {
+        x: p.0,
+        y: p.1,
+        Y: 1.0,
+    }
 }
 
 /// Parametric transfer curve (encoded → linear) matching
@@ -25,16 +29,29 @@ fn xyy(p: Xy) -> CIExyY {
 fn trc(space: OutputSpace) -> Result<ToneCurve, IccError> {
     Ok(match space {
         // Type 4: Y = (aX + b)^γ for X ≥ d, else cX.
-        OutputSpace::Srgb => ToneCurve::new_parametric(4, &[2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045])?,
+        OutputSpace::Srgb => {
+            ToneCurve::new_parametric(4, &[2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045])?
+        }
         OutputSpace::AdobeRgb => ToneCurve::new(563.0 / 256.0),
-        OutputSpace::ProPhoto => ToneCurve::new_parametric(4, &[1.8, 1.0, 0.0, 1.0 / 16.0, 16.0 / 512.0])?,
+        OutputSpace::ProPhoto => {
+            ToneCurve::new_parametric(4, &[1.8, 1.0, 0.0, 1.0 / 16.0, 16.0 / 512.0])?
+        }
     })
 }
 
-fn build(primaries: &Primaries, channels: Channels, curve: &ToneCurve, description: &str) -> Result<Profile, IccError> {
+fn build(
+    primaries: &Primaries,
+    channels: Channels,
+    curve: &ToneCurve,
+    description: &str,
+) -> Result<Profile, IccError> {
     let mut profile = match channels {
         Channels::Rgb => {
-            let triple = CIExyYTRIPLE { Red: xyy(primaries.r), Green: xyy(primaries.g), Blue: xyy(primaries.b) };
+            let triple = CIExyYTRIPLE {
+                Red: xyy(primaries.r),
+                Green: xyy(primaries.g),
+                Blue: xyy(primaries.b),
+            };
             Profile::new_rgb(&xyy(primaries.white), &triple, &[curve, curve, curve])?
         }
         Channels::Grey => Profile::new_gray(&xyy(primaries.white), curve)?,
@@ -64,7 +81,12 @@ pub fn description(space: OutputSpace, channels: Channels) -> String {
 }
 
 pub fn profile(space: OutputSpace, channels: Channels) -> Result<Profile, IccError> {
-    build(space.primaries(), channels, &trc(space)?, &description(space, channels))
+    build(
+        space.primaries(),
+        channels,
+        &trc(space)?,
+        &description(space, channels),
+    )
 }
 
 /// Creation date written into every profile header (ICC.1 §7.2.1):
@@ -86,12 +108,22 @@ pub fn icc_bytes(space: OutputSpace, channels: Channels) -> Result<Vec<u8>, IccE
 
 /// Linear Rec.2020 (the working space), for cross-checks.
 pub fn linear_rec2020() -> Result<Profile, IccError> {
-    build(&halid_core::color::REC2020, Channels::Rgb, &ToneCurve::new(1.0), "Linear Rec.2020 (Halid working space)")
+    build(
+        &halid_core::color::REC2020,
+        Channels::Rgb,
+        &ToneCurve::new(1.0),
+        "Linear Rec.2020 (Halid working space)",
+    )
 }
 
 /// Linear grey on a space's white point, for cross-checks.
 pub fn linear_grey(space: OutputSpace) -> Result<Profile, IccError> {
-    build(space.primaries(), Channels::Grey, &ToneCurve::new(1.0), "Linear grey (Halid)")
+    build(
+        space.primaries(),
+        Channels::Grey,
+        &ToneCurve::new(1.0),
+        "Linear grey (Halid)",
+    )
 }
 
 #[cfg(test)]
@@ -117,8 +149,14 @@ mod tests {
                 let parsed = Profile::new_icc(&bytes).unwrap();
                 // Little CMS counts a grey tone curve as a shaper too.
                 assert!(parsed.is_matrix_shaper());
-                assert!((parsed.version() - ICC_VERSION).abs() < 0.05, "version {}", parsed.version());
-                let desc = parsed.info(lcms2::InfoType::Description, Locale::none()).unwrap();
+                assert!(
+                    (parsed.version() - ICC_VERSION).abs() < 0.05,
+                    "version {}",
+                    parsed.version()
+                );
+                let desc = parsed
+                    .info(lcms2::InfoType::Description, Locale::none())
+                    .unwrap();
                 assert_eq!(desc, description(space, channels));
             }
         }
@@ -131,8 +169,14 @@ mod tests {
         let src = linear_rec2020().unwrap();
         for space in OutputSpace::ALL {
             let dst = Profile::new_icc(&icc_bytes(space, Channels::Rgb).unwrap()).unwrap();
-            let xf: Transform<[f32; 3], [f32; 3]> =
-                Transform::new(&src, PixelFormat::RGB_FLT, &dst, PixelFormat::RGB_FLT, Intent::RelativeColorimetric).unwrap();
+            let xf: Transform<[f32; 3], [f32; 3]> = Transform::new(
+                &src,
+                PixelFormat::RGB_FLT,
+                &dst,
+                PixelFormat::RGB_FLT,
+                Intent::RelativeColorimetric,
+            )
+            .unwrap();
             let to_export = space.from_rec2020();
             let mut rng = halid_core::synth::SplitMix64(42);
             let mut worst = 0f32;
@@ -164,11 +208,22 @@ mod tests {
         for space in OutputSpace::ALL {
             let src = linear_grey(space).unwrap();
             let dst = Profile::new_icc(&icc_bytes(space, Channels::Grey).unwrap()).unwrap();
-            let xf: Transform<f32, f32> = Transform::new(&src, PixelFormat::GRAY_FLT, &dst, PixelFormat::GRAY_FLT, Intent::RelativeColorimetric).unwrap();
+            let xf: Transform<f32, f32> = Transform::new(
+                &src,
+                PixelFormat::GRAY_FLT,
+                &dst,
+                PixelFormat::GRAY_FLT,
+                Intent::RelativeColorimetric,
+            )
+            .unwrap();
             let lin: Vec<f32> = (0..=1000).map(|i| i as f32 / 1000.0).collect();
             let mut theirs = vec![0f32; lin.len()];
             xf.transform_pixels(&lin, &mut theirs);
-            let worst = lin.iter().zip(&theirs).map(|(&v, &t)| (space.encode(v) - t).abs()).fold(0f32, f32::max);
+            let worst = lin
+                .iter()
+                .zip(&theirs)
+                .map(|(&v, &t)| (space.encode(v) - t).abs())
+                .fold(0f32, f32::max);
             assert!(worst < 1e-3, "{space:?}: max encoded difference {worst}");
         }
     }

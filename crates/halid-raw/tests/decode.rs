@@ -10,7 +10,11 @@ const WHITE: u16 = 16383;
 /// Every fixture's EXIF capture time.
 const CAPTURED: &str = "2026:09:22 14:02:31";
 /// And its exposure: 1/320 s at f/5.6, ISO 200.
-const EXPOSED: halid_core::model::Exposure = halid_core::model::Exposure { time: 1.0 / 320.0, aperture: Some(5.6), iso: Some(200) };
+const EXPOSED: halid_core::model::Exposure = halid_core::model::Exposure {
+    time: 1.0 / 320.0,
+    aperture: Some(5.6),
+    iso: Some(200),
+};
 
 /// Linear value of the synthetic scene: four vertical colour bands and a
 /// clipped band on the right.
@@ -33,12 +37,29 @@ struct Layout<'a> {
     black: (&'a [u16], (u16, u16)),
 }
 
-const PLAIN: Layout<'static> = Layout { active: None, black: (&[BLACK], (1, 1)) };
+const PLAIN: Layout<'static> = Layout {
+    active: None,
+    black: (&[BLACK], (1, 1)),
+};
 
-fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u16), w: usize, h: usize, layout: &Layout) -> std::path::PathBuf {
+fn write_fixture(
+    dir: &std::path::Path,
+    name: &str,
+    pattern: &[u8],
+    dim: (u16, u16),
+    w: usize,
+    h: usize,
+    layout: &Layout,
+) -> std::path::PathBuf {
     let (pr, pc) = (dim.0 as usize, dim.1 as usize);
-    let [top, left, bottom, right] = layout.active.map(|a| a.map(|v| v as usize)).unwrap_or([0, 0, h, w]);
-    let (blacks, (br, bc)) = (layout.black.0, (layout.black.1 .0 as usize, layout.black.1 .1 as usize));
+    let [top, left, bottom, right] = layout
+        .active
+        .map(|a| a.map(|v| v as usize))
+        .unwrap_or([0, 0, h, w]);
+    let (blacks, (br, bc)) = (
+        layout.black.0,
+        (layout.black.1 .0 as usize, layout.black.1 .1 as usize),
+    );
     let data: Vec<u16> = (0..w * h)
         .map(|i| {
             let (x, y) = (i % w, i / w);
@@ -50,7 +71,9 @@ fn write_fixture(dir: &std::path::Path, name: &str, pattern: &[u8], dim: (u16, u
             let c = pattern[(ay % pr) * pc + (ax % pc)] as usize;
             let black = blacks[(ay % br) * bc + (ax % bc)] as f32;
             let v = scene(x, w)[c];
-            (black + v * (WHITE as f32 - black)).round().clamp(0.0, WHITE as f32) as u16
+            (black + v * (WHITE as f32 - black))
+                .round()
+                .clamp(0.0, WHITE as f32) as u16
         })
         .collect();
     // XYZ→camera = XYZ→Rec.2020, so the camera matrix comes out as identity.
@@ -89,7 +112,10 @@ fn check_bands(img: &halid_core::RgbImage, clipped: &halid_core::Mask, tol: f32)
         let expect = scene(x * 1000 / w, 1000);
         let got = img.get(x, y);
         for c in 0..3 {
-            assert!((got[c] - expect[c]).abs() < tol, "band {band} channel {c}: {got:?} vs {expect:?}");
+            assert!(
+                (got[c] - expect[c]).abs() < tol,
+                "band {band} channel {c}: {got:?} vs {expect:?}"
+            );
         }
         assert!(!clipped.get(x, y));
     }
@@ -99,14 +125,28 @@ fn check_bands(img: &halid_core::RgbImage, clipped: &halid_core::Mask, tol: f32)
 #[test]
 fn bayer_dng_proxy_and_full() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write_fixture(dir.path(), "bayer.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &PLAIN);
+    let path = write_fixture(
+        dir.path(),
+        "bayer.dng",
+        &dng::BAYER_RGGB,
+        (2, 2),
+        600,
+        400,
+        &PLAIN,
+    );
     let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
     let full = decode_file(&path, &DecodeOptions::full()).unwrap();
     assert_eq!(proxy.info.sensor, Sensor::Bayer);
     assert_eq!(proxy.info.cfa, "RGGB");
     assert_eq!((full.info.width, full.info.height), (600, 400));
-    assert_eq!((proxy.frame.image.width, proxy.frame.image.height), (300, 200));
-    assert_eq!((full.frame.image.width, full.frame.image.height), (600, 400));
+    assert_eq!(
+        (proxy.frame.image.width, proxy.frame.image.height),
+        (300, 200)
+    );
+    assert_eq!(
+        (full.frame.image.width, full.frame.image.height),
+        (600, 400)
+    );
     assert_eq!(proxy.frame.scale, 0.5);
     assert_eq!(full.frame.scale, 1.0);
     check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
@@ -115,7 +155,10 @@ fn bayer_dng_proxy_and_full() {
     let m = proxy.info.cam_to_rec2020();
     for i in 0..3 {
         for j in 0..3 {
-            assert!((m[i][j] - if i == j { 1.0 } else { 0.0 }).abs() < 1e-4, "{m:?}");
+            assert!(
+                (m[i][j] - if i == j { 1.0 } else { 0.0 }).abs() < 1e-4,
+                "{m:?}"
+            );
         }
     }
     assert_eq!(proxy.info.matrix_illuminant.as_deref(), Some("D65"));
@@ -124,12 +167,26 @@ fn bayer_dng_proxy_and_full() {
 #[test]
 fn xtrans_dng_proxy_and_full() {
     let dir = tempfile::tempdir().unwrap();
-    let path = write_fixture(dir.path(), "xtrans.dng", &dng::XTRANS, (6, 6), 600, 402, &PLAIN);
+    let path = write_fixture(
+        dir.path(),
+        "xtrans.dng",
+        &dng::XTRANS,
+        (6, 6),
+        600,
+        402,
+        &PLAIN,
+    );
     let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
     let full = decode_file(&path, &DecodeOptions::full()).unwrap();
     assert_eq!(proxy.info.sensor, Sensor::XTrans);
-    assert_eq!((proxy.frame.image.width, proxy.frame.image.height), (200, 134));
-    assert_eq!((full.frame.image.width, full.frame.image.height), (600, 402));
+    assert_eq!(
+        (proxy.frame.image.width, proxy.frame.image.height),
+        (200, 134)
+    );
+    assert_eq!(
+        (full.frame.image.width, full.frame.image.height),
+        (600, 402)
+    );
     assert!((proxy.frame.scale - 1.0 / 3.0).abs() < 1e-7);
     check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
@@ -142,13 +199,30 @@ fn xtrans_dng_proxy_and_full() {
 #[test]
 fn bayer_dng_with_active_area_and_black_pattern() {
     let dir = tempfile::tempdir().unwrap();
-    let layout = Layout { active: Some([1, 3, 399, 597]), black: (&[500, 510, 520, 530], (2, 2)) };
-    let path = write_fixture(dir.path(), "bayer-aa.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &layout);
+    let layout = Layout {
+        active: Some([1, 3, 399, 597]),
+        black: (&[500, 510, 520, 530], (2, 2)),
+    };
+    let path = write_fixture(
+        dir.path(),
+        "bayer-aa.dng",
+        &dng::BAYER_RGGB,
+        (2, 2),
+        600,
+        400,
+        &layout,
+    );
     let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
     let full = decode_file(&path, &DecodeOptions::full()).unwrap();
     // The crop starts on the superpixel grid inside the active area: (4, 2).
-    assert_eq!((full.frame.image.width, full.frame.image.height), (592, 396));
-    assert_eq!((proxy.frame.image.width, proxy.frame.image.height), (296, 198));
+    assert_eq!(
+        (full.frame.image.width, full.frame.image.height),
+        (592, 396)
+    );
+    assert_eq!(
+        (proxy.frame.image.width, proxy.frame.image.height),
+        (296, 198)
+    );
     check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
     check_bands(&full.frame.image, &full.frame.clipped, 2e-4);
 }
@@ -158,13 +232,30 @@ fn bayer_dng_with_active_area_and_black_pattern() {
 #[test]
 fn xtrans_dng_with_active_area() {
     let dir = tempfile::tempdir().unwrap();
-    let layout = Layout { active: Some([2, 1, 400, 599]), black: (&[BLACK], (1, 1)) };
-    let path = write_fixture(dir.path(), "xtrans-aa.dng", &dng::XTRANS, (6, 6), 600, 402, &layout);
+    let layout = Layout {
+        active: Some([2, 1, 400, 599]),
+        black: (&[BLACK], (1, 1)),
+    };
+    let path = write_fixture(
+        dir.path(),
+        "xtrans-aa.dng",
+        &dng::XTRANS,
+        (6, 6),
+        600,
+        402,
+        &layout,
+    );
     let proxy = decode_file(&path, &DecodeOptions::proxy()).unwrap();
     let full = decode_file(&path, &DecodeOptions::full()).unwrap();
     let (fw, fh) = (full.frame.image.width, full.frame.image.height);
-    assert_eq!((fw, fh), (proxy.frame.image.width * 3, proxy.frame.image.height * 3));
-    assert!((594..=598).contains(&fw) && (394..=398).contains(&fh), "{fw}x{fh}");
+    assert_eq!(
+        (fw, fh),
+        (proxy.frame.image.width * 3, proxy.frame.image.height * 3)
+    );
+    assert!(
+        (594..=598).contains(&fw) && (394..=398).contains(&fh),
+        "{fw}x{fh}"
+    );
     check_bands(&proxy.frame.image, &proxy.frame.clipped, 2e-4);
     check_bands(&full.frame.image, &full.frame.clipped, 2e-3);
 }
@@ -174,23 +265,78 @@ fn xtrans_dng_with_active_area() {
 #[test]
 fn every_fixture_glances_its_camera_capture_time_and_exposure() {
     let dir = tempfile::tempdir().unwrap();
-    let aa = Layout { active: Some([1, 3, 399, 597]), black: (&[500, 510, 520, 530], (2, 2)) };
+    let aa = Layout {
+        active: Some([1, 3, 399, 597]),
+        black: (&[500, 510, 520, 530], (2, 2)),
+    };
     let fixtures = [
-        write_fixture(dir.path(), "bayer.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &PLAIN),
-        write_fixture(dir.path(), "xtrans.dng", &dng::XTRANS, (6, 6), 600, 402, &PLAIN),
-        write_fixture(dir.path(), "bayer-aa.dng", &dng::BAYER_RGGB, (2, 2), 600, 400, &aa),
-        write_fixture(dir.path(), "xtrans-aa.dng", &dng::XTRANS, (6, 6), 600, 402, &Layout { active: Some([2, 1, 400, 599]), black: (&[BLACK], (1, 1)) }),
+        write_fixture(
+            dir.path(),
+            "bayer.dng",
+            &dng::BAYER_RGGB,
+            (2, 2),
+            600,
+            400,
+            &PLAIN,
+        ),
+        write_fixture(
+            dir.path(),
+            "xtrans.dng",
+            &dng::XTRANS,
+            (6, 6),
+            600,
+            402,
+            &PLAIN,
+        ),
+        write_fixture(
+            dir.path(),
+            "bayer-aa.dng",
+            &dng::BAYER_RGGB,
+            (2, 2),
+            600,
+            400,
+            &aa,
+        ),
+        write_fixture(
+            dir.path(),
+            "xtrans-aa.dng",
+            &dng::XTRANS,
+            (6, 6),
+            600,
+            402,
+            &Layout {
+                active: Some([2, 1, 400, 599]),
+                black: (&[BLACK], (1, 1)),
+            },
+        ),
     ];
     for path in fixtures {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let g = glance(&path).unwrap();
         assert_eq!(g.captured, "2026-09-22T14:02:31".parse().ok(), "{name}");
-        assert_eq!(g.camera.as_deref(), Some(format!("Synthetic {name}").as_str()));
+        assert_eq!(
+            g.camera.as_deref(),
+            Some(format!("Synthetic {name}").as_str())
+        );
         assert_eq!(g.thumbnail, None, "the fixtures embed no preview");
-        assert_eq!(g.exposure, Some(EXPOSED), "what an import compares (FR-IMP-10)");
+        assert_eq!(
+            g.exposure,
+            Some(EXPOSED),
+            "what an import compares (FR-IMP-10)"
+        );
         let exif = scan_exif(&path).unwrap();
-        assert_eq!((exif.make.as_str(), exif.model.as_str(), exif.scanned), ("Synthetic", name.as_str(), g.captured), "what an export copies (FR-EXP-07)");
-        assert_eq!((exif.exposure_time.map(|t| t.num as f32 / t.den as f32), exif.iso), (Some(EXPOSED.time), Some(200)));
+        assert_eq!(
+            (exif.make.as_str(), exif.model.as_str(), exif.scanned),
+            ("Synthetic", name.as_str(), g.captured),
+            "what an export copies (FR-EXP-07)"
+        );
+        assert_eq!(
+            (
+                exif.exposure_time.map(|t| t.num as f32 / t.den as f32),
+                exif.iso
+            ),
+            (Some(EXPOSED.time), Some(200))
+        );
     }
 }
 
@@ -200,8 +346,15 @@ fn every_fixture_glances_its_camera_capture_time_and_exposure() {
 fn a_file_that_cant_be_opened_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let gone = dir.path().join("_1122942.RW2");
-    for e in [decode_file(&gone, &DecodeOptions::proxy()).err(), probe_file(&gone).err(), glance(&gone).err()] {
-        assert!(matches!(&e, Some(RawError::Io { error, .. }) if error.kind() == std::io::ErrorKind::NotFound), "{e:?}");
+    for e in [
+        decode_file(&gone, &DecodeOptions::proxy()).err(),
+        probe_file(&gone).err(),
+        glance(&gone).err(),
+    ] {
+        assert!(
+            matches!(&e, Some(RawError::Io { error, .. }) if error.kind() == std::io::ErrorKind::NotFound),
+            "{e:?}"
+        );
     }
     let notes = dir.path().join("notes.RW2");
     std::fs::write(&notes, b"not a RAW file").unwrap();
@@ -218,22 +371,47 @@ fn real_samples_if_available() {
         eprintln!("FC_RAW_SAMPLES not set; skipping");
         return;
     };
-    let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file()).collect();
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .collect();
     entries.sort();
     let (mut ok, mut failed) = (0, 0);
     for path in entries {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        let at = glance(&path).map(|g| (g.camera, g.captured, g.thumbnail.map(|t| (t.width, t.height))));
+        let at = glance(&path).map(|g| {
+            (
+                g.camera,
+                g.captured,
+                g.thumbnail.map(|t| (t.width, t.height)),
+            )
+        });
         println!("     {name:40} {at:?}");
         println!("     {name:40} {:?}", scan_exif(&path));
         match decode_file(&path, &DecodeOptions::proxy()) {
             Ok(p) => {
-                let full = decode_file(&path, &DecodeOptions::full()).expect("proxy decoded, so full must too");
+                let full = decode_file(&path, &DecodeOptions::full())
+                    .expect("proxy decoded, so full must too");
                 let n = p.info.sensor.block();
                 assert_eq!(full.frame.image.width, p.frame.image.width * n, "{name}");
                 assert_eq!(full.frame.image.height, p.frame.image.height * n, "{name}");
-                assert!(p.frame.image.data.iter().all(|px| px.iter().all(|v| v.is_finite())), "{name}");
-                let mean: f64 = p.frame.image.data.iter().map(|px| px[1] as f64).sum::<f64>() / p.frame.image.len() as f64;
+                assert!(
+                    p.frame
+                        .image
+                        .data
+                        .iter()
+                        .all(|px| px.iter().all(|v| v.is_finite())),
+                    "{name}"
+                );
+                let mean: f64 = p
+                    .frame
+                    .image
+                    .data
+                    .iter()
+                    .map(|px| px[1] as f64)
+                    .sum::<f64>()
+                    / p.frame.image.len() as f64;
                 println!(
                     "OK   {name:40} {:?} {:>5}x{:<5} proxy {:>4}x{:<4} matrix {:<4} clipped {:.3}% meanG {mean:.3}",
                     p.info.sensor,

@@ -51,6 +51,10 @@ impl Exposure {
     /// speed's, the last two when recorded: one more in any of them makes
     /// the capture twice as bright.
     pub fn stops(&self) -> [Option<f32>; 3] {
-        [Some(self.time.log2()), self.aperture.map(|n| -2.0 * n.log2()), self.iso.map(|iso| (iso as f32).log2())]
+        [
+            Some(self.time.log2()),
+            self.aperture.map(|n| -2.0 * n.log2()),
+            self.iso.map(|iso| (iso as f32).log2()),
+        ]
     }
 }

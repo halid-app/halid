@@ -28,7 +28,12 @@ pub struct ScanFrame {
 
 impl ScanFrame {
     pub fn new(index: u32, file: impl Into<String>) -> Self {
-        Self { id: FrameId::for_index(index), file: file.into(), index, identity: None }
+        Self {
+            id: FrameId::for_index(index),
+            file: file.into(),
+            index,
+            identity: None,
+        }
     }
 }
 
@@ -91,20 +96,34 @@ pub type FrameRemap = Vec<(FrameId, Option<FrameId>)>;
 impl Scan {
     /// A scan of `files`, already in frame order (FR-IMP-01).
     pub fn new(id: ScanId, files: &[String]) -> Self {
-        Self { id, scan_date: None, scan_setup_id: None, setup: None, frames: numbered(files) }
+        Self {
+            id,
+            scan_date: None,
+            scan_setup_id: None,
+            setup: None,
+            frames: numbered(files),
+        }
     }
 
     /// What stage 3 takes from the scan for a roll of `format`: its copy of
     /// its setup's k1 and mirror, and the format's aspect.
     pub fn optics(&self, format: Format) -> ScanOptics {
         let setup = self.setup.as_ref();
-        ScanOptics { k1: setup.map_or(0.0, |s| s.k1), mirrored: setup.is_some_and(|s| s.mirrored), aspect: format.aspect() }
+        ScanOptics {
+            k1: setup.map_or(0.0, |s| s.k1),
+            mirrored: setup.is_some_and(|s| s.mirrored),
+            aspect: format.aspect(),
+        }
     }
 
     /// Find a frame by ID (`f012`), number (`12`) or file name.
     pub fn find_frame(&self, key: &str) -> Option<usize> {
         let key = key.trim();
-        if let Some(i) = self.frames.iter().position(|f| f.id.as_str().eq_ignore_ascii_case(key) || f.file == key) {
+        if let Some(i) = self
+            .frames
+            .iter()
+            .position(|f| f.id.as_str().eq_ignore_ascii_case(key) || f.file == key)
+        {
             return Some(i);
         }
         let n: u32 = key.trim_start_matches(['f', 'F']).parse().ok()?;
@@ -121,7 +140,12 @@ impl Scan {
 
     /// Whether the frame list matches these files, in this order.
     pub fn has_files(&self, files: &[String]) -> bool {
-        self.frames.len() == files.len() && self.frames.iter().zip(files).all(|(f, name)| &f.file == name)
+        self.frames.len() == files.len()
+            && self
+                .frames
+                .iter()
+                .zip(files)
+                .all(|(f, name)| &f.file == name)
     }
 
     /// Match the frames to the RAW files now in the folder (FR-DATA-07).
@@ -137,10 +161,18 @@ impl Scan {
     /// Files no frame takes aren't made frames.
     pub fn reconcile(&mut self, files: &[RawFile]) -> Reconciled {
         let mut out = Reconciled::default();
-        let named: std::collections::HashSet<&str> = self.frames.iter().map(|f| f.file.as_str()).collect();
-        let unnamed: Vec<&RawFile> = files.iter().filter(|f| !named.contains(f.name.as_str())).collect();
-        let lost: Vec<RawIdentity> =
-            self.frames.iter().filter(|f| !files.iter().any(|r| r.name == f.file)).filter_map(|f| f.identity).collect();
+        let named: std::collections::HashSet<&str> =
+            self.frames.iter().map(|f| f.file.as_str()).collect();
+        let unnamed: Vec<&RawFile> = files
+            .iter()
+            .filter(|f| !named.contains(f.name.as_str()))
+            .collect();
+        let lost: Vec<RawIdentity> = self
+            .frames
+            .iter()
+            .filter(|f| !files.iter().any(|r| r.name == f.file))
+            .filter_map(|f| f.identity)
+            .collect();
         for frame in &mut self.frames {
             if let Some(file) = files.iter().find(|r| r.name == frame.file) {
                 if frame.identity != Some(file.identity) {
@@ -157,7 +189,10 @@ impl Scan {
             let alike = lost.iter().filter(|other| **other == id).count();
             match candidates.as_slice() {
                 [file] if alike == 1 => {
-                    out.renamed.push((frame.id.clone(), std::mem::replace(&mut frame.file, file.name.clone())));
+                    out.renamed.push((
+                        frame.id.clone(),
+                        std::mem::replace(&mut frame.file, file.name.clone()),
+                    ));
                     out.changed = true;
                 }
                 _ => out.missing.push(frame.id.clone()),
@@ -171,12 +206,24 @@ impl Scan {
     /// so its variants' edits can follow it ([`super::Variant::remap`]).
     pub fn reindex(&mut self, files: &[String]) -> FrameRemap {
         let old = std::mem::replace(&mut self.frames, numbered(files));
-        self.frames.iter().map(|f| (f.id.clone(), old.iter().find(|o| o.file == f.file).map(|o| o.id.clone()))).collect()
+        self.frames
+            .iter()
+            .map(|f| {
+                (
+                    f.id.clone(),
+                    old.iter().find(|o| o.file == f.file).map(|o| o.id.clone()),
+                )
+            })
+            .collect()
     }
 }
 
 fn numbered(files: &[String]) -> Vec<ScanFrame> {
-    files.iter().enumerate().map(|(i, f)| ScanFrame::new(i as u32 + 1, f.clone())).collect()
+    files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| ScanFrame::new(i as u32 + 1, f.clone()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -189,26 +236,57 @@ mod tests {
 
     fn raw(name: &str, size: u64, second: u8) -> RawFile {
         let captured = format!("2026-09-20T10:00:{second:02}").parse().ok();
-        RawFile { name: name.into(), identity: RawIdentity { size, captured } }
+        RawFile {
+            name: name.into(),
+            identity: RawIdentity { size, captured },
+        }
     }
 
     #[test]
     fn renamed_files_are_found_again_and_gone_ones_are_missing() {
         let mut scan = Scan::new("s-1".into(), &files(&["A.NEF", "B.NEF", "C.NEF", "D.NEF"]));
-        let first = [raw("A.NEF", 10, 1), raw("B.NEF", 20, 2), raw("C.NEF", 30, 3), raw("D.NEF", 30, 3)];
+        let first = [
+            raw("A.NEF", 10, 1),
+            raw("B.NEF", 20, 2),
+            raw("C.NEF", 30, 3),
+            raw("D.NEF", 30, 3),
+        ];
         let seen = scan.reconcile(&first);
-        assert_eq!((seen.changed, seen.renamed.len(), seen.missing.len()), (true, 0, 0), "identities recorded");
-        assert_eq!(scan.reconcile(&first), Reconciled::default(), "nothing changed");
+        assert_eq!(
+            (seen.changed, seen.renamed.len(), seen.missing.len()),
+            (true, 0, 0),
+            "identities recorded"
+        );
+        assert_eq!(
+            scan.reconcile(&first),
+            Reconciled::default(),
+            "nothing changed"
+        );
         // B renamed; A deleted; C and D alike, both renamed: which is which can't be told.
-        let now = [raw("B-2.NEF", 20, 2), raw("x.NEF", 30, 3), raw("y.NEF", 30, 3), raw("new.NEF", 40, 4)];
+        let now = [
+            raw("B-2.NEF", 20, 2),
+            raw("x.NEF", 30, 3),
+            raw("y.NEF", 30, 3),
+            raw("new.NEF", 40, 4),
+        ];
         let seen = scan.reconcile(&now);
         assert_eq!(seen.renamed, [(FrameId::for_index(2), "B.NEF".to_string())]);
-        assert_eq!(seen.missing, [FrameId::for_index(1), FrameId::for_index(3), FrameId::for_index(4)]);
+        assert_eq!(
+            seen.missing,
+            [
+                FrameId::for_index(1),
+                FrameId::for_index(3),
+                FrameId::for_index(4)
+            ]
+        );
         assert_eq!(scan.frames[1].file, "B-2.NEF");
         assert_eq!(scan.frames.len(), 4, "a new file isn't a frame");
         // A frame with no identity (saved before M4) can't be found by it.
         let mut old = Scan::new("s-2".into(), &files(&["A.NEF"]));
-        assert_eq!(old.reconcile(&[raw("A2.NEF", 10, 1)]).missing, [FrameId::for_index(1)]);
+        assert_eq!(
+            old.reconcile(&[raw("A2.NEF", 10, 1)]).missing,
+            [FrameId::for_index(1)]
+        );
     }
 
     #[test]
@@ -229,8 +307,19 @@ mod tests {
         assert!(scan.has_files(&files(&["a.nef", "b.nef", "c.nef"])));
         // b.nef was deleted and a0.nef added before a.nef.
         let remap = scan.reindex(&files(&["a0.nef", "a.nef", "c.nef"]));
-        let ids = |v: &[(&str, Option<&str>)]| v.iter().map(|(n, o)| (FrameId::from(*n), o.map(FrameId::from))).collect::<Vec<_>>();
-        assert_eq!(remap, ids(&[("f001", None), ("f002", Some("f001")), ("f003", Some("f003"))]));
+        let ids = |v: &[(&str, Option<&str>)]| {
+            v.iter()
+                .map(|(n, o)| (FrameId::from(*n), o.map(FrameId::from)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            remap,
+            ids(&[
+                ("f001", None),
+                ("f002", Some("f001")),
+                ("f003", Some("f003"))
+            ])
+        );
         assert_eq!(scan.frames[1].file, "a.nef");
         assert_eq!(scan.frames[1].index, 2);
     }

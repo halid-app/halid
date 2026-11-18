@@ -8,7 +8,16 @@ use super::*;
 
 /// The scan files `out` saves.
 fn scan_files(core: &Core, out: &Output) -> Vec<ScanFile> {
-    written(core, out).into_iter().filter_map(|d| if let Doc::Scan { file, .. } = d { Some(*file) } else { None }).collect()
+    written(core, out)
+        .into_iter()
+        .filter_map(|d| {
+            if let Doc::Scan { file, .. } = d {
+                Some(*file)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// The setup's flat-field is not a frame, when it is in the folder
@@ -16,11 +25,26 @@ fn scan_files(core: &Core, out: &Output) -> Vec<ScanFile> {
 #[test]
 fn an_imports_flat_field_in_the_folder_is_not_a_frame() {
     let mut core = opened(1);
-    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 3, None) else { unreachable!() };
+    let Input::Fact(Fact::Import(mut f)) = folder(
+        "/scans/new",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        3,
+        None,
+    ) else {
+        unreachable!()
+    };
     f.setup = Some(draft("Copy stand", Some("/scans/new/IMG_0002.CR3")));
     let out = ok(core.handle(Input::Fact(Fact::Import(f))));
     let saved = scan_files(&core, &out).into_iter().next().unwrap();
-    assert_eq!(saved.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["IMG_0001.CR3", "IMG_0003.CR3"]);
+    assert_eq!(
+        saved
+            .scan
+            .frames
+            .iter()
+            .map(|f| f.file.as_str())
+            .collect::<Vec<_>>(),
+        ["IMG_0001.CR3", "IMG_0003.CR3"]
+    );
 }
 
 #[test]
@@ -29,25 +53,55 @@ fn importing_a_new_roll() {
     flats_found(&mut core, &[FLAT]);
     let mut m = RollMeta::new("ignored".into(), "");
     m.stock = Some(stock("kodak-ektar-100"));
-    m.shot = ShotDates { start: Some("2026-08-12".parse().unwrap()), end: None };
+    m.shot = ShotDates {
+        start: Some("2026-08-12".parse().unwrap()),
+        end: None,
+    };
     let out = ok(import(&mut core, ImportTarget::NewRoll { meta: m }, 36));
-    let Outcome::Ok(Reply::Imported { roll, scan }) = out.response.outcome.clone() else { panic!() };
+    let Outcome::Ok(Reply::Imported { roll, scan }) = out.response.outcome.clone() else {
+        panic!()
+    };
     let rolls = library(&mut core);
     assert_eq!(rolls[0].meta.id, roll, "new rolls come first");
-    assert_eq!(rolls[0].meta.name, "Ektar 100 · 12 Aug 2026 · 2", "shot the same day as the Portra roll");
+    assert_eq!(
+        rolls[0].meta.name, "Ektar 100 · 12 Aug 2026 · 2",
+        "shot the same day as the Portra roll"
+    );
     assert_eq!(rolls[0].meta.seq, Some(2));
-    assert_eq!(rolls[0].pick, Some(Pick { scan: scan.clone(), variant: VariantId::first() }));
+    assert_eq!(
+        rolls[0].pick,
+        Some(Pick {
+            scan: scan.clone(),
+            variant: VariantId::first()
+        })
+    );
     assert_eq!(rolls[0].scans[0].summary.as_ref().unwrap().frames.len(), 36);
     let w = writes(&out);
-    for doc in [DocRef::Library, DocRef::Scan { scan: scan.clone() }, DocRef::Variant { scan: scan.clone(), variant: VariantId::first() }] {
+    for doc in [
+        DocRef::Library,
+        DocRef::Scan { scan: scan.clone() },
+        DocRef::Variant {
+            scan: scan.clone(),
+            variant: VariantId::first(),
+        },
+    ] {
         assert!(w.contains(&doc), "{doc:?} in {w:?}");
     }
     assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { scan: s, variant, frames, .. } if s == &scan && variant == &VariantId::first() && frames.len() == 36)));
-    assert!(out.batch.events.iter().any(|e| matches!(e, Event::LibraryView { view } if view.rolls.len() == 2)));
+    assert!(out
+        .batch
+        .events
+        .iter()
+        .any(|e| matches!(e, Event::LibraryView { view } if view.rolls.len() == 2)));
 }
 
 fn setup_of(core: &Core, out: &Output) -> Option<String> {
-    scan_files(core, out).first().expect("the scan is saved").scan.scan_setup_id.clone()
+    scan_files(core, out)
+        .first()
+        .expect("the scan is saved")
+        .scan
+        .scan_setup_id
+        .clone()
 }
 
 #[test]
@@ -55,23 +109,58 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
     let mut core = opened(1);
     let led = || Some(draft("Copy stand · LED panel", Some("/flats/a.NEF")));
     let out = import_with(&mut core, led());
-    assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
-    assert!(writes(&out).contains(&DocRef::Setups), "saved for reuse (FR-LENS-02)");
+    assert_eq!(
+        setup_of(&core, &out).as_deref(),
+        Some("copy-stand-led-panel")
+    );
+    assert!(
+        writes(&out).contains(&DocRef::Setups),
+        "saved for reuse (FR-LENS-02)"
+    );
     let checked = flats_found(&mut core, &["/flats/a.NEF"]);
-    let source = checked.effects.iter().find_map(|e| if let Effect::Analyse { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
-    assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/a.NEF")), "its frames are flat-fielded");
+    let source = checked
+        .effects
+        .iter()
+        .find_map(|e| {
+            if let Effect::Analyse { source, .. } = e {
+                Some(source.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        source.flat.as_deref(),
+        Some(std::path::Path::new("/flats/a.NEF")),
+        "its frames are flat-fielded"
+    );
     // The same name and flat: the same setup, nothing new to save.
     let out = import_with(&mut core, led());
-    assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
+    assert_eq!(
+        setup_of(&core, &out).as_deref(),
+        Some("copy-stand-led-panel")
+    );
     assert!(!writes(&out).contains(&DocRef::Setups));
     // A new flat for the same stand: the newest of its rig, the setup's
     // flat from now on. The scans made before keep theirs.
-    let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))));
-    assert_eq!(setup_of(&core, &out).as_deref(), Some("copy-stand-led-panel"));
+    let out = import_with(
+        &mut core,
+        Some(draft("Copy stand · LED panel", Some("/flats/b.NEF"))),
+    );
+    assert_eq!(
+        setup_of(&core, &out).as_deref(),
+        Some("copy-stand-led-panel")
+    );
     assert_eq!(setups(&mut core), ["copy-stand-led-panel"]);
     let flat = |core: &mut Core| {
         let out = command(core, Command::Snapshot);
-        event_of(&out, |e| if let Event::Library { setups, .. } = e { setups[0].setup.flat_field.clone() } else { None })
+        event_of(&out, |e| {
+            if let Event::Library { setups, .. } = e {
+                setups[0].setup.flat_field.clone()
+            } else {
+                None
+            }
+        })
     };
     assert_eq!(flat(&mut core).as_deref(), Some("/flats/b.NEF"));
     // Another setup is first once it is used, and the stand again after it.
@@ -91,11 +180,28 @@ fn an_import_saves_its_setup_and_the_next_one_reuses_it() {
 #[test]
 fn an_import_says_which_side_of_the_film_faced_the_camera() {
     let mut core = opened(1);
-    let side = |mirrored| Some(SetupDraft { mirrored, ..draft("Copy stand", None) });
-    let mirrored = |core: &Core, out: &Output| scan_files(core, out).first().and_then(|f| f.scan.setup.clone()).map(|s| s.mirrored);
+    let side = |mirrored| {
+        Some(SetupDraft {
+            mirrored,
+            ..draft("Copy stand", None)
+        })
+    };
+    let mirrored = |core: &Core, out: &Output| {
+        scan_files(core, out)
+            .first()
+            .and_then(|f| f.scan.setup.clone())
+            .map(|s| s.mirrored)
+    };
     let library = |core: &mut Core| {
         let out = command(core, Command::Snapshot);
-        event_of(&out, |e| if let Event::Library { setups, .. } = e { Some(setups[0].setup.mirrored) } else { None }).unwrap()
+        event_of(&out, |e| {
+            if let Event::Library { setups, .. } = e {
+                Some(setups[0].setup.mirrored)
+            } else {
+                None
+            }
+        })
+        .unwrap()
     };
     // Emulsion side to the camera: the new setup, and the scan's copy, are mirrored (FR-GEO-03).
     let out = import_with(&mut core, side(Some(true)));
@@ -110,33 +216,62 @@ fn an_import_says_which_side_of_the_film_faced_the_camera() {
     assert!(!library(&mut core));
     assert!(writes(&out).contains(&DocRef::Setups));
     // A mirror alone is a setup, named for it; not mirrored, with no name or flat, is none.
-    let out = import_with(&mut core, Some(SetupDraft { mirrored: Some(true), ..draft("", None) }));
+    let out = import_with(
+        &mut core,
+        Some(SetupDraft {
+            mirrored: Some(true),
+            ..draft("", None)
+        }),
+    );
     assert_eq!(setup_of(&core, &out).as_deref(), Some("scan-setup"));
     assert_eq!(mirrored(&core, &out), Some(true));
-    let out = import_with(&mut core, Some(SetupDraft { mirrored: Some(false), ..draft("", None) }));
+    let out = import_with(
+        &mut core,
+        Some(SetupDraft {
+            mirrored: Some(false),
+            ..draft("", None)
+        }),
+    );
     assert_eq!(setup_of(&core, &out), None);
 }
 
 #[test]
 fn a_scan_keeps_a_copy_of_its_setup() {
     let mut core = opened(1);
-    let out = import_with(&mut core, Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))));
+    let out = import_with(
+        &mut core,
+        Some(draft("Copy stand · LED panel", Some("/flats/a.NEF"))),
+    );
     let copy = scan_files(&core, &out)
         .into_iter()
         .find_map(|f| f.scan.setup)
         .expect("the scan's copy of its setup, saved with it (FR-LENS-02)");
-    assert_eq!((copy.id.as_str(), copy.flat_field.as_deref()), ("copy-stand-led-panel", Some("/flats/a.NEF")));
+    assert_eq!(
+        (copy.id.as_str(), copy.flat_field.as_deref()),
+        ("copy-stand-led-panel", Some("/flats/a.NEF"))
+    );
 }
 
 #[test]
 fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() {
-    let setup = halid_core::model::ScanSetup { flat_field: Some("/flats/m1.NEF".into()), k1: 0.002, ..halid_core::model::ScanSetup::new("M1 stand", None, &[]) };
+    let setup = halid_core::model::ScanSetup {
+        flat_field: Some("/flats/m1.NEF".into()),
+        k1: 0.002,
+        ..halid_core::model::ScanSetup::new("M1 stand", None, &[])
+    };
     let mut core = Core::new(
         Init {
             library: LibraryFile::new(vec![RollEntry {
                 meta: meta(),
-                scans: vec![ScanEntry { id: SCAN.into(), path: "/scans/portra".into(), summary: None }],
-                pick: Some(Pick { scan: SCAN.into(), variant: VariantId::first() }),
+                scans: vec![ScanEntry {
+                    id: SCAN.into(),
+                    path: "/scans/portra".into(),
+                    summary: None,
+                }],
+                pick: Some(Pick {
+                    scan: SCAN.into(),
+                    variant: VariantId::first(),
+                }),
             }]),
             setups: vec![setup.clone()],
             ..Default::default()
@@ -146,62 +281,185 @@ fn a_scan_from_before_schema_v3_takes_a_copy_of_its_setup_and_renders_with_it() 
     let mut file = scan_file(2);
     file.scan.scan_setup_id = Some(setup.id.clone());
     let v = variant("default", &file);
-    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), file: Box::new(file), variants: vec![v] })));
-    let saved = scan_files(&core, &out).into_iter().map(|f| f.scan.setup).next().expect("scan.json is written again with its copy");
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: present(&file),
+        file: Box::new(file),
+        variants: vec![v],
+    })));
+    let saved = scan_files(&core, &out)
+        .into_iter()
+        .map(|f| f.scan.setup)
+        .next()
+        .expect("scan.json is written again with its copy");
     assert_eq!(saved, Some(setup));
-    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
     let out = flats_found(&mut core, &["/flats/m1.NEF"]);
-    let source = out.effects.iter().find_map(|e| if let Effect::Render { source, .. } = e { Some(source.clone()) } else { None }).unwrap();
-    assert_eq!(source.flat.as_deref(), Some(std::path::Path::new("/flats/m1.NEF")), "the copy's flat-field");
+    let source = out
+        .effects
+        .iter()
+        .find_map(|e| {
+            if let Effect::Render { source, .. } = e {
+                Some(source.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        source.flat.as_deref(),
+        Some(std::path::Path::new("/flats/m1.NEF")),
+        "the copy's flat-field"
+    );
 }
 
 #[test]
 fn a_frame_that_cant_be_rendered_doesnt_hold_up_its_import() {
     let mut core = opened(1);
-    let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 1));
-    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
+    let out = ok(import(
+        &mut core,
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        1,
+    ));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
     let f = FrameId::for_index(1);
-    ok(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f.clone(), problem: None })));
-    let out = ok(core.handle(Input::Fact(Fact::RenderFailed { scan, variant: VariantId::first(), frame: f, rev: 0, problem: FileProblem::Other })));
-    let done = event_of(&out, |e| if let Event::ImportProgress { total, rendered, failed, .. } = e { Some((*total, *rendered, failed.clone())) } else { None });
-    assert_eq!(done, Some((1, 1, vec!["IMG_0001.CR3".to_owned()])), "done with, and named");
+    ok(core.handle(Input::Fact(Fact::FrameRead {
+        scan: scan.clone(),
+        frame: f.clone(),
+        problem: None,
+    })));
+    let out = ok(core.handle(Input::Fact(Fact::RenderFailed {
+        scan,
+        variant: VariantId::first(),
+        frame: f,
+        rev: 0,
+        problem: FileProblem::Other,
+    })));
+    let done = event_of(&out, |e| {
+        if let Event::ImportProgress {
+            total,
+            rendered,
+            failed,
+            ..
+        } = e
+        {
+            Some((*total, *rendered, failed.clone()))
+        } else {
+            None
+        }
+    });
+    assert_eq!(
+        done,
+        Some((1, 1, vec!["IMG_0001.CR3".to_owned()])),
+        "done with, and named"
+    );
 }
 
 #[test]
 fn an_imports_progress_moves_through_its_stages() {
     let mut core = opened(1);
     flats_found(&mut core, &[FLAT]);
-    let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
-    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else { panic!() };
+    let out = ok(import(
+        &mut core,
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        3,
+    ));
+    let Outcome::Ok(Reply::Imported { scan, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
     let rev = analysis(&out);
     type Progress = (u32, u32, u32, Vec<String>, Vec<FrameId>);
     let progress = |out: Output| -> Option<Progress> {
         out.batch.events.into_iter().find_map(|e| match e {
-            Event::ImportProgress { total: 3, read, detected, rendered, failed, check, .. } => Some((read, detected, rendered, failed, check)),
+            Event::ImportProgress {
+                total: 3,
+                read,
+                detected,
+                rendered,
+                failed,
+                check,
+                ..
+            } => Some((read, detected, rendered, failed, check)),
             _ => None,
         })
     };
     let f = FrameId::for_index;
     assert_eq!(progress(out), Some((0, 0, 0, vec![], vec![])));
-    let read = |core: &mut Core, i: u32, problem: Option<FileProblem>| progress(core.handle(Input::Fact(Fact::FrameRead { scan: scan.clone(), frame: f(i), problem })));
+    let read = |core: &mut Core, i: u32, problem: Option<FileProblem>| {
+        progress(core.handle(Input::Fact(Fact::FrameRead {
+            scan: scan.clone(),
+            frame: f(i),
+            problem,
+        })))
+    };
     assert_eq!(read(&mut core, 1, None), Some((1, 0, 0, vec![], vec![])));
-    assert_eq!(read(&mut core, 1, None), None, "each frame counts once, whichever variant's analysis read it");
+    assert_eq!(
+        read(&mut core, 1, None),
+        None,
+        "each frame counts once, whichever variant's analysis read it"
+    );
     // A file that can't be read is done with in every stage.
     let unreadable = vec!["IMG_0002.CR3".to_owned()];
-    assert_eq!(read(&mut core, 2, Some(FileProblem::NotRaw)), Some((2, 1, 1, unreadable.clone(), vec![])));
-    assert_eq!(read(&mut core, 3, None), Some((3, 1, 1, unreadable.clone(), vec![])));
+    assert_eq!(
+        read(&mut core, 2, Some(FileProblem::NotRaw)),
+        Some((2, 1, 1, unreadable.clone(), vec![]))
+    );
+    assert_eq!(
+        read(&mut core, 3, None),
+        Some((3, 1, 1, unreadable.clone(), vec![]))
+    );
     // Detected: the frames detection was unsure of are to be checked, until
     // the roll's second look finds them.
-    let corners = |origin| Some(Corners { points: [[10.0, 10.0], [500.0, 10.0], [500.0, 300.0], [10.0, 300.0]], origin });
-    let detected = |core: &mut Core, i: u32, origin| progress(core.handle(Input::Fact(Fact::FrameDetected { scan: scan.clone(), variant: VariantId::first(), rev, frame: f(i), corners: corners(origin) })));
-    assert_eq!(detected(&mut core, 1, CornerOrigin::Detected), Some((3, 2, 1, unreadable.clone(), vec![])));
-    assert_eq!(detected(&mut core, 3, CornerOrigin::Unsure), Some((3, 3, 1, unreadable.clone(), vec![f(3)])));
-    assert_eq!(detected(&mut core, 3, CornerOrigin::Detected), Some((3, 3, 1, unreadable.clone(), vec![])));
+    let corners = |origin| {
+        Some(Corners {
+            points: [[10.0, 10.0], [500.0, 10.0], [500.0, 300.0], [10.0, 300.0]],
+            origin,
+        })
+    };
+    let detected = |core: &mut Core, i: u32, origin| {
+        progress(core.handle(Input::Fact(Fact::FrameDetected {
+            scan: scan.clone(),
+            variant: VariantId::first(),
+            rev,
+            frame: f(i),
+            corners: corners(origin),
+        })))
+    };
+    assert_eq!(
+        detected(&mut core, 1, CornerOrigin::Detected),
+        Some((3, 2, 1, unreadable.clone(), vec![]))
+    );
+    assert_eq!(
+        detected(&mut core, 3, CornerOrigin::Unsure),
+        Some((3, 3, 1, unreadable.clone(), vec![f(3)]))
+    );
+    assert_eq!(
+        detected(&mut core, 3, CornerOrigin::Detected),
+        Some((3, 3, 1, unreadable.clone(), vec![]))
+    );
     // Rendered: done when every frame is.
     let rendered = |core: &mut Core, i: u32| {
-        progress(core.handle(Input::Fact(Fact::Rendered { scan: scan.clone(), variant: VariantId::first(), frame: f(i), rev: 1, stats: stats(0.0), capture: [600, 400] })))
+        progress(core.handle(Input::Fact(Fact::Rendered {
+            scan: scan.clone(),
+            variant: VariantId::first(),
+            frame: f(i),
+            rev: 1,
+            stats: stats(0.0),
+            capture: [600, 400],
+        })))
     };
-    assert_eq!(rendered(&mut core, 1), Some((3, 3, 2, unreadable.clone(), vec![])));
+    assert_eq!(
+        rendered(&mut core, 1),
+        Some((3, 3, 2, unreadable.clone(), vec![]))
+    );
     assert_eq!(rendered(&mut core, 3), Some((3, 3, 3, unreadable, vec![])));
     assert_eq!(rendered(&mut core, 3), None, "done");
 }
@@ -209,23 +467,56 @@ fn an_imports_progress_moves_through_its_stages() {
 #[test]
 fn importing_a_new_scan_of_a_roll_keeps_its_pick() {
     let mut core = opened(1);
-    let out = ok(import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 3));
-    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else { panic!() };
+    let out = ok(import(
+        &mut core,
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        3,
+    ));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else {
+        panic!()
+    };
     assert_eq!(roll, RollId::from(ROLL));
     let rolls = library(&mut core);
     assert_eq!(rolls[0].scans.len(), 2);
-    assert_eq!(rolls[0].pick, Some(Pick { scan: SCAN.into(), variant: VariantId::first() }));
-    assert_eq!(err(&import(&mut core, ImportTarget::ExistingRoll { roll: ROLL.into() }, 0)), &CommandError::EmptyFolder);
+    assert_eq!(
+        rolls[0].pick,
+        Some(Pick {
+            scan: SCAN.into(),
+            variant: VariantId::first()
+        })
+    );
+    assert_eq!(
+        err(&import(
+            &mut core,
+            ImportTarget::ExistingRoll { roll: ROLL.into() },
+            0
+        )),
+        &CommandError::EmptyFolder
+    );
 }
 
 /// A folder another library made: a roll of its own, with a corrected variant.
 fn carried() -> ExistingScan {
     let mut meta = RollMeta::new("r-00000000ccc1".into(), "Gold 200 · May 2026");
     meta.stock = Some(Stock::custom("Gold 200 (expired)", Process::C41, Some(200)));
-    let file = ScanFile::new(Scan::new("s-00000000ccc2".into(), &["A.NEF".into(), "B.NEF".into()]), meta);
-    let mut v = Variant::new(VariantMeta { id: "v-0000ccc3".into(), name: "warm".into(), film_type: FilmType::C41, bw_source: Default::default() }, &file.scan);
+    let file = ScanFile::new(
+        Scan::new("s-00000000ccc2".into(), &["A.NEF".into(), "B.NEF".into()]),
+        meta,
+    );
+    let mut v = Variant::new(
+        VariantMeta {
+            id: "v-0000ccc3".into(),
+            name: "warm".into(),
+            film_type: FilmType::C41,
+            bw_source: Default::default(),
+        },
+        &file.scan,
+    );
     v.frame_mut(&FrameId::for_index(2)).unwrap().state = FrameState::Accepted;
-    ExistingScan { file, variants: vec![v] }
+    ExistingScan {
+        file,
+        variants: vec![v],
+    }
 }
 
 #[test]
@@ -233,21 +524,77 @@ fn a_folder_that_carries_its_roll_brings_it_back() {
     let mut core = opened(1);
     let existing = carried();
     // The target doesn't apply: the folder knows its roll (FR-LIB-12).
-    let out = ok(core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing.clone()))));
-    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Imported { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into() }));
-    let roll = library(&mut core).into_iter().find(|r| r.meta.id.as_str() == "r-00000000ccc1").unwrap();
+    let out = ok(core.handle(folder(
+        "/old/gold",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        0,
+        Some(existing.clone()),
+    )));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Imported {
+            roll: "r-00000000ccc1".into(),
+            scan: "s-00000000ccc2".into()
+        })
+    );
+    let roll = library(&mut core)
+        .into_iter()
+        .find(|r| r.meta.id.as_str() == "r-00000000ccc1")
+        .unwrap();
     assert_eq!(roll.meta, existing.file.roll);
-    assert_eq!(roll.pick, Some(Pick { scan: "s-00000000ccc2".into(), variant: "v-0000ccc3".into() }));
+    assert_eq!(
+        roll.pick,
+        Some(Pick {
+            scan: "s-00000000ccc2".into(),
+            variant: "v-0000ccc3".into()
+        })
+    );
     let summary = roll.scans[0].summary.as_ref().unwrap();
-    assert_eq!(summary.variants[0].states, [FrameState::Auto, FrameState::Accepted]);
-    assert!(out.batch.events.iter().any(|e| matches!(e, Event::CustomStocks { .. })), "its custom stock is remembered");
-    assert!(!writes(&out).iter().any(|d| matches!(d, DocRef::Scan { .. } | DocRef::Variant { .. })), "its files are as they were");
+    assert_eq!(
+        summary.variants[0].states,
+        [FrameState::Auto, FrameState::Accepted]
+    );
+    assert!(
+        out.batch
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::CustomStocks { .. })),
+        "its custom stock is remembered"
+    );
+    assert!(
+        !writes(&out)
+            .iter()
+            .any(|d| matches!(d, DocRef::Scan { .. } | DocRef::Variant { .. })),
+        "its files are as they were"
+    );
     assert_eq!(renders(&out).len(), 2, "its previews are made");
-    assert!(out.effects.iter().any(|e| matches!(e, Effect::Analyse { .. })), "it is analysed, which reads its frames");
-    assert!(out.batch.events.iter().any(|e| matches!(e, Event::ImportProgress { total: 2, read: 0, .. })));
+    assert!(
+        out.effects
+            .iter()
+            .any(|e| matches!(e, Effect::Analyse { .. })),
+        "it is analysed, which reads its frames"
+    );
+    assert!(out.batch.events.iter().any(|e| matches!(
+        e,
+        Event::ImportProgress {
+            total: 2,
+            read: 0,
+            ..
+        }
+    )));
     // Twice is refused.
-    let again = core.handle(folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(existing)));
-    assert_eq!(err(&again), &CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() });
+    let again = core.handle(folder(
+        "/old/gold",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        0,
+        Some(existing),
+    ));
+    assert_eq!(
+        err(&again),
+        &CommandError::AlreadyInLibrary {
+            scan: "s-00000000ccc2".into()
+        }
+    );
 }
 
 #[test]
@@ -256,13 +603,27 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
     let mut existing = carried();
     existing.file.roll = meta();
     existing.file.roll.notes = "the folder's older copy".into();
-    let out = ok(core.handle(folder("/old/portra-2", ImportTarget::NewRoll { meta: RollMeta::new("x".into(), "") }, 0, Some(existing))));
-    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome.clone() else { panic!() };
+    let out = ok(core.handle(folder(
+        "/old/portra-2",
+        ImportTarget::NewRoll {
+            meta: RollMeta::new("x".into(), ""),
+        },
+        0,
+        Some(existing),
+    )));
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome.clone() else {
+        panic!()
+    };
     assert_eq!(roll, RollId::from(ROLL));
     let rolls = library(&mut core);
     assert_eq!((rolls.len(), rolls[0].scans.len()), (1, 2));
     assert_eq!(rolls[0].meta.notes, "", "the library's metadata wins");
-    assert!(writes(&out).contains(&DocRef::Scan { scan: "s-00000000ccc2".into() }), "and is written back to the folder");
+    assert!(
+        writes(&out).contains(&DocRef::Scan {
+            scan: "s-00000000ccc2".into()
+        }),
+        "and is written back to the folder"
+    );
 }
 
 /// A folder whose saved state can't be read is never imported as new
@@ -271,10 +632,26 @@ fn a_folder_of_a_roll_in_the_library_joins_it() {
 fn a_folder_whose_state_cant_be_read_isnt_imported() {
     let mut core = opened(1);
     let before = library(&mut core);
-    for problem in [newer(), StateProblem::Damaged { file: "/old/gold/.halid/variants/default.json".into() }] {
-        let out = core.handle(folder_with("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 3, FolderState::Unreadable { problem: problem.clone() }));
+    for problem in [
+        newer(),
+        StateProblem::Damaged {
+            file: "/old/gold/.halid/variants/default.json".into(),
+        },
+    ] {
+        let out = core.handle(folder_with(
+            "/old/gold",
+            ImportTarget::ExistingRoll { roll: ROLL.into() },
+            3,
+            FolderState::Unreadable {
+                problem: problem.clone(),
+            },
+        ));
         assert_eq!(err(&out), &CommandError::UnreadableState { problem });
-        assert!(out.effects.is_empty(), "nothing written, nothing analysed: {:?}", out.effects);
+        assert!(
+            out.effects.is_empty(),
+            "nothing written, nothing analysed: {:?}",
+            out.effects
+        );
     }
     assert_eq!(library(&mut core), before);
 }
@@ -285,29 +662,97 @@ fn a_folder_whose_state_cant_be_read_isnt_imported() {
 fn a_scan_whose_state_cant_be_read_doesnt_open() {
     let mut core = unloaded();
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    let out = ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
-    assert!(out.batch.events.contains(&Event::ScanStatus { scan: SCAN.into(), offline: false }), "its folder is there");
+    let out = ok(core.handle(Input::Fact(Fact::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: newer(),
+    })));
+    assert!(
+        out.batch.events.contains(&Event::ScanStatus {
+            scan: SCAN.into(),
+            offline: false
+        }),
+        "its folder is there"
+    );
     assert!(out.effects.is_empty());
-    let open = command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() });
-    assert_eq!(err(&open), &CommandError::UnreadableState { problem: newer() });
-    let get = command(&mut core, Command::GetVariant { scan: SCAN.into(), variant: VariantId::first() });
-    assert_eq!(err(&get), &CommandError::UnreadableState { problem: newer() });
+    let open = command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    );
+    assert_eq!(
+        err(&open),
+        &CommandError::UnreadableState { problem: newer() }
+    );
+    let get = command(
+        &mut core,
+        Command::GetVariant {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    );
+    assert_eq!(
+        err(&get),
+        &CommandError::UnreadableState { problem: newer() }
+    );
     // The UI hears of it once, the library's snapshot lists it, and it
     // hears again once it reads.
-    assert!(out.batch.events.contains(&Event::ScanUnreadable { scan: SCAN.into(), problem: Some(newer()) }));
-    let again = ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
-    assert!(!again.batch.events.iter().any(|e| matches!(e, Event::ScanUnreadable { .. })), "nothing new");
+    assert!(out.batch.events.contains(&Event::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: Some(newer())
+    }));
+    let again = ok(core.handle(Input::Fact(Fact::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: newer(),
+    })));
+    assert!(
+        !again
+            .batch
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::ScanUnreadable { .. })),
+        "nothing new"
+    );
     let snapshot = command(&mut core, Command::Snapshot);
-    let listed = event_of(&snapshot, |e| if let Event::Library { unreadable, .. } = e { Some(unreadable.clone()) } else { None });
-    assert_eq!(listed, Some(vec![UnreadableScan { scan: SCAN.into(), problem: newer() }]));
+    let listed = event_of(&snapshot, |e| {
+        if let Event::Library { unreadable, .. } = e {
+            Some(unreadable.clone())
+        } else {
+            None
+        }
+    });
+    assert_eq!(
+        listed,
+        Some(vec![UnreadableScan {
+            scan: SCAN.into(),
+            problem: newer()
+        }])
+    );
     let file = scan_file(2);
-    let read = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("default", &file)], file: Box::new(file) })));
-    assert!(read.batch.events.contains(&Event::ScanUnreadable { scan: SCAN.into(), problem: None }));
-    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let read = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: present(&file),
+        variants: vec![variant("default", &file)],
+        file: Box::new(file),
+    })));
+    assert!(read.batch.events.contains(&Event::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: None
+    }));
+    ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
 }
 
 fn damage() -> StateProblem {
-    StateProblem::Damaged { file: "/scans/portra/.halid/scan.json".into() }
+    StateProblem::Damaged {
+        file: "/scans/portra/.halid/scan.json".into(),
+    }
 }
 
 /// A library as the app starts from it: its scan was read before, scanned
@@ -319,25 +764,54 @@ fn damaged() -> Core {
     let mut core = unloaded();
     let mut file = scan_file(2);
     file.scan.scan_date = Some("2026-09-01".parse().unwrap());
-    let setup = ScanSetup { id: "rig".into(), name: "Rig".into(), flat_field: Some("/scans/portra/FLAT.NEF".into()), ..Default::default() };
+    let setup = ScanSetup {
+        id: "rig".into(),
+        name: "Rig".into(),
+        flat_field: Some("/scans/portra/FLAT.NEF".into()),
+        ..Default::default()
+    };
     file.scan.scan_setup_id = Some(setup.id.clone());
     file.scan.setup = Some(setup);
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: present(&file), variants: vec![variant("warm", &file)], file: Box::new(file) })));
+    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: present(&file),
+        variants: vec![variant("warm", &file)],
+        file: Box::new(file),
+    })));
     let init = Init {
         library: LibraryFile::new(library(&mut core)),
-        recipes: vec![Recipe { name: "cool".into(), steps: LabCorrection { y: 2, ..Default::default() } }],
+        recipes: vec![Recipe {
+            name: "cool".into(),
+            steps: LabCorrection {
+                y: 2,
+                ..Default::default()
+            },
+        }],
         recipe_by_stock: [("kodak-portra-400".to_owned(), "cool".to_owned())].into(),
         ..Default::default()
     };
     let mut core = Core::new(init, Box::new(CountingIds::default()));
-    ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: damage() })));
+    ok(core.handle(Input::Fact(Fact::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: damage(),
+    })));
     core
 }
 
 /// RAW files shot at these minutes past two.
 fn shot(files: &[(&str, u8)]) -> Vec<RawFile> {
     let at = |m: u8| halid_core::model::DateTime::new("2026-09-22".parse().unwrap(), 14, m, 0);
-    files.iter().enumerate().map(|(i, &(n, m))| RawFile { name: n.into(), identity: RawIdentity { size: 1000 + i as u64, captured: at(m) } }).collect()
+    files
+        .iter()
+        .enumerate()
+        .map(|(i, &(n, m))| RawFile {
+            name: n.into(),
+            identity: RawIdentity {
+                size: 1000 + i as u64,
+                captured: at(m),
+            },
+        })
+        .collect()
 }
 
 /// The core puts a new scan's frames in frame order (FR-IMP-01), whatever
@@ -346,11 +820,36 @@ fn shot(files: &[(&str, u8)]) -> Vec<RawFile> {
 #[test]
 fn a_new_scans_frames_are_in_frame_order() {
     let mut core = opened(1);
-    let Input::Fact(Fact::Import(mut f)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, None) else { unreachable!() };
-    f.files = shot(&[("DSC_0002.NEF", 4), ("DSC_9999.NEF", 2), ("DSC_0001.NEF", 3), ("DSC_9998.NEF", 1)]);
+    let Input::Fact(Fact::Import(mut f)) = folder(
+        "/scans/new",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        0,
+        None,
+    ) else {
+        unreachable!()
+    };
+    f.files = shot(&[
+        ("DSC_0002.NEF", 4),
+        ("DSC_9999.NEF", 2),
+        ("DSC_0001.NEF", 3),
+        ("DSC_9998.NEF", 1),
+    ]);
     let out = ok(core.handle(Input::Fact(Fact::Import(f))));
     let saved = scan_files(&core, &out).into_iter().next().unwrap();
-    assert_eq!(saved.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]);
+    assert_eq!(
+        saved
+            .scan
+            .frames
+            .iter()
+            .map(|f| f.file.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "DSC_9998.NEF",
+            "DSC_9999.NEF",
+            "DSC_0001.NEF",
+            "DSC_0002.NEF"
+        ]
+    );
 }
 
 /// A scan started over keeps its import's frame order, its camera's
@@ -358,10 +857,32 @@ fn a_new_scans_frames_are_in_frame_order() {
 #[test]
 fn a_scan_started_over_keeps_its_frame_order() {
     let mut core = damaged();
-    let files = shot(&[("DSC_0001.NEF", 3), ("DSC_0002.NEF", 4), ("DSC_9998.NEF", 1), ("DSC_9999.NEF", 2)]);
-    let out = ok(core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files })));
-    let [file] = &scan_files(&core, &out)[..] else { panic!("one scan.json written") };
-    assert_eq!(file.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_9998.NEF", "DSC_9999.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]);
+    let files = shot(&[
+        ("DSC_0001.NEF", 3),
+        ("DSC_0002.NEF", 4),
+        ("DSC_9998.NEF", 1),
+        ("DSC_9999.NEF", 2),
+    ]);
+    let out = ok(core.handle(Input::Fact(Fact::StartedOver {
+        scan: SCAN.into(),
+        files,
+    })));
+    let [file] = &scan_files(&core, &out)[..] else {
+        panic!("one scan.json written")
+    };
+    assert_eq!(
+        file.scan
+            .frames
+            .iter()
+            .map(|f| f.file.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "DSC_9998.NEF",
+            "DSC_9999.NEF",
+            "DSC_0001.NEF",
+            "DSC_0002.NEF"
+        ]
+    );
 }
 
 /// "Start over": a damaged scan is made anew from its folder's RAW
@@ -371,24 +892,89 @@ fn a_scan_started_over_keeps_its_frame_order() {
 fn a_damaged_scan_starts_over_in_its_roll() {
     let mut core = damaged();
     let files = raws(["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF", "FLAT.NEF"]);
-    assert_eq!(core.starting_over(&SCAN.into(), &files), Ok("/scans/portra".into()));
-    let out = ok(core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files })));
-    assert!(out.batch.events.contains(&Event::ScanUnreadable { scan: SCAN.into(), problem: None }));
-    let [file] = &scan_files(&core, &out)[..] else { panic!("one scan.json written") };
+    assert_eq!(
+        core.starting_over(&SCAN.into(), &files),
+        Ok("/scans/portra".into())
+    );
+    let out = ok(core.handle(Input::Fact(Fact::StartedOver {
+        scan: SCAN.into(),
+        files,
+    })));
+    assert!(out.batch.events.contains(&Event::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: None
+    }));
+    let [file] = &scan_files(&core, &out)[..] else {
+        panic!("one scan.json written")
+    };
     assert_eq!(file.scan.id, ScanId::from(SCAN));
-    assert_eq!(file.scan.frames.iter().map(|f| f.file.as_str()).collect::<Vec<_>>(), ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF"], "the flat-field isn't a frame");
+    assert_eq!(
+        file.scan
+            .frames
+            .iter()
+            .map(|f| f.file.as_str())
+            .collect::<Vec<_>>(),
+        ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF"],
+        "the flat-field isn't a frame"
+    );
     assert_eq!(file.scan.scan_date, Some("2026-09-01".parse().unwrap()));
-    assert_eq!((file.scan.scan_setup_id.as_deref(), file.scan.setup.as_ref().map(|s| s.name.as_str())), (Some("rig"), Some("Rig")));
+    assert_eq!(
+        (
+            file.scan.scan_setup_id.as_deref(),
+            file.scan.setup.as_ref().map(|s| s.name.as_str())
+        ),
+        (Some("rig"), Some("Rig"))
+    );
     assert_eq!(file.roll, meta());
-    let variants: Vec<Variant> = written(&core, &out).into_iter().filter_map(|d| if let Doc::Variant { variant, .. } = d { Some(variant) } else { None }).collect();
-    let [v] = &variants[..] else { panic!("one variant written") };
-    assert_eq!((&v.meta.id, v.meta.name.as_str()), (&VariantId::first(), "default"));
-    assert_eq!(v.recipe.as_ref().map(|r| r.name.as_str()), Some("cool"), "the stock's recipe");
-    assert!(v.frames.values().all(|f| f.lab == LabCorrection::default() && f.state == FrameState::Auto), "every frame from auto");
+    let variants: Vec<Variant> = written(&core, &out)
+        .into_iter()
+        .filter_map(|d| {
+            if let Doc::Variant { variant, .. } = d {
+                Some(variant)
+            } else {
+                None
+            }
+        })
+        .collect();
+    let [v] = &variants[..] else {
+        panic!("one variant written")
+    };
+    assert_eq!(
+        (&v.meta.id, v.meta.name.as_str()),
+        (&VariantId::first(), "default")
+    );
+    assert_eq!(
+        v.recipe.as_ref().map(|r| r.name.as_str()),
+        Some("cool"),
+        "the stock's recipe"
+    );
+    assert!(
+        v.frames
+            .values()
+            .all(|f| f.lab == LabCorrection::default() && f.state == FrameState::Auto),
+        "every frame from auto"
+    );
     let rolls = library(&mut core);
-    assert_eq!((rolls.len(), rolls[0].scans.len()), (1, 1), "the same scan of the same roll");
-    assert_eq!(rolls[0].pick, Some(Pick { scan: SCAN.into(), variant: VariantId::first() }), "the pick moves to its variant now");
-    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    assert_eq!(
+        (rolls.len(), rolls[0].scans.len()),
+        (1, 1),
+        "the same scan of the same roll"
+    );
+    assert_eq!(
+        rolls[0].pick,
+        Some(Pick {
+            scan: SCAN.into(),
+            variant: VariantId::first()
+        }),
+        "the pick moves to its variant now"
+    );
+    ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
 }
 
 /// The settings a folder already has, read against the library (FR-IMP-09):
@@ -398,24 +984,92 @@ fn a_damaged_scan_starts_over_in_its_roll() {
 #[test]
 fn a_folders_settings_say_what_importing_it_asks() {
     let mut core = opened(1);
-    let brief = |scan: &str| Box::new(ScanBrief { roll: Some("Portra".into()), scan: Some(scan.into()), files: 1, scanned: None });
-    let saved = |scan: &str| FolderSettings::Saved { scan: brief(scan), saved: Some(1_762_800_000) };
-    let listed = |core: &mut Core, settings: FolderSettings| {
-        let found = ok(core.handle(Input::Fact(Fact::FolderFound { path: "/scans/old".into(), files: vec!["IMG_0001.CR3".into()], settings: Some(settings), beside: vec![] })));
-        let files = vec![RawGlance { name: "IMG_0001.CR3".into(), camera: None, captured: None, exposure: None, unevenness: None }];
-        let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev: read_rev(&found), files })));
-        event_of(&out, |e| if let Event::FolderListed { listing: Some(l) } = e { l.settings.clone() } else { None }).unwrap()
+    let brief = |scan: &str| {
+        Box::new(ScanBrief {
+            roll: Some("Portra".into()),
+            scan: Some(scan.into()),
+            files: 1,
+            scanned: None,
+        })
     };
-    assert_eq!(listed(&mut core, saved(SCAN)), FoundSettings::InLibrary { roll: ROLL.into(), scan: SCAN.into() });
-    assert_eq!(listed(&mut core, saved("s-00000000beef")), FoundSettings::Saved { scan: brief("s-00000000beef"), saved: Some(1_762_800_000) });
-    assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: damage() }), FoundSettings::Damaged { problem: damage() });
-    assert_eq!(listed(&mut core, FolderSettings::Unreadable { problem: newer() }), FoundSettings::Blocked { problem: newer() });
+    let saved = |scan: &str| FolderSettings::Saved {
+        scan: brief(scan),
+        saved: Some(1_762_800_000),
+    };
+    let listed = |core: &mut Core, settings: FolderSettings| {
+        let found = ok(core.handle(Input::Fact(Fact::FolderFound {
+            path: "/scans/old".into(),
+            files: vec!["IMG_0001.CR3".into()],
+            settings: Some(settings),
+            beside: vec![],
+        })));
+        let files = vec![RawGlance {
+            name: "IMG_0001.CR3".into(),
+            camera: None,
+            captured: None,
+            exposure: None,
+            unevenness: None,
+        }];
+        let out = ok(core.handle(Input::Fact(Fact::FolderRead {
+            rev: read_rev(&found),
+            files,
+        })));
+        event_of(&out, |e| {
+            if let Event::FolderListed { listing: Some(l) } = e {
+                l.settings.clone()
+            } else {
+                None
+            }
+        })
+        .unwrap()
+    };
+    assert_eq!(
+        listed(&mut core, saved(SCAN)),
+        FoundSettings::InLibrary {
+            roll: ROLL.into(),
+            scan: SCAN.into()
+        }
+    );
+    assert_eq!(
+        listed(&mut core, saved("s-00000000beef")),
+        FoundSettings::Saved {
+            scan: brief("s-00000000beef"),
+            saved: Some(1_762_800_000)
+        }
+    );
+    assert_eq!(
+        listed(&mut core, FolderSettings::Unreadable { problem: damage() }),
+        FoundSettings::Damaged { problem: damage() }
+    );
+    assert_eq!(
+        listed(&mut core, FolderSettings::Unreadable { problem: newer() }),
+        FoundSettings::Blocked { problem: newer() }
+    );
     // Start over may set aside only what the listing says it may.
-    let Input::Fact(Fact::Import(import)) = folder("/scans/old", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
-    assert_eq!(core.importing_over(&saved(SCAN), &import), Err(CommandError::AlreadyInLibrary { scan: SCAN.into() }));
-    assert_eq!(core.importing_over(&saved("s-00000000beef"), &import), Ok(()));
-    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: damage() }, &import), Ok(()));
-    assert_eq!(core.importing_over(&FolderSettings::Unreadable { problem: newer() }, &import), Err(CommandError::UnreadableState { problem: newer() }));
+    let Input::Fact(Fact::Import(import)) = folder(
+        "/scans/old",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        2,
+        None,
+    ) else {
+        unreachable!()
+    };
+    assert_eq!(
+        core.importing_over(&saved(SCAN), &import),
+        Err(CommandError::AlreadyInLibrary { scan: SCAN.into() })
+    );
+    assert_eq!(
+        core.importing_over(&saved("s-00000000beef"), &import),
+        Ok(())
+    );
+    assert_eq!(
+        core.importing_over(&FolderSettings::Unreadable { problem: damage() }, &import),
+        Ok(())
+    );
+    assert_eq!(
+        core.importing_over(&FolderSettings::Unreadable { problem: newer() }, &import),
+        Err(CommandError::UnreadableState { problem: newer() })
+    );
 }
 
 /// Start over asks first whether the import itself would go ahead, so a
@@ -424,16 +1078,48 @@ fn a_folders_settings_say_what_importing_it_asks() {
 #[test]
 fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
     let core = opened(1);
-    let saved = FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Gold".into()), scan: Some("s-00000000beef".into()), files: 1, scanned: None }), saved: None };
-    let Input::Fact(Fact::Import(base)) = folder("/scans/old", ImportTarget::ExistingRoll { roll: ROLL.into() }, 1, None) else { unreachable!() };
+    let saved = FolderSettings::Saved {
+        scan: Box::new(ScanBrief {
+            roll: Some("Gold".into()),
+            scan: Some("s-00000000beef".into()),
+            files: 1,
+            scanned: None,
+        }),
+        saved: None,
+    };
+    let Input::Fact(Fact::Import(base)) = folder(
+        "/scans/old",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        1,
+        None,
+    ) else {
+        unreachable!()
+    };
     let refused = |change: &dyn Fn(&mut FolderImport)| {
         let mut import = (*base).clone();
         change(&mut import);
         core.importing_over(&saved, &import).unwrap_err()
     };
-    assert_eq!(refused(&|i| i.setup = Some(draft("Copy stand", Some("/scans/old/IMG_0001.CR3")))), CommandError::EmptyFolder);
-    assert!(matches!(refused(&|i| i.target = ImportTarget::ExistingRoll { roll: "r-00000000dead".into() }), CommandError::NotFound { what: Thing::Roll, .. }));
-    assert!(matches!(refused(&|i| i.recipe = Some("Gone".into())), CommandError::NotFound { what: Thing::Recipe, .. }));
+    assert_eq!(
+        refused(&|i| i.setup = Some(draft("Copy stand", Some("/scans/old/IMG_0001.CR3")))),
+        CommandError::EmptyFolder
+    );
+    assert!(matches!(
+        refused(&|i| i.target = ImportTarget::ExistingRoll {
+            roll: "r-00000000dead".into()
+        }),
+        CommandError::NotFound {
+            what: Thing::Roll,
+            ..
+        }
+    ));
+    assert!(matches!(
+        refused(&|i| i.recipe = Some("Gone".into())),
+        CommandError::NotFound {
+            what: Thing::Recipe,
+            ..
+        }
+    ));
 }
 
 /// A folder that carries its state is never kept nor imported over
@@ -444,22 +1130,52 @@ fn start_over_is_refused_before_anything_moves_when_the_import_would_be() {
 fn an_import_keeps_a_folders_settings_only_when_told() {
     let mut core = opened(1);
     let before = library(&mut core);
-    let Input::Fact(Fact::Import(mut asked)) = folder("/old/gold", ImportTarget::ExistingRoll { roll: ROLL.into() }, 0, Some(carried())) else { unreachable!() };
+    let Input::Fact(Fact::Import(mut asked)) = folder(
+        "/old/gold",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        0,
+        Some(carried()),
+    ) else {
+        unreachable!()
+    };
     for settings in [None, Some(SettingsChoice::StartOver)] {
         asked.settings = settings;
         let out = core.handle(Input::Fact(Fact::Import(asked.clone())));
         assert_eq!(err(&out), &CommandError::SettingsFound, "{settings:?}");
-        assert!(out.effects.is_empty(), "nothing written, nothing analysed: {:?}", out.effects);
+        assert!(
+            out.effects.is_empty(),
+            "nothing written, nothing analysed: {:?}",
+            out.effects
+        );
     }
     assert_eq!(library(&mut core), before);
     asked.settings = Some(SettingsChoice::Keep);
     let out = ok(core.handle(Input::Fact(Fact::Import(asked))));
-    assert_eq!(out.response.outcome, Outcome::Ok(Reply::Imported { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into() }));
-    let Input::Fact(Fact::Import(mut fresh)) = folder("/scans/new", ImportTarget::ExistingRoll { roll: ROLL.into() }, 2, None) else { unreachable!() };
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::Imported {
+            roll: "r-00000000ccc1".into(),
+            scan: "s-00000000ccc2".into()
+        })
+    );
+    let Input::Fact(Fact::Import(mut fresh)) = folder(
+        "/scans/new",
+        ImportTarget::ExistingRoll { roll: ROLL.into() },
+        2,
+        None,
+    ) else {
+        unreachable!()
+    };
     fresh.settings = Some(SettingsChoice::Keep);
     let out = ok(core.handle(Input::Fact(Fact::Import(fresh))));
-    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else { panic!() };
-    assert_eq!(roll, RollId::from(ROLL), "a new scan of the roll it was told");
+    let Outcome::Ok(Reply::Imported { roll, .. }) = out.response.outcome else {
+        panic!()
+    };
+    assert_eq!(
+        roll,
+        RollId::from(ROLL),
+        "a new scan of the roll it was told"
+    );
 }
 
 /// Earlier settings come back only to a scan that's online, only when they
@@ -467,15 +1183,57 @@ fn an_import_keeps_a_folders_settings_only_when_told() {
 #[test]
 fn earlier_settings_come_back_only_when_they_can() {
     let mut core = opened(1);
-    let brief = |scan: &str| FolderSettings::Saved { scan: Box::new(ScanBrief { roll: Some("Gold".into()), scan: Some(scan.into()), files: 2, scanned: None }), saved: None };
-    assert_eq!(core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")), Ok("/scans/portra".into()));
-    assert_eq!(core.bringing_back(&SCAN.into(), &brief(SCAN)), Ok("/scans/portra".into()), "its own, set aside by hand");
-    assert_eq!(core.bringing_back(&SCAN.into(), &FolderSettings::Unreadable { problem: damage() }), Err(CommandError::UnreadableState { problem: damage() }));
-    assert!(matches!(core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2")), Err(CommandError::NotFound { what: Thing::Scan, .. })));
-    ok(core.handle(folder("/old/gold", ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, 0, Some(carried()))));
-    assert_eq!(core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")), Err(CommandError::AlreadyInLibrary { scan: "s-00000000ccc2".into() }));
+    let brief = |scan: &str| FolderSettings::Saved {
+        scan: Box::new(ScanBrief {
+            roll: Some("Gold".into()),
+            scan: Some(scan.into()),
+            files: 2,
+            scanned: None,
+        }),
+        saved: None,
+    };
+    assert_eq!(
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")),
+        Ok("/scans/portra".into())
+    );
+    assert_eq!(
+        core.bringing_back(&SCAN.into(), &brief(SCAN)),
+        Ok("/scans/portra".into()),
+        "its own, set aside by hand"
+    );
+    assert_eq!(
+        core.bringing_back(
+            &SCAN.into(),
+            &FolderSettings::Unreadable { problem: damage() }
+        ),
+        Err(CommandError::UnreadableState { problem: damage() })
+    );
+    assert!(matches!(
+        core.bringing_back(&"s-00000000dead".into(), &brief("s-00000000ccc2")),
+        Err(CommandError::NotFound {
+            what: Thing::Scan,
+            ..
+        })
+    ));
+    ok(core.handle(folder(
+        "/old/gold",
+        ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), ""),
+        },
+        0,
+        Some(carried()),
+    )));
+    assert_eq!(
+        core.bringing_back(&SCAN.into(), &brief("s-00000000ccc2")),
+        Err(CommandError::AlreadyInLibrary {
+            scan: "s-00000000ccc2".into()
+        })
+    );
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert!(matches!(core.bringing_back(&SCAN.into(), &brief("s-00000000beef")), Err(CommandError::Offline { .. })));
+    assert!(matches!(
+        core.bringing_back(&SCAN.into(), &brief("s-00000000beef")),
+        Err(CommandError::Offline { .. })
+    ));
 }
 
 /// Earlier settings brought back: the scan they are takes the library's
@@ -486,24 +1244,62 @@ fn earlier_settings_come_back_only_when_they_can() {
 fn a_scan_brought_back_takes_the_place_of_the_one_in_its_folder() {
     let mut core = opened(1);
     let back = |core: &mut Core, state: ExistingScan| {
-        core.handle(Input::Fact(Fact::BroughtBack { scan: SCAN.into(), path: "/scans/portra".into(), files: raws(["A.NEF", "B.NEF"]), state: Box::new(state), set_aside: Some("previous-2".into()) }))
+        core.handle(Input::Fact(Fact::BroughtBack {
+            scan: SCAN.into(),
+            path: "/scans/portra".into(),
+            files: raws(["A.NEF", "B.NEF"]),
+            state: Box::new(state),
+            set_aside: Some("previous-2".into()),
+        }))
     };
     let mut theirs = carried();
     theirs.file.scan.id = "s-00000000dead".into();
-    ok(core.handle(folder("/old/dead", ImportTarget::NewRoll { meta: RollMeta::new("".into(), "") }, 0, Some(theirs.clone()))));
+    ok(core.handle(folder(
+        "/old/dead",
+        ImportTarget::NewRoll {
+            meta: RollMeta::new("".into(), ""),
+        },
+        0,
+        Some(theirs.clone()),
+    )));
     let before = library(&mut core);
     let out = back(&mut core, theirs);
-    assert_eq!(err(&out), &CommandError::AlreadyInLibrary { scan: "s-00000000dead".into() });
+    assert_eq!(
+        err(&out),
+        &CommandError::AlreadyInLibrary {
+            scan: "s-00000000dead".into()
+        }
+    );
     assert!(out.effects.is_empty());
     assert_eq!(library(&mut core), before, "nothing changed");
     let out = ok(back(&mut core, carried()));
-    assert_eq!(out.response.outcome, Outcome::Ok(Reply::BroughtBack { roll: "r-00000000ccc1".into(), scan: "s-00000000ccc2".into(), set_aside: Some("previous-2".into()) }));
+    assert_eq!(
+        out.response.outcome,
+        Outcome::Ok(Reply::BroughtBack {
+            roll: "r-00000000ccc1".into(),
+            scan: "s-00000000ccc2".into(),
+            set_aside: Some("previous-2".into())
+        })
+    );
     let rolls = library(&mut core);
-    assert!(rolls.iter().all(|r| r.meta.id.as_str() != ROLL), "the roll it left, with no scans, goes");
-    let gold = rolls.iter().find(|r| r.meta.id.as_str() == "r-00000000ccc1").unwrap();
-    let entry = gold.scans.iter().find(|e| e.id.as_str() == "s-00000000ccc2").unwrap();
+    assert!(
+        rolls.iter().all(|r| r.meta.id.as_str() != ROLL),
+        "the roll it left, with no scans, goes"
+    );
+    let gold = rolls
+        .iter()
+        .find(|r| r.meta.id.as_str() == "r-00000000ccc1")
+        .unwrap();
+    let entry = gold
+        .scans
+        .iter()
+        .find(|e| e.id.as_str() == "s-00000000ccc2")
+        .unwrap();
     assert_eq!(entry.path.to_str(), Some("/scans/portra"));
-    assert_eq!(entry.summary.as_ref().unwrap().variants[0].states, [FrameState::Auto, FrameState::Accepted]);
+    assert_eq!(
+        entry.summary.as_ref().unwrap().variants[0].states,
+        [FrameState::Auto, FrameState::Accepted]
+    );
 }
 
 /// Only a damaged scan starts over: one that reads, one saved by a newer
@@ -514,29 +1310,60 @@ fn only_a_damaged_scan_starts_over() {
     let scan = ScanId::from(SCAN);
     let files = raws(["DSC_0001.NEF"]);
     let refused = |core: &mut Core, files: Vec<RawFile>| {
-        let out = core.handle(Input::Fact(Fact::StartedOver { scan: SCAN.into(), files }));
-        assert!(out.effects.is_empty() && writes(&out).is_empty(), "{:?}", out.effects);
+        let out = core.handle(Input::Fact(Fact::StartedOver {
+            scan: SCAN.into(),
+            files,
+        }));
+        assert!(
+            out.effects.is_empty() && writes(&out).is_empty(),
+            "{:?}",
+            out.effects
+        );
         err(&out).clone()
     };
     let mut core = opened(1);
-    assert_eq!(core.starting_over(&scan, &files), Err(CommandError::NotDamaged { scan: scan.clone() }));
-    assert_eq!(refused(&mut core, files.clone()), CommandError::NotDamaged { scan: scan.clone() });
+    assert_eq!(
+        core.starting_over(&scan, &files),
+        Err(CommandError::NotDamaged { scan: scan.clone() })
+    );
+    assert_eq!(
+        refused(&mut core, files.clone()),
+        CommandError::NotDamaged { scan: scan.clone() }
+    );
     let mut core = unloaded();
-    ok(core.handle(Input::Fact(Fact::ScanUnreadable { scan: SCAN.into(), problem: newer() })));
-    assert_eq!(refused(&mut core, files.clone()), CommandError::NotDamaged { scan: scan.clone() });
+    ok(core.handle(Input::Fact(Fact::ScanUnreadable {
+        scan: SCAN.into(),
+        problem: newer(),
+    })));
+    assert_eq!(
+        refused(&mut core, files.clone()),
+        CommandError::NotDamaged { scan: scan.clone() }
+    );
     let mut core = unloaded();
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert_eq!(refused(&mut core, files.clone()), CommandError::Offline { scan: scan.clone() });
+    assert_eq!(
+        refused(&mut core, files.clone()),
+        CommandError::Offline { scan: scan.clone() }
+    );
     let mut core = damaged();
-    assert_eq!(refused(&mut core, raws(["FLAT.NEF"])), CommandError::EmptyFolder, "only its flat-field");
-    assert!(matches!(core.starting_over(&"s-00000000dead".into(), &files), Err(CommandError::NotFound { .. })));
+    assert_eq!(
+        refused(&mut core, raws(["FLAT.NEF"])),
+        CommandError::EmptyFolder,
+        "only its flat-field"
+    );
+    assert!(matches!(
+        core.starting_over(&"s-00000000dead".into(), &files),
+        Err(CommandError::NotFound { .. })
+    ));
 }
 
 #[test]
 fn files_restored_from_their_bak_are_told() {
     let mut core = opened(1);
     let files = vec![std::path::PathBuf::from("/scans/portra/.halid/scan.json")];
-    let out = ok(core.handle(Input::Fact(Fact::Restored { files: files.clone() })));
+    let out = ok(core.handle(Input::Fact(Fact::Restored {
+        files: files.clone(),
+    })));
     assert!(out.batch.events.contains(&Event::Restored { files }));
 }
 
@@ -544,7 +1371,10 @@ fn files_restored_from_their_bak_are_told() {
 fn identified(frames: u32) -> ScanFile {
     let mut file = scan_file(frames);
     for (i, f) in file.scan.frames.iter_mut().enumerate() {
-        f.identity = Some(RawIdentity { size: 5000 + i as u64, captured: format!("2026-09-20T10:00:{i:02}").parse().ok() });
+        f.identity = Some(RawIdentity {
+            size: 5000 + i as u64,
+            captured: format!("2026-09-20T10:00:{i:02}").parse().ok(),
+        });
     }
     file
 }
@@ -553,16 +1383,55 @@ fn identified(frames: u32) -> ScanFile {
 fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
     let mut core = unloaded();
     let file = identified(3);
-    let mut now: Vec<RawFile> = file.scan.frames.iter().map(|f| RawFile { name: f.file.clone(), identity: f.identity.unwrap() }).collect();
+    let mut now: Vec<RawFile> = file
+        .scan
+        .frames
+        .iter()
+        .map(|f| RawFile {
+            name: f.file.clone(),
+            identity: f.identity.unwrap(),
+        })
+        .collect();
     now[1].name = "renamed in Finder.NEF".into();
     now.remove(2);
-    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: now, variants: vec![variant("default", &file)], file: Box::new(file) })));
-    let saved = scan_files(&core, &out).into_iter().next().expect("scan.json is saved with the new name");
+    let out = ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: now,
+        variants: vec![variant("default", &file)],
+        file: Box::new(file),
+    })));
+    let saved = scan_files(&core, &out)
+        .into_iter()
+        .next()
+        .expect("scan.json is saved with the new name");
     assert_eq!(saved.scan.frames[1].file, "renamed in Finder.NEF");
-    assert_eq!(saved.scan.frames[2].file, "DSC_0003.NEF", "a gone file keeps its frame");
-    let open = ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
-    let Some(Event::ScanOpened { snapshot }) = open.batch.events.iter().find(|e| matches!(e, Event::ScanOpened { .. })) else { panic!() };
-    assert_eq!(snapshot.frames.iter().map(|f| f.missing).collect::<Vec<_>>(), [false, false, true]);
+    assert_eq!(
+        saved.scan.frames[2].file, "DSC_0003.NEF",
+        "a gone file keeps its frame"
+    );
+    let open = ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
+    let Some(Event::ScanOpened { snapshot }) = open
+        .batch
+        .events
+        .iter()
+        .find(|e| matches!(e, Event::ScanOpened { .. }))
+    else {
+        panic!()
+    };
+    assert_eq!(
+        snapshot
+            .frames
+            .iter()
+            .map(|f| f.missing)
+            .collect::<Vec<_>>(),
+        [false, false, true]
+    );
     assert_eq!(snapshot.frames[1].file, "renamed in Finder.NEF");
 }
 
@@ -574,51 +1443,131 @@ fn a_renamed_raw_is_found_again_and_a_gone_one_shows_as_missing() {
 fn a_raw_renamed_or_gone_since_the_scan_was_read_is_found_at_focus() {
     let mut core = unloaded();
     let file = identified(3);
-    let mut now: Vec<RawFile> = file.scan.frames.iter().map(|f| RawFile { name: f.file.clone(), identity: f.identity.unwrap() }).collect();
-    ok(core.handle(Input::Fact(Fact::ScanLoaded { scan: SCAN.into(), files: now.clone(), variants: vec![variant("default", &file)], file: Box::new(file) })));
-    ok(command(&mut core, Command::OpenScan { scan: SCAN.into(), variant: VariantId::first() }));
+    let mut now: Vec<RawFile> = file
+        .scan
+        .frames
+        .iter()
+        .map(|f| RawFile {
+            name: f.file.clone(),
+            identity: f.identity.unwrap(),
+        })
+        .collect();
+    ok(core.handle(Input::Fact(Fact::ScanLoaded {
+        scan: SCAN.into(),
+        files: now.clone(),
+        variants: vec![variant("default", &file)],
+        file: Box::new(file),
+    })));
+    ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: SCAN.into(),
+            variant: VariantId::first(),
+        },
+    ));
     now[1].name = "renamed in Finder.NEF".into();
     now.remove(2);
-    let check = |files: &[RawFile]| Input::Fact(Fact::FoldersChecked { folders: vec![FolderCheck { scan: SCAN.into(), there: true, files: Some(files.to_vec()) }] });
+    let check = |files: &[RawFile]| {
+        Input::Fact(Fact::FoldersChecked {
+            folders: vec![FolderCheck {
+                scan: SCAN.into(),
+                there: true,
+                files: Some(files.to_vec()),
+            }],
+        })
+    };
     let out = ok(core.handle(check(&now)));
-    let saved = scan_files(&core, &out).into_iter().next().expect("scan.json is saved with the new name");
+    let saved = scan_files(&core, &out)
+        .into_iter()
+        .next()
+        .expect("scan.json is saved with the new name");
     assert_eq!(saved.scan.frames[1].file, "renamed in Finder.NEF");
     let changed = changed_frames(&out);
-    assert_eq!(changed.iter().map(|f| (f.file.as_str(), f.missing)).collect::<Vec<_>>(), [("DSC_0001.NEF", false), ("renamed in Finder.NEF", false), ("DSC_0003.NEF", true)]);
+    assert_eq!(
+        changed
+            .iter()
+            .map(|f| (f.file.as_str(), f.missing))
+            .collect::<Vec<_>>(),
+        [
+            ("DSC_0001.NEF", false),
+            ("renamed in Finder.NEF", false),
+            ("DSC_0003.NEF", true)
+        ]
+    );
     assert!(!renders(&out).is_empty(), "rendered again");
     // Nothing has changed since: nothing to do.
     let again = ok(core.handle(check(&now)));
-    assert!(writes(&again).is_empty() && renders(&again).is_empty(), "{:?}", again.effects);
+    assert!(
+        writes(&again).is_empty() && renders(&again).is_empty(),
+        "{:?}",
+        again.effects
+    );
 }
 
 #[test]
 fn a_scan_kept_in_the_data_directory_says_so() {
     let mut core = opened(2);
     let at = std::path::PathBuf::from("/data/scans/0123456789abcdef");
-    let out = ok(core.handle(Input::Fact(Fact::KeptAt { scan: SCAN.into(), at: Some(at.clone()) })));
-    assert!(out.batch.events.contains(&Event::ScanKeptAt { scan: SCAN.into(), at: Some(at.clone()) }));
+    let out = ok(core.handle(Input::Fact(Fact::KeptAt {
+        scan: SCAN.into(),
+        at: Some(at.clone()),
+    })));
+    assert!(out.batch.events.contains(&Event::ScanKeptAt {
+        scan: SCAN.into(),
+        at: Some(at.clone())
+    }));
     assert_eq!(core.kept_at(&SCAN.into()), Some(at.as_path()));
-    let again = ok(core.handle(Input::Fact(Fact::KeptAt { scan: SCAN.into(), at: Some(at) })));
+    let again = ok(core.handle(Input::Fact(Fact::KeptAt {
+        scan: SCAN.into(),
+        at: Some(at),
+    })));
     assert!(again.batch.events.is_empty(), "told once");
 }
 
 /// A folder to import, as the shell finds it: its RAW files by name.
 fn found(core: &mut Core, path: &str, files: &[&str]) -> Output {
     let files = files.iter().map(|f| f.to_string()).collect();
-    core.handle(Input::Fact(Fact::FolderFound { path: path.into(), files, settings: None, beside: vec![] }))
+    core.handle(Input::Fact(Fact::FolderFound {
+        path: path.into(),
+        files,
+        settings: None,
+        beside: vec![],
+    }))
 }
 
 /// The revision of the folder read `out` asks for.
 fn read_rev(out: &Output) -> u64 {
-    out.effects.iter().find_map(|e| if let Effect::ReadFolder { rev, .. } = e { Some(*rev) } else { None }).expect("a read")
+    out.effects
+        .iter()
+        .find_map(|e| {
+            if let Effect::ReadFolder { rev, .. } = e {
+                Some(*rev)
+            } else {
+                None
+            }
+        })
+        .expect("a read")
 }
 
 fn glances(files: &[&str]) -> Vec<RawGlance> {
-    files.iter().map(|f| RawGlance { name: f.to_string(), camera: Some("Nikon Z 6II".into()), captured: None, exposure: None, unevenness: None }).collect()
+    files
+        .iter()
+        .map(|f| RawGlance {
+            name: f.to_string(),
+            camera: Some("Nikon Z 6II".into()),
+            captured: None,
+            exposure: None,
+            unevenness: None,
+        })
+        .collect()
 }
 
 fn folder_events(out: &Output) -> Vec<&Event> {
-    out.batch.events.iter().filter(|e| matches!(e, Event::FolderReading { .. } | Event::FolderListed { .. })).collect()
+    out.batch
+        .events
+        .iter()
+        .filter(|e| matches!(e, Event::FolderReading { .. } | Event::FolderListed { .. }))
+        .collect()
 }
 
 /// #339: the folder step says a folder is being read, and how far it has
@@ -626,22 +1575,65 @@ fn folder_events(out: &Output) -> Vec<&Event> {
 #[test]
 fn a_folder_to_import_is_read_in_the_background_saying_how_far_it_has_got() {
     let mut core = opened(1);
-    let out = ok(found(&mut core, "/scans/roll", &["DSC_0002.NEF", "DSC_0001.NEF", "DSC_0003.NEF"]));
+    let out = ok(found(
+        &mut core,
+        "/scans/roll",
+        &["DSC_0002.NEF", "DSC_0001.NEF", "DSC_0003.NEF"],
+    ));
     let rev = read_rev(&out);
-    let reading = |read| Event::FolderReading { reading: Some(FolderReading { path: "/scans/roll".into(), files: 3, read }) };
-    assert_eq!(folder_events(&out), [&reading(0)], "at once, before any file is read");
-    assert!(out.effects.contains(&Effect::ReadFolder { path: "/scans/roll".into(), rev, files: vec!["DSC_0002.NEF".into(), "DSC_0001.NEF".into(), "DSC_0003.NEF".into()] }));
-    let progress = |core: &mut Core, read| ok(core.handle(Input::Fact(Fact::FolderProgress { rev, read })));
+    let reading = |read| Event::FolderReading {
+        reading: Some(FolderReading {
+            path: "/scans/roll".into(),
+            files: 3,
+            read,
+        }),
+    };
+    assert_eq!(
+        folder_events(&out),
+        [&reading(0)],
+        "at once, before any file is read"
+    );
+    assert!(out.effects.contains(&Effect::ReadFolder {
+        path: "/scans/roll".into(),
+        rev,
+        files: vec![
+            "DSC_0002.NEF".into(),
+            "DSC_0001.NEF".into(),
+            "DSC_0003.NEF".into()
+        ]
+    }));
+    let progress =
+        |core: &mut Core, read| ok(core.handle(Input::Fact(Fact::FolderProgress { rev, read })));
     assert_eq!(folder_events(&progress(&mut core, 2)), [&reading(2)]);
-    assert!(folder_events(&progress(&mut core, 1)).is_empty(), "reported out of order: it never goes back");
-    let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev, files: glances(&["DSC_0003.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]) })));
-    let [Event::FolderListed { listing: Some(listing) }, Event::FolderReading { reading: None }] = folder_events(&out)[..] else { panic!("{:?}", out.batch.events) };
-    assert_eq!(listing.files, ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF"], "in frame order");
+    assert!(
+        folder_events(&progress(&mut core, 1)).is_empty(),
+        "reported out of order: it never goes back"
+    );
+    let out = ok(core.handle(Input::Fact(Fact::FolderRead {
+        rev,
+        files: glances(&["DSC_0003.NEF", "DSC_0001.NEF", "DSC_0002.NEF"]),
+    })));
+    let [Event::FolderListed {
+        listing: Some(listing),
+    }, Event::FolderReading { reading: None }] = folder_events(&out)[..]
+    else {
+        panic!("{:?}", out.batch.events)
+    };
+    assert_eq!(
+        listing.files,
+        ["DSC_0001.NEF", "DSC_0002.NEF", "DSC_0003.NEF"],
+        "in frame order"
+    );
     assert_eq!(listing.camera.as_deref(), Some("Nikon Z 6II"));
     // A snapshot has it too.
     let out = command(&mut core, Command::Snapshot);
-    assert!(out.batch.events.contains(&Event::FolderListed { listing: Some(listing.clone()) }));
-    assert!(out.batch.events.contains(&Event::FolderReading { reading: None }));
+    assert!(out.batch.events.contains(&Event::FolderListed {
+        listing: Some(listing.clone())
+    }));
+    assert!(out
+        .batch
+        .events
+        .contains(&Event::FolderReading { reading: None }));
 }
 
 /// #339: another folder chosen while one is read is read instead, and
@@ -654,10 +1646,28 @@ fn a_folder_chosen_while_another_is_read_supersedes_it() {
     let second = read_rev(&ok(found(&mut core, "/scans/b", &["b1.NEF"])));
     assert!(second > first);
     assert_eq!(core.reading_folder(), Some(second));
-    assert!(folder_events(&ok(core.handle(Input::Fact(Fact::FolderProgress { rev: first, read: 1 })))).is_empty());
-    assert!(folder_events(&ok(core.handle(Input::Fact(Fact::FolderRead { rev: first, files: glances(&["a1.NEF", "a2.NEF"]) })))).is_empty(), "the first's listing never shows");
-    let out = ok(core.handle(Input::Fact(Fact::FolderRead { rev: second, files: glances(&["b1.NEF"]) })));
-    assert!(matches!(folder_events(&out)[0], Event::FolderListed { listing: Some(l) } if l.path == std::path::Path::new("/scans/b")));
+    assert!(
+        folder_events(&ok(core.handle(Input::Fact(Fact::FolderProgress {
+            rev: first,
+            read: 1
+        }))))
+        .is_empty()
+    );
+    assert!(
+        folder_events(&ok(core.handle(Input::Fact(Fact::FolderRead {
+            rev: first,
+            files: glances(&["a1.NEF", "a2.NEF"])
+        }))))
+        .is_empty(),
+        "the first's listing never shows"
+    );
+    let out = ok(core.handle(Input::Fact(Fact::FolderRead {
+        rev: second,
+        files: glances(&["b1.NEF"]),
+    })));
+    assert!(
+        matches!(folder_events(&out)[0], Event::FolderListed { listing: Some(l) } if l.path == std::path::Path::new("/scans/b"))
+    );
     assert_eq!(core.reading_folder(), None);
     // Read again, the next listing replaces this one only once it's read.
     let third = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF", "a2.NEF"])));
@@ -673,15 +1683,30 @@ fn a_folder_chosen_while_another_is_read_supersedes_it() {
 fn closing_the_import_folder_stops_its_read_and_forgets_its_listing() {
     let mut core = opened(1);
     let rev = read_rev(&ok(found(&mut core, "/scans/a", &["a1.NEF"])));
-    ok(core.handle(Input::Fact(Fact::FolderRead { rev, files: glances(&["a1.NEF"]) })));
+    ok(core.handle(Input::Fact(Fact::FolderRead {
+        rev,
+        files: glances(&["a1.NEF"]),
+    })));
     let rev = read_rev(&ok(found(&mut core, "/scans/b", &["b1.NEF"])));
     let out = ok(command(&mut core, Command::CloseFolder));
-    assert_eq!(folder_events(&out), [&Event::FolderReading { reading: None }, &Event::FolderListed { listing: None }]);
+    assert_eq!(
+        folder_events(&out),
+        [
+            &Event::FolderReading { reading: None },
+            &Event::FolderListed { listing: None }
+        ]
+    );
     assert_eq!(out.effects, [Effect::StopReadingFolder]);
-    let late = ok(core.handle(Input::Fact(Fact::FolderRead { rev, files: glances(&["b1.NEF"]) })));
+    let late = ok(core.handle(Input::Fact(Fact::FolderRead {
+        rev,
+        files: glances(&["b1.NEF"]),
+    })));
     assert!(folder_events(&late).is_empty(), "read after it was let go");
     let again = ok(command(&mut core, Command::CloseFolder));
-    assert!(again.batch.events.is_empty() && again.effects.is_empty(), "nothing to let go");
+    assert!(
+        again.batch.events.is_empty() && again.effects.is_empty(),
+        "nothing to let go"
+    );
 }
 
 /// A folder without RAW files is refused before anything is read: the

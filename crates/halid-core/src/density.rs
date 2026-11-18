@@ -88,7 +88,12 @@ pub fn rgb_to_density(mut img: RgbImage, base: [f32; 3]) -> RgbImage {
 /// collapse in transmittance (linear light), which is what "luminance"
 /// means; `luma` are the camera-RGB luminance weights (see
 /// [`crate::color::camera_luma_weights`]).
-pub fn rgb_to_density_bw(img: &RgbImage, base: [f32; 3], source: BwSource, luma: [f32; 3]) -> GrayImage {
+pub fn rgb_to_density_bw(
+    img: &RgbImage,
+    base: [f32; 3],
+    source: BwSource,
+    luma: [f32; 3],
+) -> GrayImage {
     let inv = base.map(|b| 1.0 / b.max(EPSILON_T));
     let w = match source {
         BwSource::Luminance => luma,
@@ -99,7 +104,11 @@ pub fn rgb_to_density_bw(img: &RgbImage, base: [f32; 3], source: BwSource, luma:
     let data = img
         .data
         .par_iter()
-        .map(|p| transmittance_to_density(w[0] * p[0] * inv[0] + w[1] * p[1] * inv[1] + w[2] * p[2] * inv[2]))
+        .map(|p| {
+            transmittance_to_density(
+                w[0] * p[0] * inv[0] + w[1] * p[1] * inv[1] + w[2] * p[2] * inv[2],
+            )
+        })
         .collect();
     GrayImage::from_vec(img.width, img.height, data)
 }
@@ -115,7 +124,11 @@ mod tests {
         assert!((transmittance_to_density(0.01) - 2.0).abs() < 1e-6);
         assert_eq!(transmittance_to_density(0.0), 6.0);
         assert_eq!(transmittance_to_density(-1.0), 6.0);
-        assert_eq!(transmittance_to_density(f32::NAN), 6.0, "an unreadable pixel reads as ε");
+        assert_eq!(
+            transmittance_to_density(f32::NAN),
+            6.0,
+            "an unreadable pixel reads as ε"
+        );
         // Brighter than base (e.g. sprocket hole) is negative density.
         assert!(transmittance_to_density(2.0) < 0.0);
     }
@@ -124,7 +137,11 @@ mod tests {
     fn base_normalisation_removes_orange_mask() {
         let base = [0.84, 0.46, 0.27];
         // Film base itself → D = 0 in every channel.
-        let img = RgbImage::from_vec(2, 1, vec![base, [base[0] * 0.1, base[1] * 0.01, base[2] * 0.5]]);
+        let img = RgbImage::from_vec(
+            2,
+            1,
+            vec![base, [base[0] * 0.1, base[1] * 0.01, base[2] * 0.5]],
+        );
         let d = rgb_to_density(img, base);
         for v in d.data[0] {
             assert!(v.abs() < 1e-6);

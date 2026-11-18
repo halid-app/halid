@@ -74,7 +74,11 @@ impl Sizing {
     /// For `cores` cores: a frame per four cores at once, on all but two
     /// of the cores (the screen keeps the rest), within [`BUDGET_BYTES`].
     pub fn for_cores(cores: usize) -> Self {
-        Self { workers: (cores / 4).max(1), threads: cores.saturating_sub(2).max(1), budget: BUDGET_BYTES }
+        Self {
+            workers: (cores / 4).max(1),
+            threads: cores.saturating_sub(2).max(1),
+            budget: BUDGET_BYTES,
+        }
     }
 
     /// For the cores rayon uses: this machine's, or another's that
@@ -87,24 +91,46 @@ impl Sizing {
 /// Stages 1–5 of a frame for export: decoded at full resolution with the
 /// full demosaic, or as superpixels when the long edge needs no more, then
 /// flat-fielded, then stages 3–5 at the long edge's scale (never enlarged).
-pub fn prepare(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, meta: &FrameMeta, long_edge: Option<u32>) -> Result<PreparedFrame, analysis::AnalysisError> {
+pub fn prepare(
+    raw: &Path,
+    flat: Option<&Flat>,
+    settings: &ConversionSettings,
+    meta: &FrameMeta,
+    long_edge: Option<u32>,
+) -> Result<PreparedFrame, analysis::AnalysisError> {
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
     let scale = match long_edge {
         None => 1.0,
         Some(edge) => {
-            let full = settings.geometry.resolve([meta.width as f64, meta.height as f64], settings.optics).inverse_map(1.0, Extent::Crop);
+            let full = settings
+                .geometry
+                .resolve([meta.width as f64, meta.height as f64], settings.optics)
+                .inverse_map(1.0, Extent::Crop);
             (edge as f32 / full.out_w.max(full.out_h).max(1) as f32).min(1.0)
         }
     };
     let frame = analysis::decode_at(raw, flat, scale)?;
     let params = frames::prepare_params(stage3, settings, meta);
-    Ok(if scale >= 1.0 && frame.scale >= 1.0 { frame.into_prepared(&params) } else { frame.prepare_at(&params, scale) })
+    Ok(if scale >= 1.0 && frame.scale >= 1.0 {
+        frame.into_prepared(&params)
+    } else {
+        frame.prepare_at(&params, scale)
+    })
 }
 
 /// Stages 1–5 of a draft ([`crate::Tuning::draft`]): from the superpixel
 /// decode, at its own size.
-fn draft(raw: &Path, flat: Option<&Flat>, settings: &ConversionSettings, meta: &FrameMeta) -> Result<PreparedFrame, analysis::AnalysisError> {
-    let params = frames::prepare_params(Stage3::cropped(&settings.geometry, settings.optics), settings, meta);
+fn draft(
+    raw: &Path,
+    flat: Option<&Flat>,
+    settings: &ConversionSettings,
+    meta: &FrameMeta,
+) -> Result<PreparedFrame, analysis::AnalysisError> {
+    let params = frames::prepare_params(
+        Stage3::cropped(&settings.geometry, settings.optics),
+        settings,
+        meta,
+    );
     Ok(analysis::decode(raw, flat)?.0.into_prepared(&params))
 }
 
@@ -124,8 +150,18 @@ struct About {
 /// What a frame's file says about it, unless the job leaves metadata out.
 fn about(job: &ExportJob, frame: &ExportFrame, raw: &Path) -> Option<About> {
     let roll = job.roll.as_ref()?;
-    let exif = halid_raw::scan_exif(raw).inspect_err(|e| log::warn!("couldn't read {}'s EXIF to export it: {e}", frame.render.file)).ok();
-    Some(About { exif, xmp: halid_io::metadata::xmp(roll, frame.render.index) })
+    let exif = halid_raw::scan_exif(raw)
+        .inspect_err(|e| {
+            log::warn!(
+                "couldn't read {}'s EXIF to export it: {e}",
+                frame.render.file
+            )
+        })
+        .ok();
+    Some(About {
+        exif,
+        xmp: halid_io::metadata::xmp(roll, frame.render.index),
+    })
 }
 
 /// Write a job's prepared frame to its file (FR-EXP-01, -02, -07): stages
@@ -133,25 +169,58 @@ fn about(job: &ExportJob, frame: &ExportFrame, raw: &Path) -> Option<About> {
 /// dithered by the frame's number; greyscale for a B&W frame, with its ICC
 /// profile and what `about` says; placed as the job's existing-file setting
 /// says. `cancel` stops it between strips.
-fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2020: &Mat3, job: &ExportJob, frame: &ExportFrame, about: Option<&About>, cancel: &AtomicBool) -> io::Result<Placed> {
-    let (output, seed, path, if_exists) = (&job.output, frame.render.index, &job.destination.join(&frame.name), job.if_exists);
-    let check = || if cancel.load(Ordering::Relaxed) { Err(cancelled()) } else { Ok(()) };
+fn write_frame(
+    prepared: &PreparedFrame,
+    settings: &ConversionSettings,
+    cam_to_2020: &Mat3,
+    job: &ExportJob,
+    frame: &ExportFrame,
+    about: Option<&About>,
+    cancel: &AtomicBool,
+) -> io::Result<Placed> {
+    let (output, seed, path, if_exists) = (
+        &job.output,
+        frame.render.index,
+        &job.destination.join(&frame.name),
+        job.if_exists,
+    );
+    let check = || {
+        if cancel.load(Ordering::Relaxed) {
+            Err(cancelled())
+        } else {
+            Ok(())
+        }
+    };
     let lut = settings.lut();
     let xf = settings.output_transform(cam_to_2020, output.space);
     let (w, h) = prepared.density.dims();
-    let layout = Layout { width: w as u32, height: h as u32, channels: prepared.density.layout() };
+    let layout = Layout {
+        width: w as u32,
+        height: h as u32,
+        channels: prepared.density.layout(),
+    };
     let icc = halid_io::icc::icc_bytes(output.space, layout.channels).map_err(io::Error::other)?;
-    let embedded = Embedded { icc: Some(&icc), exif: about.and_then(|a| a.exif.as_ref()), xmp: about.map(|a| a.xmp.as_str()) };
+    let embedded = Embedded {
+        icc: Some(&icc),
+        exif: about.and_then(|a| a.exif.as_ref()),
+        xmp: about.map(|a| a.xmp.as_str()),
+    };
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
     match output.format {
         ExportFormat::Tiff16 => halid_io::write_new(path, if_exists, |out| {
-            halid_io::image_io::encode_tiff16_with(out, layout, &embedded, output.compression, |row0, strip| {
-                check()?;
-                render_rows_u16(&prepared.density, &lut, &xf, row0, strip);
-                Ok(())
-            })
+            halid_io::image_io::encode_tiff16_with(
+                out,
+                layout,
+                &embedded,
+                output.compression,
+                |row0, strip| {
+                    check()?;
+                    render_rows_u16(&prepared.density, &lut, &xf, row0, strip);
+                    Ok(())
+                },
+            )
         }),
         ExportFormat::Jpeg => {
             check()?;
@@ -166,8 +235,14 @@ fn write_frame(prepared: &PreparedFrame, settings: &ConversionSettings, cam_to_2
 /// A placed file, as the core counts it.
 fn outcome(placed: Placed) -> FrameOutcome {
     match placed {
-        Placed::Written(path) => FrameOutcome::Written { path, renamed: false },
-        Placed::KeptBoth(path) => FrameOutcome::Written { path, renamed: true },
+        Placed::Written(path) => FrameOutcome::Written {
+            path,
+            renamed: false,
+        },
+        Placed::KeptBoth(path) => FrameOutcome::Written {
+            path,
+            renamed: true,
+        },
         Placed::Replaced(path) => FrameOutcome::Replaced { path },
         Placed::Skipped(path) => FrameOutcome::Skipped { path },
     }
@@ -186,7 +261,10 @@ fn not_read(file: &str, e: &RenderError) -> Stop {
     log::warn!("couldn't read {file} to export it: {e}");
     Stop::Failed(match e {
         RenderError::Cache(_) | RenderError::NotAnalysed => ExportFailure::Internal,
-        RenderError::Analysis(_) | RenderError::Io(_) => ExportFailure::Unreadable { file: file.to_owned(), problem: e.problem() },
+        RenderError::Analysis(_) | RenderError::Io(_) => ExportFailure::Unreadable {
+            file: file.to_owned(),
+            problem: e.problem(),
+        },
     })
 }
 
@@ -202,7 +280,10 @@ fn not_written(path: &Path, e: &io::Error) -> Stop {
 
 /// A path's last part, as the UI names a file.
 fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// Panic writing the next frame: how the tests check a panic is caught.
@@ -258,7 +339,11 @@ struct InHand<'a> {
 impl Drop for InHand<'_> {
     fn drop(&mut self) {
         let mut state = self.s.state.lock().unwrap();
-        if let Some(listed) = state.jobs.iter_mut().find(|l| Arc::ptr_eq(&l.running, &self.running)) {
+        if let Some(listed) = state
+            .jobs
+            .iter_mut()
+            .find(|l| Arc::ptr_eq(&l.running, &self.running))
+        {
             listed.in_hand -= 1;
         }
         state.settle(&self.s.activity);
@@ -291,7 +376,12 @@ impl Exports {
     /// Start the runner on the previews' cache, sized as `sizing` says,
     /// yielding to the previews a view is waiting on, and writing as
     /// `tuning` says. Facts go to `report`, from the workers.
-    pub fn start(previews: Arc<Previews>, sizing: Sizing, tuning: Tuning, report: impl Fn(Fact) + Send + Sync + 'static) -> Self {
+    pub fn start(
+        previews: Arc<Previews>,
+        sizing: Sizing,
+        tuning: Tuning,
+        report: impl Fn(Fact) + Send + Sync + 'static,
+    ) -> Self {
         let shared = Arc::new(Shared {
             frames: previews.frames(),
             activity: previews.activity(),
@@ -311,17 +401,30 @@ impl Exports {
         let workers = (0..sizing.workers.max(1))
             .map(|i| {
                 let shared = shared.clone();
-                std::thread::Builder::new().name(format!("fc-exports-{i}")).spawn(move || work(&shared)).expect("can spawn an export worker")
+                std::thread::Builder::new()
+                    .name(format!("fc-exports-{i}"))
+                    .spawn(move || work(&shared))
+                    .expect("can spawn an export worker")
             })
             .collect();
-        Self { shared, workers: Mutex::new(workers) }
+        Self {
+            shared,
+            workers: Mutex::new(workers),
+        }
     }
 
     /// Write a job's frames (an `Effect::Export`).
     pub fn run(&self, job: ExportJob) {
-        let running = Arc::new(Running { job, cancel: AtomicBool::new(false) });
+        let running = Arc::new(Running {
+            job,
+            cancel: AtomicBool::new(false),
+        });
         let mut state = self.shared.state.lock().unwrap();
-        state.jobs.push_back(Listed { running, next: 0, in_hand: 0 });
+        state.jobs.push_back(Listed {
+            running,
+            next: 0,
+            in_hand: 0,
+        });
         state.settle(&self.shared.activity);
         drop(state);
         self.shared.wake.notify_all();
@@ -371,26 +474,60 @@ impl Drop for Exports {
 /// A worker: the next frame of the running job, admitted by the budget.
 fn work(s: &Shared) {
     loop {
-        let Some((running, i)) = next_frame(s) else { return };
+        let Some((running, i)) = next_frame(s) else {
+            return;
+        };
         // Until its end is reported: the job stays on the list until then.
-        let _in_hand = InHand { s, running: running.clone() };
+        let _in_hand = InHand {
+            s,
+            running: running.clone(),
+        };
         let frame = &running.job.frames[i];
         let job = running.job.job;
         let id = frame.render.frame.clone();
         // Its proxies tell its size: what it takes in memory.
-        let src = Job::new(&running.job.source, running.job.look.clone(), running.job.lab, frame.render.clone());
+        let src = Job::new(
+            &running.job.source,
+            running.job.look.clone(),
+            running.job.lab,
+            frame.render.clone(),
+        );
         let proxies = frames::proxies(&s.frames, &src.raw, src.flat.as_deref());
-        let bytes = proxies.as_ref().map_or(0, |p| p.meta.frame.width * p.meta.frame.height * BYTES_PER_PIXEL);
+        let bytes = proxies.as_ref().map_or(0, |p| {
+            p.meta.frame.width * p.meta.frame.height * BYTES_PER_PIXEL
+        });
         // Once it fits the budget, or nothing else is being written; not
         // once the job is cancelled meanwhile.
-        let Some(held) = s.budget.take_unless(bytes, || running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst)) else { continue };
-        (s.report)(Fact::ExportFrameStarted { job, frame: id.clone() });
+        let Some(held) = s.budget.take_unless(bytes, || {
+            running.cancel.load(Ordering::SeqCst) || s.stop.load(Ordering::SeqCst)
+        }) else {
+            continue;
+        };
+        (s.report)(Fact::ExportFrameStarted {
+            job,
+            frame: id.clone(),
+        });
         // A panic writing it fails the frame, and the job goes on (NFR-REL-03).
         let written = catch_unwind(AssertUnwindSafe(|| {
             let p = proxies.map_err(|e| not_read(&frame.render.file, &e))?;
             // Here, not on the pool's threads: it may wait for another load.
-            let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| not_read(&src.flat.as_deref().map(file_name).unwrap_or_default(), &e.into()))?;
-            s.pool.install(|| export_frame(s, &running, frame, &src, flat.as_deref(), &p.key, &p.meta.frame))
+            let flat = frames::flat(&s.frames, src.flat.as_deref()).map_err(|e| {
+                not_read(
+                    &src.flat.as_deref().map(file_name).unwrap_or_default(),
+                    &e.into(),
+                )
+            })?;
+            s.pool.install(|| {
+                export_frame(
+                    s,
+                    &running,
+                    frame,
+                    &src,
+                    flat.as_deref(),
+                    &p.key,
+                    &p.meta.frame,
+                )
+            })
         }));
         drop(held);
         let outcome = match written {
@@ -400,10 +537,16 @@ fn work(s: &Shared) {
             Ok(Err(Stop::Failed(reason))) => FrameOutcome::Failed { reason },
             Err(_) => {
                 log::error!("exporting {} panicked", frame.render.file);
-                FrameOutcome::Failed { reason: ExportFailure::Internal }
+                FrameOutcome::Failed {
+                    reason: ExportFailure::Internal,
+                }
             }
         };
-        (s.report)(Fact::ExportFrameEnded { job, frame: id, outcome });
+        (s.report)(Fact::ExportFrameEnded {
+            job,
+            frame: id,
+            outcome,
+        });
     }
 }
 
@@ -428,13 +571,27 @@ fn next_frame(s: &Shared) -> Option<(Arc<Running>, usize)> {
 
 /// A frame from its settings to its file: stages 1–10, yielding between
 /// stages to renders a view is waiting on.
-fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, flat: Option<&Flat>, key: &str, meta: &FrameMeta) -> Result<Placed, Stop> {
+fn export_frame(
+    s: &Shared,
+    running: &Running,
+    frame: &ExportFrame,
+    src: &Job,
+    flat: Option<&Flat>,
+    key: &str,
+    meta: &FrameMeta,
+) -> Result<Placed, Stop> {
     #[cfg(test)]
     if PANIC_NEXT.swap(false, Ordering::SeqCst) {
         panic!("a panic writing a frame, for a test");
     }
     let job = &running.job;
-    let check = || if running.cancel.load(Ordering::SeqCst) { Err(Stop::Cancelled) } else { Ok(()) };
+    let check = || {
+        if running.cancel.load(Ordering::SeqCst) {
+            Err(Stop::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
     let path = job.destination.join(&frame.name);
     // Skipped, a file there costs no decode.
     if job.if_exists == IfExists::Skip && path.exists() {
@@ -444,18 +601,32 @@ fn export_frame(s: &Shared, running: &Running, frame: &ExportFrame, src: &Job, f
     if !src.raw.exists() {
         return Err(Stop::Failed(ExportFailure::RawGone { file: file.clone() }));
     }
-    let (mut settings, _) = frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
+    let (mut settings, _) =
+        frames::conversion(&s.frames, src, key, meta).map_err(|e| not_read(file, &e))?;
     if let Some(print) = s.tuning.print {
         settings.print = print;
     }
     yield_to_views(s);
     check()?;
-    let prepared = if s.tuning.draft { draft(&src.raw, flat, &settings, meta) } else { prepare(&src.raw, flat, &settings, meta, job.output.long_edge) };
+    let prepared = if s.tuning.draft {
+        draft(&src.raw, flat, &settings, meta)
+    } else {
+        prepare(&src.raw, flat, &settings, meta, job.output.long_edge)
+    };
     let prepared = prepared.map_err(|e| not_read(file, &e.into()))?;
     let about = about(job, frame, &src.raw);
     yield_to_views(s);
     check()?;
-    write_frame(&prepared, &settings, &meta.cam_to_2020, job, frame, about.as_ref(), &running.cancel).map_err(|e| not_written(&path, &e))
+    write_frame(
+        &prepared,
+        &settings,
+        &meta.cam_to_2020,
+        job,
+        frame,
+        about.as_ref(),
+        &running.cancel,
+    )
+    .map_err(|e| not_written(&path, &e))
 }
 
 /// Let renders a view is waiting on go first (FR-EXP-05), for a moment.
@@ -474,7 +645,18 @@ mod tests {
     fn raw(path: &Path) {
         let (w, h) = (48, 32);
         let grey = halid_core::RgbImage::from_vec(w, h, vec![[0.2198; 3]; w * h]);
-        halid_io::dng::write_linear(path, &grey, &Synthetic { cfa: Cfa::Bayer, make: "Halid", model: "synthetic", captured: None, exposure: None }).unwrap();
+        halid_io::dng::write_linear(
+            path,
+            &grey,
+            &Synthetic {
+                cfa: Cfa::Bayer,
+                make: "Halid",
+                model: "synthetic",
+                captured: None,
+                exposure: None,
+            },
+        )
+        .unwrap();
     }
 
     /// A job writing two small grey negatives from `dir`/roll to `dir`/out.
@@ -484,13 +666,30 @@ mod tests {
         raw(&folder.join("A.dng"));
         raw(&folder.join("B.dng"));
         let frame = |i: u32, file: &str| ExportFrame {
-            render: RenderFrame { frame: FrameId::for_index(i), index: i, file: file.into(), rev: 1, edit: Default::default(), look: String::new() },
+            render: RenderFrame {
+                frame: FrameId::for_index(i),
+                index: i,
+                file: file.into(),
+                rev: 1,
+                edit: Default::default(),
+                look: String::new(),
+            },
             name: format!("{i}.tif"),
         };
         ExportJob {
             job,
-            source: Source { folder, flat: None, optics: Default::default() },
-            look: VariantLook { base: BaseSettings { rgb: Some([0.8, 0.45, 0.25]), ..Default::default() }, ..Default::default() },
+            source: Source {
+                folder,
+                flat: None,
+                optics: Default::default(),
+            },
+            look: VariantLook {
+                base: BaseSettings {
+                    rgb: Some([0.8, 0.45, 0.25]),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
             lab: Default::default(),
             destination: dir.join("out"),
             output: ExportSettings::default().output(),
@@ -513,16 +712,30 @@ mod tests {
     #[test]
     fn a_panic_writing_a_frame_fails_it_and_the_job_goes_on() {
         let dir = tempfile::tempdir().unwrap();
-        let (exports, rx) = runner(dir.path(), Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES });
+        let (exports, rx) = runner(
+            dir.path(),
+            Sizing {
+                workers: 1,
+                threads: 1,
+                budget: BUDGET_BYTES,
+            },
+        );
         PANIC_NEXT.store(true, Ordering::SeqCst);
         exports.run(two_frames(dir.path(), 1));
         let mut ended = Vec::new();
         while ended.len() < 2 {
-            if let Fact::ExportFrameEnded { outcome, .. } = rx.recv_timeout(Duration::from_secs(60)).unwrap() {
+            if let Fact::ExportFrameEnded { outcome, .. } =
+                rx.recv_timeout(Duration::from_secs(60)).unwrap()
+            {
                 ended.push(outcome);
             }
         }
-        assert_eq!(ended[0], FrameOutcome::Failed { reason: ExportFailure::Internal });
+        assert_eq!(
+            ended[0],
+            FrameOutcome::Failed {
+                reason: ExportFailure::Internal
+            }
+        );
         assert_eq!(exports.shared.budget.held(), 0, "its memory is released");
     }
 
@@ -530,12 +743,28 @@ mod tests {
     fn a_cancel_reaches_a_jobs_last_frames_and_it_stays_busy_until_they_end() {
         let dir = tempfile::tempdir().unwrap();
         // A worker more than the frames, free to look for more (#251).
-        let (exports, rx) = runner(dir.path(), Sizing { workers: 3, threads: 1, budget: 1 });
+        let (exports, rx) = runner(
+            dir.path(),
+            Sizing {
+                workers: 3,
+                threads: 1,
+                budget: 1,
+            },
+        );
         // Both frames wait for the memory this holds.
         let held = exports.shared.budget.take(1);
         exports.run(two_frames(dir.path(), 7));
         let until = std::time::Instant::now() + Duration::from_secs(30);
-        let waiting = |exports: &Exports| exports.shared.state.lock().unwrap().jobs.front().is_some_and(|l| l.next == 2 && l.in_hand == 2);
+        let waiting = |exports: &Exports| {
+            exports
+                .shared
+                .state
+                .lock()
+                .unwrap()
+                .jobs
+                .front()
+                .is_some_and(|l| l.next == 2 && l.in_hand == 2)
+        };
         while !waiting(&exports) {
             assert!(std::time::Instant::now() < until, "both frames taken");
             std::thread::sleep(Duration::from_millis(5));
@@ -551,15 +780,40 @@ mod tests {
         }
         drop(held);
         std::thread::sleep(Duration::from_millis(100));
-        assert!(rx.try_iter().all(|f| !matches!(f, Fact::ExportFrameStarted { .. })), "neither frame started");
+        assert!(
+            rx.try_iter()
+                .all(|f| !matches!(f, Fact::ExportFrameStarted { .. })),
+            "neither frame started"
+        );
         assert!(!dir.path().join("out").exists(), "nothing written");
     }
 
     #[test]
     fn the_runner_is_sized_by_the_cores() {
         // An M5 Pro, an M1, and a small machine: a frame per four cores, two cores left over.
-        assert_eq!(Sizing::for_cores(15), Sizing { workers: 3, threads: 13, budget: BUDGET_BYTES });
-        assert_eq!(Sizing::for_cores(8), Sizing { workers: 2, threads: 6, budget: BUDGET_BYTES });
-        assert_eq!(Sizing::for_cores(2), Sizing { workers: 1, threads: 1, budget: BUDGET_BYTES });
+        assert_eq!(
+            Sizing::for_cores(15),
+            Sizing {
+                workers: 3,
+                threads: 13,
+                budget: BUDGET_BYTES
+            }
+        );
+        assert_eq!(
+            Sizing::for_cores(8),
+            Sizing {
+                workers: 2,
+                threads: 6,
+                budget: BUDGET_BYTES
+            }
+        );
+        assert_eq!(
+            Sizing::for_cores(2),
+            Sizing {
+                workers: 1,
+                threads: 1,
+                budget: BUDGET_BYTES
+            }
+        );
     }
 }

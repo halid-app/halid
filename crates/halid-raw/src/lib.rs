@@ -96,7 +96,10 @@ impl RawInfo {
     /// Stage-9 camera matrix `M_cam→2020`, or identity (with a note) when
     /// the file has no usable colour matrix.
     pub fn cam_to_rec2020(&self) -> Mat3 {
-        self.xyz_to_cam.as_ref().and_then(color::camera_to_rec2020).unwrap_or(color::IDENTITY)
+        self.xyz_to_cam
+            .as_ref()
+            .and_then(color::camera_to_rec2020)
+            .unwrap_or(color::IDENTITY)
     }
 
     /// Camera-RGB luminance weights for the B&W path.
@@ -105,7 +108,12 @@ impl RawInfo {
     }
 
     pub fn source_info(&self) -> halid_core::SourceInfo {
-        halid_core::SourceInfo { make: self.make.clone(), model: self.model.clone(), width: self.width, height: self.height }
+        halid_core::SourceInfo {
+            make: self.make.clone(),
+            model: self.model.clone(),
+            width: self.width,
+            height: self.height,
+        }
     }
 }
 
@@ -132,7 +140,11 @@ pub struct DecodeOptions {
 
 impl Default for DecodeOptions {
     fn default() -> Self {
-        Self { resolution: Resolution::Proxy, clip_threshold: 0.98, xtrans_passes: 1 }
+        Self {
+            resolution: Resolution::Proxy,
+            clip_threshold: 0.98,
+            xtrans_passes: 1,
+        }
     }
 }
 
@@ -142,7 +154,10 @@ impl DecodeOptions {
     }
 
     pub fn full() -> Self {
-        Self { resolution: Resolution::Full, ..Self::default() }
+        Self {
+            resolution: Resolution::Full,
+            ..Self::default()
+        }
     }
 }
 
@@ -177,9 +192,11 @@ pub struct Preview {
 /// (FR-IMP-03: what shows before a frame is converted). `None` when the
 /// file has none. It is the negative, as the camera saw it.
 pub fn embedded_preview(path: &Path, max_long_edge: u32) -> Result<Option<Preview>> {
-    let image = with_decoder(path, |source, decoder, params| match decoder.preview_image(source, params)? {
-        Some(image) => Ok(Some(image)),
-        None => decoder.thumbnail_image(source, params),
+    let image = with_decoder(path, |source, decoder, params| {
+        match decoder.preview_image(source, params)? {
+            Some(image) => Ok(Some(image)),
+            None => decoder.thumbnail_image(source, params),
+        }
     })?;
     Ok(image.map(|image| preview(image, max_long_edge)))
 }
@@ -213,13 +230,26 @@ pub fn glance(path: &Path) -> Result<Glance> {
         let (make, model) = (meta.make.trim(), meta.model.trim());
         let camera = match (make, model) {
             ("", "") => None,
-            (make, model) if make.is_empty() || model.to_lowercase().starts_with(&make.to_lowercase()) => Some(model.to_owned()),
+            (make, model)
+                if make.is_empty() || model.to_lowercase().starts_with(&make.to_lowercase()) =>
+            {
+                Some(model.to_owned())
+            }
             (make, "") => Some(make.to_owned()),
             (make, model) => Some(format!("{make} {model}")),
         };
-        let captured = meta.exif.date_time_original.as_deref().and_then(halid_core::model::DateTime::from_exif);
+        let captured = meta
+            .exif
+            .date_time_original
+            .as_deref()
+            .and_then(halid_core::model::DateTime::from_exif);
         let exposure = exposure_of(&meta.exif);
-        Ok(Glance { camera, captured, exposure, thumbnail: image.map(|i| preview(i, GLANCE_LONG_EDGE)) })
+        Ok(Glance {
+            camera,
+            captured,
+            exposure,
+            thumbnail: image.map(|i| preview(i, GLANCE_LONG_EDGE)),
+        })
     })
 }
 
@@ -228,31 +258,50 @@ pub fn glance(path: &Path) -> Result<Glance> {
 pub fn captured(path: &Path) -> Result<Option<halid_core::model::DateTime>> {
     with_decoder(path, |source, decoder, params| {
         let meta = decoder.raw_metadata(source, params)?;
-        Ok(meta.exif.date_time_original.as_deref().and_then(halid_core::model::DateTime::from_exif))
+        Ok(meta
+            .exif
+            .date_time_original
+            .as_deref()
+            .and_then(halid_core::model::DateTime::from_exif))
     })
 }
 
 /// What an export copies into its EXIF (FR-EXP-07), read from the RAW
 /// file's metadata alone.
 pub fn scan_exif(path: &Path) -> Result<halid_core::model::ScanExif> {
-    with_decoder(path, |source, decoder, params| Ok(scan_exif_of(decoder.raw_metadata(source, params)?)))
+    with_decoder(path, |source, decoder, params| {
+        Ok(scan_exif_of(decoder.raw_metadata(source, params)?))
+    })
 }
 
 /// The scanning camera, its lens and the scan's exposure. The lens is the
 /// one the camera recorded, else the one rawler knows from its ID.
 fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanExif {
     use halid_core::model::{DateTime, Fraction, ScanExif};
-    let fraction = |r: rawler::formats::tiff::Rational| (r.d != 0).then_some(Fraction { num: r.n, den: r.d });
-    let text = |s: Option<String>| s.map(|s| s.trim_matches(|c: char| c == '\0' || c.is_whitespace()).to_owned()).filter(|s| !s.is_empty());
+    let fraction =
+        |r: rawler::formats::tiff::Rational| (r.d != 0).then_some(Fraction { num: r.n, den: r.d });
+    let text = |s: Option<String>| {
+        s.map(|s| {
+            s.trim_matches(|c: char| c == '\0' || c.is_whitespace())
+                .to_owned()
+        })
+        .filter(|s| !s.is_empty())
+    };
     let e = meta.exif;
     ScanExif {
-        lens_make: text(e.lens_make).or_else(|| text(meta.lens.as_ref().map(|l| l.lens_make.clone()))),
+        lens_make: text(e.lens_make)
+            .or_else(|| text(meta.lens.as_ref().map(|l| l.lens_make.clone()))),
         lens_model: text(e.lens_model).or_else(|| text(meta.lens.map(|l| l.lens_model))),
         exposure_time: e.exposure_time.and_then(fraction),
         f_number: e.fnumber.and_then(fraction),
-        iso: e.iso_speed_ratings.or_else(|| e.iso_speed.and_then(|v| u16::try_from(v).ok())),
+        iso: e
+            .iso_speed_ratings
+            .or_else(|| e.iso_speed.and_then(|v| u16::try_from(v).ok())),
         focal_length: e.focal_length.and_then(fraction),
-        scanned: e.date_time_original.as_deref().and_then(DateTime::from_exif),
+        scanned: e
+            .date_time_original
+            .as_deref()
+            .and_then(DateTime::from_exif),
         offset: text(e.offset_time_original),
         make: meta.make,
         model: meta.model,
@@ -262,15 +311,29 @@ fn scan_exif_of(meta: rawler::decoders::RawMetadata) -> halid_core::model::ScanE
 /// A capture's exposure from its EXIF: none without a time. A rational
 /// over 0, or a value of 0, isn't one.
 fn exposure_of(e: &rawler::exif::Exif) -> Option<halid_core::model::Exposure> {
-    let value = |r: rawler::formats::tiff::Rational| (r.n != 0 && r.d != 0).then(|| r.n as f32 / r.d as f32);
-    let iso = e.iso_speed_ratings.map(u32::from).or(e.iso_speed).filter(|&iso| iso != 0);
-    Some(halid_core::model::Exposure { time: e.exposure_time.and_then(value)?, aperture: e.fnumber.and_then(value), iso })
+    let value = |r: rawler::formats::tiff::Rational| {
+        (r.n != 0 && r.d != 0).then(|| r.n as f32 / r.d as f32)
+    };
+    let iso = e
+        .iso_speed_ratings
+        .map(u32::from)
+        .or(e.iso_speed)
+        .filter(|&iso| iso != 0);
+    Some(halid_core::model::Exposure {
+        time: e.exposure_time.and_then(value)?,
+        aperture: e.fnumber.and_then(value),
+        iso,
+    })
 }
 
 /// Run `f` on a RAW file's decoder, its panics reported as decode errors.
 fn with_decoder<T: Send + 'static>(
     path: &Path,
-    f: impl FnOnce(&rawler::rawsource::RawSource, &dyn rawler::decoders::Decoder, &rawler::decoders::RawDecodeParams) -> rawler::Result<T>
+    f: impl FnOnce(
+            &rawler::rawsource::RawSource,
+            &dyn rawler::decoders::Decoder,
+            &rawler::decoders::RawDecodeParams,
+        ) -> rawler::Result<T>
         + std::panic::UnwindSafe
         + Send
         + 'static,
@@ -286,26 +349,48 @@ fn with_decoder<T: Send + 'static>(
 /// Run rawler on a RAW file, its errors and its panics reported as the
 /// file's decode errors: rawler panics on some malformed or unimplemented
 /// inputs, which mustn't take the whole batch down.
-fn guarded<T>(path: &Path, f: impl FnOnce() -> std::result::Result<T, String> + std::panic::UnwindSafe) -> Result<T> {
-    let decode_error = |message: String| RawError::Decode { path: path.display().to_string(), message };
-    std::panic::catch_unwind(f).map_err(|panic| decode_error(panic_message(panic)))?.map_err(decode_error)
+fn guarded<T>(
+    path: &Path,
+    f: impl FnOnce() -> std::result::Result<T, String> + std::panic::UnwindSafe,
+) -> Result<T> {
+    let decode_error = |message: String| RawError::Decode {
+        path: path.display().to_string(),
+        message,
+    };
+    std::panic::catch_unwind(f)
+        .map_err(|panic| decode_error(panic_message(panic)))?
+        .map_err(decode_error)
 }
 
 fn preview(image: image::DynamicImage, max_long_edge: u32) -> Preview {
-    let small = if image.width().max(image.height()) > max_long_edge { image.thumbnail(max_long_edge, max_long_edge) } else { image };
+    let small = if image.width().max(image.height()) > max_long_edge {
+        image.thumbnail(max_long_edge, max_long_edge)
+    } else {
+        image
+    };
     let rgb = small.to_rgb8();
-    Preview { width: rgb.width() as usize, height: rgb.height() as usize, rgb: rgb.into_raw() }
+    Preview {
+        width: rgb.width() as usize,
+        height: rgb.height() as usize,
+        rgb: rgb.into_raw(),
+    }
 }
 
 fn load(path: &Path) -> Result<RawImage> {
     let source = open(path)?;
-    guarded(path, move || rawler::decode(&source, &rawler::decoders::RawDecodeParams::default()).map_err(|e| e.to_string()))
+    guarded(path, move || {
+        rawler::decode(&source, &rawler::decoders::RawDecodeParams::default())
+            .map_err(|e| e.to_string())
+    })
 }
 
 /// A RAW file, opened for rawler: one that can't be opened says why, where
 /// rawler would say only that it couldn't decode it.
 fn open(path: &Path) -> Result<rawler::rawsource::RawSource> {
-    rawler::rawsource::RawSource::new(path).map_err(|error| RawError::Io { path: path.display().to_string(), error })
+    rawler::rawsource::RawSource::new(path).map_err(|error| RawError::Io {
+        path: path.display().to_string(),
+        error,
+    })
 }
 
 fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
@@ -322,7 +407,9 @@ fn panic_message(panic: Box<dyn std::any::Any + Send>) -> String {
 /// `CFAPattern` and the `BlackLevel` repeat pattern. `None` for other
 /// formats, whose rawler patterns are anchored at the sensor origin.
 fn dng_active_origin(raw: &RawImage) -> Option<(usize, usize)> {
-    (raw.camera.mode == "dng").then(|| raw.active_area.map(|a| (a.p.x, a.p.y))).flatten()
+    (raw.camera.mode == "dng")
+        .then(|| raw.active_area.map(|a| (a.p.x, a.p.y)))
+        .flatten()
 }
 
 /// The CFA with its pattern anchored at the sensor origin.
@@ -376,7 +463,10 @@ struct Layout {
 impl Layout {
     /// A RAW file's layout, or why it isn't supported.
     fn of(path: &Path, raw: &RawImage) -> Result<Layout> {
-        Self::resolve(raw).map_err(|what| RawError::Unsupported { path: path.display().to_string(), what })
+        Self::resolve(raw).map_err(|what| RawError::Unsupported {
+            path: path.display().to_string(),
+            what,
+        })
     }
 
     fn resolve(raw: &RawImage) -> std::result::Result<Layout, String> {
@@ -386,19 +476,30 @@ impl Layout {
         let mosaic = match &raw.photometric {
             RawPhotometricInterpretation::Cfa(config) => {
                 if !config.cfa.is_rgb() {
-                    return Err(format!("CFA pattern {} is not a 3-colour RGB pattern", config.cfa.name));
+                    return Err(format!(
+                        "CFA pattern {} is not a 3-colour RGB pattern",
+                        config.cfa.name
+                    ));
                 }
-                Mosaic::Cfa(Box::new(CFAConfig { cfa: sensor_cfa(raw, &config.cfa), ..config.clone() }))
+                Mosaic::Cfa(Box::new(CFAConfig {
+                    cfa: sensor_cfa(raw, &config.cfa),
+                    ..config.clone()
+                }))
             }
             RawPhotometricInterpretation::LinearRaw if raw.cpp == 3 => Mosaic::LinearRgb,
-            RawPhotometricInterpretation::LinearRaw => return Err(format!("linear RAW with {} samples per pixel", raw.cpp)),
-            RawPhotometricInterpretation::BlackIsZero => return Err("monochrome sensors are not supported".into()),
+            RawPhotometricInterpretation::LinearRaw => {
+                return Err(format!("linear RAW with {} samples per pixel", raw.cpp))
+            }
+            RawPhotometricInterpretation::BlackIsZero => {
+                return Err("monochrome sensors are not supported".into())
+            }
         };
         let full = Rect::new(Point::new(0, 0), Dim2::new(raw.width, raw.height));
         let area = raw.crop_area.or(raw.active_area).unwrap_or(full);
         let n = mosaic.sensor().block();
         let (ox, oy) = match &mosaic {
-            Mosaic::Cfa(config) if config.sensor == SensorType::Xtrans => xtrans_phase(&config.cfa).ok_or("no 3×3 X-Trans phase with all three colours in every block")?,
+            Mosaic::Cfa(config) if config.sensor == SensorType::Xtrans => xtrans_phase(&config.cfa)
+                .ok_or("no 3×3 X-Trans phase with all three colours in every block")?,
             _ => (0, 0),
         };
         // Round the origin up onto the superpixel grid, then trim the size to
@@ -413,7 +514,10 @@ impl Layout {
         }
         let w = (x1 - x0) / n * n;
         let h = (y1 - y0) / n * n;
-        Ok(Layout { mosaic, crop: Rect::new(Point::new(x0, y0), Dim2::new(w, h)) })
+        Ok(Layout {
+            mosaic,
+            crop: Rect::new(Point::new(x0, y0), Dim2::new(w, h)),
+        })
     }
 }
 
@@ -449,7 +553,8 @@ fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
     let (xyz_to_cam, matrix_illuminant) = match pick_matrix(raw) {
         Some((m, ill)) => (Some(m), Some(ill)),
         None => {
-            notes.push("no colour matrix in file; using identity for the camera matrix".to_string());
+            notes
+                .push("no colour matrix in file; using identity for the camera matrix".to_string());
             (None, None)
         }
     };
@@ -459,8 +564,16 @@ fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
         }
     }
     RawInfo {
-        make: if raw.clean_make.is_empty() { raw.make.clone() } else { raw.clean_make.clone() },
-        model: if raw.clean_model.is_empty() { raw.model.clone() } else { raw.clean_model.clone() },
+        make: if raw.clean_make.is_empty() {
+            raw.make.clone()
+        } else {
+            raw.clean_make.clone()
+        },
+        model: if raw.clean_model.is_empty() {
+            raw.model.clone()
+        } else {
+            raw.clean_model.clone()
+        },
         sensor: layout.mosaic.sensor(),
         cfa: match &layout.mosaic {
             Mosaic::Cfa(config) => config.cfa.name.clone(),
@@ -482,11 +595,23 @@ fn info(raw: &RawImage, layout: &Layout) -> RawInfo {
 /// is present we use it unadapted (the film dyes are not colorimetric
 /// anyway, §8 note 9) and say so.
 fn pick_matrix(raw: &RawImage) -> Option<(Mat3, String)> {
-    let order = [Illuminant::D65, Illuminant::D55, Illuminant::D50, Illuminant::D75, Illuminant::Daylight, Illuminant::A];
+    let order = [
+        Illuminant::D65,
+        Illuminant::D55,
+        Illuminant::D50,
+        Illuminant::D75,
+        Illuminant::Daylight,
+        Illuminant::A,
+    ];
     let pick = order
         .iter()
         .find_map(|ill| raw.color_matrix.get(ill).map(|m| (m.clone(), *ill)))
-        .or_else(|| raw.color_matrix.iter().next().map(|(ill, m)| (m.clone(), *ill)))?;
+        .or_else(|| {
+            raw.color_matrix
+                .iter()
+                .next()
+                .map(|(ill, m)| (m.clone(), *ill))
+        })?;
     let (m, ill) = pick;
     if m.len() < 9 {
         return None;
@@ -525,7 +650,9 @@ impl<'a> Scaler<'a> {
         let bl = &raw.blacklevel;
         let white = raw.whitelevel.as_vec();
         let white_cfa = match &raw.photometric {
-            RawPhotometricInterpretation::Cfa(c) if raw.cpp == 1 && white.len() > 1 && white.len() == c.cfa.width * c.cfa.height => {
+            RawPhotometricInterpretation::Cfa(c)
+                if raw.cpp == 1 && white.len() > 1 && white.len() == c.cfa.width * c.cfa.height =>
+            {
                 Some((c.cfa.width, c.cfa.height))
             }
             _ => None,
@@ -554,7 +681,11 @@ impl<'a> Scaler<'a> {
         let (bw, bh, bcpp) = self.black_dim;
         let (ox, oy) = self.black_origin;
         let (by, bx) = ((row + bh - oy % bh) % bh, (col + bw - ox % bw) % bw);
-        let b = self.black.get((by * bw + bx) * bcpp + s.min(bcpp - 1)).copied().unwrap_or(self.black[0]);
+        let b = self
+            .black
+            .get((by * bw + bx) * bcpp + s.min(bcpp - 1))
+            .copied()
+            .unwrap_or(self.black[0]);
         let white = match self.white_cfa {
             Some((cw, ch)) => self.white[(row % ch) * cw + (col % cw)],
             None if self.cpp > 1 => self.white.get(s).copied().unwrap_or(self.white[0]),
@@ -576,13 +707,18 @@ fn decode(path: &Path, mut raw: RawImage, opts: &DecodeOptions) -> Result<Decode
     let frame = match (&layout.mosaic, opts.resolution) {
         (Mosaic::LinearRgb, resolution) => {
             // Full resolution only crops.
-            let n = if resolution == Resolution::Full { 1 } else { sensor.block() };
+            let n = if resolution == Resolution::Full {
+                1
+            } else {
+                sensor.block()
+            };
             let (img, mask) = box_reduce_rgb(&sc, layout.crop, n);
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
         (Mosaic::Cfa(config), Resolution::Proxy) => {
             let n = sensor.block();
-            let (img, mask) = superpixel(|row, col| sc.get(row, col, 0), &config.cfa, layout.crop, n);
+            let (img, mask) =
+                superpixel(|row, col| sc.get(row, col, 0), &config.cfa, layout.crop, n);
             LinearFrame::new(img, Some(mask), 1.0 / n as f32)
         }
         (Mosaic::Cfa(config), Resolution::Full) => {
@@ -597,22 +733,33 @@ fn decode(path: &Path, mut raw: RawImage, opts: &DecodeOptions) -> Result<Decode
             });
             let crop = layout.crop;
             let mut mask = Mask::none(crop.d.w, crop.d.h);
-            mask.data.par_chunks_mut(crop.d.w).enumerate().for_each(|(y, out)| {
-                for (x, m) in out.iter_mut().enumerate() {
-                    *m = sc.get(crop.p.y + y, crop.p.x + x, 0).1;
-                }
-            });
+            mask.data
+                .par_chunks_mut(crop.d.w)
+                .enumerate()
+                .for_each(|(y, out)| {
+                    for (x, m) in out.iter_mut().enumerate() {
+                        *m = sc.get(crop.p.y + y, crop.p.x + x, 0).1;
+                    }
+                });
             drop(sc);
             raw.data = RawImageData::Integer(Vec::new());
             let pixels = PixF32::new_with(data, w, h);
-            let rgb = match config.sensor {
-                SensorType::Bayer => PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, crop),
-                SensorType::Xtrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes).demosaic(&pixels, &config.cfa, &config.colors, crop),
-            };
+            let rgb =
+                match config.sensor {
+                    SensorType::Bayer => {
+                        PPGDemosaic::new().demosaic(&pixels, &config.cfa, &config.colors, crop)
+                    }
+                    SensorType::Xtrans => XTransMarkesteijnDemosaic::new(opts.xtrans_passes)
+                        .demosaic(&pixels, &config.cfa, &config.colors, crop),
+                };
             drop(pixels);
             // Demosaiced pixels next to a clipped sample are flagged too.
             let mask = mask.dilated(if sensor == Sensor::XTrans { 2 } else { 1 });
-            LinearFrame::new(RgbImage::from_vec(rgb.width, rgb.height, rgb.data), Some(mask), 1.0)
+            LinearFrame::new(
+                RgbImage::from_vec(rgb.width, rgb.height, rgb.data),
+                Some(mask),
+                1.0,
+            )
         }
     };
     Ok(Decoded { frame, info })
@@ -620,31 +767,46 @@ fn decode(path: &Path, mut raw: RawImage, opts: &DecodeOptions) -> Result<Decode
 
 /// n×n superpixel reduction of a CFA mosaic over `crop`. `get(row, col)`
 /// returns the normalised sample and its clip flag.
-fn superpixel(get: impl Fn(usize, usize) -> (f32, bool) + Sync, cfa: &CFA, crop: Rect, n: usize) -> (RgbImage, Mask) {
+fn superpixel(
+    get: impl Fn(usize, usize) -> (f32, bool) + Sync,
+    cfa: &CFA,
+    crop: Rect,
+    n: usize,
+) -> (RgbImage, Mask) {
     use rayon::prelude::*;
     let (ow, oh) = (crop.d.w / n, crop.d.h / n);
     let mut img = RgbImage::new_filled(ow, oh, [0.0; 3]);
     let mut mask = Mask::none(ow, oh);
-    img.data.par_chunks_mut(ow).zip(mask.data.par_chunks_mut(ow)).enumerate().for_each(|(by, (px, mk))| {
-        for bx in 0..ow {
-            let mut sum = [0f32; 3];
-            let mut cnt = [0u32; 3];
-            let mut clip = false;
-            for dy in 0..n {
-                let row = crop.p.y + by * n + dy;
-                for dx in 0..n {
-                    let col = crop.p.x + bx * n + dx;
-                    let (v, c_flag) = get(row, col);
-                    let c = cfa.color_at(row, col);
-                    sum[c] += v;
-                    cnt[c] += 1;
-                    clip |= c_flag;
+    img.data
+        .par_chunks_mut(ow)
+        .zip(mask.data.par_chunks_mut(ow))
+        .enumerate()
+        .for_each(|(by, (px, mk))| {
+            for bx in 0..ow {
+                let mut sum = [0f32; 3];
+                let mut cnt = [0u32; 3];
+                let mut clip = false;
+                for dy in 0..n {
+                    let row = crop.p.y + by * n + dy;
+                    for dx in 0..n {
+                        let col = crop.p.x + bx * n + dx;
+                        let (v, c_flag) = get(row, col);
+                        let c = cfa.color_at(row, col);
+                        sum[c] += v;
+                        cnt[c] += 1;
+                        clip |= c_flag;
+                    }
                 }
+                px[bx] = [0, 1, 2].map(|c| {
+                    if cnt[c] > 0 {
+                        sum[c] / cnt[c] as f32
+                    } else {
+                        0.0
+                    }
+                });
+                mk[bx] = clip;
             }
-            px[bx] = [0, 1, 2].map(|c| if cnt[c] > 0 { sum[c] / cnt[c] as f32 } else { 0.0 });
-            mk[bx] = clip;
-        }
-    });
+        });
     (img, mask)
 }
 
@@ -655,23 +817,27 @@ fn box_reduce_rgb(sc: &Scaler, crop: Rect, n: usize) -> (RgbImage, Mask) {
     let mut img = RgbImage::new_filled(ow, oh, [0.0; 3]);
     let mut mask = Mask::none(ow, oh);
     let inv = 1.0 / (n * n) as f32;
-    img.data.par_chunks_mut(ow).zip(mask.data.par_chunks_mut(ow)).enumerate().for_each(|(by, (px, mk))| {
-        for bx in 0..ow {
-            let mut sum = [0f32; 3];
-            let mut clip = false;
-            for dy in 0..n {
-                for dx in 0..n {
-                    for (c, s) in sum.iter_mut().enumerate() {
-                        let (v, f) = sc.get(crop.p.y + by * n + dy, crop.p.x + bx * n + dx, c);
-                        *s += v;
-                        clip |= f;
+    img.data
+        .par_chunks_mut(ow)
+        .zip(mask.data.par_chunks_mut(ow))
+        .enumerate()
+        .for_each(|(by, (px, mk))| {
+            for bx in 0..ow {
+                let mut sum = [0f32; 3];
+                let mut clip = false;
+                for dy in 0..n {
+                    for dx in 0..n {
+                        for (c, s) in sum.iter_mut().enumerate() {
+                            let (v, f) = sc.get(crop.p.y + by * n + dy, crop.p.x + bx * n + dx, c);
+                            *s += v;
+                            clip |= f;
+                        }
                     }
                 }
+                px[bx] = sum.map(|s| s * inv);
+                mk[bx] = clip;
             }
-            px[bx] = sum.map(|s| s * inv);
-            mk[bx] = clip;
-        }
-    });
+        });
     (img, mask)
 }
 
@@ -702,7 +868,11 @@ mod tests {
     }
 
     /// A mosaic of `rgb` on `cfa`, as a `get(row, col)` accessor.
-    fn mosaic_from<'a>(rgb: &'a [[f32; 3]], w: usize, cfa: &CFA) -> impl Fn(usize, usize) -> (f32, bool) + Sync + 'a {
+    fn mosaic_from<'a>(
+        rgb: &'a [[f32; 3]],
+        w: usize,
+        cfa: &CFA,
+    ) -> impl Fn(usize, usize) -> (f32, bool) + Sync + 'a {
         let cfa = cfa.clone();
         move |row, col| {
             let v = rgb[row * w + col][cfa.color_at(row, col)];
@@ -717,7 +887,12 @@ mod tests {
             let (w, h) = (36, 24);
             let colour = [0.4, 0.2, 0.1];
             let rgb = vec![colour; w * h];
-            let (img, mask) = superpixel(mosaic_from(&rgb, w, &cfa), &cfa, Rect::new(Point::new(0, 0), Dim2::new(w, h)), n);
+            let (img, mask) = superpixel(
+                mosaic_from(&rgb, w, &cfa),
+                &cfa,
+                Rect::new(Point::new(0, 0), Dim2::new(w, h)),
+                n,
+            );
             assert_eq!((img.width, img.height), (w / n, h / n));
             assert_eq!(mask.count(), 0);
             for p in &img.data {
@@ -734,7 +909,12 @@ mod tests {
         let (w, h) = (8, 8);
         let mut rgb = vec![[0.5, 0.5, 0.5]; w * h];
         rgb[3 * w + 5] = [1.0, 1.0, 1.0];
-        let (_, mask) = superpixel(mosaic_from(&rgb, w, &cfa), &cfa, Rect::new(Point::new(0, 0), Dim2::new(w, h)), 2);
+        let (_, mask) = superpixel(
+            mosaic_from(&rgb, w, &cfa),
+            &cfa,
+            Rect::new(Point::new(0, 0), Dim2::new(w, h)),
+            2,
+        );
         assert_eq!(mask.count(), 1);
         assert!(*mask.get(2, 1));
     }

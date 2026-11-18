@@ -32,9 +32,14 @@ impl Core {
                     .rolls
                     .iter()
                     .flat_map(|r| &r.scans)
-                    .filter(|e| e.summary.as_ref().and_then(|x| x.scan_setup_id.as_deref()) == Some(s.id.as_str()))
+                    .filter(|e| {
+                        e.summary.as_ref().and_then(|x| x.scan_setup_id.as_deref())
+                            == Some(s.id.as_str())
+                    })
                     .collect();
-                let newest = scans.iter().max_by_key(|e| e.summary.as_ref().and_then(|x| x.scan_date));
+                let newest = scans
+                    .iter()
+                    .max_by_key(|e| e.summary.as_ref().and_then(|x| x.scan_date));
                 SetupView {
                     setup: s.clone(),
                     scans: scans.len() as u32,
@@ -47,7 +52,13 @@ impl Core {
 
     /// The flat-field files checked so far, in path order.
     pub(super) fn flat_checks(&self) -> Vec<FlatCheck> {
-        self.flats.iter().map(|(flat, state)| FlatCheck { flat: flat.clone(), state: state.clone() }).collect()
+        self.flats
+            .iter()
+            .map(|(flat, state)| FlatCheck {
+                flat: flat.clone(),
+                state: state.clone(),
+            })
+            .collect()
     }
 
     /// Whether a flat-field file is missing, as far as the shell has said.
@@ -58,7 +69,10 @@ impl Core {
     /// Whether the shell has yet to say if a scan's flat-field file is
     /// there: its analyses and renders wait until it has.
     pub(super) fn awaits_flat(&self, scan: &ScanId) -> bool {
-        self.docs.get(scan).and_then(|d| d.flat_field()).is_some_and(|f| !self.flats.contains_key(&f))
+        self.docs
+            .get(scan)
+            .and_then(|d| d.flat_field())
+            .is_some_and(|f| !self.flats.contains_key(&f))
     }
 
     /// Every flat-field file in use: the shell looks at them again when it
@@ -70,14 +84,30 @@ impl Core {
 
     /// Every flat-field file a setup or a scan's copy uses.
     fn flat_files(&self) -> BTreeSet<PathBuf> {
-        let copies = self.rolls.iter().flat_map(|r| &r.scans).filter_map(|e| e.summary.as_ref()?.setup.as_ref());
-        let loaded = self.docs.values().filter_map(|d| d.file.scan.setup.as_ref());
-        self.setups.iter().chain(copies).chain(loaded).filter_map(|s| s.flat_field.as_ref().map(PathBuf::from)).collect()
+        let copies = self
+            .rolls
+            .iter()
+            .flat_map(|r| &r.scans)
+            .filter_map(|e| e.summary.as_ref()?.setup.as_ref());
+        let loaded = self
+            .docs
+            .values()
+            .filter_map(|d| d.file.scan.setup.as_ref());
+        self.setups
+            .iter()
+            .chain(copies)
+            .chain(loaded)
+            .filter_map(|s| s.flat_field.as_ref().map(PathBuf::from))
+            .collect()
     }
 
     /// Ask the shell about the flat-field files it hasn't checked yet.
     pub(super) fn check_new_flats(&mut self, tx: &mut Tx) {
-        let new: Vec<PathBuf> = self.flat_files().into_iter().filter(|f| !self.flats.contains_key(f) && !self.checking.contains(f)).collect();
+        let new: Vec<PathBuf> = self
+            .flat_files()
+            .into_iter()
+            .filter(|f| !self.flats.contains_key(f) && !self.checking.contains(f))
+            .collect();
         if !new.is_empty() {
             self.checking.extend(new.iter().cloned());
             tx.effects.push(Effect::CheckFlats { flats: new });
@@ -94,7 +124,12 @@ impl Core {
             self.checking.remove(&flat);
             // Found there again, a file keeps the exposure it was checked
             // with until it's checked again.
-            if state == FlatState::Found && matches!(self.flats.get(&flat), Some(FlatState::Ok | FlatState::Warned { .. })) {
+            if state == FlatState::Found
+                && matches!(
+                    self.flats.get(&flat),
+                    Some(FlatState::Ok | FlatState::Warned { .. })
+                )
+            {
                 continue;
             }
             let was = self.flat_missing(&flat);
@@ -107,7 +142,9 @@ impl Core {
             }
         }
         if news {
-            tx.events.push(Event::Flats { flats: self.flat_checks() });
+            tx.events.push(Event::Flats {
+                flats: self.flat_checks(),
+            });
         }
         let affected: Vec<ScanId> = self
             .docs
@@ -124,7 +161,11 @@ impl Core {
     /// changed, and with it every frame's look and layout, whether or not
     /// the analysis finds a new base or levels (a mirror doesn't).
     pub(super) fn render_scan_again(&mut self, scan: &ScanId, tx: &mut Tx) {
-        let variants: Vec<_> = self.docs.get(scan).map(|d| d.variants.iter().map(|v| v.meta.id.clone()).collect()).unwrap_or_default();
+        let variants: Vec<_> = self
+            .docs
+            .get(scan)
+            .map(|d| d.variants.iter().map(|v| v.meta.id.clone()).collect())
+            .unwrap_or_default();
         for v in &variants {
             tx.analyse(scan, v);
             self.render_all(scan, v, tx);
@@ -133,7 +174,10 @@ impl Core {
     }
 
     fn setup_index(&self, id: &str) -> Result<usize> {
-        self.setups.iter().position(|s| s.id == id).ok_or_else(|| not_found(Thing::Setup, id))
+        self.setups
+            .iter()
+            .position(|s| s.id == id)
+            .ok_or_else(|| not_found(Thing::Setup, id))
     }
 
     /// The setups changed: saved, and the UI told.
@@ -152,7 +196,12 @@ impl Core {
     }
 
     /// A setup's fields. Its scans keep their copies.
-    pub(super) fn update_setup(&mut self, id: &str, patch: SetupPatch, tx: &mut Tx) -> Result<Reply> {
+    pub(super) fn update_setup(
+        &mut self,
+        id: &str,
+        patch: SetupPatch,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         let i = self.setup_index(id)?;
         let mut s = self.setups[i].clone();
         if let Some(name) = patch.name {
@@ -185,7 +234,12 @@ impl Core {
     }
 
     /// A setup's flat-field, checked by the UI first (FR-LENS-03).
-    pub(super) fn set_setup_flat(&mut self, id: &str, flat: Option<PathBuf>, tx: &mut Tx) -> Result<Reply> {
+    pub(super) fn set_setup_flat(
+        &mut self,
+        id: &str,
+        flat: Option<PathBuf>,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
         let i = self.setup_index(id)?;
         let flat = flat.map(|f| f.display().to_string());
         if self.setups[i].flat_field != flat {
@@ -215,7 +269,9 @@ impl Core {
         self.setups.insert(0, setup.clone());
         self.setups_changed(tx);
         let docs = self.docs.get_mut(scan).expect("checked above");
-        if docs.file.scan.setup.as_ref() == Some(&setup) && docs.file.scan.scan_setup_id.as_deref() == Some(id) {
+        if docs.file.scan.setup.as_ref() == Some(&setup)
+            && docs.file.scan.scan_setup_id.as_deref() == Some(id)
+        {
             return Ok(Reply::Done);
         }
         if docs.file.scan.setup.as_ref().is_some_and(|s| s.mirrored) != setup.mirrored {
@@ -235,20 +291,38 @@ impl Core {
     /// with it, so it isn't asked.
     pub(super) fn newer_setup(&self, scan: &ScanId) -> Option<NewerSetup> {
         let file = &self.docs.get(scan)?.file.scan;
-        let setup = self.setups.iter().find(|s| Some(&s.id) == file.scan_setup_id.as_ref())?;
+        let setup = self
+            .setups
+            .iter()
+            .find(|s| Some(&s.id) == file.scan_setup_id.as_ref())?;
         let copy = file.setup.clone().unwrap_or_default();
         let changes = rig_changes(&copy, setup);
-        (setup.edits > copy.edits && !changes.is_empty() && !self.offline.contains(scan))
-            .then(|| NewerSetup { setup: setup.id.clone(), name: setup.name.clone(), changes })
+        (setup.edits > copy.edits && !changes.is_empty() && !self.offline.contains(scan)).then(
+            || NewerSetup {
+                setup: setup.id.clone(),
+                name: setup.name.clone(),
+                changes,
+            },
+        )
     }
 
     /// The scan keeps its copy of its setup over the setup as edited since:
     /// it isn't asked again until the next edit.
     pub(super) fn keep_scan_setup(&mut self, scan: &ScanId, tx: &mut Tx) -> Result<Reply> {
         let file = &self.docs(scan)?.file.scan;
-        let id = file.scan_setup_id.clone().ok_or_else(|| not_found(Thing::Setup, format!("{scan}'s setup")))?;
+        let id = file
+            .scan_setup_id
+            .clone()
+            .ok_or_else(|| not_found(Thing::Setup, format!("{scan}'s setup")))?;
         let edits = self.setups[self.setup_index(&id)?].edits;
-        let copy = self.docs.get_mut(scan).expect("checked above").file.scan.setup.get_or_insert_with(ScanSetup::default);
+        let copy = self
+            .docs
+            .get_mut(scan)
+            .expect("checked above")
+            .file
+            .scan
+            .setup
+            .get_or_insert_with(ScanSetup::default);
         if copy.edits < edits {
             copy.edits = edits;
             tx.dirty.insert(DocRef::Scan { scan: scan.clone() });
@@ -261,9 +335,19 @@ impl Core {
     /// file is now, and the scan renders with it again; so does everything
     /// else that used that file where it was (other scans' copies, the
     /// library's setups).
-    pub(super) fn relink_flat(&mut self, scan: &ScanId, flat: PathBuf, tx: &mut Tx) -> Result<Reply> {
-        let docs = self.docs.get_mut(scan).ok_or_else(|| CommandError::NotLoaded { scan: scan.clone() })?;
-        let Some(setup) = docs.file.scan.setup.as_mut() else { return Err(not_found(Thing::Setup, format!("{scan}'s setup"))) };
+    pub(super) fn relink_flat(
+        &mut self,
+        scan: &ScanId,
+        flat: PathBuf,
+        tx: &mut Tx,
+    ) -> Result<Reply> {
+        let docs = self
+            .docs
+            .get_mut(scan)
+            .ok_or_else(|| CommandError::NotLoaded { scan: scan.clone() })?;
+        let Some(setup) = docs.file.scan.setup.as_mut() else {
+            return Err(not_found(Thing::Setup, format!("{scan}'s setup")));
+        };
         let now = flat.display().to_string();
         if setup.flat_field.as_deref() == Some(now.as_str()) {
             return Ok(Reply::Done);
@@ -309,7 +393,10 @@ impl Core {
         if found != Some(0) || setup != was {
             self.setups_changed(tx);
         }
-        Some(ScanSetup { flat_field: flat, ..setup })
+        Some(ScanSetup {
+            flat_field: flat,
+            ..setup
+        })
     }
 }
 
@@ -318,10 +405,14 @@ impl Core {
 fn rig_changes(copy: &ScanSetup, setup: &ScanSetup) -> Vec<SetupChange> {
     let mut changes = Vec::new();
     if setup.mirrored != copy.mirrored {
-        changes.push(SetupChange::Mirrored { now: setup.mirrored });
+        changes.push(SetupChange::Mirrored {
+            now: setup.mirrored,
+        });
     }
     if setup.flat_field != copy.flat_field {
-        changes.push(SetupChange::FlatField { now: setup.flat_field.clone() });
+        changes.push(SetupChange::FlatField {
+            now: setup.flat_field.clone(),
+        });
     }
     if setup.k1 != copy.k1 {
         changes.push(SetupChange::Distortion);

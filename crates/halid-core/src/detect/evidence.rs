@@ -132,7 +132,12 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
-    pub(super) fn new(across: usize, along: usize, at: impl Fn(usize, usize) -> (f32, Class), base: f32) -> Self {
+    pub(super) fn new(
+        across: usize,
+        along: usize,
+        at: impl Fn(usize, usize) -> (f32, Class),
+        base: f32,
+    ) -> Self {
         let stride = along + 1;
         let size = (across + 1) * stride;
         let (mut s1, mut s2, mut n) = (vec![0f64; size], vec![0f64; size], vec![0u32; size]);
@@ -149,13 +154,18 @@ impl Evidence {
         let raw: Vec<Option<f64>> = (0..=across)
             .flat_map(|e| (0..along).map(move |a| (e, a)))
             .map(|(e, a)| {
-                (e >= STEP && e + STEP <= across && (e - STEP..e + STEP).all(|x| film(x, a))).then(|| {
-                    let mean = |r: std::ops::Range<usize>| r.map(|x| pixel[x * along + a].0 as f64).sum::<f64>() / STEP as f64;
-                    mean(e..e + STEP) - mean(e - STEP..e)
-                })
+                (e >= STEP && e + STEP <= across && (e - STEP..e + STEP).all(|x| film(x, a))).then(
+                    || {
+                        let mean = |r: std::ops::Range<usize>| {
+                            r.map(|x| pixel[x * along + a].0 as f64).sum::<f64>() / STEP as f64
+                        };
+                        mean(e..e + STEP) - mean(e - STEP..e)
+                    },
+                )
             })
             .collect();
-        let holder_or_light = |from: Option<Class>| matches!(from, Some(Class::Holder | Class::Light)) as u32;
+        let holder_or_light =
+            |from: Option<Class>| matches!(from, Some(Class::Holder | Class::Light)) as u32;
         let border = |from: Option<Class>| (from == Some(Class::Outside)) as u32;
         for e in 0..=across {
             for a in 0..along {
@@ -165,7 +175,10 @@ impl Evidence {
                     d = step;
                     c = 1;
                 }
-                let (from_up, from_down) = (film_starts(&pixel, across, along, e, a, 1), film_starts(&pixel, across, along, e, a, -1));
+                let (from_up, from_down) = (
+                    film_starts(&pixel, across, along, e, a, 1),
+                    film_starts(&pixel, across, along, e, a, -1),
+                );
                 s1[i + 1] = s1[i] + d;
                 s2[i + 1] = s2[i] + d * d;
                 n[i + 1] = n[i] + c;
@@ -175,7 +188,19 @@ impl Evidence {
                 down_border[i + 1] = down_border[i] + border(from_down);
             }
         }
-        Self { across, along, s1, s2, n, up, down, up_border, down_border, base, pixel }
+        Self {
+            across,
+            along,
+            s1,
+            s2,
+            n,
+            up,
+            down,
+            up_border,
+            down_border,
+            base,
+            pixel,
+        }
     }
 
     /// The t-statistic of the steps at `e` over `a0..a1`, positive when the
@@ -220,26 +245,48 @@ impl Evidence {
         };
         let stride = self.along + 1;
         let near = e.saturating_sub(1)..=(e + 1).min(self.across);
-        let c: u32 = near.map(|x| counts[x * stride + a1] - counts[x * stride + a0]).sum();
+        let c: u32 = near
+            .map(|x| counts[x * stride + a1] - counts[x * stride + a0])
+            .sum();
         (c as f32 / (a1 - a0) as f32).min(1.0)
     }
 
     /// The film's densities in a strip along `e` over the band: `WIDTH`
     /// pixels from `gap` pixels out of the frame (`outward`) or into it.
-    fn strip(&self, e: usize, (a0, a1): (usize, usize), inside: i8, outward: bool, gap: usize) -> Vec<f32> {
+    fn strip(
+        &self,
+        e: usize,
+        (a0, a1): (usize, usize),
+        inside: i8,
+        outward: bool,
+        gap: usize,
+    ) -> Vec<f32> {
         const WIDTH: usize = 4;
         let up = (inside > 0) != outward;
-        let range = if up { (e + gap).min(self.across)..(e + gap + WIDTH).min(self.across) } else { e.saturating_sub(gap + WIDTH)..e.saturating_sub(gap) };
-        range.flat_map(|x| (a0..a1).map(move |a| (x, a))).map(|(x, a)| self.pixel[x * self.along + a]).filter(|p| p.1 == Class::Film).map(|p| p.0).collect()
+        let range = if up {
+            (e + gap).min(self.across)..(e + gap + WIDTH).min(self.across)
+        } else {
+            e.saturating_sub(gap + WIDTH)..e.saturating_sub(gap)
+        };
+        range
+            .flat_map(|x| (a0..a1).map(move |a| (x, a)))
+            .map(|(x, a)| self.pixel[x * self.along + a])
+            .filter(|p| p.1 == Class::Film)
+            .map(|p| p.0)
+            .collect()
     }
 
     /// What a step at an edge is worth: how much the film just outside it
     /// (its median density and the spread between its quartiles) looks
     /// like the rebate or a gap (0–1), near the base and even.
     fn step_weight(&self, film: Option<(f32, f32)>) -> f32 {
-        let Some((median, spread)) = film else { return 1.0 };
-        let level = ((OUTSIDE_LIMIT - (median - self.base)) / (OUTSIDE_LIMIT - OUTSIDE_EXCESS)).clamp(0.0, 1.0);
-        let even = ((OUTSIDE_SPREAD_LIMIT - spread) / (OUTSIDE_SPREAD_LIMIT - OUTSIDE_SPREAD)).clamp(0.0, 1.0);
+        let Some((median, spread)) = film else {
+            return 1.0;
+        };
+        let level = ((OUTSIDE_LIMIT - (median - self.base)) / (OUTSIDE_LIMIT - OUTSIDE_EXCESS))
+            .clamp(0.0, 1.0);
+        let even = ((OUTSIDE_SPREAD_LIMIT - spread) / (OUTSIDE_SPREAD_LIMIT - OUTSIDE_SPREAD))
+            .clamp(0.0, 1.0);
         level * even
     }
 
@@ -248,10 +295,18 @@ impl Evidence {
     /// rebate and its sprocket holes. A picture's own dark, even part, or a
     /// night sky, can be at the base too, but has no light past it.
     fn rebate_outside(&self, e: usize, band: (usize, usize), inside: i8) -> bool {
-        let at_base = quartiles(self.strip(e, band, inside, true, STEP)).is_some_and(|(median, spread)| median <= self.base + REBATE && spread <= REBATE);
-        let beyond = if inside > 0 { 0..e } else { e.min(self.across)..self.across };
+        let at_base = quartiles(self.strip(e, band, inside, true, STEP))
+            .is_some_and(|(median, spread)| median <= self.base + REBATE && spread <= REBATE);
+        let beyond = if inside > 0 {
+            0..e
+        } else {
+            e.min(self.across)..self.across
+        };
         let (mut light, mut all) = (0, 0);
-        for p in beyond.flat_map(|x| (band.0..band.1).map(move |a| (x, a))).map(|(x, a)| self.pixel[x * self.along + a].1) {
+        for p in beyond
+            .flat_map(|x| (band.0..band.1).map(move |a| (x, a)))
+            .map(|(x, a)| self.pixel[x * self.along + a].1)
+        {
             light += (p == Class::Light) as usize;
             all += (p != Class::Outside) as usize;
         }
@@ -266,36 +321,77 @@ impl Evidence {
         // From past the holder's edge, blurred by the scanning lens, to an
         // eighth of the way across.
         let reach = self.across / 8;
-        (2 * STEP + 1..reach).step_by(2).any(|gap| quartiles(self.strip(e, band, inside, false, gap)).is_some_and(|(median, spread)| median <= self.base + REBATE && spread <= REBATE))
+        (2 * STEP + 1..reach).step_by(2).any(|gap| {
+            quartiles(self.strip(e, band, inside, false, gap))
+                .is_some_and(|(median, spread)| median <= self.base + REBATE && spread <= REBATE)
+        })
     }
 
     /// The best edge positions in `from..to`, for a frame on side `inside`.
-    pub(super) fn candidates(&self, from: usize, to: usize, band: (usize, usize), inside: i8) -> Vec<Candidate> {
-        let all: Vec<Candidate> = (from..=to.min(self.across)).map(|e| self.candidate(e, band, inside)).collect();
+    pub(super) fn candidates(
+        &self,
+        from: usize,
+        to: usize,
+        band: (usize, usize),
+        inside: i8,
+    ) -> Vec<Candidate> {
+        let all: Vec<Candidate> = (from..=to.min(self.across))
+            .map(|e| self.candidate(e, band, inside))
+            .collect();
         // A step, not a slope: its steps stand out from those a little either
         // side, where shading (the picture's, or the light's falloff) would
         // step as much.
         let t = |e: usize| self.t(e, band, inside).max(0.0);
-        let sharp = |c: &Candidate| c.step <= c.start() || t(c.e) >= PROMINENCE * t(c.e.saturating_sub(3 * STEP)).max(t((c.e + 3 * STEP).min(self.across)));
+        let sharp = |c: &Candidate| {
+            c.step <= c.start()
+                || t(c.e)
+                    >= PROMINENCE
+                        * t(c.e.saturating_sub(3 * STEP)).max(t((c.e + 3 * STEP).min(self.across)))
+        };
         let mut peaks: Vec<Candidate> = all
             .iter()
             .enumerate()
-            .filter(|(i, c)| c.evidence() >= CANDIDATE && all[i.saturating_sub(2)..(i + 3).min(all.len())].iter().all(|o| o.evidence() <= c.evidence()) && sharp(c))
+            .filter(|(i, c)| {
+                c.evidence() >= CANDIDATE
+                    && all[i.saturating_sub(2)..(i + 3).min(all.len())]
+                        .iter()
+                        .all(|o| o.evidence() <= c.evidence())
+                    && sharp(c)
+            })
             .map(|(_, c)| *c)
             .collect();
         peaks.sort_by(|a, b| b.evidence().total_cmp(&a.evidence()));
         peaks.dedup_by(|a, b| a.e.abs_diff(b.e) <= 2);
         // Where the film starts always stays a candidate.
-        let start = peaks.iter().filter(|c| c.start() > c.step).max_by(|a, b| a.start().total_cmp(&b.start())).copied();
+        let start = peaks
+            .iter()
+            .filter(|c| c.start() > c.step)
+            .max_by(|a, b| a.start().total_cmp(&b.start()))
+            .copied();
         peaks.truncate(CANDIDATES);
         if let Some(start) = start.filter(|s| !peaks.iter().any(|c| c.e == s.e)) {
             peaks.push(start);
         }
         if peaks.is_empty() {
             // No edge at all: the far end, for an unsure frame.
-            let e = if inside > 0 { from } else { to.min(self.across) };
-            let weights = Weights { step: 0.0, start: start_weight(false) };
-            peaks.push(Candidate { e, outside: Outside::Film { holes: false }, step: 0.0, boundary: 0.0, border: 0.0, weights, level: None });
+            let e = if inside > 0 {
+                from
+            } else {
+                to.min(self.across)
+            };
+            let weights = Weights {
+                step: 0.0,
+                start: start_weight(false),
+            };
+            peaks.push(Candidate {
+                e,
+                outside: Outside::Film { holes: false },
+                step: 0.0,
+                boundary: 0.0,
+                border: 0.0,
+                weights,
+                level: None,
+            });
         }
         peaks
     }
@@ -310,10 +406,20 @@ impl Evidence {
     /// An edge at `e`, read across the band.
     pub(super) fn candidate(&self, e: usize, band: (usize, usize), inside: i8) -> Candidate {
         let film = quartiles(self.strip(e, band, inside, true, STEP));
-        let (starts, border) = (self.starts(e, band, inside, false), self.starts(e, band, inside, true));
+        let (starts, border) = (
+            self.starts(e, band, inside, false),
+            self.starts(e, band, inside, true),
+        );
         let rebate_inside = starts.max(border) > 0.0 && self.rebate_inside(e, band, inside);
-        let weights = Weights { step: self.step_weight(film), start: start_weight(rebate_inside) };
-        let (step, boundary, border) = (self.step(e, band, inside, weights.step), weights.start * starts, weights.start * border);
+        let weights = Weights {
+            step: self.step_weight(film),
+            start: start_weight(rebate_inside),
+        };
+        let (step, boundary, border) = (
+            self.step(e, band, inside, weights.step),
+            weights.start * starts,
+            weights.start * border,
+        );
         let outside = if border > step.max(boundary) {
             Outside::Border
         } else if boundary > step {
@@ -323,17 +429,30 @@ impl Evidence {
                 Outside::Light
             }
         } else {
-            Outside::Film { holes: self.rebate_outside(e, band, inside) }
+            Outside::Film {
+                holes: self.rebate_outside(e, band, inside),
+            }
         };
-        Candidate { e, outside, step, boundary, border, weights, level: film.map(|f| f.0) }
+        Candidate {
+            e,
+            outside,
+            step,
+            boundary,
+            border,
+            weights,
+            level: film.map(|f| f.0),
+        }
     }
 
     /// A candidate's evidence along `span`: its steps there (as far as the
     /// film outside it, across the band, is the rebate's or a gap's), or
     /// the film starting there.
     pub(super) fn at(&self, c: &Candidate, span: (usize, usize), inside: i8) -> f32 {
-        let starts = self.starts(c.e, span, inside, false).max(self.starts(c.e, span, inside, true));
-        self.step(c.e, span, inside, c.weights.step).max(c.weights.start * starts)
+        let starts = self
+            .starts(c.e, span, inside, false)
+            .max(self.starts(c.e, span, inside, true));
+        self.step(c.e, span, inside, c.weights.step)
+            .max(c.weights.start * starts)
     }
 }
 
@@ -341,9 +460,26 @@ impl Evidence {
 /// by along), going towards `inside`, starts from: the holder, light, or
 /// the capture's border (`Class::Outside`, or the raster's end). `None`
 /// where it doesn't start, `STEP` pixels of film on.
-fn film_starts(pixel: &[(f32, Class)], across: usize, along: usize, e: usize, a: usize, inside: i8) -> Option<Class> {
+fn film_starts(
+    pixel: &[(f32, Class)],
+    across: usize,
+    along: usize,
+    e: usize,
+    a: usize,
+    inside: i8,
+) -> Option<Class> {
     let film = |x: usize| pixel[x * along + a].1 == Class::Film;
-    let (starts, before) = if inside > 0 { (e + STEP <= across && (e..e + STEP).all(film), e.checked_sub(1)) } else { (e >= STEP && (e - STEP..e).all(film), (e < across).then_some(e)) };
+    let (starts, before) = if inside > 0 {
+        (
+            e + STEP <= across && (e..e + STEP).all(film),
+            e.checked_sub(1),
+        )
+    } else {
+        (
+            e >= STEP && (e - STEP..e).all(film),
+            (e < across).then_some(e),
+        )
+    };
     if !starts {
         return None;
     }

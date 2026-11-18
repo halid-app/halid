@@ -59,31 +59,62 @@ mod tests {
     /// Statistics of three channels, each these densities spread evenly from `lo` to `hi`.
     fn stats(lo: f32, hi: f32) -> FrameStats {
         let h = Histogram::of((0..=1000).map(|i| lo + (hi - lo) * i as f32 / 1000.0));
-        FrameStats { channels: vec![h.clone(), h.clone(), h], samples: 3003, pixels: Vec::new() }
+        FrameStats {
+            channels: vec![h.clone(), h.clone(), h],
+            samples: 3003,
+            pixels: Vec::new(),
+        }
     }
 
     #[test]
     fn a_flat_frame_at_the_base_is_blank_and_one_dense_all_over_is_leader() {
         assert_eq!(blank(&stats(-0.01, 0.01)), Some(Blank::Unexposed));
-        assert_eq!(blank(&stats(0.05, 0.15)), Some(Blank::Unexposed), "a frame of night sky, a little above the base");
+        assert_eq!(
+            blank(&stats(0.05, 0.15)),
+            Some(Blank::Unexposed),
+            "a frame of night sky, a little above the base"
+        );
         assert_eq!(blank(&stats(1.45, 1.55)), Some(Blank::Leader));
-        assert_eq!(blank(&stats(0.75, 0.85)), Some(Blank::Leader), "fogged less");
+        assert_eq!(
+            blank(&stats(0.75, 0.85)),
+            Some(Blank::Leader),
+            "fogged less"
+        );
     }
 
     #[test]
     fn a_picture_is_never_blank_however_thin() {
         assert_eq!(blank(&stats(0.1, 0.3)), None, "a thin frame");
         assert_eq!(blank(&stats(0.3, 1.2)), None);
-        assert_eq!(blank(&stats(0.3, 0.4)), None, "flat, but neither at the base nor dense: a grey wall");
+        assert_eq!(
+            blank(&stats(0.3, 0.4)),
+            None,
+            "flat, but neither at the base nor dense: a grey wall"
+        );
         // A night sky with lights: 0.5% of it dense.
         let mut night = Histogram::of((0..=1000).map(|i| i as f32 / 10_000.0));
-        night.bins[Histogram::of([1.0]).bins.iter().position(|&w| w > 0.0).unwrap()] += 5.0;
-        let s = FrameStats { channels: vec![night.clone(), night.clone(), night], samples: 3018, pixels: Vec::new() };
+        night.bins[Histogram::of([1.0])
+            .bins
+            .iter()
+            .position(|&w| w > 0.0)
+            .unwrap()] += 5.0;
+        let s = FrameStats {
+            channels: vec![night.clone(), night.clone(), night],
+            samples: 3018,
+            pixels: Vec::new(),
+        };
         assert_eq!(blank(&s), None);
     }
 
     #[test]
     fn a_frame_without_statistics_is_not_blank() {
-        assert_eq!(blank(&FrameStats { channels: vec![Histogram::default()], samples: 0, pixels: Vec::new() }), None);
+        assert_eq!(
+            blank(&FrameStats {
+                channels: vec![Histogram::default()],
+                samples: 0,
+                pixels: Vec::new()
+            }),
+            None
+        );
     }
 }

@@ -5,10 +5,28 @@ use halid_core::model::Recipe;
 
 use super::*;
 
-const LED: LabCorrection = LabCorrection { d: 1, c: 0, m: -2, y: 0, k: 3, s: 0 };
+const LED: LabCorrection = LabCorrection {
+    d: 1,
+    c: 0,
+    m: -2,
+    y: 0,
+    k: 3,
+    s: 0,
+};
 
 fn new_recipe(core: &mut Core, name: &str, steps: LabCorrection) -> Recipe {
-    let Outcome::Ok(Reply::Recipe { recipe }) = command(core, Command::CreateRecipe { name: name.into(), steps }).response.outcome else { panic!() };
+    let Outcome::Ok(Reply::Recipe { recipe }) = command(
+        core,
+        Command::CreateRecipe {
+            name: name.into(),
+            steps,
+        },
+    )
+    .response
+    .outcome
+    else {
+        panic!()
+    };
     recipe
 }
 
@@ -18,28 +36,60 @@ fn recipes(core: &mut Core) -> (Vec<Recipe>, Vec<(String, String)>) {
     out.batch
         .events
         .into_iter()
-        .find_map(|e| if let Event::Recipes { recipes, by_stock } = e { Some((recipes, by_stock.into_iter().collect())) } else { None })
+        .find_map(|e| {
+            if let Event::Recipes { recipes, by_stock } = e {
+                Some((recipes, by_stock.into_iter().collect()))
+            } else {
+                None
+            }
+        })
         .unwrap()
 }
 
 /// A new roll of Portra 400, its first variant with `recipe`.
 fn import_with_recipe(core: &mut Core, recipe: Option<&str>) -> Output {
-    let Input::Fact(Fact::Import(mut f)) = folder("/scans/led", ImportTarget::NewRoll { meta: meta() }, 3, None) else { unreachable!() };
+    let Input::Fact(Fact::Import(mut f)) = folder(
+        "/scans/led",
+        ImportTarget::NewRoll { meta: meta() },
+        3,
+        None,
+    ) else {
+        unreachable!()
+    };
     f.recipe = recipe.map(Into::into);
     core.handle(Input::Fact(Fact::Import(f)))
 }
 
 fn imported(out: &Output) -> ScanId {
-    let Outcome::Ok(Reply::Imported { scan, .. }) = &out.response.outcome else { panic!("{:?}", out.response.outcome) };
+    let Outcome::Ok(Reply::Imported { scan, .. }) = &out.response.outcome else {
+        panic!("{:?}", out.response.outcome)
+    };
     scan.clone()
 }
 
 fn saved_variant(core: &Core, out: &Output) -> Option<Variant> {
-    written(core, out).into_iter().find_map(|d| if let Doc::Variant { variant, .. } = d { Some(variant) } else { None })
+    written(core, out).into_iter().find_map(|d| {
+        if let Doc::Variant { variant, .. } = d {
+            Some(variant)
+        } else {
+            None
+        }
+    })
 }
 
 fn variant_of(core: &mut Core, scan: &ScanId) -> VariantView {
-    let Outcome::Ok(Reply::Variant { variant }) = command(core, Command::GetVariant { scan: scan.clone(), variant: VariantId::first() }).response.outcome else { panic!() };
+    let Outcome::Ok(Reply::Variant { variant }) = command(
+        core,
+        Command::GetVariant {
+            scan: scan.clone(),
+            variant: VariantId::first(),
+        },
+    )
+    .response
+    .outcome
+    else {
+        panic!()
+    };
     variant
 }
 
@@ -52,17 +102,56 @@ fn a_recipe_chosen_at_import_renders_the_roll_with_it_and_every_frame_reads_step
     let mut core = unloaded();
     flats_found(&mut core, &[FLAT]);
     let recipe = new_recipe(&mut core, "  LED   panel ", LED);
-    assert_eq!(recipe, Recipe { name: "LED panel".into(), steps: LED }, "its name tidied");
+    assert_eq!(
+        recipe,
+        Recipe {
+            name: "LED panel".into(),
+            steps: LED
+        },
+        "its name tidied"
+    );
     let out = ok(import_with_recipe(&mut core, Some("LED panel")));
     let scan = imported(&out);
-    assert_eq!(saved_variant(&core, &out).unwrap().recipe, Some(recipe.clone()), "the variant keeps a copy");
+    assert_eq!(
+        saved_variant(&core, &out).unwrap().recipe,
+        Some(recipe.clone()),
+        "the variant keeps a copy"
+    );
     assert!(writes(&out).contains(&DocRef::Recipes));
     assert_eq!(recipes(&mut core).1, [portra()], "the stock's recipe now");
-    let out = ok(command(&mut core, Command::OpenScan { scan: scan.clone(), variant: VariantId::first() }));
-    let looks: Vec<_> = out.effects.iter().filter_map(|e| if let Effect::Render { look, .. } = e { Some(look) } else { None }).collect();
-    assert!(!looks.is_empty() && looks.iter().all(|l| l.recipe.as_ref() == Some(&recipe)), "every frame renders with it");
-    assert!(frame_views(&mut core).iter().all(|f| f.steps.is_zero() && f.edit.state == FrameState::Auto), "and reads step 0");
-    assert_eq!(variant_of(&mut core, &scan).recipe, Some(recipe), "the roll page and header see it");
+    let out = ok(command(
+        &mut core,
+        Command::OpenScan {
+            scan: scan.clone(),
+            variant: VariantId::first(),
+        },
+    ));
+    let looks: Vec<_> = out
+        .effects
+        .iter()
+        .filter_map(|e| {
+            if let Effect::Render { look, .. } = e {
+                Some(look)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert!(
+        !looks.is_empty() && looks.iter().all(|l| l.recipe.as_ref() == Some(&recipe)),
+        "every frame renders with it"
+    );
+    assert!(
+        frame_views(&mut core)
+            .iter()
+            .all(|f| f.steps.is_zero() && f.edit.state == FrameState::Auto),
+        "and reads step 0"
+    );
+    assert_eq!(
+        variant_of(&mut core, &scan).recipe,
+        Some(recipe),
+        "the roll page and header see it"
+    );
 }
 
 #[test]
@@ -72,67 +161,211 @@ fn editing_or_deleting_a_recipe_leaves_every_variant_as_it_was() {
     let scan = imported(&ok(import_with_recipe(&mut core, Some("LED panel"))));
     let steps = LabCorrection { y: 4, ..LED };
     for c in [
-        Command::UpdateRecipe { recipe: "LED panel".into(), patch: RecipePatch { steps: Some(steps), ..Default::default() } },
-        Command::UpdateRecipe { recipe: "LED panel".into(), patch: RecipePatch { name: Some("LED panel, warm".into()), ..Default::default() } },
+        Command::UpdateRecipe {
+            recipe: "LED panel".into(),
+            patch: RecipePatch {
+                steps: Some(steps),
+                ..Default::default()
+            },
+        },
+        Command::UpdateRecipe {
+            recipe: "LED panel".into(),
+            patch: RecipePatch {
+                name: Some("LED panel, warm".into()),
+                ..Default::default()
+            },
+        },
     ] {
         let out = ok(command(&mut core, c));
-        assert!(renders(&out).is_empty() && out.effects.iter().all(|e| !matches!(e, Effect::Analyse { .. })), "nothing renders again");
+        assert!(
+            renders(&out).is_empty()
+                && out
+                    .effects
+                    .iter()
+                    .all(|e| !matches!(e, Effect::Analyse { .. })),
+            "nothing renders again"
+        );
         assert_eq!(writes(&out), [DocRef::Recipes], "only the library is saved");
     }
-    assert_eq!(recipes(&mut core), (vec![Recipe { name: "LED panel, warm".into(), steps }], vec![("kodak-portra-400".into(), "LED panel, warm".into())]), "the stock follows the rename");
-    let out = ok(command(&mut core, Command::DeleteRecipe { recipe: "LED panel, warm".into() }));
+    assert_eq!(
+        recipes(&mut core),
+        (
+            vec![Recipe {
+                name: "LED panel, warm".into(),
+                steps
+            }],
+            vec![("kodak-portra-400".into(), "LED panel, warm".into())]
+        ),
+        "the stock follows the rename"
+    );
+    let out = ok(command(
+        &mut core,
+        Command::DeleteRecipe {
+            recipe: "LED panel, warm".into(),
+        },
+    ));
     assert_eq!(writes(&out), [DocRef::Recipes]);
-    assert_eq!(recipes(&mut core), (vec![], vec![]), "gone, from the stock too");
-    assert_eq!(variant_of(&mut core, &scan).recipe, Some(recipe), "the variant has its copy as it was");
+    assert_eq!(
+        recipes(&mut core),
+        (vec![], vec![]),
+        "gone, from the stock too"
+    );
+    assert_eq!(
+        variant_of(&mut core, &scan).recipe,
+        Some(recipe),
+        "the variant has its copy as it was"
+    );
 }
 
 #[test]
 fn a_variants_recipe_renders_every_frame_again_keeps_their_states_and_is_one_undo() {
     let mut core = opened_with(3, |v| {
-        let accepted = FrameEdit { state: FrameState::Accepted, lab: LabCorrection { c: 2, ..Default::default() }, ..Default::default() };
+        let accepted = FrameEdit {
+            state: FrameState::Accepted,
+            lab: LabCorrection {
+                c: 2,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         v.frames.insert(FrameId::for_index(2), accepted);
     });
     let recipe = new_recipe(&mut core, "LED panel", LED);
-    let set = |recipe: Option<&str>| Command::SetVariantRecipe { scan: SCAN.into(), variant: VariantId::first(), recipe: recipe.map(Into::into) };
+    let set = |recipe: Option<&str>| Command::SetVariantRecipe {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        recipe: recipe.map(Into::into),
+    };
     let out = ok(command(&mut core, set(Some("LED panel"))));
-    let Outcome::Ok(Reply::Variant { variant }) = &out.response.outcome else { panic!() };
+    let Outcome::Ok(Reply::Variant { variant }) = &out.response.outcome else {
+        panic!()
+    };
     assert_eq!(variant.recipe.as_ref(), Some(&recipe));
     assert_eq!(renders(&out).len(), 3, "every frame");
-    assert!(writes(&out).contains(&DocRef::Variant { scan: SCAN.into(), variant: VariantId::first() }) && writes(&out).contains(&DocRef::Recipes));
+    assert!(
+        writes(&out).contains(&DocRef::Variant {
+            scan: SCAN.into(),
+            variant: VariantId::first()
+        }) && writes(&out).contains(&DocRef::Recipes)
+    );
     let states: Vec<_> = frames(&mut core).iter().map(|f| (f.state, f.lab)).collect();
-    assert_eq!(states[1], (FrameState::Accepted, LabCorrection { c: 2, ..Default::default() }), "its state and own steps kept");
-    assert_eq!(recipes(&mut core).1, [portra()], "last used with Portra 400");
+    assert_eq!(
+        states[1],
+        (
+            FrameState::Accepted,
+            LabCorrection {
+                c: 2,
+                ..Default::default()
+            }
+        ),
+        "its state and own steps kept"
+    );
+    assert_eq!(
+        recipes(&mut core).1,
+        [portra()],
+        "last used with Portra 400"
+    );
     // One undo, from any frame, as a variant-wide change.
-    ok(command(&mut core, Command::Undo { frame: FrameId::for_index(1) }));
+    ok(command(
+        &mut core,
+        Command::Undo {
+            frame: FrameId::for_index(1),
+        },
+    ));
     assert_eq!(variant_view(&mut core).recipe, None);
-    ok(command(&mut core, Command::Redo { frame: FrameId::for_index(1) }));
+    ok(command(
+        &mut core,
+        Command::Redo {
+            frame: FrameId::for_index(1),
+        },
+    ));
     assert_eq!(variant_view(&mut core).recipe, Some(recipe));
     // None, chosen, is the stock's next start too.
     ok(command(&mut core, set(None)));
-    assert_eq!((variant_view(&mut core).recipe, recipes(&mut core).1), (None, vec![]));
-    assert_eq!(err(&command(&mut core, set(Some("Tungsten")))), &CommandError::NotFound { what: Thing::Recipe, id: "Tungsten".into() });
+    assert_eq!(
+        (variant_view(&mut core).recipe, recipes(&mut core).1),
+        (None, vec![])
+    );
+    assert_eq!(
+        err(&command(&mut core, set(Some("Tungsten")))),
+        &CommandError::NotFound {
+            what: Thing::Recipe,
+            id: "Tungsten".into()
+        }
+    );
     ok(core.handle(Input::Fact(Fact::ScanUnavailable { scan: SCAN.into() })));
-    assert_eq!(err(&command(&mut core, set(Some("LED panel")))), &CommandError::Offline { scan: SCAN.into() });
+    assert_eq!(
+        err(&command(&mut core, set(Some("LED panel")))),
+        &CommandError::Offline { scan: SCAN.into() }
+    );
 }
 
 #[test]
 fn a_recipe_needs_a_name_of_its_own_and_steps_in_range() {
     let mut core = unloaded();
     new_recipe(&mut core, "LED panel", LED);
-    assert_eq!(err(&command(&mut core, Command::CreateRecipe { name: "   ".into(), steps: LED })), &CommandError::EmptyName);
-    assert_eq!(new_recipe(&mut core, " LED  panel", LED).name, "LED panel 2", "made unique, as a new setup's is");
-    let wild = new_recipe(&mut core, "Wild", LabCorrection { d: 1000, s: -1000, ..Default::default() });
-    assert_eq!((wild.steps.d, wild.steps.s), (LabControl::D.limit(), -LabControl::S.limit()), "clamped");
-    let rename = |name: &str| Command::UpdateRecipe { recipe: "Wild".into(), patch: RecipePatch { name: Some(name.into()), ..Default::default() } };
-    assert_eq!(err(&command(&mut core, rename("LED panel"))), &CommandError::NameTaken { name: "LED panel".into() }, "a rename isn't");
+    assert_eq!(
+        err(&command(
+            &mut core,
+            Command::CreateRecipe {
+                name: "   ".into(),
+                steps: LED
+            }
+        )),
+        &CommandError::EmptyName
+    );
+    assert_eq!(
+        new_recipe(&mut core, " LED  panel", LED).name,
+        "LED panel 2",
+        "made unique, as a new setup's is"
+    );
+    let wild = new_recipe(
+        &mut core,
+        "Wild",
+        LabCorrection {
+            d: 1000,
+            s: -1000,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        (wild.steps.d, wild.steps.s),
+        (LabControl::D.limit(), -LabControl::S.limit()),
+        "clamped"
+    );
+    let rename = |name: &str| Command::UpdateRecipe {
+        recipe: "Wild".into(),
+        patch: RecipePatch {
+            name: Some(name.into()),
+            ..Default::default()
+        },
+    };
+    assert_eq!(
+        err(&command(&mut core, rename("LED panel"))),
+        &CommandError::NameTaken {
+            name: "LED panel".into()
+        },
+        "a rename isn't"
+    );
     let out = ok(command(&mut core, rename("Wild")));
     assert!(writes(&out).is_empty(), "no change");
     // An import that names a recipe the library doesn't have changes nothing.
     let rolls = library(&mut core).len();
-    assert_eq!(err(&import_with_recipe(&mut core, Some("Tungsten"))), &CommandError::NotFound { what: Thing::Recipe, id: "Tungsten".into() });
+    assert_eq!(
+        err(&import_with_recipe(&mut core, Some("Tungsten"))),
+        &CommandError::NotFound {
+            what: Thing::Recipe,
+            id: "Tungsten".into()
+        }
+    );
     assert_eq!(library(&mut core).len(), rolls);
     // One with none forgets the stock's.
-    ok(command(&mut core, Command::DeleteRecipe { recipe: "Wild".into() }));
+    ok(command(
+        &mut core,
+        Command::DeleteRecipe {
+            recipe: "Wild".into(),
+        },
+    ));
     imported(&ok(import_with_recipe(&mut core, Some("LED panel"))));
     imported(&ok(import_with_recipe(&mut core, None)));
     assert!(recipes(&mut core).1.is_empty());
@@ -140,8 +373,19 @@ fn a_recipe_needs_a_name_of_its_own_and_steps_in_range() {
 
 #[test]
 fn pick_neutral_makes_up_what_the_recipe_leaves() {
-    let mut core = opened_with(1, |v| v.recipe = Some(Recipe { name: "LED panel".into(), steps: LabCorrection { c: 4, m: -2, ..LED } }));
-    ok(core.handle(Input::Fact(Fact::NeutralSampled { scan: SCAN.into(), variant: VariantId::first(), frame: FrameId::for_index(1), n: [0.6, 0.5, 0.5], apply: true })));
+    let mut core = opened_with(1, |v| {
+        v.recipe = Some(Recipe {
+            name: "LED panel".into(),
+            steps: LabCorrection { c: 4, m: -2, ..LED },
+        })
+    });
+    ok(core.handle(Input::Fact(Fact::NeutralSampled {
+        scan: SCAN.into(),
+        variant: VariantId::first(),
+        frame: FrameId::for_index(1),
+        n: [0.6, 0.5, 0.5],
+        apply: true,
+    })));
     let lab = frames(&mut core)[0].lab;
     // Without a recipe the sample takes C 10, M −5, Y −5 (see `edit`).
     assert_eq!((lab.c, lab.m, lab.y, lab.d), (6, -3, -5, 0));

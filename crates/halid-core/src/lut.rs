@@ -77,13 +77,17 @@ pub fn eval_exact(p: &LutParams, channel: usize, d: f32) -> f32 {
     let lo = p.levels.lo[channel] as f64;
     let hi = p.levels.hi[channel] as f64;
     let n = (d as f64 - lo) / (hi - lo) - shift;
-    p.print.eval_prepared(p.lab.contrast_scale(p.lab_config)).positive(n) as f32
+    p.print
+        .eval_prepared(p.lab.contrast_scale(p.lab_config))
+        .positive(n) as f32
 }
 
 /// Stage 7's shift of `N` per channel: the Lab offsets over `g`.
 fn shifts(p: &LutParams) -> [f64; 3] {
     let gain = p.print.mid_grey_gain();
-    p.lab.print_offsets(p.lab_config, p.film).map(|o| o as f64 / gain)
+    p.lab
+        .print_offsets(p.lab_config, p.film)
+        .map(|o| o as f64 / gain)
 }
 
 /// Bake stages 6–8.
@@ -106,7 +110,11 @@ pub fn bake(p: &LutParams) -> Lut {
                     curve.positive(n) as f32
                 })
                 .collect();
-            ChannelLut { d0: d0 as f32, inv_step: (1.0 / step) as f32, table }
+            ChannelLut {
+                d0: d0 as f32,
+                inv_step: (1.0 / step) as f32,
+                table,
+            }
         })
         .collect();
     Lut { channels }
@@ -118,7 +126,10 @@ mod tests {
     use crate::lab::LabControl;
 
     fn levels() -> Levels {
-        Levels { lo: [0.12, 0.35, 0.51], hi: [1.21, 1.38, 1.62] }
+        Levels {
+            lo: [0.12, 0.35, 0.51],
+            hi: [1.21, 1.38, 1.62],
+        }
     }
 
     #[test]
@@ -128,11 +139,38 @@ mod tests {
         let print = PrintCurve::default();
         for lab in [
             LabCorrection::default(),
-            LabCorrection { d: 40, c: -40, m: 40, y: -40, k: 10, s: 0 },
-            LabCorrection { d: -40, c: 40, m: -40, y: 40, k: -10, s: 0 },
-            LabCorrection { d: 3, c: 1, m: -2, y: 0, k: 2, s: 0 },
+            LabCorrection {
+                d: 40,
+                c: -40,
+                m: 40,
+                y: -40,
+                k: 10,
+                s: 0,
+            },
+            LabCorrection {
+                d: -40,
+                c: 40,
+                m: -40,
+                y: 40,
+                k: -10,
+                s: 0,
+            },
+            LabCorrection {
+                d: 3,
+                c: 1,
+                m: -2,
+                y: 0,
+                k: 2,
+                s: 0,
+            },
         ] {
-            let p = LutParams { levels: &lv, lab: &lab, lab_config: &cfg, print: &print, film: FilmType::C41 };
+            let p = LutParams {
+                levels: &lv,
+                lab: &lab,
+                lab_config: &cfg,
+                print: &print,
+                film: FilmType::C41,
+            };
             let lut = bake(&p);
             // Compare where it matters: after stage 10 clips to [0, 1] and
             // encodes. (Above paper white, P > 1 is clipped anyway.)
@@ -146,7 +184,11 @@ mod tests {
                 }
             }
             // Half a 16-bit code value.
-            assert!(max_err < 0.5 / 65535.0, "{lab:?}: max encoded error {max_err} ({} codes)", max_err * 65535.0);
+            assert!(
+                max_err < 0.5 / 65535.0,
+                "{lab:?}: max encoded error {max_err} ({} codes)",
+                max_err * 65535.0
+            );
         }
     }
 
@@ -158,8 +200,20 @@ mod tests {
         let base = LabCorrection::default();
         let mut plus = base;
         plus.step(LabControl::D, 1, FilmType::C41);
-        let a = bake(&LutParams { levels: &lv, lab: &base, lab_config: &cfg, print: &print, film: FilmType::C41 });
-        let b = bake(&LutParams { levels: &lv, lab: &plus, lab_config: &cfg, print: &print, film: FilmType::C41 });
+        let a = bake(&LutParams {
+            levels: &lv,
+            lab: &base,
+            lab_config: &cfg,
+            print: &print,
+            film: FilmType::C41,
+        });
+        let b = bake(&LutParams {
+            levels: &lv,
+            lab: &plus,
+            lab_config: &cfg,
+            print: &print,
+            film: FilmType::C41,
+        });
         for c in 0..3 {
             let mid = 0.5 * (lv.lo[c] + lv.hi[c]);
             assert!(b.channels[c].eval(mid) < a.channels[c].eval(mid));

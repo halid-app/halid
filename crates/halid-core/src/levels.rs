@@ -28,7 +28,10 @@ impl Levels {
     /// The plain inversion's (FR-VIEW-01, before · uncorrected): black at
     /// the film base and the same density range in every channel, so the
     /// negative's own colour shows.
-    pub const PLAIN: Levels = Levels { lo: [0.0; 3], hi: [1.5; 3] };
+    pub const PLAIN: Levels = Levels {
+        lo: [0.0; 3],
+        hi: [1.5; 3],
+    };
 }
 
 /// Clip percentages as fractions (FR-LVL-04: 0.1% each by default).
@@ -41,7 +44,10 @@ pub struct ClipFractions {
 
 impl Default for ClipFractions {
     fn default() -> Self {
-        Self { clip_low: 0.001, clip_high: 0.001 }
+        Self {
+            clip_low: 0.001,
+            clip_high: 0.001,
+        }
     }
 }
 
@@ -76,7 +82,14 @@ impl StatsOptions {
     pub const NO_FLAT_FALLOFF_RADIUS: f32 = 0.9;
 
     pub fn new(has_flat: bool) -> Self {
-        Self { target_samples: 250_000, falloff_radius: if has_flat { None } else { Some(Self::NO_FLAT_FALLOFF_RADIUS) } }
+        Self {
+            target_samples: 250_000,
+            falloff_radius: if has_flat {
+                None
+            } else {
+                Some(Self::NO_FLAT_FALLOFF_RADIUS)
+            },
+        }
     }
 }
 
@@ -89,7 +102,9 @@ pub struct Histogram {
 
 impl Default for Histogram {
     fn default() -> Self {
-        Self { bins: vec![0.0; HIST_BINS] }
+        Self {
+            bins: vec![0.0; HIST_BINS],
+        }
     }
 }
 
@@ -170,13 +185,19 @@ pub struct FrameStats {
 fn lattice(w: usize, h: usize, n: usize) -> impl Iterator<Item = (usize, usize)> {
     let stride = ((w * h) as f64 / n.max(1) as f64).sqrt().floor().max(1.0) as usize | 1;
     let start = move |len: usize| len.saturating_sub(1) * stride.div_ceil(2) % stride;
-    (start(h)..h).step_by(stride).flat_map(move |y| (start(w)..w).step_by(stride).map(move |x| (x, y)))
+    (start(h)..h)
+        .step_by(stride)
+        .flat_map(move |y| (start(w)..w).step_by(stride).map(move |x| (x, y)))
 }
 
 impl FrameStats {
     /// Build statistics from a stage-5 density frame. `excluded` flags pixels
     /// to leave out (clipped in the RAW, outside the source after geometry).
-    pub fn from_density(density: &DensityImage, excluded: &Mask, opts: &StatsOptions) -> FrameStats {
+    pub fn from_density(
+        density: &DensityImage,
+        excluded: &Mask,
+        opts: &StatsOptions,
+    ) -> FrameStats {
         let (w, h) = density.dims();
         assert_eq!((excluded.width, excluded.height), (w, h));
         let n_ch = density.channels();
@@ -201,7 +222,9 @@ impl FrameStats {
         // centred.
         let grid = |n: usize| {
             let stride = ((w * h) as f64 / n.max(1) as f64).sqrt().floor().max(1.0) as usize;
-            (stride / 2..h).step_by(stride).flat_map(move |y| (stride / 2..w).step_by(stride).map(move |x| (x, y)))
+            (stride / 2..h)
+                .step_by(stride)
+                .flat_map(move |y| (stride / 2..w).step_by(stride).map(move |x| (x, y)))
         };
         let mut channels = vec![Histogram::default(); n_ch];
         let mut samples = 0usize;
@@ -219,7 +242,10 @@ impl FrameStats {
         }
         let pixels = match density {
             DensityImage::Rgb(_) => {
-                let mut pixels: Vec<[f32; 3]> = lattice(w, h, PIXELS).filter_map(|(x, y)| kept(x, y)).map(|p| [p[0], p[1], p[2]]).collect();
+                let mut pixels: Vec<[f32; 3]> = lattice(w, h, PIXELS)
+                    .filter_map(|(x, y)| kept(x, y))
+                    .map(|p| [p[0], p[1], p[2]])
+                    .collect();
                 // In an order of their own, so a frame turned or flipped
                 // sums them alike, to the last bit.
                 pixels.sort_unstable_by_key(|p| p.map(f32::to_bits));
@@ -227,7 +253,11 @@ impl FrameStats {
             }
             DensityImage::Gray(_) => Vec::new(),
         };
-        FrameStats { channels, samples, pixels }
+        FrameStats {
+            channels,
+            samples,
+            pixels,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -269,7 +299,10 @@ fn levels_from_pools(low: &[Histogram], high: &[Histogram], clip: ClipFractions)
 /// Pool frame statistics (each non-empty frame weighted equally), take the
 /// clip percentiles (FR-LVL-01), and put red's and blue's points on the
 /// frames' neutral axis (FR-LVL-07).
-pub fn levels_from_stats<'a>(frames: impl IntoIterator<Item = &'a FrameStats>, clip: ClipFractions) -> Option<Levels> {
+pub fn levels_from_stats<'a>(
+    frames: impl IntoIterator<Item = &'a FrameStats>,
+    clip: ClipFractions,
+) -> Option<Levels> {
     let frames: Vec<&FrameStats> = frames.into_iter().collect();
     Some(on_neutral_axis(percentiles(frames.iter().copied(), clip)?, &frames, None).0)
 }
@@ -277,22 +310,37 @@ pub fn levels_from_stats<'a>(frames: impl IntoIterator<Item = &'a FrameStats>, c
 /// One frame's own auto levels (FR-LVL-02): as [`levels_from_stats`] takes
 /// a roll's, its neutral axis found from the axis of `roll`'s levels when
 /// it has them ([`neutral::fit`]).
-pub fn frame_levels(stats: &FrameStats, clip: ClipFractions, roll: Option<&Levels>) -> Option<Levels> {
+pub fn frame_levels(
+    stats: &FrameStats,
+    clip: ClipFractions,
+    roll: Option<&Levels>,
+) -> Option<Levels> {
     Some(on_neutral_axis(percentiles([stats], clip)?, &[stats], roll).0)
 }
 
 /// The clip percentiles of the pooled frames, each channel on its own.
-fn percentiles<'a>(frames: impl IntoIterator<Item = &'a FrameStats>, clip: ClipFractions) -> Option<Levels> {
+fn percentiles<'a>(
+    frames: impl IntoIterator<Item = &'a FrameStats>,
+    clip: ClipFractions,
+) -> Option<Levels> {
     let pooled = pool(frames)?;
     levels_from_pools(&pooled, &pooled, clip)
 }
 
 /// `levels` with red's and blue's points on the neutral axis of `frames`'
 /// pixels, when they show one clearly; and the fit, if they had pixels.
-fn on_neutral_axis(levels: Levels, frames: &[&FrameStats], roll: Option<&Levels>) -> (Levels, Option<NeutralFit>) {
+fn on_neutral_axis(
+    levels: Levels,
+    frames: &[&FrameStats],
+    roll: Option<&Levels>,
+) -> (Levels, Option<NeutralFit>) {
     let pixels: Vec<&[[f32; 3]]> = frames.iter().map(|f| f.pixels.as_slice()).collect();
     let fit = neutral::fit(&pixels, &levels, roll);
-    (fit.filter(NeutralFit::is_clear).map_or(levels, |f| f.axis.levels(&levels)), fit)
+    (
+        fit.filter(NeutralFit::is_clear)
+            .map_or(levels, |f| f.axis.levels(&levels)),
+        fit,
+    )
 }
 
 /// Outlier-frame rejection for roll-wide levels.
@@ -322,7 +370,11 @@ pub struct OutlierRejection {
 
 impl Default for OutlierRejection {
     fn default() -> Self {
-        Self { k: 3.0, min_gap: 0.05, min_frames: 5 }
+        Self {
+            k: 3.0,
+            min_gap: 0.05,
+            min_frames: 5,
+        }
     }
 }
 
@@ -370,7 +422,8 @@ impl Tail {
     fn outliers(self, own: &[Levels], rej: OutlierRejection) -> Vec<bool> {
         let mut outlier = vec![false; own.len()];
         for c in 0..3 {
-            let (med, mad) = median_mad(&mut own.iter().map(|l| self.outward(l, c)).collect::<Vec<_>>());
+            let (med, mad) =
+                median_mad(&mut own.iter().map(|l| self.outward(l, c)).collect::<Vec<_>>());
             let limit = (rej.k * 1.4826 * mad).max(rej.min_gap);
             for (f, l) in own.iter().enumerate() {
                 outlier[f] |= self.outward(l, c) - med > limit;
@@ -383,27 +436,70 @@ impl Tail {
 /// Roll-wide levels with outlier-frame rejection. `None` entries (frames not
 /// analysed) and empty statistics are ignored. With `rejection: None` this is
 /// exactly [`levels_from_stats`].
-pub fn roll_levels_robust(frames: &[Option<&FrameStats>], clip: ClipFractions, rejection: Option<OutlierRejection>) -> Option<RollLevels> {
-    let usable: Vec<(usize, &FrameStats)> =
-        frames.iter().enumerate().filter_map(|(i, s)| s.filter(|s| !s.is_empty()).map(|s| (i, s))).collect();
+pub fn roll_levels_robust(
+    frames: &[Option<&FrameStats>],
+    clip: ClipFractions,
+    rejection: Option<OutlierRejection>,
+) -> Option<RollLevels> {
+    let usable: Vec<(usize, &FrameStats)> = frames
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| s.filter(|s| !s.is_empty()).map(|s| (i, s)))
+        .collect();
     let stats: Vec<&FrameStats> = usable.iter().map(|(_, s)| *s).collect();
-    let (points, excluded_low, excluded_high) = match rejection.filter(|r| usable.len() >= r.min_frames) {
-        None => (percentiles(stats.iter().copied(), clip)?, Vec::new(), Vec::new()),
-        Some(rej) => {
-            // Outliers sit out on a tail, so they are told by each frame's
-            // own percentiles.
-            let own: Vec<Levels> = stats.iter().map(|s| percentiles([*s], clip)).collect::<Option<_>>()?;
-            let [low, high] = [Tail::Low, Tail::High].map(|tail| tail.outliers(&own, rej));
-            let kept = |outlier: &[bool]| pool(stats.iter().zip(outlier).filter(|(_, &o)| !o).map(|(s, _)| *s));
-            let left_out = |outlier: &[bool]| usable.iter().zip(outlier).filter(|(_, &o)| o).map(|((i, _), _)| *i).collect();
-            (levels_from_pools(&kept(&low)?, &kept(&high)?, clip)?, left_out(&low), left_out(&high))
-        }
-    };
+    let (points, excluded_low, excluded_high) =
+        match rejection.filter(|r| usable.len() >= r.min_frames) {
+            None => (
+                percentiles(stats.iter().copied(), clip)?,
+                Vec::new(),
+                Vec::new(),
+            ),
+            Some(rej) => {
+                // Outliers sit out on a tail, so they are told by each frame's
+                // own percentiles.
+                let own: Vec<Levels> = stats
+                    .iter()
+                    .map(|s| percentiles([*s], clip))
+                    .collect::<Option<_>>()?;
+                let [low, high] = [Tail::Low, Tail::High].map(|tail| tail.outliers(&own, rej));
+                let kept = |outlier: &[bool]| {
+                    pool(
+                        stats
+                            .iter()
+                            .zip(outlier)
+                            .filter(|(_, &o)| !o)
+                            .map(|(s, _)| *s),
+                    )
+                };
+                let left_out = |outlier: &[bool]| {
+                    usable
+                        .iter()
+                        .zip(outlier)
+                        .filter(|(_, &o)| o)
+                        .map(|((i, _), _)| *i)
+                        .collect()
+                };
+                (
+                    levels_from_pools(&kept(&low)?, &kept(&high)?, clip)?,
+                    left_out(&low),
+                    left_out(&high),
+                )
+            }
+        };
     // An outlier frame doesn't move the roll's colour either: its light is
     // as far from the roll's as its black or white point (FR-LVL-01).
-    let typical: Vec<&FrameStats> = usable.iter().filter(|(i, _)| !excluded_low.contains(i) && !excluded_high.contains(i)).map(|(_, s)| *s).collect();
+    let typical: Vec<&FrameStats> = usable
+        .iter()
+        .filter(|(i, _)| !excluded_low.contains(i) && !excluded_high.contains(i))
+        .map(|(_, s)| *s)
+        .collect();
     let (levels, neutral) = on_neutral_axis(points, &typical, None);
-    Some(RollLevels { levels, excluded_low, excluded_high, neutral })
+    Some(RollLevels {
+        levels,
+        excluded_low,
+        excluded_high,
+        neutral,
+    })
 }
 
 #[cfg(test)]
@@ -425,8 +521,16 @@ mod tests {
     #[test]
     fn percentiles_of_uniform_ramp() {
         let frame = ramp_frame(1000, 500, 0.2, 1.2);
-        let stats = FrameStats::from_density(&frame, &Mask::none(1000, 500), &StatsOptions::new(true));
-        let lv = levels_from_stats([&stats], ClipFractions { clip_low: 0.01, clip_high: 0.05 }).unwrap();
+        let stats =
+            FrameStats::from_density(&frame, &Mask::none(1000, 500), &StatsOptions::new(true));
+        let lv = levels_from_stats(
+            [&stats],
+            ClipFractions {
+                clip_low: 0.01,
+                clip_high: 0.05,
+            },
+        )
+        .unwrap();
         // A uniform ramp over [0.2, 1.2]: the q-quantile is 0.2 + q.
         assert!((lv.lo[0] - 0.21).abs() < 0.003, "{:?}", lv);
         assert!((lv.hi[0] - 1.15).abs() < 0.003, "{:?}", lv);
@@ -467,7 +571,8 @@ mod tests {
             })
             .collect();
         let frame = DensityImage::Gray(GrayImage::from_vec(w, h, data));
-        let with_mask = FrameStats::from_density(&frame, &Mask::none(w, h), &StatsOptions::new(false));
+        let with_mask =
+            FrameStats::from_density(&frame, &Mask::none(w, h), &StatsOptions::new(false));
         let without = FrameStats::from_density(&frame, &Mask::none(w, h), &StatsOptions::new(true));
         let a = levels_from_stats([&with_mask], ClipFractions::default()).unwrap();
         let b = levels_from_stats([&without], ClipFractions::default()).unwrap();
@@ -485,7 +590,14 @@ mod tests {
         let opts = StatsOptions::new(true);
         let a = FrameStats::from_density(&small, &Mask::none(100, 100), &opts);
         let b = FrameStats::from_density(&large, &Mask::none(1000, 1000), &opts);
-        let lv = levels_from_stats([&a, &b], ClipFractions { clip_low: 0.49, clip_high: 0.49 }).unwrap();
+        let lv = levels_from_stats(
+            [&a, &b],
+            ClipFractions {
+                clip_low: 0.49,
+                clip_high: 0.49,
+            },
+        )
+        .unwrap();
         // With equal weights the 49% quantile is still inside the small frame.
         assert!((lv.lo[0] - 0.2).abs() < 0.01, "{lv:?}");
         assert!((lv.hi[0] - 1.0).abs() < 0.01, "{lv:?}");
@@ -504,8 +616,16 @@ mod tests {
         // A frame normalised by a base that is much denser than the film
         // base: every density is shifted down by 1.5.
         let frame = ramp_frame(1000, 500, -1.5 + 0.2, -1.5 + 1.2);
-        let stats = FrameStats::from_density(&frame, &Mask::none(1000, 500), &StatsOptions::new(true));
-        let lv = levels_from_stats([&stats], ClipFractions { clip_low: 0.01, clip_high: 0.05 }).unwrap();
+        let stats =
+            FrameStats::from_density(&frame, &Mask::none(1000, 500), &StatsOptions::new(true));
+        let lv = levels_from_stats(
+            [&stats],
+            ClipFractions {
+                clip_low: 0.01,
+                clip_high: 0.05,
+            },
+        )
+        .unwrap();
         assert!((lv.lo[0] - (-1.5 + 0.21)).abs() < 0.003, "{lv:?}");
         assert!((lv.hi[0] - (-1.5 + 1.15)).abs() < 0.003, "{lv:?}");
     }
@@ -513,26 +633,46 @@ mod tests {
     /// A B&W frame whose densities span `[lo, hi]` uniformly.
     fn gray_ramp(lo: f32, hi: f32) -> FrameStats {
         let (w, h) = (400, 250);
-        let data = (0..w * h).map(|i| lo + (hi - lo) * i as f32 / (w * h - 1) as f32).collect();
-        FrameStats::from_density(&DensityImage::Gray(GrayImage::from_vec(w, h, data)), &Mask::none(w, h), &StatsOptions::new(true))
+        let data = (0..w * h)
+            .map(|i| lo + (hi - lo) * i as f32 / (w * h - 1) as f32)
+            .collect();
+        FrameStats::from_density(
+            &DensityImage::Gray(GrayImage::from_vec(w, h, data)),
+            &Mask::none(w, h),
+            &StatsOptions::new(true),
+        )
     }
 
     fn robust(frames: &[FrameStats]) -> RollLevels {
         let refs: Vec<Option<&FrameStats>> = frames.iter().map(Some).collect();
-        roll_levels_robust(&refs, ClipFractions::default(), Some(OutlierRejection::default())).unwrap()
+        roll_levels_robust(
+            &refs,
+            ClipFractions::default(),
+            Some(OutlierRejection::default()),
+        )
+        .unwrap()
     }
 
     /// Ten ordinary frames whose ranges vary a little.
     fn ordinary() -> Vec<FrameStats> {
-        (0..10).map(|i| gray_ramp(0.10 + 0.004 * i as f32, 1.20 + 0.006 * (i % 4) as f32)).collect()
+        (0..10)
+            .map(|i| gray_ramp(0.10 + 0.004 * i as f32, 1.20 + 0.006 * (i % 4) as f32))
+            .collect()
     }
 
     #[test]
     fn rejection_leaves_an_ordinary_roll_alone() {
         let frames = ordinary();
         let r = robust(&frames);
-        assert!(r.excluded_low.is_empty() && r.excluded_high.is_empty(), "{r:?}");
-        assert_eq!(r.levels, levels_from_stats(&frames, ClipFractions::default()).unwrap(), "bit-identical to plain pooling");
+        assert!(
+            r.excluded_low.is_empty() && r.excluded_high.is_empty(),
+            "{r:?}"
+        );
+        assert_eq!(
+            r.levels,
+            levels_from_stats(&frames, ClipFractions::default()).unwrap(),
+            "bit-identical to plain pooling"
+        );
     }
 
     #[test]
@@ -541,9 +681,17 @@ mod tests {
         frames.push(gray_ramp(0.30, 1.60)); // denser highlights, but no deeper shadows
         let r = robust(&frames);
         assert_eq!(r.excluded_high, vec![10]);
-        assert!(r.excluded_low.is_empty(), "shadows that stop short are not outward on the low tail");
+        assert!(
+            r.excluded_low.is_empty(),
+            "shadows that stop short are not outward on the low tail"
+        );
         let without = levels_from_stats(&frames[..10], ClipFractions::default()).unwrap();
-        assert!((r.levels.hi[0] - without.hi[0]).abs() < 0.002, "{:?} vs {:?}", r.levels, without);
+        assert!(
+            (r.levels.hi[0] - without.hi[0]).abs() < 0.002,
+            "{:?} vs {:?}",
+            r.levels,
+            without
+        );
         // Plain pooling is pulled towards the outlier.
         let plain = levels_from_stats(&frames, ClipFractions::default()).unwrap();
         assert!(plain.hi[0] - without.hi[0] > 0.02);
@@ -556,7 +704,10 @@ mod tests {
         few.push(gray_ramp(0.10, 1.60));
         let r = robust(&few);
         assert!(r.excluded_high.is_empty());
-        assert_eq!(r.levels, levels_from_stats(&few, ClipFractions::default()).unwrap());
+        assert_eq!(
+            r.levels,
+            levels_from_stats(&few, ClipFractions::default()).unwrap()
+        );
         // A frame less than one D step out is kept even when the others agree
         // to the last digit (MAD = 0).
         let mut same: Vec<FrameStats> = (0..8).map(|_| gray_ramp(0.1, 1.2)).collect();
@@ -569,13 +720,30 @@ mod tests {
     #[test]
     fn rejection_ignores_missing_and_empty_frames() {
         let frames = ordinary();
-        let empty = FrameStats { channels: vec![Histogram::default()], samples: 0, pixels: Vec::new() };
+        let empty = FrameStats {
+            channels: vec![Histogram::default()],
+            samples: 0,
+            pixels: Vec::new(),
+        };
         let mut refs: Vec<Option<&FrameStats>> = frames.iter().map(Some).collect();
         refs.insert(3, None);
         refs.insert(5, Some(&empty));
-        let r = roll_levels_robust(&refs, ClipFractions::default(), Some(OutlierRejection::default())).unwrap();
-        assert_eq!(r.levels, levels_from_stats(&frames, ClipFractions::default()).unwrap());
-        assert!(roll_levels_robust(&[None, Some(&empty)], ClipFractions::default(), Some(OutlierRejection::default())).is_none());
+        let r = roll_levels_robust(
+            &refs,
+            ClipFractions::default(),
+            Some(OutlierRejection::default()),
+        )
+        .unwrap();
+        assert_eq!(
+            r.levels,
+            levels_from_stats(&frames, ClipFractions::default()).unwrap()
+        );
+        assert!(roll_levels_robust(
+            &[None, Some(&empty)],
+            ClipFractions::default(),
+            Some(OutlierRejection::default())
+        )
+        .is_none());
     }
 
     #[test]
@@ -588,13 +756,20 @@ mod tests {
         use std::collections::BTreeSet;
         for (w, h) in [(400, 266), (783, 522), (1024, 1024), (601, 400), (37, 91)] {
             let points: BTreeSet<(usize, usize)> = lattice(w, h, PIXELS).collect();
-            assert!(points.len() >= PIXELS.min(w * h) / 2, "{w}×{h}: {}", points.len());
-            let flipped: BTreeSet<(usize, usize)> = points.iter().map(|&(x, y)| (w - 1 - x, y)).collect();
+            assert!(
+                points.len() >= PIXELS.min(w * h) / 2,
+                "{w}×{h}: {}",
+                points.len()
+            );
+            let flipped: BTreeSet<(usize, usize)> =
+                points.iter().map(|&(x, y)| (w - 1 - x, y)).collect();
             assert_eq!(flipped, points, "{w}×{h} flipped");
-            let upside_down: BTreeSet<(usize, usize)> = points.iter().map(|&(x, y)| (x, h - 1 - y)).collect();
+            let upside_down: BTreeSet<(usize, usize)> =
+                points.iter().map(|&(x, y)| (x, h - 1 - y)).collect();
             assert_eq!(upside_down, points, "{w}×{h} upside down");
             // Turned a quarter clockwise, (x, y) lands at (h − 1 − y, x) of an h × w frame.
-            let turned: BTreeSet<(usize, usize)> = points.iter().map(|&(x, y)| (h - 1 - y, x)).collect();
+            let turned: BTreeSet<(usize, usize)> =
+                points.iter().map(|&(x, y)| (h - 1 - y, x)).collect();
             assert_eq!(turned, lattice(h, w, PIXELS).collect(), "{w}×{h} turned");
         }
     }
@@ -604,11 +779,37 @@ mod tests {
     #[test]
     fn a_frames_pixels_are_the_same_turned_or_flipped() {
         let (w, h) = (401, 266);
-        let data: Vec<[f32; 3]> = (0..w * h).map(|i| [(i % 977) as f32 * 1e-3, (i % 613) as f32 * 1e-3, (i % 331) as f32 * 1e-3]).collect();
-        let stats = |data: Vec<[f32; 3]>, w, h| FrameStats::from_density(&DensityImage::Rgb(RgbImage::from_vec(w, h, data)), &Mask::none(w, h), &StatsOptions::new(false));
+        let data: Vec<[f32; 3]> = (0..w * h)
+            .map(|i| {
+                [
+                    (i % 977) as f32 * 1e-3,
+                    (i % 613) as f32 * 1e-3,
+                    (i % 331) as f32 * 1e-3,
+                ]
+            })
+            .collect();
+        let stats = |data: Vec<[f32; 3]>, w, h| {
+            FrameStats::from_density(
+                &DensityImage::Rgb(RgbImage::from_vec(w, h, data)),
+                &Mask::none(w, h),
+                &StatsOptions::new(false),
+            )
+        };
         let plain = stats(data.clone(), w, h);
-        let flipped = stats((0..w * h).map(|i| data[(i / w) * w + w - 1 - i % w]).collect(), w, h);
-        let turned = stats((0..w * h).map(|i| data[(h - 1 - i % h) * w + i / h]).collect(), h, w);
+        let flipped = stats(
+            (0..w * h)
+                .map(|i| data[(i / w) * w + w - 1 - i % w])
+                .collect(),
+            w,
+            h,
+        );
+        let turned = stats(
+            (0..w * h)
+                .map(|i| data[(h - 1 - i % h) * w + i / h])
+                .collect(),
+            h,
+            w,
+        );
         assert!(plain.pixels.len() > PIXELS / 2);
         assert_eq!(flipped.pixels, plain.pixels);
         assert_eq!(turned.pixels, plain.pixels);
@@ -636,18 +837,28 @@ mod tests {
                 } else if r < 0.04 {
                     [0.0, 0.05, -0.25]
                 } else if r < 0.25 {
-                    [p[0] + 0.3 * (rng.next_f32() - 0.5), g, p[2] - 0.2 - 0.2 * rng.next_f32()]
+                    [
+                        p[0] + 0.3 * (rng.next_f32() - 0.5),
+                        g,
+                        p[2] - 0.2 - 0.2 * rng.next_f32(),
+                    ]
                 } else {
                     [p[0] + warm + grain, g - grain, p[2] + grain]
                 }
             })
             .collect();
-        FrameStats::from_density(&DensityImage::Rgb(RgbImage::from_vec(w, h, data)), &Mask::none(w, h), &StatsOptions::new(true))
+        FrameStats::from_density(
+            &DensityImage::Rgb(RgbImage::from_vec(w, h, data)),
+            &Mask::none(w, h),
+            &StatsOptions::new(true),
+        )
     }
 
     /// A roll of six such frames, its neon denser in red than any grey.
     fn neon_frames() -> Vec<FrameStats> {
-        (0..6).map(|seed| neon_frame(seed, 0.0, [1.1, 0.7, 0.6])).collect()
+        (0..6)
+            .map(|seed| neon_frame(seed, 0.0, [1.1, 0.7, 0.6]))
+            .collect()
     }
 
     /// How far off neutral `levels` put the roll's grey at green density
@@ -663,23 +874,42 @@ mod tests {
     #[test]
     fn greys_come_out_grey_when_a_rolls_extremes_are_coloured() {
         let frames = neon_frames();
-        assert!(frames.iter().all(|f| (PIXELS..PIXELS * 5 / 4).contains(&f.pixels.len())), "{}", frames[0].pixels.len());
+        assert!(
+            frames
+                .iter()
+                .all(|f| (PIXELS..PIXELS * 5 / 4).contains(&f.pixels.len())),
+            "{}",
+            frames[0].pixels.len()
+        );
         let r = robust(&frames);
         let fit = r.neutral.unwrap();
         assert!(fit.is_clear(), "{fit:?}");
         let points = percentiles(&frames, ClipFractions::default()).unwrap();
-        assert_eq!((r.levels.lo[1], r.levels.hi[1]), (points.lo[1], points.hi[1]), "green's points are the percentiles'");
+        assert_eq!(
+            (r.levels.lo[1], r.levels.hi[1]),
+            (points.lo[1], points.hi[1]),
+            "green's points are the percentiles'"
+        );
         for g in [0.1, 0.3, 0.5, 0.7, 0.9] {
             let [red, blue] = off_neutral(&r.levels, g);
-            assert!(red.abs() < 0.004 && blue.abs() < 0.004, "at {g}: {red} {blue}");
+            assert!(
+                red.abs() < 0.004 && blue.abs() < 0.004,
+                "at {g}: {red} {blue}"
+            );
         }
         let [red, blue] = off_neutral(&points, 0.5);
-        assert!(red < -0.1 && blue > 0.03, "the percentiles' grey is cyan: {red} {blue}");
+        assert!(
+            red < -0.1 && blue > 0.03,
+            "the percentiles' grey is cyan: {red} {blue}"
+        );
         // A frame alone, as per-frame levels take it (FR-LVL-02), with the
         // roll's levels and before there are any.
         for roll in [Some(&r.levels), None] {
             let own = frame_levels(&frames[0], ClipFractions::default(), roll).unwrap();
-            assert!(off_neutral(&own, 0.5).iter().all(|v| v.abs() < 0.004), "{own:?}");
+            assert!(
+                off_neutral(&own, 0.5).iter().all(|v| v.abs() < 0.004),
+                "{own:?}"
+            );
         }
     }
 
@@ -697,14 +927,28 @@ mod tests {
                 let grain = 0.01 * (rng.next_f32() - 0.5);
                 // Blue sky: less red than a grey, more blue, close enough
                 // to grey to pull a fit that starts near it.
-                if rng.next_f32() < 0.7 { [p[0] - 0.09 + grain, g, p[2] + 0.07 - grain] } else { [p[0] + grain, g - grain, p[2] + grain] }
+                if rng.next_f32() < 0.7 {
+                    [p[0] - 0.09 + grain, g, p[2] + 0.07 - grain]
+                } else {
+                    [p[0] + grain, g - grain, p[2] + grain]
+                }
             })
             .collect();
-        let sky = FrameStats::from_density(&DensityImage::Rgb(RgbImage::from_vec(w, h, data)), &Mask::none(w, h), &StatsOptions::new(true));
+        let sky = FrameStats::from_density(
+            &DensityImage::Rgb(RgbImage::from_vec(w, h, data)),
+            &Mask::none(w, h),
+            &StatsOptions::new(true),
+        );
         let alone = frame_levels(&sky, ClipFractions::default(), None).unwrap();
-        assert!(off_neutral(&alone, 0.5)[0] > 0.05, "alone, the sky is its grey: {alone:?}");
+        assert!(
+            off_neutral(&alone, 0.5)[0] > 0.05,
+            "alone, the sky is its grey: {alone:?}"
+        );
         let with_roll = frame_levels(&sky, ClipFractions::default(), Some(&roll)).unwrap();
-        assert!(off_neutral(&with_roll, 0.5).iter().all(|v| v.abs() < 0.004), "{with_roll:?}");
+        assert!(
+            off_neutral(&with_roll, 0.5).iter().all(|v| v.abs() < 0.004),
+            "{with_roll:?}"
+        );
     }
 
     /// B&W frames keep no pixels, and their levels are the percentiles'.
@@ -714,7 +958,10 @@ mod tests {
         assert!(frames.iter().all(|f| f.pixels.is_empty()));
         let r = robust(&frames);
         assert_eq!(r.neutral, None);
-        assert_eq!(r.levels, percentiles(&frames, ClipFractions::default()).unwrap());
+        assert_eq!(
+            r.levels,
+            percentiles(&frames, ClipFractions::default()).unwrap()
+        );
     }
 
     /// FR-LVL-01: an outlier frame, told by its own percentiles, doesn't
@@ -727,14 +974,27 @@ mod tests {
         frames.push(neon_frame(9, 0.06, [1.8, 1.4, 1.3]));
         let r = robust(&frames);
         assert_eq!(r.excluded_high, vec![6]);
-        assert_eq!(r.neutral.map(|f| f.axis), without.neutral.map(|f| f.axis), "the same frames' pixels, the same axis");
+        assert_eq!(
+            r.neutral.map(|f| f.axis),
+            without.neutral.map(|f| f.axis),
+            "the same frames' pixels, the same axis"
+        );
         // It is still in the black points' pool, which it barely moves.
         for c in 0..3 {
-            assert!((r.levels.lo[c] - without.levels.lo[c]).abs() < 0.001 && (r.levels.hi[c] - without.levels.hi[c]).abs() < 0.001, "{:?} vs {:?}", r.levels, without.levels);
+            assert!(
+                (r.levels.lo[c] - without.levels.lo[c]).abs() < 0.001
+                    && (r.levels.hi[c] - without.levels.hi[c]).abs() < 0.001,
+                "{:?} vs {:?}",
+                r.levels,
+                without.levels
+            );
         }
         // Its warmer greys would have moved the axis.
         let pixels: Vec<&[[f32; 3]]> = frames.iter().map(|f| f.pixels.as_slice()).collect();
         let with = neutral::fit(&pixels, &without.levels, None).unwrap().axis;
-        assert!(with.offset[0] - without.neutral.unwrap().axis.offset[0] > 0.001, "{with:?}");
+        assert!(
+            with.offset[0] - without.neutral.unwrap().axis.offset[0] > 0.001,
+            "{with:?}"
+        );
     }
 }

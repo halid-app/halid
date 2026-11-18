@@ -121,7 +121,10 @@ mod tests {
 
     #[test]
     fn serialises_as_a_plain_string() {
-        assert_eq!(serde_json::to_string(&RollId::from("r-81d0e4")).unwrap(), "\"r-81d0e4\"");
+        assert_eq!(
+            serde_json::to_string(&RollId::from("r-81d0e4")).unwrap(),
+            "\"r-81d0e4\""
+        );
         let id: FrameId = serde_json::from_str("\"f012\"").unwrap();
         assert_eq!(id, FrameId::for_index(12));
     }

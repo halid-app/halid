@@ -5,37 +5,70 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use halid_core::model::{BeforeShows, FrameId, ScanId};
 use halid_core::geometry::{Crop, Extent, Stage3};
+use halid_core::model::{BeforeShows, FrameId, ScanId};
 use halid_core::render::ClipEnd;
 use halid_core::{LinearFrame, OutputSpace, RgbImage};
 
-use crate::analysis::{self, Flat};
-use crate::frames::{flat, linear, prepare_params, resolve, Job, RenderError, Resolved};
-use super::{FrameKey, PreviewSize, Previews, Shared, Size, View};
 use super::queue::store;
 use super::render::{density, fitted, render, render_frame, shown_size, Pixels, Sized};
+use super::{FrameKey, PreviewSize, Previews, Shared, Size, View};
+use crate::analysis::{self, Flat};
+use crate::frames::{flat, linear, prepare_params, resolve, Job, RenderError, Resolved};
 
 /// What a view asks for, as `fc://` names it (§9.4). A size in pixels is
 /// what the view shows it at, across and down.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     /// A frame at a size, at revision `rev` or later ([`Previews::frame`]).
-    Preview { key: FrameKey, size: PreviewSize, rev: u64, before: Option<BeforeShows>, view: View },
+    Preview {
+        key: FrameKey,
+        size: PreviewSize,
+        rev: u64,
+        before: Option<BeforeShows>,
+        view: View,
+    },
     /// Part of the final view, `px` pixels from the frame's full resolution
     /// ([`Previews::region`]).
-    Region { key: FrameKey, rect: Crop, px: [u32; 2], before: Option<BeforeShows>, rev: Option<u64> },
+    Region {
+        key: FrameKey,
+        rect: Crop,
+        px: [u32; 2],
+        before: Option<BeforeShows>,
+        rev: Option<u64>,
+    },
     /// Stage 5 at detail size; with `sharp`, fit's sharp density at a
     /// digest and in pixels, and whether it's the next frame's (`ahead`).
-    Density { key: FrameKey, sharp: Option<(String, [u32; 2], bool)> },
-    Look { key: FrameKey, before: Option<BeforeShows> },
-    Clip { key: FrameKey, end: ClipEnd },
-    Thumb { scan: ScanId, frame: FrameId, look: String },
-    Embedded { scan: ScanId, frame: FrameId },
+    Density {
+        key: FrameKey,
+        sharp: Option<(String, [u32; 2], bool)>,
+    },
+    Look {
+        key: FrameKey,
+        before: Option<BeforeShows>,
+    },
+    Clip {
+        key: FrameKey,
+        end: ClipEnd,
+    },
+    Thumb {
+        scan: ScanId,
+        frame: FrameId,
+        look: String,
+    },
+    Embedded {
+        scan: ScanId,
+        frame: FrameId,
+    },
     /// A file's embedded thumbnail, in the folder listed for import ([`Previews::listed`]).
-    Listed { folder: PathBuf, file: String },
+    Listed {
+        folder: PathBuf,
+        file: String,
+    },
     /// A flat-field file's picture, as its check made it ([`Previews::flat`]).
-    Flat { path: PathBuf },
+    Flat {
+        path: PathBuf,
+    },
 }
 
 impl Ask {
@@ -46,9 +79,17 @@ impl Ask {
     /// out now.
     pub fn waits(&self) -> bool {
         match self {
-            Ask::Preview { size: PreviewSize::Proxy(size), before, view, .. } => made_ahead(*size, *before, *view),
+            Ask::Preview {
+                size: PreviewSize::Proxy(size),
+                before,
+                view,
+                ..
+            } => made_ahead(*size, *before, *view),
             // A grid's worth at once, each perhaps behind the decode.
-            Ask::Preview { size: PreviewSize::Pixels(_), .. } => true,
+            Ask::Preview {
+                size: PreviewSize::Pixels(_),
+                ..
+            } => true,
             Ask::Density { sharp, .. } => sharp.is_some(),
             Ask::Region { .. } | Ask::Thumb { .. } | Ask::Embedded { .. } => true,
             Ask::Look { .. } | Ask::Clip { .. } | Ask::Listed { .. } | Ask::Flat { .. } => false,
@@ -68,14 +109,39 @@ impl Previews {
     /// ([`Ask::waits`]) waits up to `timeout` for something being made.
     pub fn answer(&self, ask: Ask, timeout: Duration) -> Option<Vec<u8>> {
         match ask {
-            Ask::Preview { key, size: PreviewSize::Proxy(size), rev, before, view } => self.frame(&key, size, rev, before, view, timeout).map(|p| p.as_ref().clone()),
-            Ask::Preview { key, size: PreviewSize::Pixels(px), rev, before, view } => self.sized(&key, px, rev, before, view),
-            Ask::Region { key, rect, px, before, rev } => self.region(&key, rect, px, before, rev),
-            Ask::Density { key, sharp: Some((digest, px, ahead)) } => self.sharp_density(&key, &digest, px, ahead),
+            Ask::Preview {
+                key,
+                size: PreviewSize::Proxy(size),
+                rev,
+                before,
+                view,
+            } => self
+                .frame(&key, size, rev, before, view, timeout)
+                .map(|p| p.as_ref().clone()),
+            Ask::Preview {
+                key,
+                size: PreviewSize::Pixels(px),
+                rev,
+                before,
+                view,
+            } => self.sized(&key, px, rev, before, view),
+            Ask::Region {
+                key,
+                rect,
+                px,
+                before,
+                rev,
+            } => self.region(&key, rect, px, before, rev),
+            Ask::Density {
+                key,
+                sharp: Some((digest, px, ahead)),
+            } => self.sharp_density(&key, &digest, px, ahead),
             Ask::Density { key, sharp: None } => self.density(&key),
             Ask::Look { key, before } => self.look(&key, before),
             Ask::Clip { key, end } => self.clip_mask(&key, end),
-            Ask::Thumb { scan, frame, look } => self.thumb(scan.as_str(), frame.as_str(), &look, timeout),
+            Ask::Thumb { scan, frame, look } => {
+                self.thumb(scan.as_str(), frame.as_str(), &look, timeout)
+            }
             Ask::Embedded { scan, frame } => self.embedded(&scan, &frame, timeout),
             Ask::Listed { folder, file } => self.listed(&folder, &file),
             Ask::Flat { path } => self.flat(&path),
@@ -86,7 +152,15 @@ impl Previews {
     /// tile waits for its render, up to `timeout`; a detail, a before or
     /// another view is rendered now if it hasn't been. `None` when the frame
     /// can't be rendered (yet).
-    pub fn frame(&self, key: &FrameKey, size: Size, rev: u64, before: Option<BeforeShows>, view: View, timeout: Duration) -> Option<Arc<Vec<u8>>> {
+    pub fn frame(
+        &self,
+        key: &FrameKey,
+        size: Size,
+        rev: u64,
+        before: Option<BeforeShows>,
+        view: View,
+        timeout: Duration,
+    ) -> Option<Arc<Vec<u8>>> {
         let s = &self.shared;
         let _view = s.views.enter();
         if made_ahead(size, before, view) {
@@ -100,9 +174,17 @@ impl Previews {
                 return None;
             }
             let _computing = s.computing.enter();
-            return render(s, &job, size, view, before).ok().map(|r| Arc::new(r.png));
+            return render(s, &job, size, view, before)
+                .ok()
+                .map(|r| Arc::new(r.png));
         }
-        if let Some(d) = s.done.lock().unwrap().get(&(key.clone(), PreviewSize::Proxy(size))).filter(|d| d.rev >= rev) {
+        if let Some(d) = s
+            .done
+            .lock()
+            .unwrap()
+            .get(&(key.clone(), PreviewSize::Proxy(size)))
+            .filter(|d| d.rev >= rev)
+        {
             return Some(d.png);
         }
         render_now(s, key, size)
@@ -117,10 +199,21 @@ impl Previews {
     /// the frame has moved on from, it's out of date and nothing is
     /// rendered: the view asks again at the one it gets. The final view is
     /// kept, so one asked for ahead (Review's next strip) is there at once.
-    pub fn sized(&self, key: &FrameKey, px: [u32; 2], rev: u64, before: Option<BeforeShows>, view: View) -> Option<Vec<u8>> {
+    pub fn sized(
+        &self,
+        key: &FrameKey,
+        px: [u32; 2],
+        rev: u64,
+        before: Option<BeforeShows>,
+        view: View,
+    ) -> Option<Vec<u8>> {
         let s = &self.shared;
         let kept = (before.is_none() && view == View::Final).then_some(PreviewSize::Pixels(px));
-        let made = || kept.and_then(|size| s.done.lock().unwrap().get(&(key.clone(), size))).filter(|d| d.rev >= rev).map(|d| d.png.as_ref().clone());
+        let made = || {
+            kept.and_then(|size| s.done.lock().unwrap().get(&(key.clone(), size)))
+                .filter(|d| d.rev >= rev)
+                .map(|d| d.png.as_ref().clone())
+        };
         if let Some(png) = made() {
             return Some(png);
         }
@@ -139,8 +232,13 @@ impl Previews {
             if let Some(rgb) = sized.render_kept(&s.sized_densities) {
                 return rgb.png().ok().map(keep);
             }
-            let proxies = [Size::Tile, Size::Detail].into_iter().filter_map(|size| linear(&s.frames, &sized.key, size).ok());
-            if let Some(proxy) = proxies.into_iter().find(|p| analysis::covers(p.scale, sized.scale)) {
+            let proxies = [Size::Tile, Size::Detail]
+                .into_iter()
+                .filter_map(|size| linear(&s.frames, &sized.key, size).ok());
+            if let Some(proxy) = proxies
+                .into_iter()
+                .find(|p| analysis::covers(p.scale, sized.scale))
+            {
                 return sized.render(&proxy, None).png().ok().map(keep);
             }
             sized
@@ -157,7 +255,9 @@ impl Previews {
         s.region_pool
             .install(|| -> Result<Vec<u8>, RenderError> {
                 let levels = decoded(s, &sized.key, &job, flat.as_deref(), sized.scale, false)?;
-                Ok(sized.render(level_for(&levels, sized.scale), Some(&s.sized_densities)).png()?)
+                Ok(sized
+                    .render(level_for(&levels, sized.scale), Some(&s.sized_densities))
+                    .png()?)
             })
             .ok()
             .map(keep)
@@ -183,15 +283,27 @@ impl Previews {
     /// waiting on. `asked` is the revision the view has, if it names one:
     /// older than the frame's, the tile is out of date and nothing is
     /// rendered (stepping, the view asks again for each revision it gets).
-    pub fn region(&self, key: &FrameKey, rect: Crop, px: [u32; 2], before: Option<BeforeShows>, asked: Option<u64>) -> Option<Vec<u8>> {
+    pub fn region(
+        &self,
+        key: &FrameKey,
+        rect: Crop,
+        px: [u32; 2],
+        before: Option<BeforeShows>,
+        asked: Option<u64>,
+    ) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let current = || s.job(key).filter(|job| !asked.is_some_and(|rev| rev < job.frame.rev));
+        let current = || {
+            s.job(key)
+                .filter(|job| !asked.is_some_and(|rev| rev < job.frame.rev))
+        };
         current()?;
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
         let job = current()?;
         let inputs = Inputs::of(s, &job, before).ok()?;
-        s.region_pool.install(|| region(s, &job, inputs, rect, px)).ok()
+        s.region_pool
+            .install(|| region(s, &job, inputs, rect, px))
+            .ok()
     }
 
     /// GPU previews (§9.4): a frame's stage 5 density at detail size, in
@@ -201,7 +313,12 @@ impl Previews {
         let s = &self.shared;
         let _view = s.views.enter();
         let _computing = s.computing.enter();
-        let Resolved { key, meta, settings, .. } = resolve(&s.frames, &s.job(key)?, None).ok()?;
+        let Resolved {
+            key,
+            meta,
+            settings,
+            ..
+        } = resolve(&s.frames, &s.job(key)?, None).ok()?;
         let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
         let prepared = density(s, &key, Size::Detail, &meta, stage3, &settings).ok()?;
         Some(halid_core::gpu::encode_density(&prepared.density))
@@ -215,15 +332,29 @@ impl Previews {
     /// threads; asked for at a density `digest` the frame has moved on from,
     /// it's out of date and nothing is made. Made `ahead` (the next frame's),
     /// its decode isn't kept: the frame on show keeps its own.
-    pub fn sharp_density(&self, key: &FrameKey, digest: &str, px: [u32; 2], ahead: bool) -> Option<Vec<u8>> {
+    pub fn sharp_density(
+        &self,
+        key: &FrameKey,
+        digest: &str,
+        px: [u32; 2],
+        ahead: bool,
+    ) -> Option<Vec<u8>> {
         let s = &self.shared;
-        let current = || s.job(key).filter(|job| job.look.density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics) == digest);
+        let current = || {
+            s.job(key).filter(|job| {
+                job.look
+                    .density_digest(&job.frame.edit, job.flat.as_deref(), &job.optics)
+                    == digest
+            })
+        };
         current()?;
         let _turn = s.region_turn.lock().unwrap();
         s.wait_quiet();
         let job = current()?;
         let inputs = Inputs::of(s, &job, None).ok()?;
-        s.region_pool.install(|| sharp_density(s, &job, inputs, px, ahead)).ok()
+        s.region_pool
+            .install(|| sharp_density(s, &job, inputs, px, ahead))
+            .ok()
     }
 
     /// GPU previews: a frame's look, stages 6–8 baked and stages 9–10's
@@ -233,14 +364,19 @@ impl Previews {
         let _view = s.views.enter();
         let _computing = s.computing.enter();
         let Resolved { meta, settings, .. } = resolve(&s.frames, &s.job(key)?, before).ok()?;
-        Some(halid_core::gpu::encode_look(&settings.lut(), &settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb)))
+        Some(halid_core::gpu::encode_look(
+            &settings.lut(),
+            &settings.output_transform(&meta.cam_to_2020, OutputSpace::Srgb),
+        ))
     }
 
     /// A frame's detail render before it is quantised and encoded: what the
     /// GPU parity tests compare the renderer with (§12).
     pub fn detail_encoded(&self, key: &FrameKey) -> Option<RgbImage> {
         let s = &self.shared;
-        render(s, &s.job(key)?, Size::Detail, View::Final, None).ok().map(|r| r.encoded)
+        render(s, &s.job(key)?, Size::Detail, View::Final, None)
+            .ok()
+            .map(|r| r.encoded)
     }
 
     /// The parity tests' judge (§12): how far a renderer's read-back of a
@@ -258,32 +394,75 @@ pub(super) struct Inputs {
 }
 
 impl Inputs {
-    pub(super) fn of(s: &Shared, job: &Job, before: Option<BeforeShows>) -> Result<Self, RenderError> {
-        Ok(Self { resolved: resolve(&s.frames, job, before)?, flat: flat(&s.frames, job.flat.as_deref())? })
+    pub(super) fn of(
+        s: &Shared,
+        job: &Job,
+        before: Option<BeforeShows>,
+    ) -> Result<Self, RenderError> {
+        Ok(Self {
+            resolved: resolve(&s.frames, job, before)?,
+            flat: flat(&s.frames, job.flat.as_deref())?,
+        })
     }
 }
 
 /// Part of the final view at `px` pixels (see [`Previews::region`]).
-pub(super) fn region(s: &Shared, job: &Job, inputs: Inputs, rect: Crop, px: [u32; 2]) -> Result<Vec<u8>, RenderError> {
-    let Inputs { resolved: Resolved { key, meta, settings, .. }, flat } = inputs;
-    let stage3 = Stage3 { geometry: &settings.geometry, optics: settings.optics, extent: Extent::Region(rect) };
+pub(super) fn region(
+    s: &Shared,
+    job: &Job,
+    inputs: Inputs,
+    rect: Crop,
+    px: [u32; 2],
+) -> Result<Vec<u8>, RenderError> {
+    let Inputs {
+        resolved:
+            Resolved {
+                key,
+                meta,
+                settings,
+                ..
+            },
+        flat,
+    } = inputs;
+    let stage3 = Stage3 {
+        geometry: &settings.geometry,
+        optics: settings.optics,
+        extent: Extent::Region(rect),
+    };
     let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
     // Stages 3–5 of the region at its pixels, from the level of the decoded
     // frame just above them.
     let levels = decoded(s, &key, job, flat.as_deref(), scale, false)?;
-    let prepared = level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+    let prepared =
+        level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
     let r = render_frame(&prepared, &meta, &settings, job.frame.index);
     Ok(r.rgb.png()?)
 }
 
 /// The whole of a frame's final view at `px` pixels, stage 5, in the GPU's
 /// format: from the decoded frame's level just above them.
-fn sharp_density(s: &Shared, job: &Job, inputs: Inputs, px: [u32; 2], ahead: bool) -> Result<Vec<u8>, RenderError> {
-    let Inputs { resolved: Resolved { key, meta, settings, .. }, flat } = inputs;
+fn sharp_density(
+    s: &Shared,
+    job: &Job,
+    inputs: Inputs,
+    px: [u32; 2],
+    ahead: bool,
+) -> Result<Vec<u8>, RenderError> {
+    let Inputs {
+        resolved:
+            Resolved {
+                key,
+                meta,
+                settings,
+                ..
+            },
+        flat,
+    } = inputs;
     let stage3 = Stage3::cropped(&settings.geometry, settings.optics);
     let (px, scale) = fitted(Pixels::Exactly(px), shown_size(&meta, &stage3));
     let levels = decoded(s, &key, job, flat.as_deref(), scale, ahead)?;
-    let prepared = level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
+    let prepared =
+        level_for(&levels, scale).prepare_sized(&prepare_params(stage3, &settings, &meta), px);
     Ok(halid_core::gpu::encode_density(&prepared.density))
 }
 
@@ -293,9 +472,19 @@ fn sharp_density(s: &Shared, job: &Job, inputs: Inputs, px: [u32; 2], ahead: boo
 /// while it's the one asked for, at most that scale; the one before is
 /// dropped first, so only one is ever in memory. Asked for `ahead`, it's
 /// decoded without taking the place of the one kept.
-fn decoded(s: &Shared, key: &str, job: &Job, flat: Option<&Flat>, scale: f32, ahead: bool) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
+fn decoded(
+    s: &Shared,
+    key: &str,
+    job: &Job,
+    flat: Option<&Flat>,
+    scale: f32,
+    ahead: bool,
+) -> Result<Arc<Vec<LinearFrame>>, RenderError> {
     let mut slot = s.decoded.lock().unwrap();
-    if let Some((_, f)) = slot.as_ref().filter(|(k, f)| k == key && analysis::covers(f[0].scale, scale)) {
+    if let Some((_, f)) = slot
+        .as_ref()
+        .filter(|(k, f)| k == key && analysis::covers(f[0].scale, scale))
+    {
         return Ok(f.clone());
     }
     if !ahead {
@@ -332,7 +521,11 @@ fn pyramid(decoded: LinearFrame) -> Vec<LinearFrame> {
 /// The smallest level with at least `scale` of its pixels per
 /// full-resolution pixel, else the largest.
 fn level_for(levels: &[LinearFrame], scale: f32) -> &LinearFrame {
-    levels.iter().rev().find(|l| analysis::covers(l.scale, scale)).unwrap_or(&levels[0])
+    levels
+        .iter()
+        .rev()
+        .find(|l| analysis::covers(l.scale, scale))
+        .unwrap_or(&levels[0])
 }
 
 /// A frame's tile at revision `rev` or later, as the workers render it:
@@ -383,29 +576,120 @@ mod tests {
     #[test]
     fn what_waits_is_kept_from_what_works() {
         let key = || -> FrameKey { ("s-1".into(), "default".into(), "f001".into()) };
-        let preview = |size, before, view| Ask::Preview { key: key(), size: PreviewSize::Proxy(size), rev: 1, before, view };
-        assert!(preview(Size::Tile, None, View::Final).waits(), "a tile waits for its render");
-        assert!(Ask::Thumb { scan: "s-1".into(), frame: "f001".into(), look: "ab".into() }.waits());
-        assert!(Ask::Embedded { scan: "s-1".into(), frame: "f001".into() }.waits());
-        assert!(Ask::Region { key: key(), rect: Crop { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, px: [512, 512], before: None, rev: None }.waits(), "a region waits for the views first");
-        assert!(Ask::Density { key: key(), sharp: Some(("k".into(), [960, 640], false)) }.waits(), "and so does fit's sharp density");
-        let sized = Ask::Preview { key: key(), size: PreviewSize::Pixels([888, 592]), rev: 1, before: None, view: View::Final };
-        assert!(sized.waits(), "a view's own size: a grid's worth at once, perhaps behind the decode");
-        assert!(!preview(Size::Detail, None, View::Final).waits(), "a detail is rendered now");
+        let preview = |size, before, view| Ask::Preview {
+            key: key(),
+            size: PreviewSize::Proxy(size),
+            rev: 1,
+            before,
+            view,
+        };
+        assert!(
+            preview(Size::Tile, None, View::Final).waits(),
+            "a tile waits for its render"
+        );
+        assert!(Ask::Thumb {
+            scan: "s-1".into(),
+            frame: "f001".into(),
+            look: "ab".into()
+        }
+        .waits());
+        assert!(Ask::Embedded {
+            scan: "s-1".into(),
+            frame: "f001".into()
+        }
+        .waits());
+        assert!(
+            Ask::Region {
+                key: key(),
+                rect: Crop {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 1.0,
+                    h: 1.0
+                },
+                px: [512, 512],
+                before: None,
+                rev: None
+            }
+            .waits(),
+            "a region waits for the views first"
+        );
+        assert!(
+            Ask::Density {
+                key: key(),
+                sharp: Some(("k".into(), [960, 640], false))
+            }
+            .waits(),
+            "and so does fit's sharp density"
+        );
+        let sized = Ask::Preview {
+            key: key(),
+            size: PreviewSize::Pixels([888, 592]),
+            rev: 1,
+            before: None,
+            view: View::Final,
+        };
+        assert!(
+            sized.waits(),
+            "a view's own size: a grid's worth at once, perhaps behind the decode"
+        );
+        assert!(
+            !preview(Size::Detail, None, View::Final).waits(),
+            "a detail is rendered now"
+        );
         assert!(!preview(Size::Tile, Some(BeforeShows::Auto), View::Final).waits());
-        assert!(!Ask::Density { key: key(), sharp: None }.waits(), "the detail density, at once");
-        assert!(!Ask::Look { key: key(), before: None }.waits());
-        assert!(!Ask::Listed { folder: "/Volumes/SCANS/roll 12".into(), file: "DSC_0001.NEF".into() }.waits(), "made with the folder's listing");
-        assert!(!Ask::Flat { path: "/Volumes/SCANS/flats/DSC_0100.NEF".into() }.waits(), "made with its check");
+        assert!(
+            !Ask::Density {
+                key: key(),
+                sharp: None
+            }
+            .waits(),
+            "the detail density, at once"
+        );
+        assert!(!Ask::Look {
+            key: key(),
+            before: None
+        }
+        .waits());
+        assert!(
+            !Ask::Listed {
+                folder: "/Volumes/SCANS/roll 12".into(),
+                file: "DSC_0001.NEF".into()
+            }
+            .waits(),
+            "made with the folder's listing"
+        );
+        assert!(
+            !Ask::Flat {
+                path: "/Volumes/SCANS/flats/DSC_0100.NEF".into()
+            }
+            .waits(),
+            "made with its check"
+        );
     }
 
     #[test]
     fn a_region_samples_the_halving_just_above_its_scale() {
-        let full = LinearFrame::new(RgbImage::from_vec(4800, 3200, vec![[0.5; 3]; 4800 * 3200]), Some(Mask::none(4800, 3200)), 1.0);
+        let full = LinearFrame::new(
+            RgbImage::from_vec(4800, 3200, vec![[0.5; 3]; 4800 * 3200]),
+            Some(Mask::none(4800, 3200)),
+            1.0,
+        );
         let levels = pyramid(full);
         let sizes: Vec<_> = levels.iter().map(|l| (l.image.width, l.scale)).collect();
         assert_eq!(sizes, [(4800, 1.0), (2400, 0.5), (1200, 0.25)]);
         let at = |scale| level_for(&levels, scale).scale;
-        assert_eq!([at(1.0), at(0.6), at(0.5), at(0.46), at(0.3), at(0.25), at(0.1)], [1.0, 1.0, 0.5, 0.5, 0.5, 0.25, 0.25]);
+        assert_eq!(
+            [
+                at(1.0),
+                at(0.6),
+                at(0.5),
+                at(0.46),
+                at(0.3),
+                at(0.25),
+                at(0.1)
+            ],
+            [1.0, 1.0, 0.5, 0.5, 0.5, 0.25, 0.25]
+        );
     }
 }

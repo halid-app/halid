@@ -39,12 +39,20 @@ pub struct SyntheticFilm {
 impl SyntheticFilm {
     /// Roughly Portra-like: strong orange mask, blue layer densest.
     pub fn c41() -> Self {
-        Self { base: [0.84, 0.46, 0.27], lo: [0.08, 0.10, 0.12], hi: [1.15, 1.30, 1.45] }
+        Self {
+            base: [0.84, 0.46, 0.27],
+            lo: [0.08, 0.10, 0.12],
+            hi: [1.15, 1.30, 1.45],
+        }
     }
 
     /// A B&W negative: neutral grey base.
     pub fn bw() -> Self {
-        Self { base: [0.78, 0.78, 0.78], lo: [0.10; 3], hi: [1.30; 3] }
+        Self {
+            base: [0.78, 0.78, 0.78],
+            lo: [0.10; 3],
+            hi: [1.30; 3],
+        }
     }
 
     #[inline]
@@ -68,12 +76,23 @@ impl SyntheticFilm {
     }
 
     /// Render a scene (given in N) to a linear stage-1 image.
-    pub fn expose(&self, scene: &[[f32; 3]], w: usize, h: usize, exposure: f32, vignetting: f32) -> RgbImage {
+    pub fn expose(
+        &self,
+        scene: &[[f32; 3]],
+        w: usize,
+        h: usize,
+        exposure: f32,
+        vignetting: f32,
+    ) -> RgbImage {
         let data = scene
             .iter()
             .enumerate()
             .map(|(i, &n)| {
-                let v = if vignetting > 0.0 { radial_falloff(i % w, i / w, w, h, vignetting) } else { 1.0 };
+                let v = if vignetting > 0.0 {
+                    radial_falloff(i % w, i / w, w, h, vignetting)
+                } else {
+                    1.0
+                };
                 self.signal(n, exposure * v)
             })
             .collect();
@@ -123,7 +142,11 @@ pub fn textured_scene(w: usize, h: usize, seed: u64, centre: f32, spread: f32) -
         .map(|_| {
             let pos = [rng.next_f32() * w as f32, rng.next_f32() * h as f32];
             let radius = (0.05 + 0.2 * rng.next_f32()) * w.min(h) as f32;
-            let tint = [rng.next_f32() * 2.0 - 1.0, rng.next_f32() * 2.0 - 1.0, rng.next_f32() * 2.0 - 1.0];
+            let tint = [
+                rng.next_f32() * 2.0 - 1.0,
+                rng.next_f32() * 2.0 - 1.0,
+                rng.next_f32() * 2.0 - 1.0,
+            ];
             (pos, radius, tint)
         })
         .collect();
@@ -250,8 +273,17 @@ impl CaptureSpec {
     /// A 120 frame of `frame_mm` (6×6: 56 × 56, 6×7: 69.5 × 56) in a holder
     /// showing its rebate, the capture 8 mm wider and taller than the frame.
     pub fn mm120(width: usize, height: usize, frame_mm: [f32; 2]) -> Self {
-        let px_per_mm = (width as f32 / (frame_mm[0] + 8.0)).min(height as f32 / (frame_mm[1] + 8.0));
-        Self { frame_mm, film_mm: 61.0, gap_mm: 4.0, sprockets: false, holder_mm: Some([frame_mm[0] + 5.0, 59.0]), px_per_mm, ..Self::mm35(width, height) }
+        let px_per_mm =
+            (width as f32 / (frame_mm[0] + 8.0)).min(height as f32 / (frame_mm[1] + 8.0));
+        Self {
+            frame_mm,
+            film_mm: 61.0,
+            gap_mm: 4.0,
+            sprockets: false,
+            holder_mm: Some([frame_mm[0] + 5.0, 59.0]),
+            px_per_mm,
+            ..Self::mm35(width, height)
+        }
     }
 
     /// The frame's size as captured, mm across and down, before the turn.
@@ -267,10 +299,17 @@ impl CaptureSpec {
     pub fn corners(&self) -> [[f32; 2]; 4] {
         let [a, b] = self.local_size();
         let (ha, hb) = (a / 2.0 * self.px_per_mm, b / 2.0 * self.px_per_mm);
-        let (left, right) = (hb * (1.0 - self.keystone / 2.0), hb * (1.0 + self.keystone / 2.0));
+        let (left, right) = (
+            hb * (1.0 - self.keystone / 2.0),
+            hb * (1.0 + self.keystone / 2.0),
+        );
         let (sin, cos) = self.angle.to_radians().sin_cos();
-        let centre = [self.width as f32 / 2.0 + self.offset[0], self.height as f32 / 2.0 + self.offset[1]];
-        [[-ha, -left], [ha, -right], [ha, right], [-ha, left]].map(|[x, y]| [centre[0] + cos * x - sin * y, centre[1] + sin * x + cos * y])
+        let centre = [
+            self.width as f32 / 2.0 + self.offset[0],
+            self.height as f32 / 2.0 + self.offset[1],
+        ];
+        [[-ha, -left], [ha, -right], [ha, right], [-ha, left]]
+            .map(|[x, y]| [centre[0] + cos * x - sin * y, centre[1] + sin * x + cos * y])
     }
 
     /// The homography from the film's plane (mm, frame-aligned as
@@ -279,13 +318,23 @@ impl CaptureSpec {
         let [a, b] = self.local_size() as [f32; 2];
         let q = self.corners().map(|p| [p[0] as f64, p[1] as f64]);
         let square = Homography::square_to(q);
-        let to_unit = Homography([[1.0 / a as f64, 0.0, 0.5], [0.0, 1.0 / b as f64, 0.5], [0.0, 0.0, 1.0]]);
+        let to_unit = Homography([
+            [1.0 / a as f64, 0.0, 0.5],
+            [0.0, 1.0 / b as f64, 0.5],
+            [0.0, 0.0, 1.0],
+        ]);
         square.then_after(&to_unit)
     }
 
     /// The film's signal at a point of its plane, in mm along the strip
     /// and across it, before grain: and whether it is film.
-    fn signal_at(&self, film: &SyntheticFilm, scenes: &[(i32, Vec<[f32; 3]>)], s: f32, t: f32) -> ([f32; 3], bool) {
+    fn signal_at(
+        &self,
+        film: &SyntheticFilm,
+        scenes: &[(i32, Vec<[f32; 3]>)],
+        s: f32,
+        t: f32,
+    ) -> ([f32; 3], bool) {
         let light = [self.light; 3];
         if let Some([along, across]) = self.holder_mm {
             if s.abs() > along / 2.0 || t.abs() > across / 2.0 {
@@ -307,25 +356,40 @@ impl CaptureSpec {
         let pitch = fw + self.gap_mm;
         let k = (s / pitch).round();
         let fs = s - k * pitch;
-        let density = if fs.abs() <= fw / 2.0 && t.abs() <= fh / 2.0 && fs < (self.blank - 0.5) * fw {
+        let density = if fs.abs() <= fw / 2.0 && t.abs() <= fh / 2.0 && fs < (self.blank - 0.5) * fw
+        {
             film.density([0.0; 3])
         } else if fs.abs() <= fw / 2.0 && t.abs() <= fh / 2.0 {
-            let (_, scene) = scenes.iter().find(|(i, _)| *i == k as i32).expect("a scene per frame in view");
-            let (sx, sy) = (((fs / fw + 0.5) * SCENE_W as f32) as usize, ((t / fh + 0.5) * SCENE_H as f32) as usize);
+            let (_, scene) = scenes
+                .iter()
+                .find(|(i, _)| *i == k as i32)
+                .expect("a scene per frame in view");
+            let (sx, sy) = (
+                ((fs / fw + 0.5) * SCENE_W as f32) as usize,
+                ((t / fh + 0.5) * SCENE_H as f32) as usize,
+            );
             film.density(scene[sy.min(SCENE_H - 1) * SCENE_W + sx.min(SCENE_W - 1)])
         } else {
             // Edge print along one edge, outside the holes or the frame: marks
             // 0.8 mm long, some there and some not, like lettering.
-            let band = if self.sprockets { edge - 1.9..edge - 0.5 } else { fh / 2.0 + 0.8..edge - 0.4 };
+            let band = if self.sprockets {
+                edge - 1.9..edge - 0.5
+            } else {
+                fh / 2.0 + 0.8..edge - 0.4
+            };
             let slot = (s / 0.8).floor() as i64;
-            let printed = band.contains(&t) && (slot.rem_euclid(5) % 2 == 0 || slot.rem_euclid(7) == 3);
+            let printed =
+                band.contains(&t) && (slot.rem_euclid(5) % 2 == 0 || slot.rem_euclid(7) == 3);
             if printed {
                 [0.8; 3]
             } else {
                 [0.0; 3]
             }
         };
-        (std::array::from_fn(|c| light[c] * film.base[c] * 10f32.powf(-density[c] - self.fog)), true)
+        (
+            std::array::from_fn(|c| light[c] * film.base[c] * 10f32.powf(-density[c] - self.fog)),
+            true,
+        )
     }
 
     /// Render the capture, two by two samples a pixel.
@@ -357,11 +421,17 @@ impl CaptureSpec {
             for x in 0..w {
                 // Box–Muller: one grain value per pixel.
                 let (u1, u2) = (rng.next_f32().max(1e-7), rng.next_f32());
-                let grain = 10f32.powf(-self.grain * (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos());
+                let grain = 10f32.powf(
+                    -self.grain * (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos(),
+                );
                 let mut acc = [0f32; 3];
                 for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
                     let [lx, ly] = to_film.apply([x as f64 + dx, y as f64 + dy]);
-                    let (s, t) = if self.vertical { (ly as f32, lx as f32) } else { (lx as f32, ly as f32) };
+                    let (s, t) = if self.vertical {
+                        (ly as f32, lx as f32)
+                    } else {
+                        (lx as f32, ly as f32)
+                    };
                     let (v, is_film) = self.signal_at(film, &scenes, s, t);
                     let g = if is_film { grain } else { 1.0 };
                     for c in 0..3 {
@@ -398,12 +468,27 @@ mod tests {
 
     #[test]
     fn a_capture_maps_the_frame_to_its_corners() {
-        let spec = CaptureSpec { angle: 1.5, keystone: 0.02, ..CaptureSpec::mm35(420, 300) };
+        let spec = CaptureSpec {
+            angle: 1.5,
+            keystone: 0.02,
+            ..CaptureSpec::mm35(420, 300)
+        };
         let h = spec.homography();
         let [a, b] = spec.local_size();
-        for (p, q) in [[-a / 2.0, -b / 2.0], [a / 2.0, -b / 2.0], [a / 2.0, b / 2.0], [-a / 2.0, b / 2.0]].iter().zip(spec.corners()) {
+        for (p, q) in [
+            [-a / 2.0, -b / 2.0],
+            [a / 2.0, -b / 2.0],
+            [a / 2.0, b / 2.0],
+            [-a / 2.0, b / 2.0],
+        ]
+        .iter()
+        .zip(spec.corners())
+        {
             let m = h.apply([p[0] as f64, p[1] as f64]);
-            assert!((m[0] - q[0] as f64).abs() < 1e-3 && (m[1] - q[1] as f64).abs() < 1e-3, "{m:?} vs {q:?}");
+            assert!(
+                (m[0] - q[0] as f64).abs() < 1e-3 && (m[1] - q[1] as f64).abs() < 1e-3,
+                "{m:?} vs {q:?}"
+            );
             let back = h.inverse().apply(m);
             assert!((back[0] - p[0] as f64).abs() < 1e-4 && (back[1] - p[1] as f64).abs() < 1e-4);
         }
@@ -412,12 +497,21 @@ mod tests {
         assert!(c.image.get(2, 2)[1] < 1e-3);
         let rebate = spec.homography().apply([0.0, -12.7]);
         let p = *c.image.get(rebate[0] as usize, rebate[1] as usize);
-        assert!(p.iter().zip(c.base).all(|(v, b)| (v / b - 1.0).abs() < 0.05), "{p:?} vs {:?}", c.base);
+        assert!(
+            p.iter()
+                .zip(c.base)
+                .all(|(v, b)| (v / b - 1.0).abs() < 0.05),
+            "{p:?} vs {:?}",
+            c.base
+        );
     }
 
     #[test]
     fn film_signal_is_base_at_zero_density() {
-        let f = SyntheticFilm { lo: [0.0; 3], ..SyntheticFilm::c41() };
+        let f = SyntheticFilm {
+            lo: [0.0; 3],
+            ..SyntheticFilm::c41()
+        };
         assert_eq!(f.signal([0.0; 3], 1.0), f.base);
     }
 }

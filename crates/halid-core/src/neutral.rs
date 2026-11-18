@@ -89,7 +89,8 @@ impl NeutralAxis {
     /// The axis levels put greys on: each channel's black point against
     /// green's, and its white point against green's.
     pub fn of(levels: &Levels) -> Self {
-        let slope = std::array::from_fn(|c| (levels.hi[c] - levels.lo[c]) / (levels.hi[1] - levels.lo[1]));
+        let slope =
+            std::array::from_fn(|c| (levels.hi[c] - levels.lo[c]) / (levels.hi[1] - levels.lo[1]));
         let offset = std::array::from_fn(|c| levels.lo[c] - slope[c] * levels.lo[1]);
         Self { offset, slope }
     }
@@ -105,7 +106,9 @@ impl NeutralAxis {
         let mut on = *levels;
         for c in [0, 2] {
             on.lo[c] = self.at(c, levels.lo[1]);
-            on.hi[c] = self.at(c, levels.hi[1]).max(on.lo[c] + crate::levels::MIN_LEVEL_RANGE);
+            on.hi[c] = self
+                .at(c, levels.hi[1])
+                .max(on.lo[c] + crate::levels::MIN_LEVEL_RANGE);
         }
         on
     }
@@ -124,7 +127,9 @@ pub struct NeutralFit {
 impl NeutralFit {
     /// Whether the pixels show the axis clearly enough to set levels by it.
     pub fn is_clear(&self) -> bool {
-        self.near >= MIN_NEAR && self.bands >= MIN_BANDS && [0, 2].iter().all(|&c| SLOPES.contains(&self.axis.slope[c]))
+        self.near >= MIN_NEAR
+            && self.bands >= MIN_BANDS
+            && [0, 2].iter().all(|&c| SLOPES.contains(&self.axis.slope[c]))
     }
 }
 
@@ -169,7 +174,13 @@ pub fn fit(frames: &[&[[f32; 3]]], levels: &Levels, roll: Option<&Levels>) -> Op
     if first.is_clear() {
         return Some(first);
     }
-    Some(pixels.medians().map(|axis| pixels.refine(axis)).filter(NeutralFit::is_clear).unwrap_or(first))
+    Some(
+        pixels
+            .medians()
+            .map(|axis| pixels.refine(axis))
+            .filter(NeutralFit::is_clear)
+            .unwrap_or(first),
+    )
 }
 
 /// A roll's pixels, in bands of green density.
@@ -182,7 +193,11 @@ struct Pixels<'a> {
 impl<'a> Pixels<'a> {
     fn of(frames: &[&'a [[f32; 3]]], levels: &Levels) -> Option<Self> {
         let frames: Vec<&[[f32; 3]]> = frames.iter().copied().filter(|f| !f.is_empty()).collect();
-        (!frames.is_empty()).then_some(Self { frames, lo: levels.lo[1], hi: levels.hi[1] })
+        (!frames.is_empty()).then_some(Self {
+            frames,
+            lo: levels.lo[1],
+            hi: levels.hi[1],
+        })
     }
 
     fn band(&self, g: f32) -> Option<usize> {
@@ -208,7 +223,10 @@ impl<'a> Pixels<'a> {
         if points.len() < 2 {
             return None;
         }
-        let mut axis = NeutralAxis { offset: [0.0; 3], slope: [0.0, 1.0, 0.0] };
+        let mut axis = NeutralAxis {
+            offset: [0.0; 3],
+            slope: [0.0, 1.0, 0.0],
+        };
         for c in [0, 2] {
             (axis.offset[c], axis.slope[c]) = line(points.iter().map(|p| (p[1], p[c])));
         }
@@ -251,8 +269,16 @@ impl<'a> Pixels<'a> {
                     bands[b].add(p, w);
                 }
             }
-            let points: Vec<[f64; 3]> = bands.iter().filter(|b| self.enough(b)).map(|b| b.d.map(|d| d / b.w)).collect();
-            let fit = NeutralFit { axis, near: (near / self.frames.len() as f64) as f32, bands: points.len() };
+            let points: Vec<[f64; 3]> = bands
+                .iter()
+                .filter(|b| self.enough(b))
+                .map(|b| b.d.map(|d| d / b.w))
+                .collect();
+            let fit = NeutralFit {
+                axis,
+                near: (near / self.frames.len() as f64) as f32,
+                bands: points.len(),
+            };
             match Self::through(&points) {
                 Some(next) if taken < ITERATIONS => {
                     axis = next;
@@ -273,7 +299,11 @@ fn chroma2(p: &[f32; 3], axis: &NeutralAxis) -> f32 {
 /// Tukey's biweight of a pixel's chroma off `axis`: 1 on it, 0 from `reach`.
 fn biweight(p: &[f32; 3], axis: &NeutralAxis, reach: f32) -> f64 {
     let u = chroma2(p, axis) / (reach * reach);
-    if u >= 1.0 { 0.0 } else { ((1.0 - u) as f64).powi(2) }
+    if u >= 1.0 {
+        0.0
+    } else {
+        ((1.0 - u) as f64).powi(2)
+    }
 }
 
 /// Channel `c` of the pixel at which `pixels`' weights, in order of that
@@ -281,10 +311,13 @@ fn biweight(p: &[f32; 3], axis: &NeutralAxis, reach: f32) -> f64 {
 fn weighted_median(pixels: &mut [(&[f32; 3], f64)], c: usize, half: f64) -> f64 {
     pixels.sort_by(|a, b| a.0[c].total_cmp(&b.0[c]));
     let mut acc = 0.0;
-    pixels.iter().find(|(_, w)| {
-        acc += w;
-        acc >= half
-    }).map_or(0.0, |(p, _)| p[c] as f64)
+    pixels
+        .iter()
+        .find(|(_, w)| {
+            acc += w;
+            acc >= half
+        })
+        .map_or(0.0, |(p, _)| p[c] as f64)
 }
 
 /// The least-squares line through points `(x, y)`: its value at 0 and its
@@ -294,8 +327,12 @@ fn weighted_median(pixels: &mut [(&[f32; 3], f64)], c: usize, half: f64) -> f64 
 /// further with every pass.
 fn line(points: impl Iterator<Item = (f64, f64)> + Clone) -> (f32, f32) {
     let n = points.clone().count() as f64;
-    let (mx, my) = points.clone().fold((0.0, 0.0), |(x, y), p| (x + p.0 / n, y + p.1 / n));
-    let (sxx, sxy) = points.fold((0.0, 0.0), |(xx, xy), p| (xx + (p.0 - mx).powi(2), xy + (p.0 - mx) * (p.1 - my)));
+    let (mx, my) = points
+        .clone()
+        .fold((0.0, 0.0), |(x, y), p| (x + p.0 / n, y + p.1 / n));
+    let (sxx, sxy) = points.fold((0.0, 0.0), |(xx, xy), p| {
+        (xx + (p.0 - mx).powi(2), xy + (p.0 - mx) * (p.1 - my))
+    });
     let slope = sxy / sxx;
     ((my - slope * mx) as f32, slope as f32)
 }
@@ -306,7 +343,10 @@ mod tests {
     use crate::synth::SplitMix64;
 
     /// A roll's levels as its percentiles would set them.
-    const LEVELS: Levels = Levels { lo: [0.02, 0.0, -0.02], hi: [0.82, 1.0, 1.08] };
+    const LEVELS: Levels = Levels {
+        lo: [0.02, 0.0, -0.02],
+        hi: [0.82, 1.0, 1.08],
+    };
 
     /// Greys on `axis` at green densities spread over 0–1, a little grain on
     /// each channel.
@@ -315,7 +355,11 @@ mod tests {
             .map(|_| {
                 let g = rng.next_f32();
                 let grain = |rng: &mut SplitMix64| 0.01 * (rng.next_f32() + rng.next_f32() - 1.0);
-                [axis.at(0, g) + grain(rng), g + grain(rng), axis.at(2, g) + grain(rng)]
+                [
+                    axis.at(0, g) + grain(rng),
+                    g + grain(rng),
+                    axis.at(2, g) + grain(rng),
+                ]
             })
             .collect()
     }
@@ -328,7 +372,11 @@ mod tests {
                 let g = rng.next_f32();
                 let off = |rng: &mut SplitMix64| {
                     let v = 0.15 + 0.35 * rng.next_f32();
-                    if rng.next_f32() < 0.5 { -v } else { v }
+                    if rng.next_f32() < 0.5 {
+                        -v
+                    } else {
+                        v
+                    }
                 };
                 [axis.at(0, g) + off(rng), g, axis.at(2, g) + off(rng)]
             })
@@ -336,19 +384,31 @@ mod tests {
     }
 
     fn close(a: &NeutralAxis, b: &NeutralAxis, tol: f32) -> bool {
-        [0, 2].iter().all(|&c| (a.at(c, 0.0) - b.at(c, 0.0)).abs() < tol && (a.at(c, 1.0) - b.at(c, 1.0)).abs() < tol)
+        [0, 2].iter().all(|&c| {
+            (a.at(c, 0.0) - b.at(c, 0.0)).abs() < tol && (a.at(c, 1.0) - b.at(c, 1.0)).abs() < tol
+        })
     }
 
     #[test]
     fn the_axis_levels_put_greys_on_is_each_channels_points_joined() {
         let axis = NeutralAxis::of(&LEVELS);
         for c in 0..3 {
-            assert!((axis.at(c, LEVELS.lo[1]) - LEVELS.lo[c]).abs() < 1e-6 && (axis.at(c, LEVELS.hi[1]) - LEVELS.hi[c]).abs() < 1e-6);
+            assert!(
+                (axis.at(c, LEVELS.lo[1]) - LEVELS.lo[c]).abs() < 1e-6
+                    && (axis.at(c, LEVELS.hi[1]) - LEVELS.hi[c]).abs() < 1e-6
+            );
         }
-        assert_eq!((axis.offset[1], axis.slope[1]), (0.0, 1.0), "green against itself");
+        assert_eq!(
+            (axis.offset[1], axis.slope[1]),
+            (0.0, 1.0),
+            "green against itself"
+        );
         let back = axis.levels(&LEVELS);
         for c in 0..3 {
-            assert!((back.lo[c] - LEVELS.lo[c]).abs() < 1e-6 && (back.hi[c] - LEVELS.hi[c]).abs() < 1e-6);
+            assert!(
+                (back.lo[c] - LEVELS.lo[c]).abs() < 1e-6
+                    && (back.hi[c] - LEVELS.hi[c]).abs() < 1e-6
+            );
         }
     }
 
@@ -356,22 +416,38 @@ mod tests {
     /// their red lower than the densest red and their blue higher.
     #[test]
     fn greys_off_the_percentiles_axis_are_found() {
-        let truth = NeutralAxis { offset: [0.05, 0.0, -0.04], slope: [0.70, 1.0, 1.0] };
+        let truth = NeutralAxis {
+            offset: [0.05, 0.0, -0.04],
+            slope: [0.70, 1.0, 1.0],
+        };
         let mut rng = SplitMix64(283);
         let mut pixels = greys(&truth, 6000, &mut rng);
         pixels.extend(colours(&truth, 4000, &mut rng));
         let fit = fit(&[&pixels], &LEVELS, None).unwrap();
         assert!(fit.is_clear(), "{fit:?}");
-        assert!(close(&fit.axis, &truth, 0.005), "{:?} vs {truth:?}", fit.axis);
-        assert!(!close(&NeutralAxis::of(&LEVELS), &truth, 0.03), "the percentiles' axis is well off it");
+        assert!(
+            close(&fit.axis, &truth, 0.005),
+            "{:?} vs {truth:?}",
+            fit.axis
+        );
+        assert!(
+            !close(&NeutralAxis::of(&LEVELS), &truth, 0.03),
+            "the percentiles' axis is well off it"
+        );
     }
 
     /// Levels set by colours far from every grey: nothing is within reach
     /// of their axis, so the fit starts again from the bands' medians.
     #[test]
     fn greys_out_of_reach_of_the_percentiles_axis_are_found_from_the_medians() {
-        let truth = NeutralAxis { offset: [0.05, 0.0, -0.04], slope: [0.70, 1.0, 1.0] };
-        let far = Levels { lo: [-0.3, 0.0, 0.25], hi: [1.1, 1.0, 1.4] };
+        let truth = NeutralAxis {
+            offset: [0.05, 0.0, -0.04],
+            slope: [0.70, 1.0, 1.0],
+        };
+        let far = Levels {
+            lo: [-0.3, 0.0, 0.25],
+            hi: [1.1, 1.0, 1.4],
+        };
         assert!(!close(&NeutralAxis::of(&far), &truth, 0.25));
         let mut rng = SplitMix64(29);
         let mut pixels = greys(&truth, 7000, &mut rng);
@@ -391,13 +467,21 @@ mod tests {
         // Green leaves: less red and blue than a grey of their green.
         pixels.extend((0..7500).map(|_| {
             let g = rng.next_f32();
-            [truth.at(0, g) - 0.2 - 0.05 * rng.next_f32(), g, truth.at(2, g) - 0.25 - 0.05 * rng.next_f32()]
+            [
+                truth.at(0, g) - 0.2 - 0.05 * rng.next_f32(),
+                g,
+                truth.at(2, g) - 0.25 - 0.05 * rng.next_f32(),
+            ]
         }));
         let fit = fit(&[&pixels], &LEVELS, None).unwrap();
         assert!(fit.is_clear(), "{fit:?}");
         assert!(close(&fit.axis, &truth, 0.005), "{:?}", fit.axis);
         // What the medians would have found: the leaves.
-        let mut reds: Vec<f32> = pixels.iter().filter(|p| (0.45..0.55).contains(&p[1])).map(|p| p[0] - truth.at(0, p[1])).collect();
+        let mut reds: Vec<f32> = pixels
+            .iter()
+            .filter(|p| (0.45..0.55).contains(&p[1]))
+            .map(|p| p[0] - truth.at(0, p[1]))
+            .collect();
         assert!(crate::image::median_in_place(&mut reds).unwrap() < -0.15);
     }
 
@@ -417,10 +501,17 @@ mod tests {
     fn greys_in_too_few_tones_have_no_clear_axis() {
         let axis = NeutralAxis::of(&LEVELS);
         let mut rng = SplitMix64(13);
-        let pixels: Vec<[f32; 3]> = greys(&axis, 8000, &mut rng).into_iter().map(|p| {
-            let g = 0.4 + 0.2 * p[1];
-            [axis.at(0, g) + p[0] - axis.at(0, p[1]), g, axis.at(2, g) + p[2] - axis.at(2, p[1])]
-        }).collect();
+        let pixels: Vec<[f32; 3]> = greys(&axis, 8000, &mut rng)
+            .into_iter()
+            .map(|p| {
+                let g = 0.4 + 0.2 * p[1];
+                [
+                    axis.at(0, g) + p[0] - axis.at(0, p[1]),
+                    g,
+                    axis.at(2, g) + p[2] - axis.at(2, p[1]),
+                ]
+            })
+            .collect();
         let fit = fit(&[&pixels], &LEVELS, None).unwrap();
         assert!(fit.bands < MIN_BANDS && !fit.is_clear(), "{fit:?}");
     }
@@ -429,10 +520,19 @@ mod tests {
     fn each_frame_weighs_the_same() {
         // Two frames' greys 0.03 apart in red and in blue: by pixel count,
         // the fit would sit 0.003 from the big frame's, not half way.
-        let truth = NeutralAxis { offset: [0.05, 0.0, -0.04], slope: [0.70, 1.0, 1.0] };
-        let other = NeutralAxis { offset: [0.08, 0.0, -0.07], ..truth };
+        let truth = NeutralAxis {
+            offset: [0.05, 0.0, -0.04],
+            slope: [0.70, 1.0, 1.0],
+        };
+        let other = NeutralAxis {
+            offset: [0.08, 0.0, -0.07],
+            ..truth
+        };
         let mut rng = SplitMix64(17);
-        let (big, small) = (greys(&truth, 20_000, &mut rng), greys(&other, 2000, &mut rng));
+        let (big, small) = (
+            greys(&truth, 20_000, &mut rng),
+            greys(&other, 2000, &mut rng),
+        );
         let one = fit(&[&big, &small], &LEVELS, None).unwrap().axis;
         for c in [0, 2] {
             let half_way = 0.5 * (truth.at(c, 0.5) + other.at(c, 0.5));
@@ -444,19 +544,34 @@ mod tests {
     /// constant: the axis moves with them.
     #[test]
     fn a_base_error_moves_the_axis_by_as_much() {
-        let truth = NeutralAxis { offset: [0.05, 0.0, -0.04], slope: [0.70, 1.0, 1.0] };
+        let truth = NeutralAxis {
+            offset: [0.05, 0.0, -0.04],
+            slope: [0.70, 1.0, 1.0],
+        };
         let mut rng = SplitMix64(19);
         let mut pixels = greys(&truth, 6000, &mut rng);
         pixels.extend(colours(&truth, 3000, &mut rng));
         let a = fit(&[&pixels], &LEVELS, None).unwrap();
         let shift = [0.11f32, -0.07, 0.2];
-        let moved: Vec<[f32; 3]> = pixels.iter().map(|p| std::array::from_fn(|c| p[c] + shift[c])).collect();
-        let levels = Levels { lo: std::array::from_fn(|c| LEVELS.lo[c] + shift[c]), hi: std::array::from_fn(|c| LEVELS.hi[c] + shift[c]) };
+        let moved: Vec<[f32; 3]> = pixels
+            .iter()
+            .map(|p| std::array::from_fn(|c| p[c] + shift[c]))
+            .collect();
+        let levels = Levels {
+            lo: std::array::from_fn(|c| LEVELS.lo[c] + shift[c]),
+            hi: std::array::from_fn(|c| LEVELS.hi[c] + shift[c]),
+        };
         let b = fit(&[&moved], &levels, None).unwrap();
-        assert!((a.near - b.near).abs() < 1e-5 && a.bands == b.bands, "{a:?} {b:?}");
+        assert!(
+            (a.near - b.near).abs() < 1e-5 && a.bands == b.bands,
+            "{a:?} {b:?}"
+        );
         for c in [0, 2] {
             let g = 0.5;
-            assert!((b.axis.at(c, g + shift[1]) - (a.axis.at(c, g) + shift[c])).abs() < 1e-4, "{a:?} {b:?}");
+            assert!(
+                (b.axis.at(c, g + shift[1]) - (a.axis.at(c, g) + shift[c])).abs() < 1e-4,
+                "{a:?} {b:?}"
+            );
             assert!((b.axis.slope[c] - a.axis.slope[c]).abs() < 1e-4);
         }
     }

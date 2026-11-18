@@ -32,7 +32,8 @@ pub fn mat_diag(d: [f64; 3]) -> Mat3 {
 }
 
 pub fn mat_inverse(m: &Mat3) -> Option<Mat3> {
-    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
     if det.abs() < 1e-12 || !det.is_finite() {
         return None;
@@ -94,21 +95,47 @@ pub struct Primaries {
     pub white: Xy,
 }
 
-pub const REC2020: Primaries = Primaries { r: Xy(0.708, 0.292), g: Xy(0.170, 0.797), b: Xy(0.131, 0.046), white: D65 };
-pub const SRGB: Primaries = Primaries { r: Xy(0.64, 0.33), g: Xy(0.30, 0.60), b: Xy(0.15, 0.06), white: D65 };
+pub const REC2020: Primaries = Primaries {
+    r: Xy(0.708, 0.292),
+    g: Xy(0.170, 0.797),
+    b: Xy(0.131, 0.046),
+    white: D65,
+};
+pub const SRGB: Primaries = Primaries {
+    r: Xy(0.64, 0.33),
+    g: Xy(0.30, 0.60),
+    b: Xy(0.15, 0.06),
+    white: D65,
+};
 /// Adobe RGB (1998) primaries. The space is exported as "Adobe RGB
 /// (1998)-compatible" because the name is a trademark.
-pub const ADOBE_RGB: Primaries = Primaries { r: Xy(0.64, 0.33), g: Xy(0.21, 0.71), b: Xy(0.15, 0.06), white: D65 };
+pub const ADOBE_RGB: Primaries = Primaries {
+    r: Xy(0.64, 0.33),
+    g: Xy(0.21, 0.71),
+    b: Xy(0.15, 0.06),
+    white: D65,
+};
 /// ProPhoto / ROMM RGB (ISO 22028-2), D50 white.
-pub const PROPHOTO: Primaries =
-    Primaries { r: Xy(0.7347, 0.2653), g: Xy(0.1596, 0.8404), b: Xy(0.0366, 0.0001), white: D50 };
+pub const PROPHOTO: Primaries = Primaries {
+    r: Xy(0.7347, 0.2653),
+    g: Xy(0.1596, 0.8404),
+    b: Xy(0.0366, 0.0001),
+    white: D50,
+};
 
 impl Primaries {
     /// Linear RGB → XYZ (relative to this space's own white, Y_white = 1).
     pub fn rgb_to_xyz(&self) -> Mat3 {
         let [xr, xg, xb] = [self.r.to_xyz(), self.g.to_xyz(), self.b.to_xyz()];
-        let m = [[xr[0], xg[0], xb[0]], [xr[1], xg[1], xb[1]], [xr[2], xg[2], xb[2]]];
-        let s = mat_vec(&mat_inverse(&m).expect("primaries are independent"), self.white.to_xyz());
+        let m = [
+            [xr[0], xg[0], xb[0]],
+            [xr[1], xg[1], xb[1]],
+            [xr[2], xg[2], xb[2]],
+        ];
+        let s = mat_vec(
+            &mat_inverse(&m).expect("primaries are independent"),
+            self.white.to_xyz(),
+        );
         mat_mul(&m, &mat_diag(s))
     }
 
@@ -117,7 +144,11 @@ impl Primaries {
     }
 }
 
-const BRADFORD: Mat3 = [[0.8951, 0.2664, -0.1614], [-0.7502, 1.7135, 0.0367], [0.0389, -0.0685, 1.0296]];
+const BRADFORD: Mat3 = [
+    [0.8951, 0.2664, -0.1614],
+    [-0.7502, 1.7135, 0.0367],
+    [0.0389, -0.0685, 1.0296],
+];
 
 /// Bradford chromatic adaptation matrix in XYZ from white `from` to `to`.
 pub fn bradford(from: Xy, to: Xy) -> Mat3 {
@@ -132,7 +163,11 @@ pub fn bradford(from: Xy, to: Xy) -> Mat3 {
 /// the white points differ.
 pub fn rgb_to_rgb(src: &Primaries, dst: &Primaries) -> Mat3 {
     let to_xyz = src.rgb_to_xyz();
-    let adapt = if src.white == dst.white { IDENTITY } else { bradford(src.white, dst.white) };
+    let adapt = if src.white == dst.white {
+        IDENTITY
+    } else {
+        bradford(src.white, dst.white)
+    };
     mat_mul(&dst.xyz_to_rgb(), &mat_mul(&adapt, &to_xyz))
 }
 
@@ -151,7 +186,11 @@ pub enum OutputSpace {
 impl OutputSpace {
     /// Every space, in the order the GPU's look format numbers them
     /// ([`crate::gpu`]).
-    pub const ALL: [OutputSpace; 3] = [OutputSpace::Srgb, OutputSpace::AdobeRgb, OutputSpace::ProPhoto];
+    pub const ALL: [OutputSpace; 3] = [
+        OutputSpace::Srgb,
+        OutputSpace::AdobeRgb,
+        OutputSpace::ProPhoto,
+    ];
 
     pub fn primaries(self) -> &'static Primaries {
         match self {
@@ -351,7 +390,8 @@ pub fn delta_e_2000(lab1: [f64; 3], lab2: [f64; 3]) -> f64 {
     } else {
         0.5 * (h1p + h2p - 360.0)
     };
-    let t = 1.0 - 0.17 * (hbp - 30.0).to_radians().cos() + 0.24 * (2.0 * hbp).to_radians().cos()
+    let t = 1.0 - 0.17 * (hbp - 30.0).to_radians().cos()
+        + 0.24 * (2.0 * hbp).to_radians().cos()
         + 0.32 * (3.0 * hbp + 6.0).to_radians().cos()
         - 0.20 * (4.0 * hbp - 63.0).to_radians().cos();
     let d_theta = 30.0 * (-((hbp - 275.0) / 25.0).powi(2)).exp();
@@ -377,10 +417,19 @@ mod tests {
     #[test]
     fn srgb_matrix_matches_iec_61966() {
         let m = SRGB.rgb_to_xyz();
-        let expect = [[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]];
+        let expect = [
+            [0.4124, 0.3576, 0.1805],
+            [0.2126, 0.7152, 0.0722],
+            [0.0193, 0.1192, 0.9505],
+        ];
         for i in 0..3 {
             for j in 0..3 {
-                assert!(close(m[i][j], expect[i][j], 2e-4), "{i}{j}: {} vs {}", m[i][j], expect[i][j]);
+                assert!(
+                    close(m[i][j], expect[i][j], 2e-4),
+                    "{i}{j}: {} vs {}",
+                    m[i][j],
+                    expect[i][j]
+                );
             }
         }
     }
@@ -388,7 +437,11 @@ mod tests {
     #[test]
     fn rec2020_luma_matches_bt2020() {
         let y = rec2020_luma();
-        assert!((y[0] - 0.2627).abs() < 1e-4 && (y[1] - 0.6780).abs() < 1e-4 && (y[2] - 0.0593).abs() < 1e-4);
+        assert!(
+            (y[0] - 0.2627).abs() < 1e-4
+                && (y[1] - 0.6780).abs() < 1e-4
+                && (y[2] - 0.0593).abs() < 1e-4
+        );
     }
 
     #[test]
@@ -435,7 +488,11 @@ mod tests {
     #[test]
     fn camera_matrix_maps_neutral_to_white() {
         // A real-looking Adobe ColorMatrix2 (Nikon D850, D65).
-        let cm: Mat3 = [[0.9376, -0.3276, -0.0386], [-0.4407, 1.2227, 0.2455], [-0.0654, 0.1343, 0.6548]];
+        let cm: Mat3 = [
+            [0.9376, -0.3276, -0.0386],
+            [-0.4407, 1.2227, 0.2455],
+            [-0.0654, 0.1343, 0.6548],
+        ];
         let m = camera_to_rec2020(&cm).unwrap();
         let w = mat_vec(&m, [1.0, 1.0, 1.0]);
         for c in w {
@@ -459,7 +516,11 @@ mod tests {
             ([50.0, 2.5, 0.0], [61.0, -5.0, 29.0], 22.8977),
             ([50.0, 2.5, 0.0], [56.0, -27.0, -3.0], 31.9030),
             ([50.0, 2.5, 0.0], [58.0, 24.0, 15.0], 19.4535),
-            ([60.2574, -34.0099, 36.2677], [60.4626, -34.1751, 39.4387], 1.2644),
+            (
+                [60.2574, -34.0099, 36.2677],
+                [60.4626, -34.1751, 39.4387],
+                1.2644,
+            ),
         ];
         for (a, b, expect) in pairs {
             let d = delta_e_2000(a, b);
@@ -472,7 +533,10 @@ mod tests {
     fn lab_of_white_and_black() {
         for space in OutputSpace::ALL {
             let w = encoded_to_lab(space, [1.0, 1.0, 1.0]);
-            assert!(close(w[0], 100.0, 1e-3) && w[1].abs() < 1e-2 && w[2].abs() < 1e-2, "{space:?} {w:?}");
+            assert!(
+                close(w[0], 100.0, 1e-3) && w[1].abs() < 1e-2 && w[2].abs() < 1e-2,
+                "{space:?} {w:?}"
+            );
             let k = encoded_to_lab(space, [0.0, 0.0, 0.0]);
             assert!(k[0].abs() < 1e-9);
         }

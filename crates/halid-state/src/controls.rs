@@ -151,8 +151,17 @@ impl Control {
 
     pub fn spec(self) -> ControlSpec {
         let d = declaration(self);
-        let applies = d.applies.map(|(control, is)| Applies { control, is: is.iter().map(|c| c.to_string()).collect() });
-        ControlSpec { control: self, scope: d.access.scope(), group: d.access.group(), kind: d.kind.spec(), applies }
+        let applies = d.applies.map(|(control, is)| Applies {
+            control,
+            is: is.iter().map(|c| c.to_string()).collect(),
+        });
+        ControlSpec {
+            control: self,
+            scope: d.access.scope(),
+            group: d.access.group(),
+            kind: d.kind.spec(),
+            applies,
+        }
     }
 }
 
@@ -222,15 +231,34 @@ pub enum Unit {
 /// A control's values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ControlKind {
     /// A number from `min` to `max`, nudged by `step` (or `coarse`).
-    Range { min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit },
+    Range {
+        min: f32,
+        max: f32,
+        step: f32,
+        coarse: f32,
+        default: f32,
+        unit: Unit,
+    },
     /// One of `choices`, nudged to the next or the one before.
-    Choice { choices: Vec<String>, default: String },
-    Toggle { default: bool },
+    Choice {
+        choices: Vec<String>,
+        default: String,
+    },
+    Toggle {
+        default: bool,
+    },
     /// Text, at most `max_length` characters.
-    Text { default: String, max_length: u32 },
+    Text {
+        default: String,
+        max_length: u32,
+    },
 }
 
 /// When a control applies: while another of its scope has one of these
@@ -259,7 +287,11 @@ pub struct ControlSpec {
 /// What a control does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(TS))]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Op {
     /// Set it: a number is clamped to its range, a choice must be one.
     Set { value: ControlValue },
@@ -338,26 +370,66 @@ impl Access {
 
 #[derive(Clone, Copy)]
 enum Kind {
-    Range { min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit },
-    Choice { choices: &'static [&'static str], default: &'static str },
-    Toggle { default: bool },
-    Text { default: &'static str, max_length: u32 },
+    Range {
+        min: f32,
+        max: f32,
+        step: f32,
+        coarse: f32,
+        default: f32,
+        unit: Unit,
+    },
+    Choice {
+        choices: &'static [&'static str],
+        default: &'static str,
+    },
+    Toggle {
+        default: bool,
+    },
+    Text {
+        default: &'static str,
+        max_length: u32,
+    },
 }
 
 impl Kind {
     fn spec(self) -> ControlKind {
         match self {
-            Kind::Range { min, max, step, coarse, default, unit } => ControlKind::Range { min, max, step, coarse, default, unit },
-            Kind::Choice { choices, default } => ControlKind::Choice { choices: choices.iter().map(|c| c.to_string()).collect(), default: default.into() },
+            Kind::Range {
+                min,
+                max,
+                step,
+                coarse,
+                default,
+                unit,
+            } => ControlKind::Range {
+                min,
+                max,
+                step,
+                coarse,
+                default,
+                unit,
+            },
+            Kind::Choice { choices, default } => ControlKind::Choice {
+                choices: choices.iter().map(|c| c.to_string()).collect(),
+                default: default.into(),
+            },
             Kind::Toggle { default } => ControlKind::Toggle { default },
-            Kind::Text { default, max_length } => ControlKind::Text { default: default.into(), max_length },
+            Kind::Text {
+                default,
+                max_length,
+            } => ControlKind::Text {
+                default: default.into(),
+                max_length,
+            },
         }
     }
 
     fn default(self) -> ControlValue {
         match self {
             Kind::Range { default, .. } => ControlValue::Number(default),
-            Kind::Choice { default, .. } | Kind::Text { default, .. } => ControlValue::Text(default.into()),
+            Kind::Choice { default, .. } | Kind::Text { default, .. } => {
+                ControlValue::Text(default.into())
+            }
             Kind::Toggle { default } => ControlValue::Toggle(default),
         }
     }
@@ -372,21 +444,40 @@ struct Declaration {
 
 impl Declaration {
     fn when(self, control: Control, is: &'static [&'static str]) -> Self {
-        Declaration { applies: Some((control, is)), ..self }
+        Declaration {
+            applies: Some((control, is)),
+            ..self
+        }
     }
 }
 
 /// A frame's setting, pasted with its group (FR-ROLL-02), if it has one.
-fn frame(group: Option<PasteGroup>, kind: Kind, (get, put): (Get<FrameEdit>, Put<FrameEdit>)) -> Declaration {
-    Declaration { kind, access: Access::Frame(get, put, group), applies: None }
+fn frame(
+    group: Option<PasteGroup>,
+    kind: Kind,
+    (get, put): (Get<FrameEdit>, Put<FrameEdit>),
+) -> Declaration {
+    Declaration {
+        kind,
+        access: Access::Frame(get, put, group),
+        applies: None,
+    }
 }
 
 fn variant(kind: Kind, (get, put): (Get<VariantLook>, Put<VariantLook>)) -> Declaration {
-    Declaration { kind, access: Access::Variant(get, put), applies: None }
+    Declaration {
+        kind,
+        access: Access::Variant(get, put),
+        applies: None,
+    }
 }
 
 fn pref(kind: Kind, (get, put): (Get<Preferences>, Put<Preferences>)) -> Declaration {
-    Declaration { kind, access: Access::Preferences(get, put), applies: None }
+    Declaration {
+        kind,
+        access: Access::Preferences(get, put),
+        applies: None,
+    }
 }
 
 /// How a setting that is one field, kept as it is, reads and writes: a
@@ -404,7 +495,14 @@ macro_rules! field {
 }
 
 const fn range(min: f32, max: f32, step: f32, coarse: f32, default: f32, unit: Unit) -> Kind {
-    Kind::Range { min, max, step, coarse, default, unit }
+    Kind::Range {
+        min,
+        max,
+        step,
+        coarse,
+        default,
+        unit,
+    }
 }
 
 /// A fine-tune point's range: a density offset.
@@ -420,20 +518,35 @@ const LONG_EDGE: Kind = range(500.0, 20000.0, 100.0, 1000.0, 3000.0, Unit::Pixel
 fn declaration(control: Control) -> Declaration {
     use Control as C;
     match control {
-        C::Process => variant(Kind::Choice { choices: &["c41", "bw"], default: "c41" }, field!(named film_type)),
+        C::Process => variant(
+            Kind::Choice {
+                choices: &["c41", "bw"],
+                default: "c41",
+            },
+            field!(named film_type),
+        ),
         C::BwSource => variant(
-            Kind::Choice { choices: &["luminance", "r", "g", "b"], default: "luminance" },
+            Kind::Choice {
+                choices: &["luminance", "r", "g", "b"],
+                default: "luminance",
+            },
             (
                 |l, _| ControlValue::named(l.bw_source),
                 |l, v, _| match l.film_type {
                     FilmType::Bw => assign(&mut l.bw_source, v),
-                    FilmType::C41 => Err(CommandError::InactiveControl { control: C::BwSource }.into()),
+                    FilmType::C41 => Err(CommandError::InactiveControl {
+                        control: C::BwSource,
+                    }
+                    .into()),
                 },
             ),
         )
         .when(C::Process, &["bw"]),
         C::BaseMode => variant(
-            Kind::Choice { choices: &["auto", "manual"], default: "auto" },
+            Kind::Choice {
+                choices: &["auto", "manual"],
+                default: "auto",
+            },
             (
                 |l, _| ControlValue::named(l.base.mode),
                 |l, v, _| {
@@ -446,29 +559,97 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::LevelsFrom => variant(Kind::Choice { choices: &["roll", "frame"], default: "roll" }, field!(named levels.mode)),
-        C::ClipLow => variant(CLIP, (|l, _| ControlValue::Number(l.levels.clip_low * 100.0), |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0))),
-        C::ClipHigh => variant(CLIP, (|l, _| ControlValue::Number(l.levels.clip_high * 100.0), |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0))),
+        C::LevelsFrom => variant(
+            Kind::Choice {
+                choices: &["roll", "frame"],
+                default: "roll",
+            },
+            field!(named levels.mode),
+        ),
+        C::ClipLow => variant(
+            CLIP,
+            (
+                |l, _| ControlValue::Number(l.levels.clip_low * 100.0),
+                |l, v, _| store(&mut l.levels.clip_low, number(v)? / 100.0),
+            ),
+        ),
+        C::ClipHigh => variant(
+            CLIP,
+            (
+                |l, _| ControlValue::Number(l.levels.clip_high * 100.0),
+                |l, v, _| store(&mut l.levels.clip_high, number(v)? / 100.0),
+            ),
+        ),
         C::Levels => frame(
             Some(PasteGroup::Levels),
-            Kind::Choice { choices: &["auto", "locked"], default: "auto" },
+            Kind::Choice {
+                choices: &["auto", "locked"],
+                default: "auto",
+            },
             (
-                |e, _| ControlValue::Text(if e.levels.is_some() { "locked" } else { "auto" }.into()),
+                |e, _| {
+                    ControlValue::Text(if e.levels.is_some() { "locked" } else { "auto" }.into())
+                },
                 |e, v, ctx| {
                     e.levels = match choice(v)? {
                         "auto" => None,
-                        _ => Some(ctx.rendered_levels.ok_or(Refused::Rule(CommandError::NotRendered))?),
+                        _ => Some(
+                            ctx.rendered_levels
+                                .ok_or(Refused::Rule(CommandError::NotRendered))?,
+                        ),
                     };
                     Ok(())
                 },
             ),
         ),
-        C::BlackR => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.black[0]), |e, v, ctx| set_point(e, false, 0, v, ctx))),
-        C::BlackG => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.black[1]), |e, v, ctx| set_point(e, false, 1, v, ctx))),
-        C::BlackB => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.black[2]), |e, v, ctx| set_point(e, false, 2, v, ctx))),
-        C::WhiteR => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.white[0]), |e, v, ctx| set_point(e, true, 0, v, ctx))),
-        C::WhiteG => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.white[1]), |e, v, ctx| set_point(e, true, 1, v, ctx))),
-        C::WhiteB => frame(Some(PasteGroup::Levels), POINT, (|e, _| ControlValue::Number(e.fine_tune.white[2]), |e, v, ctx| set_point(e, true, 2, v, ctx))),
+        C::BlackR => frame(
+            Some(PasteGroup::Levels),
+            POINT,
+            (
+                |e, _| ControlValue::Number(e.fine_tune.black[0]),
+                |e, v, ctx| set_point(e, false, 0, v, ctx),
+            ),
+        ),
+        C::BlackG => frame(
+            Some(PasteGroup::Levels),
+            POINT,
+            (
+                |e, _| ControlValue::Number(e.fine_tune.black[1]),
+                |e, v, ctx| set_point(e, false, 1, v, ctx),
+            ),
+        ),
+        C::BlackB => frame(
+            Some(PasteGroup::Levels),
+            POINT,
+            (
+                |e, _| ControlValue::Number(e.fine_tune.black[2]),
+                |e, v, ctx| set_point(e, false, 2, v, ctx),
+            ),
+        ),
+        C::WhiteR => frame(
+            Some(PasteGroup::Levels),
+            POINT,
+            (
+                |e, _| ControlValue::Number(e.fine_tune.white[0]),
+                |e, v, ctx| set_point(e, true, 0, v, ctx),
+            ),
+        ),
+        C::WhiteG => frame(
+            Some(PasteGroup::Levels),
+            POINT,
+            (
+                |e, _| ControlValue::Number(e.fine_tune.white[1]),
+                |e, v, ctx| set_point(e, true, 1, v, ctx),
+            ),
+        ),
+        C::WhiteB => frame(
+            Some(PasteGroup::Levels),
+            POINT,
+            (
+                |e, _| ControlValue::Number(e.fine_tune.white[2]),
+                |e, v, ctx| set_point(e, true, 2, v, ctx),
+            ),
+        ),
         C::FineTuneLinked => frame(
             Some(PasteGroup::Levels),
             Kind::Toggle { default: true },
@@ -487,79 +668,252 @@ fn declaration(control: Control) -> Declaration {
                 },
             ),
         ),
-        C::Perspective => frame(None, Kind::Choice { choices: &["auto", "off"], default: "auto" }, field!(named geometry.perspective)),
+        C::Perspective => frame(
+            None,
+            Kind::Choice {
+                choices: &["auto", "off"],
+                default: "auto",
+            },
+            field!(named geometry.perspective),
+        ),
         C::Straighten => frame(
             Some(PasteGroup::Geometry),
             range(-10.0, 10.0, 0.1, 1.0, 0.0, Unit::Degrees),
             (
                 |e, ctx| ControlValue::Number(e.geometry.shown_straighten(ctx.optics.mirrored)),
                 |e, v, ctx| {
-                    e.geometry.set_shown_straighten(number(v)?, ctx.optics.mirrored);
+                    e.geometry
+                        .set_shown_straighten(number(v)?, ctx.optics.mirrored);
                     Ok(())
                 },
             ),
         ),
         C::Rotate => frame(
             Some(PasteGroup::Geometry),
-            Kind::Choice { choices: &["0", "90", "180", "270"], default: "0" },
+            Kind::Choice {
+                choices: &["0", "90", "180", "270"],
+                default: "0",
+            },
             (
-                |e, ctx| ControlValue::Text((e.geometry.shown_turns(ctx.optics.mirrored) * 90).to_string()),
+                |e, ctx| {
+                    ControlValue::Text(
+                        (e.geometry.shown_turns(ctx.optics.mirrored) * 90).to_string(),
+                    )
+                },
                 |e, v, ctx| {
                     let degrees: i32 = choice(v)?.parse().map_err(|_| Refused::Value)?;
-                    e.geometry.set_shown_turns(degrees / 90, ctx.optics.mirrored);
+                    e.geometry
+                        .set_shown_turns(degrees / 90, ctx.optics.mirrored);
                     Ok(())
                 },
             ),
         ),
-        C::Flip => frame(Some(PasteGroup::Geometry), Kind::Toggle { default: false }, field!(toggle geometry.flip)),
-        C::StepDensity => pref(range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density), field!(number lab.step_density)),
-        C::StepColor => pref(range(0.005, 0.1, 0.005, 0.025, 0.02, Unit::Density), field!(number lab.step_color)),
-        C::StepContrast => pref(range(1.01, 1.2, 0.01, 0.05, 1.05, Unit::Times), field!(number lab.step_contrast)),
+        C::Flip => frame(
+            Some(PasteGroup::Geometry),
+            Kind::Toggle { default: false },
+            field!(toggle geometry.flip),
+        ),
+        C::StepDensity => pref(
+            range(0.01, 0.2, 0.005, 0.025, 0.05, Unit::Density),
+            field!(number lab.step_density),
+        ),
+        C::StepColor => pref(
+            range(0.005, 0.1, 0.005, 0.025, 0.02, Unit::Density),
+            field!(number lab.step_color),
+        ),
+        C::StepContrast => pref(
+            range(1.01, 1.2, 0.01, 0.05, 1.05, Unit::Times),
+            field!(number lab.step_contrast),
+        ),
         C::StepSaturation => pref(
             range(0.5, 10.0, 0.5, 2.5, 2.5, Unit::Percent),
-            (|p, _| ControlValue::Number(p.lab.step_saturation * 100.0), |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0)),
+            (
+                |p, _| ControlValue::Number(p.lab.step_saturation * 100.0),
+                |p, v, _| store(&mut p.lab.step_saturation, number(v)? / 100.0),
+            ),
         ),
         C::CoarseMultiplier => pref(
-            Kind::Choice { choices: &["2", "4", "8", "10"], default: "4" },
-            (|p, _| ControlValue::Text(p.steps.coarse_multiplier.to_string()), |p, v, _| store(&mut p.steps.coarse_multiplier, choice(v)?.parse().map_err(|_| Refused::Value)?)),
+            Kind::Choice {
+                choices: &["2", "4", "8", "10"],
+                default: "4",
+            },
+            (
+                |p, _| ControlValue::Text(p.steps.coarse_multiplier.to_string()),
+                |p, v, _| {
+                    store(
+                        &mut p.steps.coarse_multiplier,
+                        choice(v)?.parse().map_err(|_| Refused::Value)?,
+                    )
+                },
+            ),
         ),
-        C::InvertDensity => pref(Kind::Toggle { default: false }, field!(toggle steps.invert_density)),
-        C::InvertColor => pref(Kind::Toggle { default: false }, field!(toggle steps.invert_color)),
-        C::KeyPreset => pref(Kind::Choice { choices: &["letters", "numpad"], default: "letters" }, field!(named keys)),
-        C::PreviewRendering => pref(Kind::Choice { choices: &["auto", "gpu", "cpu"], default: "auto" }, field!(named preview)),
-        C::BeforeShows => pref(Kind::Choice { choices: &["auto", "uncorrected"], default: "auto" }, field!(named before)),
-        C::Theme => pref(Kind::Choice { choices: &["auto", "standard", "highContrast"], default: "auto" }, field!(named theme)),
+        C::InvertDensity => pref(
+            Kind::Toggle { default: false },
+            field!(toggle steps.invert_density),
+        ),
+        C::InvertColor => pref(
+            Kind::Toggle { default: false },
+            field!(toggle steps.invert_color),
+        ),
+        C::KeyPreset => pref(
+            Kind::Choice {
+                choices: &["letters", "numpad"],
+                default: "letters",
+            },
+            field!(named keys),
+        ),
+        C::PreviewRendering => pref(
+            Kind::Choice {
+                choices: &["auto", "gpu", "cpu"],
+                default: "auto",
+            },
+            field!(named preview),
+        ),
+        C::BeforeShows => pref(
+            Kind::Choice {
+                choices: &["auto", "uncorrected"],
+                default: "auto",
+            },
+            field!(named before),
+        ),
+        C::Theme => pref(
+            Kind::Choice {
+                choices: &["auto", "standard", "highContrast"],
+                default: "auto",
+            },
+            field!(named theme),
+        ),
         C::UiScale => pref(
-            Kind::Choice { choices: &["100", "125", "150", "175", "200"], default: "100" },
-            (|p, _| ControlValue::Text(p.ui_scale.0.to_string()), |p, v, _| store(&mut p.ui_scale.0, choice(v)?.parse().map_err(|_| Refused::Value)?)),
+            Kind::Choice {
+                choices: &["100", "125", "150", "175", "200"],
+                default: "100",
+            },
+            (
+                |p, _| ControlValue::Text(p.ui_scale.0.to_string()),
+                |p, v, _| {
+                    store(
+                        &mut p.ui_scale.0,
+                        choice(v)?.parse().map_err(|_| Refused::Value)?,
+                    )
+                },
+            ),
         ),
         C::SkipBlanks => pref(Kind::Toggle { default: true }, field!(toggle skip_blanks)),
-        C::CheckUpdates => pref(Kind::Toggle { default: false }, field!(toggle check_updates)),
-        C::ExportFormat => pref(Kind::Choice { choices: &["tiff16", "jpeg"], default: "tiff16" }, field!(named export.format)),
-        C::ExportCompression => pref(Kind::Choice { choices: &["deflate", "none"], default: "deflate" }, field!(named export.compression)).when(C::ExportFormat, &["tiff16"]),
-        C::ExportQuality => pref(QUALITY, (|p, _| ControlValue::Number(p.export.quality as f32), |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8))).when(C::ExportFormat, &["jpeg"]),
-        C::ExportSpace => pref(Kind::Choice { choices: &["srgb", "adobergb", "prophoto"], default: "adobergb" }, field!(named export.space)),
-        C::ExportSize => pref(Kind::Choice { choices: &["full", "longEdge"], default: "full" }, field!(named export.size)),
-        C::ExportLongEdge => pref(LONG_EDGE, (|p, _| ControlValue::Number(p.export.long_edge as f32), |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32))).when(C::ExportSize, &["longEdge"]),
-        C::ExportMetadata => pref(Kind::Toggle { default: true }, field!(toggle export.metadata)),
-        C::ExportDestination => pref(Kind::Choice { choices: &["beside", "folder"], default: "beside" }, field!(named export.destination)),
+        C::CheckUpdates => pref(
+            Kind::Toggle { default: false },
+            field!(toggle check_updates),
+        ),
+        C::ExportFormat => pref(
+            Kind::Choice {
+                choices: &["tiff16", "jpeg"],
+                default: "tiff16",
+            },
+            field!(named export.format),
+        ),
+        C::ExportCompression => pref(
+            Kind::Choice {
+                choices: &["deflate", "none"],
+                default: "deflate",
+            },
+            field!(named export.compression),
+        )
+        .when(C::ExportFormat, &["tiff16"]),
+        C::ExportQuality => pref(
+            QUALITY,
+            (
+                |p, _| ControlValue::Number(p.export.quality as f32),
+                |p, v, _| store(&mut p.export.quality, number(v)?.round() as u8),
+            ),
+        )
+        .when(C::ExportFormat, &["jpeg"]),
+        C::ExportSpace => pref(
+            Kind::Choice {
+                choices: &["srgb", "adobergb", "prophoto"],
+                default: "adobergb",
+            },
+            field!(named export.space),
+        ),
+        C::ExportSize => pref(
+            Kind::Choice {
+                choices: &["full", "longEdge"],
+                default: "full",
+            },
+            field!(named export.size),
+        ),
+        C::ExportLongEdge => pref(
+            LONG_EDGE,
+            (
+                |p, _| ControlValue::Number(p.export.long_edge as f32),
+                |p, v, _| store(&mut p.export.long_edge, number(v)?.round() as u32),
+            ),
+        )
+        .when(C::ExportSize, &["longEdge"]),
+        C::ExportMetadata => pref(
+            Kind::Toggle { default: true },
+            field!(toggle export.metadata),
+        ),
+        C::ExportDestination => pref(
+            Kind::Choice {
+                choices: &["beside", "folder"],
+                default: "beside",
+            },
+            field!(named export.destination),
+        ),
         C::ExportFolder => pref(
-            Kind::Text { default: "", max_length: 4096 },
-            (|p, _| ControlValue::Text(p.export.folder.clone().unwrap_or_default()), |p, v, _| store(&mut p.export.folder, Some(text(v)?.to_owned()).filter(|f| !f.is_empty()))),
+            Kind::Text {
+                default: "",
+                max_length: 4096,
+            },
+            (
+                |p, _| ControlValue::Text(p.export.folder.clone().unwrap_or_default()),
+                |p, v, _| {
+                    store(
+                        &mut p.export.folder,
+                        Some(text(v)?.to_owned()).filter(|f| !f.is_empty()),
+                    )
+                },
+            ),
         )
         .when(C::ExportDestination, &["folder"]),
-        C::ExportTemplate => pref(Kind::Text { default: DEFAULT_TEMPLATE, max_length: 200 }, (|p, _| ControlValue::Text(p.export.template.clone()), |p, v, _| store(&mut p.export.template, text(v)?.to_owned()))),
-        C::ExportIfExists => pref(Kind::Choice { choices: &["keepBoth", "skip", "replace"], default: "keepBoth" }, field!(named export.if_exists)),
+        C::ExportTemplate => pref(
+            Kind::Text {
+                default: DEFAULT_TEMPLATE,
+                max_length: 200,
+            },
+            (
+                |p, _| ControlValue::Text(p.export.template.clone()),
+                |p, v, _| store(&mut p.export.template, text(v)?.to_owned()),
+            ),
+        ),
+        C::ExportIfExists => pref(
+            Kind::Choice {
+                choices: &["keepBoth", "skip", "replace"],
+                default: "keepBoth",
+            },
+            field!(named export.if_exists),
+        ),
     }
 }
 
 /// A fine-tune point set: with the channels linked (always on B&W), the
 /// others move by as much, each within its range.
-fn set_point(e: &mut FrameEdit, white: bool, channel: usize, v: &ControlValue, ctx: &Context) -> Result<(), Refused> {
+fn set_point(
+    e: &mut FrameEdit,
+    white: bool,
+    channel: usize,
+    v: &ControlValue,
+    ctx: &Context,
+) -> Result<(), Refused> {
     let linked = e.fine_tune.linked || ctx.film == FilmType::Bw;
-    let points = if white { &mut e.fine_tune.white } else { &mut e.fine_tune.black };
+    let points = if white {
+        &mut e.fine_tune.white
+    } else {
+        &mut e.fine_tune.black
+    };
     let delta = number(v)? - points[channel];
-    let Kind::Range { min, max, .. } = POINT else { unreachable!() };
+    let Kind::Range { min, max, .. } = POINT else {
+        unreachable!()
+    };
     for (c, p) in points.iter_mut().enumerate() {
         if linked || c == channel {
             *p = (*p + delta).clamp(min, max);
@@ -572,7 +926,8 @@ fn set_point(e: &mut FrameEdit, white: bool, channel: usize, v: &ControlValue, c
 
 /// A choice as the contract enum it names.
 fn parse<T: DeserializeOwned>(v: &ControlValue) -> Result<T, Refused> {
-    serde_json::from_value(serde_json::Value::String(choice(v)?.to_owned())).map_err(|_| Refused::Value)
+    serde_json::from_value(serde_json::Value::String(choice(v)?.to_owned()))
+        .map_err(|_| Refused::Value)
 }
 
 fn assign<T: DeserializeOwned>(slot: &mut T, v: &ControlValue) -> Result<(), Refused> {
@@ -611,26 +966,70 @@ fn toggle(v: &ControlValue) -> Result<bool, Refused> {
 
 /// The value `op` gives a control at `current`: within its range, one of
 /// its choices, or refused.
-fn value_after(control: Control, kind: Kind, current: &ControlValue, op: &Op) -> Result<ControlValue, CommandError> {
+fn value_after(
+    control: Control,
+    kind: Kind,
+    current: &ControlValue,
+    op: &Op,
+) -> Result<ControlValue, CommandError> {
     let bad = || CommandError::BadValue { control };
     Ok(match (kind, op) {
         (_, Op::Reset) => kind.default(),
-        (Kind::Range { min, max, .. }, Op::Set { value: ControlValue::Number(x) }) if x.is_finite() => ControlValue::Number(x.clamp(min, max)),
-        (Kind::Range { min, max, step, coarse, .. }, Op::Nudge { direction, coarse: c }) => {
+        (
+            Kind::Range { min, max, .. },
+            Op::Set {
+                value: ControlValue::Number(x),
+            },
+        ) if x.is_finite() => ControlValue::Number(x.clamp(min, max)),
+        (
+            Kind::Range {
+                min,
+                max,
+                step,
+                coarse,
+                ..
+            },
+            Op::Nudge {
+                direction,
+                coarse: c,
+            },
+        ) => {
             let x = number(current).map_err(|e| e.into_error(control))?;
             let by = if *c { coarse } else { step } * sign(*direction);
             // On the step's grid, so a nudge up and down comes back exactly.
             ControlValue::Number((((x + by) / step).round() * step).clamp(min, max))
         }
-        (Kind::Choice { choices, .. }, Op::Set { value: ControlValue::Text(c) }) if choices.contains(&c.as_str()) => ControlValue::Text(c.clone()),
+        (
+            Kind::Choice { choices, .. },
+            Op::Set {
+                value: ControlValue::Text(c),
+            },
+        ) if choices.contains(&c.as_str()) => ControlValue::Text(c.clone()),
         (Kind::Choice { choices, .. }, Op::Nudge { direction, .. }) => {
-            let at = choices.iter().position(|c| Some(*c) == choice(current).ok()).unwrap_or(0) as i32;
+            let at = choices
+                .iter()
+                .position(|c| Some(*c) == choice(current).ok())
+                .unwrap_or(0) as i32;
             let n = choices.len() as i32;
-            ControlValue::Text(choices[(at + sign(*direction) as i32).rem_euclid(n) as usize].into())
+            ControlValue::Text(
+                choices[(at + sign(*direction) as i32).rem_euclid(n) as usize].into(),
+            )
         }
-        (Kind::Toggle { .. }, Op::Set { value: ControlValue::Toggle(t) }) => ControlValue::Toggle(*t),
-        (Kind::Text { max_length, .. }, Op::Set { value: ControlValue::Text(t) }) if t.chars().count() <= max_length as usize => ControlValue::Text(t.clone()),
-        (Kind::Toggle { .. }, Op::Nudge { .. }) => ControlValue::Toggle(!toggle(current).map_err(|e| e.into_error(control))?),
+        (
+            Kind::Toggle { .. },
+            Op::Set {
+                value: ControlValue::Toggle(t),
+            },
+        ) => ControlValue::Toggle(*t),
+        (
+            Kind::Text { max_length, .. },
+            Op::Set {
+                value: ControlValue::Text(t),
+            },
+        ) if t.chars().count() <= max_length as usize => ControlValue::Text(t.clone()),
+        (Kind::Toggle { .. }, Op::Nudge { .. }) => {
+            ControlValue::Toggle(!toggle(current).map_err(|e| e.into_error(control))?)
+        }
         _ => return Err(bad()),
     })
 }
@@ -702,21 +1101,36 @@ impl Scoped for Preferences {
 }
 
 pub(crate) fn values<S: Scoped>(settings: &S, rules: &S::Rules) -> Values {
-    Control::ALL.into_iter().filter_map(|c| Some((c, value(c, settings, rules)?))).collect()
+    Control::ALL
+        .into_iter()
+        .filter_map(|c| Some((c, value(c, settings, rules)?)))
+        .collect()
 }
 
 /// A setting, as the UI shows it; `None` for another scope's control.
-pub(crate) fn value<S: Scoped>(control: Control, settings: &S, rules: &S::Rules) -> Option<ControlValue> {
+pub(crate) fn value<S: Scoped>(
+    control: Control,
+    settings: &S,
+    rules: &S::Rules,
+) -> Option<ControlValue> {
     let (get, _) = S::access(declaration(control).access)?;
     Some(get(settings, rules))
 }
 
 fn wrong_scope(control: Control) -> CommandError {
-    CommandError::WrongScope { control, scope: control.spec().scope }
+    CommandError::WrongScope {
+        control,
+        scope: control.spec().scope,
+    }
 }
 
 /// One scope's settings after `op` on one of them.
-pub(crate) fn apply<S: Scoped>(control: Control, op: &Op, settings: &S, rules: &S::Rules) -> Result<S, CommandError> {
+pub(crate) fn apply<S: Scoped>(
+    control: Control,
+    op: &Op,
+    settings: &S,
+    rules: &S::Rules,
+) -> Result<S, CommandError> {
     let d = declaration(control);
     let (get, put) = S::access(d.access).ok_or_else(|| wrong_scope(control))?;
     let value = value_after(control, d.kind, &get(settings, rules), op)?;
@@ -728,11 +1142,19 @@ pub(crate) fn apply<S: Scoped>(control: Control, op: &Op, settings: &S, rules: &
 /// Preferences as the declarations allow them: each number within its
 /// range, each choice one of its own (FR-DATA-06's `set_preferences`).
 pub fn clamp_preferences(prefs: Preferences) -> Preferences {
-    Control::ALL.into_iter().fold(prefs, |p, control| match (value(control, &p, &()), declaration(control).kind) {
-        (Some(value @ ControlValue::Number(_)), _) => apply(control, &Op::Set { value }, &p, &()).unwrap_or(p),
-        // A choice that isn't one (a file edited by hand): its default.
-        (Some(ControlValue::Text(t)), Kind::Choice { choices, .. }) if !choices.contains(&t.as_str()) => apply(control, &Op::Reset, &p, &()).unwrap_or(p),
-        _ => p,
+    Control::ALL.into_iter().fold(prefs, |p, control| {
+        match (value(control, &p, &()), declaration(control).kind) {
+            (Some(value @ ControlValue::Number(_)), _) => {
+                apply(control, &Op::Set { value }, &p, &()).unwrap_or(p)
+            }
+            // A choice that isn't one (a file edited by hand): its default.
+            (Some(ControlValue::Text(t)), Kind::Choice { choices, .. })
+                if !choices.contains(&t.as_str()) =>
+            {
+                apply(control, &Op::Reset, &p, &()).unwrap_or(p)
+            }
+            _ => p,
+        }
     })
 }
 
@@ -747,7 +1169,11 @@ pub fn paste(from: &FrameEdit, to: &FrameEdit, groups: &[PasteGroup]) -> FrameEd
                 PasteGroup::Levels => (next.levels, next.fine_tune) = (from.levels, from.fine_tune),
                 PasteGroup::Geometry => {
                     let g = &from.geometry;
-                    (next.geometry.straighten, next.geometry.rotate90, next.geometry.flip) = (g.straighten, g.rotate90, g.flip);
+                    (
+                        next.geometry.straighten,
+                        next.geometry.rotate90,
+                        next.geometry.flip,
+                    ) = (g.straighten, g.rotate90, g.flip);
                 }
             }
         }
@@ -763,26 +1189,55 @@ mod tests {
     use super::*;
 
     fn ctx() -> Context {
-        Context { film: FilmType::C41, rendered_levels: Some(Levels { lo: [0.1; 3], hi: [1.2; 3] }), optics: ScanOptics::default() }
+        Context {
+            film: FilmType::C41,
+            rendered_levels: Some(Levels {
+                lo: [0.1; 3],
+                hi: [1.2; 3],
+            }),
+            optics: ScanOptics::default(),
+        }
     }
 
     fn nudge(up: bool) -> Op {
-        Op::Nudge { direction: if up { Direction::Increase } else { Direction::Decrease }, coarse: false }
+        Op::Nudge {
+            direction: if up {
+                Direction::Increase
+            } else {
+                Direction::Decrease
+            },
+            coarse: false,
+        }
     }
 
     #[test]
     fn every_choice_reads_back_as_set() {
         for control in Control::ALL {
-            let ControlKind::Choice { choices, .. } = control.spec().kind else { continue };
+            let ControlKind::Choice { choices, .. } = control.spec().kind else {
+                continue;
+            };
             for c in choices {
-                let set = Op::Set { value: ControlValue::Text(c.clone()) };
+                let set = Op::Set {
+                    value: ControlValue::Text(c.clone()),
+                };
                 let read = match control.spec().scope {
-                    Scope::Frame => value(control, &apply(control, &set, &FrameEdit::default(), &ctx()).unwrap(), &ctx()),
+                    Scope::Frame => value(
+                        control,
+                        &apply(control, &set, &FrameEdit::default(), &ctx()).unwrap(),
+                        &ctx(),
+                    ),
                     Scope::Variant => {
-                        let look = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
+                        let look = VariantLook {
+                            film_type: FilmType::Bw,
+                            ..VariantLook::default()
+                        };
                         value(control, &apply(control, &set, &look, &()).unwrap(), &())
                     }
-                    Scope::Preferences => value(control, &apply(control, &set, &Preferences::default(), &()).unwrap(), &()),
+                    Scope::Preferences => value(
+                        control,
+                        &apply(control, &set, &Preferences::default(), &()).unwrap(),
+                        &(),
+                    ),
                 };
                 assert_eq!(read, Some(ControlValue::Text(c.clone())), "{control:?}");
             }
@@ -796,12 +1251,18 @@ mod tests {
             let spec = control.spec();
             let default = match spec.kind {
                 ControlKind::Range { default, .. } => ControlValue::Number(default),
-                ControlKind::Choice { default, .. } | ControlKind::Text { default, .. } => ControlValue::Text(default),
+                ControlKind::Choice { default, .. } | ControlKind::Text { default, .. } => {
+                    ControlValue::Text(default)
+                }
                 ControlKind::Toggle { default } => ControlValue::Toggle(default),
             };
-            let read = value(control, &FrameEdit::default(), &ctx()).or_else(|| value(control, &look, &())).or_else(|| value(control, &Preferences::default(), &()));
+            let read = value(control, &FrameEdit::default(), &ctx())
+                .or_else(|| value(control, &look, &()))
+                .or_else(|| value(control, &Preferences::default(), &()));
             match (read.unwrap(), default) {
-                (ControlValue::Number(a), ControlValue::Number(b)) => assert!((a - b).abs() < 1e-5, "{control:?}: {a} vs {b}"),
+                (ControlValue::Number(a), ControlValue::Number(b)) => {
+                    assert!((a - b).abs() < 1e-5, "{control:?}: {a} vs {b}")
+                }
                 (a, b) => assert_eq!(a, b, "{control:?}"),
             }
         }
@@ -810,15 +1271,46 @@ mod tests {
     #[test]
     fn numbers_are_clamped_and_nudged_on_their_grid() {
         let edit = FrameEdit::default();
-        let set = |x: f32| apply(Control::Straighten, &Op::Set { value: ControlValue::Number(x) }, &edit, &ctx()).unwrap();
+        let set = |x: f32| {
+            apply(
+                Control::Straighten,
+                &Op::Set {
+                    value: ControlValue::Number(x),
+                },
+                &edit,
+                &ctx(),
+            )
+            .unwrap()
+        };
         assert_eq!(set(25.0).geometry.straighten, 10.0);
-        assert!(apply(Control::Straighten, &Op::Set { value: ControlValue::Number(f32::NAN) }, &edit, &ctx()).is_err());
+        assert!(apply(
+            Control::Straighten,
+            &Op::Set {
+                value: ControlValue::Number(f32::NAN)
+            },
+            &edit,
+            &ctx()
+        )
+        .is_err());
         let mut e = edit.clone();
         for _ in 0..7 {
             e = apply(Control::Straighten, &nudge(true), &e, &ctx()).unwrap();
         }
-        assert!((e.geometry.straighten - 0.7).abs() < 1e-6, "{}", e.geometry.straighten);
-        let coarse = apply(Control::Straighten, &Op::Nudge { direction: Direction::Decrease, coarse: true }, &e, &ctx()).unwrap();
+        assert!(
+            (e.geometry.straighten - 0.7).abs() < 1e-6,
+            "{}",
+            e.geometry.straighten
+        );
+        let coarse = apply(
+            Control::Straighten,
+            &Op::Nudge {
+                direction: Direction::Decrease,
+                coarse: true,
+            },
+            &e,
+            &ctx(),
+        )
+        .unwrap();
         assert!((coarse.geometry.straighten + 0.3).abs() < 1e-6);
     }
 
@@ -826,26 +1318,63 @@ mod tests {
     fn the_clip_points_stay_between_0_and_5_percent() {
         // FR-LVL-04: 0.1% at each end by default, from 0 to 5%, for every frame.
         let look = VariantLook::default();
-        assert_eq!(value(Control::ClipLow, &look, &()), Some(ControlValue::Number(0.1)));
-        let set = |control, x: f32| apply(control, &Op::Set { value: ControlValue::Number(x) }, &look, &()).unwrap();
-        assert!((set(Control::ClipLow, 9.0).levels.clip_low - 0.05).abs() < 1e-6, "5% at most");
-        assert_eq!(set(Control::ClipHigh, -1.0).levels.clip_high, 0.0, "0 at least");
+        assert_eq!(
+            value(Control::ClipLow, &look, &()),
+            Some(ControlValue::Number(0.1))
+        );
+        let set = |control, x: f32| {
+            apply(
+                control,
+                &Op::Set {
+                    value: ControlValue::Number(x),
+                },
+                &look,
+                &(),
+            )
+            .unwrap()
+        };
+        assert!(
+            (set(Control::ClipLow, 9.0).levels.clip_low - 0.05).abs() < 1e-6,
+            "5% at most"
+        );
+        assert_eq!(
+            set(Control::ClipHigh, -1.0).levels.clip_high,
+            0.0,
+            "0 at least"
+        );
     }
 
     #[test]
     fn a_nudge_up_then_down_returns_the_frame() {
         let mut rng = halid_core::synth::SplitMix64(7);
-        for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame && *c != Control::Levels) {
+        for control in Control::ALL
+            .into_iter()
+            .filter(|c| c.spec().scope == Scope::Frame && *c != Control::Levels)
+        {
             for _ in 0..20 {
                 let mut e = FrameEdit::default();
                 // Somewhere inside the range, on its grid.
                 if let ControlKind::Range { min, max, step, .. } = control.spec().kind {
-                    let x = ((min + (max - min) * 0.1 + rng.next_f32() * (max - min) * 0.8) / step).round() * step;
-                    e = apply(control, &Op::Set { value: ControlValue::Number(x) }, &e, &ctx()).unwrap();
+                    let x = ((min + (max - min) * 0.1 + rng.next_f32() * (max - min) * 0.8) / step)
+                        .round()
+                        * step;
+                    e = apply(
+                        control,
+                        &Op::Set {
+                            value: ControlValue::Number(x),
+                        },
+                        &e,
+                        &ctx(),
+                    )
+                    .unwrap();
                 }
                 let up = apply(control, &nudge(true), &e, &ctx()).unwrap();
                 let back = apply(control, &nudge(false), &up, &ctx()).unwrap();
-                assert_eq!(value(control, &back, &ctx()), value(control, &e, &ctx()), "{control:?}");
+                assert_eq!(
+                    value(control, &back, &ctx()),
+                    value(control, &e, &ctx()),
+                    "{control:?}"
+                );
             }
         }
     }
@@ -855,89 +1384,229 @@ mod tests {
         let e = FrameEdit::default();
         let r = apply(Control::Rotate, &nudge(false), &e, &ctx()).unwrap();
         assert_eq!(r.geometry.rotate90, 3, "0 → 270");
-        let bad = Op::Set { value: ControlValue::Text("45".into()) };
-        assert_eq!(apply(Control::Rotate, &bad, &e, &ctx()), Err(CommandError::BadValue { control: Control::Rotate }));
-        let e6 = Op::Set { value: ControlValue::Text("e6".into()) };
-        assert!(apply(Control::Process, &e6, &VariantLook::default(), &()).is_err(), "E-6 isn't converted");
+        let bad = Op::Set {
+            value: ControlValue::Text("45".into()),
+        };
+        assert_eq!(
+            apply(Control::Rotate, &bad, &e, &ctx()),
+            Err(CommandError::BadValue {
+                control: Control::Rotate
+            })
+        );
+        let e6 = Op::Set {
+            value: ControlValue::Text("e6".into()),
+        };
+        assert!(
+            apply(Control::Process, &e6, &VariantLook::default(), &()).is_err(),
+            "E-6 isn't converted"
+        );
     }
 
     #[test]
     fn rotate_and_straighten_turn_clockwise_as_shown_on_a_flipped_frame() {
         for (flip, mirrored) in [(true, false), (false, true), (true, true)] {
-            let shown = Context { optics: ScanOptics { mirrored, ..ScanOptics::default() }, ..ctx() };
-            let e = FrameEdit { geometry: Geometry { flip, ..Default::default() }, ..Default::default() };
+            let shown = Context {
+                optics: ScanOptics {
+                    mirrored,
+                    ..ScanOptics::default()
+                },
+                ..ctx()
+            };
+            let e = FrameEdit {
+                geometry: Geometry {
+                    flip,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
             let flipped = flip != mirrored;
             // `]`: a quarter turn clockwise as shown, kept before the flip.
             let r = apply(Control::Rotate, &nudge(true), &e, &shown).unwrap();
-            assert_eq!(value(Control::Rotate, &r, &shown), Some(ControlValue::Text("90".into())), "flip {flip}, mirrored {mirrored}");
+            assert_eq!(
+                value(Control::Rotate, &r, &shown),
+                Some(ControlValue::Text("90".into())),
+                "flip {flip}, mirrored {mirrored}"
+            );
             assert_eq!(r.geometry.rotate90, if flipped { 3 } else { 1 });
             // `.`: clockwise as shown.
             let s = apply(Control::Straighten, &nudge(true), &e, &shown).unwrap();
-            assert_eq!(value(Control::Straighten, &s, &shown), Some(ControlValue::Number(0.1)), "flip {flip}, mirrored {mirrored}");
+            assert_eq!(
+                value(Control::Straighten, &s, &shown),
+                Some(ControlValue::Number(0.1)),
+                "flip {flip}, mirrored {mirrored}"
+            );
             assert_eq!(s.geometry.straighten, if flipped { -0.1 } else { 0.1 });
             // The flip mirrors them as shown, and keeps them before it.
             let unflipped = apply(Control::Flip, &nudge(true), &r, &shown).unwrap();
-            assert_eq!((unflipped.geometry.rotate90, value(Control::Rotate, &unflipped, &shown)), (r.geometry.rotate90, Some(ControlValue::Text("270".into()))));
+            assert_eq!(
+                (
+                    unflipped.geometry.rotate90,
+                    value(Control::Rotate, &unflipped, &shown)
+                ),
+                (r.geometry.rotate90, Some(ControlValue::Text("270".into())))
+            );
         }
     }
 
     #[test]
     fn a_frames_change_opens_it_again() {
-        let accepted = FrameEdit { state: FrameState::Accepted, ..Default::default() };
+        let accepted = FrameEdit {
+            state: FrameState::Accepted,
+            ..Default::default()
+        };
         let flipped = apply(Control::Flip, &nudge(true), &accepted, &ctx()).unwrap();
-        assert_eq!(flipped.state, FrameState::Corrected, "a flip is a correction");
+        assert_eq!(
+            flipped.state,
+            FrameState::Corrected,
+            "a flip is a correction"
+        );
         let back = apply(Control::Flip, &nudge(true), &flipped, &ctx()).unwrap();
-        assert_eq!(back.state, FrameState::Auto, "every setting at its default again");
-        let skipped = FrameEdit { state: FrameState::Skipped, ..Default::default() };
-        assert_eq!(apply(Control::Flip, &nudge(true), &skipped, &ctx()).unwrap().state, FrameState::Corrected, "a skipped one too (§5.3)");
+        assert_eq!(
+            back.state,
+            FrameState::Auto,
+            "every setting at its default again"
+        );
+        let skipped = FrameEdit {
+            state: FrameState::Skipped,
+            ..Default::default()
+        };
+        assert_eq!(
+            apply(Control::Flip, &nudge(true), &skipped, &ctx())
+                .unwrap()
+                .state,
+            FrameState::Corrected,
+            "a skipped one too (§5.3)"
+        );
     }
 
     #[test]
     fn levels_lock_at_the_last_render_and_need_one() {
-        let lock = Op::Set { value: ControlValue::Text("locked".into()) };
+        let lock = Op::Set {
+            value: ControlValue::Text("locked".into()),
+        };
         let e = apply(Control::Levels, &lock, &FrameEdit::default(), &ctx()).unwrap();
         assert_eq!(e.levels, ctx().rendered_levels);
-        let unrendered = Context { rendered_levels: None, ..ctx() };
-        assert_eq!(apply(Control::Levels, &lock, &FrameEdit::default(), &unrendered), Err(CommandError::NotRendered));
+        let unrendered = Context {
+            rendered_levels: None,
+            ..ctx()
+        };
+        assert_eq!(
+            apply(Control::Levels, &lock, &FrameEdit::default(), &unrendered),
+            Err(CommandError::NotRendered)
+        );
     }
 
     #[test]
     fn linked_points_move_together_and_bw_is_always_linked() {
         let e = FrameEdit::default();
-        let set = |e: &FrameEdit, film| apply(Control::BlackG, &Op::Set { value: ControlValue::Number(0.05) }, e, &Context { film, ..ctx() }).unwrap();
+        let set = |e: &FrameEdit, film| {
+            apply(
+                Control::BlackG,
+                &Op::Set {
+                    value: ControlValue::Number(0.05),
+                },
+                e,
+                &Context { film, ..ctx() },
+            )
+            .unwrap()
+        };
         assert_eq!(set(&e, FilmType::C41).fine_tune.black, [0.05; 3]);
-        let unlinked = FrameEdit { fine_tune: halid_core::model::FineTune { linked: false, ..Default::default() }, ..e };
-        assert_eq!(set(&unlinked, FilmType::C41).fine_tune.black, [0.0, 0.05, 0.0]);
+        let unlinked = FrameEdit {
+            fine_tune: halid_core::model::FineTune {
+                linked: false,
+                ..Default::default()
+            },
+            ..e
+        };
+        assert_eq!(
+            set(&unlinked, FilmType::C41).fine_tune.black,
+            [0.0, 0.05, 0.0]
+        );
         assert_eq!(set(&unlinked, FilmType::Bw).fine_tune.black, [0.05; 3]);
     }
 
     #[test]
     fn linking_puts_the_channels_on_their_mean() {
-        let separate = FrameEdit { fine_tune: halid_core::model::FineTune { black: [0.1, 0.0, -0.04], white: [0.0, 0.3, 0.0], linked: false }, ..Default::default() };
-        let linked = apply(Control::FineTuneLinked, &Op::Set { value: ControlValue::Toggle(true) }, &separate, &ctx()).unwrap();
-        assert_eq!((linked.fine_tune.black, linked.fine_tune.white), ([0.02; 3], [0.1; 3]));
+        let separate = FrameEdit {
+            fine_tune: halid_core::model::FineTune {
+                black: [0.1, 0.0, -0.04],
+                white: [0.0, 0.3, 0.0],
+                linked: false,
+            },
+            ..Default::default()
+        };
+        let linked = apply(
+            Control::FineTuneLinked,
+            &Op::Set {
+                value: ControlValue::Toggle(true),
+            },
+            &separate,
+            &ctx(),
+        )
+        .unwrap();
+        assert_eq!(
+            (linked.fine_tune.black, linked.fine_tune.white),
+            ([0.02; 3], [0.1; 3])
+        );
     }
 
     #[test]
     fn base_auto_forgets_the_sampled_frame() {
-        let manual = VariantLook { base: halid_core::model::BaseSettings { mode: halid_core::model::BaseMode::Manual, rgb: Some([0.5; 3]), frame: Some(7) }, ..Default::default() };
+        let manual = VariantLook {
+            base: halid_core::model::BaseSettings {
+                mode: halid_core::model::BaseMode::Manual,
+                rgb: Some([0.5; 3]),
+                frame: Some(7),
+            },
+            ..Default::default()
+        };
         let auto = apply(Control::BaseMode, &Op::Reset, &manual, &()).unwrap();
-        assert_eq!((auto.base.mode, auto.base.frame), (halid_core::model::BaseMode::Auto, None));
+        assert_eq!(
+            (auto.base.mode, auto.base.frame),
+            (halid_core::model::BaseMode::Auto, None)
+        );
     }
 
     #[test]
     fn the_bw_source_is_for_bw() {
-        let set = Op::Set { value: ControlValue::Text("r".into()) };
-        assert_eq!(apply(Control::BwSource, &set, &VariantLook::default(), &()), Err(CommandError::InactiveControl { control: Control::BwSource }));
-        let bw = VariantLook { film_type: FilmType::Bw, ..VariantLook::default() };
-        assert_eq!(apply(Control::BwSource, &set, &bw, &()).unwrap().bw_source, BwSource::R);
+        let set = Op::Set {
+            value: ControlValue::Text("r".into()),
+        };
+        assert_eq!(
+            apply(Control::BwSource, &set, &VariantLook::default(), &()),
+            Err(CommandError::InactiveControl {
+                control: Control::BwSource
+            })
+        );
+        let bw = VariantLook {
+            film_type: FilmType::Bw,
+            ..VariantLook::default()
+        };
+        assert_eq!(
+            apply(Control::BwSource, &set, &bw, &()).unwrap().bw_source,
+            BwSource::R
+        );
     }
 
     #[test]
     fn scopes_are_kept_apart() {
-        let flip = Op::Set { value: ControlValue::Toggle(true) };
-        assert_eq!(apply(Control::Flip, &flip, &VariantLook::default(), &()), Err(CommandError::WrongScope { control: Control::Flip, scope: Scope::Frame }));
-        assert!(apply(Control::KeyPreset, &Op::Reset, &FrameEdit::default(), &ctx()).is_err());
+        let flip = Op::Set {
+            value: ControlValue::Toggle(true),
+        };
+        assert_eq!(
+            apply(Control::Flip, &flip, &VariantLook::default(), &()),
+            Err(CommandError::WrongScope {
+                control: Control::Flip,
+                scope: Scope::Frame
+            })
+        );
+        assert!(apply(
+            Control::KeyPreset,
+            &Op::Reset,
+            &FrameEdit::default(),
+            &ctx()
+        )
+        .is_err());
     }
 
     /// Every `applies` names a choice of its own scope, by values it has.
@@ -945,14 +1614,25 @@ mod tests {
     fn a_control_applies_while_another_of_its_scope_has_a_value_it_has() {
         for control in Control::ALL {
             let spec = control.spec();
-            let Some(applies) = spec.applies else { continue };
+            let Some(applies) = spec.applies else {
+                continue;
+            };
             let other = applies.control.spec();
             assert_eq!(other.scope, spec.scope, "{control:?}");
-            let ControlKind::Choice { choices, .. } = other.kind else { panic!("{control:?} applies by a choice") };
-            assert!(!applies.is.is_empty() && applies.is.iter().all(|v| choices.contains(v)), "{control:?}: {:?}", applies.is);
+            let ControlKind::Choice { choices, .. } = other.kind else {
+                panic!("{control:?} applies by a choice")
+            };
+            assert!(
+                !applies.is.is_empty() && applies.is.iter().all(|v| choices.contains(v)),
+                "{control:?}: {:?}",
+                applies.is
+            );
         }
         let compression = Control::ExportCompression.spec().applies.unwrap();
-        assert_eq!((compression.control, compression.is), (Control::ExportFormat, vec!["tiff16".to_string()]));
+        assert_eq!(
+            (compression.control, compression.is),
+            (Control::ExportFormat, vec!["tiff16".to_string()])
+        );
     }
 
     #[test]
@@ -960,12 +1640,34 @@ mod tests {
         // FR-EXP-01, -02, -06, -10 and their defaults (§6.9).
         let p = Preferences::default();
         let read = |c| value(c, &p, &()).unwrap();
-        assert_eq!(read(Control::ExportFormat), ControlValue::Text("tiff16".into()));
-        assert_eq!(read(Control::ExportSpace), ControlValue::Text("adobergb".into()));
+        assert_eq!(
+            read(Control::ExportFormat),
+            ControlValue::Text("tiff16".into())
+        );
+        assert_eq!(
+            read(Control::ExportSpace),
+            ControlValue::Text("adobergb".into())
+        );
         assert_eq!(read(Control::ExportQuality), ControlValue::Number(92.0));
-        assert_eq!(read(Control::ExportTemplate), ControlValue::Text("{original}".into()));
-        assert_eq!(read(Control::ExportFolder), ControlValue::Text(String::new()));
-        let set = |c, v: f32| apply(c, &Op::Set { value: ControlValue::Number(v) }, &p, &()).unwrap();
+        assert_eq!(
+            read(Control::ExportTemplate),
+            ControlValue::Text("{original}".into())
+        );
+        assert_eq!(
+            read(Control::ExportFolder),
+            ControlValue::Text(String::new())
+        );
+        let set = |c, v: f32| {
+            apply(
+                c,
+                &Op::Set {
+                    value: ControlValue::Number(v),
+                },
+                &p,
+                &(),
+            )
+            .unwrap()
+        };
         assert_eq!(set(Control::ExportQuality, 0.0).export.quality, 1);
         assert_eq!(set(Control::ExportQuality, 250.0).export.quality, 100);
         assert_eq!(set(Control::ExportLongEdge, 120.0).export.long_edge, 500);
@@ -973,7 +1675,16 @@ mod tests {
         assert_eq!(typed.export.long_edge, 3449, "a typed value is kept");
         let nudged = apply(Control::ExportLongEdge, &nudge(true), &typed, &()).unwrap();
         assert_eq!(nudged.export.long_edge, 3500, "↑ goes onto the 100 px grid");
-        let up = apply(Control::ExportLongEdge, &Op::Nudge { direction: Direction::Increase, coarse: true }, &p, &()).unwrap();
+        let up = apply(
+            Control::ExportLongEdge,
+            &Op::Nudge {
+                direction: Direction::Increase,
+                coarse: true,
+            },
+            &p,
+            &(),
+        )
+        .unwrap();
         assert_eq!(up.export.long_edge, 4000, "⇧ moves 1000 px");
         // A setting that doesn't apply keeps its value: a JPEG's quality
         // while the format is TIFF.
@@ -984,17 +1695,65 @@ mod tests {
     #[test]
     fn text_settings_keep_what_is_typed_within_their_length() {
         let p = Preferences::default();
-        let set = |c, t: &str| apply(c, &Op::Set { value: ControlValue::Text(t.into()) }, &p, &());
+        let set = |c, t: &str| {
+            apply(
+                c,
+                &Op::Set {
+                    value: ControlValue::Text(t.into()),
+                },
+                &p,
+                &(),
+            )
+        };
         // The template keeps even a broken one: its errors are reported where it's used.
-        assert_eq!(set(Control::ExportTemplate, "{rol}_{frame:02").unwrap().export.template, "{rol}_{frame:02");
-        assert_eq!(set(Control::ExportTemplate, &"x".repeat(201)), Err(CommandError::BadValue { control: Control::ExportTemplate }));
-        assert_eq!(set(Control::ExportFolder, "/Volumes/Prints").unwrap().export.folder.as_deref(), Some("/Volumes/Prints"));
-        assert_eq!(set(Control::ExportFolder, "").unwrap().export.folder, None, "empty is none chosen");
-        assert!(apply(Control::ExportTemplate, &nudge(true), &p, &()).is_err(), "text has no steps");
+        assert_eq!(
+            set(Control::ExportTemplate, "{rol}_{frame:02")
+                .unwrap()
+                .export
+                .template,
+            "{rol}_{frame:02"
+        );
+        assert_eq!(
+            set(Control::ExportTemplate, &"x".repeat(201)),
+            Err(CommandError::BadValue {
+                control: Control::ExportTemplate
+            })
+        );
+        assert_eq!(
+            set(Control::ExportFolder, "/Volumes/Prints")
+                .unwrap()
+                .export
+                .folder
+                .as_deref(),
+            Some("/Volumes/Prints")
+        );
+        assert_eq!(
+            set(Control::ExportFolder, "").unwrap().export.folder,
+            None,
+            "empty is none chosen"
+        );
+        assert!(
+            apply(Control::ExportTemplate, &nudge(true), &p, &()).is_err(),
+            "text has no steps"
+        );
         let typed = set(Control::ExportTemplate, "{roll}").unwrap();
-        assert_eq!(apply(Control::ExportTemplate, &Op::Reset, &typed, &()).unwrap().export.template, "{original}");
+        assert_eq!(
+            apply(Control::ExportTemplate, &Op::Reset, &typed, &())
+                .unwrap()
+                .export
+                .template,
+            "{original}"
+        );
         assert_eq!(set(Control::ExportTemplate, "a").err(), None);
-        assert!(apply(Control::ExportTemplate, &Op::Set { value: ControlValue::Number(1.0) }, &p, &()).is_err());
+        assert!(apply(
+            Control::ExportTemplate,
+            &Op::Set {
+                value: ControlValue::Number(1.0)
+            },
+            &p,
+            &()
+        )
+        .is_err());
     }
 
     #[test]
@@ -1006,8 +1765,15 @@ mod tests {
         p.steps.coarse_multiplier = 3;
         let c = clamp_preferences(p);
         assert_eq!((c.lab.step_density, c.lab.step_saturation), (0.2, 0.005));
-        assert_eq!((c.ui_scale.0, c.steps.coarse_multiplier), (100, 4), "a choice that isn't one is its default");
-        assert_eq!(clamp_preferences(Preferences::default()), Preferences::default());
+        assert_eq!(
+            (c.ui_scale.0, c.steps.coarse_multiplier),
+            (100, 4),
+            "a choice that isn't one is its default"
+        );
+        assert_eq!(
+            clamp_preferences(Preferences::default()),
+            Preferences::default()
+        );
     }
 
     #[test]
@@ -1017,33 +1783,72 @@ mod tests {
             let mut random = || {
                 let mut e = FrameEdit::default();
                 e.lab.d = (rng.next_f32() * 10.0) as i32 - 5;
-                e.levels = (rng.next_f32() > 0.5).then_some(Levels { lo: [rng.next_f32(); 3], hi: [1.5; 3] });
+                e.levels = (rng.next_f32() > 0.5).then_some(Levels {
+                    lo: [rng.next_f32(); 3],
+                    hi: [1.5; 3],
+                });
                 e.fine_tune.white = [rng.next_f32() * 0.1; 3];
                 e.geometry.straighten = rng.next_f32() * 4.0;
                 e.geometry.rotate90 = (rng.next_f32() * 4.0) as i32;
                 e.geometry.flip = rng.next_f32() > 0.5;
-                e.geometry.crop = Some(halid_core::geometry::Crop { x: rng.next_f32() * 0.1, y: 0.0, w: 0.8, h: 0.8 });
-                e.geometry.corners = Some(halid_core::Geometry::placed_rect(rng.next_f32() * 50.0, 0.0, 900.0, 600.0));
+                e.geometry.crop = Some(halid_core::geometry::Crop {
+                    x: rng.next_f32() * 0.1,
+                    y: 0.0,
+                    w: 0.8,
+                    h: 0.8,
+                });
+                e.geometry.corners = Some(halid_core::Geometry::placed_rect(
+                    rng.next_f32() * 50.0,
+                    0.0,
+                    900.0,
+                    600.0,
+                ));
                 e
             };
             let (from, to) = (random(), random());
-            let groups: Vec<PasteGroup> = PasteGroup::ALL.into_iter().filter(|_| rng.next_f32() > 0.5).collect();
+            let groups: Vec<PasteGroup> = PasteGroup::ALL
+                .into_iter()
+                .filter(|_| rng.next_f32() > 0.5)
+                .collect();
             let p = paste(&from, &to, &groups);
             // What each group copies is what the registry puts in it.
-            for control in Control::ALL.into_iter().filter(|c| c.spec().scope == Scope::Frame) {
+            for control in Control::ALL
+                .into_iter()
+                .filter(|c| c.spec().scope == Scope::Frame)
+            {
                 let pasted = control.spec().group.is_some_and(|g| groups.contains(&g));
                 let expected = if pasted { &from } else { &to };
-                assert_eq!(value(control, &p, &ctx()), value(control, expected, &ctx()), "{control:?}");
+                assert_eq!(
+                    value(control, &p, &ctx()),
+                    value(control, expected, &ctx()),
+                    "{control:?}"
+                );
             }
-            assert_eq!((p.geometry.crop, p.geometry.corners), (to.geometry.crop, to.geometry.corners));
-            assert_eq!(p.lab == from.lab, groups.contains(&PasteGroup::Lab) || to.lab == from.lab);
+            assert_eq!(
+                (p.geometry.crop, p.geometry.corners),
+                (to.geometry.crop, to.geometry.corners)
+            );
+            assert_eq!(
+                p.lab == from.lab,
+                groups.contains(&PasteGroup::Lab) || to.lab == from.lab
+            );
             if groups.contains(&PasteGroup::Levels) {
                 assert_eq!((p.levels, p.fine_tune), (from.levels, from.fine_tune));
             }
             if groups.contains(&PasteGroup::Geometry) {
-                assert_eq!((p.geometry.straighten, p.geometry.rotate90 % 4, p.geometry.flip), (from.geometry.straighten, from.geometry.rotate90 % 4, from.geometry.flip));
+                assert_eq!(
+                    (
+                        p.geometry.straighten,
+                        p.geometry.rotate90 % 4,
+                        p.geometry.flip
+                    ),
+                    (
+                        from.geometry.straighten,
+                        from.geometry.rotate90 % 4,
+                        from.geometry.flip
+                    )
+                );
             }
         }
     }
-
 }

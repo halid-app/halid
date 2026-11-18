@@ -31,7 +31,10 @@ pub struct Updates {
 
 impl Updates {
     pub fn new(data_dir: &Path) -> Self {
-        Self { file: data_dir.join(FILE), pending: Mutex::default() }
+        Self {
+            file: data_dir.join(FILE),
+            pending: Mutex::default(),
+        }
     }
 
     fn last_checked(&self) -> Option<u64> {
@@ -41,7 +44,10 @@ impl Updates {
 
     fn mark_checked(&self, now: u64) {
         if let Err(e) = std::fs::write(&self.file, format!("{{\"checked\": {now}}}\n")) {
-            log::warn!("couldn't note the update check in {}: {e}", self.file.display());
+            log::warn!(
+                "couldn't note the update check in {}: {e}",
+                self.file.display()
+            );
         }
     }
 }
@@ -53,15 +59,25 @@ struct Checked {
 
 /// What a check found.
 #[derive(Debug, PartialEq, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum UpdateCheck {
     /// This build has no update key: it never looks.
     NotSetUp,
     /// It looked less than a day ago.
     NotDue,
     UpToDate,
-    Available { version: String, notes: Option<String>, date: Option<String> },
-    Failed { reason: String },
+    Available {
+        version: String,
+        notes: Option<String>,
+        date: Option<String>,
+    },
+    Failed {
+        reason: String,
+    },
 }
 
 /// Whether a check at start is due: none yet, or the last a day or more ago.
@@ -72,17 +88,26 @@ fn due(last: Option<u64>, now: u64) -> bool {
 /// Whether this build can check: it has the updater's public key.
 fn set_up<R: Runtime>(app: &AppHandle<R>) -> bool {
     let updater = app.config().plugins.0.get("updater");
-    updater.and_then(|u| u.get("pubkey")).and_then(|k| k.as_str()).is_some_and(|k| !k.trim().is_empty())
+    updater
+        .and_then(|u| u.get("pubkey"))
+        .and_then(|k| k.as_str())
+        .is_some_and(|k| !k.trim().is_empty())
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Look for a newer release: at start (`force` false, at most once a day),
 /// or now, from Help.
 #[tauri::command]
-pub async fn check_update<R: Runtime>(app: AppHandle<R>, updates: State<'_, Updates>, force: bool) -> Result<UpdateCheck, ()> {
+pub async fn check_update<R: Runtime>(
+    app: AppHandle<R>,
+    updates: State<'_, Updates>,
+    force: bool,
+) -> Result<UpdateCheck, ()> {
     if !set_up(&app) {
         return Ok(UpdateCheck::NotSetUp);
     }
@@ -98,14 +123,20 @@ pub async fn check_update<R: Runtime>(app: AppHandle<R>, updates: State<'_, Upda
     Ok(match found {
         Ok(Some(update)) => {
             log::info!("Halid {} is out", update.version);
-            let found = UpdateCheck::Available { version: update.version.clone(), notes: update.body.clone(), date: update.date.map(|d| d.to_string()) };
+            let found = UpdateCheck::Available {
+                version: update.version.clone(),
+                notes: update.body.clone(),
+                date: update.date.map(|d| d.to_string()),
+            };
             *updates.pending.lock().expect("not poisoned") = Some(update);
             found
         }
         Ok(None) => UpdateCheck::UpToDate,
         Err(e) => {
             log::warn!("the update check failed: {e}");
-            UpdateCheck::Failed { reason: e.to_string() }
+            UpdateCheck::Failed {
+                reason: e.to_string(),
+            }
         }
     })
 }
@@ -113,11 +144,16 @@ pub async fn check_update<R: Runtime>(app: AppHandle<R>, updates: State<'_, Upda
 /// Install the update found, and start again: downloaded and its signature
 /// checked first, then everything saved. Refused while an export runs.
 #[tauri::command]
-pub async fn install_update<R: Runtime>(app: AppHandle<R>, updates: State<'_, Updates>) -> Result<(), String> {
+pub async fn install_update<R: Runtime>(
+    app: AppHandle<R>,
+    updates: State<'_, Updates>,
+) -> Result<(), String> {
     if app.state::<Engine>().exporting() {
         return Err("exporting".into());
     }
-    let Some(update) = updates.pending.lock().expect("not poisoned").take() else { return Err("no update found".into()) };
+    let Some(update) = updates.pending.lock().expect("not poisoned").take() else {
+        return Err("no update found".into());
+    };
     let bytes = match update.download(|_, _| {}, || {}).await {
         Ok(bytes) => bytes,
         Err(e) => {

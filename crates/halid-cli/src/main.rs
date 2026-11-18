@@ -16,7 +16,9 @@ use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
-use halid_cli::choices::{BwChannel, Compression, Film, Format, IfExistsArg, Levels, PerspectiveArg, Space};
+use halid_cli::choices::{
+    BwChannel, Compression, Film, Format, IfExistsArg, Levels, PerspectiveArg, Space,
+};
 use halid_cli::convert::{self, BaseRegion, ConvertOptions, OutputSize};
 use halid_cli::steps::{self, StepSpec};
 use halid_cli::{detect_check, golden, synthlib, synthroll};
@@ -25,7 +27,11 @@ use halid_engine::Dirs;
 use halid_state::template::Token;
 
 #[derive(Parser)]
-#[command(name = "halid", version, about = "Convert camera-scanned film negatives into positives")]
+#[command(
+    name = "halid",
+    version,
+    about = "Convert camera-scanned film negatives into positives"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -215,7 +221,10 @@ struct TuningArgs {
 /// The file name template's help, its tokens the core's.
 fn template_help() -> String {
     // clap reads `{n}` as a line break: a word joiner keeps it a token.
-    let tokens: Vec<String> = Token::ALL.iter().map(|t| format!("{{{}}}", t.name()).replace("{n}", "{n\u{2060}}")).collect();
+    let tokens: Vec<String> = Token::ALL
+        .iter()
+        .map(|t| format!("{{{}}}", t.name()).replace("{n}", "{n\u{2060}}"))
+        .collect();
     format!(
         "File name template (FR-EXP-04), e.g. `{{roll}}_{{frame:02}}`: tokens {}; a width on a number, `{{frame:02}}`; `/` makes a folder. Names are lowercase with underscores",
         tokens.join(" ")
@@ -224,13 +233,27 @@ fn template_help() -> String {
 
 fn clip_help(end: &str) -> String {
     let d = ClipFractions::default();
-    let fraction = if end == "Low" { d.clip_low } else { d.clip_high };
+    let fraction = if end == "Low" {
+        d.clip_low
+    } else {
+        d.clip_high
+    };
     format!("{end} clip fraction for auto levels (FR-LVL-04). Default: the variant's ({fraction} = {}% for a new one)", fraction * 100.0)
 }
 
 impl From<ConvertArgs> for ConvertOptions {
     fn from(a: ConvertArgs) -> Self {
-        let ConvertArgs { scan_dir, variant, save, data_dir, look, frames, steps, export, tuning } = a;
+        let ConvertArgs {
+            scan_dir,
+            variant,
+            save,
+            data_dir,
+            look,
+            frames,
+            steps,
+            export,
+            tuning,
+        } = a;
         let mut opts = ConvertOptions::new(scan_dir, export.out);
         opts.variant = variant.as_deref().map(halid_core::model::VariantId::from);
         opts.save = save;
@@ -244,7 +267,10 @@ impl From<ConvertArgs> for ConvertOptions {
         opts.levels = look.levels.map(Into::into);
         if look.clip_low.is_some() || look.clip_high.is_some() {
             let d = ClipFractions::default();
-            opts.clip = Some(ClipFractions { clip_low: look.clip_low.unwrap_or(d.clip_low), clip_high: look.clip_high.unwrap_or(d.clip_high) });
+            opts.clip = Some(ClipFractions {
+                clip_low: look.clip_low.unwrap_or(d.clip_low),
+                clip_high: look.clip_high.unwrap_or(d.clip_high),
+            });
         }
         opts.base_region = look.base_region;
 
@@ -254,8 +280,16 @@ impl From<ConvertArgs> for ConvertOptions {
         opts.straighten = frames.straighten;
         opts.perspective = frames.perspective.map(Into::into);
 
-        opts.lab_config = LabConfig { step_density: steps.step_density, step_color: steps.step_color, ..LabConfig::default() };
-        opts.convention = StepConvention { invert_density: steps.invert_density, invert_color: steps.invert_color, ..StepConvention::default() };
+        opts.lab_config = LabConfig {
+            step_density: steps.step_density,
+            step_color: steps.step_color,
+            ..LabConfig::default()
+        };
+        opts.convention = StepConvention {
+            invert_density: steps.invert_density,
+            invert_color: steps.invert_color,
+            ..StepConvention::default()
+        };
 
         opts.format = export.format.into();
         opts.space = export.space.into();
@@ -266,9 +300,14 @@ impl From<ConvertArgs> for ConvertOptions {
         opts.template = export.template;
         opts.metadata = !export.no_metadata;
 
-        if tuning.print_gamma.is_some() || tuning.print_n0.is_some() || tuning.print_range.is_some() {
+        if tuning.print_gamma.is_some() || tuning.print_n0.is_some() || tuning.print_range.is_some()
+        {
             let d = PrintCurve::default();
-            opts.print = Some(PrintCurve { gamma: tuning.print_gamma.unwrap_or(d.gamma), n0: tuning.print_n0.unwrap_or(d.n0), dp_range: tuning.print_range.unwrap_or(d.dp_range) });
+            opts.print = Some(PrintCurve {
+                gamma: tuning.print_gamma.unwrap_or(d.gamma),
+                n0: tuning.print_n0.unwrap_or(d.n0),
+                dp_range: tuning.print_range.unwrap_or(d.dp_range),
+            });
         }
         opts.outlier_rejection = !tuning.no_outlier_rejection;
         opts
@@ -277,7 +316,11 @@ impl From<ConvertArgs> for ConvertOptions {
 
 /// `x0,y0,x1,y1`, with `x1 > x0` and `y1 > y0`.
 fn parse_crop(s: &str) -> Result<[f32; 4], String> {
-    let v: Vec<f32> = s.split(',').map(|t| t.trim().parse::<f32>()).collect::<Result<_, _>>().map_err(|_| "expected x0,y0,x1,y1".to_string())?;
+    let v: Vec<f32> = s
+        .split(',')
+        .map(|t| t.trim().parse::<f32>())
+        .collect::<Result<_, _>>()
+        .map_err(|_| "expected x0,y0,x1,y1".to_string())?;
     match v[..] {
         [x0, y0, x1, y1] if x1 > x0 && y1 > y0 => Ok([x0, y0, x1, y1]),
         _ => Err("expected x0,y0,x1,y1 with x1 > x0 and y1 > y0".into()),
@@ -287,13 +330,22 @@ fn parse_crop(s: &str) -> Result<[f32; 4], String> {
 /// `FRAME:TURNS`.
 fn parse_turns(s: &str) -> Result<(String, i32), String> {
     let (frame, turns) = s.split_once(':').ok_or("expected FRAME:TURNS")?;
-    Ok((frame.to_string(), turns.trim().parse().map_err(|_| "TURNS must be an integer")?))
+    Ok((
+        frame.to_string(),
+        turns
+            .trim()
+            .parse()
+            .map_err(|_| "TURNS must be an integer")?,
+    ))
 }
 
 /// `FRAME:DEGREES`, at most 10 either way.
 fn parse_straighten(s: &str) -> Result<(String, f32), String> {
     let (frame, degrees) = s.split_once(':').ok_or("expected FRAME:DEGREES")?;
-    let degrees: f32 = degrees.trim().parse().map_err(|_| "DEGREES must be a number")?;
+    let degrees: f32 = degrees
+        .trim()
+        .parse()
+        .map_err(|_| "DEGREES must be a number")?;
     if degrees.abs() > 10.0 {
         return Err("at most 10° either way".into());
     }
@@ -393,7 +445,12 @@ enum GoldenCommand {
         case: String,
         /// Frames whose crop is right, by file name, comma-separated, or
         /// `all`.
-        #[arg(long, value_delimiter = ',', required_unless_present = "placed", conflicts_with = "placed")]
+        #[arg(
+            long,
+            value_delimiter = ',',
+            required_unless_present = "placed",
+            conflicts_with = "placed"
+        )]
         frames: Vec<String>,
         /// Frames to leave out of `--frames all`.
         #[arg(long, value_delimiter = ',', requires = "frames")]
@@ -436,7 +493,11 @@ fn run() -> Result<bool> {
         Command::Convert(args) => {
             let report = convert::convert(&ConvertOptions::from(*args), &log)?;
             let exported = report.frames.iter().filter(|f| f.output.is_some()).count();
-            eprintln!("done: {exported} of {} frames exported in {:.1}s", report.frames.len(), report.seconds);
+            eprintln!(
+                "done: {exported} of {} frames exported in {:.1}s",
+                report.frames.len(),
+                report.seconds
+            );
             if !report.warnings.is_empty() {
                 eprintln!("{} warning(s):", report.warnings.len());
                 for w in &report.warnings {
@@ -458,10 +519,20 @@ fn run() -> Result<bool> {
                         if i.cfa.len() > 8 { "6x6" } else { &i.cfa },
                         i.width,
                         i.height,
-                        i.black_levels.iter().map(|v| v.round() as i64).collect::<Vec<_>>(),
-                        i.white_levels.iter().map(|v| v.round() as i64).collect::<Vec<_>>(),
+                        i.black_levels
+                            .iter()
+                            .map(|v| v.round() as i64)
+                            .collect::<Vec<_>>(),
+                        i.white_levels
+                            .iter()
+                            .map(|v| v.round() as i64)
+                            .collect::<Vec<_>>(),
                         i.matrix_illuminant.as_deref().unwrap_or("none"),
-                        if i.notes.is_empty() { String::new() } else { format!("  ({})", i.notes.join("; ")) },
+                        if i.notes.is_empty() {
+                            String::new()
+                        } else {
+                            format!("  ({})", i.notes.join("; "))
+                        },
                     ),
                     Err(e) => {
                         all_ok = false;
@@ -472,16 +543,37 @@ fn run() -> Result<bool> {
             Ok(all_ok)
         }
         Command::Golden { command } => match command {
-            GoldenCommand::Synth { out, width, height, frames, capture: false } => {
+            GoldenCommand::Synth {
+                out,
+                width,
+                height,
+                frames,
+                capture: false,
+            } => {
                 let rolls = synthroll::write_fixture_set(&out, width, height, frames)?;
                 for (name, r) in rolls {
-                    println!("{name}: {} frames in {}, flat {}", r.files.len(), r.roll_dir.display(), r.flat.display());
+                    println!(
+                        "{name}: {} frames in {}, flat {}",
+                        r.files.len(),
+                        r.roll_dir.display(),
+                        r.flat.display()
+                    );
                 }
                 Ok(true)
             }
-            GoldenCommand::Synth { out, width, height, frames, capture: true } => {
+            GoldenCommand::Synth {
+                out,
+                width,
+                height,
+                frames,
+                capture: true,
+            } => {
                 for (name, r) in synthroll::write_capture_set(&out, width, height, frames)? {
-                    println!("{name}: {} captures in {}, truth in truth.json", r.frames.len(), r.roll_dir.display());
+                    println!(
+                        "{name}: {} captures in {}, truth in truth.json",
+                        r.frames.len(),
+                        r.roll_dir.display()
+                    );
                 }
                 Ok(true)
             }
@@ -496,7 +588,14 @@ fn run() -> Result<bool> {
                 );
                 Ok(true)
             }
-            GoldenCommand::Check { synthetic, manifest, work, width, height, space } => {
+            GoldenCommand::Check {
+                synthetic,
+                manifest,
+                work,
+                width,
+                height,
+                space,
+            } => {
                 let tmp;
                 let work = match work {
                     Some(w) => w,
@@ -507,7 +606,13 @@ fn run() -> Result<bool> {
                 };
                 let mut results = Vec::new();
                 if synthetic || manifest.is_none() {
-                    results.extend(golden::check_synthetic(&work.join("synthetic"), width, height, space.into(), &|_| {})?);
+                    results.extend(golden::check_synthetic(
+                        &work.join("synthetic"),
+                        width,
+                        height,
+                        space.into(),
+                        &|_| {},
+                    )?);
                 }
                 if let Some(m) = manifest {
                     results.extend(golden::check_manifest(&m, &work.join("manifest"), &log)?);
@@ -516,7 +621,12 @@ fn run() -> Result<bool> {
                     println!("{r}");
                 }
                 let failed = results.iter().filter(|r| !r.passed).count();
-                println!("{} passed, {failed} failed (limits: mean ΔE2000 ≤ {}, max ≤ {})", results.len() - failed, golden::MEAN_LIMIT, golden::MAX_LIMIT);
+                println!(
+                    "{} passed, {failed} failed (limits: mean ΔE2000 ≤ {}, max ≤ {})",
+                    results.len() - failed,
+                    golden::MEAN_LIMIT,
+                    golden::MAX_LIMIT
+                );
                 Ok(failed == 0)
             }
             GoldenCommand::Bless { manifest, case } => {
@@ -525,7 +635,14 @@ fn run() -> Result<bool> {
                 }
                 Ok(true)
             }
-            GoldenCommand::Detect { manifest, synthetic, case, sheet, json, tolerance } => {
+            GoldenCommand::Detect {
+                manifest,
+                synthetic,
+                case,
+                sheet,
+                json,
+                tolerance,
+            } => {
                 let tmp = tempfile::tempdir()?;
                 let mut rolls = Vec::new();
                 if synthetic || manifest.is_none() {
@@ -552,27 +669,48 @@ fn run() -> Result<bool> {
                     results.push(result);
                 }
                 if results.len() > 1 {
-                    println!("all: {}", detect_check::Summary::of(results.iter().flat_map(|r| &r.frames)));
+                    println!(
+                        "all: {}",
+                        detect_check::Summary::of(results.iter().flat_map(|r| &r.frames))
+                    );
                 }
                 if let Some(path) = &json {
                     std::fs::write(path, serde_json::to_vec_pretty(&results)?)?;
                 }
                 Ok(results.iter().all(|r| r.sure_and_wrong() == 0))
             }
-            GoldenCommand::BlessDetect { manifest, case, frames, except, placed } => {
+            GoldenCommand::BlessDetect {
+                manifest,
+                case,
+                frames,
+                except,
+                placed,
+            } => {
                 let c = detect_check::cases(&manifest, Some(&case))?.remove(0);
                 let mut truth = detect_check::Truth::load(&c.truth)?;
                 let blessed: Vec<String> = match placed {
                     Some(scan) => {
                         let placed = detect_check::placed(&c.roll, &scan)?;
                         let names = placed.keys().cloned().collect();
-                        truth.frames.extend(placed.into_iter().map(|(file, q)| (file, Some(q))));
+                        truth
+                            .frames
+                            .extend(placed.into_iter().map(|(file, q)| (file, Some(q))));
                         names
                     }
-                    None => detect_check::bless_found(&detect_check::find(&c.roll)?, &mut truth, &frames, &except)?,
+                    None => detect_check::bless_found(
+                        &detect_check::find(&c.roll)?,
+                        &mut truth,
+                        &frames,
+                        &except,
+                    )?,
                 };
                 truth.save(&c.truth)?;
-                println!("{case}: blessed {}; {} now holds {} of its frames", blessed.len(), c.truth.display(), truth.frames.len());
+                println!(
+                    "{case}: blessed {}; {} now holds {} of its frames",
+                    blessed.len(),
+                    c.truth.display(),
+                    truth.frames.len()
+                );
                 Ok(true)
             }
         },
