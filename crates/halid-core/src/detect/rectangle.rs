@@ -19,11 +19,11 @@ const ASPECT_WEIGHT: f32 = 25.0;
 /// picture taken for the edge across from the holder.
 const HOLDER_HIDES: f32 = 0.1;
 /// How much more of itself a frame may seem to show, one way round, than a
-/// frame of the format could, and still lie the way it shows: an edge found
-/// a little out, at the holder past the rebate and its edge print, makes a
-/// 120 frame seem up to 12% taller. One cut short by the capture, with a
-/// line in the picture taken for its edge across from that, can seem 35%
-/// wider than it could be standing up.
+/// frame of the format could, and still lie the way it shows: well past the
+/// aspect's tolerance and the lip's reach at the holder, a few percent each,
+/// for edges found a little out. One cut short by the capture, with a line
+/// in the picture taken for its edge across from that, can seem 35% wider
+/// than it could be standing up.
 const WAY_SLACK: f32 = 0.2;
 /// The size error a scan's frames stay within (they agree to 0.1% or so),
 /// and the score lost per unit beyond it.
