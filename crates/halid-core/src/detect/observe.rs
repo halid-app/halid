@@ -67,6 +67,16 @@ const FAINT_LINES: usize = 10;
 /// How far either side of a line (units) the film is read to tell what
 /// lies there.
 const BESIDE: std::ops::RangeInclusive<f32> = 4.0..=8.0;
+/// Units inside a line, just past its step's own width (`HALF`), the film
+/// right next to it is read over: whether it opens onto clear film. A
+/// strip of clear rebate between a picture's edge and a holder's lip can
+/// be narrower than [`BESIDE`] reaches, and the film between a frame's edge
+/// and whatever bounds it is clear.
+const NEXT_TO: std::ops::RangeInclusive<f32> = 3.0..=5.0;
+/// The widest band of clear film between a frame's edge and what bounds it
+/// that [`strips`] reads from the two lines either side of it: the lip's
+/// reach, 3% of the short side.
+const STRIP: f32 = 0.03 * UNITS;
 /// The film just inside a line is clear when it is within this of the
 /// base on at least `CLEAR_SHARE` of its stripes.
 const CLEAR: f32 = 0.06;
@@ -360,7 +370,39 @@ impl Finder {
             .map(|l| l.candidate)
             .collect();
         found.extend(faint);
+        strips(&mut found, self.px, la);
         found
+    }
+}
+
+/// Lines with a narrow band of clear film just inside them, found from the
+/// lines themselves: one stepping thinner going inwards, and within
+/// [`STRIP`] inside it one stepping denser, the film between them the
+/// thinnest. The outer opens onto clear film (a strip of rebate between a
+/// picture's edge and a holder's lip, or between a picture and a fogged
+/// gap); the inner is the frame's edge. Narrower than [`NEXT_TO`] reaches,
+/// the band can't be read beside the outer line itself.
+fn strips(lines: &mut [Candidate], px: f32, la: usize) {
+    let extent = la as f32 / px;
+    let middle = extent / 2.0;
+    let inwards = |l: &Candidate| if l.at < middle { 1.0 } else { -1.0 };
+    // Where a frame's bounds can lie: the outer three tenths each side.
+    let outside = |at: f32| at < 0.3 * extent || at > 0.7 * extent;
+    let outer: Vec<usize> = (0..lines.len())
+        .filter(|&i| {
+            let l = &lines[i];
+            outside(l.at)
+                && l.main()
+                && l.kind == Kind::Film
+                && !l.denser_inside
+                && lines.iter().any(|m| {
+                    let d = (m.at - l.at) * inwards(l);
+                    m.main() && m.kind == Kind::Film && m.denser_inside && d > 0.0 && d <= STRIP
+                })
+        })
+        .collect();
+    for i in outer {
+        lines[i].kind = Kind::Clear;
     }
 }
 
@@ -464,19 +506,21 @@ impl Lines<'_> {
         let near_half = at < self.la as f32 / 2.0;
         let inwards = if near_half { 1.0 } else { -1.0 };
         let (mut steps, mut inside, mut outside) = (Vec::new(), Vec::new(), Vec::new());
-        // Per stripe stepping on it, the film just inside and outside.
+        // Per stripe stepping on it, the film right next to it inside, and
+        // just outside.
         let mut sides: Vec<(f32, f32)> = Vec::new();
-        let beside = |profile: &[f32], from: f32, dir: f32| -> Vec<f32> {
+        let read = |profile: &[f32], from: f32, dir: f32, range: &std::ops::RangeInclusive<f32>| {
             let (lo, hi) = (
-                (BESIDE.start() * px).round() as i64,
-                (BESIDE.end() * px).round() as i64,
+                (range.start() * px).round() as i64,
+                (range.end() * px).round().max(range.start() * px) as i64,
             );
             (lo..=hi)
                 .map(|d| (from + dir * d as f32).round() as i64)
                 .filter(|&i| (0..self.la as i64).contains(&i))
                 .map(|i| profile[i as usize])
-                .collect()
+                .collect::<Vec<f32>>()
         };
+        let beside = |profile: &[f32], from: f32, dir: f32| read(profile, from, dir, &BESIDE);
         for (s, stripe) in self.stripes.iter().enumerate() {
             let on = at + slope * (stripe.middle - self.middle);
             let Some(&(_, g)) = marks[s]
@@ -487,14 +531,16 @@ impl Lines<'_> {
                 continue;
             };
             steps.push(g);
-            let (mut i, mut o) = (
+            let (i, mut o) = (
                 beside(&stripe.profile, on, inwards),
                 beside(&stripe.profile, on, -inwards),
             );
             inside.extend_from_slice(&i);
             outside.extend_from_slice(&o);
-            if let (Some(i), Some(o)) = (median(&mut i), median(&mut o)) {
-                sides.push((i, o));
+            // The film right next to it inside: a narrow clear strip too.
+            let mut next = read(&stripe.profile, on, inwards, &NEXT_TO);
+            if let (Some(n), Some(o)) = (median(&mut next), median(&mut o)) {
+                sides.push((n, o));
             }
         }
         let level = |v: &mut Vec<f32>| median(v).unwrap_or(f32::NAN);
