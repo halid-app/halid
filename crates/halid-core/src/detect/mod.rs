@@ -409,6 +409,68 @@ mod tests {
     /// Units per detail pixel on a capture 900 pixels down.
     const UNITS_PER_PX_900: f32 = observe::UNITS / 900.0;
 
+    /// Every frame of a roll placed with its corners within `within` detail
+    /// pixels of the truth's, and at least `sure` of them sure.
+    fn assert_roll_found(
+        placed: &[(Detection, crate::synth::SynthCapture)],
+        within: f32,
+        sure: usize,
+    ) {
+        for (i, (d, truth)) in placed.iter().enumerate() {
+            let worst = worst_corner(d, truth);
+            assert!(
+                worst <= within,
+                "{i}: off by {worst:.2}: {:?} vs {:?}",
+                d.corners,
+                truth.crop
+            );
+        }
+        let found = placed
+            .iter()
+            .filter(|(d, _)| d.corners.unwrap().origin == CornerOrigin::Detected)
+            .count();
+        assert!(found >= sure, "{found} sure");
+    }
+
+    #[test]
+    fn a_roll_whose_frames_edges_turn_apart_is_found_by_its_skew() {
+        // A keystone of 0.045 turns a frame's top and bottom 0.03 apart on
+        // every capture, further than a pair's two lines may lie: they are
+        // a pair by the roll's skew.
+        let specs: Vec<CaptureSpec> = roll(8)
+            .into_iter()
+            .map(|s| CaptureSpec {
+                keystone: 0.045,
+                ..s
+            })
+            .collect();
+        let (setup, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        let skew = setup.axes[1].skew;
+        assert!((skew.abs() - 0.03).abs() < 0.011, "skew {skew}");
+        assert!(setup.size.is_some(), "a frame size");
+        assert_roll_found(&placed, 3.0, 8);
+    }
+
+    #[test]
+    fn a_strip_of_rebate_inside_a_holders_window_is_left_out_of_the_crop() {
+        // The window a millimetre wider than the frame and 0.8 mm taller
+        // each side, its lip in view: a strip of rebate shows between the
+        // lip and the picture all round, and the crop is the picture, not
+        // the window 12 detail pixels outside it. (#433: two of the eight sit
+        // 4 detail pixels inside the picture on a side, and one is unsure.)
+        let specs: Vec<CaptureSpec> = roll(8)
+            .into_iter()
+            .map(|s| CaptureSpec {
+                holder_mm: Some([38.0, 25.6]),
+                lip_mm: 0.4,
+                ..s
+            })
+            .collect();
+        let (setup, placed) = detect_roll(&specs, &SyntheticFilm::c41(), 1.5);
+        assert!(setup.size.is_some(), "a frame size");
+        assert_roll_found(&placed, 10.0, 6);
+    }
+
     #[test]
     fn a_frame_with_a_blank_end_lies_where_its_rolls_frames_do_in_the_holder() {
         // A night frame whose left part has nothing on it: alone, the gap

@@ -374,7 +374,9 @@ pub fn write_capture_roll(
 /// the neighbouring frames; a 35mm strip down the capture with its holes in
 /// view; 35mm in a holder that hides the frame's bottom edge, its lip in
 /// view; 35mm shot
-/// tight, the capture cutting the frame's sides; 6×6; and 6×7, keystoned.
+/// tight, the capture cutting the frame's sides; 35mm keystoned, a frame's
+/// top and bottom 0.03 from parallel; 35mm with a strip of rebate inside
+/// its holder's window all round; 6×6; and 6×7, keystoned.
 pub fn write_capture_set(
     dir: &Path,
     width: usize,
@@ -422,6 +424,23 @@ pub fn write_capture_set(
                 px_per_mm: width as f32 / 34.0,
                 angle: -0.6,
                 ..CaptureSpec::mm35(width, width * 33 / 34)
+            },
+        ),
+        (
+            "35mm-keystone",
+            Format::Mm35,
+            CaptureSpec {
+                keystone: 0.045,
+                ..CaptureSpec::mm35(width, height)
+            },
+        ),
+        (
+            "35mm-rebate",
+            Format::Mm35,
+            CaptureSpec {
+                holder_mm: Some([38.0, 25.6]),
+                lip_mm: 0.4,
+                ..CaptureSpec::mm35(width, height)
             },
         ),
         (
