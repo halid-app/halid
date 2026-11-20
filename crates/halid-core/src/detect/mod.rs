@@ -68,7 +68,7 @@ use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 7;
+pub const VERSION: u32 = 8;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -397,12 +397,12 @@ mod tests {
     const UNITS_PER_PX_900: f32 = observe::UNITS / 900.0;
 
     #[test]
-    fn a_frame_with_a_blank_end_lies_at_its_rolls_place() {
+    fn a_frame_with_a_blank_end_lies_where_its_rolls_frames_do_in_the_holder() {
         // A night frame whose left part has nothing on it: alone, the gap
         // and the sliver beside it could pass for the frame. Its roll's
-        // frames hold their place to within the film's push, and with one
-        // end too faint to see and the other no bound, it lies at the
-        // roll's place: unsure, and as far off as the film was pushed.
+        // frames lie the same distance inside the holder on every capture,
+        // so with one end too faint to see it is placed by those margins,
+        // both ends a frame apart: sure.
         let film = SyntheticFilm {
             lo: [0.0; 3],
             ..SyntheticFilm::c41()
@@ -416,9 +416,9 @@ mod tests {
         };
         let (_, placed) = detect_roll(&specs, &film, 1.5);
         let (night, truth) = &placed[3];
-        assert_eq!(night.corners.unwrap().origin, CornerOrigin::Unsure);
+        assert_eq!(night.corners.unwrap().origin, CornerOrigin::Detected);
         assert!(
-            worst_corner(night, truth) <= 24.0,
+            worst_corner(night, truth) <= 2.0,
             "{:?} vs {:?}",
             night.corners,
             truth.crop

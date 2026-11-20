@@ -5,6 +5,8 @@
 //! pair     two of its lines a frame apart
 //! fills    the frame is at least as big as the opening between its
 //!          bounds: it fills it, its ends hidden past them
+//! margin   no pair, and the roll's frames lie a steady distance inside
+//!          the holder: its ends that far inside the capture's holder
 //! single   one line, the far end hidden at a bound, where the roll's
 //!          frames lie
 //! roll     no line where a frame could be: the roll's position, when its
@@ -22,7 +24,8 @@
 //! crop is the format's aspect inside what shows ([`crop`](super::crop)),
 //! each side moved in past what isn't picture ([`rim`](super::rim)).
 //!
-//! Detection is sure of a frame when both axes are placed by a pair, or
+//! Detection is sure of a frame when both axes are placed by a pair, or by
+//! the roll's margins at both ends a frame apart, or
 //! fill an opening the holder, light or the capture's border makes, or lie
 //! at a steady roll's position with a little support of their own. A
 //! single end can be a line in the picture, so it is unsure.
@@ -33,7 +36,7 @@ use super::lines::{capture_lines, corners_of, short_side, sides_of, Line};
 use super::observe::{Candidate, Kind, Observation, UNITS};
 use super::refine::{refine_edge, Edge, LIP};
 use super::rim;
-use super::setup::{tolerance, Setup, PAIR_SLOPE};
+use super::setup::{paired, tolerance, Setup};
 use super::sides::Sides;
 use super::Detection;
 use crate::geometry::{CornerOrigin, Corners};
@@ -67,6 +70,12 @@ pub(super) enum Mode {
     Single,
     Roll {
         supported: bool,
+    },
+    /// Its ends lie the roll's margins inside the holder (see
+    /// [`Axis::margins`](super::setup::Axis)): `both`, a frame apart, or one
+    /// with the other a frame from it.
+    Margin {
+        both: bool,
     },
     /// It fills the holder's window: the opening between two holder lines,
     /// the picture reaching both, as wide as the roll's such openings.
@@ -240,7 +249,7 @@ fn strong_in(
         .flat_map(|a| lines.iter().map(move |b| (a, b)))
         .filter(|(a, b)| {
             b.at > a.at
-                && (a.slope - b.slope).abs() <= PAIR_SLOPE + 1e-6
+                && paired(a, b, setup.axes[axis].skew)
                 && ((b.at - a.at) - size).abs() <= tol
         })
         .max_by(|x, y| (x.0.support + x.1.support).total_cmp(&(y.0.support + y.1.support)));
@@ -266,6 +275,52 @@ fn strong_in(
     })
 }
 
+/// How far inside the holder or the light a capture's frame lies at its
+/// near and far end along `axis`, where a pair of its lines places it and
+/// the holder or light shows there.
+pub(super) fn margins(
+    obs: &Observation,
+    setup: &Setup,
+    axis: usize,
+    size: f32,
+) -> Option<[Option<f32>; 2]> {
+    let p = strong(obs, setup, axis, size).filter(|p| p.mode == Mode::Pair)?;
+    let b = Bounds::physical(obs, axis);
+    let line = |l: Limit| matches!(l, Limit::Line { .. });
+    Some([
+        line(b.lo.1).then(|| p.ends[0].at - b.lo.0),
+        line(b.hi.1).then(|| b.hi.0 - p.ends[1].at),
+    ])
+}
+
+/// A frame with no pair, by the roll's margins inside the capture's holder
+/// or light: both ends when they come a frame apart, else one and the
+/// other a frame from it.
+fn by_margins(obs: &Observation, setup: &Setup, axis: usize, size: f32) -> Option<Placed> {
+    let b = Bounds::physical(obs, axis);
+    let [lo, hi] = setup.axes[axis].margins;
+    let at = |l: (f32, Limit), m: Option<f32>, inwards: f32| match l.1 {
+        Limit::Line { .. } => m.map(|m| l.0 + inwards * m),
+        Limit::Border => None,
+    };
+    let slope = b.slope();
+    let placed = |near: f32, both: bool| Placed {
+        mode: Mode::Margin { both },
+        ends: [
+            End::predicted(near, slope),
+            End::predicted(near + size, slope),
+        ],
+    };
+    match (at(b.lo, lo, 1.0), at(b.hi, hi, -1.0)) {
+        (Some(near), Some(far)) if ((far - near) - size).abs() <= tolerance(size) => {
+            Some(placed((near + far - size) / 2.0, true))
+        }
+        (Some(near), None) => Some(placed(near, false)),
+        (None, Some(far)) => Some(placed(far - size, false)),
+        _ => None,
+    }
+}
+
 /// The frame placed along `axis`, every way there is (see the module's doc).
 pub(super) fn coarse(obs: &Observation, setup: &Setup, axis: usize) -> (Placed, Bounds) {
     // Only where the roll's frames don't show their own edges: elsewhere a
@@ -276,15 +331,17 @@ pub(super) fn coarse(obs: &Observation, setup: &Setup, axis: usize) -> (Placed, 
     let placed = match setup.size.map(|s| s[axis]) {
         Some(size) => {
             let bounds = Bounds::of(obs, setup, axis);
-            let p = strong_in(obs, setup, axis, size, &bounds).unwrap_or_else(|| {
-                look_again(
-                    obs,
-                    setup,
-                    axis,
-                    size,
-                    weak(obs, setup, axis, size, &bounds),
-                )
-            });
+            let p = strong_in(obs, setup, axis, size, &bounds)
+                .or_else(|| by_margins(obs, setup, axis, size))
+                .unwrap_or_else(|| {
+                    look_again(
+                        obs,
+                        setup,
+                        axis,
+                        size,
+                        weak(obs, setup, axis, size, &bounds),
+                    )
+                });
             (p, bounds)
         }
         None => {
@@ -500,6 +557,7 @@ fn sure(placed: &Placed, setup: &Setup, axis: usize) -> bool {
         Mode::Fills => true,
         Mode::Roll { supported } => supported && setup.axes[axis].place.is_some_and(|p| p.steady),
         Mode::Held => true,
+        Mode::Margin { both } => both,
         Mode::Single | Mode::Window => false,
     }
 }
@@ -650,10 +708,13 @@ pub(super) fn place(
         crop::cropped(lines, bounds, setup.aspect),
         bounds,
     );
-    let crop = match setup.aspect {
-        Some(aspect) => crop::to_aspect(rim, aspect),
-        None => rim,
+    let shaped = |lines| match setup.aspect {
+        Some(aspect) => crop::to_aspect(lines, aspect),
+        None => lines,
     };
+    // No crop leaves the capture: a side placed past its border, a frame
+    // apart from an edge that shows, comes back to it.
+    let crop = shaped(crop::within(shaped(rim), &capture));
     let points = corners_of(&crop).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
     let origin = if sure {
         CornerOrigin::Detected

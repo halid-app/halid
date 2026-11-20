@@ -2,7 +2,7 @@
 //! biggest rectangle of the format's aspect just inside its edges, or
 //! inside what shows of it where an edge is hidden.
 
-use super::lines::{self, corners_of, lines_of, short_side, Line};
+use super::lines::{self, corners_of, lines_of, short_side, sides_of, Line};
 use super::sides::Sides;
 
 /// How far the corners sit inside the frame's edges, as a fraction of its
@@ -64,6 +64,23 @@ pub(super) fn cropped(
         Some(aspect) => to_aspect(inset, aspect),
         None => inset,
     }
+}
+
+/// The sides `lines`, each moved in until both its ends lie inside
+/// `capture`'s matching side.
+pub(super) fn within(lines: Sides<Line>, capture: &Sides<Line>) -> Sides<Line> {
+    let ends = sides_of(corners_of(&lines));
+    lines
+        .zip(ends)
+        .zip(*capture)
+        .map(|((line, [a, b]), border)| {
+            let out = border.inside(a).min(border.inside(b));
+            if out < 0.0 {
+                line.moved(-out)
+            } else {
+                line
+            }
+        })
 }
 
 /// The biggest rectangle of `aspect` (across over down) inside the sides
@@ -170,6 +187,29 @@ mod tests {
                 [0.0, top + height],
             ],
         );
+    }
+
+    #[test]
+    fn a_crop_past_the_captures_border_comes_back_inside_it() {
+        // A frame placed 40 px past the right of a capture 1000 across.
+        let capture = lines_of([[0.0, 0.0], [1000.0, 0.0], [1000.0, 700.0], [0.0, 700.0]]);
+        let placed = lines_of([
+            [140.0, 50.0],
+            [1040.0, 50.0],
+            [1040.0, 650.0],
+            [140.0, 650.0],
+        ]);
+        assert_near(
+            corners_of(&within(placed, &capture)),
+            [
+                [140.0, 50.0],
+                [1000.0, 50.0],
+                [1000.0, 650.0],
+                [140.0, 650.0],
+            ],
+        );
+        let inside = lines_of(SHOWN);
+        assert_near(corners_of(&within(inside, &capture)), SHOWN);
     }
 
     #[test]

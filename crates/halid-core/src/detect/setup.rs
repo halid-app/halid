@@ -14,6 +14,13 @@
 //!   supported (a holder hides the frame's ends), that one gives the other
 //!   by the aspect. On a roll whose captures all show one picture, its own
 //!   lines recur too, and the largest well-supported pair is the frame.
+//! - Its skew: the setup's keystone and the film's bow turn a frame's
+//!   opposite edges apart, the same on every capture, and two lines are a
+//!   frame's pair only when they lie that way.
+//! - Its margins: the film sits in a holder's channel, so the rebate
+//!   between the holder and the picture is as wide on every capture. Where
+//!   the captures with a pair agree on it, it places a frame whose own
+//!   edge is too faint to find.
 //! - Where the frames lie: from the captures with a pair of edges a frame
 //!   apart, their middle and how far they stray; and, when they hardly
 //!   stray, the roll's position for a capture that shows no edge.
@@ -40,6 +47,12 @@ const PEAK_APART: usize = 10;
 /// Two lines are a pair when their slopes differ by at most this: a
 /// frame's opposite edges lie alike.
 pub(super) const PAIR_SLOPE: f32 = 0.01;
+/// The skews a roll may have (see [`Axis::skew`]), either way: a frame's
+/// left and right edges turn 0.04 apart on an older holder's rolls, its top
+/// and bottom 0.015. A roll has one when its votes there are at least
+/// `SKEWED` times those with none.
+const SKEWS: [f32; 4] = [0.01, 0.02, 0.03, 0.04];
+const SKEWED: f32 = 1.5;
 /// A size is supported when its votes reach this share of the captures,
 /// at least `LEAST_VOTES` (but at most half the captures, so a roll of a
 /// few, or of one, can tell its size from captures that agree).
@@ -100,6 +113,16 @@ pub(super) struct Axis {
     /// The median span of the captures' holder windows (see
     /// [`place::held`]), when enough of them agree on it.
     pub(super) held: Option<f32>,
+    /// How much more the frames' far edge slopes than their near one: the
+    /// setup's keystone and the film's bow turn a frame's opposite edges
+    /// apart, the same on every capture (see [`SKEWS`]).
+    pub(super) skew: f32,
+    /// How far inside the holder (or the light past the film) the frames'
+    /// near end and far end lie, where the roll's captures agree on it
+    /// (see [`margin_of`]): the film sits in the holder's channel, so the
+    /// rebate between the holder and the picture is as wide on every
+    /// capture.
+    pub(super) margins: [Option<f32>; 2],
 }
 
 impl Axis {
@@ -172,6 +195,8 @@ impl Setup {
                 bounds: roll_bounds(&caps, axis, extent[axis]),
                 place: None,
                 held: None,
+                skew: 0.0,
+                margins: [None; 2],
             }),
         };
         for axis in 0..2 {
@@ -187,8 +212,11 @@ impl Setup {
         let n = caps.len() as f32;
         let least = (SUPPORT * n).max(LEAST_VOTES).min(0.5 * n);
         // A peak needs a capture's worth of votes, or half a lone one's.
-        let peaks =
-            [0, 1].map(|axis| peaks(&votes(&caps, &setup, axis, extent[axis]), least.min(1.0)));
+        let peaks = [0, 1].map(|axis| {
+            let (skew, peaks) = skewed(&caps, &setup, axis, extent[axis], least.min(1.0));
+            setup.axes[axis].skew = skew;
+            peaks
+        });
         let spans = [0, 1].map(|axis| span(&setup.axes[axis].bounds, extent[axis]));
         setup.size = aspect.and_then(|aspect| {
             choose(&peaks, spans, aspect, least, Pictures::of(&caps), 1 - along)
@@ -202,6 +230,12 @@ impl Setup {
                     .map(|p| p.ends[0].at)
                     .collect();
                 setup.axes[axis].place = place_of(&nears, size[axis]);
+                let margins: Vec<[Option<f32>; 2]> = caps
+                    .iter()
+                    .filter_map(|c| place::margins(c, &setup, axis, size[axis]))
+                    .collect();
+                setup.axes[axis].margins =
+                    [0, 1].map(|end| margin_of(margins.iter().filter_map(|m| m[end]), size[axis]));
             }
         }
         setup
@@ -286,7 +320,7 @@ fn span(bounds: &[f32], extent: f32) -> f32 {
 /// capture, its best pair of eligible lines within [`SMOOTH`] of that far
 /// apart (the product of their weights), summed over the captures. A
 /// capture votes once near a separation, however its lines snap.
-fn votes(caps: &[&Observation], setup: &Setup, axis: usize, extent: f32) -> Vec<f32> {
+fn votes(caps: &[&Observation], setup: &Setup, axis: usize, extent: f32, skew: f32) -> Vec<f32> {
     let len = extent.round().max(0.0) as usize;
     let mut sum = vec![0f32; len + 1];
     for c in caps {
@@ -294,7 +328,7 @@ fn votes(caps: &[&Observation], setup: &Setup, axis: usize, extent: f32) -> Vec<
         let mut best = vec![0f32; len + 1];
         for a in &lines {
             for b in &lines {
-                if b.at <= a.at || (a.slope - b.slope).abs() > PAIR_SLOPE + 1e-6 {
+                if b.at <= a.at || !paired(a, b, skew) {
                     continue;
                 }
                 let sep = (b.at - a.at).round() as usize;
@@ -312,6 +346,36 @@ fn votes(caps: &[&Observation], setup: &Setup, axis: usize, extent: f32) -> Vec<
         }
     }
     sum
+}
+
+/// Two lines, `b` the further along, lie as a frame's opposite edges do on
+/// a roll of `skew`.
+pub(super) fn paired(a: &Candidate, b: &Candidate, skew: f32) -> bool {
+    (b.slope - a.slope - skew).abs() <= PAIR_SLOPE + 1e-6
+}
+
+/// The roll's skew along `axis` and the peaks of its votes at it: of
+/// [`SKEWS`], the one whose best peak has the most votes, none unless it
+/// has [`SKEWED`] times the votes of no skew.
+fn skewed(
+    caps: &[&Observation],
+    setup: &Setup,
+    axis: usize,
+    extent: f32,
+    least: f32,
+) -> (f32, Vec<Peak>) {
+    let at = |skew: f32| peaks(&votes(caps, setup, axis, extent, skew), least);
+    let best = |p: &[Peak]| p.first().map_or(0.0, |p| p.1);
+    let plain = at(0.0);
+    let most = SKEWS
+        .iter()
+        .flat_map(|&s| [s, -s])
+        .map(|s| (s, at(s)))
+        .max_by(|a, b| best(&a.1).total_cmp(&best(&b.1)));
+    match most {
+        Some((skew, peaks)) if best(&peaks) >= SKEWED * best(&plain) => (skew, peaks),
+        _ => (0.0, plain),
+    }
 }
 
 /// A separation the votes peak at, and its votes.
@@ -478,6 +542,21 @@ fn held_of(spans: &[f32]) -> Option<f32> {
     (agree >= HELD_LEAST).then_some(m)
 }
 
+/// The roll's margin at one end of an axis, from its captures' (`margins`,
+/// see [`place::margins`]): their median, when at least [`PLACED`] of them
+/// show one and they spread (MAD) no wider than a line may lie from a
+/// frame's edge.
+fn margin_of(margins: impl Iterator<Item = f32>, size: f32) -> Option<f32> {
+    let v: Vec<f32> = margins.collect();
+    if v.len() < PLACED {
+        return None;
+    }
+    let median = |v: &[f32]| crate::image::median_in_place(&mut v.to_vec());
+    let m = median(&v)?;
+    let spread = 1.4826 * median(&v.iter().map(|x| (x - m).abs()).collect::<Vec<_>>())?;
+    (spread <= tolerance(size)).then_some(m)
+}
+
 /// Where the roll's frames lie along one axis, from the near ends of the
 /// captures that place theirs by a pair, once there are enough.
 fn place_of(nears: &[f32], size: f32) -> Option<Place> {
@@ -497,4 +576,20 @@ fn place_of(nears: &[f32], size: f32) -> Option<Place> {
         near: (spread <= SETTLED * size).then(|| median(nears)).flatten(),
         steady: spread <= STEADY * size,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rolls_margin_is_its_captures_when_they_agree() {
+        let near = [18.0, 16.0, 18.0, 20.0, 18.0, 16.0];
+        assert_eq!(margin_of(near.into_iter(), 780.0), Some(18.0));
+        // Too few captures, or margins that stray as the film is pushed
+        // along.
+        assert_eq!(margin_of(near.into_iter().take(4), 780.0), None);
+        let strays = [10.0, 60.0, 35.0, 90.0, 20.0, 75.0];
+        assert_eq!(margin_of(strays.into_iter(), 780.0), None);
+    }
 }
