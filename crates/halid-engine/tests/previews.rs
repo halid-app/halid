@@ -412,13 +412,7 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
         std::fs::read_dir(proxies)
             .unwrap()
             .flat_map(|d| std::fs::read_dir(d.unwrap().path()).unwrap())
-            .filter(|f| {
-                f.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("detect-")
-            })
+            .filter(|f| f.as_ref().unwrap().file_name().to_string_lossy() == "detect.json")
             .count()
     };
     assert_eq!(detections(&lab), 2, "each frame's detection is reported");
