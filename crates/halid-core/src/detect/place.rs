@@ -25,7 +25,7 @@
 //! each side moved in past what isn't picture ([`rim`](super::rim)).
 //!
 //! Detection is sure of a frame when both axes are placed by a pair, or by
-//! the roll's margins at both ends a frame apart, or
+//! the roll's margins with an end of its own found there, or
 //! fill an opening the holder, light or the capture's border makes, or lie
 //! at a steady roll's position with a little support of their own. A
 //! single end can be a line in the picture, so it is unsure.
@@ -72,11 +72,8 @@ pub(super) enum Mode {
         supported: bool,
     },
     /// Its ends lie the roll's margins inside the holder (see
-    /// [`Axis::margins`](super::setup::Axis)): `both`, a frame apart, or one
-    /// with the other a frame from it.
-    Margin {
-        both: bool,
-    },
+    /// [`Axis::margins`](super::setup::Axis)), a frame apart.
+    Margin,
     /// It fills the holder's window: the opening between two holder lines,
     /// the picture reaching both, as wide as the roll's such openings.
     Held,
@@ -294,8 +291,7 @@ pub(super) fn margins(
 }
 
 /// A frame with no pair, by the roll's margins inside the capture's holder
-/// or light: both ends when they come a frame apart, else one and the
-/// other a frame from it.
+/// or light, when they put its two ends a frame apart.
 fn by_margins(obs: &Observation, setup: &Setup, axis: usize, size: f32) -> Option<Placed> {
     let b = Bounds::physical(obs, axis);
     let [lo, hi] = setup.axes[axis].margins;
@@ -304,8 +300,8 @@ fn by_margins(obs: &Observation, setup: &Setup, axis: usize, size: f32) -> Optio
         Limit::Border => None,
     };
     let slope = b.slope();
-    let placed = |near: f32, both: bool| Placed {
-        mode: Mode::Margin { both },
+    let placed = |near: f32| Placed {
+        mode: Mode::Margin,
         ends: [
             End::predicted(near, slope),
             End::predicted(near + size, slope),
@@ -313,10 +309,8 @@ fn by_margins(obs: &Observation, setup: &Setup, axis: usize, size: f32) -> Optio
     };
     match (at(b.lo, lo, 1.0), at(b.hi, hi, -1.0)) {
         (Some(near), Some(far)) if ((far - near) - size).abs() <= tolerance(size) => {
-            Some(placed((near + far - size) / 2.0, true))
+            Some(placed((near + far - size) / 2.0))
         }
-        (Some(near), None) => Some(placed(near, false)),
-        (None, Some(far)) => Some(placed(far - size, false)),
         _ => None,
     }
 }
@@ -557,7 +551,8 @@ fn sure(placed: &Placed, setup: &Setup, axis: usize) -> bool {
         Mode::Fills => true,
         Mode::Roll { supported } => supported && setup.axes[axis].place.is_some_and(|p| p.steady),
         Mode::Held => true,
-        Mode::Margin { both } => both,
+        // Sure only with an end of its own found there (see `place`).
+        Mode::Margin => false,
         Mode::Single | Mode::Window => false,
     }
 }
@@ -613,7 +608,6 @@ pub(super) fn place(
         },
         _ => true,
     };
-    let sure = sure(&x, setup, 0) && sure(&y, setup, 1) && held_shape;
     let shown = Sides {
         top: shown(&y, &by, false),
         right: shown(&x, &bx, true),
@@ -673,7 +667,7 @@ pub(super) fn place(
                 },
                 Shown::Hidden(_, Kind::Holder) if levels.opaque => Edge::Holder { lip },
                 Shown::Hidden(_, Kind::Holder | Kind::Light) => Edge::Boundary,
-                Shown::Hidden(_, Kind::Clear | Kind::Film) | Shown::Border => return line,
+                Shown::Hidden(_, Kind::Clear | Kind::Film) | Shown::Border => return (line, false),
             };
             let within = match edge {
                 Edge::Holder { lip } => reach + lip,
@@ -684,8 +678,20 @@ pub(super) fn place(
             // edge, turned.
             refine_edge(frame, levels, a, b, line, edge, reach)
                 .filter(|r| [a, b].iter().all(|&p| r.inside(p).abs() <= within + 1.0))
-                .unwrap_or(line)
+                .map_or((line, false), |r| (r, matches!(edge, Edge::Step { .. })))
         });
+    // A frame's own edge found again where it was placed.
+    let found = lines.map(|l| l.1);
+    let lines = lines.map(|l| l.0);
+    // Margins place an axis for sure when one of its ends shows there: the
+    // holder and the roll alone could put a frame where this one isn't.
+    let sure_along = |placed: &Placed, axis: usize, ends: [bool; 2]| match placed.mode {
+        Mode::Margin => ends[0] || ends[1],
+        _ => sure(placed, setup, axis),
+    };
+    let sure = sure_along(&x, 0, [found.left, found.right])
+        && sure_along(&y, 1, [found.top, found.bottom])
+        && held_shape;
     let bounds = shown.map(|s| match s {
         Shown::Edge(_) => Bound::Edge,
         Shown::Hidden(..) => Bound::Hidden,

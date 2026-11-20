@@ -68,7 +68,7 @@ use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
