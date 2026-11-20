@@ -140,7 +140,22 @@ pub(super) struct Bounds {
 
 impl Bounds {
     fn of(obs: &Observation, setup: &Setup, axis: usize) -> Self {
-        Self::by(obs, axis, |l| l.kind.bounds() || setup.at_bound(axis, l))
+        let lip = LIP * UNITS;
+        let holders: Vec<f32> = obs
+            .main(axis)
+            .filter(|l| l.kind == Kind::Holder)
+            .map(|l| l.at)
+            .collect();
+        Self::by(obs, axis, |l| match l.kind {
+            Kind::Holder | Kind::Light => true,
+            // Clear film is the geometry's where it recurs at the roll's
+            // bound, or lies just inside the holder, a sliver of rebate
+            // past its lip; elsewhere it could be the picture's.
+            Kind::Clear => {
+                setup.at_bound(axis, l) || holders.iter().any(|h| (l.at - h).abs() <= lip)
+            }
+            Kind::Film => setup.at_bound(axis, l),
+        })
     }
 
     /// Where the film is cut off: the holder, light, or the border. With
@@ -233,7 +248,10 @@ fn strong_in(
             ends: [End::of(a), End::of(b)],
         });
     }
-    (bounds.span() <= size + tol).then(|| {
+    // Only the holder, light or the border cut the film off: a line onto
+    // clear film inside a picture makes no opening a frame fills.
+    let physical = bounds.lo.1.physical() && bounds.hi.1.physical();
+    (physical && bounds.span() <= size + tol).then(|| {
         let middle = (bounds.lo.0 + bounds.hi.0) / 2.0;
         let slope = bounds.slope();
         Placed {
@@ -474,10 +492,10 @@ fn look_again(obs: &Observation, setup: &Setup, axis: usize, size: f32, p: Place
 }
 
 /// Detection is sure of the frame along this axis (see the module's doc).
-fn sure(placed: &Placed, bounds: &Bounds, setup: &Setup, axis: usize) -> bool {
+fn sure(placed: &Placed, setup: &Setup, axis: usize) -> bool {
     match placed.mode {
         Mode::Pair => true,
-        Mode::Fills => bounds.lo.1.physical() && bounds.hi.1.physical(),
+        Mode::Fills => true,
         Mode::Roll { supported } => supported && setup.axes[axis].place.is_some_and(|p| p.steady),
         Mode::Held => true,
         Mode::Single | Mode::Window => false,
@@ -535,7 +553,7 @@ pub(super) fn place(
         },
         _ => true,
     };
-    let sure = sure(&x, &bx, setup, 0) && sure(&y, &by, setup, 1) && held_shape;
+    let sure = sure(&x, setup, 0) && sure(&y, setup, 1) && held_shape;
     let shown = Sides {
         top: shown(&y, &by, false),
         right: shown(&x, &bx, true),
