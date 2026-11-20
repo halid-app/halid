@@ -2,6 +2,9 @@
 //! makes the same on every capture, found from all of them at once. Pure
 //! and fast: it reads only the captures' observations.
 //!
+//! - Its holder: plainly one, opaque, when it is on at least half the
+//!   captures; then what is as dense as the holder all the way to a
+//!   capture's border is the holder on every one of them.
 //! - Its bounds: a line where the film starts or opens onto clear film,
 //!   seen at the same place on at least half the captures, is a bound on
 //!   all of them (the holder's edge, a hole row), never a frame's edge.
@@ -101,6 +104,11 @@ pub struct Setup {
     pub(super) size: Option<[f32; 2]>,
     /// Across and down: the bounds and the frames' place.
     pub(super) axes: [Axis; 2],
+    /// The roll's holder is plainly one: it is on at least half the
+    /// captures (see [`Levels::opaque`](super::classes::Levels)). A capture
+    /// or two of a roll in a holder read otherwise, where a thin picture's
+    /// glare lifts the holder's density.
+    pub(super) opaque: bool,
 }
 
 /// The roll along one axis of its captures.
@@ -179,6 +187,9 @@ impl Setup {
         aspect: Option<f32>,
     ) -> Self {
         let caps: Vec<&Observation> = observations.into_iter().collect();
+        let opaque = caps.iter().filter(|c| c.opaque).count() * 2 >= caps.len().max(1);
+        let read: Vec<Observation> = caps.iter().map(|c| c.in_roll(opaque)).collect();
+        let caps: Vec<&Observation> = read.iter().collect();
         let Some(first) = caps.first() else {
             return Self {
                 aspect,
@@ -198,6 +209,7 @@ impl Setup {
                 skew: 0.0,
                 margins: [None; 2],
             }),
+            opaque,
         };
         for axis in 0..2 {
             let spans: Vec<f32> = caps

@@ -18,13 +18,21 @@
 //!   rebate, the edge of a band of clear film, not a frame;
 //! - film both sides: a frame's edge, or a line in its picture.
 //!
+//! And past a line, all the way to the capture's border, there may be no
+//! film at all: only the holder, or light. However soft or ragged the
+//! holder's edge, the film starts at such a line or inside it, and it
+//! bounds what shows of the frame ([`Candidate::bounding`]). Whether
+//! film as dense as the holder is the holder is the roll's to say (see
+//! [`Observation::in_roll`]). How far in the holder reaches on most of the
+//! stripes is kept too, for an edge of it that makes no straight line.
+//!
 //! Positions are in [`UNITS`] of the capture's short side, so that what a
 //! roll's captures show can be compared whatever the size of the image they
 //! were found on.
 
 use serde::{Deserialize, Serialize};
 
-use super::classes::{log_density, Levels, HOLDER_OPAQUE, LIGHT_BELOW_BASE};
+use super::classes::{log_density, Class, Levels, HOLDER_OPAQUE, LIGHT_BELOW_BASE};
 use crate::pipeline::LinearFrame;
 
 /// A capture's short side in the units detection measures it in: the
@@ -81,6 +89,11 @@ const STRIP: f32 = 0.03 * UNITS;
 /// base on at least `CLEAR_SHARE` of its stripes.
 pub(super) const CLEAR: f32 = 0.06;
 pub(super) const CLEAR_SHARE: f32 = 0.8;
+/// The holder reaches in along an axis as far as where film or light shows
+/// on at least this share of the stripes: a holder's edge, straight or
+/// ragged, crosses them all, where a picture's highlight as dense as the
+/// holder, touching it, crosses a few.
+const REACHED: f32 = 0.75;
 /// Clipped light, as a density no film reaches.
 const CLIPPED: f32 = -1.0;
 /// The middle of the capture, as a share of each side from its start, and
@@ -100,6 +113,13 @@ pub struct Observation {
     /// row by row: whether a roll's captures show one picture again and
     /// again.
     pub(super) middle: Vec<f32>,
+    /// How far in the holder reaches (by its density), across and down,
+    /// from the capture's near side and its far side: where film or light
+    /// shows on [`REACHED`] of the stripes, whatever the shape of its edge.
+    /// `None` with none at the border.
+    pub(super) holder: [[Option<f32>; 2]; 2],
+    /// Its holder is plainly one (see [`Levels::opaque`]).
+    pub(super) opaque: bool,
 }
 
 /// A straight line on a capture where the density steps.
@@ -116,6 +136,10 @@ pub(super) struct Candidate {
     /// The density steps up going inwards, towards the capture's middle,
     /// on most of its stripes.
     pub(super) denser_inside: bool,
+    /// What lies past it, all the way to the capture's border, on at least
+    /// [`CLEAR_SHARE`] of its stripes: only the holder (by its density: see
+    /// [`Observation::in_roll`]), only light, or film somewhere.
+    pub(super) past: Class,
 }
 
 /// What a line can be, by what lies either side of it.
@@ -156,6 +180,19 @@ pub(super) enum Tier {
 }
 
 impl Candidate {
+    /// What the line is as a bound on what shows of a frame: where no film
+    /// shows past it, the film starts at it, at the holder or at light,
+    /// whatever lies right beside it (a holder's soft edge reads as film).
+    /// It may be a frame's edge all the same, hidden just there: its
+    /// [`kind`](Self::kind) says what it can be for the roll's frame size.
+    pub(super) fn bounding(&self) -> Kind {
+        match self.past {
+            Class::Holder => Kind::Holder,
+            Class::Light => Kind::Light,
+            Class::Film => self.kind,
+        }
+    }
+
     /// One of the capture's lines, not only a weak one.
     pub(super) fn main(&self) -> bool {
         match self.tier {
@@ -176,6 +213,41 @@ impl Candidate {
 }
 
 impl Observation {
+    /// The observation as the capture's roll reads it, its holder plainly
+    /// one (`opaque`) or not: one setup holds every frame of a roll, so
+    /// what is as dense as the holder all the way to the border is the
+    /// holder on every capture of a roll with one, and dense film (the next
+    /// frame's picture, a fogged gap) on a roll without.
+    pub(super) fn in_roll(&self, opaque: bool) -> Self {
+        let mut read = self.clone();
+        read.opaque = opaque;
+        if !opaque {
+            read.holder = [[None; 2]; 2];
+            for l in read.lines.iter_mut().flatten() {
+                if l.past == Class::Holder {
+                    l.past = Class::Film;
+                }
+            }
+        }
+        read
+    }
+
+    /// The holder's edge along `axis` at the capture's near side (`far`
+    /// false) or its far side, as a line where it reaches: one with no
+    /// support of its own, so that a line found at the same place stands
+    /// for it.
+    pub(super) fn holder(&self, axis: usize, far: bool) -> Option<Candidate> {
+        Some(Candidate {
+            at: self.holder[axis][usize::from(far)]?,
+            slope: 0.0,
+            support: 0.0,
+            kind: Kind::Holder,
+            tier: Tier::Strong,
+            denser_inside: false,
+            past: Class::Holder,
+        })
+    }
+
     /// Its lines along `axis` (0: positions across, 1: down) that are among
     /// the capture's own.
     pub(super) fn main(&self, axis: usize) -> impl Iterator<Item = &Candidate> {
@@ -209,14 +281,16 @@ pub(super) fn observe(frame: &LinearFrame, levels: &Levels) -> Option<Observatio
     let px = detail_short / UNITS / k as f32;
     let finder = Finder {
         px,
-        base: levels.base,
+        levels: *levels,
     };
-    let across = finder.lines(&|a, b| density[b * w + a], w, h);
-    let down = finder.lines(&|a, b| density[a * w + b], h, w);
+    let (across, holder_across) = finder.lines(&|a, b| density[b * w + a], w, h);
+    let (down, holder_down) = finder.lines(&|a, b| density[a * w + b], h, w);
     Some(Observation {
         extent: [w as f32 / px, h as f32 / px],
         lines: [across, down],
         middle: middle(&density, w, h, levels.base),
+        holder: [holder_across, holder_down],
+        opaque: levels.opaque,
     })
 }
 
@@ -256,7 +330,7 @@ fn median(v: &mut [f32]) -> Option<f32> {
 struct Finder {
     /// Pixels per unit.
     px: f32,
-    base: f32,
+    levels: Levels,
 }
 
 /// A step marked on one stripe's profile: where (its sample index, between
@@ -270,9 +344,20 @@ struct Stripe {
 }
 
 impl Finder {
+    /// A density's class, clipped light as [`CLIPPED`].
+    fn class(&self, density: f32) -> Class {
+        self.levels.class(density, density == CLIPPED)
+    }
+
     /// The lines along one axis of an image of `la` positions by `lb` along
-    /// them, `get(a, b)` its density at position `a`, `b` along.
-    fn lines(&self, get: &dyn Fn(usize, usize) -> f32, la: usize, lb: usize) -> Vec<Candidate> {
+    /// them, `get(a, b)` its density at position `a`, `b` along; and how
+    /// far in the holder reaches from its near and its far side.
+    fn lines(
+        &self,
+        get: &dyn Fn(usize, usize) -> f32,
+        la: usize,
+        lb: usize,
+    ) -> (Vec<Candidate>, [Option<f32>; 2]) {
         let half = ((HALF * self.px).round() as usize).max(1);
         let (b0, b1) = (lb / 10, lb * 9 / 10);
         let mut buf = Vec::new();
@@ -371,7 +456,29 @@ impl Finder {
             .collect();
         found.extend(faint);
         strips(&mut found, self.px, la);
-        found
+        (
+            found,
+            [false, true].map(|far| self.holder(&stripes, la, far)),
+        )
+    }
+
+    /// How far in (units) the holder reaches from the near side of the
+    /// stripes' profiles (`far` false) or their far side: to where film or
+    /// light shows on [`REACHED`] of them.
+    fn holder(&self, stripes: &[Stripe], la: usize, far: bool) -> Option<f32> {
+        let at = |i: usize| if far { la - 1 - i } else { i };
+        let mut reaches: Vec<usize> = stripes
+            .iter()
+            .map(|s| {
+                (0..la)
+                    .position(|i| self.class(s.profile[at(i)]) != Class::Holder)
+                    .unwrap_or(la)
+            })
+            .collect();
+        reaches.sort_unstable();
+        let reached = ((reaches.len() as f32 * REACHED).ceil() as usize).checked_sub(1)?;
+        let n = *reaches.get(reached)?;
+        (n > 0 && n < la).then(|| at(n - 1).max(at(n)) as f32 / self.px)
     }
 }
 
@@ -496,16 +603,38 @@ impl Lines<'_> {
         kept_at
     }
 
+    /// What lies past `from` on a stripe's profile going `dir`, from just
+    /// past the step's own width to the capture's border: the holder or
+    /// light when no film shows there at all (the class nearest the line),
+    /// else film.
+    fn past(&self, profile: &[f32], from: f32, dir: f32) -> Class {
+        let first = from + dir * (BESIDE.start() * self.finder.px).round();
+        let mut classes = (0..)
+            .map(|d| (first + dir * d as f32).round() as i64)
+            .take_while(|&i| (0..self.la as i64).contains(&i))
+            .map(|i| self.finder.class(profile[i as usize]));
+        let Some(nearest) = classes.next() else {
+            return Class::Film;
+        };
+        if nearest != Class::Film && classes.all(|c| c != Class::Film) {
+            nearest
+        } else {
+            Class::Film
+        }
+    }
+
     /// The line of `slope` crossing the middle at `at` (pixels): its
     /// support from `marks`, and what lies either side of it.
     fn build(&self, slope: f32, at: f32, marks: &[Vec<Mark>], tier: Tier) -> Built {
         let px = self.finder.px;
-        let base = self.finder.base;
+        let base = self.finder.levels.base;
         let tol = ON_LINE * px;
         // Positions grow inwards on the near half of the capture.
         let near_half = at < self.la as f32 / 2.0;
         let inwards = if near_half { 1.0 } else { -1.0 };
         let (mut steps, mut inside, mut outside) = (Vec::new(), Vec::new(), Vec::new());
+        // Per stripe stepping on it, what lies past it to the border.
+        let mut past: Vec<Class> = Vec::new();
         // Per stripe stepping on it, the film right next to it inside, and
         // just outside.
         let mut sides: Vec<(f32, f32)> = Vec::new();
@@ -537,6 +666,7 @@ impl Lines<'_> {
             );
             inside.extend_from_slice(&i);
             outside.extend_from_slice(&o);
+            past.push(self.past(&stripe.profile, on, -inwards));
             // The film right next to it inside: a narrow clear strip too.
             let mut next = read(&stripe.profile, on, inwards, &NEXT_TO);
             if let (Some(n), Some(o)) = (median(&mut next), median(&mut o)) {
@@ -575,6 +705,13 @@ impl Lines<'_> {
                 kind,
                 tier,
                 denser_inside: denser_inside_share >= 0.5,
+                past: [Class::Holder, Class::Light]
+                    .into_iter()
+                    .find(|c| {
+                        past.iter().filter(|p| *p == c).count() as f32
+                            >= CLEAR_SHARE * past.len().max(1) as f32
+                    })
+                    .unwrap_or(Class::Film),
             },
             denser_inside_share,
         }

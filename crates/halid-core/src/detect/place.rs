@@ -22,7 +22,9 @@
 //! and keeps that place where refinement can't find it. An end the holder
 //! or light hides is where the film starts, inside the holder's lip. The
 //! crop is the format's aspect inside what shows ([`crop`](super::crop)),
-//! each side moved in past what isn't picture ([`rim`](super::rim)).
+//! each side moved in past what isn't picture ([`rim`](super::rim)), and
+//! off the holder and light where they reach in over it
+//! ([`mask`](super::mask)).
 //!
 //! Detection is sure of a frame when both axes are placed by a pair, or by
 //! the roll's margins with an end of its own found there, or
@@ -33,6 +35,7 @@
 use super::classes::Levels;
 use super::crop::{self, Bound};
 use super::lines::{capture_lines, corners_of, short_side, sides_of, Line};
+use super::mask::Mask;
 use super::observe::{Candidate, Kind, Observation, UNITS};
 use super::refine::{refine_edge, Edge, LIP};
 use super::rim;
@@ -151,10 +154,10 @@ impl Bounds {
         let lip = LIP * UNITS;
         let holders: Vec<f32> = obs
             .main(axis)
-            .filter(|l| l.kind == Kind::Holder)
+            .filter(|l| l.bounding() == Kind::Holder)
             .map(|l| l.at)
             .collect();
-        Self::by(obs, axis, |l| match l.kind {
+        Self::by(obs, axis, |l| match l.bounding() {
             Kind::Holder | Kind::Light => true,
             // Clear film is the geometry's where it recurs at the roll's
             // bound, or lies just inside the holder, a sliver of rebate
@@ -170,13 +173,21 @@ impl Bounds {
     /// no frame size to go by, a line onto clear film could be the
     /// picture's.
     fn physical(obs: &Observation, axis: usize) -> Self {
-        Self::by(obs, axis, |l| matches!(l.kind, Kind::Holder | Kind::Light))
+        Self::by(obs, axis, |l| {
+            matches!(l.bounding(), Kind::Holder | Kind::Light)
+        })
     }
 
     /// The bounds by the lines `bounds` takes.
     fn by(obs: &Observation, axis: usize, bounds: impl Fn(&Candidate) -> bool) -> Self {
         let e = obs.extent[axis];
-        let lines: Vec<&Candidate> = obs.main(axis).filter(|l| bounds(l)).collect();
+        // The holder's edge bounds as a line does where it makes none.
+        let holder = [false, true].map(|far| obs.holder(axis, far));
+        let lines: Vec<&Candidate> = obs
+            .main(axis)
+            .chain(holder.iter().flatten())
+            .filter(|l| bounds(l))
+            .collect();
         // The innermost bound line on a side; of the lines within
         // `SAME_BOUND` of it, one edge seen a little turned, the best
         // supported.
@@ -198,7 +209,7 @@ impl Bounds {
                 l.at,
                 Limit::Line {
                     end: End::of(l),
-                    kind: l.kind,
+                    kind: l.bounding(),
                 },
             )
         };
@@ -366,7 +377,7 @@ pub(super) fn coarse(obs: &Observation, setup: &Setup, axis: usize) -> (Placed, 
 /// side may be the capture's border, the window going on past it.
 pub(super) fn held(obs: &Observation, setup: &Setup, axis: usize) -> Option<Held> {
     let lip = LIP * UNITS;
-    let holders = Bounds::by(obs, axis, |l| l.kind == Kind::Holder);
+    let holders = Bounds::by(obs, axis, |l| l.bounding() == Kind::Holder);
     let bounds = Bounds::of(obs, setup, axis);
     let line = |l: Limit| matches!(l, Limit::Line { .. });
     let sides = usize::from(line(holders.lo.1)) + usize::from(line(holders.hi.1));
@@ -579,7 +590,17 @@ fn shown(placed: &Placed, bounds: &Bounds, hi: bool) -> Shown {
     let beyond = if hi { end.at >= at } else { end.at <= at };
     match (placed.mode, limit) {
         // Both ends are lines on the capture: they show, and a bound line
-        // between them is the picture's.
+        // between them is the picture's. But for the holder or light: no
+        // film shows past where it starts, and an end there or further out
+        // is hidden at it (the holder's own soft edge can be one of a pair,
+        // a frame apart from the edge across).
+        (
+            Mode::Pair,
+            Limit::Line {
+                end: bound,
+                kind: kind @ (Kind::Holder | Kind::Light),
+            },
+        ) if beyond => Shown::Hidden(bound, kind),
         (Mode::Pair, _) => Shown::Edge(end),
         (Mode::Window | Mode::Held, Limit::Border) => Shown::Border,
         (Mode::Window | Mode::Held, Limit::Line { end, kind }) => Shown::Hidden(end, kind),
@@ -597,6 +618,7 @@ pub(super) fn place(
     obs: &Observation,
     setup: &Setup,
 ) -> Detection {
+    let (obs, levels) = (&obs.in_roll(setup.opaque), &levels.in_roll(setup.opaque));
     let (x, bx) = coarse(obs, setup, 0);
     let (y, by) = coarse(obs, setup, 1);
     // A frame that fills the holder's window both ways has the format's
@@ -721,6 +743,15 @@ pub(super) fn place(
     // No crop leaves the capture: a side placed past its border, a frame
     // apart from an edge that shows, comes back to it.
     let crop = shaped(crop::within(shaped(rim), &capture));
+    // Nor does it hold the holder or light, however ragged their edge,
+    // where they reach in over a side: it keeps the crop's inset from
+    // them, as from a line. Within the lip's reach of where the side was
+    // placed: what goes on further in is the picture's, a highlight as
+    // dense as the holder that touches it, and the side stays.
+    let short = short_side(&crop);
+    let crop = Mask::of(frame, levels)
+        .clear(crop, crop::INSET * short, LIP * short)
+        .map_or(crop, shaped);
     let points = corners_of(&crop).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
     let origin = if sure {
         CornerOrigin::Detected

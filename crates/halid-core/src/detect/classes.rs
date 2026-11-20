@@ -1,6 +1,8 @@
 //! The classes: what tells a capture's holder, light and film apart, as log
 //! density, the film's base among them, from the capture at a small size.
 
+use serde::{Deserialize, Serialize};
+
 use super::base::{colour_at, detail_stride};
 use crate::density::transmittance_to_density;
 use crate::pipeline::LinearFrame;
@@ -40,7 +42,7 @@ pub(super) fn log_density(p: [f32; 3]) -> f32 {
     transmittance_to_density((p[0] + p[1] + p[2]) / 3.0)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Class {
     Film,
     Holder,
@@ -121,6 +123,13 @@ impl Levels {
             holder,
             opaque: holder.is_finite() && border >= base + HOLDER_OPAQUE,
         })
+    }
+
+    /// The levels as the capture's roll reads them: its holder is plainly
+    /// one when the roll's is (see [`Setup`](super::setup::Setup)), for one
+    /// setup holds every frame of a roll.
+    pub(super) fn in_roll(self, opaque: bool) -> Self {
+        Self { opaque, ..self }
     }
 
     /// A pixel's class by its density alone (the holder is also found from

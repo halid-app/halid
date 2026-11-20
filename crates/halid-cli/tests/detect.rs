@@ -95,7 +95,7 @@ fn the_detection_check_finds_the_synthetic_captures_sure_and_right() {
                 && result
                     .frames
                     .iter()
-                    .all(|f| f.sure == sure && f.verdict == Verdict::Right),
+                    .all(|f| f.sure == sure && f.verdict == Verdict::Right && f.off_film == 0),
             "{}",
             detect_check::report(&result)
         );

@@ -24,7 +24,8 @@
 //!              apart, or filling the opening between its bounds, or by one
 //!              end with the other hidden, or at the roll's position; each
 //!              end that shows found again at detail size; the crop, its
-//!              sides moved in to where only the picture shows
+//!              sides moved in to where only the picture shows, and off
+//!              the holder and light
 //! ```
 //!
 //! The frame is sure when the capture's own lines agree with the roll on
@@ -48,6 +49,7 @@ mod base;
 mod classes;
 mod crop;
 mod lines;
+mod mask;
 mod observe;
 mod place;
 mod refine;
@@ -68,7 +70,7 @@ use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 9;
+pub const VERSION: u32 = 10;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -96,6 +98,17 @@ pub fn place(frame: &LinearFrame, observation: &Observation, setup: &Setup) -> D
         Some(levels) => place::place(frame, &levels, observation, setup),
         None => Detection::default(),
     }
+}
+
+/// How many of a capture's pixels inside a crop's `corners` (TL, TR, BR, BL,
+/// full-resolution pixels) show no film: those of the holder or light that
+/// reaches in over one of the crop's sides, which no crop detection makes
+/// holds at detail size, and the rest (a pinhole, a scratch, or a hole the
+/// crop holds whole). `None` when the capture shows no film.
+pub fn off_film(frame: &LinearFrame, corners: [[f32; 2]; 4]) -> Option<[usize; 2]> {
+    let levels = Levels::of_frame(frame)?;
+    let corners = corners.map(|p| [p[0] * frame.scale, p[1] * frame.scale]);
+    Some(mask::Mask::of(frame, &levels).count(corners))
 }
 
 /// Detect the frame on a lone capture: a roll of one, in a format of
