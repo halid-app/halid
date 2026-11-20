@@ -79,8 +79,8 @@ const NEXT_TO: std::ops::RangeInclusive<f32> = 3.0..=5.0;
 const STRIP: f32 = 0.03 * UNITS;
 /// The film just inside a line is clear when it is within this of the
 /// base on at least `CLEAR_SHARE` of its stripes.
-const CLEAR: f32 = 0.06;
-const CLEAR_SHARE: f32 = 0.8;
+pub(super) const CLEAR: f32 = 0.06;
+pub(super) const CLEAR_SHARE: f32 = 0.8;
 /// Clipped light, as a density no film reaches.
 const CLIPPED: f32 = -1.0;
 /// The middle of the capture, as a share of each side from its start, and

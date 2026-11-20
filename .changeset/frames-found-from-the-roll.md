@@ -8,4 +8,5 @@ Halid now works out the roll's frame size and where its frames sit from every ca
 frame in that. A frame whose edge is under the holder, in a fogged gap between frames or lost in a dark picture is
 placed by the roll instead of by a line in its picture, and frames shot tight with their holes in view are cropped
 right far more often. Halid is now only sure of a crop when the capture's own edges
-agree with the roll; a frame placed by one edge alone is marked CHECK CROP.
+agree with the roll; a frame placed by one edge alone is marked CHECK CROP. A crop's sides now stop where the picture
+starts: no sliver of rebate past a holder's lip, no dark line from the holder's edge and no corner of the holder.

@@ -44,7 +44,7 @@ pub(super) const LIP: f32 = 0.03;
 const LIP_STEP: f32 = 0.2;
 
 /// The detail image's log density at a point (bilinear), when it is film.
-fn sample(frame: &LinearFrame, levels: &Levels, p: [f32; 2]) -> Option<f32> {
+pub(super) fn sample(frame: &LinearFrame, levels: &Levels, p: [f32; 2]) -> Option<f32> {
     let img = &frame.image;
     let (fx, fy) = (p[0] - 0.5, p[1] - 0.5);
     if fx < 0.0 || fy < 0.0 || fx > (img.width - 1) as f32 || fy > (img.height - 1) as f32 {

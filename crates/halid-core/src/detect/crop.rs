@@ -69,7 +69,7 @@ pub(super) fn cropped(
 /// The biggest rectangle of `aspect` (across over down) inside the sides
 /// `lines`, centred: wider than the format, its full height and a centred
 /// width; narrower, its full width and a centred height.
-fn to_aspect(lines: Sides<Line>, aspect: f32) -> Sides<Line> {
+pub(super) fn to_aspect(lines: Sides<Line>, aspect: f32) -> Sides<Line> {
     let [across, down] = lines::size(&lines);
     let mut out = lines;
     if across > aspect * down {

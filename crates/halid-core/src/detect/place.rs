@@ -19,7 +19,8 @@
 //! [`refine_edge`], within the placement's tolerance of where it was put,
 //! and keeps that place where refinement can't find it. An end the holder
 //! or light hides is where the film starts, inside the holder's lip. The
-//! crop is the format's aspect inside what shows ([`crop`](super::crop)).
+//! crop is the format's aspect inside what shows ([`crop`](super::crop)),
+//! each side moved in past what isn't picture ([`rim`](super::rim)).
 //!
 //! Detection is sure of a frame when both axes are placed by a pair, or
 //! fill an opening the holder, light or the capture's border makes, or lie
@@ -31,6 +32,7 @@ use super::crop::{self, Bound};
 use super::lines::{capture_lines, corners_of, short_side, sides_of, Line};
 use super::observe::{Candidate, Kind, Observation, UNITS};
 use super::refine::{refine_edge, Edge, LIP};
+use super::rim;
 use super::setup::{tolerance, Setup, PAIR_SLOPE};
 use super::sides::Sides;
 use super::Detection;
@@ -640,8 +642,19 @@ pub(super) fn place(
             base,
         };
     }
-    let points = corners_of(&crop::cropped(lines, bounds, setup.aspect))
-        .map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
+    // The crop, and each side of it moved in to where only the picture
+    // shows; then the format's aspect inside that.
+    let rim = rim::settled(
+        frame,
+        levels,
+        crop::cropped(lines, bounds, setup.aspect),
+        bounds,
+    );
+    let crop = match setup.aspect {
+        Some(aspect) => crop::to_aspect(rim, aspect),
+        None => rim,
+    };
+    let points = corners_of(&crop).map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
     let origin = if sure {
         CornerOrigin::Detected
     } else {

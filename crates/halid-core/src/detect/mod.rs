@@ -23,7 +23,8 @@
 //! 3. place     per capture: the frame by a pair of its lines a frame
 //!              apart, or filling the opening between its bounds, or by one
 //!              end with the other hidden, or at the roll's position; each
-//!              end that shows found again at detail size; the crop
+//!              end that shows found again at detail size; the crop, its
+//!              sides moved in to where only the picture shows
 //! ```
 //!
 //! The frame is sure when the capture's own lines agree with the roll on
@@ -50,6 +51,7 @@ mod lines;
 mod observe;
 mod place;
 mod refine;
+mod rim;
 mod setup;
 mod sides;
 
@@ -66,7 +68,7 @@ use classes::Levels;
 
 /// Bumped when detection changes, so cached observations and detections
 /// are made again.
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
