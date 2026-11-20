@@ -145,7 +145,9 @@ fn the_app_analyses_and_renders_a_roll_as_the_cli_does() {
             && app_frame.fine_tune == report.variant.frames[&frame].fine_tune,
         "the frame's own points, on both sides"
     );
-    assert!(app_frame.geometry.corners.is_some());
+    // The chart fills each capture, with no edge, holder or light in view:
+    // no crop on either side.
+    assert_eq!(app_frame.geometry.corners, None);
     let look = VariantLook {
         film_type: app.meta.film_type,
         bw_source: app.meta.bw_source,

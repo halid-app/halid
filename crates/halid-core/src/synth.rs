@@ -505,7 +505,7 @@ impl CaptureSpec {
             for i in 0..4 {
                 if (o[i] - frame[i]) * inward[i] >= 0.0 {
                     at[i] = o[i];
-                    bounds[i] = Bound::Holder;
+                    bounds[i] = Bound::Hidden;
                 }
             }
         }

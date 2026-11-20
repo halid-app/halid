@@ -432,11 +432,10 @@ fn each_frame_is_found_once_and_reported_to_every_analysis() {
 }
 
 #[test]
-fn a_frame_the_second_look_finds_again_is_reported_once_as_found_then() {
+fn a_frame_placed_in_its_rolls_setup_is_reported_once() {
     // A night frame whose left part has nothing on it, on a roll of four
-    // frames detection is sure of (halid_core's second look test, captured).
-    // Its first look's corners never reach the core: every analysis, a
-    // change to the levels too, would move its crop and back again.
+    // frames detection is sure of: placed in the roll's setup, at the roll's
+    // frame size, and reported once, the same by every analysis.
     use halid_core::synth::CaptureSpec;
     let lab = lab(0);
     let film = SyntheticFilm {

@@ -1,0 +1,535 @@
+//! Place (stage 3): a capture's frame, in its roll's setup. Each axis on
+//! its own, the frame's two ends from the capture's lines and bounds:
+//!
+//! ```text
+//! pair     two of its lines a frame apart
+//! fills    the frame is at least as big as the opening between its
+//!          bounds: it fills it, its ends hidden past them
+//! single   one line, the far end hidden at a bound, where the roll's
+//!          frames lie
+//! roll     no line where a frame could be: the roll's position, when its
+//!          frames hardly stray
+//! window   no frame size: the opening between the bounds
+//! ```
+//!
+//! A single or roll placement is looked at again: lines too weak to count
+//! on their own, where the frame's ends would be, make a pair or a single.
+//!
+//! Then each end that shows is found again at detail size by
+//! [`refine_edge`], within the placement's tolerance of where it was put,
+//! and keeps that place where refinement can't find it. An end the holder
+//! or light hides is where the film starts, inside the holder's lip. The
+//! crop is the format's aspect inside what shows ([`crop`](super::crop)).
+//!
+//! Detection is sure of a frame when both axes are placed by a pair, or
+//! fill an opening the holder, light or the capture's border makes, or lie
+//! at a steady roll's position with a little support of their own. A
+//! single end can be a line in the picture, so it is unsure.
+
+use super::classes::Levels;
+use super::crop::{self, Bound};
+use super::lines::{capture_lines, corners_of, short_side, sides_of, Line};
+use super::observe::{Candidate, Kind, Observation, UNITS};
+use super::refine::{refine_edge, Edge, LIP};
+use super::setup::{tolerance, Setup, PAIR_SLOPE};
+use super::sides::Sides;
+use super::Detection;
+use crate::geometry::{CornerOrigin, Corners};
+use crate::pipeline::LinearFrame;
+
+/// A capture's bound lines are looked for in this share of it from each
+/// side: a holder's window, a hole row, the film's edge.
+const OUTER: f32 = 0.3;
+/// Bound lines this close (units) are one edge, seen twice a little turned.
+const SAME_BOUND: f32 = 6.0;
+/// A line places a single end when at least this share of its stripes
+/// support it.
+const SINGLE: f32 = 0.6;
+/// A single end is placed without the roll's frames to go by when at
+/// least this share of the frame lies inside the bounds.
+const OVERLAP: f32 = 0.85;
+/// The look again takes a weak line at a predicted end with this support;
+/// a roll placement is supported by one with `SUPPORTED`.
+const AGAIN: f32 = 0.5;
+const SUPPORTED: f32 = 0.3;
+
+/// How a frame was placed along one axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mode {
+    Pair,
+    Fills,
+    Single,
+    Roll { supported: bool },
+    Window,
+}
+
+/// One end of a frame along an axis: where it crosses the middle of the
+/// capture (units), its slope, and which way the density steps across it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct End {
+    pub(super) at: f32,
+    pub(super) slope: f32,
+    pub(super) denser_inside: bool,
+}
+
+impl End {
+    fn of(line: &Candidate) -> Self {
+        Self {
+            at: line.at,
+            slope: line.slope,
+            denser_inside: line.denser_inside,
+        }
+    }
+
+    fn predicted(at: f32, slope: f32) -> Self {
+        Self {
+            at,
+            slope,
+            denser_inside: true,
+        }
+    }
+}
+
+/// A frame placed along one axis: its near end and its far.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Placed {
+    pub(super) mode: Mode,
+    pub(super) ends: [End; 2],
+}
+
+/// What bounds what shows of a frame at one end of an axis.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Limit {
+    /// The capture's border.
+    Border,
+    /// A line the frame can't show past: one of [`Kind::bounds`]'s, or a
+    /// line at the roll's bound.
+    Line { end: End, kind: Kind },
+}
+
+impl Limit {
+    /// The holder, light or the border: a frame filling the opening it
+    /// makes is plainly cut by it.
+    fn physical(self) -> bool {
+        match self {
+            Limit::Border => true,
+            Limit::Line { kind, .. } => match kind {
+                Kind::Holder | Kind::Light => true,
+                Kind::Clear | Kind::Film => false,
+            },
+        }
+    }
+}
+
+/// A capture's bounds along one axis: the innermost bound line in its outer
+/// [`OUTER`] each side, or its border.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bounds {
+    lo: (f32, Limit),
+    hi: (f32, Limit),
+}
+
+impl Bounds {
+    fn of(obs: &Observation, setup: &Setup, axis: usize) -> Self {
+        Self::by(obs, axis, |l| l.kind.bounds() || setup.at_bound(axis, l))
+    }
+
+    /// Where the film is cut off: the holder, light, or the border. With
+    /// no frame size to go by, a line onto clear film could be the
+    /// picture's.
+    fn physical(obs: &Observation, axis: usize) -> Self {
+        Self::by(obs, axis, |l| matches!(l.kind, Kind::Holder | Kind::Light))
+    }
+
+    /// The bounds by the lines `bounds` takes.
+    fn by(obs: &Observation, axis: usize, bounds: impl Fn(&Candidate) -> bool) -> Self {
+        let e = obs.extent[axis];
+        let lines: Vec<&Candidate> = obs.main(axis).filter(|l| bounds(l)).collect();
+        // The innermost bound line on a side; of the lines within
+        // `SAME_BOUND` of it, one edge seen a little turned, the best
+        // supported.
+        let side = |outer: &dyn Fn(f32) -> bool, inner: &dyn Fn(f32, f32) -> bool, border: f32| {
+            let on: Vec<&&Candidate> = lines.iter().filter(|l| outer(l.at)).collect();
+            let Some(innermost) = on
+                .iter()
+                .map(|l| l.at)
+                .reduce(|a, b| if inner(b, a) { b } else { a })
+            else {
+                return (border, Limit::Border);
+            };
+            let l = on
+                .iter()
+                .filter(|l| (l.at - innermost).abs() <= SAME_BOUND)
+                .max_by(|a, b| a.support.total_cmp(&b.support))
+                .expect("the innermost");
+            (
+                l.at,
+                Limit::Line {
+                    end: End::of(l),
+                    kind: l.kind,
+                },
+            )
+        };
+        Bounds {
+            lo: side(&|at| at < OUTER * e, &|a, b| a > b, 0.0),
+            hi: side(&|at| at > (1.0 - OUTER) * e, &|a, b| a < b, e),
+        }
+    }
+
+    fn span(&self) -> f32 {
+        self.hi.0 - self.lo.0
+    }
+
+    /// The slope of the bounds, a line's, or the mean of the two.
+    fn slope(&self) -> f32 {
+        let s = |l: Limit| match l {
+            Limit::Border => None,
+            Limit::Line { end, .. } => Some(end.slope),
+        };
+        match (s(self.lo.1), s(self.hi.1)) {
+            (Some(a), Some(b)) => (a + b) / 2.0,
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => 0.0,
+        }
+    }
+}
+
+/// A frame of length `size` placed along `axis` by the capture's own lines
+/// and bounds alone, when they place it: a pair, or the opening it fills.
+pub(super) fn strong(obs: &Observation, setup: &Setup, axis: usize, size: f32) -> Option<Placed> {
+    strong_in(obs, setup, axis, size, &Bounds::of(obs, setup, axis))
+}
+
+fn strong_in(
+    obs: &Observation,
+    setup: &Setup,
+    axis: usize,
+    size: f32,
+    bounds: &Bounds,
+) -> Option<Placed> {
+    let tol = tolerance(size);
+    let lines: Vec<&Candidate> = setup.eligible(obs, axis).collect();
+    let pair = lines
+        .iter()
+        .flat_map(|a| lines.iter().map(move |b| (a, b)))
+        .filter(|(a, b)| {
+            b.at > a.at
+                && (a.slope - b.slope).abs() <= PAIR_SLOPE + 1e-6
+                && ((b.at - a.at) - size).abs() <= tol
+        })
+        .max_by(|x, y| (x.0.support + x.1.support).total_cmp(&(y.0.support + y.1.support)));
+    if let Some((a, b)) = pair {
+        return Some(Placed {
+            mode: Mode::Pair,
+            ends: [End::of(a), End::of(b)],
+        });
+    }
+    (bounds.span() <= size + tol).then(|| {
+        let middle = (bounds.lo.0 + bounds.hi.0) / 2.0;
+        let slope = bounds.slope();
+        Placed {
+            mode: Mode::Fills,
+            ends: [
+                End::predicted(middle - size / 2.0, slope),
+                End::predicted(middle + size / 2.0, slope),
+            ],
+        }
+    })
+}
+
+/// The frame placed along `axis`, every way there is (see the module's doc).
+pub(super) fn coarse(obs: &Observation, setup: &Setup, axis: usize) -> (Placed, Bounds) {
+    let Some(size) = setup.size.map(|s| s[axis]) else {
+        let bounds = Bounds::physical(obs, axis);
+        return (window(&bounds), bounds);
+    };
+    let bounds = Bounds::of(obs, setup, axis);
+    let placed = strong_in(obs, setup, axis, size, &bounds).unwrap_or_else(|| {
+        look_again(
+            obs,
+            setup,
+            axis,
+            size,
+            weak(obs, setup, axis, size, &bounds),
+        )
+    });
+    (placed, bounds)
+}
+
+fn window(bounds: &Bounds) -> Placed {
+    let slope = bounds.slope();
+    Placed {
+        mode: Mode::Window,
+        ends: [
+            End::predicted(bounds.lo.0, slope),
+            End::predicted(bounds.hi.0, slope),
+        ],
+    }
+}
+
+/// A frame with no pair: one end at a line, the far end hidden at a bound,
+/// where the roll's frames lie (or, without them, most of it inside the
+/// bounds); else the roll's position; else the window.
+fn weak(obs: &Observation, setup: &Setup, axis: usize, size: f32, bounds: &Bounds) -> Placed {
+    let tol = tolerance(size);
+    // Each with its line's weight.
+    let mut hypotheses: Vec<(Placed, f32)> = Vec::new();
+    for l in setup.eligible(obs, axis).filter(|l| l.support >= SINGLE) {
+        // The line the near end, the far end hidden at the far bound; or
+        // the far end, the near one hidden.
+        if l.at + size >= bounds.hi.0 - tol {
+            hypotheses.push((
+                Placed {
+                    mode: Mode::Single,
+                    ends: [End::of(l), End::predicted(l.at + size, l.slope)],
+                },
+                l.weight(),
+            ));
+        }
+        if l.at - size <= bounds.lo.0 + tol {
+            hypotheses.push((
+                Placed {
+                    mode: Mode::Single,
+                    ends: [End::predicted(l.at - size, l.slope), End::of(l)],
+                },
+                l.weight(),
+            ));
+        }
+    }
+    let near = |p: &Placed| p.ends[0].at;
+    let place = setup.axes[axis].place;
+    let chosen = match place {
+        // Nearest the roll's frames.
+        Some(place) => {
+            let off = |p: &Placed| (near(p) + size / 2.0 - place.middle).abs();
+            hypotheses
+                .iter()
+                .filter(|(p, _)| off(p) <= place.reach)
+                .min_by(|a, b| off(&a.0).total_cmp(&off(&b.0)))
+        }
+        // Without them, of those mostly inside the bounds, the best
+        // supported line, then the most inside.
+        None => {
+            let inside = |p: &Placed| {
+                ((near(p) + size).min(bounds.hi.0) - near(p).max(bounds.lo.0)).max(0.0)
+            };
+            hypotheses
+                .iter()
+                .filter(|(p, _)| inside(p) >= OVERLAP * size)
+                .max_by(|a, b| {
+                    a.1.total_cmp(&b.1)
+                        .then(inside(&a.0).total_cmp(&inside(&b.0)))
+                })
+        }
+    };
+    if let Some((p, _)) = chosen {
+        return *p;
+    }
+    match place.and_then(|p| p.near) {
+        Some(at) => Placed {
+            mode: Mode::Roll { supported: false },
+            ends: [End::predicted(at, 0.0), End::predicted(at + size, 0.0)],
+        },
+        None => window(bounds),
+    }
+}
+
+/// A single or roll placement looked at again with the capture's weak lines
+/// too: a pair where both ends have one, a single where one has.
+fn look_again(obs: &Observation, setup: &Setup, axis: usize, size: f32, p: Placed) -> Placed {
+    if !matches!(p.mode, Mode::Single | Mode::Roll { .. }) {
+        return p;
+    }
+    let tol = tolerance(size);
+    let near = |at: f32, least: f32| {
+        obs.lines[axis]
+            .iter()
+            .filter(|l| {
+                l.support >= least
+                    && matches!(l.kind, Kind::Film | Kind::Clear)
+                    && !setup.at_bound(axis, l)
+                    && (l.at - at).abs() <= tol
+            })
+            .max_by(|a, b| a.support.total_cmp(&b.support))
+    };
+    let [a, b] = [p.ends[0].at, p.ends[1].at];
+    match (near(a, AGAIN), near(b, AGAIN)) {
+        (Some(x), Some(y)) if ((y.at - x.at) - size).abs() <= tol => Placed {
+            mode: Mode::Pair,
+            ends: [End::of(x), End::of(y)],
+        },
+        (Some(x), Some(y)) if x.support < y.support => Placed {
+            mode: Mode::Single,
+            ends: [End::predicted(y.at - size, y.slope), End::of(y)],
+        },
+        (Some(x), _) => Placed {
+            mode: Mode::Single,
+            ends: [End::of(x), End::predicted(x.at + size, x.slope)],
+        },
+        (None, Some(y)) => Placed {
+            mode: Mode::Single,
+            ends: [End::predicted(y.at - size, y.slope), End::of(y)],
+        },
+        (None, None) => match p.mode {
+            Mode::Roll { .. } => Placed {
+                mode: Mode::Roll {
+                    supported: near(a, SUPPORTED).is_some() || near(b, SUPPORTED).is_some(),
+                },
+                ..p
+            },
+            _ => p,
+        },
+    }
+}
+
+/// Detection is sure of the frame along this axis (see the module's doc).
+fn sure(placed: &Placed, bounds: &Bounds, setup: &Setup, axis: usize) -> bool {
+    match placed.mode {
+        Mode::Pair => true,
+        Mode::Fills => bounds.lo.1.physical() && bounds.hi.1.physical(),
+        Mode::Roll { supported } => supported && setup.axes[axis].place.is_some_and(|p| p.steady),
+        Mode::Single | Mode::Window => false,
+    }
+}
+
+/// What shows of the frame at one end of an axis.
+#[derive(Clone, Copy, Debug)]
+enum Shown {
+    /// The frame's own edge.
+    Edge(End),
+    /// A bound line inside it.
+    Hidden(End, Kind),
+    /// The capture's border.
+    Border,
+}
+
+/// What shows at the frame's near end (`hi` false) or far end along an axis.
+fn shown(placed: &Placed, bounds: &Bounds, hi: bool) -> Shown {
+    let (end, (at, limit)) = if hi {
+        (placed.ends[1], bounds.hi)
+    } else {
+        (placed.ends[0], bounds.lo)
+    };
+    // Past the bound, further from the capture's middle.
+    let beyond = if hi { end.at >= at } else { end.at <= at };
+    match (placed.mode, limit) {
+        // Both ends are lines on the capture: they show, and a bound line
+        // between them is the picture's.
+        (Mode::Pair, _) => Shown::Edge(end),
+        (Mode::Window, Limit::Border) => Shown::Border,
+        (Mode::Window, Limit::Line { end, kind }) => Shown::Hidden(end, kind),
+        (_, Limit::Border) if beyond => Shown::Border,
+        (_, Limit::Line { end, kind }) if beyond => Shown::Hidden(end, kind),
+        _ => Shown::Edge(end),
+    }
+}
+
+/// Place the frame on its capture (its detail proxy, as observed) in its
+/// roll's setup.
+pub(super) fn place(
+    frame: &LinearFrame,
+    levels: &Levels,
+    obs: &Observation,
+    setup: &Setup,
+) -> Detection {
+    let (x, bx) = coarse(obs, setup, 0);
+    let (y, by) = coarse(obs, setup, 1);
+    let sure = sure(&x, &bx, setup, 0) && sure(&y, &by, setup, 1);
+    let shown = Sides {
+        top: shown(&y, &by, false),
+        right: shown(&x, &bx, true),
+        bottom: shown(&y, &by, true),
+        left: shown(&x, &bx, false),
+    };
+    let (w, h) = (frame.image.width as f32, frame.image.height as f32);
+    // Detail pixels per unit.
+    let q = w.min(h) / UNITS;
+    let middle = [w / 2.0, h / 2.0];
+    let line_of = |end: End, axis: usize| {
+        let at = end.at * q;
+        let (a, b) = match axis {
+            0 => (
+                [at - end.slope * middle[1], 0.0],
+                [at + end.slope * middle[1], h],
+            ),
+            _ => (
+                [0.0, at - end.slope * middle[0]],
+                [w, at + end.slope * middle[0]],
+            ),
+        };
+        Line::through(a, b, middle)
+    };
+    let capture = capture_lines(frame);
+    let axis = Sides {
+        top: 1,
+        right: 0,
+        bottom: 1,
+        left: 0,
+    };
+    let coarse_lines = shown
+        .zip(axis)
+        .zip(capture)
+        .map(|((s, axis), border)| match s {
+            Shown::Edge(end) | Shown::Hidden(end, _) => line_of(end, axis),
+            Shown::Border => border,
+        });
+    // Each end that shows found again within the placement's tolerance.
+    let size = setup.size.unwrap_or([obs.extent[0], obs.extent[1]]);
+    let reach = Sides {
+        top: size[1],
+        right: size[0],
+        bottom: size[1],
+        left: size[0],
+    }
+    .map(|s| (tolerance(s) * q).ceil() as i32);
+    let lip = (LIP * short_side(&coarse_lines)).ceil() as i32;
+    let ends = sides_of(corners_of(&coarse_lines));
+    let lines = shown
+        .zip(coarse_lines)
+        .zip(ends.zip(reach))
+        .map(|((s, line), ([a, b], reach))| {
+            let edge = match s {
+                Shown::Edge(end) => Edge::Step {
+                    denser_inside: end.denser_inside,
+                },
+                Shown::Hidden(_, Kind::Holder) if levels.opaque => Edge::Holder { lip },
+                Shown::Hidden(_, Kind::Holder | Kind::Light) => Edge::Boundary,
+                Shown::Hidden(_, Kind::Clear | Kind::Film) | Shown::Border => return line,
+            };
+            let within = match edge {
+                Edge::Holder { lip } => reach + lip,
+                Edge::Step { .. } | Edge::Boundary => reach,
+            } as f32;
+            // Refinement that leaves the placement's window at either end
+            // of the edge disagrees with it: a line through part of the
+            // edge, turned.
+            refine_edge(frame, levels, a, b, line, edge, reach)
+                .filter(|r| [a, b].iter().all(|&p| r.inside(p).abs() <= within + 1.0))
+                .unwrap_or(line)
+        });
+    let bounds = shown.map(|s| match s {
+        Shown::Edge(_) => Bound::Edge,
+        Shown::Hidden(..) => Bound::Hidden,
+        Shown::Border => Bound::Border,
+    });
+    let base = super::base::rebate_base(frame, levels, &lines).or_else(|| levels.thinnest(frame));
+    // The frame fills the capture: placed past it every way, or, with no
+    // size on the roll, nothing in view cuts the film off.
+    if (sure || setup.size.is_none()) && bounds.iter().all(|&b| b == Bound::Border) {
+        return Detection {
+            corners: None,
+            base,
+        };
+    }
+    let points = corners_of(&crop::cropped(lines, bounds, setup.aspect))
+        .map(|p| [p[0] / frame.scale, p[1] / frame.scale]);
+    let origin = if sure {
+        CornerOrigin::Detected
+    } else {
+        CornerOrigin::Unsure
+    };
+    Detection {
+        corners: Some(Corners { points, origin }),
+        base,
+    }
+}

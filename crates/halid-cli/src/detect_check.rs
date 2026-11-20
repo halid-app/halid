@@ -19,8 +19,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
-use halid_core::detect::{self, Detection, Prior};
-use halid_core::geometry::{CornerOrigin, ScanOptics};
+use halid_core::detect::{self, Detection, Observation};
+use halid_core::geometry::CornerOrigin;
 use halid_core::model::Format;
 use halid_core::LinearFrame;
 use halid_engine::analysis;
@@ -238,41 +238,43 @@ impl Details {
 }
 
 /// Each frame of `roll` found on its capture as the app's analysis finds
-/// it: on its detail proxy, then the roll's second look.
+/// it: observed on its detail proxy, then placed in the roll's setup.
 pub fn find(roll: &Roll) -> Result<Vec<Found>> {
     let details = Details::of(roll)?;
-    let prior = Prior::of(ScanOptics {
-        aspect: roll.format.aspect(),
-        ..Default::default()
-    });
-    let mut found: Vec<Found> = (0..details.files.len())
+    let observed: Vec<(String, [f32; 2], Option<Observation>)> = (0..details.files.len())
         .into_par_iter()
         .map(|i| {
             let d = details.get(i)?;
-            Ok(Found {
-                file: details.files[i]
+            Ok((
+                details.files[i]
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default(),
-                size: [
+                [
                     d.image.width as f32 / d.scale,
                     d.image.height as f32 / d.scale,
                 ],
-                detection: detect::detect(&d, prior),
-            })
+                detect::observe(&d),
+            ))
         })
         .collect::<Result<_>>()?;
     // The app reads a frame's detail proxy again from its cache; this
     // decodes it again rather than keep the whole roll's in memory.
-    let mut detections: Vec<Option<Detection>> =
-        found.iter().map(|f| Some(f.detection.clone())).collect();
-    analysis::look_again(&mut detections, prior, |i, again| {
-        details.get(i).ok().map(|d| detect::detect(&d, again))
+    let observations: Vec<Option<Observation>> =
+        observed.iter().map(|(_, _, o)| o.clone()).collect();
+    let detections = analysis::place_roll(&observations, roll.format.aspect(), |i, setup| {
+        let o = observations[i].as_ref()?;
+        details.get(i).ok().map(|d| detect::place(&d, o, setup))
     });
-    for (f, d) in found.iter_mut().zip(detections) {
-        f.detection = d.unwrap_or_default();
-    }
-    Ok(found)
+    Ok(observed
+        .into_iter()
+        .zip(detections)
+        .map(|((file, size, _), detection)| Found {
+            file,
+            size,
+            detection: detection.unwrap_or_default(),
+        })
+        .collect())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -831,7 +833,6 @@ mod tests {
             size: SIZE,
             detection: Detection {
                 corners,
-                size: None,
                 base: Some([0.5, 0.3, 0.2]),
             },
         }

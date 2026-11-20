@@ -1,11 +1,15 @@
 //! The refinement (stage 4): each edge found again at detail size.
 
-use super::classes::{log_density, Class, Levels, Plane};
-use super::evidence::{Outside, NOISE, OUTSIDE_EXCESS, STEP};
-use super::lines::{capture_lines, lines_of, short_side, sides_of, Line};
-use super::rectangle::Found;
-use super::{Edge, Quad};
+use super::classes::{log_density, Class, Levels};
+use super::lines::Line;
 use crate::pipeline::LinearFrame;
+
+/// Density noise below which steps are not told apart.
+const NOISE: f32 = 0.003;
+/// A step from film outside an edge this much denser than the film at the
+/// outer end of its profile (the rebate or a gap) is a picture's line, not
+/// the edge.
+const OUTSIDE_EXCESS: f32 = 0.3;
 
 /// Detail pixels from a line within which a segment's step lies on it.
 const ON_LINE: f32 = 1.5;
@@ -67,9 +71,10 @@ fn sample(frame: &LinearFrame, levels: &Levels, p: [f32; 2]) -> Option<f32> {
 
 /// How an edge is found again at detail size: by what lies outside it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    /// A step from thinner film outside to denser inside.
-    Step,
+pub(super) enum Edge {
+    /// A step in density across it, denser inside or thinner (a fogged
+    /// gap, denser than the picture).
+    Step { denser_inside: bool },
     /// The film starts there: light is outside, or dense film taken for
     /// the holder.
     Boundary,
@@ -78,58 +83,13 @@ enum Kind {
     Holder { lip: i32 },
 }
 
-/// The frame at detail size: each edge found again ([`refine_edge`]), or
-/// left where the coarse search put it when it can't be.
-pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad {
-    let c = found.corners;
-    let coarse = lines_of(c);
-    let reach = ((STEP + 3) as f32 * plane.k).ceil() as i32;
-    let lip = (LIP * short_side(&coarse)).ceil() as i32;
-    let capture = capture_lines(frame);
-    let mut refined = true;
-    let outside = found.edges.map(|c| c.outside);
-    let lines = sides_of(c).zip(coarse).zip(outside.zip(capture)).map(
-        |(([a, b], coarse), (outside, capture))| {
-            let kind = match outside {
-                Outside::Film { .. } => Kind::Step,
-                // Dense film at the border, classed with the holder by its
-                // density, has no lip.
-                Outside::Holder { .. } if plane.levels.opaque => Kind::Holder { lip },
-                Outside::Holder { .. } | Outside::Light => Kind::Boundary,
-                Outside::Border => return (capture, capture),
-            };
-            match refine_edge(frame, &plane.levels, a, b, coarse, kind, reach) {
-                Some(lines) => lines,
-                None => {
-                    refined = false;
-                    (coarse, coarse)
-                }
-            }
-        },
-    );
-    let edges = lines
-        .zip(outside.zip(found.safe))
-        .map(|((line, start), (outside, safe))| Edge {
-            line,
-            start,
-            outside,
-            safe,
-        });
-    Quad {
-        edges,
-        sure: found.sure && refined,
-        film_to_border: found.film_to_border,
-        aspect: found.aspect,
-    }
-}
-
 /// One edge from `a` to `b` found again, or `None` when too little of it
 /// could be:
 ///
-/// - each segment along it keeps its biggest step across it (or where the
-///   film starts), of those from film near the rebate outside the edge: a
-///   step from far denser film is a line in the picture, close to the
-///   edge and along it;
+/// - each segment along it keeps its biggest step across it the way the
+///   edge steps (or where the film starts); of steps denser inside, those
+///   from film near the rebate outside the edge: a step from far denser
+///   film is a line in the picture, close to the edge and along it;
 /// - the edge is the line the most segments support; of two that hold
 ///   about as well, the inner one, so the crop never shows the edge
 ///   between them;
@@ -140,18 +100,17 @@ pub(super) fn refine(frame: &LinearFrame, plane: &Plane, found: &Found) -> Quad 
 ///   either way, that enough segments lie on: the lip's inner edge, or the
 ///   frame's edge just past it (see [`inside_lip`]).
 ///
-/// With the edge comes where the film starts outside it: past the lip at
-/// the holder, as the rectangle search finds an edge there; the edge
-/// itself elsewhere.
-fn refine_edge(
+/// The line runs through `a`, and `reach` is how far (detail pixels) the
+/// edge is looked for either side of it.
+pub(super) fn refine_edge(
     frame: &LinearFrame,
     levels: &Levels,
     a: [f32; 2],
     b: [f32; 2],
     line: Line,
-    kind: Kind,
+    kind: Edge,
     reach: i32,
-) -> Option<(Line, Line)> {
+) -> Option<Line> {
     const SEGMENT: f32 = 24.0;
     const HALF: usize = 3;
     let (tx, ty) = (b[0] - a[0], b[1] - a[1]);
@@ -160,8 +119,8 @@ fn refine_edge(
     let n = line.n;
     let segments = ((len * 0.84) / SEGMENT).floor().max(1.0) as usize;
     let inner = match kind {
-        Kind::Holder { lip } => reach + lip,
-        Kind::Step | Kind::Boundary => reach,
+        Edge::Holder { lip } => reach + lip,
+        Edge::Step { .. } | Edge::Boundary => reach,
     };
     let offsets: Vec<f32> = (-reach..=inner).map(|d| d as f32).collect();
     let mut points: Vec<Point> = Vec::new();
@@ -203,7 +162,7 @@ fn refine_edge(
             .collect();
         match kind {
             // Film starting: the first film going inwards.
-            Kind::Boundary | Kind::Holder { .. } => {
+            Edge::Boundary | Edge::Holder { .. } => {
                 let start = (1..profile.len()).find(|&j| {
                     profile[j - 1].is_none()
                         && profile[j..(j + HALF).min(profile.len())]
@@ -217,7 +176,7 @@ fn refine_edge(
                     step: 0.0,
                     outside: None,
                 }));
-                let Some(start) = start.filter(|_| matches!(kind, Kind::Holder { .. })) else {
+                let Some(start) = start.filter(|_| matches!(kind, Edge::Holder { .. })) else {
                     continue;
                 };
                 // Past it, the steps that stand out from their neighbours,
@@ -239,27 +198,30 @@ fn refine_edge(
                     });
                 }
             }
-            Kind::Step => {
+            Edge::Step { denser_inside } => {
                 rebate.extend(profile.iter().flatten().next());
+                // Steps the way the edge steps, as rises.
+                let sign = if denser_inside { 1.0 } else { -1.0 };
+                let step: Vec<Option<f32>> = step.iter().map(|v| v.map(|v| sign * v)).collect();
                 for (j, &v) in step.iter().enumerate() {
                     let Some(v) = v else { continue };
                     let (l, r) = (
                         j.checked_sub(1).and_then(|i| step[i]),
                         step.get(j + 1).copied().flatten(),
                     );
-                    if v <= 2.0 * NOISE as f32
-                        || l.is_some_and(|l| l > v)
-                        || r.is_some_and(|r| r > v)
-                    {
+                    if v <= 2.0 * NOISE || l.is_some_and(|l| l > v) || r.is_some_and(|r| r > v) {
                         continue;
                     }
-                    let outside = profile[j - HALF..j].iter().flatten().sum::<f32>() / HALF as f32;
+                    // Thinner inside, the film outside is denser by
+                    // nature: a fogged gap.
+                    let outside = denser_inside
+                        .then(|| profile[j - HALF..j].iter().flatten().sum::<f32>() / HALF as f32);
                     points.push(Point {
                         seg,
                         s,
                         d: offsets[j] - 0.5 + between(l, v, r),
                         step: v,
-                        outside: Some(outside),
+                        outside,
                     });
                 }
             }
@@ -306,8 +268,8 @@ fn refine_edge(
         && span >= SPAN * segments as f32 * SEGMENT;
     let holds = fit.c1.abs() <= MAX_SLOPE && (on.len() as f32 >= SHARE * segments as f32 || faint);
     let edge = match kind {
-        Kind::Holder { lip } => inside_lip(&lip_steps, fit, lip as f32, segments).unwrap_or(fit),
-        Kind::Step | Kind::Boundary => fit,
+        Edge::Holder { lip } => inside_lip(&lip_steps, fit, lip as f32, segments).unwrap_or(fit),
+        Edge::Step { .. } | Edge::Boundary => fit,
     };
     let line = |fit: Fit| {
         let p0 = [a[0] + n[0] * fit.c0, a[1] + n[1] * fit.c0];
@@ -318,7 +280,7 @@ fn refine_edge(
         let centre_side = [p0[0] + n[0], p0[1] + n[1]];
         Line::through(p0, p1, centre_side)
     };
-    holds.then(|| (line(edge), line(fit)))
+    holds.then(|| line(edge))
 }
 
 /// Where a step `v` lies between its samples, by a parabola through it and
@@ -474,7 +436,14 @@ mod tests {
     /// coarse edge along row `coarse` with the frame below it: 720 pixels
     /// long, in 25 segments.
     fn refined_rows(density: impl Fn(usize, usize) -> f32, coarse: f32) -> Option<[f32; 2]> {
-        refined_as(density, coarse, Kind::Step, f32::INFINITY)
+        refined_as(
+            density,
+            coarse,
+            Edge::Step {
+                denser_inside: true,
+            },
+            f32::INFINITY,
+        )
     }
 
     /// [`refined_rows`], found as `kind`, with the holder at least `holder`
@@ -482,7 +451,7 @@ mod tests {
     fn refined_as(
         density: impl Fn(usize, usize) -> f32,
         coarse: f32,
-        kind: Kind,
+        kind: Edge,
         holder: f32,
     ) -> Option<[f32; 2]> {
         let (w, h) = (800, 120);
@@ -497,7 +466,7 @@ mod tests {
             opaque: holder.is_finite(),
         };
         let (a, b) = ([40.0, coarse], [760.0, coarse]);
-        let (found, _) = refine_edge(
+        let found = refine_edge(
             &frame,
             &levels,
             a,
@@ -593,7 +562,7 @@ mod tests {
                 _ => below(x, y),
             },
             30.0,
-            Kind::Holder { lip: 24 },
+            Edge::Holder { lip: 24 },
             3.0,
         )
     }

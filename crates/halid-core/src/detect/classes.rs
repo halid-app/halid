@@ -1,16 +1,15 @@
-//! The classes (stage 1): the capture at the size the frame is searched
-//! at, as log density, each pixel the holder, light or film; and the
-//! densities that tell them apart, the base's among them.
+//! The classes: what tells a capture's holder, light and film apart, as log
+//! density, the film's base among them, from the capture at a small size.
 
 use super::base::{colour_at, detail_stride};
 use crate::density::transmittance_to_density;
 use crate::pipeline::LinearFrame;
 
-/// Long edge of the image the frame is searched on.
+/// Long edge of the image the levels are found on.
 const WORK_LONG_EDGE: usize = 640;
 /// Light is at least this much thinner than the base (density). Light a
 /// B&W base's 0.1 or so thinner is left as film: it makes no edge a frame's.
-const LIGHT_BELOW_BASE: f32 = 0.15;
+pub(super) const LIGHT_BELOW_BASE: f32 = 0.15;
 /// A holder is at least this much denser than the middle of the capture.
 const HOLDER_ABOVE_FILM: f32 = 1.0;
 /// A holder is plainly one, opaque, when it is at least this much denser
@@ -18,7 +17,7 @@ const HOLDER_ABOVE_FILM: f32 = 1.0;
 /// frame's picture, a fogged gap) is classed with the holder by its
 /// density, but it is film: 1.1 to 1.6 above its base on real rolls shot
 /// tight, where their holders are 2.2 to 2.6 above it.
-const HOLDER_OPAQUE: f32 = 1.9;
+pub(super) const HOLDER_OPAQUE: f32 = 1.9;
 /// Light the exposure didn't clip (see [`unclipped_light`]): its densities
 /// spread no wider than this above the capture's thinnest half percent; at
 /// most this share of the capture's film-like pixels, and at least this
@@ -46,8 +45,6 @@ pub(super) enum Class {
     Film,
     Holder,
     Light,
-    /// Outside the capture.
-    Outside,
 }
 
 /// The densities that tell the classes apart.
@@ -280,81 +277,16 @@ fn thinnest_mode(values: &[f32]) -> Option<f32> {
         .map(|i| peak_at(lo, &smooth, i))
 }
 
-/// The capture as log density at the size the frame is searched at, each
-/// pixel classed.
-pub(super) struct Plane {
-    pub(super) w: usize,
-    pub(super) h: usize,
-    /// Detail pixels per work pixel.
-    pub(super) k: f32,
-    /// Work pixels per full-resolution pixel.
-    pub(super) scale: f32,
-    pub(super) l: Vec<f32>,
-    pub(super) class: Vec<Class>,
-    pub(super) levels: Levels,
-}
-
-impl Plane {
-    pub(super) fn new(frame: &LinearFrame) -> Option<Self> {
+impl Levels {
+    /// A capture's levels (its flat-fielded detail proxy), from it at a
+    /// small size, where the grain is averaged out.
+    pub(super) fn of_frame(frame: &LinearFrame) -> Option<Self> {
         let small = frame.downsample(WORK_LONG_EDGE);
-        let factor = frame
-            .image
-            .width
-            .max(frame.image.height)
-            .div_ceil(WORK_LONG_EDGE)
-            .max(1);
         let (w, h) = (small.image.width, small.image.height);
         if w < 16 || h < 16 {
             return None;
         }
         let l: Vec<f32> = small.image.data.iter().map(|&p| log_density(p)).collect();
-        let levels = Levels::of(&l, &small.clipped.data, w, h)?;
-        let mut class: Vec<Class> = l
-            .iter()
-            .zip(&small.clipped.data)
-            .map(|(&v, &c)| {
-                if levels.class(v, c) == Class::Light {
-                    Class::Light
-                } else {
-                    Class::Film
-                }
-            })
-            .collect();
-        // The holder: dense, and reaching the border.
-        if levels.holder.is_finite() {
-            let dense = |i: usize| l[i] >= levels.holder;
-            let mut stack: Vec<usize> = (0..w)
-                .flat_map(|x| [x, (h - 1) * w + x])
-                .chain((0..h).flat_map(|y| [y * w, y * w + w - 1]))
-                .filter(|&i| dense(i))
-                .collect();
-            while let Some(i) = stack.pop() {
-                if class[i] == Class::Holder {
-                    continue;
-                }
-                class[i] = Class::Holder;
-                let (x, y) = (i % w, i / w);
-                let next = [
-                    (x > 0).then(|| i - 1),
-                    (x + 1 < w).then(|| i + 1),
-                    (y > 0).then(|| i - w),
-                    (y + 1 < h).then(|| i + w),
-                ];
-                stack.extend(
-                    next.into_iter()
-                        .flatten()
-                        .filter(|&j| class[j] != Class::Holder && dense(j)),
-                );
-            }
-        }
-        Some(Self {
-            w,
-            h,
-            k: factor as f32,
-            scale: frame.scale / factor as f32,
-            l,
-            class,
-            levels,
-        })
+        Levels::of(&l, &small.clipped.data, w, h)
     }
 }

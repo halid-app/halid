@@ -4,14 +4,16 @@
 //! proxies/<key>/tile.fcpx     a frame's stage 1–2 output, ~1024 px
 //! proxies/<key>/detail.fcpx   the same, ~2560 px
 //! proxies/<key>/meta.json     what rendering needs from the RAW
-//! proxies/<key>/detect-<prior>.json  the frame found on it (FR-GEO-01)
+//! proxies/<key>/observe-<version>.json  what detection saw on it (FR-GEO-01)
+//! proxies/<key>/detect-<setup>.json  the frame placed on it in its roll's setup
 //! thumbs/<scan>/<frame>/<look>-<edge>.jpg   thumbnails, named by look and long edge (FR-LIB-11)
 //! ```
 //!
 //! A proxy's key is a digest of its RAW file (path, size and modification
-//! time) and its flat-field, so a changed file or flat makes new proxies. A
-//! detection is named by what it knew of the roll (its format, and its
-//! frame size) and by the detection's version.
+//! time) and its flat-field, so a changed file or flat makes new proxies. An
+//! observation is named by the detection's version, and a detection by it
+//! and the roll's setup: a roll whose other frames change places its
+//! frames again.
 //!
 //! The cache keeps to a budget on disk: [`Cache::trim`] deletes
 //! entries another version made, then the least recently used, by when
@@ -24,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use halid_core::detect::{self, Detection, Prior};
+use halid_core::detect::{self, Detection, Observation, Setup};
 use halid_core::LinearFrame;
 use serde::{Deserialize, Serialize};
 
@@ -353,26 +355,43 @@ impl Cache {
         halid_io::proxy::read(&p).map_err(io(&p))
     }
 
-    fn detection_path(&self, key: &str, prior: &Prior) -> PathBuf {
+    fn observation_path(&self, key: &str) -> PathBuf {
+        self.dir(key)
+            .join(format!("observe-{}.json", detect::VERSION))
+    }
+
+    /// A frame's observation, when it was made before.
+    pub fn observation(&self, key: &str) -> Option<Observation> {
+        serde_json::from_slice(&std::fs::read(self.observation_path(key)).ok()?).ok()
+    }
+
+    pub fn save_observation(&self, key: &str, observation: &Observation) -> Result<(), CacheError> {
+        write(
+            &self.observation_path(key),
+            &serde_json::to_vec(observation).expect("serialises"),
+        )
+    }
+
+    fn detection_path(&self, key: &str, setup: &Setup) -> PathBuf {
         self.dir(key).join(format!(
             "detect-{}.json",
-            halid_core::digest::digest(&(detect::VERSION, prior))
+            halid_core::digest::digest(&(detect::VERSION, setup))
         ))
     }
 
-    /// A frame's detection with this prior, when it was made before.
-    pub fn detection(&self, key: &str, prior: &Prior) -> Option<Detection> {
-        serde_json::from_slice(&std::fs::read(self.detection_path(key, prior)).ok()?).ok()
+    /// A frame's detection in this setup, when it was made before.
+    pub fn detection(&self, key: &str, setup: &Setup) -> Option<Detection> {
+        serde_json::from_slice(&std::fs::read(self.detection_path(key, setup)).ok()?).ok()
     }
 
     pub fn save_detection(
         &self,
         key: &str,
-        prior: &Prior,
+        setup: &Setup,
         detection: &Detection,
     ) -> Result<(), CacheError> {
         write(
-            &self.detection_path(key, prior),
+            &self.detection_path(key, setup),
             &serde_json::to_vec(detection).expect("serialises"),
         )
     }

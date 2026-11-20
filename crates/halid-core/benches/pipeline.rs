@@ -16,7 +16,7 @@ use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use halid_core::color::{self, OutputSpace};
-use halid_core::detect::{self, Prior};
+use halid_core::detect;
 use halid_core::geometry::{CornerOrigin, Corners, ScanOptics, Stage3};
 use halid_core::lut::{self, LutParams};
 use halid_core::pipeline::{frame_levels, LinearFrame, PrepareParams};
@@ -210,15 +210,7 @@ fn detection(c: &mut Criterion) {
     let mut g = c.benchmark_group("detect");
     g.sample_size(20);
     g.bench_function("frame/2560x1707", |b| {
-        b.iter(|| {
-            black_box(detect::detect(
-                black_box(&frame),
-                Prior {
-                    aspect: Some(1.5),
-                    size: None,
-                },
-            ))
-        })
+        b.iter(|| black_box(detect::detect(black_box(&frame), Some(1.5))))
     });
     g.finish();
 }

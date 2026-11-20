@@ -3,10 +3,10 @@
 //!
 //! ```text
 //! 1. decode each frame at proxy resolution; flat-field it
-//! 2. find the frame on its detail-size image (FR-GEO-01), with its film
-//!    base; keep a ~1024 px image (the tile proxy)
-//! 3. once the sure frames agree on the frame's size, find the others again
-//!    with it (the roll's second look)
+//! 2. observe each frame's detail-size image (FR-GEO-01): its lines; keep
+//!    a ~1024 px image (the tile proxy)
+//! 3. the roll's setup from every frame's observation, and each frame
+//!    placed in it, with its film base
 //! 4. each frame's base sample: its detection's, from its rebate, or from
 //!    outside its corners when they were placed by hand
 //! 5. the roll's base: the median of the samples of the frames not skipped
@@ -17,7 +17,7 @@
 use std::path::Path;
 
 use halid_core::color::Mat3;
-use halid_core::detect::{self, Detection, Prior};
+use halid_core::detect::{self, Detection, Observation, Setup};
 use halid_core::geometry::{CornerOrigin, Stage3};
 use halid_core::levels::{OutlierRejection, RollLevels};
 use halid_core::pipeline::roll_levels_detailed;
@@ -193,48 +193,6 @@ fn decode_with(
     Ok(d)
 }
 
-/// One frame's part in the roll's analysis, all in memory (the CLI's).
-#[derive(Clone, Debug)]
-pub struct FrameAnalysis {
-    pub meta: FrameMeta,
-    /// The ~1024 px image the statistics come from: the tile proxy.
-    pub small: LinearFrame,
-    /// Where its frame is (FR-GEO-01), and its film base.
-    pub detection: Detection,
-    /// Its film base sample (see [`base_sample`]).
-    pub base_sample: Option<[f32; 3]>,
-    /// Its detail-size image, kept while detection isn't sure of the frame:
-    /// the roll's second look finds it again on it.
-    pub detail: Option<LinearFrame>,
-}
-
-impl FrameAnalysis {
-    /// Analyse a frame decoded at proxy resolution, with `geometry` its
-    /// stored geometry (corners placed by hand stay).
-    pub fn of(proxy: &LinearFrame, meta: FrameMeta, geometry: &Geometry, prior: Prior) -> Self {
-        let detail = detail(proxy);
-        let detection = detect::detect(&detail, prior);
-        let base_sample = base_sample(geometry, &detection, || Some(&detail));
-        let sure = detection
-            .corners
-            .is_some_and(|c| c.origin == CornerOrigin::Detected);
-        Self {
-            meta,
-            small: tile(proxy),
-            detection,
-            base_sample,
-            detail: (!sure).then_some(detail),
-        }
-    }
-
-    /// Find the frame again on its detail-size image, with what the roll
-    /// has told of it.
-    pub fn find_again(&mut self, detail: &LinearFrame, geometry: &Geometry, prior: Prior) {
-        self.detection = detect::detect(detail, prior);
-        self.base_sample = base_sample(geometry, &self.detection, || Some(detail));
-    }
-}
-
 /// A frame's film base sample (FR-CONV-02): its detection's, from its
 /// rebate; or from outside its corners, on its detail-size image, when they
 /// were placed by hand.
@@ -259,48 +217,23 @@ pub fn detected_geometry(geometry: &Geometry, detection: Option<&Detection>) -> 
     g
 }
 
-/// The roll's second look (FR-GEO-01): once its sure frames agree on the
-/// frame's size, the frames to find again with it (detection was unsure of
-/// them, or found another size), and the prior to do it with.
-fn second_look(detections: &[Option<&Detection>], prior: Prior) -> Option<(Prior, Vec<usize>)> {
-    let size = detect::roll_size(detections.iter().flatten().copied())?;
-    let again: Vec<usize> = detections
-        .iter()
-        .enumerate()
-        .filter(|(_, d)| d.is_some_and(|d| d.needs_size(size)))
-        .map(|(i, _)| i)
-        .collect();
-    (!again.is_empty()).then_some((
-        Prior {
-            size: Some(size),
-            ..prior
-        },
-        again,
-    ))
-}
-
-/// The roll's second look, taken: each frame it names found again by
-/// `find` (its index, and the prior with the roll's frame size), in
-/// parallel. A frame `find` can't find keeps its first look.
-pub fn look_again(
-    detections: &mut [Option<Detection>],
-    prior: Prior,
-    find: impl Fn(usize, Prior) -> Option<Detection> + Sync,
-) {
+/// The roll's frames placed (FR-GEO-01): its setup, from every frame's
+/// observation (`None` for a frame that couldn't be read or shows no
+/// film), in a format of `aspect`; and each frame placed in it by `place`
+/// (its index, and the setup), in parallel. A frame with no observation,
+/// or that `place` can't place, has no detection.
+pub fn place_roll(
+    observations: &[Option<Observation>],
+    aspect: Option<f32>,
+    place: impl Fn(usize, &Setup) -> Option<Detection> + Sync,
+) -> Vec<Option<Detection>> {
     use rayon::prelude::*;
-    let Some((again, frames)) = second_look(
-        &detections.iter().map(Option::as_ref).collect::<Vec<_>>(),
-        prior,
-    ) else {
-        return;
-    };
-    let found: Vec<(usize, Detection)> = frames
-        .into_par_iter()
-        .filter_map(|i| Some((i, find(i, again)?)))
-        .collect();
-    for (i, d) in found {
-        detections[i] = Some(d);
-    }
+    let setup = Setup::solve(observations.iter().flatten(), aspect);
+    observations
+        .par_iter()
+        .enumerate()
+        .map(|(i, o)| o.as_ref().and_then(|_| place(i, &setup)))
+        .collect()
 }
 
 /// The detail proxy of a frame decoded at proxy resolution, its samples

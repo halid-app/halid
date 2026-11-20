@@ -47,7 +47,8 @@ Not implemented yet: the ColorChecker neutrality check after auto neutral
 `halid golden detect` checks frame detection (FR-GEO-01) as the golden
 images check the colour: against what a person has seen to be right. It
 runs the analysis's own detection path on each roll (each frame decoded,
-flat-fielded and found on its detail proxy, then the roll's second look)
+flat-fielded and observed on its detail proxy, then placed in the roll's
+setup)
 and reports, per roll:
 
 - the frames detection is **sure** of, right and wrong. A frame sure and

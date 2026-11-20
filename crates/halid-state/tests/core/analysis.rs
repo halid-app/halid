@@ -44,7 +44,7 @@ fn an_undo_never_brings_back_an_older_detection() {
     let (mut core, rev) = opening(2);
     detected(&mut core, rev, 1, corners(20.0, CornerOrigin::Unsure));
     ok(act(&mut core, 1, step(LabControl::D, true)));
-    // The roll's second look finds it again.
+    // A later analysis places it in its roll's setup.
     detected(&mut core, rev, 1, corners(30.0, CornerOrigin::Detected));
     ok(command(
         &mut core,
